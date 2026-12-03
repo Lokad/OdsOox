@@ -124,6 +124,44 @@ internal sealed partial class OpenFormula
 
     private static bool IsWorksheetCountComparison(string operation) => operation is "=" or "<>" or "<" or "<=" or ">" or ">=";
 
+    private readonly record struct WorksheetCountFallback(int End, string? Term);
+
+    private bool InWorksheetCountFallbackPrimary()
+        => frames.Count >= 2 && frames[1] is { Opening: 0, Separators: 0 } && tokens[0].Text == "IFERROR(";
+
+    private WorksheetCountFallback? TryReadWorksheetCountFallback(Frame frame)
+    {
+        if (frames.Count != 2 || !InWorksheetCountFallbackPrimary() || !IsCalcWorksheetFormula()
+            || tokens[frame.Opening].Text != "COUNT("
+            || (frame.Mapped?.Arguments ?? frame.ComparisonSelectionArguments) is not { Count: > 1 } arguments)
+        { return null; }
+
+        var term = CompileWorksheetCountArguments(arguments, out var overlength);
+        if (term is null && !overlength) { return null; }
+        // An ordinary COUNT finishes with a closing token. The mapped COUNT is a single token.
+        return new(frame.Mapped is null ? tokens.Count + 1 : frame.Opening + 1, term);
+    }
+
+    private string? CompileWorksheetCountFallback(Frame frame, ReadOnlySpan<char> remaining, WorksheetCountFallback count)
+    {
+        if (frame is not { Opening: 0, Separators: 1 } || tokens[0].Text != "IFERROR("
+            || frame.Start != count.End + 1 || !remaining.TrimStart().IsEmpty)
+        { return null; }
+
+        var fallback = (frame.Start, tokens.Count);
+        var (first, last) = Unwrap(fallback);
+        if (!(last == first + 1 && (tokens[first].AuthoredLiteral ?? tokens[first].Text).StartsWith('"'))
+            && !TrySignedNumericLiteral(fallback, out _))
+        { return null; }
+        if (count.Term is not { } term) { return OverlengthWorksheetCount(); }
+        var expression = NativeCall("IFERROR", [term, TokenText(fallback)]);
+        if (expression.Length > MaxFormulaLength) { return OverlengthWorksheetCount(); }
+
+        context.Unsupported("Excel may return the remaining COUNT immediately after deleting a referenced cell or range. Calc can select the IFERROR fallback until the workbook is reopened.");
+        CheckNesting(expression, "COUNT");
+        return expression;
+    }
+
     private bool CanNormalizeWorksheetCount(Frame frame)
         => frame is { Opening: 0, Mapped: null } && tokens[0].Text == "COUNT("
             && (frame.Separators == 0 || frame.ComparisonSelectionArguments is not null) && IsCalcWorksheetFormula();
@@ -132,6 +170,9 @@ internal sealed partial class OpenFormula
     {
         if (frames.Count == 1) { return false; }
         if (CanNormalizeWorksheetCount(frames[1])) { return true; }
+        if (frames.Count == 3 && frames[2] is { Opening: 1 } && tokens[1].Text == "COUNT("
+            && InWorksheetCountFallbackPrimary() && IsCalcWorksheetFormula())
+        { return true; }
         var enclosing = frames.Count - 1;
         if (containsUnion && !frames[enclosing].Function)
         {

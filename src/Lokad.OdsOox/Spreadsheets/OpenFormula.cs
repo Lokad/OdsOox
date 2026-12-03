@@ -142,6 +142,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         bool? hasTypedDatabaseSyntax = null;
         var hasSavedReferenceError = source.Contains("#REF!", StringComparison.Ordinal);
         WorksheetCountPredicate? worksheetCountPredicate = null;
+        WorksheetCountFallback? worksheetCountFallback = null;
         TextJoinBranch? textJoinThen = null, textJoinElse = null;
         var hasUnreducedArea = false;
         var absentWorksheetReferences = 0;
@@ -200,6 +201,17 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 {
                     if (frame.Mapped is not null) { mappedFunctions--; }
                     ReplaceTail(frame.Opening, textJoinIf, numeric: false);
+                    position++;
+                    operand = false;
+                    continue;
+                }
+                if (frame.Opening == 1 && TryReadWorksheetCountFallback(frame) is { } countFallback)
+                { worksheetCountFallback = countFallback; }
+                if (worksheetCountFallback is { } countInIfError
+                    && CompileWorksheetCountFallback(frame, source.AsSpan(position + 1), countInIfError) is { } countIfError)
+                {
+                    if (frame.Mapped is not null) { mappedFunctions--; }
+                    ReplaceTail(frame.Opening, countIfError, numeric: false);
                     position++;
                     operand = false;
                     continue;
@@ -869,8 +881,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     || function == "INDEX" && CanProjectWorksheetIndex());
                 var captureWorksheetNumberCondition = calcProducer && function == "IF" && tokens.Count == 1 && call is null
                     && source.AsSpan(position).TrimStart().StartsWith("ISNUMBER(", StringComparison.OrdinalIgnoreCase);
-                var captureWorksheetCount = function == "COUNT" && tokens.Count == 1 && call is null
-                    && IsCalcWorksheetFormula() && source.AsSpan(position).Contains(';');
+                var captureWorksheetCount = function == "COUNT" && call is null && IsCalcWorksheetFormula()
+                    && (tokens.Count == 1 || tokens.Count == 2 && InWorksheetCountFallbackPrimary())
+                    && source.AsSpan(position).Contains(';');
                 var failedGeometryChoice = FailedReferenceChoice(function);
                 var captureConditionalUnion = trackConditionalUnions && (function == "SUM" || function == "IF"
                     && frames.FindLast(static frame => frame.Function) is { Function: true } unionParent

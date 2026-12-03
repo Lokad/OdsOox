@@ -1278,6 +1278,58 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("\"1\"", "string", "1", "str")]
+    [InlineData("\"<missing\"", "string", "<missing", "str")]
+    [InlineData("-1.25", "float", "-1.25", "n")]
+    public async Task WorksheetCountIfErrorRetainsLiteralFallbackWithDeletionWarning(
+        string fallback, string valueType, string value, string targetType)
+    {
+        using var input = Input(Cell($"of:=IFERROR(COUNT([.A2:.A4];[.C2]);{fallback})", valueType, value), "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            input, output, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, budget.Current);
+        Assert.Contains("Excel may return the remaining COUNT immediately after deleting", Assert.Single(strict.Diagnostics).Message);
+
+        input.Position = 0;
+        output.SetLength(0);
+        output.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Equal(Assert.Single(strict.Diagnostics) with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(lossy.Diagnostics));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cell = Assert.Single(Cells(zip));
+        var terms = new[] { "A2:A4", "C2" }.Select(reference =>
+            $"IF(IFERROR(ISREF({reference}),FALSE()),SUMPRODUCT(--(ISNUMBER({reference})+ISLOGICAL({reference})>0)),COUNT({reference}))");
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Empty(formula.Attributes());
+        Assert.Equal($"IFERROR(SUM({string.Join(',', terms)}),{fallback})", formula.Value);
+        Assert.Equal(targetType, cell.Attribute("t")?.Value);
+        Assert.Equal(value, cell.Element(S + "v")?.Value);
+    }
+
+    [Theory]
+    [InlineData(true, "IFERROR(COUNT([.A2:.A4];[.C2]);FALSE())", "IFERROR(COUNT(A2:A4,C2),FALSE())")]
+    [InlineData(true, "IFERROR(COUNT([.A2];[.C2]);[.B2])", "IFERROR(COUNT(A2,C2),B2)")]
+    [InlineData(true, "IFERROR(COUNT([.A2];[.C2]);0)+1", "IFERROR(COUNT(A2,C2),0)+1")]
+    [InlineData(true, "IFERROR(COUNT([.A2];[.C2])+1;0)", "IFERROR(COUNT(A2,C2)+1,0)")]
+    [InlineData(true, "IFERROR(COUNT([.A2];7);0)", "IFERROR(COUNT(A2,7),0)")]
+    [InlineData(true, "IFNA(COUNT([.A2];[.C2]);0)", "_xlfn.IFNA(COUNT(A2,C2),0)")]
+    [InlineData(false, "IFERROR(COUNT([.A2];[.C2]);0)", "IFERROR(COUNT(A2,C2),0)")]
+    public async Task WorksheetCountIfErrorLeavesOtherScopesOnNativeConversion(bool calc, string source, string expression)
+    {
+        using var input = Input(Cell("of:=" + source, "float", "2"), "");
+        if (calc) { MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>"); }
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal(expression, Assert.Single(Cells(zip)).Element(S + "f")?.Value);
+    }
+
+    [Theory]
     [InlineData("LibreOffice/26.8", "COUNT([.A2:.C4]~[.B2])", "A2:C4,B2", true)]
     [InlineData("LibreOffice/26.8", "COUNT(([.A2]~[.A2]~[.$C$3:.D7]))", "A2,A2,$C$3:D7", true)]
     [InlineData(null, "COUNT([.A2:.C4]~[.B2])", "COUNT((A2:C4,B2))", false)]
