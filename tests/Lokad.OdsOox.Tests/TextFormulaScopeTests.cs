@@ -184,10 +184,10 @@ public sealed class TextFormulaScopeTests
             Assert.Equal("str", cell.Attribute("t")?.Value);
             Assert.Equal("saved", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
         });
-
-        static string GuardedField(string reference)
-            => $"IF(IFERROR(ISREF({reference}),FALSE()),IF(ISLOGICAL({reference}),--{reference},IF(ISBLANK({reference}),\"\",{reference})),INDEX(0,2,1))";
     }
+
+    private static string GuardedField(string reference)
+        => $"IF(IFERROR(ISREF({reference}),FALSE()),IF(ISLOGICAL({reference}),--{reference},IF(ISBLANK({reference}),\"\",{reference})),INDEX(0,2,1))";
 
     [Fact]
     public async Task TextJoinOverlengthScalarPayloadsRequireLossPermission()
@@ -237,7 +237,9 @@ public sealed class TextFormulaScopeTests
     [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2:.C3];[.D2:.E3])""",
         """_xlfn.TEXTJOIN("-",TRUE(),B2:C3,D2:E3)""", false)]
     [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2:.C3];[.D2])""",
-        """_xlfn.TEXTJOIN("-",TRUE(),B2:C3,D2)""", false)]
+        """_xlfn.TEXTJOIN("-",TRUE(),@B2:C3,@D2)""", true)]
+    [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";FALSE();[.D2];"mid";[.B2:.C3];FALSE();[.D2])""",
+        """_xlfn.TEXTJOIN("-",FALSE(),@D2,"mid",@B2:C3,0,@D2)""", true)]
     [InlineData("LibreOffice/26.8", """LEN(COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2:.C3];"end"))""",
         """LEN(_xlfn.TEXTJOIN("-",TRUE(),B2:C3,"end"))""", false)]
     [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2:.C3];TRUE())""",
@@ -253,7 +255,8 @@ public sealed class TextFormulaScopeTests
             var formula = Assert.IsType<XElement>(cell.Element(SpreadsheetPrintTests.S + "f"));
             Assert.Equal(singleCellArray ? "array" : null, (string?)formula.Attribute("t"));
             Assert.Equal(singleCellArray ? "A1" : null, (string?)formula.Attribute("ref"));
-            Assert.Equal(expected, formula.Value);
+            Assert.Equal(expected.Replace("@B2:C3", GuardedField("B2:C3"), StringComparison.Ordinal)
+                .Replace("@D2", GuardedField("D2"), StringComparison.Ordinal), formula.Value);
             Assert.Equal("str", (string?)cell.Attribute("t"));
             Assert.Equal("saved", (string?)cell.Element(SpreadsheetPrintTests.S + "v"));
             Assert.Null(cell.Attribute("cm"));

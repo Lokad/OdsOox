@@ -972,10 +972,10 @@ internal sealed partial class OpenFormula
         if (wholeCell && calcProducer && !authoredArray && !namedDefinition && !validationRange && !validationScalar
             && TextLiteral(call.Arguments[0]) && NumericLogicalLiteral(call.Arguments[1].Start, call.Arguments[1].End) is not null)
         {
-            if (CalcPayloads(out var singleCellArray, out var multipleCells) is { } qualified)
+            if (CalcPayloads(out var singleCellArray, out var multipleFields) is { } qualified)
             {
                 var normalized = FutureCall("TEXTJOIN", qualified);
-                if (multipleCells && normalized.Length > MaxFormulaLength)
+                if (multipleFields && normalized.Length > MaxFormulaLength)
                 { context.Unsupported("Preserving Calc TEXTJOIN payloads exceeds the XLSX 8192-character bound. Lossy conversion retains native TEXTJOIN."); }
                 else
                 {
@@ -991,14 +991,14 @@ internal sealed partial class OpenFormula
         var expression = FutureCall("TEXTJOIN", call.Arguments.Select(Argument));
         return CompileComposedNative(call, "_xlfn.TEXTJOIN", expression);
 
-        string[]? CalcPayloads(out bool singleCellArray, out bool multipleCells)
+        string[]? CalcPayloads(out bool singleCellArray, out bool multipleFields)
         {
             singleCellArray = false;
-            multipleCells = false;
+            multipleFields = false;
             var operands = new string[call.Arguments.Count];
             operands[0] = Argument(call.Arguments[0]);
             operands[1] = Argument(call.Arguments[1]);
-            var firstCell = -1;
+            var firstField = -1;
             for (var index = 2; index < operands.Length; index++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -1007,35 +1007,31 @@ internal sealed partial class OpenFormula
                 if (NumericLogicalLiteral(start, end) is { } logical) { operands[index] = logical; }
                 else if (TextLiteral(argument) || TrySignedNumericLiteral(argument, out _))
                 { operands[index] = Argument(argument); }
-                else if (!singleCellArray && end == start + 1)
+                else if (end == start + 1)
                 {
                     var token = tokens[start];
-                    if (firstCell < 0 && IsOrderedLocalRectangle(token))
+                    if (!singleCellArray && IsOrderedLocalRectangle(token))
+                    { singleCellArray = true; }
+                    else if (!(token is { ExplicitRange: false, Area.First.Sheet: null } && IsLiveAuthoredCell(argument)))
+                    { return null; }
+
+                    if (firstField < 0)
                     {
-                        singleCellArray = true;
-                        operands[index] = NormalizePayload(token.Text);
+                        firstField = index;
+                        operands[index] = token.Text;
                     }
-                    else if (token is { ExplicitRange: false, Area.First.Sheet: null } && IsLiveAuthoredCell(argument))
+                    else
                     {
-                        if (firstCell < 0)
-                        {
-                            firstCell = index;
-                            operands[index] = token.Text;
-                        }
-                        else
-                        {
-                            multipleCells = true;
-                            operands[index] = NormalizeLivePayload(token.Text);
-                        }
+                        multipleFields = true;
+                        operands[index] = NormalizeLivePayload(token.Text);
                     }
-                    else { return null; }
                 }
                 else { return null; }
             }
-            if (firstCell >= 0)
+            if (firstField >= 0)
             {
-                var reference = operands[firstCell];
-                operands[firstCell] = multipleCells ? NormalizeLivePayload(reference) : NormalizePayload(reference);
+                var reference = operands[firstField];
+                operands[firstField] = multipleFields ? NormalizeLivePayload(reference) : NormalizePayload(reference);
             }
             return operands;
         }
