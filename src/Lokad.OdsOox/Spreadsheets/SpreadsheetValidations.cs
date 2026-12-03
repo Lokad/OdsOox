@@ -84,7 +84,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         {
             // With blanks allowed, Excel can accept a nonmember if the projected source contains a blank.
             requiresFixedProjection = !allowEmpty && reference is { FixedRectangularList: true, RectangularList: { } rectangle }
-                && FitsFixedProjection(ListAxis.Columns(rectangle).At(1), ListAxis.Rows(rectangle).At(1));
+                && FitsFixedProjection(ListAxis.Columns(rectangle).At(1).Length, ListAxis.Rows(rectangle).At(1).Length);
             if (requiresFixedProjection
                 || reference.ListRange is { IsVector: true, HasRelativeAxes: false, Sheet: { } sourceSheet,
                     First: { Row: > 0, Column: > 0 }, Last: { Row: > 0, Column: > 0 } }

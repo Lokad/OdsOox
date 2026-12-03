@@ -104,7 +104,27 @@ public sealed class SpreadsheetValidationSourceTests
         Assert.StartsWith("OFFSET(_OdsOox.ValidationFixed1.Slots,", rule.Element(X14 + "formula1")?.Element(Xm + "f")?.Value);
     }
 
+    [Fact]
+    public async Task HiddenCalcTransposedRectangleReusesDirectMembershipProjection()
+    {
+        const string area = "[$Other.$A$1:.$B$128]";
+        using var direct = ListWithDisplayMode(area, "no", "LibreOffice/26.8.2.2", false);
+        using var transposed = ListWithDisplayMode("TRANSPOSE(" + area + ")", "no", "LibreOffice/26.8.2.2", false);
+        using var directOutput = new MemoryStream();
+        using var transposedOutput = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var directDiagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var transposedDiagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var options = new SpreadsheetConversionOptions(UnsupportedContentHandling.AllowLossy);
+        await SpreadsheetConverter.ConvertAsync(direct, directOutput, options, budget, directDiagnostics, CancellationToken.None);
+        await SpreadsheetConverter.ConvertAsync(transposed, transposedOutput, options, budget, transposedDiagnostics, CancellationToken.None);
+        Assert.Equal(Assert.Single(directDiagnostics.Diagnostics), Assert.Single(transposedDiagnostics.Diagnostics));
+        Assert.Equal(directOutput.ToArray(), transposedOutput.ToArray());
+    }
+
     [Theory]
+    [InlineData("TRANSPOSE([$Other.$A$1:.$B$128])", "unsorted", "LibreOffice/26.8.2.2")]
+    [InlineData("TRANSPOSE([$Other.$A$1:.$B$129])", "no", "LibreOffice/26.8.2.2")]
     [InlineData("TRANSPOSE([$Other.$A$1:.$A$3])", "unsorted", "LibreOffice/26.8.2.2")]
     [InlineData("TRANSPOSE([$Other.$A$1:.$A$3])", "no", "Independent")]
     [InlineData("TRANSPOSE([$Other.$A$1:.$B$3])", "no", "LibreOffice/26.8.2.2")]

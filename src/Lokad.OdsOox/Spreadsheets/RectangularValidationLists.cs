@@ -84,8 +84,8 @@ internal sealed partial class SpreadsheetValidations
         });
     }
 
-    private static bool FitsFixedProjection(Span columns, Span rows)
-        => (long)columns.Length * rows.Length <= FixedProjectionReserve;
+    private static bool FitsFixedProjection(int columns, int rows)
+        => (long)columns * rows <= FixedProjectionReserve;
 
     public IEnumerable<BoundValidation> BindRectangularList(ValidationRange binding, ValidationListRange source, string sheet,
         bool automaticCalculation, bool fixedRectangle)
@@ -109,7 +109,7 @@ internal sealed partial class SpreadsheetValidations
             yield break;
         }
         if (fixedRectangle && (context.AllowsLossy || binding.Rule.RequiresFixedProjection)
-            && FitsFixedProjection(columns.At(1), rows.At(1)))
+            && FitsFixedProjection(columns.At(1).Length, rows.At(1).Length))
         {
             yield return BindFixedProjection(binding, sheetName, columns.At(1), rows.At(1));
             yield break;

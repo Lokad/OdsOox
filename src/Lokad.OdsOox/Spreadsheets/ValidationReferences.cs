@@ -108,16 +108,18 @@ internal sealed partial class SpreadsheetValidations
             return formulas.TryValidationBase(basis, out _)
                 ? new("list", "between", filtered, null) : null;
         }
-        // Transposing a vector keeps its item order. The hidden list also
-        // avoids the different caption formatting of Calc reference and matrix lists.
+        // A hidden list exposes membership without the captions and order
+        // of a visible dropdown. Reuse the direct range and its live projection.
         const string transpose = "TRANSPOSE(";
         if (calcHidden && body.StartsWith(transpose, StringComparison.OrdinalIgnoreCase) && body[^1] == ')')
         {
             Bound(body.Length, 8192, "A validation source reference exceeds the native formula bound.");
             var area = body[transpose.Length..^1].Trim();
             if (IsBracketedValidationReference(area)
-                && OpenFormula.FixedLookupRange(area[1..^1].ToString(), out var owner).Bounds is
-                    { Rows: 1, Columns: > 1 } or { Columns: 1, Rows: > 1 }
+                && OpenFormula.FixedLookupRange(area[1..^1].ToString(), out var owner).Bounds is { } bounds
+                && (bounds is { Rows: 1, Columns: > 1 } or { Columns: 1, Rows: > 1 }
+                    || !allowEmpty && basis is not null && bounds is { Rows: > 1, Columns: > 1 }
+                        && FitsFixedProjection(bounds.Columns, bounds.Rows))
                 && owner is not null && formulas.ValidationSourceSheet(owner) is not null)
             { body = area; }
         }
