@@ -544,7 +544,8 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         if (sheet.ModeX == 1 || sheet.ModeY == 1)
         {
             // Legacy movable positions are device pixels. Only use the explicitly authored physical distances.
-            if (!preview && sheet.ModeX != 2 && sheet.ModeY != 2
+            // The preview needs a worksheet-local zoom. Calc can ignore a workbook-only preview zoom.
+            if ((!preview || sheet.PageZoom is not null) && sheet.ModeX != 2 && sheet.ModeY != 2
                 && (sheet.ModeX == 0 || sheet.TwipsX is > 0 and <= ushort.MaxValue)
                 && (sheet.ModeY == 0 || sheet.TwipsY is > 0)) { return; }
             context.Unsupported("Movable split panes are outside the qualified view profile; lossy conversion retains the current cell and unsplit scrolling.");

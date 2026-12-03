@@ -78,8 +78,24 @@ public sealed class SpreadsheetViewTests
         var properties = Item("HorizontalSplitMode", "short", "1") + Item("HorizontalSplitPositionTwips", "int", "4120")
             + Item("VerticalSplitMode", "short", rowMode) + Item("VerticalSplitPosition", "int", rowMode == "2" ? "3" : "218");
         if (rowTwips is not null) { properties += Item("VerticalSplitPositionTwips", "int", rowTwips); }
-        using var input = Input(Settings(View(Item("ShowPageBreakPreview", "boolean", preview ? "true" : "false"), properties)), 1);
+        var view = preview ? Item("ShowPageBreakPreview", "boolean", "true") + Item("PageViewZoomValue", "int", "85") : "";
+        using var input = Input(Settings(View(view, properties)), 1);
         await Reject(input, ConversionFailure.UnsupportedContent);
+    }
+
+    [Fact]
+    public async Task MovableTwipPanesPreserveWorksheetLocalPageBreakPreviewZoom()
+    {
+        var global = Item("ShowPageBreakPreview", "boolean", "true") + Item("PageViewZoomValue", "int", "70");
+        var local = Item("PageViewZoomValue", "int", "85") + Item("HorizontalSplitMode", "short", "1") + Item("VerticalSplitMode", "short", "1")
+            + Item("HorizontalSplitPositionTwips", "int", "4120") + Item("VerticalSplitPositionTwips", "int", "2616");
+        using var input = Input(Settings(View(global, local)), 1); using var output = await SpreadsheetFormulaTests.Convert(input); await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true); var view = Read(zip).Descendants(S + "sheetView").Single();
+        Assert.Equal("pageBreakPreview", (string?)view.Attribute("view"));
+        Assert.Equal("85", (string?)view.Attribute("zoomScale")); Assert.Equal("100", (string?)view.Attribute("zoomScaleNormal"));
+        var pane = Assert.Single(view.Elements(S + "pane"));
+        Assert.Equal("split", (string?)pane.Attribute("state"));
+        Assert.Equal("4120", (string?)pane.Attribute("xSplit")); Assert.Equal("2616", (string?)pane.Attribute("ySplit"));
     }
 
     [Fact]
