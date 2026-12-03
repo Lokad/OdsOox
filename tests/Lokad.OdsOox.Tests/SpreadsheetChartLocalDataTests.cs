@@ -235,7 +235,8 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("diamond", "0.318cm", "9", "marker-only")]
     [InlineData("square", "8pt", null, "paint")]
     [InlineData("square", "8pt", null, "automatic")]
-    [InlineData("square", "8pt", null, "repeated")]
+    [InlineData("square", "8pt", "8", "repeated")]
+    [InlineData("square", "8pt", null, "repeated-overrun")]
     public async Task LocalScatterKeepsOnlyQualifiedPointMarkerGeometry(string symbol, string width, string? size, string mode)
     {
         using var source = await LocalChartAsync("Plan", "72.125", mode == "marker-only" ? "scatter-local-points" : "scatter-local");
@@ -257,7 +258,8 @@ public sealed class SpreadsheetChartLocalDataTests
             var point = new XElement(OdfChart + "data-point");
             series.Add(new XElement(OdfChart + "data-point",
                 sparse ? new XAttribute(OdfChart + "repeated", "2") : null), point);
-            if (mode == "repeated") { point.SetAttributeValue(OdfChart + "repeated", "2"); }
+            if (mode is "repeated" or "repeated-overrun")
+            { point.SetAttributeValue(OdfChart + "repeated", mode == "repeated" ? "2" : "3"); }
             var marker = SpreadsheetChartTests.StyleProperties(document, point, "LocalScatterPoint");
             marker.SetAttributeValue(OdfChart + "symbol-type", mode == "automatic" ? "automatic" : "named-symbol");
             if (mode != "automatic") { marker.SetAttributeValue(OdfChart + "symbol-name", symbol); }
@@ -296,13 +298,17 @@ public sealed class SpreadsheetChartLocalDataTests
         var chart = Assert.Single(SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml").Descendants(C + "scatterChart"));
         Assert.Empty(chart.Descendants(C + "f"));
         var seriesOutput = chart.Elements(C + "ser").ToArray();
-        var pointOutput = Assert.Single(seriesOutput[0].Elements(C + "dPt"));
+        var points = seriesOutput[0].Elements(C + "dPt").ToArray();
         Assert.Empty(seriesOutput[1].Elements(C + "dPt"));
-        Assert.Equal(sparse ? "2" : "1", (string?)pointOutput.Element(C + "idx")?.Attribute("val"));
-        Assert.Equal(symbol, (string?)pointOutput.Element(C + "marker")?.Element(C + "symbol")?.Attribute("val"));
-        Assert.Equal(size, (string?)pointOutput.Element(C + "marker")?.Element(C + "size")?.Attribute("val"));
-        Assert.Null(pointOutput.Element(C + "spPr"));
-        Assert.Equal("224080", (string?)Assert.Single(pointOutput.Descendants(A + "srgbClr")).Attribute("val"));
+        var indices = points.Select(point => (string?)point.Element(C + "idx")?.Attribute("val"));
+        Assert.Equal(mode == "repeated" ? new[] { "1", "2" } : [sparse ? "2" : "1"], indices);
+        Assert.All(points, pointOutput =>
+        {
+            Assert.Equal(symbol, (string?)pointOutput.Element(C + "marker")?.Element(C + "symbol")?.Attribute("val"));
+            Assert.Equal(size, (string?)pointOutput.Element(C + "marker")?.Element(C + "size")?.Attribute("val"));
+            Assert.Null(pointOutput.Element(C + "spPr"));
+            Assert.Equal("224080", (string?)Assert.Single(pointOutput.Descendants(A + "srgbClr")).Attribute("val"));
+        });
         var x = Assert.IsType<XElement>(seriesOutput[0].Element(C + "xVal"));
         Assert.Equal(sparse ? new[] { "-3", "12" } : ["-3", "2", "12"], Points(x, "numLit"));
     }

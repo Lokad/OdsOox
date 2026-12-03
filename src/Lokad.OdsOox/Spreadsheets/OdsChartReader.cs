@@ -2044,7 +2044,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var area = !circular || style is null ? default : style.NativeFill ??= ReadFill(style.Graphic.Fill);
                 var outline = !circular || style is null ? default : style.NativeStroke ??= ReadStroke(style.Graphic.Stroke, null, default);
                 var offset = circular ? style?.SliceOffset : null;
-                var inheritsMarkerPaint = (localLine || localScatter) && count == 1 && pointLabel == default && style is not null
+                var inheritsMarkerPaint = (localLine || localScatter) && (count == 1 || localScatter && withinRange == count)
+                    && pointLabel == default && style is not null
                     && style.Graphic == default && style.Marker is { Kind: MarkerKind.Named, Name: "square" or "diamond" or "circle" }
                     && HasSupportedLocalLineMarker(style.Marker);
                 var pointMarker = seriesSupportsMarkers && style is not null ? ReadPointMarker(style, inheritsMarkerPaint) : null;
