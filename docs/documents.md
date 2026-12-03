@@ -367,6 +367,10 @@ and its immediate named child with a master-style group. An authored ancestor
 setting or descendant override keeps the branch's current settings direct. Word can normalize an
 equal-valued local override when saving.
 
+Ordinary body paragraphs with fixed line height, inactive Keep With Next and disabled widow
+control can inherit active named `fo:keep-together` through an immediate named child. An authored
+ancestor setting or descendant override keeps the current value direct.
+
 Widow and orphan counts inherit separately. A pair of twos enables widow control. Counts both
 at zero or one disable it. Other pairs keep the inherited flag with loss permission.
 

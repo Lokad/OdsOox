@@ -298,6 +298,10 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public TextStyleDefinition? NamedKeepOwner { get; set; }
     public bool HasNamedKeepOverride { get; set; }
     public bool UsesInheritedNamedKeep { get; set; }
+    public TextStyleDefinition? NamedKeepLinesOwner { get; set; }
+    public bool HasNamedKeepLinesOverride { get; set; }
+    public bool HasPlainNamedKeepLinesChild { get; set; }
+    public bool UsesInheritedNamedKeepLines { get; set; }
     public TextStyleDefinition? NamedTabOwner { get; set; }
     public bool HasNamedTabReplacement { get; set; }
     public bool HasPlainNamedTabChild { get; set; }
@@ -457,6 +461,7 @@ internal sealed class TextStyles : IDisposable
     public IEnumerable<TextStyleDefinition> Definitions => definitions.Values.Where(value => value.Key.Family != TextStyleFamily.Ruby);
     public string DefaultSourcePart => defaults.TryGetValue(TextStyleFamily.Paragraph, out var value) ? value.Part : "styles.xml";
     private bool useNamedKeepGraph;
+    private bool useNamedKeepLinesGraph;
     private bool useNamedTabGraph;
     private WordStyleFormat SourceDefault => defaults.TryGetValue(TextStyleFamily.Paragraph, out var value) ? Resolve(value) : WordStyleFormat.Empty;
     public WordStyleFormat Default => Initial.Overlay(SourceDefault);
@@ -545,6 +550,7 @@ internal sealed class TextStyles : IDisposable
         }
         var useNamedLineGraph = hasMasterStyles && SupportsNamedLineGeometry(Default);
         useNamedKeepGraph = hasMasterStyles && SourceDefault.Paragraph.KeepNext is null;
+        useNamedKeepLinesGraph = hasMasterStyles && SourceDefault.Paragraph.KeepLines is null;
         useNamedTabGraph = hasMasterStyles && SourceDefault.Paragraph.Tabs is null;
         foreach (var value in definitions.Values)
         {
@@ -622,6 +628,19 @@ internal sealed class TextStyles : IDisposable
         {
             if (definition.Parent != owner.Key.Name) { return false; }
             definition.UsesInheritedNamedKeep = true;
+        }
+        return true;
+    }
+
+    public bool UseNamedKeepLines(TextStyleDefinition? definition, WordStyleFormat format)
+    {
+        if (definition is not { Key.Scope: TextStyleScope.Named,
+                NamedKeepLinesOwner: { HasNamedKeepLinesOverride: false, HasPlainNamedKeepLinesChild: true } owner }
+            || !SupportsNamedKeepLines(format)) { return false; }
+        if (!ReferenceEquals(definition, owner))
+        {
+            if (definition.Parent != owner.Key.Name) { return false; }
+            definition.UsesInheritedNamedKeepLines = true;
         }
         return true;
     }
@@ -824,6 +843,7 @@ internal sealed class TextStyles : IDisposable
         var hasNamedIndentChain = false;
         var hasNamedFixedLineChain = false;
         TextStyleDefinition? namedKeepOwner = null;
+        TextStyleDefinition? namedKeepLinesOwner = null;
         TextStyleDefinition? namedTabOwner = null;
         WordStyleFormat result;
         while (true)
@@ -835,6 +855,7 @@ internal sealed class TextStyles : IDisposable
                 hasNamedIndentChain = current.HasNamedIndentChain;
                 hasNamedFixedLineChain = current.HasNamedFixedLineChain;
                 namedKeepOwner = current.NamedKeepOwner;
+                namedKeepLinesOwner = current.NamedKeepLinesOwner;
                 namedTabOwner = current.NamedTabOwner;
                 break;
             }
@@ -868,6 +889,7 @@ internal sealed class TextStyles : IDisposable
             }
             context.Part = part;
             var inheritsKeep = result.Paragraph.KeepNext is not null;
+            var inheritsKeepLines = result.Paragraph.KeepLines is not null;
             var inheritsTabs = result.Paragraph.Tabs is not null;
             result = result.Overlay(patch);
             if (useNamedKeepGraph && item.Key.Paragraph && patch.Paragraph.KeepNext is { } ownKeep)
@@ -879,6 +901,20 @@ internal sealed class TextStyles : IDisposable
                 { namedKeepOwner = item; }
             }
             item.NamedKeepOwner = namedKeepOwner;
+            if (useNamedKeepLinesGraph && item.Key.Paragraph)
+            {
+                if (patch.Paragraph.KeepLines is { } ownKeepLines)
+                {
+                    if (namedKeepLinesOwner is not null) { namedKeepLinesOwner.HasNamedKeepLinesOverride = true; }
+                    else if (ownKeepLines && !inheritsKeepLines && item.Key.Scope == TextStyleScope.Named
+                        && SupportsNamedKeepLines(result))
+                    { namedKeepLinesOwner = item; }
+                }
+                else if (namedKeepLinesOwner is not null && item.Key.Scope == TextStyleScope.Named
+                    && item.Parent == namedKeepLinesOwner.Key.Name && SupportsNamedKeepLines(result))
+                { namedKeepLinesOwner.HasPlainNamedKeepLinesChild = true; }
+            }
+            item.NamedKeepLinesOwner = namedKeepLinesOwner;
             if (useNamedTabGraph && item.Key.Paragraph)
             {
                 if (patch.Paragraph.Tabs is { } ownTabs)
@@ -908,6 +944,10 @@ internal sealed class TextStyles : IDisposable
 
     public static bool SupportsNamedLineGeometry(WordStyleFormat format) =>
         format.Paragraph.Tabs is null && SupportsNamedStyleGeometry(format);
+
+    private static bool SupportsNamedKeepLines(WordStyleFormat format) => SupportsNamedLineGeometry(format)
+        && format.Paragraph is { KeepNext: not true, Orphans: <= 1, Widows: <= 1,
+            LineSpacing: { Rule: WordLineSpacingRule.Exact, HasCompetingLeading: false } };
 
     private static bool SupportsNamedTabGeometry(WordStyleFormat format) => SupportsNamedStyleGeometry(format)
         && format.Paragraph is { Tabs.Count: > 0, Left: null or 0, Right: null or 0,
