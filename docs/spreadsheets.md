@@ -661,6 +661,7 @@ nonnegative integer literal up to 2^53 in either order. The two-union comparison
 a whole-cell `IF` whose branches are both text literals or both Boolean literals.
 Whole-cell `NOT` and `N` accept the two-union comparison as their complete operand.
 `NOT` negates the Boolean result. `N` returns `1` for true and `0` for false.
+Whole-cell `AND` and `OR` accept exactly two such comparisons and return a Boolean.
 A whole-cell scalar `IF` can use the comparison over one direct reference or union.
 Its branches accept scalar literals, direct cells and literal error expressions and
 evaluate only when selected. Separate references qualify for text-literal and

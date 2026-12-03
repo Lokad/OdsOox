@@ -5,7 +5,8 @@ internal sealed partial class OpenFormula
     private static string CalcNumberPredicate(string cell) => $"(ISNUMBER({cell})+ISLOGICAL({cell})>0)";
 
     private string? TryCompileWorksheetScalarFunction(Frame frame, ReadOnlySpan<char> remaining,
-        WorksheetCountPredicate? worksheetCount, WorksheetCountUnionOperands worksheetCountUnions)
+        WorksheetCountPredicate? worksheetCount, WorksheetCountUnionOperands worksheetCountUnions,
+        WorksheetCountLogicalArgument? firstCountLogical)
     {
         if (IsWorksheetCountArithmetic(frame, remaining))
         {
@@ -13,6 +14,10 @@ internal sealed partial class OpenFormula
             if (count is not null) { CheckNesting(count, "COUNT"); }
             return count;
         }
+
+        if (firstCountLogical is { } first && frame.Separators == 1 && IsWorksheetCountLogical(frame)
+            && frame.Start == first.End + 1 && remaining.TrimStart().IsEmpty)
+        { return CompileWorksheetCountLogical(frame, first, worksheetCountUnions); }
 
         if (frame is { Opening: 0, Separators: 0 } && tokens[0].Text is ("NOT(" or "N(") && remaining.TrimStart().IsEmpty
             && CompileWorksheetCountUnionComparison((frame.Start, tokens.Count), worksheetCountUnions) is { } predicate)
@@ -103,15 +108,41 @@ internal sealed partial class OpenFormula
 
     private readonly record struct WorksheetCountUnionOperands(WorksheetCountPredicate? First, WorksheetCountPredicate? Second);
 
+    private readonly record struct WorksheetCountLogicalArgument(int End, WorksheetCountUnionOperands Operands);
+
+    private bool IsWorksheetCountLogical(Frame frame)
+        => frame.Opening == 0 && tokens[0].Text is "AND(" or "OR(";
+
+    private string? CompileWorksheetCountLogical(Frame frame, WorksheetCountLogicalArgument first, WorksheetCountUnionOperands second)
+    {
+        // Diagnose a size limit only after confirming both arguments are complete comparisons.
+        var left = TryCompileWorksheetCountUnionComparison((1, first.End), first.Operands, out var leftOverlength);
+        if (left is null && !leftOverlength) { return null; }
+        var right = TryCompileWorksheetCountUnionComparison((frame.Start, tokens.Count), second, out var rightOverlength);
+        if (right is null && !rightOverlength) { return null; }
+
+        var opening = tokens[0].Text;
+        if (left is null || right is null || opening.Length + left.Length + right.Length + 2 > MaxFormulaLength)
+        { return OverlengthWorksheetCount(); }
+        var expression = opening + left + "," + right + ")";
+        CheckNesting(expression, "COUNT");
+        return expression;
+    }
+
     private WorksheetCountPredicate? ReadWorksheetCountUnionOperand(MappedCall call, string carrier,
         WorksheetCountPredicate? count)
     {
         if (call.Name != "COUNT" || call.Arguments.Count != 1 || !IsCalcWorksheetFormula()) { return null; }
 
         var function = frames.FindLastIndex(static frame => frame.Function);
-        if (function >= 0 && (function != 1 || frames[1] is not { Opening: 0, Separators: 0 }
-            || tokens[0].Text is not ("IF(" or "NOT(" or "N(")))
-        { return null; }
+        if (function >= 0)
+        {
+            if (function != 1) { return null; }
+            var owner = frames[1];
+            if (!(owner is { Opening: 0, Separators: 0 } && tokens[0].Text is ("IF(" or "NOT(" or "N("))
+                && !(owner.Separators < 2 && IsWorksheetCountLogical(owner)))
+            { return null; }
+        }
 
         if (count is { Shape: WorksheetCountShape.ReferenceUnion }) { return count; }
         var term = CompileWorksheetCountUnion(call.Arguments[0], out var overlength);
@@ -152,6 +183,14 @@ internal sealed partial class OpenFormula
 
     private string? CompileWorksheetCountUnionComparison((int Start, int End) argument, WorksheetCountUnionOperands operands)
     {
+        var comparison = TryCompileWorksheetCountUnionComparison(argument, operands, out var overlength);
+        return overlength ? OverlengthWorksheetCount() : comparison;
+    }
+
+    private string? TryCompileWorksheetCountUnionComparison((int Start, int End) argument,
+        WorksheetCountUnionOperands operands, out bool overlength)
+    {
+        overlength = false;
         if (operands is not { First: { } left, Second: { } right }) { return null; }
         var (start, end) = Unwrap(argument);
         if (end - start < 3) { return null; }
@@ -170,7 +209,10 @@ internal sealed partial class OpenFormula
         var outerGroups = start - argument.Start;
         if (left.Term is not { } first || right.Term is not { } second
             || first.Length + operation.Length + second.Length + 2 * (leftGroups + rightGroups + outerGroups) > MaxFormulaLength)
-        { return OverlengthWorksheetCount(); }
+        {
+            overlength = true;
+            return null;
+        }
         return Group(Group(first, leftGroups) + operation + Group(second, rightGroups), outerGroups);
 
         static string Group(string expression, int groups)

@@ -144,6 +144,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         var hasSavedReferenceError = source.Contains("#REF!", StringComparison.Ordinal);
         WorksheetCountPredicate? worksheetCountPredicate = null;
         WorksheetCountUnionOperands worksheetCountUnions = default;
+        WorksheetCountLogicalArgument? firstCountLogical = null;
         WorksheetCountFallback? worksheetCountFallback = null;
         (int Start, int End)? leftCountUnion = null;
         TextJoinBranch? textJoinFirst = null, textJoinSecond = null;
@@ -193,7 +194,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     pendingMappedSwitch = default;
                 }
                 var containsAbsence = absentWorksheetReferences > frame.AbsentAtOpen;
-                if (TryCompileWorksheetScalarFunction(frame, source.AsSpan(position + 1), worksheetCountPredicate, worksheetCountUnions) is { } scalarFunction)
+                if (TryCompileWorksheetScalarFunction(frame, source.AsSpan(position + 1), worksheetCountPredicate,
+                    worksheetCountUnions, firstCountLogical) is { } scalarFunction)
                 {
                     if (frame.Mapped is not null) { mappedFunctions--; }
                     ReplaceTail(frame.Opening, scalarFunction, numeric: tokens[frame.Opening].Text is "COUNT(" or "N(");
@@ -507,6 +509,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (!FinishReferenceTerm(ref frame, absentWorksheetReferences, source.AsSpan(position))) { return Unsupported(MissingWorksheetOperator); }
                 ReducePower(frame, ref callSequence, ref powerText);
                 ReduceScalarComparison(frame, wholeFormula: false, worksheetCount: null, default);
+                if (frame.Separators == 0 && IsWorksheetCountLogical(frame))
+                {
+                    if (worksheetCountUnions.Second is not null)
+                    { firstCountLogical = new(tokens.Count, worksheetCountUnions); }
+                    worksheetCountUnions = default;
+                }
                 frame = CaptureFailedIndexArguments(frame);
                 FinishArgument(frame, position > lastErrorInspector, hasSavedReferenceError);
                 if (deferredPowerChoiceCharacters != 0 && frame.Opening == 0)

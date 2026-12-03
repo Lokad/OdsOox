@@ -1629,6 +1629,72 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("AND(left>right;otherRight<=otherLeft)", "AND(@>%,&<=^)", true)]
+    [InlineData("OR(((otherLeft)<>(otherRight));right>=left)", "OR(((^)<>(&)),%>=@)", false)]
+    public async Task WorksheetCountUnionComparisonsKeepWholeCellLogicalConnectives(string source, string expected, bool cached)
+    {
+        using var input = LogicalCountPairInput(source, cached, calc: true);
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Empty(formula.Attributes());
+        Assert.Equal(expected.Replace("@", Count("A2", "C4:C5"), StringComparison.Ordinal)
+            .Replace("%", Count("F4", "H4:H5"), StringComparison.Ordinal)
+            .Replace("^", Count("P2", "Q4:Q5"), StringComparison.Ordinal)
+            .Replace("&", Count("R4", "T4:T5"), StringComparison.Ordinal), formula.Value);
+        Assert.Equal("b", cell.Attribute("t")?.Value);
+        Assert.Equal(cached ? "1" : "0", cell.Element(S + "v")?.Value);
+
+        static string Count(string first, string second)
+            => $"IF(IFERROR(AND(ISREF({first}),ISREF({second})),FALSE()),SUM({Mask(first)},{Mask(second)}),0)";
+
+        static string Mask(string reference) => $"SUMPRODUCT(--(ISNUMBER({reference})+ISLOGICAL({reference})>0))";
+    }
+
+    [Theory]
+    [InlineData(true, "AND(left>right;NA())", "AND(@>%,NA())")]
+    [InlineData(true, "OR(left>right;otherLeft>otherRight;TRUE())", "OR(@>%,^>&,TRUE())")]
+    [InlineData(true, "N(AND(left>right;otherLeft>otherRight))", "N(AND(@>%,^>&))")]
+    [InlineData(true, "AND(left>right;otherLeft>otherRight)=TRUE()", "AND(@>%,^>&)=TRUE()")]
+    [InlineData(false, "AND(left>right;otherLeft>otherRight)", "AND(@>%,^>&)")]
+    public async Task WorksheetCountUnionComparisonsKeepUnqualifiedLogicalConnectivesNative(bool calc, string source, string expected)
+    {
+        using var input = LogicalCountPairInput(source, cached: false, calc);
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal(expected.Replace("@", "COUNT((A2,C4:C5))", StringComparison.Ordinal)
+            .Replace("%", "COUNT((F4,H4:H5))", StringComparison.Ordinal)
+            .Replace("^", "COUNT((P2,Q4:Q5))", StringComparison.Ordinal)
+            .Replace("&", "COUNT((R4,T4:T5))", StringComparison.Ordinal), Assert.Single(Cells(zip)).Element(S + "f")?.Value);
+    }
+
+    [Fact]
+    public async Task WorksheetCountUnionLogicalConnectiveChecksBothArgumentsBeforeDiagnosingALimit()
+    {
+        var left = string.Join('~', Enumerable.Repeat("[.A2]", 57));
+        var right = string.Join('~', Enumerable.Repeat("[.$BB$2]", 78));
+        var first = $"COUNT({left})<=COUNT({right})";
+        using var input = LogicalCountPairInput($"AND({first};TRUE())", cached: true, calc: true);
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Assert.Single(Cells(zip)).Element(S + "f"));
+        Assert.StartsWith("AND(COUNT((", formula.Value, StringComparison.Ordinal);
+        Assert.EndsWith(",TRUE())", formula.Value, StringComparison.Ordinal);
+    }
+
+    private static MemoryStream LogicalCountPairInput(string source, bool cached, bool calc)
+    {
+        // Replace the longer placeholders first because they contain "left" and "right".
+        var input = Input(Cell("of:=" + source.Replace("otherLeft", "COUNT([.P2]~[.Q4:.Q5])", StringComparison.Ordinal)
+            .Replace("otherRight", "COUNT([.R4]~[.T4:.T5])", StringComparison.Ordinal)
+            .Replace("left", "COUNT([.A2]~[.C4:.C5])", StringComparison.Ordinal)
+            .Replace("right", "COUNT([.F4]~[.H4:.H5])", StringComparison.Ordinal), "boolean", cached ? "true" : "false"), "");
+        if (calc) { MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>"); }
+        return input;
+    }
+
+    [Theory]
     [InlineData("<", false)]
     [InlineData("<=", true)]
     public async Task WorksheetCountUnionComparisonBudgetsTheEntireOperator(string comparison, bool overlength)
