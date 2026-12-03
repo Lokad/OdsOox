@@ -185,7 +185,7 @@ internal sealed partial class SpreadsheetFormulas
             Dictionary<int, string>? omittedNames)
         {
             if (relativeNameRanges is null) { return; }
-            Dictionary<int, (int SourceSheet, int Recipient)>? horizontalUses = null;
+            Dictionary<int, (int SourceSheet, int Recipient, int SecondRecipient)>? horizontalUses = null;
             IMemoryReservation? useMemory = null;
             try
             {
@@ -193,17 +193,19 @@ internal sealed partial class SpreadsheetFormulas
                 {
                     context.CancellationToken.ThrowIfCancellationRequested();
                     var key = use.Name.ToUpperInvariant();
-                    if (use.Scope < 0 || use.Scope >= authoredSheets || names.ContainsKey((use.Scope, key))
+                    if (use.Scope < 0 || use.Scope >= authoredSheets
                         || !names.TryGetValue((null, key), out var binding) || binding.Definition is not int index
                         || rebasedNames?.Contains(index) == true || !relativeNameRanges.TryGetValue(index, out var range)
                         || range.Sheet is not { } fixedSheet || !range.UsesRangeSyntax)
                     { continue; }
 
+                    var hasLocal = names.TryGetValue((use.Scope, key), out var local);
+                    if (hasLocal && local.Definition is int localDefinition && omittedNames?.ContainsKey(localDefinition) != true) { continue; }
                     var sourceSheet = sheets.IndexOfSheet(fixedSheet);
                     if (sourceSheet < 0 || sourceSheet >= authoredSheets) { continue; }
                     var sheet = sheets.Names[sourceSheet];
                     // Calc imports the caller coordinate when ROW or COLUMN names the source sheet.
-                    if (use.IsList && !range.First.FixedRow && !range.Last.FixedRow && !range.HasRelativeColumns
+                    if (!hasLocal && use.IsList && !range.First.FixedRow && !range.Last.FixedRow && !range.HasRelativeColumns
                         && range.First.Column != 0 && range.First.Column == range.Last.Column)
                     {
                         Place(index, OpenFormula.ListRangeWithQualifiedRowCaller(range, sheet));
@@ -213,23 +215,26 @@ internal sealed partial class SpreadsheetFormulas
                     {
                         if (authoredSheets == 1)
                         {
-                            if (use.IsList) { Place(index, OpenFormula.ListRangeWithQualifiedColumnCaller(range, sheet)); }
+                            if (!hasLocal && use.IsList) { Place(index, OpenFormula.ListRangeWithQualifiedColumnCaller(range, sheet)); }
                             continue;
                         }
 
-                        if (lookupNames.UsedByOrdinaryFormula(use.Name)) { continue; }
-                        // A global definition is shared by all uses. Only a single receiving
-                        // worksheet that also supplies the authored lookup scope qualifies.
-                        var recipient = use.IsList && use.Recipient == use.Scope && use.Recipient != sourceSheet ? use.Recipient : -1;
+                        if (lookupNames.OrdinaryNameBlocksHorizontalList(use.Name, shared: true)) { continue; }
+                        // Each recipient must supply its own authored lookup scope.
+                        // A dropped local shadow can leave an otherwise hidden global use.
+                        var recipient = !hasLocal && use.IsList && use.Recipient == use.Scope && use.Recipient != sourceSheet ? use.Recipient : -1;
                         if (horizontalUses?.TryGetValue(index, out var earlier) == true)
                         {
-                            if (earlier.Recipient != recipient) { horizontalUses[index] = (sourceSheet, -1); }
+                            if (earlier.Recipient < 0 || earlier.Recipient == recipient) { continue; }
+                            if (recipient < 0 || earlier.SecondRecipient >= 0 && earlier.SecondRecipient != recipient)
+                            { horizontalUses[index] = (sourceSheet, -1, -1); }
+                            else { horizontalUses[index] = (sourceSheet, earlier.Recipient, recipient); }
                             continue;
                         }
                         var bytes = checked(4096 + ((horizontalUses?.Count ?? 0) + 1L) * 128);
                         useMemory ??= context.Reserve(budget, bytes);
                         if (useMemory.Bytes < bytes) { context.Grow(useMemory, bytes); }
-                        (horizontalUses ??= []).Add(index, (sourceSheet, recipient));
+                        (horizontalUses ??= []).Add(index, (sourceSheet, recipient, -1));
                     }
                 }
                 if (horizontalUses is null) { return; }
@@ -237,14 +242,18 @@ internal sealed partial class SpreadsheetFormulas
                 foreach (var (index, use) in horizontalUses)
                 {
                     context.CancellationToken.ThrowIfCancellationRequested();
-                    if (use.Recipient < 0) { continue; }
-                    Place(index, OpenFormula.ListRangeWithQualifiedColumnCaller(relativeNameRanges[index], sheets.Names[use.SourceSheet]));
+                    var range = relativeNameRanges[index];
+                    var shared = use.SecondRecipient >= 0;
+                    if (use.Recipient < 0 || shared && (range.First.Column != 0 || range.Last.Column <= 0)
+                        || lookupNames.OrdinaryNameBlocksHorizontalList(definitions[index].Name, shared))
+                    { continue; }
+                    Place(index, OpenFormula.ListRangeWithQualifiedColumnCaller(range, sheets.Names[use.SourceSheet]));
                 }
             }
             finally { useMemory?.Dispose(); }
         }
 
-        void ExcludeDependentNames(Dictionary<int, (int SourceSheet, int Recipient)> horizontalUses,
+        void ExcludeDependentNames(Dictionary<int, (int SourceSheet, int Recipient, int SecondRecipient)> horizontalUses,
             IEnumerable<OffsetNameBinding[]>? computedBindings, Dictionary<int, string>? omittedNames)
         {
             // An unsupported local shadow can be absent from an AllowLossy workbook.

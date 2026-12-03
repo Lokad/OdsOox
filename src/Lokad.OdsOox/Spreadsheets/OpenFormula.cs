@@ -907,7 +907,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             if (sheet is { Length: > 0 }) { sheets.Reference(sheet); }
             // An unqualified name inside a defined formula can bind at use time.
             // Retain a possible workbook reference even if later lowering drops the operand.
-            lookupNames.ObserveOrdinaryName(identifier, sheet is { Length: > 0 } ? sheet : namedDefinition ? null : context.Sheet);
+            var directListConsumer = sheet is null && !explicitName && DirectHorizontalListConsumer(source.AsSpan(position));
+            lookupNames.ObserveOrdinaryName(identifier, sheet is { Length: > 0 } ? sheet : namedDefinition ? null : context.Sheet,
+                directListConsumer);
             if (namedDefinition && !validationRange)
             { namedAlias = (tokens.Count, new(identifier, sheet is { Length: > 0 } ? sheet : null)); }
             Add(namedReferenceSelector && sheet is not { Length: > 0 } && ReferenceOperand() == ReferenceOperandRole.None
@@ -1449,6 +1451,24 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         }
         return false;
     }
+    private bool DirectHorizontalListConsumer(ReadOnlySpan<char> tail)
+    {
+        // Only a complete worksheet SUM or scalar INDEX consuming this name directly
+        // was qualified for admission alongside two independent list recipients.
+        if (namedDefinition || validationScalar || validationRange || authoredMatrix is not null
+            || frames.Count != 2 || tokens.Count != 1 || frames[1].Opening != 0)
+        { return false; }
+        if (tokens[0].Text == "SUM(") { return tail.Trim().SequenceEqual(")"); }
+        if (tokens[0].Text != "INDEX(") { return false; }
+        tail = tail.Trim();
+        if (tail.Length < 5 || tail[0] != ';' || tail[^1] != ')') { return false; }
+        var arguments = tail[1..^1];
+        var separator = arguments.IndexOf(';');
+        return separator >= 0 && arguments[..separator].Trim().SequenceEqual("1")
+            && int.TryParse(arguments[(separator + 1)..].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var column)
+            && column is > 0 and <= SheetGeometry.MaxColumns;
+    }
+
     private void Add(string text) => Add(text, null, numeric: false);
     private void Add(string text, FormulaArea? area, bool numeric)
     {

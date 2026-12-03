@@ -1633,9 +1633,11 @@ follow each validated row, including when its sheet differs from the source and 
 copies within the binding sheet. Editing or renaming the workbook name keeps its binding.
 A fixed source row with two relative column endpoints follows the validated column
 on copies and tracks edits to the source row. This supports single-sheet workbooks
-and direct workbook names whose only validation recipient and lookup scope are one
-other worksheet. Shared recipients and names also consumed by authored formulas,
-aliases or computed dependencies use the existing mapping.
+and direct workbook names used by one other worksheet. Two receiving sheets
+can share the editable workbook name when each uses its own rules and lookup
+base and the range starts at the caller's column and extends right. Those sheets
+can share the name with direct worksheet `SUM` and scalar `INDEX` formulas.
+Other shared consumers and aliases retain the original mapping.
 
 Sorting leaves a direct one-cell dropdown live. Other sorted dropdowns keep authored
 order with a warning. Unsupported rules are omitted with binding diagnostics. Rich

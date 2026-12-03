@@ -22,9 +22,11 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         public Dictionary<string, NameEntry>? Names { get; set; }
     }
 
+    private enum OrdinaryNameUse : byte { None, DirectListConsumer, Other }
+
     private readonly record struct NameEntry(int Order, string Name, LookupRangeDefinition Range, RangeDependency? Dependency, string? FixedRangeSheet)
     {
-        public bool UsedByOrdinaryFormula { get; init; }
+        public OrdinaryNameUse OrdinaryUse { get; init; }
     }
 
     private sealed class RangeDependency(string name, int order, NameScope? scope, string? basis,
@@ -59,19 +61,22 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
 
     public bool ContainsWorksheet(string name) => local.ContainsKey(name);
 
-    public void ObserveOrdinaryName(string name, string? scope)
+    public void ObserveOrdinaryName(string name, string? scope, bool directListConsumer)
     {
-        if (local.Count < 2 || !global.TryGetValue(name, out var workbook) || workbook.UsedByOrdinaryFormula) { return; }
+        if (local.Count < 2 || !global.TryGetValue(name, out var workbook) || workbook.OrdinaryUse == OrdinaryNameUse.Other) { return; }
         if (scope is not null && local.TryGetValue(scope, out var owner) && owner.Names is { } entries
             && entries.TryGetValue(name, out var shadow))
         {
-            if (!shadow.UsedByOrdinaryFormula) { entries[name] = shadow with { UsedByOrdinaryFormula = true }; }
+            if (shadow.OrdinaryUse == OrdinaryNameUse.None) { entries[name] = shadow with { OrdinaryUse = OrdinaryNameUse.Other }; }
             return;
         }
-        global[name] = workbook with { UsedByOrdinaryFormula = true };
+        var use = directListConsumer ? OrdinaryNameUse.DirectListConsumer : OrdinaryNameUse.Other;
+        if (workbook.OrdinaryUse != use) { global[name] = workbook with { OrdinaryUse = use }; }
     }
 
-    public bool UsedByOrdinaryFormula(string name) => global.TryGetValue(name, out var workbook) && workbook.UsedByOrdinaryFormula;
+    public bool OrdinaryNameBlocksHorizontalList(string name, bool shared)
+        => global.TryGetValue(name, out var workbook)
+            && (workbook.OrdinaryUse == OrdinaryNameUse.Other || !shared && workbook.OrdinaryUse == OrdinaryNameUse.DirectListConsumer);
 
     public IEnumerable<(int Scope, string Name)> ObservedLocalNameReferences()
     {
@@ -82,7 +87,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
             foreach (var entry in entries.Values)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                if (entry.UsedByOrdinaryFormula) { yield return (scope.Index, entry.Name); }
+                if (entry.OrdinaryUse != OrdinaryNameUse.None) { yield return (scope.Index, entry.Name); }
             }
         }
     }
