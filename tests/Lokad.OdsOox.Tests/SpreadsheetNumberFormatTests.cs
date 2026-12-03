@@ -296,8 +296,14 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(3, 3, false, "#ff0000", " m", " m", false)]
     [InlineData(2, 3, true, "#ff0000", " m", " m", false)]
     [InlineData(2, 2, true, "#ff0000", " m", "", false)]
-    [InlineData(3, 3, true, "#ff0000", " ft", " ft", false)]
+    [InlineData(3, 3, true, "#ff0000", " ft", " ft", true)]
     [InlineData(3, 3, true, "#0000ff", " m", " m", false)]
+    [InlineData(2, 2, true, "#ff0000", " ft", " ft", true)]
+    [InlineData(3, 3, false, "#ff0000", " ft", " ft", false)]
+    [InlineData(2, 3, true, "#ff0000", " ft", " ft", false)]
+    [InlineData(2, 2, true, "#ff0000", " ft", "", false)]
+    [InlineData(3, 3, true, "#ff0000", " ft", " m", false)]
+    [InlineData(3, 3, true, "#0000ff", " ft", " ft", false)]
     public Task NamedGermanGroupedZeroFilledFractionsRequireMatchingRedSectionsAndUnits(
         int negativeWidth, int nonnegativeWidth, bool named, string rgb, string negativeUnit, string nonnegativeUnit, bool qualified)
     {

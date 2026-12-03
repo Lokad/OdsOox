@@ -54,7 +54,9 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             "#,##0 00/??" or "#,##0 000/???" or "#,##0 00/??\" ft\"" or "#,##0 000/???\" ft\""
                 or "#,##0 00/??\" m\"" or "#,##0 000/???\" m\"")
             or (OdsNumberStyleReader.BritishEnglishLocale, "#,##0 000/???\" ft\"" or "#,##0 000/???\" m\"")
-            or (OdsNumberStyleReader.GermanLocale, "#,##0 00/??" or "#,##0 000/???" or "#,##0 00/??\" m\"" or "#,##0 000/???\" m\"") =>
+            or (OdsNumberStyleReader.GermanLocale,
+                "#,##0 00/??" or "#,##0 000/???" or "#,##0 00/??\" m\"" or "#,##0 000/???\" m\""
+                    or "#,##0 00/??\" ft\"" or "#,##0 000/???\" ft\"") =>
             "Excel uses its configured grouping separator in this grouped fraction picture.",
         (OdsNumberStyleReader.FrenchLocale or OdsNumberStyleReader.BritishEnglishLocale or OdsNumberStyleReader.GermanLocale,
             "#,##0 ?/16" or "#,##0 ?/16\" m\"")
