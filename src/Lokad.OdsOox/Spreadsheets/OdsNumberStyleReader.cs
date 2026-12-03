@@ -11,7 +11,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
     private const string Loext = OdfPackage.LibreOfficeExtension;
     private const string UsEnglishLocale = "409";
-    private const string BritishEnglishLocale = "809";
+    internal const string BritishEnglishLocale = "809";
     internal const string FrenchLocale = "40C";
     private const string SpanishLocale = "C0A";
     internal const string NetherlandsDutchLocale = "413";
@@ -213,7 +213,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                                 && volatileDiagnostic is null && signMaps == 0 && signColors == 0 && context.WarningsReported == initialWarnings;
                             var fraction = ReadFraction(xml, worksheetUsNumber, standalone,
                                 out blankWholeFraction, out pendingZeroDenominator, out var fractionGrouping);
-                            var namedFractionOnly = locale == FrenchLocale || locale == GermanLocale && fraction == "#,##0 ???/???";
+                            var namedFractionOnly = locale == FrenchLocale || (locale, fraction) is
+                                (GermanLocale, "#,##0 ???/???") or (BritishEnglishLocale, "#,##0 ?/16");
                             fractionDisplayLoss = signProfile && (locale != ItalianLocale || !fractionGrouping)
                                 && (!namedFractionOnly || scope == StyleScope.Named)
                                 && SpreadsheetNumberFormats.FractionSignDisplayLoss(locale, fraction) is not null;
@@ -656,7 +657,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             }
             var unit = locale is (BritishEnglishLocale or FrenchLocale) && signMask is ("# ??/??" or "# 00/??")
                 || IsGroupedSignFraction(signMask) || englishSignLocale && signMask == "#,##0 00/??"
-                || locale == FrenchLocale && signMask is ("#,##0 ??/??" or "#,##0 ???/???") ? " ft"
+                || locale == FrenchLocale && signMask is ("#,##0 ??/??" or "#,##0 ???/???")
+                || locale == BritishEnglishLocale && signMask == "#,##0 ?/16" ? " ft"
                 : locale == GermanLocale && signMask == "#,##0 ???/???" ? " m" : null;
             var suffix = unit is not null && (signMaps == 0 ? MatchesFractionLiteralTail(0, unit)
                 : tokens.Count > 1 && tokens[0].Code == "\"(\"" && MatchesFractionLiteralTail(1, unit + ")"));

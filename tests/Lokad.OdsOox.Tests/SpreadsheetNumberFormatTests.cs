@@ -587,22 +587,36 @@ public sealed class SpreadsheetNumberFormatTests
             : SpreadsheetStyleTests.Package("", styles, content);
     }
 
-    private const string FrenchGroupedSixteenthField = """
+    private const string GroupedSixteenthField = """
         <number:fraction number:min-integer-digits="1" number:grouping="true"
             number:min-numerator-digits="1" number:denominator-value="16"/>
         """;
-    private const string FrenchGroupedSixteenthDisplayLoss =
+    private const string GroupedSixteenthDisplayLoss =
         "Excel uses its configured grouping separator and can round fixed-sixteenth midpoint captions differently in this grouped fraction picture.";
 
     [Theory]
-    [InlineData(true, "#ff0000", FrenchGroupedSixteenthField, true)]
-    [InlineData(false, "#ff0000", FrenchGroupedSixteenthField, false)]
-    [InlineData(true, "#0000ff", FrenchGroupedSixteenthField, false)]
+    [InlineData(true, "#ff0000", GroupedSixteenthField, true)]
+    [InlineData(false, "#ff0000", GroupedSixteenthField, false)]
+    [InlineData(true, "#0000ff", GroupedSixteenthField, false)]
     [InlineData(true, "#ff0000", FixedFractionSignField, false)]
-    public async Task FrenchGroupedSixteenthSignsRequireTheQualifiedNamedRedPair(
-        bool named, string rgb, string positive, bool qualified)
+    public Task FrenchGroupedSixteenthSignsRequireTheQualifiedNamedRedPair(bool named, string rgb, string positive, bool qualified)
+        => AssertGroupedSixteenthSignPair(named, rgb, GroupedSixteenthField, positive, ("fr", "FR", "40C"), qualified);
+
+    [Theory]
+    [InlineData(true, false, false, true)]
+    [InlineData(true, true, true, true)]
+    [InlineData(false, false, false, false)]
+    [InlineData(true, true, false, false)]
+    public Task BritishGroupedSixteenthSignsRequireMatchingNamedRedPictures(
+        bool named, bool negativeFeet, bool nonnegativeFeet, bool qualified)
+        => AssertGroupedSixteenthSignPair(named, "#ff0000",
+            GroupedSixteenthField + (negativeFeet ? FeetSignText : ""),
+            GroupedSixteenthField + (nonnegativeFeet ? FeetSignText : ""), ("en", "GB", "809"), qualified);
+
+    private static async Task AssertGroupedSixteenthSignPair(bool named, string rgb, string negative, string positive,
+        (string Language, string Country, string Code) locale, bool qualified)
     {
-        var styles = AsymmetricFractionStyles(FrenchGroupedSixteenthField, positive, rgb, "fr", "FR");
+        var styles = AsymmetricFractionStyles(negative, positive, rgb, locale.Language, locale.Country);
         var content = Table("""
             <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-1234567.75"/>
             <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>
@@ -618,25 +632,31 @@ public sealed class SpreadsheetNumberFormatTests
             source, output, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
         Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
         Assert.Equal(0, output.Length);
-        Assert.Equal(qualified, Assert.Single(strict.Diagnostics).Message == FrenchGroupedSixteenthDisplayLoss);
+        Assert.Equal(qualified, Assert.Single(strict.Diagnostics).Message == GroupedSixteenthDisplayLoss);
 
         source.Position = 0;
         var lossy = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
         if (qualified)
         {
-            Assert.Equal(FrenchGroupedSixteenthDisplayLoss, Assert.Single(lossy.Diagnostics).Message);
+            Assert.Equal(GroupedSixteenthDisplayLoss, Assert.Single(lossy.Diagnostics).Message);
         }
         else
         {
             Assert.Contains(lossy.Diagnostics, diagnostic => diagnostic.Message == SpreadsheetNumberFormatsWarning);
-            Assert.DoesNotContain(lossy.Diagnostics, diagnostic => diagnostic.Message == FrenchGroupedSixteenthDisplayLoss);
+            Assert.DoesNotContain(lossy.Diagnostics, diagnostic => diagnostic.Message == GroupedSixteenthDisplayLoss);
         }
         using var zip = new ZipArchive(output, ZipArchiveMode.Read);
         var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
         Assert.Equal(new[] { "-1234567.75", "0", "2345.03125" }, cells.Select(cell => (string?)cell.Element(Main + "v")));
         Assert.Equal("2345+1/32", (string?)cells[2].Element(Main + "f"));
-        var code = qualified ? """[$-40C]#,##0 ?/16;[RED]\(#,##0 ?/16\)""" : "[$-40C]\"(\"#,##0 ?/16\")\"";
+        var code = (qualified, negative.EndsWith(FeetSignText, StringComparison.Ordinal)) switch
+        {
+            (true, false) => $$"""[$-{{locale.Code}}]#,##0 ?/16;[RED]\(#,##0 ?/16\)""",
+            (true, true) => $"[$-{locale.Code}]#,##0 ?/16\" ft\";[RED]\\(#,##0 ?/16\" ft)\"",
+            (false, true) => $"[$-{locale.Code}]\"(\"#,##0 ?/16\" ft\"\")\"",
+            _ => $"[$-{locale.Code}]\"(\"#,##0 ?/16\")\""
+        };
         Assert.All(cells, cell => Assert.Equal(code, Code(zip, cell)));
     }
 
