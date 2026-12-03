@@ -143,6 +143,90 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
+    [InlineData(true, false, "clustered", false)]
+    [InlineData(true, true, "clustered", false)]
+    [InlineData(false, false, "stacked", false)]
+    [InlineData(true, false, "stacked", true)]
+    [InlineData(false, false, "percentStacked", false)]
+    [InlineData(true, true, "percentStacked", false)]
+    public async Task AutomaticLocalBarsKeepTheirLiteralSeriesAndIndependentWall(bool horizontal, bool byRows, string grouping, bool sparse)
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", sparse ? "outline-wall-sparse" : "outline-wall", byRows);
+        using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
+        {
+            var document = SpreadsheetConversionTests.ReadXml(zip, Part);
+            var plot = Assert.Single(document.Descendants(OdfChart + "plot-area"));
+            var properties = SpreadsheetChartTests.StyleProperties(document, plot, "LocalBarPlot");
+            properties.SetAttributeValue(OdfChart + "vertical", horizontal ? "true" : null);
+            if (grouping != "clustered")
+            {
+                properties.SetAttributeValue(OdfChart + (grouping == "stacked" ? "stacked" : "percentage"), "true");
+                properties.SetAttributeValue(OdfChart + "treat-empty-cells", "use-zero");
+            }
+            if (grouping == "percentStacked")
+            {
+                var axis = Assert.Single(plot.Elements(OdfChart + "axis"), value => (string?)value.Attribute(OdfChart + "dimension") == "y");
+                var axisProperties = SpreadsheetChartTests.StyleProperties(document, axis, "LocalBarPctAxis");
+                axisProperties.SetAttributeValue(OdfChart + "link-data-style-to-source", "false");
+                axisProperties.SetAttributeValue(OdfChart + "interval-major", "0.2");
+                Assert.IsType<XElement>(axisProperties.Parent).SetAttributeValue(Style + "data-style-name", "LocalBarPct");
+                XNamespace number = "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0";
+                Assert.Single(document.Descendants(Office + "automatic-styles")).AddFirst(new XElement(number + "percentage-style",
+                    new XAttribute(Style + "name", "LocalBarPct"), new XElement(number + "number", new XAttribute(number + "decimal-places", "0"),
+                        new XAttribute(number + "min-integer-digits", "1")), new XElement(number + "text", "%")));
+            }
+            SpreadsheetChartTests.Write(zip, Part, document);
+        }
+        source.Position = 0;
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var workbook = new ZipArchive(output, ZipArchiveMode.Read);
+        var result = SpreadsheetConversionTests.ReadXml(workbook, "xl/charts/chart1.xml");
+        var bars = Assert.Single(result.Descendants(C + "barChart"));
+        Assert.Equal(horizontal ? "bar" : "col", (string?)bars.Element(C + "barDir")?.Attribute("val"));
+        Assert.Equal(grouping, (string?)bars.Element(C + "grouping")?.Attribute("val"));
+        Assert.Equal(grouping == "clustered" ? null : "100", (string?)bars.Element(C + "overlap")?.Attribute("val"));
+        Assert.Equal(grouping == "clustered" ? "gap" : "zero", (string?)Assert.Single(result.Descendants(C + "dispBlanksAs")).Attribute("val"));
+        Assert.Equal("ECAD87", (string?)bars.Parent?.Element(C + "spPr")?.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        var series = bars.Elements(C + "ser").ToArray();
+        Assert.Equal(new[] { "Plan", "Actual" }, series.Select(item => item.Element(C + "tx")?.Element(C + "v")?.Value));
+        Assert.All(series, item => Assert.Equal(new[] { "Q1", "Edited quarter", "Q3" }, Points(item, "strLit")));
+        Assert.Equal(new[] { "10", "72.125", "15" }, Points(series[0], "numLit"));
+        Assert.Equal(sparse ? new[] { "8", "14" } : new[] { "8", "13", "14" }, Points(series[1], "numLit"));
+        var points = Assert.Single(series[1].Descendants(C + "numLit"));
+        Assert.Equal("3", (string?)points.Element(C + "ptCount")?.Attribute("val"));
+        if (sparse) { Assert.Equal(new[] { "0", "2" }, points.Elements(C + "pt").Select(p => (string?)p.Attribute("idx"))); }
+        Assert.Empty(result.Descendants(C + "f"));
+    }
+
+    [Theory]
+    [InlineData("stacked", "true")]
+    [InlineData("auto-position", "false")]
+    public async Task LocalBarsOmitUnqualifiedStackOrManualLayout(string property, string setting)
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", "complete", false);
+        using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
+        {
+            var document = SpreadsheetConversionTests.ReadXml(zip, Part);
+            var plot = Assert.Single(document.Descendants(OdfChart + "plot-area"));
+            var properties = SpreadsheetChartTests.StyleProperties(document, plot, "LocalBarPlot");
+            properties.SetAttributeValue(OdfChart + "vertical", "true");
+            properties.SetAttributeValue(OdfChart + property, setting);
+            properties.SetAttributeValue(OdfChart + "treat-empty-cells", "leave-gap");
+            SpreadsheetChartTests.Write(zip, Part, document);
+        }
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        Assert.Contains(diagnostics.Diagnostics, diagnostic => diagnostic.Message.Contains("qualified bar or column layout", StringComparison.Ordinal));
+        using var workbook = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.Null(workbook.GetEntry("xl/charts/chart1.xml"));
+    }
+
+    [Theory]
     [InlineData("end", "r")]
     [InlineData("bottom", "b")]
     public async Task PairedLocalLegendPaintKeepsLiteralDataAndIndependentWall(string side, string nativeSide)

@@ -847,8 +847,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var doughnut = kind == SpreadsheetChartKind.Doughnut;
         var bars = kind == SpreadsheetChartKind.Bar;
         var area = kind == SpreadsheetChartKind.Area;
+        var localBars = chartLocal && bars;
         var localArea = chartLocal && area;
         var localLine = chartLocal && line;
+        var supportsLocalOrientation = localBars || localArea || localLine;
+        var requireDottedLocalRanges = localArea || localLine;
         ChartStyle? rowSeriesStyle = null;
         var supportsGrouping = bars || area || line;
         var circular = pie || doughnut;
@@ -867,6 +870,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var firstSliceAngle = 0;
         var grouping = ChartGrouping.Standard;
         var plainLegendPlot = false;
+        var qualifiedLocalBarPlot = false;
         var qualifiedLocalAreaPlot = false;
         var qualifiedLocalLinePlot = false;
         var stackedLocalAreaByRows = false;
@@ -891,19 +895,23 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             {
                 Once(ref plot);
                 var style = BindStyle(StyleUse.Plot, "plot");
-                var unknownLocalOrientation = (localArea || localLine) && (style?.HasUnqualifiedSeriesSource
+                var unknownLocalOrientation = supportsLocalOrientation && (style?.HasUnqualifiedSeriesSource
                     ?? (reader.GetAttribute("style-name", Chart) is not null));
-                if ((localArea || localLine) && style?.RowSeriesDiagnostic is not null) { rowSeriesStyle = style; }
+                if (supportsLocalOrientation && style?.RowSeriesDiagnostic is not null) { rowSeriesStyle = style; }
                 if (style is not null && supportsGrouping) { grouping = style.Grouping.GetValueOrDefault(); }
                 var plotVertical = style?.Vertical == true;
                 var groupedLine = line && grouping != ChartGrouping.Standard;
-                var horizontalLegendPlot = worksheetLinked && bars && plotVertical;
+                var automaticLocalBarLayout = localBars && (plotVertical || grouping != ChartGrouping.Standard || rowSeriesStyle is not null);
+                var nativeLocalBars = automaticLocalBarLayout && !unknownLocalOrientation && style?.HasThreeDimensionalProperty != true
+                    && (grouping == ChartGrouping.Standard || style?.BlankMode == ChartBlankMode.Zero);
+                requireDottedLocalRanges |= automaticLocalBarLayout;
+                var horizontalLegendPlot = bars && plotVertical && (worksheetLinked || nativeLocalBars);
                 var automaticLegendLayout = requiresAutomaticLegendLayout || groupedLine || horizontalLegendPlot;
                 stackedLocalAreaByRows = localArea && rowSeriesStyle is not null && grouping != ChartGrouping.Standard
                     && style?.BlankMode == ChartBlankMode.Zero;
                 var stackedLocalLine = localLine && groupedLine && style?.BlankMode == ChartBlankMode.Zero;
                 plainLegendPlot = (grouping == ChartGrouping.Standard || horizontalLegendPlot || stackedLocalAreaByRows
-                        || stackedLocalLine || worksheetLinked && (area || groupedLine && style?.BlankMode == ChartBlankMode.Zero))
+                        || stackedLocalLine || nativeLocalBars || worksheetLinked && (area || groupedLine && style?.BlankMode == ChartBlankMode.Zero))
                     && (!plotVertical || horizontalLegendPlot)
                     && (!(bars || automaticLegendLayout) || style?.HasThreeDimensionalProperty != true);
                 if (radar)
@@ -943,13 +951,14 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         { xml.Unsupported("An area chart cannot span empty cells. Blank cells use zero."); }
                         else if (area && mode == ChartBlankMode.Gap && grouping != ChartGrouping.Standard)
                         { xml.Unsupported("A stacked area chart uses zero for empty cells in XLSX."); }
-                        else if (connected || area || radar || mode == ChartBlankMode.Gap) { blankMode = mode; }
+                        else if (connected || area || radar || mode == ChartBlankMode.Gap
+                            || nativeLocalBars && grouping != ChartGrouping.Standard) { blankMode = mode; }
                         else { xml.Unsupported("This plot has no qualified mapping for the chart treat-empty-cells policy. Blank cells use gaps."); }
                     }
                 }
                 xml.CheckAttributes((Chart, "style-name"), (Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height"));
-                admitWall = chartLocal && (bars || localLine) && !horizontalBars
-                    && (grouping == ChartGrouping.Standard || stackedLocalLine)
+                admitWall = (localBars && (!automaticLocalBarLayout || nativeLocalBars)
+                        || localLine && (grouping == ChartGrouping.Standard || stackedLocalLine))
                     && style?.HasThreeDimensionalProperty != true;
                 var outer = ReadPlotRectangle();
                 await ChildrenAsync(xml, PlotChildAsync).ConfigureAwait(false);
@@ -967,6 +976,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                                 && (item.Marker.Symbol is not null) == markerOnlyRadar)));
                     CompleteLegendPaint(plainLegendPlot);
                 }
+                qualifiedLocalBarPlot = localBars && (!automaticLocalBarLayout || nativeLocalBars && !manualPosition && !manualSize);
                 qualifiedLocalAreaPlot = localArea && !unknownLocalOrientation && plainLegendPlot
                     && !manualPosition && !manualSize && blankMode == ChartBlankMode.Zero;
                 qualifiedLocalLinePlot = localLine && !unknownLocalOrientation
@@ -1052,7 +1062,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         ? LocalAreaDiagnostic()
                         : localLine
                             ? "A chart-local line chart requires automatic layout, qualified opaque strokes, markers and value-axis format, and typed local categories, series labels and values. The chart is omitted."
-                            : "A chart-local table requires a complete clustered column chart with typed local categories, series labels and values. The chart is omitted.");
+                            : "A chart-local table requires a qualified bar or column layout and typed local categories, series labels and values. The chart is omitted.");
                 return null;
             }
             if (localLine && series.Exists(item => item.Marker.Symbol is not null))
@@ -1174,8 +1184,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
 
         bool HasQualifiedLocalTable() =>
-            localData is not null && plot && valid && !horizontalBars
-            && (grouping == ChartGrouping.Standard || stackedLocalAreaByRows || qualifiedLocalLinePlot)
+            localData is not null && plot && valid
+            && (grouping == ChartGrouping.Standard || stackedLocalAreaByRows || qualifiedLocalLinePlot || qualifiedLocalBarPlot)
+            && (!localBars || qualifiedLocalBarPlot)
             && (!circular || clockwiseCircularSlices && series.Count == 1)
             && (rowSeriesStyle is null or { UsedBy: StyleUse.Plot })
             && (!localArea || qualifiedLocalAreaPlot)
@@ -1187,7 +1198,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (localLine ? HasSupportedLocalLineValueFormat(yAxis?.Style, out localLineAxisDisplayLoss) : yAxis?.Style?.LinkNumberFormat != true)
             && (grouping != ChartGrouping.PercentStacked || HasQualifiedLocalPercentAxis())
             && MatchesLocalData(localData, categories, series, nonnegativeValues: grouping == ChartGrouping.PercentStacked,
-                allowMissingValues: localLine);
+                allowMissingValues: localLine || qualifiedLocalBarPlot && grouping != ChartGrouping.Standard);
 
         bool HasSupportedLocalLineValueFormat(ChartStyle? style, out string? displayLoss)
         {
@@ -1243,7 +1254,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 Ticks: { MajorInterval: 0.2, MinorDivisor: null, Major: null, Minor: null, MarksAtLabels: null } }
             && numberFormats?.FindDefinition(new(false, formatName)) is
                 { Kind: NumberFormatKind.Percentage, Picture: { StandardCode: var code, ExtendedCode: null } }
-            && (code == "0%" || localLine && code == "[$-409]0%");
+            && (code == "0%" || (localLine || localBars) && code == "[$-409]0%");
 
         string LocalAreaDiagnostic() => rowSeriesStyle is not null && grouping == ChartGrouping.PercentStacked
             ? "A chart-local area chart requires an automatic percentage-stacked plot with explicit zero handling, a fixed 20% value-axis interval and 0% format, and complete nonnegative typed row-oriented data. The chart is omitted."
@@ -1783,7 +1794,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                             await OmitAsync(xml, "A scatter chart requires numeric X coordinates instead of categories.").ConfigureAwait(false);
                             return;
                         }
-                        axis.Categories = Range(reader.GetAttribute("cell-range-address", Table), sheet, bars, localArea || localLine);
+                        axis.Categories = Range(reader.GetAttribute("cell-range-address", Table), sheet, bars, requireDottedLocalRanges);
                         xml.CheckAttributes((Table, "cell-range-address"));
                         await ChildrenAsync(xml, () => OmitAsync(xml, "Chart categories must be a worksheet range.")).ConfigureAwait(false);
                     }
@@ -1850,7 +1861,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 { Color: not null, Width: > 0, Opacity: null, Visible: not false }
                 || dash == default && seriesStyle?.Graphic.Stroke.Kind is not (null or "solid")))
             { valid = false; }
-            var values = Range(reader.GetAttribute("values-cell-range-address", Chart), sheet, false, localArea || localLine);
+            var values = Range(reader.GetAttribute("values-cell-range-address", Chart), sheet, false, requireDottedLocalRanges);
             var labelText = reader.GetAttribute("label-cell-address", Chart);
             var label = labelText is null ? null : Range(labelText, sheet);
             var domainCount = 0;
