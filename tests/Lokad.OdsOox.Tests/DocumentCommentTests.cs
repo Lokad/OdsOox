@@ -553,6 +553,35 @@ public sealed class DocumentCommentTests
     public Task SameCellRangeRepliesRejectPartiallyReversedEnds()
         => CheckRangeReplyFallback("partial-reverse", rootFirst: true, cell: true);
 
+    [Fact]
+    public async Task OrdinaryBodyRangeRepliesPreserveOneInteriorTab()
+    {
+        using var source = TwoRangeReplies(false, "interior-tab", styled: false, rootFirst: false, cell: false);
+        await DocumentOutputAssertions.Inspect(await Convert(source), path =>
+        {
+            var annotations = DocumentAnnotations.Read(path);
+            Assert.Empty(annotations.Errors);
+            Assert.Equal(new[] { "Second", "Reply", "Root" }, annotations.Annotations.Select(comment => comment.Author));
+            Assert.All(annotations.Annotations, comment =>
+            {
+                Assert.Equal(new DocumentPosition(0, 0), comment.Start);
+                Assert.Equal(new DocumentPosition(0, 16), comment.End);
+            });
+
+            using var zip = ZipFile.OpenRead(path);
+            AssertOpenThreadLinks(zip, ["Second", "Reply"]);
+            var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+            Assert.Single(document.Descendants(W + "r").Elements(W + "tab"));
+        });
+    }
+
+    [Theory]
+    [InlineData("leading-tab")]
+    [InlineData("trailing-tab")]
+    [InlineData("repeated-tab")]
+    public Task OrdinaryBodyRangeRepliesRejectOtherTabPositions(string boundary)
+        => CheckRangeReplyFallback(boundary, rootFirst: false, cell: false);
+
     private static async Task CheckRangeReplyFallback(string boundary, bool rootFirst, bool cell)
     {
         using var source = TwoRangeReplies(false, boundary, rootFirst, rootFirst, cell);
@@ -586,7 +615,14 @@ public sealed class DocumentCommentTests
             <style:style style:name="Strong" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
             <style:style style:name="Emphasis" style:family="text"><style:text-properties fo:font-style="italic"/></style:style>
             """;
-        var selection = "North range text";
+        var selection = boundary switch
+        {
+            "interior-tab" => "North<text:tab/>range text",
+            "leading-tab" => "<text:tab/>North range text",
+            "trailing-tab" => "North range text<text:tab/>",
+            "repeated-tab" => "North<text:tab/><text:tab/>range text",
+            _ => "North range text"
+        };
         if (styled)
         {
             selection = rootFirst

@@ -149,6 +149,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         private bool threadResolved;
         private bool rangeStartsWithRoot;
         private bool reversedRangeEnds;
+        private bool containsTab;
         private int styledSpans;
         private ReplyStage stage;
         private Source? reply;
@@ -242,12 +243,23 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                         Reset();
                         StartAnnotation(xml, comments);
                         return;
+                    case ReplyStage.FindTextAfterTab:
+                        if (reader.NodeType == XmlNodeType.Text) { stage = ReplyStage.FindFirstEnd; return; }
+                        break;
                     case ReplyStage.FindText:
                     case ReplyStage.FindFirstEnd:
                         if (stage == ReplyStage.FindText && rangeStartsWithRoot && TryStartRangeSibling(xml, comments)) { return; }
                         if (reader.NodeType == XmlNodeType.Text) { stage = ReplyStage.FindFirstEnd; return; }
+                        if (stage == ReplyStage.FindFirstEnd && !cellThread && earlierRangeReply is not null
+                            && !containsTab && styledSpans == 0 && xml.Is(OdfPackage.Text, "tab") && reader.IsEmptyElement
+                            && xml.FirstUnsupportedAttribute() is null)
+                        {
+                            containsTab = true;
+                            stage = ReplyStage.FindTextAfterTab;
+                            return;
+                        }
                         // Writer can include two direct styled text spans in a shared selection.
-                        if ((cellThread || earlierRangeReply is not null) && styledSpans < 2
+                        if (!containsTab && (cellThread || earlierRangeReply is not null) && styledSpans < 2
                             && xml.Is(OdfPackage.Text, "span") && !reader.IsEmptyElement
                             && reader.GetAttribute("style-name", OdfPackage.Text) is { Length: > 0 }
                             && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null)
@@ -353,7 +365,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         private void Reset()
         {
             stage = ReplyStage.FindAnnotation;
-            threadResolved = rangeStartsWithRoot = reversedRangeEnds = false;
+            threadResolved = rangeStartsWithRoot = reversedRangeEnds = containsTab = false;
             styledSpans = 0;
             parent = reply = earlierRangeReply = null;
             terminal = firstTerminal = earlierRangeTerminal = null;
@@ -361,7 +373,8 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
 
         private enum ReplyStage
         {
-            FindAnnotation, ReplyBody, FindParent, ParentBody, FindReply, FindText, FindSpanText, FindSpanEnd, FindFirstEnd, FindSecondEnd, FindLastEnd
+            FindAnnotation, ReplyBody, FindParent, ParentBody, FindReply, FindText, FindTextAfterTab,
+            FindSpanText, FindSpanEnd, FindFirstEnd, FindSecondEnd, FindLastEnd
         }
     }
 
