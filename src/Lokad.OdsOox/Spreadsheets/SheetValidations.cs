@@ -173,6 +173,16 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         // Calc can retain the original coordinate after resaving a cross-sheet copy.
         // Keep local time bounds and the blank check at the copied cell.
         var singleCell = range.FirstColumn == range.LastColumn && range.FirstRow == range.LastRow;
+        if (singleCell && condition.HasRelativeDate1904ComparisonBound)
+        {
+            var previous = context.Cell;
+            context.Cell = cell;
+            try
+            {
+                context.Unsupported("This explicitly qualified relative 1904 DATE bound can resolve to a different cell in a native spreadsheet editor. Lossy conversion retains the native rule.");
+            }
+            finally { context.Cell = previous; }
+        }
         var callerRelativeTimeBound = condition is { Type: "time", First: { } lower }
             && (condition switch
             {

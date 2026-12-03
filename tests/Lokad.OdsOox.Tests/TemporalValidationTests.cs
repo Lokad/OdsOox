@@ -702,6 +702,57 @@ public sealed class TemporalValidationTests
         }
     }
 
+    [Fact]
+    public async Task Relative1904DateComparisonDiagnosesOnlyActiveExplicitSingletons()
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        var rules = string.Concat(
+            Rule("Absolute", "date", ">=[$Entry.$A$1]", "false", "Entry.D1"),
+            Rule("Relative", "date", ">=[Entry.A2]", "false", "Entry.D2"),
+            Rule("Mixed", "date", ">=[$Entry.$A3]", "true", "Entry.D3"),
+            Rule("SheetRelative", "date", ">=[Entry.$A$1]", "true", "Entry.D4"),
+            Rule("Implicit", "date", ">=[.A5]", "false", "Entry.D5"),
+            Rule("OtherOperator", "date", ">[$Entry.A6]", "false", "Entry.D6"),
+            Rule("Grouped", "date", ">=[$Entry.A7]", "false", "Entry.D7"),
+            Rule("Unused", "date", ">=[$Entry.A1]", "false", "Entry.D8"));
+        var rows = string.Concat(BoundCell("Absolute", false), BoundCell("Relative", false), BoundCell("Mixed", false),
+            BoundCell("SheetRelative", false), BoundCell("Implicit", false), BoundCell("OtherOperator", false),
+            BoundCell("Grouped", false), BoundCell("Grouped", false));
+        var body = "<table:content-validations>" + rules + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows);
+        using var strict = SpreadsheetStyleTests.Package("", "", epoch + body);
+        using var strictOutput = new MemoryStream();
+        using var strictBudget = new TrackingBudget(8 * 1024 * 1024);
+        var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(strict, strictOutput,
+            new(UnsupportedContentHandling.Strict), strictBudget, strictSink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Equal("D2", Assert.Single(strictSink.Diagnostics).Cell);
+
+        using var input = SpreadsheetStyleTests.Package("", "", epoch + body);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(["D2", "D3", "D4"], sink.Diagnostics.Select(d => d.Cell));
+        Assert.All(sink.Diagnostics, diagnostic =>
+        {
+            Assert.Equal(ConversionDiagnosticSeverity.Warning, diagnostic.Severity);
+            Assert.Equal("Entry", diagnostic.Sheet);
+            Assert.Contains("relative 1904 DATE bound", diagnostic.Message, StringComparison.Ordinal);
+        });
+        output.Position = 0;
+        await SpreadsheetFormulaTests.Validate(output);
+        output.Position = 0;
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        Assert.Equal(["D1", "D2", "D3", "D4", "D5", "D6", "D7:D8"],
+            SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation").Select(rule => (string?)rule.Attribute("sqref")));
+
+        using var defaultCalendar = SpreadsheetStyleTests.Package("", "", body);
+        using var defaultOutput = await SpreadsheetFormulaTests.Convert(defaultCalendar);
+        await SpreadsheetFormulaTests.Validate(defaultOutput);
+    }
+
     [Theory]
     [InlineData("1904-01-01")]
     [InlineData("1903-12-31")]

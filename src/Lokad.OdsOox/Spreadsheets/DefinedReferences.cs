@@ -206,6 +206,10 @@ internal sealed partial class OpenFormula
     internal static string? ReadNameAliasBasis(string source)
         => source.Length <= MaxFormulaLength && ParseEndpoint(source).Address is { Shape: 0 } cell ? cell.Sheet : null;
 
+    internal static bool IsExplicitRelativeCellAtBase(string source, string basis)
+        => ParseEndpoint(source).Address is { Shape: 0, Sheet: { } sheet, Absolute: false }
+            && string.Equals(sheet, ReadNameAliasBasis(basis), StringComparison.OrdinalIgnoreCase);
+
     // A selector declared at workbook scope still sees names at its definition base.
     // Local definitions use the prior visible name at their base.
     internal static bool PreferLocalName(int? owner, int basis, int definitionOrder, int targetOrder, bool hasGlobal, bool referenceSelector)

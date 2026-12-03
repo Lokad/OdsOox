@@ -15,6 +15,7 @@ internal sealed record ValidationCondition(string Type, string Operator, Validat
 {
     public OpenFormula.LocalValidationBase? GroupedTemporalOrigin { get; init; }
     public bool UseCallerDate1904BlankGuard { get; init; }
+    public bool HasRelativeDate1904ComparisonBound { get; init; }
 }
 internal sealed record ValidationMessage(bool Display, string Title, string Text, string Style);
 internal sealed record ValidationRule(ValidationCondition? Condition, bool AllowEmpty, ValidationMessage? Help, ValidationMessage? Error, bool ShowList)
@@ -186,9 +187,15 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             _ = BoundsSeparator(first, false, out var junction);
             if (junction) { return Unsupported(); }
             var value = Operand(first);
-            return value is null ? null : new(type, op, value, null)
+            if (value is null) { return null; }
+            var callerBlankGuard = date1904 && IsAbsoluteDateCell(first, value);
+            return new(type, op, value, null)
             {
-                UseCallerDate1904BlankGuard = date1904 && IsAbsoluteDateCell(first, value)
+                UseCallerDate1904BlankGuard = callerBlankGuard,
+                HasRelativeDate1904ComparisonBound = date1904 && !callerBlankGuard && op == "greaterThanOrEqual"
+                    && basis is not null && value is ReferencedValidationOperand
+                        { Source: ReferencedValidationSource { Kind: ValidationFormulaKind.CellReference, Scoped: false, Expression: not null } }
+                    && IsBracketedValidationReference(first) && OpenFormula.IsExplicitRelativeCellAtBase(first[1..^1].ToString(), basis)
             };
         }
         var comma = BoundsSeparator(expression, false, out _);
