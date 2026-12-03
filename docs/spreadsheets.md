@@ -166,7 +166,9 @@ An en-US worksheet sign pair with red negatives also supports optional mixed pic
 capped at 99 for nonnegative values and 999 for negatives. Applying this pair in a
 differential format requires loss permission.
 A Calc maximum numerator width equal to the explicit minimum is redundant on a fixed
-worksheet fraction.
+worksheet fraction. Two authored blank whole slots also stay editable in the
+ungrouped en-US fixed-sixteenth picture with two optional numerator slots,
+including matching sign pairs. Its sign pair requires loss permission in differential formats.
 Calc and Excel can round halfway values differently in fixed fractions.
 
 Calc's extended zero-filled numerators stay editable in worksheet pictures capped at 99 or

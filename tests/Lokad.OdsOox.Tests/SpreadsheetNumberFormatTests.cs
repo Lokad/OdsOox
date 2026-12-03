@@ -328,6 +328,49 @@ public sealed class SpreadsheetNumberFormatTests
         => FractionPaintStyles(negative, nonnegative, "value()&gt;=0", true, rgb)
             .Replace("""style:name="Nonnegative" """, """style:name="Nonnegative" style:volatile="true" """, StringComparison.Ordinal);
 
+    private const string BlankWholeFixedFractionField = """
+        <number:fraction number:min-integer-digits="2" number:min-numerator-digits="2" number:denominator-value="16"
+            xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"
+            loext:max-blank-integer-digits="2" loext:max-numerator-digits="2"/>
+        """;
+
+    [Fact]
+    public Task FixedSixteenthsKeepIndependentlyEditableBlankWholeAndSignSections() =>
+        AssertEditableSignSections("number", "", BlankWholeFixedFractionField, "", ClosingSignText, "en", "US",
+            true, """[$-409]?? ??/16;[RED]\(?? ??/16\)""");
+
+    [Fact]
+    public async Task StandaloneFixedSixteenthsKeepBlankWholeSlots()
+    {
+        await WithOutput("", StandaloneBlankWholeStyles(BlankWholeFixedFractionField), Table("""
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-0.5"/>
+            """), zip =>
+        {
+            var cell = Cell(zip);
+            Assert.Equal("-0.5", (string?)cell.Element(Main + "v"));
+            Assert.Equal("[$-409]?? ??/16", Code(zip, cell));
+        });
+    }
+
+    [Theory]
+    [InlineData("loext:max-blank-integer-digits=\"2\"", "loext:max-blank-integer-digits=\"1\"")]
+    [InlineData("number:denominator-value=\"16\"", "number:denominator-value=\"32\"")]
+    [InlineData("number:denominator-value=\"16\"", "number:denominator-value=\"16\" number:grouping=\"true\"")]
+    public async Task UnqualifiedFixedBlankWholeShapesStillRequireLossPermission(string before, string after)
+    {
+        var field = BlankWholeFixedFractionField.Replace(before, after, StringComparison.Ordinal);
+        using var source = SpreadsheetStyleTests.Package("", StandaloneBlankWholeStyles(field),
+            Table("""<table:table-cell table:style-name="Cell" office:value-type="float" office:value="0.5"/>"""));
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+    }
+
+    private static string StandaloneBlankWholeStyles(string field) => $"""
+        <office:automatic-styles>
+          <number:number-style style:name="Fixed" number:language="en" number:country="US">{field}</number:number-style>
+          <style:style style:name="Cell" style:family="table-cell" style:data-style-name="Fixed"/>
+        </office:automatic-styles>
+        """;
+
     private static string WithZeroNumerator(string field, string zeros)
     {
         const string loext = " xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\"";

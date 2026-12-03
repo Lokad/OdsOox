@@ -99,7 +99,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             if (composite.Length > 255) { continue; }
             Admit(composite.Length);
             sign.Composite = composite;
-            sign.WorksheetOnlyComposite = differentMasks || nonnegative.Color != NumberSectionColor.None || IsNewPaletteColor(sign.Color);
+            sign.WorksheetOnlyComposite |= differentMasks || nonnegative.Color != NumberSectionColor.None || IsNewPaletteColor(sign.Color);
             sign.VolatilePartner = RetainVolatilePartner(nonnegative);
         }
         foreach (var definition in definitions.Values)
