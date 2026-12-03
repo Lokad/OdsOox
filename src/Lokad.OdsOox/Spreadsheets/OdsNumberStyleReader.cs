@@ -214,9 +214,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             var fraction = ReadFraction(xml, worksheetUsNumber, standalone,
                                 out blankWholeFraction, out pendingZeroDenominator, out var fractionGrouping);
                             var namedFractionOnly = locale == FrenchLocale
-                                || SpreadsheetNumberFormats.IsNamedRegionalGroupedOptionalFraction(locale, fraction) || (locale, fraction) is
-                                (GermanLocale, "#,##0 ???/???" or "#,##0 ?/16" or "#,##0 ??/32" or "#,##0 00/??" or "#,##0 000/???")
-                                or (BritishEnglishLocale, "#,##0 ?/16" or "#,##0 ??/32");
+                                || SpreadsheetNumberFormats.IsNamedRegionalGroupedOptionalFraction(locale, fraction)
+                                || SpreadsheetNumberFormats.IsNamedRegionalGroupedFixedFraction(locale, fraction)
+                                || (locale, fraction) is (GermanLocale, "#,##0 ???/???" or "#,##0 00/??" or "#,##0 000/???");
                             fractionDisplayLoss = signProfile && (locale != ItalianLocale || !fractionGrouping || fraction != "??/??")
                                 && (!namedFractionOnly || scope == StyleScope.Named)
                                 && SpreadsheetNumberFormats.FractionSignDisplayLoss(locale, fraction) is not null;
@@ -657,8 +657,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         { Section = NumberSignSection.Positive };
                 }
             }
-            var regionalGroupedFixed = fractionDisplayLoss && signMask is ("#,##0 ?/16" or "#,##0 ??/32")
-                && locale is (FrenchLocale or BritishEnglishLocale or GermanLocale);
+            var regionalGroupedFixed = fractionDisplayLoss && SpreadsheetNumberFormats.IsNamedRegionalGroupedFixedFraction(locale, signMask);
             var groupedZeroFilled = fractionDisplayLoss && signMask is ("#,##0 00/??" or "#,##0 000/???");
             var britishGroupedThreeDigitZeroFilled = locale == BritishEnglishLocale && signMask == "#,##0 000/???"
                 && scope == StyleScope.Named && (signMaps == 1 || volatileDiagnostic is not null);

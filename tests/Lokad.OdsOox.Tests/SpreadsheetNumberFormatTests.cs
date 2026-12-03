@@ -772,6 +772,34 @@ public sealed class SpreadsheetNumberFormatTests
         int denominator, bool named, string negativeUnit, string nonnegativeUnit, bool qualified)
         => AssertGroupedFixedFractionUnitPair(denominator, named, negativeUnit, nonnegativeUnit, ("en", "GB", "809"), qualified);
 
+    [Theory]
+    [InlineData("es", "ES", "C0A", 16, true, "", "", true)]
+    [InlineData("es", "ES", "C0A", 16, true, " m", " m", true)]
+    [InlineData("es", "ES", "C0A", 16, true, " ft", " ft", true)]
+    [InlineData("es", "ES", "C0A", 32, true, "", "", true)]
+    [InlineData("es", "ES", "C0A", 32, true, " m", " m", true)]
+    [InlineData("es", "ES", "C0A", 32, true, " ft", " ft", true)]
+    [InlineData("es", "ES", "C0A", 32, false, " m", " m", false)]
+    [InlineData("it", "IT", "410", 16, true, "", "", true)]
+    [InlineData("it", "IT", "410", 16, true, " m", " m", true)]
+    [InlineData("it", "IT", "410", 16, true, " ft", " ft", true)]
+    [InlineData("it", "IT", "410", 32, true, "", "", true)]
+    [InlineData("it", "IT", "410", 32, true, " m", " m", true)]
+    [InlineData("it", "IT", "410", 32, true, " ft", " ft", true)]
+    [InlineData("it", "IT", "410", 32, false, " m", " m", false)]
+    [InlineData("nl", "NL", "413", 16, true, "", "", true)]
+    [InlineData("nl", "NL", "413", 16, true, " m", " m", true)]
+    [InlineData("nl", "NL", "413", 16, true, " ft", " ft", true)]
+    [InlineData("nl", "NL", "413", 32, true, "", "", true)]
+    [InlineData("nl", "NL", "413", 32, true, " m", " m", true)]
+    [InlineData("nl", "NL", "413", 32, true, " ft", " ft", true)]
+    [InlineData("nl", "NL", "413", 32, false, " m", " m", false)]
+    [InlineData("it", "IT", "410", 16, true, " m", " ft", false)]
+    [InlineData("nl", "NL", "413", 32, true, " ft", "", false)]
+    public Task RegionalGroupedFixedFractionSignsRequireMatchingNamedRedSections(
+        string language, string country, string locale, int denominator, bool named, string negativeUnit, string nonnegativeUnit, bool qualified)
+        => AssertGroupedFixedFractionUnitPair(denominator, named, negativeUnit, nonnegativeUnit, (language, country, locale), qualified);
+
     private static Task AssertGroupedFixedFractionUnitPair(
         int denominator, bool named, string negativeUnit, string nonnegativeUnit, (string Language, string Country, string Code) locale, bool qualified)
     {

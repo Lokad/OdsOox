@@ -162,7 +162,7 @@ Sign pairs match by picture and locale unless specified.
 | Named en-GB grouped variable worksheet pairs with loss permission | Cap 99 or 999 with red negatives keeps matching ` m`. The three-digit zero-filled picture keeps matching ` ft` or ` m`. |
 | Named fr-FR grouped variable worksheet pairs with loss permission | Cap 99 or 999 with red negatives keeps matching ` ft` or ` m`, including `#,##0 00/??` and `#,##0 000/???`. |
 | Named es-ES, it-IT and nl-NL grouped variable worksheet pairs with loss permission | Cap 99 or 999, optional numerators and red negatives, with or without matching ` m`. Excel grouping and small-nonzero captions can differ. |
-| Named de-DE, en-GB and fr-FR grouped fixed worksheet pairs with loss permission | `#,##0 ?/16` and `#,##0 ??/32` keep red negatives and optional matching ` ft` or ` m`. Excel uses its configured grouping separator and can round midpoint captions differently. |
+| Named de-DE, en-GB, es-ES, fr-FR, it-IT and nl-NL grouped fixed worksheet pairs with loss permission | `#,##0 ?/16` and `#,##0 ??/32` keep red negatives and optional matching ` ft` or ` m`. Excel uses its configured grouping separator and can round midpoint captions differently. |
 
 Ungrouped en-US worksheets keep two blank whole slots in standalone pictures and matching
 sign pairs. Fixed sixteenths use two optional numerator slots. With loss permission,
@@ -191,7 +191,7 @@ Spacing and near-zero captions can differ. Capped it-IT improper and de-DE or fr
 grouped optional pictures can show zero for small nonzero values. Excel can show
 one fewer zero in rounded-zero mixed pictures with zero-filled numerators. In
 `# ??/00`, Excel hides the rounded-zero fraction and Calc displays `0/01`.
-Fixed-fraction midpoints can differ in grouped fr-FR and either branch of the en-US fixed pair. At one denominator digit,
+Fixed-fraction midpoints can also differ in either branch of the en-US fixed pair. At one denominator digit,
 Excel suppresses mixed `±0.0625` and shows improper `0/1`. Calc shows `±1/9`.
 Excel also suppresses `±1/99999999` and can show different nonzero approximations in wider
 pictures. Excel retains all-nine widths 8–30 with zero or full denominator padding.

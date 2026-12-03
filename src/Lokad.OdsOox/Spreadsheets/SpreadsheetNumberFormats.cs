@@ -46,6 +46,23 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         (OdsNumberStyleReader.FrenchLocale or OdsNumberStyleReader.SpanishLocale or OdsNumberStyleReader.ItalianLocale
             or OdsNumberStyleReader.NetherlandsDutchLocale, "#,##0 ??/??" or "#,##0 ???/???" or "#,##0 ??/??\" m\"" or "#,##0 ???/???\" m\"");
 
+    internal static bool IsNamedRegionalGroupedFixedFraction(string? locale, string mask) =>
+        RegionalGroupedFixedFractionDisplayLoss(locale, mask) is not null;
+
+    private static string? RegionalGroupedFixedFractionDisplayLoss(string? locale, string mask)
+    {
+        if (locale is not (OdsNumberStyleReader.FrenchLocale or OdsNumberStyleReader.BritishEnglishLocale or OdsNumberStyleReader.GermanLocale
+            or OdsNumberStyleReader.SpanishLocale or OdsNumberStyleReader.ItalianLocale or OdsNumberStyleReader.NetherlandsDutchLocale)) { return null; }
+        return mask switch
+        {
+            "#,##0 ?/16" or "#,##0 ?/16\" m\"" or "#,##0 ?/16\" ft\"" =>
+                "Excel uses its configured grouping separator and can round fixed-sixteenth midpoint captions differently in this grouped fraction picture.",
+            "#,##0 ??/32" or "#,##0 ??/32\" m\"" or "#,##0 ??/32\" ft\"" =>
+                "Excel uses its configured grouping separator and can round fixed-thirty-second midpoint captions differently in this grouped fraction picture.",
+            _ => null
+        };
+    }
+
     internal static string? FractionSignDisplayLoss(string? locale, string mask) => (locale, mask) switch
     {
         ("409", "?? ??/??" or "?? ???/???") => AlignedVariableFractionDisplayLoss,
@@ -64,13 +81,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 "#,##0 00/??" or "#,##0 000/???" or "#,##0 00/??\" m\"" or "#,##0 000/???\" m\""
                     or "#,##0 00/??\" ft\"" or "#,##0 000/???\" ft\"") =>
             "Excel uses its configured grouping separator in this grouped fraction picture.",
-        (OdsNumberStyleReader.FrenchLocale or OdsNumberStyleReader.BritishEnglishLocale or OdsNumberStyleReader.GermanLocale,
-            "#,##0 ?/16" or "#,##0 ?/16\" m\"" or "#,##0 ?/16\" ft\"") =>
-            "Excel uses its configured grouping separator and can round fixed-sixteenth midpoint captions differently in this grouped fraction picture.",
-        (OdsNumberStyleReader.FrenchLocale or OdsNumberStyleReader.BritishEnglishLocale or OdsNumberStyleReader.GermanLocale,
-            "#,##0 ??/32" or "#,##0 ??/32\" m\"" or "#,##0 ??/32\" ft\"") =>
-            "Excel uses its configured grouping separator and can round fixed-thirty-second midpoint captions differently in this grouped fraction picture.",
-        _ => null
+        _ => RegionalGroupedFixedFractionDisplayLoss(locale, mask)
     };
     // Excel's custom format capacity varies by language version.
     private const int MaxCustomFormats = 200;
