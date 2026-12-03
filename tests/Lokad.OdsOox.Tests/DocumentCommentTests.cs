@@ -476,6 +476,14 @@ public sealed class DocumentCommentTests
     public Task OrdinaryBodyRangeRepliesPreserveReversedEnds(bool rootFirst, bool resolved)
         => CheckRangeReplies(resolved, styled: true, rootFirst, cell: false, reversed: true);
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public Task SameCellRangeRepliesPreserveReversedEnds(bool rootFirst, bool resolved)
+        => CheckRangeReplies(resolved, styled: true, rootFirst, cell: true, reversed: true);
+
     private static async Task CheckRangeReplies(bool resolved, bool styled, bool rootFirst, bool cell, bool reversed)
     {
         using var source = TwoRangeReplies(resolved, reversed ? "reverse-ends" : "", styled, rootFirst, cell);
@@ -540,6 +548,10 @@ public sealed class DocumentCommentTests
     [Fact]
     public Task OrdinaryBodyRangeRepliesRejectPartiallyReversedEnds()
         => CheckRangeReplyFallback("partial-reverse", rootFirst: true, cell: false);
+
+    [Fact]
+    public Task SameCellRangeRepliesRejectPartiallyReversedEnds()
+        => CheckRangeReplyFallback("partial-reverse", rootFirst: true, cell: true);
 
     private static async Task CheckRangeReplyFallback(string boundary, bool rootFirst, bool cell)
     {

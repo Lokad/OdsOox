@@ -140,7 +140,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     }
 
     // Writer serializes same-range replies outside their roots, with adjacent markers.
-    // Cell ranges close in opening order. Writer body resaves can reverse all three markers in a two-reply range.
+    // Writer resaves can reverse all three closing markers in a two-reply range.
     // At a shared point it writes the named root immediately before its unnamed replies.
     public struct CoextensiveReplyScan
     {
@@ -261,7 +261,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                             ? earlierRangeReply ?? reply : parent;
                         if (!Closes(xml, comments, firstEnd))
                         {
-                            if (cellThread || earlierRangeReply is null || !Closes(xml, comments, rangeStartsWithRoot ? reply : parent))
+                            if (earlierRangeReply is null || !Closes(xml, comments, rangeStartsWithRoot ? reply : parent))
                             { break; }
                             reversedRangeEnds = true;
                         }
