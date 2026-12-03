@@ -1420,11 +1420,11 @@ categories follow the blank corner in the top row. Each later row holds one seri
 name in the first column.
 
 - **Local lines** use straight opaque strokes, no markers and gaps for empty cells. Value axes
-  support General and fixed unlinked formats such as `0.00`, with one required integer digit,
-  mandatory decimals and default or explicit en-US locale. With loss permission, rectangular
-  dashes keep one segment or two groups of one or two segments, using positive whole percentages
-  of stroke width for lengths and the gap. XLSX keeps independent strokes. A named Calc preset
-  can change several series together.
+  support General and fixed unlinked formats such as `0.00`, `0%` and `0.0%`. These pictures use
+  one required integer digit, mandatory decimal places and default or explicit en-US locale.
+  With loss permission, rectangular dashes keep one segment or two groups of one or two segments.
+  Lengths and gaps use positive whole percentages of stroke width. XLSX keeps independent
+  strokes. A named Calc preset can change several series together.
 - **Local areas** use zero for empty cells. Row-oriented stacks require explicit
   `chart:treat-empty-cells="use-zero"`. Percentage stacks also need nonnegative data,
   an automatic value range, a 20% major interval and an independent `0%` axis format.

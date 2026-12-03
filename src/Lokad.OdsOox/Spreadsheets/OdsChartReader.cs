@@ -1043,7 +1043,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     : localArea
                         ? LocalAreaDiagnostic()
                         : localLine
-                            ? "A chart-local line chart requires automatic unstacked straight lines with opaque strokes, no markers, a General value axis and complete typed local categories, series labels and values. The chart is omitted."
+                            ? "A chart-local line chart requires automatic unstacked straight lines with opaque strokes, no markers, a supported value-axis format and complete typed local categories, series labels and values. The chart is omitted."
                             : "A chart-local table requires a complete clustered column chart with typed local categories, series labels and values. The chart is omitted.");
                 return null;
             }
@@ -1176,12 +1176,19 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             if (style?.DataStyle is not { } name) { return true; }
             if (numberFormats?.FindDefinition(new(false, name)) is not
-                { Kind: NumberFormatKind.Number, Picture: { StandardCode: var code, ExtendedCode: null } }) { return false; }
-            if (code == "General") { return true; }
+                { Kind: NumberFormatKind.Number or NumberFormatKind.Percentage,
+                    Picture: { StandardCode: var code, ExtendedCode: null } } format) { return false; }
+            if (format.Kind == NumberFormatKind.Number && code == "General") { return true; }
             if (style.LinkNumberFormat != false) { return false; }
             var picture = code.AsSpan();
             const string enUs = "[$-409]";
             if (picture.StartsWith(enUs, StringComparison.Ordinal)) { picture = picture[enUs.Length..]; }
+            if (format.Kind == NumberFormatKind.Percentage)
+            {
+                if (!picture.EndsWith("%", StringComparison.Ordinal)) { return false; }
+                picture = picture[..^1];
+                if (picture.SequenceEqual("0")) { return true; }
+            }
             return picture.Length > 2 && picture.StartsWith("0.", StringComparison.Ordinal)
                 && picture[2..].IndexOfAnyExcept('0') < 0;
         }

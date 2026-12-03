@@ -424,6 +424,9 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("line-fixed-one-decimal", "0.0")]
     [InlineData("line-fixed-three-decimals", "0.000")]
     [InlineData("line-fixed-en-us", "[$-409]0.00")]
+    [InlineData("line-fixed-percent", "0%")]
+    [InlineData("line-fixed-one-decimal-percent", "0.0%")]
+    [InlineData("line-fixed-en-us-percent", "[$-409]0.00%")]
     public async Task LocalLineValueAxisKeepsAnUnlinkedMandatoryDecimalPicture(string mutation, string picture)
     {
         using var source = await LocalChartAsync("Plan", "72.125", mutation);
@@ -489,7 +492,8 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("line-fixed-optional-decimal")]
     [InlineData("line-fixed-grouped-decimal")]
     [InlineData("line-fixed-fr-fr")]
-    [InlineData("line-fixed-percent")]
+    [InlineData("line-linked-percent")]
+    [InlineData("line-fixed-optional-percent")]
     [InlineData("line-translucent")]
     public async Task UnqualifiedLocalLineIsDiagnosedAndOmitted(string mutation)
     {
@@ -911,29 +915,31 @@ public sealed class SpreadsheetChartLocalDataTests
         valueProperties.SetAttributeValue(OdfChart + "link-data-style-to-source", fixedPicture ? "false" : "true");
         var valueStyle = Assert.IsType<XElement>(valueProperties.Parent);
         valueStyle.SetAttributeValue(Style + "data-style-name", "LocalLineValue");
+        var percentage = mutation.EndsWith("-percent", StringComparison.Ordinal);
         var digits = new XElement(number + "number", new XAttribute(number + "min-integer-digits", "1"));
         var places = mutation switch
         {
-            "line-fixed-one-decimal" => 1,
+            "line-fixed-one-decimal" or "line-fixed-one-decimal-percent" or "line-linked-percent" => 1,
             "line-fixed-three-decimals" => 3,
-            "line-fixed-en-us" or "line-fixed-fr-fr" or "line-linked-alternate-format"
-                or "line-fixed-optional-decimal" or "line-fixed-grouped-decimal" => 2,
+            "line-fixed-en-us" or "line-fixed-en-us-percent" or "line-fixed-fr-fr" or "line-linked-alternate-format"
+                or "line-fixed-optional-decimal" or "line-fixed-optional-percent" or "line-fixed-grouped-decimal" => 2,
             "line-fixed-percent" => 0,
             _ => (int?)null
         };
         if (places is { } count)
         {
             digits.SetAttributeValue(number + "decimal-places", count);
-            digits.SetAttributeValue(number + "min-decimal-places", mutation == "line-fixed-optional-decimal" ? 1 : count);
+            digits.SetAttributeValue(number + "min-decimal-places",
+                mutation is "line-fixed-optional-decimal" or "line-fixed-optional-percent" ? 1 : count);
         }
         if (mutation == "line-fixed-grouped-decimal") { digits.SetAttributeValue(number + "grouping", "true"); }
-        var format = new XElement(number + (mutation == "line-fixed-percent" ? "percentage-style" : "number-style"),
+        var format = new XElement(number + (percentage ? "percentage-style" : "number-style"),
             new XAttribute(Style + "name", "LocalLineValue"), digits);
-        if (mutation == "line-fixed-percent") { format.Add(new XElement(number + "text", "%")); }
-        if (mutation is "line-fixed-en-us" or "line-fixed-fr-fr")
+        if (percentage) { format.Add(new XElement(number + "text", "%")); }
+        if (mutation is "line-fixed-en-us" or "line-fixed-en-us-percent" or "line-fixed-fr-fr")
         {
-            format.SetAttributeValue(number + "language", mutation == "line-fixed-en-us" ? "en" : "fr");
-            format.SetAttributeValue(number + "country", mutation == "line-fixed-en-us" ? "US" : "FR");
+            format.SetAttributeValue(number + "language", mutation == "line-fixed-fr-fr" ? "fr" : "en");
+            format.SetAttributeValue(number + "country", mutation == "line-fixed-fr-fr" ? "FR" : "US");
         }
         valueStyle.AddBeforeSelf(format);
         if (mutation.StartsWith("line-wall-", StringComparison.Ordinal))
