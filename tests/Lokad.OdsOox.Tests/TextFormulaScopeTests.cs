@@ -306,6 +306,12 @@ public sealed class TextFormulaScopeTests
         """IFERROR(_xlfn.TEXTJOIN("|",FALSE(),A2:B3)&"!","none")""", false)]
     [InlineData("Other Spreadsheet/1", """IFNA(COM.MICROSOFT.TEXTJOIN("|";FALSE();[.A2:.B3]);"no NA")""",
         """_xlfn.IFNA(_xlfn.TEXTJOIN("|",FALSE(),A2:B3),"no NA")""", false)]
+    [InlineData("Other Spreadsheet/1", """IFERROR(COM.MICROSOFT.TEXTJOIN("|";FALSE();[.A2:.B3]);[.B3])""",
+        """IFERROR(_xlfn.TEXTJOIN("|",FALSE(),A2:B3),B3)""", false)]
+    [InlineData("LibreOffice/26.8", """IFERROR(COM.MICROSOFT.TEXTJOIN("|";FALSE();[.A2:.B3]);[.B3]+1)""",
+        """IFERROR(_xlfn.TEXTJOIN("|",FALSE(),A2:B3),B3+1)""", false)]
+    [InlineData("LibreOffice/26.8", "IFERROR(COM.MICROSOFT.TEXTJOIN(\"|\";FALSE();[.A2:.B3]);[.B3])&\"!\"",
+        "IFERROR(_xlfn.TEXTJOIN(\"|\",FALSE(),A2:B3),B3)&\"!\"", false)]
     public async Task TextJoinNormalizesCompleteCalcTextResultArms(string generator, string authored, string expected, bool array)
     {
         using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + authored, "string", "saved"), "");
@@ -322,6 +328,41 @@ public sealed class TextFormulaScopeTests
             Assert.Equal("saved", (string?)cell.Element(SpreadsheetPrintTests.S + "v"));
             Assert.Null(cell.Attribute("cm"));
         });
+    }
+
+    [Theory]
+    [InlineData("IFERROR", "[.B3]", "IFERROR", "B3")]
+    [InlineData("IFNA", "[.$B$3]", "_xlfn.IFNA", "$B$3")]
+    public async Task TextJoinReportsTheLiveFallbackTypeLoss(string authored, string sourceRef, string native, string targetRef)
+    {
+        var formula = $"""of:={authored}(COM.MICROSOFT.TEXTJOIN("|";FALSE();[.A2:.B3]);{sourceRef})""";
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(formula, "string", "saved"), "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            input, output, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, budget.Current);
+        var diagnostic = Assert.Single(strict.Diagnostics);
+        Assert.Contains("fallback is a live cell", diagnostic.Message);
+        Assert.Equal("A1", diagnostic.Cell);
+
+        input.Position = 0;
+        output.SetLength(0);
+        output.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(
+            input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Equal(diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(lossy.Diagnostics));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        var storedFormula = Assert.IsType<XElement>(cell.Element(SpreadsheetPrintTests.S + "f"));
+        Assert.Empty(storedFormula.Attributes());
+        Assert.Equal($"""{native}(_xlfn.TEXTJOIN("|",FALSE(),A2:B3),{targetRef})""", storedFormula.Value);
+        Assert.Equal("str", (string?)cell.Attribute("t"));
+        Assert.Equal("saved", (string?)cell.Element(SpreadsheetPrintTests.S + "v"));
     }
 
     [Fact]

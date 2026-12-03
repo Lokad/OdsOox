@@ -1004,9 +1004,16 @@ internal sealed partial class OpenFormula
         {
             if (tokens[0].Text is not ("IFERROR(" or "IFNA(")
                 || frame is not { Separators: 1, Start: 3 } || tokens.Count != 4
-                || first is not { } primary || !ReferenceEquals(tokens[1].Text, primary.Carrier)
-                || ReadArm(tokens[3], second) is not { } fallback)
+                || first is not { } primary || !ReferenceEquals(tokens[1].Text, primary.Carrier))
             { return null; }
+            if (ReadArm(tokens[3], second) is not { } fallback)
+            {
+                if (IsLiveAuthoredCell((3, 4)) && tokens[3].Text.AsSpan().IndexOfAny('!', ':') < 0)
+                {
+                    context.Unsupported("The XLSX TEXTJOIN error handler can return a different type from Calc after reference deletion and reopening when the fallback is a live cell. Lossy conversion retains the native formula.");
+                }
+                return null;
+            }
             var name = tokens[0].Text == "IFERROR(" ? "IFERROR" : "_xlfn.IFNA";
             conditional = NativeCall(name, [primary.Replacement, fallback]);
         }
