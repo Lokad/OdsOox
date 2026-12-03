@@ -60,6 +60,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     public bool? CaseSensitive { get; set; }
     public bool NeedsUnicodeTextPositions { get; private set; }
     public FormulaMatchSyntax MatchingSyntax { get; set; } = FormulaMatchSyntax.RegularExpression;
+    public StringReferenceSyntax StringReferences { get; set; }
     public bool DateCalendarSupported { get; set; } = true;
     public int NullYear { get; set; } = 1930;
     public string? RelativeBaseSheet => nameBase?.Sheet;
@@ -318,6 +319,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                             InnermostMappedCall(), preciseOrdinals: reuseIndexProjection && call.WorksheetIndex == WorksheetIndexUse.Scalar),
                         "INDEX" => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
                         "OFFSET" => CompileOffset(call, source.AsSpan(position + 1).TrimStart()),
+                        "INDIRECT" => CompileIndirect(call),
                         "MULTINOMIAL" => CompileMultinomial(call),
                         "GCD" or "LCM" => CompileIntegerReduction(call),
                         "IRR" => CompileIrr(call),
@@ -820,6 +822,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     || HasMatrixOperands(function) || mappedIndex || financeIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function)
                     || IsDistributionFunction(function) || IsSampleTest(function) || IsZTest(function)
                     || IsNumeralFunction(function) || IsReferenceQuery(function)
+                    || function == "INDIRECT" && StringReferences != StringReferenceSyntax.Unspecified
+                        && !namedDefinition && !validationScalar && !validationRange && !InArrayCalculation()
                     || function == "SUM" && authoredArray && (hasOffsetSyntax ??= HasFunctionSyntax(source, "OFFSET("));
                 var matching = IsCriteriaFunction(function) || IsDatabaseFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "LOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)

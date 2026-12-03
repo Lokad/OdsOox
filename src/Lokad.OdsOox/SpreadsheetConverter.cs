@@ -49,6 +49,7 @@ public static class SpreadsheetConverter
         using var validations = new SpreadsheetValidations(formulas, sheets, calcProducer, scope, context);
         using var settings = new SpreadsheetSettings(scope, context);
         await settings.ReadAsync(package).ConfigureAwait(false);
+        formulas.SetStringReferenceSyntax(settings.StringReferences);
         using var images = new PackageImages(package, scope, context);
         using var destination = new BorrowedStream(output, cancellationToken, true);
         using (var archive = new StreamingZipWriter(destination, scope, context))

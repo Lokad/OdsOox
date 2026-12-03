@@ -1194,6 +1194,27 @@ internal sealed partial class OpenFormula
         return true;
     }
 
+    private string? CompileIndirect(MappedCall call)
+    {
+        if (call.Arguments.Count is < 1 or > 2)
+        { Invalid(); return null; }
+        var address = Argument(call.Arguments[0]);
+        if (address.Length == 0) { Invalid(); return null; }
+        if (!ScalarArguments(call)) { return null; }
+        var selector = call.Arguments.Count == 2 ? Argument(call.Arguments[1]) : "";
+        if (StringReferences == StringReferenceSyntax.ExcelA1 && call.Arguments.Count == 1)
+        { return NativeCall(call.Name, [address]); }
+
+        // Calc's Excel R1C1 mode evaluates a present selector but always uses R1C1.
+        // Keep the selector's errors live without changing the target workbook's default syntax.
+        if (selector.Length == 0) { selector = "FALSE()"; }
+        else if (StringReferences == StringReferenceSyntax.ExcelR1C1)
+        { selector = NativeCall("IF", [selector, "FALSE()", "FALSE()"]); }
+        var expression = NativeCall(call.Name, [address, selector]);
+        CheckNesting(expression, call.Name);
+        return expression;
+    }
+
     private static string FutureCall(string name, IEnumerable<string> arguments) => NativeCall("_xlfn." + name, arguments);
 
     private static string NativeCall(string name, IEnumerable<string> arguments) => name + "(" + string.Join(',', arguments) + ")";

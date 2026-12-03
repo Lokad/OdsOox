@@ -3,6 +3,8 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
+internal enum StringReferenceSyntax { Unspecified, ExcelA1, ExcelR1C1 }
+
 // Calc's application-defined settings are separate from ODF content/styles.
 // Retained state scales with views and named sheet settings, never processed rows.
 internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContext context) : IDisposable
@@ -24,7 +26,8 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
     public IReadOnlyList<WorkbookView> Views => views;
     public IReadOnlyList<int> GridColors => gridColors;
     public bool? AutomaticCalculation { get; private set; }
-    public bool ExcelA1StringReferences { get; private set; }
+    public StringReferenceSyntax StringReferences { get; private set; }
+    public bool ExcelA1StringReferences => StringReferences == StringReferenceSyntax.ExcelA1;
     public bool? PageBreakGuides { get; private set; }
     public bool ReadOnlyRecommended { get; private set; }
     public ushort ModifyPasswordHash { get; private set; }
@@ -187,6 +190,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
     {
         var fallback = xml.DescribeUnsupported(UnmappedConfiguration);
         var state = StringReferenceLexeme.Start;
+        var syntax = StringReferenceSyntax.Unspecified;
         var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
         {
@@ -205,19 +209,27 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
                         state = (state, character) switch
                         {
                             (StringReferenceLexeme.Start, '+' or '0') or (StringReferenceLexeme.Digits, '0') => StringReferenceLexeme.Digits,
-                            (StringReferenceLexeme.Start or StringReferenceLexeme.Digits, '2') => StringReferenceLexeme.Matched,
+                            (StringReferenceLexeme.Start or StringReferenceLexeme.Digits, '2' or '3') => StringReferenceLexeme.Matched,
                             (StringReferenceLexeme.Start, ' ' or '\t' or '\r' or '\n') => StringReferenceLexeme.Start,
                             (StringReferenceLexeme.Matched or StringReferenceLexeme.Trailing, ' ' or '\t' or '\r' or '\n') => StringReferenceLexeme.Trailing,
                             _ => StringReferenceLexeme.Unsupported
                         };
+                        if (state == StringReferenceLexeme.Matched)
+                        { syntax = character == '2' ? StringReferenceSyntax.ExcelA1 : StringReferenceSyntax.ExcelR1C1; }
                     }
                 }
             }
         }
         if (state is not (StringReferenceLexeme.Matched or StringReferenceLexeme.Trailing))
         { context.Unsupported(fallback); return; }
+        if (syntax == StringReferenceSyntax.ExcelR1C1)
+        {
+            context.Unsupported(fallback);
+            if (StringReferences == StringReferenceSyntax.Unspecified) { StringReferences = syntax; }
+            return;
+        }
         if (ExcelA1StringReferences) { context.Invalid("A spreadsheet configuration property is duplicated."); }
-        ExcelA1StringReferences = true;
+        StringReferences = syntax;
     }
 
     private async Task ReadConfigurationAsync(XmlPart xml)

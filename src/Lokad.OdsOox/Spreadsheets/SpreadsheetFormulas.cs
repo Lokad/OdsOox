@@ -31,6 +31,8 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
     public bool UsesNumberCodePoints { get; private set; }
     public WorksheetFormulaFeatures WorksheetFeatures { get; private set; }
 
+    public void SetStringReferenceSyntax(StringReferenceSyntax syntax) => compiler.StringReferences = syntax;
+
     public async Task ReadCalculationSettingsAsync(XmlPart xml)
     {
         const string table = OdfPackage.Table;

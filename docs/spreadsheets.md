@@ -1785,9 +1785,10 @@ a warning. Unknown or out-of-space geometry needs loss permission. Out-of-bounds
 
 ### Workbook settings
 
-Calc's explicit Excel A1 string-reference setting stays active in the generated workbook.
-It controls text references independently of ordinary formula syntax. Other source
-string-reference modes require loss permission.
+Calc's explicit Excel A1 string-reference setting and scalar worksheet `INDIRECT` formulas
+stay active. Other explicit settings require loss permission. Under Excel R1C1, existing
+scalar `INDIRECT` formulas use explicit R1C1 arguments, and newly entered formulas follow
+the target editor's syntax.
 
 - `ScriptConfiguration` keeps workbook (`*doc*`) and sheet `CodeName` independently of display names.
   Empty or unassigned names stay absent. Identifiers allow 31 UTF-16 units. Incompatible names and

@@ -91,6 +91,38 @@ public sealed class SpreadsheetStringReferenceTests
         Assert.All(sink.Diagnostics, diagnostic => Assert.EndsWith("config:name \"SyntaxStringRef\".", diagnostic.Message, StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("2", "INDIRECT(H1)", "ROW(INDIRECT(H1,I1))", false)]
+    [InlineData("3", "INDIRECT(H1,FALSE())", "ROW(INDIRECT(H1,IF(I1,FALSE(),FALSE())))", true)]
+    public async Task AuthoredIndirectRetainsTheExplicitSourceDialect(string mode, string omitted, string live, bool lossy)
+    {
+        using var input = SpreadsheetFormulaTests.Input(
+            [
+                SpreadsheetFormulaTests.Cell("of:=INDIRECT([.H1])", "float", "4"),
+                SpreadsheetFormulaTests.Cell("of:=ROW(INDIRECT([.H1];[.I1]))", "float", "4"),
+                SpreadsheetFormulaTests.Cell("of:=INDIRECT([.H1];)", "float", "4")
+            ], "");
+        DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings",
+            Item("SyntaxStringRef", "short", mode)));
+        if (lossy) { await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent); input.Position = 0; }
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(lossy ? UnsupportedContentHandling.AllowLossy
+            : UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
+        if (lossy)
+        {
+            var diagnostic = Assert.Single(sink.Diagnostics);
+            Assert.Equal("settings.xml", diagnostic.Part);
+            Assert.EndsWith("config:name \"SyntaxStringRef\".", diagnostic.Message, StringComparison.Ordinal);
+        }
+        else { Assert.Empty(sink.Diagnostics); }
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal([omitted, live, "INDIRECT(H1,FALSE())"],
+                SpreadsheetFormulaTests.Cells(zip).Select(cell => cell.Element(S + "f")!.Value).ToArray());
+        Assert.Equal(!lossy, SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(Calc + "extCalcPr").Any());
+    }
+
     private static MemoryStream Source(string configuration) => SpreadsheetConfigurationTests.Source(Group(configuration), true);
     private static string Group(string configuration) => "<c:config-item-set c:name=\"v:configuration-settings\">" + configuration + "</c:config-item-set>";
 }
