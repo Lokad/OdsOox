@@ -72,6 +72,56 @@ public sealed class FilteredValidationTests
         Assert.Equal("MAX(1,COUNTIF($E$1:$E$5,TRUE))", Cell("G3"));
     }
 
+    [Fact]
+    public async Task FiltersWithoutFallbackShareAnErrorSlotAndKeepLiteralFallbacksSeparate()
+    {
+        const string operands = "[$Other.$A$1:.$A$4]; [$Other.$B$1:.$B$4]";
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:content-validations>
+              <table:content-validation table:name="Allow"
+                table:condition="of:cell-content-is-in-list(COM.MICROSOFT.FILTER({{operands}} ))"/>
+              <table:content-validation table:name="Reject" table:allow-empty-cell="false"
+                table:condition="of:cell-content-is-in-list(COM.MICROSOFT.FILTER({{operands}}))"/>
+              <table:content-validation table:name="Literal"
+                table:condition="of:cell-content-is-in-list(COM.MICROSOFT.FILTER({{operands}};&quot;fallback&quot;))"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:content-validation-name="Allow"/>
+              <table:table-cell table:content-validation-name="Reject"/>
+              <table:table-cell table:content-validation-name="Literal"/>
+            </table:table-row></table:table>
+            <table:table table:name="Other"><table:table-row><table:table-cell/></table:table-row></table:table>
+            """);
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var result = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, result, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(result);
+
+        Assert.Equal(0, budget.Current);
+        Assert.Equal(new[] { "A1", "C1" }, sink.Diagnostics.Select(warning => warning.Cell));
+        Assert.All(sink.Diagnostics, warning => Assert.Contains("reserves 4 results and 5 source rows", warning.Message, StringComparison.Ordinal));
+        using var zip = new ZipArchive(result, ZipArchiveMode.Read, true);
+        var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(X14 + "dataValidation").ToArray();
+        Assert.Equal(new[] { "A1", "B1", "C1" }, rules.Select(rule => rule.Element(Xm + "sqref")?.Value));
+        Assert.Equal(new[] { "1", "0", "1" }, rules.Select(rule => (string?)rule.Attribute("allowBlank")));
+        var formulas = rules.Select(rule => rule.Element(X14 + "formula1")?.Element(Xm + "f")?.Value).ToArray();
+        Assert.Equal(formulas[0], formulas[1]);
+        Assert.Contains("OFFSET(_OdsOox.ValidationFixed1.Slots,", formulas[0], StringComparison.Ordinal);
+        Assert.Contains("OFFSET(_OdsOox.ValidationFixed2.Slots,", formulas[2], StringComparison.Ordinal);
+
+        var sheet = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet3.xml");
+        XElement Cell(string address) => Assert.Single(sheet.Descendants(S + "c"), cell => (string?)cell.Attribute("r") == address);
+        Assert.Equal("e", (string?)Cell("F6").Attribute("t"));
+        Assert.Equal("#N/A", Cell("F6").Element(S + "v")?.Value);
+        Assert.Equal("#N/A", Cell("G2").Element(S + "v")?.Value);
+        Assert.EndsWith(",COUNTIF($E$1:$E$5,TRUE)=0)", Cell("G1").Element(S + "f")?.Value, StringComparison.Ordinal);
+        Assert.Equal("fallback", Cell("J6").Value);
+        Assert.EndsWith("SUMPRODUCT(--ISERROR($I$1:$I$5))>0)", Cell("K1").Element(S + "f")?.Value, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$257];[$Other.$B$1:.$B$257];\"fallback\")", true, "256-entry admission limit")]
     [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$4];\"fallback\")", false, "requires automatic calculation")]
@@ -79,6 +129,8 @@ public sealed class FilteredValidationTests
     [InlineData("COM.MICROSOFT.FILTER([.$A$1:.$A$4];[$Other.$B$1:.$B$4];\"fallback\")", true, "operand has no mapping")]
     [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Entry.$B$1:.$B$4];\"fallback\")", true, "operand has no mapping")]
     [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$4];\"\")", true, "operand has no mapping")]
+    [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$4];)", true, "operand has no mapping")]
+    [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$5])", true, "operand has no mapping")]
     public async Task UnavailableFiltersAreDiagnosedAndOmitted(string expression, bool automatic, string expected)
     {
         using var input = SpreadsheetValidationSourceTests.Source(expression);

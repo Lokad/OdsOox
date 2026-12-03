@@ -2,7 +2,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal readonly record struct FilteredValidationInput(string Values, string Masks, int Rows, string Fallback);
+internal readonly record struct FilteredValidationInput(string Values, string Masks, int Rows, string? Fallback);
 
 internal sealed record FilteredValidationList(FilteredValidationInput Input) : ValidationOperand
 {
@@ -19,19 +19,24 @@ internal sealed partial class SpreadsheetValidations
         if (!body.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || body[^1] != ')') { return null; }
         Bound(body.Length, 8192, "A validation source reference exceeds the native formula bound.");
         var source = body[prefix.Length..^1].TrimStart();
-        if (!ReadRange(ref source, out var valueRange, out var sheet) || !ReadRange(ref source, out var maskRange, out var maskSheet)
+        if (!ReadRange(ref source, out var valueRange, out var sheet) || !Take(ref source, ";")
+            || !ReadRange(ref source, out var maskRange, out var maskSheet)
             || valueRange is not { Columns: 1, Rows: > 1 } values || maskRange is not { Columns: 1 } mask
             || values.Top != mask.Top || values.Rows != mask.Rows
             || !string.Equals(sheet, maskSheet, StringComparison.OrdinalIgnoreCase)
-            || sheet is null || formulas.ValidationSourceSheet(sheet) is not { } originalSheet
-            || !ReadEntry(ref source, out var literal, out var length) || length == 0 || !source.IsEmpty)
+            || sheet is null || formulas.ValidationSourceSheet(sheet) is not { } originalSheet)
+        { return null; }
+        scoped ReadOnlySpan<char> literal = default;
+        var length = 0;
+        if (!source.IsEmpty && (!Take(ref source, ";") || !ReadEntry(ref source, out literal, out length)
+            || length == 0 || !source.IsEmpty))
         { return null; }
         var qualifier = OpenFormula.QuoteSheet(originalSheet);
         var valueReference = SourceRange(values);
         var maskReference = SourceRange(mask);
         Retain(128 + (long)length + valueReference.Length + maskReference.Length);
         return new(new(valueReference, maskReference, values.Rows,
-            literal.ToString().Replace("\"\"", "\"", StringComparison.Ordinal)));
+            length == 0 ? null : literal.ToString().Replace("\"\"", "\"", StringComparison.Ordinal)));
 
         string SourceRange(LookupRangeBounds area)
         {
@@ -48,7 +53,7 @@ internal sealed partial class SpreadsheetValidations
             if (close < 2) { return false; }
             bounds = OpenFormula.FixedLookupRange(rest[1..close].ToString(), out owner).Bounds;
             rest = rest[(close + 1)..].TrimStart();
-            return bounds is not null && Take(ref rest, ";");
+            return bounds is not null;
         }
     }
 
@@ -106,7 +111,10 @@ internal sealed partial class SpreadsheetValidations
                 $"IF({number}>ROWS({values}),\"\",IF(ISBLANK({item}),\"\",{item}))").ConfigureAwait(false);
             if (row == 1)
             {
-                var invalid = $"OR(ROWS({masks})>{lastSource},ROWS({masks})<>ROWS({values}),{matches}>{Invariant(reserve)},SUMPRODUCT(--ISERROR({flags}))>0)";
+                // An omitted fallback makes a zero-match source empty. Use the same
+                // physical error slot that already rejects nonempty entries on overflow.
+                var noMatches = filter.Input.Fallback is null ? $",{matches}=0" : "";
+                var invalid = $"OR(ROWS({masks})>{lastSource},ROWS({masks})<>ROWS({values}),{matches}>{Invariant(reserve)},SUMPRODUCT(--ISERROR({flags}))>0{noMatches})";
                 await WriteFixedProjectionFormulaAsync(writer, scalar + "1", invalid).ConfigureAwait(false);
             }
             else if (row == 2) { await WriteProjectionErrorCellAsync(writer, scalar + "2").ConfigureAwait(false); }
@@ -116,7 +124,9 @@ internal sealed partial class SpreadsheetValidations
         else
         {
             await WriteFixedProjectionFormulaAsync(writer, mask + number, matches + "=0").ConfigureAwait(false);
-            await WriteValidationListTextAsync(writer, value + number, filter.Input.Fallback).ConfigureAwait(false);
+            if (filter.Input.Fallback is { } fallback)
+            { await WriteValidationListTextAsync(writer, value + number, fallback).ConfigureAwait(false); }
+            else { await WriteProjectionErrorCellAsync(writer, value + number).ConfigureAwait(false); }
         }
     }
 }

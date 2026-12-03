@@ -1602,10 +1602,12 @@ can return a cell, vector or caller-relative rectangle. Selector names are scope
 the rule's sheet. Relative inputs and `INDEX` positions follow the validated cell.
 `OFFSET` anchors and one-axis `INDEX` results can keep editable ranges and aliases.
 With loss permission and automatic calculation, inline `FILTER` can select from
-matched absolute columns on the same worksheet with a nonempty literal text
-fallback. The original columns must contain 2–256 rows. It reserves that many
-results and one extra source row for edits. Mask errors or edits beyond either
-reserve reject nonblank entries. Named `FILTER` expressions remain unsupported.
+matched absolute columns on the same worksheet. The fallback can be omitted
+or a nonempty text literal. The original columns must contain 2–256 rows.
+The projection reserves that many results and one extra source row for edits.
+Zero matches with the fallback omitted, mask errors and edits beyond either
+reserve reject nonblank entries. An explicit empty string fallback and named
+`FILTER` expressions remain unsupported.
 
 One `LET` scope can supply each selector list, inline `OFFSET` position or size, and
 computed projected `INDEX` position. Relative coordinates on fixed sheets inside
