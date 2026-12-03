@@ -37,7 +37,10 @@ public sealed class NamedParagraphAlignmentTests
     [Theory]
     [InlineData("center", "0pt", true)]
     [InlineData("right", "0pt", true)]
-    [InlineData("center", "6pt", false)]
+    [InlineData("center", "6pt", true)]
+    [InlineData("right", "6pt", true)]
+    [InlineData("center", "-6pt", true)]
+    [InlineData("center", "-30pt", false)]
     public async Task PhysicalAlignmentAndNamedSideMarginsShareTheOwner(string alignment, string firstLine, bool inherits)
     {
         var named = Named.Replace("fo:text-align=\"center\"", $"""
@@ -56,7 +59,7 @@ public sealed class NamedParagraphAlignmentTests
         Assert.Equal(Id(owner), Value(Paragraph(doc, "owner"), "pStyle"));
         Assert.Equal(Id(child), Value(Paragraph(doc, "child"), "pStyle"));
         AssertIndent(owner);
-        foreach (var node in new[] {child, Paragraph(doc, "owner"), Paragraph(doc, "child")})
+        foreach (var node in new[] { child, Paragraph(doc, "owner"), Paragraph(doc, "child") })
         {
             Assert.Equal(inherits ? null : alignment, Value(node, "jc"));
             if (inherits) { Assert.Null(node.Element(W + "pPr")?.Element(W + "ind")); }
@@ -70,7 +73,14 @@ public sealed class NamedParagraphAlignmentTests
             var indent = node.Element(W + "pPr")?.Element(W + "ind");
             Assert.Equal("480", (string?)indent?.Attribute(W + "left"));
             Assert.Equal("240", (string?)indent?.Attribute(W + "right"));
-            Assert.Equal(firstLine == "0pt" ? "0" : "120", (string?)indent?.Attribute(W + "firstLine"));
+            var (offset, attribute) = firstLine switch
+            {
+                "-30pt" => ("600", "hanging"),
+                "-6pt" => ("120", "hanging"),
+                "0pt" => ("0", "firstLine"),
+                _ => ("120", "firstLine")
+            };
+            Assert.Equal(offset, (string?)indent?.Attribute(W + attribute));
         }
     }
 

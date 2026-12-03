@@ -1054,8 +1054,8 @@ internal sealed class TextStyles : IDisposable
 
     private static bool OwnsNamedAlignmentIndents(WordParagraphFormat local, WordStyleFormat format)
         => local is { Alignment: "center" or "right", Direction: ParagraphDirection.LeftToRight,
-                Left: > 0, Right: > 0, FirstLine: 0 }
-            && SupportsNamedStyleGeometry(format)
+                Left: { } left, Right: > 0, FirstLine: { } first }
+            && left > 0 && first >= -left && SupportsNamedStyleGeometry(format)
             && format.Paragraph is { Direction: ParagraphDirection.LeftToRight, Tabs: null }
             && (format.Paragraph.Alignment, format.Paragraph.Left, format.Paragraph.Right, format.Paragraph.FirstLine)
                 == (local.Alignment, local.Left, local.Right, local.FirstLine);
