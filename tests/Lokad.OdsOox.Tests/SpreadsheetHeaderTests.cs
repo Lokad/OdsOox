@@ -86,6 +86,47 @@ public sealed class SpreadsheetHeaderTests
     }
 
     [Theory]
+    [InlineData("LibreOffice/26.8.2.2", false, false)]
+    [InlineData("Other producer", true, true)]
+    public async Task CalcEmptyDisabledPairsUseTheOrdinaryPrintStories(string producer, bool first, bool even)
+    {
+        using var input = Source("<style:header><text:p>header</text:p></style:header>"
+            + "<style:header-left style:display=\"false\"/><style:header-first style:display=\"false\"/>"
+            + "<style:footer><text:p>footer</text:p></style:footer><style:footer-first style:display=\"false\"/>", Geometry, "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>" + producer + "</meta:generator>");
+        using var output = await SpreadsheetFormulaTests.Convert(input); await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var header = SpreadsheetPrintTests.Sheet(zip).Element(SpreadsheetPrintTests.S + "headerFooter") ?? throw new InvalidDataException();
+        Assert.Equal(Prefix + "header", header.Element(SpreadsheetPrintTests.S + "oddHeader")?.Value);
+        Assert.Equal(Prefix + "footer", header.Element(SpreadsheetPrintTests.S + "oddFooter")?.Value);
+        Assert.Equal(first ? "1" : null, (string?)header.Attribute("differentFirst"));
+        Assert.Equal(even ? "1" : null, (string?)header.Attribute("differentOddEven"));
+        Assert.Equal(first ? "" : null, header.Element(SpreadsheetPrintTests.S + "firstHeader")?.Value);
+        Assert.Equal(even ? "" : null, header.Element(SpreadsheetPrintTests.S + "evenHeader")?.Value);
+        Assert.Equal(first ? "" : null, header.Element(SpreadsheetPrintTests.S + "firstFooter")?.Value);
+        Assert.Equal(even ? Prefix + "footer" : null, header.Element(SpreadsheetPrintTests.S + "evenFooter")?.Value);
+    }
+
+    [Fact]
+    public async Task CalcEnabledBlankAndMixedVariantsKeepTheirExistingBindings()
+    {
+        using var input = Source("<style:header><text:p>header</text:p></style:header>"
+            + "<style:header-left style:display=\"true\"/><style:header-first style:display=\"false\"/>"
+            + "<style:footer><text:p>footer</text:p></style:footer>"
+            + "<style:footer-left style:display=\"false\"/><style:footer-first><text:p>first footer</text:p></style:footer-first>", Geometry, "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = await SpreadsheetFormulaTests.Convert(input); await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var header = SpreadsheetPrintTests.Sheet(zip).Element(SpreadsheetPrintTests.S + "headerFooter") ?? throw new InvalidDataException();
+        Assert.Equal("1", (string?)header.Attribute("differentFirst"));
+        Assert.Equal("1", (string?)header.Attribute("differentOddEven"));
+        Assert.Equal("", header.Element(SpreadsheetPrintTests.S + "firstHeader")?.Value);
+        Assert.Equal(Prefix + "first footer", header.Element(SpreadsheetPrintTests.S + "firstFooter")?.Value);
+        Assert.Equal("", header.Element(SpreadsheetPrintTests.S + "evenHeader")?.Value);
+        Assert.Equal("", header.Element(SpreadsheetPrintTests.S + "evenFooter")?.Value);
+    }
+
+    [Theory]
     [InlineData("full", "&Z&F")]
     [InlineData("path", "&Z")]
     [InlineData("name-and-extension", "&F")]

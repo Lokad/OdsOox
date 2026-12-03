@@ -130,7 +130,8 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
         Retain(name.Length + (layout?.Length ?? 0));
         if (masters.ContainsKey(name)) { context.Invalid("A spreadsheet master-page name is duplicated."); }
         firstMaster ??= name;
-        var stories = new PrintStories(null, null, null, null, null, null);
+        (string? Text, bool Disabled) header = default, footer = default;
+        (string? Text, bool Shared) evenHeader = default, evenFooter = default, firstHeader = default, firstFooter = default;
         if (!xml.Reader.IsEmptyElement)
         {
             var depth = xml.Reader.Depth; var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -141,22 +142,35 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
                 {
                     var kind = xml.Reader.LocalName;
                     if (!seen.Add(kind)) { context.Invalid("A print header/footer variant is duplicated."); }
+                    var empty = xml.Reader.IsEmptyElement;
                     Retain(255); // Admit the retained string before the reader copies its bounded builder.
                     var (text, display) = await new OdsPrintStoryReader(styles, budget, context, calcProducer).ReadAsync(xml, document).ConfigureAwait(false);
-                    stories = kind switch
+                    var shared = calcProducer && empty && !display;
+                    switch (kind)
                     {
-                        "header" => stories with { Header = text, HeaderDisabled = !display },
-                        "footer" => stories with { Footer = text, FooterDisabled = !display },
-                        "header-left" => stories with { EvenHeader = text }, "footer-left" => stories with { EvenFooter = text },
-                        "header-first" => stories with { FirstHeader = text }, _ => stories with { FirstFooter = text }
-                    };
+                        case "header": header = (text, !display); break;
+                        case "footer": footer = (text, !display); break;
+                        case "header-left": evenHeader = (text, shared); break;
+                        case "footer-left": evenFooter = (text, shared); break;
+                        case "header-first": firstHeader = (text, shared); break;
+                        default: firstFooter = (text, shared); break;
+                    }
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 { xml.Unsupported("This spreadsheet master-page content has no mapping in this profile."); await xml.SkipElementAsync().ConfigureAwait(false); }
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a master page."); }
             }
         }
+        // Calc exports unused variants as empty display=false elements. XLSX can share
+        // the ordinary stories only when both roles leave the paired variant inactive.
+        var even = Dedicated(evenHeader) || Dedicated(evenFooter);
+        var first = Dedicated(firstHeader) || Dedicated(firstFooter);
+        var stories = new PrintStories(header.Text, footer.Text, even ? evenHeader.Text : null, even ? evenFooter.Text : null,
+            first ? firstHeader.Text : null, first ? firstFooter.Text : null)
+        { HeaderDisabled = header.Disabled, FooterDisabled = footer.Disabled };
         masters.Add(name, (document, layout, stories));
+
+        static bool Dedicated((string? Text, bool Shared) story) => story.Text is not null && !story.Shared;
     }
 
     public void Freeze()
