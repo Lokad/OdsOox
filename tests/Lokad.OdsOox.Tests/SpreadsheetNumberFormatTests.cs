@@ -288,6 +288,32 @@ public sealed class SpreadsheetNumberFormatTests
         string Field(string unit) => unit.Length == 0 ? field : field + $"<number:text>{unit}</number:text>";
     }
 
+    [Theory]
+    [InlineData(2, 2, true, "#ff0000", "", "", true)]
+    [InlineData(3, 3, true, "#ff0000", "", "", true)]
+    [InlineData(2, 2, true, "#ff0000", " m", " m", true)]
+    [InlineData(3, 3, true, "#ff0000", " m", " m", true)]
+    [InlineData(3, 3, false, "#ff0000", " m", " m", false)]
+    [InlineData(2, 3, true, "#ff0000", " m", " m", false)]
+    [InlineData(2, 2, true, "#ff0000", " m", "", false)]
+    [InlineData(3, 3, true, "#ff0000", " ft", " ft", false)]
+    [InlineData(3, 3, true, "#0000ff", " m", " m", false)]
+    public Task NamedGermanGroupedZeroFilledFractionsRequireMatchingRedSectionsAndUnits(
+        int negativeWidth, int nonnegativeWidth, bool named, string rgb, string negativeUnit, string nonnegativeUnit, bool qualified)
+    {
+        const string displayLoss = "Excel uses its configured grouping separator in this grouped fraction picture.";
+        var mask = negativeWidth == 2 ? "#,##0 00/??" : "#,##0 000/???";
+        return AssertGroupedFractionSignPair(named, rgb, Field(negativeWidth, negativeUnit), Field(nonnegativeWidth, nonnegativeUnit),
+            ("de", "DE", "407"), (mask, displayLoss, negativeUnit), qualified);
+
+        static string Field(int width, string unit)
+        {
+            var field = width == 2 ? WithZeroNumerator(GroupedFractionSignField, "2")
+                : WithZeroNumerator(ThreeDigitGroupedFractionSignField, "3");
+            return unit.Length == 0 ? field : field + $"<number:text>{unit}</number:text>";
+        }
+    }
+
     [Fact]
     public Task PartiallyZeroFilledFractionSignSectionsStillRequireLossPermission()
     {

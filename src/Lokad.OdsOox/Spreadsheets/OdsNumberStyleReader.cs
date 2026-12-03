@@ -214,7 +214,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             var fraction = ReadFraction(xml, worksheetUsNumber, standalone,
                                 out blankWholeFraction, out pendingZeroDenominator, out var fractionGrouping);
                             var namedFractionOnly = locale == FrenchLocale || (locale, fraction) is
-                                (GermanLocale, "#,##0 ???/???" or "#,##0 ?/16" or "#,##0 ??/32") or (BritishEnglishLocale, "#,##0 ?/16" or "#,##0 ??/32");
+                                (GermanLocale, "#,##0 ???/???" or "#,##0 ?/16" or "#,##0 ??/32" or "#,##0 00/??" or "#,##0 000/???")
+                                or (BritishEnglishLocale, "#,##0 ?/16" or "#,##0 ??/32");
                             fractionDisplayLoss = signProfile && (locale != ItalianLocale || !fractionGrouping)
                                 && (!namedFractionOnly || scope == StyleScope.Named)
                                 && SpreadsheetNumberFormats.FractionSignDisplayLoss(locale, fraction) is not null;
@@ -655,16 +656,15 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         { Section = NumberSignSection.Positive };
                 }
             }
-            var frenchGroupedZeroFilled = locale == FrenchLocale && fractionDisplayLoss
-                && signMask is ("#,##0 00/??" or "#,##0 000/???");
+            var groupedZeroFilled = fractionDisplayLoss && signMask is ("#,##0 00/??" or "#,##0 000/???");
             var britishGroupedThreeDigitZeroFilled = locale == BritishEnglishLocale && signMask == "#,##0 000/???"
                 && scope == StyleScope.Named && (signMaps == 1 || volatileDiagnostic is not null);
-            var feet = frenchGroupedZeroFilled || britishGroupedThreeDigitZeroFilled
+            var feet = locale == FrenchLocale && groupedZeroFilled || britishGroupedThreeDigitZeroFilled
                 || locale is (BritishEnglishLocale or FrenchLocale) && signMask is ("# ??/??" or "# 00/??")
                 || IsGroupedSignFraction(signMask) || englishSignLocale && signMask == "#,##0 00/??"
                 || locale == FrenchLocale && signMask is ("#,##0 ??/??" or "#,##0 ???/???" or "#,##0 ??/32")
                 || locale == BritishEnglishLocale && signMask is ("#,##0 ?/16" or "#,##0 ??/32");
-            var metres = frenchGroupedZeroFilled || britishGroupedThreeDigitZeroFilled
+            var metres = locale is (FrenchLocale or GermanLocale) && groupedZeroFilled || britishGroupedThreeDigitZeroFilled
                 || (locale, signMask) is (GermanLocale, "#,##0 ???/???")
                 or (FrenchLocale or BritishEnglishLocale or GermanLocale, "#,##0 ?/16" or "#,##0 ??/32")
                 || (locale == BritishEnglishLocale && IsGroupedSignFraction(signMask)
