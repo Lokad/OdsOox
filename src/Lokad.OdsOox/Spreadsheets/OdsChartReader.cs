@@ -986,7 +986,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 qualifiedLocalLinePlot = localLine && !unknownLocalOrientation
                     && !plotVertical && style?.HasThreeDimensionalProperty != true
                     && !manualPosition && !manualSize && (!groupedLine || stackedLocalLine);
-                qualifiedLocalScatterPlot = localScatter && !unknownLocalOrientation && rowSeriesStyle is null
+                qualifiedLocalScatterPlot = localScatter && !unknownLocalOrientation
                     && style?.HasThreeDimensionalProperty != true && !manualPosition && !manualSize && !smooth;
                 localScatterBlankMode = style?.BlankMode;
                 manualLayout = ManualLayout(rectangle, coordinateRegion.HasValue, manualPosition, manualSize);

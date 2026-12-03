@@ -96,6 +96,66 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LocalScatterRowsRequireIndependentNumericPairs(bool sharedDomain)
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", "scatter-local-missing-coordinate");
+        using (var editable = new ZipArchive(source, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            var document = SpreadsheetConversionTests.ReadXml(editable, Part);
+            var chart = Assert.Single(document.Descendants(OdfChart + "chart"));
+            var plot = Assert.Single(chart.Elements(OdfChart + "plot-area"));
+            var properties = SpreadsheetChartTests.StyleProperties(document, plot, "LocalScatterRows");
+            properties.SetAttributeValue(OdfChart + "series-source", "rows");
+            properties.SetAttributeValue(OdfChart + "treat-empty-cells", "leave-gap");
+            Assert.Single(plot.Descendants(OdfChart + "categories"))
+                .SetAttributeValue(Table + "cell-range-address", "local-table.$B$1:.$D$1");
+            var authoredSeries = plot.Elements(OdfChart + "series").ToArray();
+            for (var index = 0; index < authoredSeries.Length; index++)
+            {
+                var x = sharedDomain ? 2 : 2 * index + 2;
+                var y = 2 * index + 3;
+                var item = authoredSeries[index];
+                item.SetAttributeValue(OdfChart + "label-cell-address", $"local-table.$A${y}");
+                item.SetAttributeValue(OdfChart + "values-cell-range-address", $"local-table.$B${y}:.$D${y}");
+                Assert.Single(item.Elements(OdfChart + "domain"))
+                    .SetAttributeValue(Table + "cell-range-address", $"local-table.$B${x}:.$D${x}");
+            }
+            TransposeLocalChartTable(chart);
+            SpreadsheetChartTests.Write(editable, Part, document);
+        }
+        source.Position = 0;
+        if (sharedDomain)
+        {
+            using var refused = new MemoryStream();
+            using var budget = new TrackingBudget(32 * 1024 * 1024);
+            var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+            var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+                SpreadsheetConversionTests.Convert(source, refused, budget, diagnostics, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+            Assert.Contains("series-source", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+            return;
+        }
+
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var target = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        Assert.Empty(target.Descendants(C + "f"));
+        var series = Assert.Single(target.Descendants(C + "scatterChart")).Elements(C + "ser").ToArray();
+        Assert.Equal(new[] { "Plan", "Actual" }, series.Select(item => item.Element(C + "tx")?.Element(C + "v")?.Value));
+        Assert.Equal(new[] { "-3", "2", "12" }, Points(Assert.IsType<XElement>(series[0].Element(C + "xVal")), "numLit"));
+        Assert.Equal(new[] { "10", "72.125", "15" }, Points(Assert.IsType<XElement>(series[0].Element(C + "yVal")), "numLit"));
+        Assert.Equal(new[] { "8", "13", "14" }, Points(Assert.IsType<XElement>(series[1].Element(C + "yVal")), "numLit"));
+        var domain = Assert.IsType<XElement>(series[1].Element(C + "xVal")?.Element(C + "numLit"));
+        Assert.Equal("3", (string?)domain.Element(C + "ptCount")?.Attribute("val"));
+        var points = domain.Elements(C + "pt").ToArray();
+        Assert.Equal(new[] { "0", "2" }, points.Select(point => (string?)point.Attribute("idx")));
+        Assert.Equal(new[] { "-5", "9" }, points.Select(point => point.Element(C + "v")?.Value));
+    }
+
+    [Theory]
     [InlineData(true, false, "leave-gap", "gap")]
     [InlineData(false, true, "ignore", "span")]
     [InlineData(true, true, "use-zero", "zero")]
@@ -1533,6 +1593,11 @@ public sealed class SpreadsheetChartLocalDataTests
         }
         if (mutation == "line-row-wrong-label") { series[1].SetAttributeValue(OdfChart + "label-cell-address", "local-table.$A$2"); }
         if (mutation == "line-row-shared-style") { series[1].SetAttributeValue(OdfChart + "style-name", "LocalLineRows"); }
+        TransposeLocalChartTable(chart);
+    }
+
+    private static void TransposeLocalChartTable(XElement chart)
+    {
         var table = Assert.Single(chart.Elements(Table + "table"));
         var headers = Assert.Single(table.Elements(Table + "table-header-rows"));
         var body = Assert.Single(table.Elements(Table + "table-rows"));

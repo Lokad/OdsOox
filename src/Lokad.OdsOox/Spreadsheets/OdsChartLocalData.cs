@@ -213,9 +213,9 @@ internal sealed partial class OdsChartReader
         ChartBlankMode? explicitBlankMode)
     {
         var lastPoint = data.PointCount + 1;
-        if (data.SeriesByRows || data.SeriesCount != 2 * series.Count || data.SeriesCell(1, 1) != default
-            || categories is not { } rows || !data.MatchesRange(rows, 1, 2, lastPoint)) { return false; }
-        // Calc writes generated row numbers and X column headings that scatter plots do not display.
+        if (data.SeriesCount != 2 * series.Count || data.SeriesCell(1, 1) != default
+            || categories is not { } labels || !data.MatchesRange(labels, 1, 2, lastPoint)) { return false; }
+        // Calc writes generated point numbers and X headings that scatter plots do not display.
         for (var point = 2; point <= lastPoint; point++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
