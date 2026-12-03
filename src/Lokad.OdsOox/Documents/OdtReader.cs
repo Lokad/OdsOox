@@ -261,6 +261,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         if (!contentNeeds.PageSequence && (pages.HasPageSettings || styles.HasLayoutControls || tables.HasLayoutControls || contentNeeds.Regions
             || connectorPlacements is not null))
         { await PlanLayoutsAsync().ConfigureAwait(false); }
+        styles.AllowNamedPageBreaks = layouts.PlainParagraphPageFlow && !pages.Stories.Any && !Revisions.HasDeclarations
+            && !contentNeeds.NonBodyParagraphs && !contentNeeds.Regions && !contentNeeds.Lists && !contentNeeds.TextBoxes;
         if (settings.SkipEmptyPages && (pages.HasNumberedPageRestarts || pages.HasLeftOrRightPageLayouts))
         { UnsupportedSetting("PrintEmptyPages=false can suppress inserted blank pages and has no per-document Word mapping. Lossy conversion uses Word's native printing."); }
         if (settings.HasPageBackgroundPrintPolicy && pages.HasSelectedPagePaint)
@@ -742,7 +744,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         format.ValidateTabDelimiters(context);
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
         await DocxWriter.WriteParagraphPropertiesAsync(writer, null, format.Paragraph, null,
-            styles.Default.Paragraph, styles.RelativeTabs, format.Run, null, context).ConfigureAwait(false);
+            styles.Default.Paragraph, styles.RelativeTabs, format.Run, null, null, context).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
@@ -836,7 +838,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && (format.Paragraph.Left, format.Paragraph.Right, format.Paragraph.FirstLine)
                 == (nativeBase.Left, nativeBase.Right, nativeBase.FirstLine);
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,
-            markFont, pageBreak, inheritsNamedLine, usesStyleIndents,
+            markFont, pageBreak && !styles.FollowsNamedPageBreak(definition), inheritsNamedLine, usesStyleIndents,
             end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, false, context),
             xml.Is(OdfPackage.Text, "h"))
         {
@@ -1583,7 +1585,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if (!HasLocalGlyphAlignment && paragraph.GlyphAlignment is not null && paragraph.GlyphAlignment == NativeBase.GlyphAlignment)
             { paragraph = paragraph with { GlyphAlignment = null }; }
             await DocxWriter.WriteParagraphPropertiesAsync(writer, Style, paragraph, List, NativeBase, RelativeTabs, MarkFont,
-                first && PageBreak, revision?.Deletion == true ? null : Ending, revision, Margins, FirstLineCharacters, NumberingHistory, context).ConfigureAwait(false);
+                first && PageBreak ? true : null, revision?.Deletion == true ? null : Ending, revision, Margins,
+                FirstLineCharacters, NumberingHistory, context).ConfigureAwait(false);
             if (columnBreak)
             {
                 await DocxWriter.Start(writer, "r").ConfigureAwait(false);
@@ -2026,7 +2029,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         format.ValidateTabDelimiters(context);
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
         await DocxWriter.WriteParagraphPropertiesAsync(writer, definition?.Id, format.Paragraph, null, baseFormat.Paragraph, styles.RelativeTabs, format.Run,
-            resetIndent, context).ConfigureAwait(false);
+            resetIndent, null, context).ConfigureAwait(false);
         using var paragraph = new WordParagraph(writer, paragraphFont, styles.Default.Run,
             styles.TextDefault, styles.NeedsScriptTracking, !commentBody, null, null, links, combinationIds, budget, context);
         TrackLineHeightSettings(paragraph, format.Run, null, false);

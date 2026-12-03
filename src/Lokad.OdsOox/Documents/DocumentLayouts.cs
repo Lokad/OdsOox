@@ -13,6 +13,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
     public bool PageBreakAt(XmlSourcePosition position) => pageBreaks.Contains(position);
     public NativeSection? Final { get; private set; }
     public IReadOnlyList<NativeSection> ExplicitPages => explicitPages;
+    public bool PlainParagraphPageFlow { get; private set; }
     public bool SingleSection => ends.Count == 0 && explicitPages.Count <= 1;
     public bool MultipleColumns { get; private set; }
     public bool HasLocalColumns { get; private set; }
@@ -33,6 +34,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         var previousTable = false;
         var hasBlock = false;
         var bodyContent = false;
+        var plainParagraphPageFlow = !hasPageSequence;
         var enabled = pages.HasPageSettings;
         string? pending = null;
         while (await xml.ReadAsync().ConfigureAwait(false))
@@ -67,7 +69,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             {
                 var definition = styles.Find(true, r.GetAttribute("style-name", OdfPackage.Text));
                 var format = styles.ParagraphFormat(definition, WordStyleFormat.Empty);
-                Block(format, false, parent.Columns, parent.Protection);
+                Block(format, false, parent.Columns, parent.Protection, definition);
                 if (parent.Depth == 2 && connectors?.NeedsParagraph(xml.Position) == true)
                 { await connectors.PlanParagraphAsync(xml, page, current.Columns, format.Paragraph).ConfigureAwait(false); }
                 else { await xml.SkipElementAsync().ConfigureAwait(false); }
@@ -75,7 +77,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             else if (parent.Kind is Kind.Block or Kind.Item && xml.Is(OdfPackage.Table, "table"))
             {
                 var format = tables.Find(DocumentTableFamily.Table, r.GetAttribute("style-name", OdfPackage.Table));
-                Block(format.Text, true, parent.Columns, parent.Protection);
+                Block(format.Text, true, parent.Columns, parent.Protection, null);
                 await xml.SkipElementAsync().ConfigureAwait(false);
             }
             else if (parent.Kind == Kind.Block && r.NamespaceURI == OdfPackage.Text && r.LocalName is "section" or "table-of-content" or "index-title")
@@ -93,6 +95,8 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         if (hasBlock && !current.Columns.Same(page.Columns))
         { End(); current = new(page, page.Columns, "continuous", null) { ProtectionRegion = current.ProtectionRegion }; enabled = true; }
         Final = enabled ? current : null;
+        PlainParagraphPageFlow = plainParagraphPageFlow && SingleSection && !MultipleColumns && !HasProtectedSections
+            && Final is { NumberStart: null, Page.LinePitch: null };
         if (!hasBlock) { pages.SelectPage(page, activeMaster); }
 
         void Push(Kind kind, DocumentColumns? columns, XmlSourcePosition? protection, bool requiresRange)
@@ -105,8 +109,12 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             }
             frames.Add((xml.Reader.Depth, kind, columns, protection, requiresRange, previous));
         }
-        void Block(WordStyleFormat format, bool table, DocumentColumns? region, XmlSourcePosition? protection)
+        void Block(WordStyleFormat format, bool table, DocumentColumns? region, XmlSourcePosition? protection,
+            TextStyleDefinition? definition)
         {
+            plainParagraphPageFlow &= !table && xml.Is(OdfPackage.Text, "p") && format.MasterPage is null
+                && format.Paragraph is { PageNumber: null, BreakBefore: null or "auto" or "page",
+                    BreakAfter: null or "auto", ContextualSpacing: not true };
             HasProtectedSections |= protection is not null; enabled |= protection is not null;
             var master = format.MasterPage;
             var firstPage = master is { Length: > 0 } ? !hasBlock || master != activeMaster : !hasBlock && activeMaster is not null;
@@ -184,6 +192,8 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
                 // A page break does not end a section. Keeping the existing section
                 // also leaves an authored empty preceding paragraph as a counted line.
                 AdmitBoundary(); pageBreaks.Add(xml.Position); jump = null; enabled = true;
+                if (plainParagraphPageFlow && before == "nextPage" && definition?.NamedPageBreakOwner is { } owner)
+                { owner.HasPlannedNamedPageBreak = true; }
             }
             if (!hasBlock) { current = new(nextPage, columns, "nextPage", number) { FirstPage = firstPage, ProtectionRegion = protection }; }
             else if (different || jump is not null)

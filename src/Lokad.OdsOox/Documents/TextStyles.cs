@@ -306,6 +306,10 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool HasNamedAlignmentOverride { get; set; }
     public bool HasPlainNamedAlignmentChild { get; set; }
     public bool UsesInheritedNamedAlignment { get; set; }
+    public TextStyleDefinition? NamedPageBreakOwner { get; set; }
+    public bool HasIncompatiblePageBreakChild { get; set; }
+    public bool HasPlainPageBreakChild { get; set; }
+    public bool HasPlannedNamedPageBreak { get; set; }
     public TextStyleDefinition? NamedTabOwner { get; set; }
     public bool HasNamedTabReplacement { get; set; }
     public bool HasPlainNamedTabChild { get; set; }
@@ -467,7 +471,9 @@ internal sealed class TextStyles : IDisposable
     private bool useNamedKeepGraph;
     private bool useNamedKeepLinesGraph;
     private bool useNamedAlignmentGraph;
+    private bool useNamedPageBreakGraph;
     private bool useNamedTabGraph;
+    public bool AllowNamedPageBreaks { get; set; }
     private WordStyleFormat SourceDefault => defaults.TryGetValue(TextStyleFamily.Paragraph, out var value) ? Resolve(value) : WordStyleFormat.Empty;
     public WordStyleFormat Default => Initial.Overlay(SourceDefault);
     public WordRunFormat TextDefault => defaults.TryGetValue(TextStyleFamily.Character, out var value) ? Initial.Run.Overlay(Resolve(value).Run) : Initial.Run;
@@ -557,6 +563,8 @@ internal sealed class TextStyles : IDisposable
         useNamedKeepGraph = hasMasterStyles && SourceDefault.Paragraph.KeepNext is null;
         useNamedKeepLinesGraph = hasMasterStyles && SourceDefault.Paragraph.KeepLines is null;
         useNamedAlignmentGraph = hasMasterStyles && SourceDefault.Paragraph.Alignment is null;
+        useNamedPageBreakGraph = hasMasterStyles
+            && SourceDefault.Paragraph is { BreakBefore: null, BreakAfter: null, PageNumber: null };
         useNamedTabGraph = hasMasterStyles && SourceDefault.Paragraph.Tabs is null;
         foreach (var value in definitions.Values)
         {
@@ -663,6 +671,14 @@ internal sealed class TextStyles : IDisposable
         }
         return true;
     }
+
+    public bool FollowsNamedPageBreak(TextStyleDefinition? definition) => AllowNamedPageBreaks
+        && definition?.NamedPageBreakOwner is { HasPlannedNamedPageBreak: true,
+            HasPlainPageBreakChild: true, HasIncompatiblePageBreakChild: false };
+
+    public bool? StylePageBreakBefore(TextStyleDefinition definition) => FollowsNamedPageBreak(definition)
+        ? definition.Patch.Paragraph.BreakBefore switch { "page" => true, "auto" => false, _ => null }
+        : null;
 
     public bool UseNamedTabs(TextStyleDefinition? definition, WordStyleFormat format)
     {
@@ -864,6 +880,7 @@ internal sealed class TextStyles : IDisposable
         TextStyleDefinition? namedKeepOwner = null;
         TextStyleDefinition? namedKeepLinesOwner = null;
         TextStyleDefinition? namedAlignmentOwner = null;
+        TextStyleDefinition? namedPageBreakOwner = null;
         TextStyleDefinition? namedTabOwner = null;
         WordStyleFormat result;
         while (true)
@@ -877,6 +894,7 @@ internal sealed class TextStyles : IDisposable
                 namedKeepOwner = current.NamedKeepOwner;
                 namedKeepLinesOwner = current.NamedKeepLinesOwner;
                 namedAlignmentOwner = current.NamedAlignmentOwner;
+                namedPageBreakOwner = current.NamedPageBreakOwner;
                 namedTabOwner = current.NamedTabOwner;
                 break;
             }
@@ -912,6 +930,7 @@ internal sealed class TextStyles : IDisposable
             var inheritsKeep = result.Paragraph.KeepNext is not null;
             var inheritsKeepLines = result.Paragraph.KeepLines is not null;
             var inheritsAlignment = result.Paragraph.Alignment is not null;
+            var inheritsPageBreak = result.Paragraph.BreakBefore is not null;
             var inheritsTabs = result.Paragraph.Tabs is not null;
             result = result.Overlay(patch);
             if (useNamedKeepGraph && item.Key.Paragraph && patch.Paragraph.KeepNext is { } ownKeep)
@@ -950,6 +969,22 @@ internal sealed class TextStyles : IDisposable
                 { namedAlignmentOwner.HasPlainNamedAlignmentChild = true; }
             }
             item.NamedAlignmentOwner = namedAlignmentOwner;
+            if (useNamedPageBreakGraph && item.Key.Paragraph)
+            {
+                if (namedPageBreakOwner is null)
+                {
+                    if (!inheritsPageBreak && item.Key.Scope == TextStyleScope.Named
+                        && patch.Paragraph.BreakBefore == "page" && SupportsNamedPageBreak(result))
+                    { namedPageBreakOwner = item; }
+                }
+                else if (item.Key.Scope != TextStyleScope.Named || item.Parent != namedPageBreakOwner.Key.Name)
+                { namedPageBreakOwner.HasIncompatiblePageBreakChild = true; }
+                else if (item.Patch == WordStyleFormat.Empty)
+                { namedPageBreakOwner.HasPlainPageBreakChild = true; }
+                else if (!IsPlainPageBreakReset(item.Patch))
+                { namedPageBreakOwner.HasIncompatiblePageBreakChild = true; }
+            }
+            item.NamedPageBreakOwner = namedPageBreakOwner;
             if (useNamedTabGraph && item.Key.Paragraph)
             {
                 if (patch.Paragraph.Tabs is { } ownTabs)
@@ -986,6 +1021,13 @@ internal sealed class TextStyles : IDisposable
 
     private static bool SupportsNamedAlignment(WordStyleFormat format) => SupportsNamedLineGeometry(format)
         && format.Paragraph is { Alignment: "center", Left: null or 0, Right: null or 0, FirstLine: null or 0 };
+
+    private static bool SupportsNamedPageBreak(WordStyleFormat format)
+        => SupportsNamedLineGeometry(format with { Paragraph = format.Paragraph with { BreakBefore = null } });
+
+    private static bool IsPlainPageBreakReset(WordStyleFormat patch)
+        => patch.Paragraph is { BreakBefore: "auto", BreakAfter: null or "auto" }
+            && patch with { Paragraph = patch.Paragraph with { BreakBefore = null, BreakAfter = null } } == WordStyleFormat.Empty;
 
     private static bool SupportsNamedTabGeometry(WordStyleFormat format) => SupportsNamedStyleGeometry(format)
         && format.Paragraph is { Tabs.Count: > 0, Left: null or 0, Right: null or 0,

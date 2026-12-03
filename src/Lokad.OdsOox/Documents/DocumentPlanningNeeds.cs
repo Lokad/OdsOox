@@ -9,6 +9,7 @@ internal sealed class DocumentPlanningNeeds
 {
     public bool Variables { get; private set; }
     public bool Regions { get; private set; }
+    public bool NonBodyParagraphs { get; private set; }
     public bool Lists { get; private set; }
     public bool TextBoxes { get; private set; }
     public bool TextBoxChains { get; private set; }
@@ -43,6 +44,8 @@ internal sealed class DocumentPlanningNeeds
         }
         IndexEntryTemplates |= xml.Is(OdfPackage.Text, "table-of-content-entry-template");
         Lists |= xml.Is(OdfPackage.Text, "list");
+        NonBodyParagraphs |= xml.Is(OdfPackage.Text, "h")
+            || xml.Reader.Depth != 3 && xml.Is(OdfPackage.Text, "p");
         PageSequence |= xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "page-sequence");
         if (CheckFieldRefresh) { FieldRefresh |= ObserveFieldRefresh(xml, bodyStory); }
         if (CheckHiddenTextPrinting && !HasHiddenText && xml.Reader.NamespaceURI == OdfPackage.Text)

@@ -698,6 +698,12 @@ Geometry changes, master assignments, numbering resets and table boundaries reta
 controls. Later master-bound restarts use odd/even sections, parity pages, shared stories and
 authored margins.
 
+A master-style group can keep a named page-before break editable on its owner and plain
+immediate child in ordinary single-column body flow without a line grid. An immediate named
+child with an explicit `auto` reset keeps the break off. Incompatible descendants, other stories,
+tables, headings, section boundaries, active break-after or column breaks, and page masters or
+restarts keep their direct break and section behavior.
+
 Editable horizontal grids need Word-compatible metrics, explicit base height and zero ruby
 height. Snap flags inherit and reset. Disabling the grid clears inheritance and omits validated
 cached options. Loss permission covers centering, ruby baselines, visible or printed rules and

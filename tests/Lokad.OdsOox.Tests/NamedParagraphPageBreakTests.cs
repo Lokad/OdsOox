@@ -1,0 +1,99 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class NamedParagraphPageBreakTests
+{
+    private const string Styles = """
+        <office:styles>
+          <style:style style:name="Owner" style:family="paragraph">
+            <style:paragraph-properties fo:break-before="page"/>
+          </style:style>
+          <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner"/>
+          <style:style style:name="Reset" style:family="paragraph" style:parent-style-name="Owner">
+            <style:paragraph-properties fo:break-before="auto" fo:break-after="auto"/>
+          </style:style>
+        </office:styles><office:master-styles/>
+        """;
+
+    private const string Body = """
+        <text:p text:style-name="Owner">first owner</text:p>
+        <text:p text:style-name="Owner">later owner</text:p>
+        <text:p text:style-name="Child">child</text:p>
+        <text:p text:style-name="Reset">reset</text:p>
+        <text:p>tail</text:p>
+        """;
+
+    [Fact]
+    public async Task NamedPageBreakAndExplicitResetStayOnTheirStyles()
+    {
+        using var source = Package(Body, "", Styles);
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var (owner, child, reset, document) = Properties(zip);
+        Assert.Equal("1", Value(owner, "pageBreakBefore"));
+        Assert.Null(Value(child, "pageBreakBefore"));
+        Assert.Equal("0", Value(reset, "pageBreakBefore"));
+        foreach (var style in new[] { child, reset })
+        {
+            Assert.Equal((string?)owner.Attribute(W + "styleId"), (string?)style.Element(W + "basedOn")?.Attribute(W + "val"));
+        }
+        foreach (var (text, style) in new[] { ("first owner", owner), ("later owner", owner), ("child", child), ("reset", reset) })
+        {
+            var paragraph = Paragraph(document, text);
+            Assert.Equal((string?)style.Attribute(W + "styleId"), Value(paragraph, "pStyle"));
+            Assert.Null(Value(paragraph, "pageBreakBefore"));
+        }
+        Assert.Single(document.Descendants(W + "sectPr"));
+    }
+
+    [Fact]
+    public async Task AutomaticResetPreventsTransferringTheSharedNamedGraph()
+    {
+        const string automatic = """
+            <style:style style:name="Auto" style:family="paragraph" style:parent-style-name="Child">
+              <style:paragraph-properties fo:break-before="auto" fo:break-after="auto"/>
+            </style:style>
+            """;
+        using var source = Package(Body + """<text:p text:style-name="Auto">local reset</text:p>""", automatic, Styles);
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        AssertMaterialized(zip);
+    }
+
+    [Theory]
+    [InlineData("<text:h text:outline-level=\"1\">heading</text:h>")]
+    [InlineData("<table:table><table:table-column/><table:table-row><table:table-cell><text:p>cell</text:p></table:table-cell></table:table-row></table:table>")]
+    [InlineData("<text:section text:name=\"Protected\" text:protected=\"true\"><text:p>protected</text:p></text:section>")]
+    public async Task StructureOutsideOrdinaryBodyParagraphsKeepsTheOriginalBreakOwnership(string extra)
+    {
+        using var source = Package(Body + extra, "", Styles);
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        AssertMaterialized(zip);
+    }
+
+    private static void AssertMaterialized(ZipArchive zip)
+    {
+        var (owner, child, reset, document) = Properties(zip);
+        Assert.All(new[] { owner, child, reset }, style => Assert.Null(Value(style, "pageBreakBefore")));
+        Assert.Equal("1", Value(Paragraph(document, "later owner"), "pageBreakBefore"));
+        Assert.Equal("1", Value(Paragraph(document, "child"), "pageBreakBefore"));
+        Assert.Null(Value(Paragraph(document, "first owner"), "pageBreakBefore"));
+        Assert.Null(Value(Paragraph(document, "reset"), "pageBreakBefore"));
+    }
+
+    private static (XElement Owner, XElement Child, XElement Reset, XDocument Document) Properties(ZipArchive zip)
+    {
+        var styles = Read(zip, "word/styles.xml");
+        return (Style(styles, "Owner"), Style(styles, "Child"), Style(styles, "Reset"), Read(zip, "word/document.xml"));
+    }
+
+    private static XElement Style(XDocument styles, string name) =>
+        styles.Descendants(W + "style").Single(s => (string?)s.Element(W + "name")?.Attribute(W + "val") == name);
+
+    private static XElement Paragraph(XDocument document, string text) =>
+        document.Descendants(W + "p").Single(p => p.Descendants(W + "t").Any(t => t.Value == text));
+
+    private static string? Value(XElement item, string property) =>
+        (string?)item.Element(W + "pPr")?.Element(W + property)?.Attribute(W + "val");
+}
