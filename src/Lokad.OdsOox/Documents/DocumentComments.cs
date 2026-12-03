@@ -172,7 +172,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                                 if (rangeStartsWithRoot) { stage = ReplyStage.FindText; return; }
                                 comments.PlanReply(reply, parent, lastReply, firstTerminal, threadResolved);
                                 var maximum = threadResolved ? MaximumResolvedPointReplies : MaximumOpenPointReplies;
-                                if (cellThread && threadResolved || parent.PlannedReplyCount == maximum) { break; }
+                                if (parent.PlannedReplyCount == maximum) { break; }
                                 reply = null; terminal = null; stage = ReplyStage.FindReply; return;
                             }
                             firstTerminal = lastReply; terminal = null; stage = ReplyStage.FindParent; return;

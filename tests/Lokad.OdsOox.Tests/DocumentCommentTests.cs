@@ -375,23 +375,26 @@ public sealed class DocumentCommentTests
     }
 
     [Fact]
-    public Task ResolvedPointPairUsesAnAlreadySelectedModernLayout() => CheckResolvedThreadInModernLayout("modern", ["Root", "Reply"]);
+    public Task ResolvedPointPairUsesAnAlreadySelectedModernLayout() => CheckResolvedThreadInModernLayout("modern", ["Root", "Reply"], false);
 
     [Fact]
-    public Task ResolvedRangePairUsesAnAlreadySelectedModernLayout() => CheckResolvedThreadInModernLayout("range", ["Reply", "Root"]);
+    public Task ResolvedRangePairUsesAnAlreadySelectedModernLayout() => CheckResolvedThreadInModernLayout("range", ["Reply", "Root"], false);
 
     [Fact]
     public Task ResolvedPointSiblingsUseAnAlreadySelectedModernLayout()
-        => CheckResolvedThreadInModernLayout("two-resolved-replies", ["Root", "Reply", "Second"]);
+        => CheckResolvedThreadInModernLayout("two-resolved-replies", ["Root", "Reply", "Second"], false);
 
     [Fact]
     public Task ResolvedCellPointPairUsesAnAlreadySelectedModernLayout()
-        => CheckResolvedThreadInModernLayout("cell", ["Root", "Reply"]);
+        => CheckResolvedThreadInModernLayout("modern", ["Root", "Reply"], true);
 
-    private static async Task CheckResolvedThreadInModernLayout(string boundary, string[] authors)
+    [Fact]
+    public Task ResolvedCellPointSiblingsUseAnAlreadySelectedModernLayout()
+        => CheckResolvedThreadInModernLayout("two-resolved-replies", ["Root", "Reply", "Second"], true);
+
+    private static async Task CheckResolvedThreadInModernLayout(string boundary, string[] authors, bool cell)
     {
         var range = boundary == "range";
-        var cell = boundary == "cell";
         using var source = range ? ResolvedRangeThread("modern") : ResolvedPointThread(boundary, cell);
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
