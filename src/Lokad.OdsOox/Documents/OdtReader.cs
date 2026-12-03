@@ -36,6 +36,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool expandTextFramesForMultipleParagraphs;
     private bool checkDrawingLayoutForJustification;
     private int? pageStoryWidth;
+    private int? namedMinimumFooterDepth;
     private int textBoxBlockCount;
     private bool textBoxHasTable;
     private bool textBoxHasLineBreak;
@@ -489,6 +490,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             previousParagraph = null;
             context.Part = "styles.xml";
             var page = pages.Master(story.Master);
+            namedMinimumFooterDepth = story is { Kind: "footer", Referenced: true }
+                && page is { LinePitch: null, FooterLayout: { Exact: false, Gap: 0 } }
+                ? xml.Reader.Depth + 1 : null;
             pageStoryWidth = WordHeaderFooterWriter.StoryWidth(page, story.Footer);
             var gap = await WordHeaderFooterWriter.StartBoxAsync(writer, page, story.Footer, context).ConfigureAwait(false);
             await WriteTextAsync(xml, writer).ConfigureAwait(false);
@@ -511,6 +515,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             pageRevisions = null;
             readingReferencedPageStory = false;
             finalPageStoryParagraph = null;
+            namedMinimumFooterDepth = null;
             pageStoryWidth = null;
             frameBindings = previousFrameBindings;
             cellDepth = previousCellDepth;
@@ -801,7 +806,17 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && !stylesDocument && !textBoxStory && deletionBody is null;
         // A direct copy of the named style's geometry can block later style edits.
         var ordinaryTextBox = ordinaryParagraph && cellDepth == 0 && xml.Reader.Depth == namedLineTextBox?.Depth;
-        var inheritsNamedLine = (ordinaryBody || ordinaryTextBox) && format.Paragraph.LineSpacing is { } namedLine
+        var ordinaryFooter = ordinaryStory && !textBoxStory && cellDepth == 1
+            && xml.Reader.Depth == namedMinimumFooterDepth && !CurrentRevisions.HasDeclarations;
+        var inheritsNamedMinimum = (ordinaryBody || ordinaryFooter)
+            && format.Paragraph.LineSpacing is { Rule: WordLineSpacingRule.AtLeast, HasCompetingLeading: false } minimum
+            && definition is { Key.Scope: TextStyleScope.Named }
+            && (ordinaryBody && definition.Patch.Paragraph.LineSpacing == minimum
+                || definition.InheritsNamedLine && nativeBase.LineSpacing == minimum)
+            && markFont is null && layouts.SingleSection && layouts.Final?.Page.LinePitch is null
+            && TextStyles.SupportsNamedLineGeometry(format);
+        var inheritsNamedLine = inheritsNamedMinimum
+            || (ordinaryBody || ordinaryTextBox) && format.Paragraph.LineSpacing is { } namedLine
             && (ordinaryBody || namedLine.Rule == WordLineSpacingRule.Exact)
             && (definition is { AuthorsInheritableLineHeight: true } && definition.Patch.Paragraph.LineSpacing == namedLine
                     && (ordinaryBody || namedLineTextBox?.Mode == TextBoxLineInheritance.Floating)
@@ -809,13 +824,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     && definition is { InheritsNamedLine: true } && nativeBase.LineSpacing == namedLine
                     && (ordinaryBody || definition.AuthorsPairedMarginsWithContextualReset)
                 || ordinaryBody && namedLine is { Value: 240, Rule: WordLineSpacingRule.Auto }
-                    && styles.InheritsWriterStandardSingleSpacing(definition) && nativeBase.LineSpacing == namedLine
-                || ordinaryBody && namedLine is { Rule: WordLineSpacingRule.AtLeast, HasCompetingLeading: false }
-                    && definition is { Key.Scope: TextStyleScope.Named }
-                    && (definition.Patch.Paragraph.LineSpacing == namedLine
-                        || definition.InheritsNamedLine && nativeBase.LineSpacing == namedLine)
-                    && markFont is null && layouts.SingleSection && layouts.Final?.Page.LinePitch is null
-                    && TextStyles.SupportsNamedLineGeometry(format));
+                    && styles.InheritsWriterStandardSingleSpacing(definition) && nativeBase.LineSpacing == namedLine);
         var usesStyleIndents = definition is { UseStyleIndents: true }
             && (ordinaryBody || ordinaryCell
                 && (definition.IndentOwnership == StyleIndentOwnership.NamedChild || definition.HasIsolatedVerticalMargins))

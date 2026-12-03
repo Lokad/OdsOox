@@ -49,6 +49,77 @@ public sealed class TextDocumentHeaderFooterTests
         });
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task APlainNamedMinimumFollowsItsStyleOnlyInAnOrdinaryAutomaticFooter(bool automaticHeight)
+    {
+        const string named = """
+            <office:styles>
+              <style:style style:name="Root" style:family="paragraph">
+                <style:paragraph-properties style:line-height-at-least="18pt"/>
+              </style:style>
+              <style:style style:name="Mid" style:family="paragraph" style:parent-style-name="Root"/>
+              <style:style style:name="Leaf" style:family="paragraph" style:parent-style-name="Mid"/>
+              <style:style style:name="Equal" style:family="paragraph" style:parent-style-name="Mid">
+                <style:paragraph-properties style:line-height-at-least="18pt"/>
+              </style:style>
+            </office:styles>
+            """;
+        const string stories = """
+            <style:header><text:p text:style-name="Leaf">header</text:p></style:header>
+            <style:footer>
+              <text:p text:style-name="Leaf">footer</text:p>
+              <text:p text:style-name="Equal">authored equal minimum</text:p>
+              <text:p text:style-name="Direct">local minimum</text:p>
+              <table:table><table:table-column/><table:table-row><table:table-cell>
+                <text:p text:style-name="Leaf">nested cell</text:p>
+              </table:table-cell></table:table-row></table:table>
+            </style:footer>
+            """;
+        const string automatic = """
+            <style:style style:name="Direct" style:family="paragraph" style:parent-style-name="Leaf">
+              <style:paragraph-properties style:line-height-at-least="26pt"/>
+            </style:style>
+            """;
+        var layout = Styles(stories, automatic, "")
+            .Replace("style:name=\"A\"", "style:name=\"Standard\"", StringComparison.Ordinal)
+            .Replace("fo:margin-top=\"0.1in\"", "fo:margin-top=\"0in\"", StringComparison.Ordinal);
+        if (!automaticHeight)
+        {
+            layout = layout.Replace("fo:min-height=\"0.2in\"", "svg:height=\"0.2in\"", StringComparison.Ordinal);
+        }
+        using var input = Package("<text:p text:style-name=\"Leaf\">body</text:p>", "", named + layout);
+        await Inspect(await ConvertBytes(input), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            var header = Read(zip, "word/header1.xml");
+            var footer = Read(zip, "word/footer2.xml");
+            var section = Assert.Single(document.Descendants(W + "sectPr"));
+            var primary = Assert.Single(section.Elements(W + "footerReference"), reference => (string?)reference.Attribute(W + "type") == "default");
+            Assert.Equal("s2", (string?)primary.Attribute(XName.Get("id", DocxRelationships)));
+            AssertFloor(At(document, "body"), null);
+            AssertFloor(At(header, "header"), "360");
+            AssertFloor(At(footer, "footer"), automaticHeight ? null : "360");
+            AssertFloor(At(footer, "authored equal minimum"), "360");
+            AssertFloor(At(footer, "local minimum"), "520");
+            AssertFloor(At(footer, "nested cell"), "360");
+            Assert.Equal(2, At(footer, "nested cell").Ancestors(W + "tbl").Count());
+            var wrapper = Assert.Single(Assert.IsType<XElement>(footer.Root).Elements(W + "tbl"));
+            var height = Assert.Single(wrapper.Elements(W + "tr")).Element(W + "trPr")?.Element(W + "trHeight");
+            Assert.Equal(automaticHeight ? "atLeast" : "exact", (string?)height?.Attribute(W + "hRule"));
+        });
+
+        static XElement At(XDocument story, string text) => Assert.Single(story.Descendants(W + "p"), p => Text(p) == text);
+        static void AssertFloor(XElement paragraph, string? line)
+        {
+            var spacing = paragraph.Element(W + "pPr")?.Element(W + "spacing");
+            Assert.Equal(line, (string?)spacing?.Attribute(W + "line"));
+            Assert.Equal(line is null ? null : "atLeast", (string?)spacing?.Attribute(W + "lineRule"));
+        }
+    }
+
     [Fact]
     public async Task ContinuousColumnSectionsKeepInheritedHeaderFooterBindings()
     {
