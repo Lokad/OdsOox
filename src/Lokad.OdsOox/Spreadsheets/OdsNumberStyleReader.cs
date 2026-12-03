@@ -214,7 +214,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             var fraction = ReadFraction(xml, worksheetUsNumber, standalone,
                                 out blankWholeFraction, out pendingZeroDenominator, out var fractionGrouping);
                             var namedFractionOnly = locale == FrenchLocale || (locale, fraction) is
-                                (GermanLocale, "#,##0 ???/???") or (BritishEnglishLocale, "#,##0 ?/16");
+                                (GermanLocale, "#,##0 ???/???") or (BritishEnglishLocale, "#,##0 ?/16" or "#,##0 ??/32");
                             fractionDisplayLoss = signProfile && (locale != ItalianLocale || !fractionGrouping)
                                 && (!namedFractionOnly || scope == StyleScope.Named)
                                 && SpreadsheetNumberFormats.FractionSignDisplayLoss(locale, fraction) is not null;
@@ -658,7 +658,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var unit = locale is (BritishEnglishLocale or FrenchLocale) && signMask is ("# ??/??" or "# 00/??")
                 || IsGroupedSignFraction(signMask) || englishSignLocale && signMask == "#,##0 00/??"
                 || locale == FrenchLocale && signMask is ("#,##0 ??/??" or "#,##0 ???/???")
-                || locale == BritishEnglishLocale && signMask == "#,##0 ?/16" ? " ft"
+                || locale == BritishEnglishLocale && signMask is ("#,##0 ?/16" or "#,##0 ??/32") ? " ft"
                 : locale == GermanLocale && signMask == "#,##0 ???/???" ? " m" : null;
             var suffix = unit is not null && (signMaps == 0 ? MatchesFractionLiteralTail(0, unit)
                 : tokens.Count > 1 && tokens[0].Code == "\"(\"" && MatchesFractionLiteralTail(1, unit + ")"));
