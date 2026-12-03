@@ -696,15 +696,14 @@ Geometry changes, master assignments, numbering resets and table boundaries reta
 controls. Later master-bound restarts use odd/even sections, parity pages, shared stories and
 authored margins.
 
-A master-style group can keep a named page-before break editable on its owner and plain
-immediate child in ordinary single-column body flow without a line grid. An immediate named
-child with an explicit `auto` reset keeps the break off. The named graph can also remain
-editable in one chain of up to three visible, unprotected sections that share body geometry.
-An opening break is dormant until content precedes it and qualifies at the body start when the
-same owner has a later active break. Named regions become bookmarks. Deeper or parallel nesting,
-incompatible descendants,
-other stories, tables, headings, other section-entry controls, active break-after or column
-breaks, and page masters or restarts keep their direct break and section behavior.
+A named Page Before break can stay editable on its owner and plain immediate child in
+single-column body flow without a line grid. An explicit `auto` on an immediate named child
+keeps the break off. Visible, unprotected sections with shared body geometry support one
+chain of up to three levels, or two chains of two levels with distinct named owners. An
+opening break qualifies when the same owner has a later active break. Named regions become
+bookmarks. Other nesting, incompatible descendants, other stories, tables, headings,
+section-entry controls, active break-after or column breaks, and page masters or restarts
+use direct breaks and sections.
 
 Editable horizontal grids need Word-compatible metrics, explicit base height and zero ruby
 height. Snap flags inherit and reset. Disabling the grid clears inheritance and omits validated
@@ -835,13 +834,12 @@ top-level body paragraphs.
 | Resolved comment | Unique anchor. Absent or false resolution stays open. |
 | Point thread | A named root immediately followed by consecutive unnamed replies at the same point. Up to three replies qualify in an open thread and up to two qualify in a resolved thread. |
 | Range thread | One reply encloses the named root's plain text range, with markers immediately outside the root's markers. |
-| Open table-cell thread | A direct paragraph in an unmerged, nonrepeated cell of a top-level body table. Up to three unnamed replies can immediately follow the named root at a point. One reply can share a plain text range when the adjoining start and end markers use the same root/reply order. |
+| Table-cell thread | A direct paragraph in an unmerged, nonrepeated cell of a top-level body table. At a point, a named root can have up to three open replies or one resolved reply. The first reply can be named. One open reply can share a plain text range when the start and end markers use the same root/reply order. |
 
 Replies reference the root's name. The root and all replies must be open or all resolved.
-Resolved threads require qualified justified shrinking to select Word mode 15 before the
-thread, in ordinary layout without tables, drawings, positive paragraph hyphenation zones
-or deferred list tabs. Disabled external leading and enabled page-start spacing retain
-legacy layout.
+Resolved threads require justified shrinking in Word mode 15. Drawings, positive paragraph
+hyphenation zones, deferred list tabs, disabled external leading and enabled page-start spacing
+exclude the mapping. A resolved body thread also requires table-free body layout.
 
 Other replies and resolved comments require loss permission.
 

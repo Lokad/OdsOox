@@ -158,7 +158,7 @@ Sign pairs match by picture and locale unless specified.
 | en-US, nl-NL worksheets | Cap 99 for nonnegative values and 999 for red negatives. Loss permission in differential formats. |
 | Fully zero-filled numerators | Two or three digits in mixed and improper en-US, en-GB and fr-FR pictures, or grouped en-US and en-GB pictures. Matching ` ft` in two-digit grouped English or ungrouped mixed British and French pictures. |
 | Worksheet pairs with loss permission | Red parentheses in it-IT improper `??/??` and de-DE grouped `#,##0 ??/??` capped at 99. Named en-US pairs use fixed sixteenths for nonnegative values and red thirty-seconds for negatives. |
-| Named de-DE grouped worksheet pairs with loss permission | Red negatives in `#,##0 ???/???` capped at 999, with optional matching ` m` in both signs. |
+| Named de-DE grouped worksheet pairs with loss permission | Red negatives in `#,##0 ???/???` capped at 999 or fixed `#,##0 ??/32`, with optional matching ` m`. The grouping separator and fixed-denominator midpoint captions can differ. |
 | Named en-GB grouped worksheet pairs with loss permission | Red negatives in `#,##0 ?/16` or `#,##0 ??/32`, with optional matching ` ft`. The grouping separator and midpoint captions can differ. |
 | Named fr-FR grouped worksheet pairs with loss permission | Red negatives in `#,##0 ??/??` (99), `#,##0 ???/???` (999) or `#,##0 ??/32` with optional matching ` ft`, fixed sixteenths, and zero-filled `#,##0 00/??` (99) or `#,##0 000/???` (999). |
 
@@ -560,11 +560,10 @@ pictures. Arbitrary format text and other codes require loss permission.
 rectangles. Unions and 3-D ranges require loss permission. `TEXTJOIN` allows a
 rectangular delimiter, a scalar skip-empty flag and 252 text arguments.
 Whole-cell Calc `TEXTJOIN` with a literal text delimiter and `TRUE()` or `FALSE()` skip-empty
-flag renders Boolean fields as `1` or `0`. It accepts literals, direct local cells and at most
-one ordered local range. The range uses a single-cell array formula. Quoted Boolean words stay
-text. Mixed fields keep blanks and error order through edits. Other rectangular fields use native
-Boolean coercion. If the multiple-field translation exceeds 8,192 characters, loss permission
-keeps the native formula.
+flag accepts literals, direct local cells and up to two ordered local ranges. Each range stays
+independently editable in a single-cell array formula. Blanks, error order and Boolean `1` or `0`
+survive edits. Other rectangular fields use native Boolean coercion. Multiple-field translations
+over 8,192 characters require loss permission and keep the native formula.
 `CONCAT` reads in row order, treats omissions as empty text and supports
 more than 253 arguments. The editor controls text coercion and result
 length. Generated `LET` formulas keep operand order for `CONCAT`, `TEXTJOIN`
@@ -1391,12 +1390,11 @@ physical offsets. Visible shadows need both offsets and color. Hidden shadows
 omit inactive parameters. DrawingML uses EMUs and 1/60000 degree. Notes use
 Cartesian points and Excel rounds opacity to a 16-bit fraction. Resizing keeps
 the physical offset. Notes preserve disabled outlines independently of note
-visibility and shadows. Notes preserve solid RGB backgrounds at 0%, 25%, 50%,
-75% and 100% opacity. A bound note style can inherit RGB from the graphic
-family default. Fill kind and opacity come from the note's style chain.
-Notes without a graphic style use the default Excel fill. Authored disabled
-backgrounds and unqualified opacities require loss permission and use the
-default fill. Blur is unsupported. Calc can ignore VML shadows.
+visibility and shadows. Notes keep solid RGB at 0%, 25%, 50%, 75% or 100% opacity.
+A bound style can inherit RGB from the graphic family default. Unbound notes use the
+Excel fill. Disabled backgrounds and unqualified opacities require loss permission and
+use the default fill. Positive text padding on a bound note requires loss permission
+and uses native insets. Blur is unsupported. Calc can ignore VML shadows.
 
 ### Charts
 
@@ -1406,8 +1404,9 @@ authored worksheet. Plots include hidden cells by default and can exclude them. 
 Manifest-declared clustered columns, automatic lines and areas, and single-series clockwise pies
 or doughnuts can use one chart-local table. Categories and series names are text, and numeric
 values stay editable as General literals. Local lines and areas use ranges such as
-`local-table.A2:.A4`. Row-oriented areas put categories across the top row and each series name
-in the first column of its row.
+`local-table.A2:.A4`. Row-oriented lines and areas put categories in the top row and each
+series name in the first column of its row. XLSX keeps the series bindings and lets the editor
+choose how to display the data table.
 
 - **Local lines** use straight opaque strokes. Unstacked lines can leave gaps, connect across a
   missing value or plot it as zero. Unmarked stacks require
@@ -1597,8 +1596,9 @@ and caches can retain invalid entries.
 | Custom | Scalar `is-true-formula` treats zero as false and other numbers as true. Errors reject input. Editors coerce text. Expressions handle blanks and blank-only rules with `allowBlank` off. Pinned Calc can reject allowed blanks and some caller-sheet names. |
 
 In qualified 1904 workbooks, single-cell DATE rules keep the blank guard on the recipient after
-copies and row insertions. This covers `>=` with one explicit absolute cell, plus blanks-denied
-`notBetween` with two numeric literals and `between` with two explicit absolute cells on one sheet.
+copies and row insertions. All six comparisons qualify with one explicit absolute cell. With
+blanks denied, `notBetween` accepts two numeric literals and `between` accepts two explicit
+absolute cells on one sheet.
 
 Single-cell date or time comparisons with a fully absolute local bound use the
 native flag for allowed blanks. The following relative rules follow copies within
