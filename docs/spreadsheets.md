@@ -1567,9 +1567,9 @@ group on the authored worksheet. Both bounds must be fully relative.
   supports either blank policy and `notBetween` requires blanks allowed.
 - For multi-row ranges with both bounds above the group in the caller's column,
   `between` requires blanks allowed and `notBetween` requires blanks disallowed.
-- With both bounds on the base row and on opposite sides of its column, TIME
+- With both bounds on the base row and on opposite sides of its column,
   `between` supports ranges spanning multiple columns, including multiple rows,
-  with blanks allowed. The same DATE layout supports a single row.
+  when blanks are allowed.
 
 Tracked group bounds treat blanks and errors as zero. Text bounds reject numeric
 entries. DATE retains fractional days. Editor decisions can differ on text and
