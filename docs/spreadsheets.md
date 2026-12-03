@@ -144,52 +144,45 @@ of 1–30 digits. Numerator and denominator alignment, integer padding and group
 independent. Omitting `min-integer-digits` selects an improper fraction. Zero keeps an
 optional whole part. Fraction fallbacks require loss permission.
 
-Matching sign sections use the same picture and locale.
+Sign pairs match by picture and locale unless specified.
 
-| Locale | Qualified sign pictures |
+| Locale or profile | Editable pictures and limits |
 | --- | --- |
-| en-US, en-GB, fr-FR | `# ??/??`, `??/??`, `# ???/???`, `???/???`, `# ?/8`, `# ?/16`, `# ??/32`. The two `# ??/??` branches can both use ` ft` in en-GB and fr-FR. |
-| de-DE, it-IT, es-ES, nl-NL | Ungrouped mixed `# ??/??` and `# ?/16`. The `# ???/???` picture also qualifies in es-ES. |
-| en-US, en-GB | Grouped `#,##0 ??/??` and `#,##0 ???/???`, optionally with ` ft` in both branches. Fixed grouped pictures include `#,##0 ?/8` and `#,##0 ???/100`. |
-| en-US | Worksheet `# ??/??` capped at 99 supports blue negative parentheses. Matching named `# ??/??` pictures support a map at `value()>=1` with red parentheses below 1. This threshold requires loss permission in differential formats. |
+| en-US, en-GB, fr-FR | `# ??/??`, `??/??`, `# ???/???`, `???/???`, `# ?/8`, `# ?/16`, `# ??/32`. Matching ` ft` in en-GB and fr-FR for `# ??/??`. |
+| de-DE, it-IT, es-ES, nl-NL | Ungrouped mixed `# ??/??` and `# ?/16`, plus `# ???/???` in es-ES. |
+| en-US, en-GB | Grouped `#,##0 ??/??` and `#,##0 ???/???` with optional matching ` ft`. Fixed grouped `#,##0 ?/8` and `#,##0 ???/100`. |
+| en-US worksheet | `# ??/??` capped at 99 supports blue negative parentheses. Matching named pictures support `value()>=1` with red parentheses below 1. This threshold requires loss permission in differential formats. |
+| en-US, nl-NL worksheets | Cap 99 for nonnegative values and 999 for red negatives. Loss permission in differential formats. |
+| Fully zero-filled numerators | Two or three digits in mixed and improper en-US, en-GB and fr-FR pictures, or grouped en-US and en-GB pictures. Matching ` ft` in two-digit grouped English or ungrouped mixed British and French pictures. |
+| Worksheet pairs with loss permission | Red parentheses in it-IT improper `??/??` and de-DE grouped `#,##0 ??/??` capped at 99. Named en-US pairs use fixed sixteenths for nonnegative values and red thirty-seconds for negatives. |
+| Named fr-FR grouped worksheet pairs with loss permission | Red negatives in `#,##0 ??/??` capped at 99 with optional matching ` ft`, fixed sixteenths, and zero-filled `#,##0 00/??` (99) or `#,##0 000/???` (999). |
 
-En-US ungrouped fixed-sixteenth worksheet pictures keep two blank whole slots and two
-optional numerator slots, standalone or in matching sign pairs. A Calc maximum numerator
-width equal to its explicit minimum is redundant in a fixed worksheet fraction. En-US and
-nl-NL worksheet pairs can mix a cap of 99 for nonnegative values and 999 for red negatives.
-Unequal-cap and blank-whole sign pairs require loss permission in differential formats.
+En-US ungrouped fixed sixteenths keep two blank whole slots and two optional
+numerator slots in standalone worksheet pictures and matching sign pairs.
+Differential formats require loss permission for blank-whole pairs. A Calc
+maximum numerator width equal to its explicit minimum is redundant in a fixed
+worksheet fraction.
 
-With loss permission, worksheet pictures retain the following red negative sections.
+Extended zero-filled numerators need explicit minima and worksheet caps of 99 or
+999. Wider numerator maxima keep leading optional slots up to 30 total slots.
+With loss permission, en-US worksheets retain `# ??/00` capped at 99. Other
+extended zero-filled denominators, grouped sign pictures and suffixes require loss permission.
 
-- Matching it-IT improper `??/??` and de-DE grouped `#,##0 ??/??` capped at 99 keep parentheses.
-- Matching named fr-FR grouped pictures include `#,##0 ??/??` capped at 99, optionally
-  with ` ft` in both branches, fixed sixteenths, and zero-filled numerators with
-  `#,##0 00/??` capped at 99 or `#,##0 000/???` capped at 999.
-- Named en-US pairs use fixed sixteenths for nonnegative values and fixed thirty-seconds for negatives.
-
-Calc's extended zero-filled numerators stay editable with explicit minima and worksheet
-caps of 99 or 999. Wider numerator maxima keep leading optional slots up to 30 total
-slots, including zero-filled pictures. Matching fully zero-filled sign sections support
-mixed and improper two- and three-digit pictures in en-US, en-GB and fr-FR, and grouped
-pictures in en-US and en-GB. The suffix ` ft` works in two-digit grouped English pictures
-and ungrouped mixed British and French pictures. Excel can show one fewer zero in mixed
-pictures rounded to zero. Loss permission retains editable en-US worksheet `# ??/00` capped at 99.
-Excel hides its rounded-zero fraction, while Calc displays `0/01`. Other extended zero-filled
-denominators, grouped sign pictures and suffixes require loss permission.
-
-- Explicit maxima through eight digits widen to the same-width all-nine bound and clip
-  excess denominator padding as needed, with one warning for either or both adjustments.
-- Without a maximum, explicit numerator minima 0–30 and denominator minima 0–8 select a
-  finite picture. A zero denominator minimum keeps one optional slot. The warning gives
-  the chosen maximum, from 9 to 99,999,999.
+- Explicit maxima through eight digits widen to the same-width all-nine bound as needed.
+  One warning covers widening, clipping excess denominator padding, or both.
+- With no maximum, explicit numerator minima 0–30 and denominator minima 0–8 select
+  a finite picture. A zero denominator minimum keeps one optional slot. The warning
+  gives the chosen maximum (9–99,999,999).
 - Other unspecified or unsupported maxima and excess padding use General with a warning.
   Wider fixed-denominator padding is omitted with a warning.
 
-Fraction rounding affects display. Numbers, formula caches and source units stay intact.
+Fraction rounding leaves stored numbers, formula caches and units intact.
 Excel uses its configured grouping separator and normalizes typed negative zero.
-Spacing and near-zero captions can differ. The capped it-IT and de-DE pairs can show zero
-for small nonzero values. Fixed-fraction midpoint differences include the fr-FR grouped
-picture and either branch of the en-US fixed pair. At one denominator digit,
+Spacing and near-zero captions can differ. Capped it-IT improper and de-DE or fr-FR
+grouped optional pictures can show zero for small nonzero values. Excel can show
+one fewer zero in rounded-zero mixed pictures with zero-filled numerators. In
+`# ??/00`, Excel hides the rounded-zero fraction and Calc displays `0/01`.
+Fixed-fraction midpoints can differ in grouped fr-FR and either branch of the en-US fixed pair. At one denominator digit,
 Excel suppresses mixed `±0.0625` and shows improper `0/1`. Calc shows `±1/9`.
 Excel also suppresses `±1/99999999` and can show different nonzero approximations in wider
 pictures. Excel retains all-nine widths 8–30 with zero or full denominator padding.
@@ -898,61 +891,40 @@ save and reopen, including after a range shrinks to one cell. An upstream
 `SUBTOTAL` can already differ in Excel when a later manual hide overlaps a live
 filter.
 
-The option-6 functions below use complete worksheet formulas stored as
-single-cell arrays. They count logicals as 1/0, include hidden and nested
-numeric values, and ignore data errors.
+Option-6 reductions map complete scalar worksheet formulas to single-cell XLSX
+arrays. One explicit ordered rectangle on the formula sheet must fit in one
+XLSX column (1,048,576 positions). The sample includes logicals as 1/0 and
+hidden and nested numbers, and skips data errors. Excel can zero subnormal
+inputs and outputs. Range growth past the limit gives `#VALUE!` in Excel
+for all but the variance and deviation functions below.
 
-- An empty sample gives zero for MAX (4) and MIN (5), `#VALUE!` for MEDIAN (12)
-  and QUARTILE.INC (17), and `#DIV/0!` for AVERAGE (1). For even samples, MEDIAN
-  adds the two center values before halving. AVERAGE sums down columns with
-  compensation and Calc's final cancellation rule. Excel can round subnormal
-  operands and results to zero.
-- STDEV (7), STDEVP (8), VAR (10) and VARP (11) use a compensated mean
-  and Calc's approximate subtraction before squaring residuals. Sample
-  functions require two values, and population functions require one.
-  Insufficient data gives `#DIV/0!`. Excel retains normal results when squares
-  are subnormal, and can round subnormal inputs and outputs to zero. These
-  functions take one ordered rectangle on the formula worksheet and admit
-  up to 1,048,576 positions at conversion. After range growth beyond this
-  bound, Calc continues to use its native reduction and Excel reports
-  `#NUM!` when the sample has enough qualifying values. Full deletion of
-  the live range returns `#REF!` through reopening.
-- MODE (13) selects the smallest tied mode and returns `#VALUE!` when no value
-  repeats. It uses a live typed sample and preserves `#REF!` after full range
-  deletion and reopening. Excel can round subnormal inputs and modes to zero.
-- QUARTILE.INC accepts a literal integer 0–4, a direct selector cell on the
-  formula worksheet, or that cell plus zero. A live selector uses Calc's
-  approximate floor. For a sample already saved as a broken reference, an
-  invalid numeric quartile still reports an invalid argument. Other selector
-  values and errors report the broken reference. If the sample is deleted after
-  conversion, a failing selector can stay visible in XLSX where Calc's ODS
-  reopen reports the deleted reference. QUARTILE.EXC (19) accepts live
-  literals, direct cells, `cell+0`, and `IF(ISBLANK(cell), number, cell)`. It
-  applies Calc's approximate floor before validating 1–3. Selector errors
-  precede a deleted sample range. Quartile 2 uses the median rule in both
-  functions. Quartiles 1 and 3 interpolate between neighbors within their
-  respective rank ranges.
-- PERCENTILE.INC (16) and PERCENTILE.EXC (18) accept live scalar selectors,
-  including literals, direct cells, scalar arithmetic and
-  `IF(ISBLANK(cell), number, cell)`. Selector errors precede range reads.
-  INC accepts 0 and 1. EXC requires an interior percentile whose rank lies
-  inside the sample, such as `0.5` for a one-value sample. Both interpolate
-  between ordered neighbors.
-- PERCENTILE.INC, PERCENTILE.EXC and QUARTILE.EXC also accept an authored
-  saved `[#REF!]` sample with a direct local cell, numeric literal or
-  `NA()` selector. QUARTILE.EXC also accepts a local cell plus zero.
-  Invalid numeric selectors report an invalid argument. The exclusive
-  functions propagate selector errors.
+| Function code | Result and arguments |
+| --- | --- |
+| AVERAGE (1) | Sums down columns with compensation and Calc's final cancellation rule. An empty sample gives `#DIV/0!`. |
+| MAX (4), MIN (5) | An empty sample gives zero. |
+| STDEV (7), STDEVP (8), VAR (10), VARP (11) | Use a compensated mean and Calc's approximate subtraction before squaring residuals. Excel retains normal results when squares are subnormal. Sample functions need two values and population functions need one, with `#DIV/0!` for insufficient data. If the range grows past the vector limit, Calc still reduces it and Excel gives `#NUM!` when enough values qualify. Full range deletion gives `#REF!` through reopening. |
+| MEDIAN (12) | Halves the sum of the two center values for even samples. Empty samples give `#VALUE!`. |
+| MODE (13) | Smallest tied mode, or `#VALUE!` without repeats. Full range deletion gives `#REF!` through reopening. |
+| LARGE (14), SMALL (15) | A direct rank cell on the formula sheet propagates errors. Empty or invalid ranks give `#VALUE!`. Calc's integer approximation rounds positive ranks up for LARGE and down for SMALL. |
+| QUARTILE.INC (17) | Accepts a literal integer 0–4, a direct selector cell on the formula sheet, or that cell plus zero. Live selectors use Calc's approximate floor. An empty sample gives `#VALUE!`. |
+| QUARTILE.EXC (19) | Accepts live literals, direct cells, `cell+0` and `IF(ISBLANK(cell), number, cell)`. Calc's approximate floor applies before checking 1–3. Selector errors precede a deleted sample range. |
+| PERCENTILE.INC (16), PERCENTILE.EXC (18) | Accept live scalar selectors, including literals, direct cells, arithmetic and `IF(ISBLANK(cell), number, cell)`. Selector errors precede range reads. INC includes 0 and 1. EXC requires an interior percentile whose rank lies inside the sample, such as `0.5` for one value. |
 
-- LARGE (14) and SMALL (15) take a direct rank cell on the same worksheet.
-  Rank errors propagate, and empty or invalid ranks return `#VALUE!`.
-  LARGE rounds positive ranks up and SMALL rounds them down using Calc's
-  integer approximation.
+Quartile 2 uses the median rule in both quartile functions. Quartiles 1 and 3
+and both percentile functions interpolate between neighbors within their rank
+ranges.
 
-The source rectangle must fit one XLSX column when projected as values. If an
-edit grows it beyond 1,048,576 positions, Excel returns `#VALUE!`. Other function
-codes, bare data cells, computed ranges, multiple areas, defined expressions,
-validation rules, and authored arrays require loss permission.
+For a QUARTILE.INC sample saved as `[#REF!]`, invalid numeric quartiles report an
+invalid argument. Other selector values and errors report the broken reference.
+After live deletion, a failing selector can stay visible in XLSX while Calc's ODS
+reopen reports the deleted reference. PERCENTILE.INC, PERCENTILE.EXC and
+QUARTILE.EXC accept a saved `[#REF!]` sample with a direct local cell, numeric
+literal or `NA()` selector. QUARTILE.EXC also accepts a local cell plus zero.
+Invalid numeric selectors report an invalid argument. The exclusive functions
+propagate selector errors.
+
+Other function codes, bare data cells, computed ranges, multiple areas, defined
+expressions, validation rules and authored arrays require loss permission.
 
 ### Statistical formulas
 
@@ -1633,50 +1605,43 @@ column and rejects numbers against text bounds. Greater-than-or-equal fixes the 
 column, uses the caller's row and treats `#N/A` bounds as zero. Other mixed offsets use
 native references.
 
-Live lists use one area or supported name, including relative, whole-axis and cross-sheet
-references. Cells and vectors use inline ranges when they fit. Named sources with blanks
-can bypass Excel membership checks. The base defaults to A1 on the first source sheet.
-Explicit bases need an existing cell and sheet. Unqualified areas follow the caller. Names
-resolve on the base sheet and use caller coordinates. Undefined names and sheets stay
-unresolved. Relative sheet displacement and multi-sheet areas require loss permission.
+A live list uses one area or supported name, including relative, whole-axis
+and cross-sheet references. Cells and vectors use inline ranges when they fit.
+Unqualified areas follow the caller. Names resolve on the base sheet with
+caller coordinates. The base defaults to A1 on the first source sheet and must
+identify an existing cell and sheet when explicit. Undefined names and sheets
+stay unresolved. Named sources with blanks can bypass Excel membership checks.
+Relative sheet displacement and multi-sheet areas require loss permission.
 
-- **Hidden lists.** Direct absolute vectors accept ODF `none` or Calc `no` with producer
-  metadata. With blanks disallowed, Calc `no` also covers unshadowed workbook names for
-  direct absolute cells, vectors or rectangles, and unshadowed one-hop workbook aliases
-  to rectangular names. Rectangles use the lossy projection below. Hidden lists also
-  support complete inline `TRANSPOSE` of one direct absolute row or column with at least two cells. Names follow edits. Shown `TRANSPOSE` lists require
-  a different mapping because Calc formats matrix captions using the recipient cell.
-- **Rectangles.** Automatic calculation and `TOCOL` flatten the list in row order on a
-  hidden sheet within one XLSX column. Dropdowns display numbers in General. On copies,
-  direct caller-sheet lists need projection coverage on the destination. Explicit sources
-  stay fixed and computed lists can keep the original sheet. Lossy conversion tracks
-  insertions in fully absolute rectangles with up to 256 initial cells. Identical direct
-  sources share a projection. This covers absolute workbook and worksheet names,
-  unshadowed one-hop workbook aliases and one-hop aliases to direct rectangles in their
-  own worksheet scope. Copies keep the bound names, which follow range edits or alias
-  rebinding. Other recognized fixed bindings are omitted with a diagnostic. Excel resizes
-  the spill to the worksheet row limit. Above 256 cells, Calc rejects nonempty entries
-  and follows the original blank policy. Insertions can affect other projected lists in Calc.
-- **Computed references.** `OFFSET` requires one dimension fixed at one. `INDEX`, `IF`
-  and `CHOOSE` return cells, vectors or caller-relative rectangles. Selector names use
-  the rule's sheet scope. Relative inputs and `INDEX` positions follow the validated cell.
-  `OFFSET` anchors and one-axis `INDEX` results can keep live ranges and aliases. Each
-  selector list, inline `OFFSET` position or size, and computed projected `INDEX` position
-  can use one `LET` scope. Fixed-sheet relative coordinates in inline `LET` require loss
-  permission. Selected out-of-grid rectangles give `#REF!`. Other out-of-grid bindings
-  may require loss permission.
-- **Inline `FILTER`.** Lossy conversion with automatic calculation supports two absolute
-  columns of 2–256 rows with the same starting row and length, on the same or separate
-  sheets. A text literal fallback is optional. An explicit empty fallback accepts a
-  formula-produced empty string at zero matches and requires blanks disallowed. Without
-  a fallback, zero matches reject nonblank entries. Mask errors, unequal edited lengths
-  and edits beyond the result reserve or one extra source row also reject nonblank
-  entries. Named `FILTER` expressions are unsupported.
-
-| Relative workbook-named vector | Copy and edit behavior |
+| List source | Binding and copy behavior |
 | --- | --- |
-| Fixed source sheet and column, two relative row endpoints | Follows each validated row on the source sheet or a different binding sheet, including copies within the binding sheet. The binding follows edits or renames of the workbook name. |
-| Fixed source row, two relative column endpoints | Follows the validated column on copy and tracks source-row edits in single-sheet workbooks and for direct workbook names used by one other sheet. Two receiving sheets can share the editable workbook name with distinct rules and bases when the range starts at the caller's column and extends right. Those sheets can share the name with direct worksheet `SUM` and scalar `INDEX`. Other shared consumers and aliases use ordinary mapping. |
+| Hidden absolute sources | Direct absolute vectors accept ODF `none` or Calc `no` with producer metadata. With blanks disallowed, Calc `no` also covers unshadowed workbook names for direct absolute cells, vectors or rectangles, and unshadowed one-hop workbook aliases to rectangular names. Names follow edits. Rectangles use the lossy projection below. |
+| Inline `TRANSPOSE` with producer Calc `no` | One direct absolute row or column of at least two cells. Shown lists need a mapping for Calc's recipient-cell caption formatting. |
+| Rectangles | Automatic calculation and `TOCOL` flatten values in row order into one hidden-sheet column. Dropdowns display numbers in General. Copies of direct caller-sheet lists need destination coverage. Explicit sources stay fixed, and computed lists can keep the original sheet. |
+| Fixed rectangles with loss permission | Tracks insertions in fully absolute rectangles of up to 256 initial cells. Supports absolute workbook or sheet names, unshadowed one-hop workbook aliases and one-hop aliases to direct rectangles in their own sheet scope. Identical direct sources share a projection. Copied names follow range edits or alias rebinding. Other recognized fixed bindings are omitted with a diagnostic. |
+| Workbook-named vector with fixed sheet and column | Two relative row endpoints follow each validated row on the source or another binding sheet, including copies within it. Workbook name edits and renames stay live. |
+| Workbook-named vector with fixed source row | Two relative column endpoints follow the validated column on copy. Source-row edits stay live in single-sheet workbooks or when one other sheet uses the direct workbook name. Two receiving sheets can share it with distinct rules and bases if the range starts at the caller's column and extends right, including use by direct worksheet `SUM` and scalar `INDEX`. Other shared consumers and aliases use ordinary mapping. |
+
+Excel resizes the rectangular spill to the worksheet row limit. If a tracked
+rectangle grows past 256 cells, Calc rejects nonempty entries and follows the
+original blank policy. Insertions can affect other projected Calc lists.
+
+`OFFSET` requires one dimension fixed at one. `INDEX`, `IF` and `CHOOSE` return
+cells, vectors or caller-relative rectangles. Selector names use the rule's sheet
+scope. Relative inputs and `INDEX` positions follow the validated cell.
+`OFFSET` anchors and one-axis `INDEX` results can keep live ranges and aliases.
+Each selector list, inline `OFFSET` position or size, and computed projected
+`INDEX` position can use one `LET` scope. Fixed-sheet relative coordinates in
+inline `LET` require loss permission. Selected out-of-grid rectangles give
+`#REF!`. Other out-of-grid bindings may require loss permission.
+
+Lossy inline `FILTER` needs automatic calculation and two absolute columns of
+2–256 rows with equal lengths and starting rows, on one or two sheets. An optional
+literal text fallback can be explicitly empty when blanks are disallowed,
+accepting formula-produced empty text at zero matches. Zero matches without
+fallback, mask errors, unequal edited lengths, overflow beyond the result
+reserve or growth past one extra source row reject nonblank entries. Named
+`FILTER` expressions are unsupported.
 
 Sorting leaves a direct one-cell dropdown live. Other sorted dropdowns keep authored
 order with a warning. Unsupported rules are omitted with binding diagnostics. Rich
