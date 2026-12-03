@@ -673,13 +673,29 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(32, true, " cm", " cm", false)]
     public Task FrenchGroupedFixedFractionSignsRequireMatchingNamedMetrePictures(
         int denominator, bool named, string negativeUnit, string nonnegativeUnit, bool qualified)
+        => AssertGroupedFixedFractionMetrePair(denominator, named, negativeUnit, nonnegativeUnit, ("fr", "FR", "40C"), qualified);
+
+    [Theory]
+    [InlineData(16, true, " m", " m", true)]
+    [InlineData(32, true, " m", " m", true)]
+    [InlineData(16, false, " m", " m", false)]
+    [InlineData(32, false, " m", " m", false)]
+    [InlineData(16, true, " m", "", false)]
+    [InlineData(32, true, " m", " ft", false)]
+    [InlineData(16, true, "m", "m", false)]
+    [InlineData(32, true, " cm", " cm", false)]
+    public Task BritishGroupedFixedFractionSignsRequireMatchingNamedMetrePictures(
+        int denominator, bool named, string negativeUnit, string nonnegativeUnit, bool qualified)
+        => AssertGroupedFixedFractionMetrePair(denominator, named, negativeUnit, nonnegativeUnit, ("en", "GB", "809"), qualified);
+
+    private static Task AssertGroupedFixedFractionMetrePair(
+        int denominator, bool named, string negativeUnit, string nonnegativeUnit, (string Language, string Country, string Code) locale, bool qualified)
     {
         var field = denominator == 16 ? GroupedSixteenthField : GroupedThirtySecondField;
         var picture = denominator == 16
             ? ("#,##0 ?/16", GroupedSixteenthDisplayLoss, negativeUnit)
             : ("#,##0 ??/32", GroupedThirtySecondDisplayLoss, negativeUnit);
-        return AssertGroupedFixedFractionSignPair(named, "#ff0000", Field(negativeUnit), Field(nonnegativeUnit), ("fr", "FR", "40C"),
-            picture, qualified);
+        return AssertGroupedFixedFractionSignPair(named, "#ff0000", Field(negativeUnit), Field(nonnegativeUnit), locale, picture, qualified);
 
         string Field(string unit) => unit.Length == 0 ? field : field + $"<number:text>{unit}</number:text>";
     }

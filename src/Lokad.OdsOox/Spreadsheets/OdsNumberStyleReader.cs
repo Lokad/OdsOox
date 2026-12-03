@@ -660,7 +660,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 || locale == FrenchLocale && signMask is ("#,##0 ??/??" or "#,##0 ???/???" or "#,##0 ??/32")
                 || locale == BritishEnglishLocale && signMask is ("#,##0 ?/16" or "#,##0 ??/32");
             var metres = (locale, signMask) is (GermanLocale, "#,##0 ???/???")
-                or (FrenchLocale or GermanLocale, "#,##0 ?/16" or "#,##0 ??/32");
+                or (FrenchLocale or BritishEnglishLocale or GermanLocale, "#,##0 ?/16" or "#,##0 ??/32");
             var unit = metres && MatchesFractionSuffix(" m") ? " m" : feet && MatchesFractionSuffix(" ft") ? " ft" : null;
             var suffix = unit is not null;
             var mask = suffix ? signMask + "\"" + unit + "\"" : signMask;
