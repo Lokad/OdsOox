@@ -48,6 +48,44 @@ public sealed class NamedParagraphPageBreakTests
         Assert.Single(document.Descendants(W + "sectPr"));
     }
 
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    public async Task NamedPageBreakTransfersOnlyInsidePlainSingleColumnSection(int columns, bool startsWithBreak)
+    {
+        var lead = startsWithBreak ? "" : "<text:p>section lead</text:p>";
+        var automatic = $"""
+            <style:style style:name="Columns" style:family="section">
+              <style:section-properties><style:columns fo:column-count="{columns}" fo:column-gap="0in"/></style:section-properties>
+            </style:style>
+            """;
+        var body = $"""
+            <text:p>lead</text:p>
+            <text:section text:name="Interior" text:style-name="Columns">
+              {lead}
+              <text:p text:style-name="Owner">owner</text:p>
+              <text:p text:style-name="Child">child</text:p>
+              <text:p text:style-name="Reset">reset</text:p>
+              <text:p>section tail</text:p>
+            </text:section>
+            <text:p>tail</text:p>
+            """;
+        using var source = Package(body, automatic, Styles);
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var (owner, child, reset, document) = Properties(zip);
+        var transfers = columns == 1 && !startsWithBreak;
+        Assert.Equal(transfers ? "1" : null, Value(owner, "pageBreakBefore"));
+        Assert.Null(Value(child, "pageBreakBefore"));
+        Assert.Equal(transfers ? "0" : null, Value(reset, "pageBreakBefore"));
+        Assert.Equal((string?)owner.Attribute(W + "styleId"), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal(transfers ? null : "1", Value(Paragraph(document, "owner"), "pageBreakBefore"));
+        Assert.Equal(transfers ? null : "1", Value(Paragraph(document, "child"), "pageBreakBefore"));
+        Assert.Null(Value(Paragraph(document, "reset"), "pageBreakBefore"));
+        Assert.Null(Value(Paragraph(document, "lead"), "pageBreakBefore"));
+        Assert.Equal(columns == 1 ? 1 : 3, document.Descendants(W + "sectPr").Count());
+    }
+
     [Fact]
     public async Task AutomaticResetPreventsTransferringTheSharedNamedGraph()
     {

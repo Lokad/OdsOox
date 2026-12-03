@@ -269,7 +269,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             || connectorPlacements is not null))
         { await PlanLayoutsAsync().ConfigureAwait(false); }
         styles.AllowNamedPageBreaks = layouts.PlainParagraphPageFlow && !pages.Stories.Any && !Revisions.HasDeclarations
-            && !contentNeeds.NonBodyParagraphs && !contentNeeds.Regions && !contentNeeds.Lists && !contentNeeds.TextBoxes;
+            && !contentNeeds.NonBodyParagraphs && !contentNeeds.Lists && !contentNeeds.TextBoxes;
         if (settings.SkipEmptyPages && (pages.HasNumberedPageRestarts || pages.HasLeftOrRightPageLayouts))
         { UnsupportedSetting("PrintEmptyPages=false can suppress inserted blank pages and has no per-document Word mapping. Lossy conversion uses Word's native printing."); }
         if (settings.HasPageBackgroundPrintPolicy && pages.HasSelectedPagePaint)

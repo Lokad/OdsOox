@@ -35,6 +35,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         var hasBlock = false;
         var bodyContent = false;
         var plainParagraphPageFlow = !hasPageSequence;
+        var hasFlowSection = false;
         var enabled = pages.HasPageSettings;
         string? pending = null;
         while (await xml.ReadAsync().ConfigureAwait(false))
@@ -69,6 +70,9 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             {
                 var definition = styles.Find(true, r.GetAttribute("style-name", OdfPackage.Text));
                 var format = styles.ParagraphFormat(definition, WordStyleFormat.Empty);
+                // Keep the shared graph out of section-entry break ownership.
+                if (parent.Depth != 2 && parent.Before == previous && definition?.NamedPageBreakOwner is not null)
+                { plainParagraphPageFlow = false; }
                 Block(format, false, parent.Columns, parent.Protection, definition);
                 if (parent.Depth == 2 && connectors?.NeedsParagraph(xml.Position) == true)
                 { await connectors.PlanParagraphAsync(xml, page, current.Columns, format.Paragraph).ConfigureAwait(false); }
@@ -82,11 +86,15 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             }
             else if (parent.Kind == Kind.Block && r.NamespaceURI == OdfPackage.Text && r.LocalName is "section" or "table-of-content" or "index-title")
             {
+                plainParagraphPageFlow &= !hasFlowSection && parent.Depth == 2 && xml.Is(OdfPackage.Text, "section")
+                    && r.GetAttribute("display", OdfPackage.Text) is null or "true";
+                hasFlowSection = true;
                 var protect = ReadProtection(r, context);
                 XmlSourcePosition? protection = protect ? xml.Position : null;
                 Push(Kind.Block, pages.Section(r.GetAttribute("style-name", OdfPackage.Text)), protection, protect || parent.Protection is not null);
             }
-            else if (parent.Kind == Kind.Block && xml.Is(OdfPackage.Text, "index-body")) { Push(Kind.Block, parent.Columns, parent.Protection, false); }
+            else if (parent.Kind == Kind.Block && xml.Is(OdfPackage.Text, "index-body"))
+            { plainParagraphPageFlow = false; Push(Kind.Block, parent.Columns, parent.Protection, false); }
             else if (parent.Kind is Kind.Block or Kind.Item && xml.Is(OdfPackage.Text, "list")) { Push(Kind.List, parent.Columns, parent.Protection, false); }
             else if (parent.Kind == Kind.List && r.NamespaceURI == OdfPackage.Text && r.LocalName is "list-item" or "list-header") { Push(Kind.Item, parent.Columns, parent.Protection, false); }
             else { await xml.SkipElementAsync().ConfigureAwait(false); }
