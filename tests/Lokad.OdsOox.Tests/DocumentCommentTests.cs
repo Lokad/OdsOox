@@ -313,19 +313,22 @@ public sealed class DocumentCommentTests
            + "<table:table-cell>" + body + "</table:table-cell>"
            + "<table:table-cell><text:p>neighbor</text:p></table:table-cell></table:table-row></table:table>";
 
-    [Fact]
-    public async Task SameCellRangeReplyKeepsBothNonemptySelectionsAndTheirParent()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SameCellRangeReplyKeepsBothNonemptySelectionsAndTheirParent(bool rootFirst)
     {
         const string rootEnd = """<office:annotation-end office:name="root"/>""";
         const string replyEnd = """<office:annotation-end office:name="reply"/>""";
-        var body = CoextensiveReply("ordinary").Replace(rootEnd + replyEnd, replyEnd + rootEnd, StringComparison.Ordinal);
+        var body = rootFirst ? CoextensiveReply("root-first")
+            : CoextensiveReply("ordinary").Replace(rootEnd + replyEnd, replyEnd + rootEnd, StringComparison.Ordinal);
         using var source = Source(CellCommentThread(body, ""));
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
             var annotations = DocumentAnnotations.Read(path);
             Assert.Empty(annotations.Errors);
             var thread = annotations.Annotations.Where(comment => comment.Author != "Independent").ToArray();
-            Assert.Equal(new[] { "Reply", "Root" }, thread.Select(comment => comment.Author));
+            Assert.Equal(rootFirst ? new[] { "Root", "Reply" } : new[] { "Reply", "Root" }, thread.Select(comment => comment.Author));
             Assert.All(thread, comment =>
             {
                 Assert.Equal(new DocumentPosition(0, 0), comment.Start);
@@ -562,6 +565,7 @@ public sealed class DocumentCommentTests
         var neighbor = Annotation("independent", "<dc:creator>Independent</dc:creator>", "<text:p>Independent note.</text:p>");
         var shared = reply + (boundary == "nonadjacent-start" ? "Prefix " : "") + root + "North range text" + rootEnd
             + (boundary == "nonadjacent-end" ? " suffix" : "") + replyEnd;
+        if (boundary == "root-first") { shared = root + reply + "North range text" + rootEnd + replyEnd; }
         if (boundary == "point") { shared = root + "North range text" + rootEnd + reply; }
         if (boundary == "nested")
         {
