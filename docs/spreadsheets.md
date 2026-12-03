@@ -215,6 +215,9 @@ content-local declarations skip the pitch warning when there are no alias refere
 drawings with uncertain scope.
 Unused font faces can omit the family. A reference to an unbound face requires loss permission
 and keeps the direct or inherited font. A named Calc reset may use the workbook default instead.
+Font-family lists require loss permission and keep the first named family. Later choices can affect
+rendering when the first family or an individual glyph is unavailable. A quoted comma within one
+family stays in the written name with loss permission because Calc can normalize it on XLSX save.
 Conditional family changes and header/footer family hints require loss permission.
 
 Named and automatic styles keep declaring-part scope. Parents resolve within their family. Cycles
@@ -237,7 +240,7 @@ Border shorthands require width, style and RGB. Solid horizontal and vertical bo
 permission. The two diagonals, `style:diagonal-bl-tr` and `style:diagonal-tl-br`, inherit
 and reset independently. Conflicting diagonal colors or patterns keep only the top-left
 to bottom-right line with loss permission. Independent double-line widths require loss permission.
-Padding, language, fallback-font lists and other properties are unsupported.
+Padding, language and other properties are unsupported.
 
 Explicit `style:text-align-source="fix"` uses inherited paragraph alignment, defaulting to left.
 `value-type` aligns strings left and other fixed scalars, including booleans and errors, right.

@@ -3,6 +3,7 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal enum FontFamilyKind { None = 0, Roman = 1, Swiss = 2, Modern = 3, Script = 4, Decorative = 5 }
+internal enum FontFamilySyntax { Valid, UnclosedQuote, MissingComma }
 
 internal readonly record struct FontHints(FontFamilyKind? Family, string? Pitch)
 {
@@ -43,6 +44,27 @@ internal readonly record struct FontHints(FontFamilyKind? Family, string? Pitch)
         if (string.Equals(direct, declared, StringComparison.OrdinalIgnoreCase)) { return true; }
         context.Unsupported("Direct font hints combined with a different alias font have no qualified precedence; the alias and its declared hints are retained.");
         return false;
+    }
+
+    // The remaining text is empty or starts at the comma before the next family.
+    public static FontFamilySyntax ReadFamily(ReadOnlySpan<char> value, out ReadOnlySpan<char> name, out ReadOnlySpan<char> remaining)
+    {
+        value = value.Trim();
+        remaining = default;
+        if (value.IsEmpty) { name = default; return FontFamilySyntax.Valid; }
+        if (value[0] is '\'' or '"')
+        {
+            var closing = value[1..].IndexOf(value[0]);
+            if (closing < 0) { name = default; return FontFamilySyntax.UnclosedQuote; }
+            name = value.Slice(1, closing);
+            remaining = value[(closing + 2)..].Trim();
+            return remaining.IsEmpty || remaining[0] == ',' ? FontFamilySyntax.Valid : FontFamilySyntax.MissingComma;
+        }
+        var comma = value.IndexOf(',');
+        if (comma < 0) { name = value; return FontFamilySyntax.Valid; }
+        name = value[..comma].Trim();
+        remaining = value[comma..];
+        return FontFamilySyntax.Valid;
     }
 
     public static async Task ReadSourcesAsync(XmlPart xml, ConversionContext context)

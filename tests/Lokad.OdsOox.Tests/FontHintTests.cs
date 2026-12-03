@@ -846,6 +846,81 @@ public sealed class FontHintTests
                 family is null ? null : new XAttribute(Svg + "font-family", family)))));
 
     [Theory]
+    [InlineData("Times New Roman, Arial", false)]
+    [InlineData("'Times New Roman', 'Tahoma, UI', Impact", false)]
+    [InlineData("\"Times New Roman\", 'Arial'", true)]
+    public async Task SpreadsheetFontFallbackKeepsFirstFamilyAndReportsLoss(string families, bool direct)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync(direct ? "fonts-direct.ods.xml" : "fonts.ods.xml");
+        using var input = Copy(fixture.Input);
+        SetFirstSpreadsheetFamily(input, families, direct);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, false, UnsupportedContentHandling.Strict, strict));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Same(error.Diagnostic, Assert.Single(strict.Diagnostics));
+        Assert.Contains("reduced to its first family", error.Diagnostic.Message, StringComparison.Ordinal);
+
+        input.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(fixture.Output, await Convert(input, false, UnsupportedContentHandling.AllowLossy, lossy));
+        Assert.Equal(error.Diagnostic.Message, Assert.Single(lossy.Diagnostics).Message);
+    }
+
+    [Fact]
+    public async Task SpreadsheetQuotedFamilyKeepsALiteralCommaWithLossPermission()
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("fonts-direct.ods.xml");
+        using var input = Copy(fixture.Input);
+        SetFirstSpreadsheetFamily(input, "'Example, Lab'", true);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, false, UnsupportedContentHandling.Strict, strict));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("comma in a font family", Assert.Single(strict.Diagnostics).Message, StringComparison.Ordinal);
+
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var native = await Convert(input, false, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(error.Diagnostic.Message, Assert.Single(sink.Diagnostics).Message);
+        await Inspect(native, false, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var fonts = Read(zip, "xl/styles.xml").Descendants(S + "fonts").Single();
+            Assert.Contains(fonts.Elements(S + "font"), font => (string?)font.Element(S + "name")?.Attribute("val") == "Example, Lab");
+        });
+    }
+
+    [Theory]
+    [InlineData("Times New Roman,")]
+    [InlineData("Times New Roman, 'Arial")]
+    [InlineData("'Times New Roman' 'Arial'")]
+    public async Task SpreadsheetDoesNotTreatMalformedFontListAsLossyFormatting(string families)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("fonts.ods.xml");
+        using var input = Copy(fixture.Input);
+        SetFirstSpreadsheetFamily(input, families, false);
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            input.Position = 0;
+            var sink = new SpreadsheetConversionTests.DiagnosticSink();
+            var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, false, policy, sink));
+            Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+            Assert.Same(error.Diagnostic, Assert.Single(sink.Diagnostics));
+            Assert.Contains("font family list is invalid", error.Diagnostic.Message, StringComparison.Ordinal);
+        }
+    }
+
+    private static void SetFirstSpreadsheetFamily(MemoryStream input, string families, bool direct)
+        => Change(input, "content.xml", xml =>
+        {
+            if (direct)
+            {
+                XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+                xml.Descendants(Style + "text-properties").First().SetAttributeValue(fo + "font-family", families);
+            }
+            else { xml.Descendants(Style + "font-face").First().SetAttributeValue(Svg + "font-family", families); }
+        });
+
+    [Theory]
     [InlineData("font-name")]
     [InlineData("font-name-asian")]
     [InlineData("font-name-complex")]

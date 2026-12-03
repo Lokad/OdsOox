@@ -1161,26 +1161,11 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
 
     private string FontName(string value)
     {
-        value = Required(value.Trim());
-        if (value[0] is '\'' or '"')
-        {
-            var end = value.IndexOf(value[0], 1);
-            if (end < 1) { context.Invalid("A quoted font family is invalid."); }
-            var tail = value.AsSpan(end + 1).Trim();
-            if (!tail.IsEmpty)
-            {
-                if (tail[0] != ',') { context.Invalid("A font family list is invalid."); }
-                context.Unsupported("The font fallback list is reduced to its first family.");
-            }
-            return Required(value[1..end]);
-        }
-        var comma = value.IndexOf(',');
-        if (comma >= 0)
-        {
-            context.Unsupported("The font fallback list is reduced to its first family.");
-            value = value[..comma].Trim();
-        }
-        return Required(value);
+        var syntax = FontHints.ReadFamily(value, out var name, out var remaining);
+        if (syntax == FontFamilySyntax.UnclosedQuote) { context.Invalid("A quoted font family is invalid."); }
+        if (syntax == FontFamilySyntax.MissingComma) { context.Invalid("A font family list is invalid."); }
+        if (!remaining.IsEmpty) { context.Unsupported("The font fallback list is reduced to its first family."); }
+        return Required(name.ToString());
     }
 
     public Task ReadEmptyAsync(XmlPart xml) => xml.ConsumeEmptyAsync();

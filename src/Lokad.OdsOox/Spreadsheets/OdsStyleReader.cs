@@ -609,12 +609,25 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
 
     private string FontName(string value)
     {
-        var name = value.AsSpan().Trim();
-        if (name.Length >= 2 && (name[0] == '\'' && name[^1] == '\'' || name[0] == '"' && name[^1] == '"')) { name = name[1..^1]; }
-        if (name.IsEmpty || name.Length > 31 || name.Contains(',') || name.IndexOfAnyInRange('\0', '\x1f') >= 0)
+        if (FontHints.ReadFamily(value, out var name, out var remaining) != FontFamilySyntax.Valid)
+        { context.Invalid("A spreadsheet font family list is invalid."); }
+        if (name.IsEmpty || name.Length > 31 || name.IndexOfAnyInRange('\0', '\x1f') >= 0)
         {
-            context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A font name is empty, a fallback list, or exceeds the supported XLSX font-name bound.");
+            context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A font name is empty, contains a control character, or exceeds the supported XLSX font-name bound.");
         }
+        if (!remaining.IsEmpty)
+        {
+            do
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (FontHints.ReadFamily(remaining[1..], out var fallback, out remaining) != FontFamilySyntax.Valid
+                    || fallback.Trim().IsEmpty || fallback.IndexOfAnyInRange('\0', '\x1f') >= 0)
+                { context.Invalid("A spreadsheet font family list is invalid."); }
+            } while (!remaining.IsEmpty);
+            context.Unsupported("The font fallback list is reduced to its first family.");
+        }
+        if (name.Contains(','))
+        { context.Unsupported("Calc can normalize a comma in a font family on XLSX save. Lossy conversion retains the requested name."); }
         return name.ToString();
     }
 
