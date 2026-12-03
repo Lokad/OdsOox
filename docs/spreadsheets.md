@@ -266,8 +266,9 @@ spans, notes and conditional colors. Flattened styles lose dormant RGB for edits
 depends on the system. Adaptive dark-background printing and general Excel behavior are unqualified.
 
 Row height and optimal sizing use saved heights without measuring text. An explicit
-default sizing flag without a cache uses 15 pt. Repeated explicit fixed heights keep their own
-row records, so later changes to the sheet default preserve those heights. Fixed column widths convert to 1/256-character
+default sizing flag without a cache uses 15 pt. Repeated fixed heights keep their own row records.
+Wide runs of styled blank cells keep a style on each explicit cell. Changes to column and row defaults
+leave those cell styles intact. Fixed column widths convert to 1/256-character
 units using 96-DPI maximum digit widths for regular Arial 10/12, Aptos 11, Calibri 11, Times New
 Roman 11 and Verdana 10. Other default fonts use an Arial 10 approximation with a warning. Visible styled
 columns with implicit widths use the 96-DPI native default estimate. Named column styles keep

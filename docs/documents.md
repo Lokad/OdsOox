@@ -351,7 +351,7 @@ group and no paragraph default for the property.
 
 | Property | Additional requirements |
 | --- | --- |
-| Centered or physical-right alignment | Unindented LTR paragraphs and a plain child. An explicit LTR owner can have positive side margins and a first line at or to the right of the body’s left edge. For that centered owner, direction, alignment and indents follow a continuous chain of plain named styles. |
+| Centered or physical-right alignment | Unindented LTR paragraphs and a plain child. An explicit LTR owner can have positive side margins and a first line at or to the right of the body’s left edge. Alignment and indents follow a continuous chain of plain named styles. For a centered owner, direction also follows the chain. For a physical-right owner, direction stays explicit. |
 | Physical-left reset | Unindented LTR paragraphs, a plain child and a qualified physical-right named ancestor. Any intervening named styles must be plain. |
 | Logical start or end alignment | Unindented paragraphs with an explicit LTR or RTL direction on the owner and a plain child. Both alignment and direction follow the owner. |
 | `fo:keep-with-next` | Active on the owner |
