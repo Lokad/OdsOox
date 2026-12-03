@@ -531,6 +531,76 @@ public sealed class NamedParagraphAlignmentTests
         Assert.Equal(bidi, Value(heading, "bidi"));
     }
 
+    [Theory]
+    [InlineData("start", "lr-tb", "0", true, false)]
+    [InlineData("end", "lr-tb", "0", false, false)]
+    [InlineData("start", "rl-tb", "1", true, true)]
+    [InlineData("end", "rl-tb", "1", false, false)]
+    public async Task DeepLogicalAncestryKeepsAlignmentAndDirectionWithTheNamedOwner(
+        string align, string direction, string bidi, bool writesChild, bool masksBridge)
+    {
+        var named = Named.Replace("fo:text-align=\"center\"", $"fo:text-align=\"{align}\" style:writing-mode=\"{direction}\"",
+            StringComparison.Ordinal);
+        var oppositeDirection = bidi == "0" ? "rl-tb" : "lr-tb";
+        var oppositeBidi = bidi == "0" ? "1" : "0";
+        var parentA = "Child";
+        var parentB = "Owner";
+        var depth = writesChild ? 4 : 20;
+        for (var level = 1; level <= depth; level++)
+        {
+            var a = $"A{level}";
+            var b = $"B{level}";
+            var mask = masksBridge && level == 2 ? $"<style:paragraph-properties style:writing-mode=\"{oppositeDirection}\"/>" : "";
+            named += $"""
+                <style:style style:name="{a}" style:family="paragraph" style:parent-style-name="{parentA}">{mask}</style:style>
+                <style:style style:name="{b}" style:family="paragraph" style:parent-style-name="{parentB}"/>
+                """;
+            parentA = a;
+            parentB = b;
+        }
+        var automatic = $"""
+            <style:style style:name="Mask" style:family="paragraph" style:parent-style-name="{parentB}">
+                <style:paragraph-properties style:writing-mode="{oppositeDirection}"/>
+            </style:style>
+            """;
+        var body = (writesChild ? Body : """<text:p text:style-name="Owner">owner</text:p>""") + $"""
+            <text:p text:style-name="{parentA}">leaf A</text:p>
+            <text:p text:style-name="{parentB}">leaf B</text:p>
+            <text:p text:style-name="Mask">local direction</text:p>
+            <text:h text:style-name="{parentB}" text:outline-level="1">heading</text:h>
+            """;
+        using var source = Package(body, automatic, Styles(named));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var doc = Read(zip, "word/document.xml");
+        Check(Style(styles, "Owner"), align, bidi);
+        Check(Style(styles, "Child"), null, null);
+        for (var level = 1; level <= depth; level++)
+        {
+            var a = Style(styles, $"A{level}");
+            var b = Style(styles, $"B{level}");
+            Assert.Equal(Id(Style(styles, level == 1 ? "Child" : $"A{level - 1}")), BasedOn(a));
+            Assert.Equal(Id(Style(styles, level == 1 ? "Owner" : $"B{level - 1}")), BasedOn(b));
+            if (masksBridge && level >= 2) { Check(a, align, oppositeBidi); }
+            else { Check(a, null, null); }
+            Check(b, null, null);
+        }
+        Check(Paragraph(doc, "owner"), null, null);
+        if (writesChild) { Check(Paragraph(doc, "child"), null, null); }
+        Check(Paragraph(doc, "leaf A"), masksBridge ? align : null, masksBridge ? oppositeBidi : null);
+        Check(Paragraph(doc, "leaf B"), null, null);
+        Check(Paragraph(doc, "local direction"), align, oppositeBidi);
+        Check(Paragraph(doc, "heading"), align, bidi);
+
+        static string? BasedOn(XElement style) => (string?)style.Element(W + "basedOn")?.Attribute(W + "val");
+
+        static void Check(XElement paragraph, string? alignment, string? direction)
+        {
+            Assert.Equal(alignment, Value(paragraph, "jc"));
+            Assert.Equal(direction, Value(paragraph, "bidi"));
+        }
+    }
+
     [Fact]
     public async Task ExplicitEqualLogicalOverrideKeepsTheOriginalSerialization()
     {

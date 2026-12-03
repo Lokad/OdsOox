@@ -698,7 +698,10 @@ internal sealed class TextStyles : IDisposable
         var indented = OwnsNamedAlignmentIndents(owner.Patch.Paragraph, format);
         if (!indented && !SupportsNamedAlignment(format)) { return NamedAlignmentUse.None; }
 
-        var plainPath = indented && owner.AlignmentGraph != NamedAlignmentGraph.None
+        var logical = owner.Patch.Paragraph.HasLogicalAlignment
+            && (format.Paragraph.Alignment, format.Paragraph.Direction)
+                == (owner.Patch.Paragraph.Alignment, owner.Patch.Paragraph.Direction);
+        var plainPath = (indented || logical) && owner.AlignmentGraph != NamedAlignmentGraph.None
             && definition.AlignmentPath != NamedAlignmentPath.None;
         if (!ReferenceEquals(definition, owner))
         {
@@ -1016,7 +1019,7 @@ internal sealed class TextStyles : IDisposable
                         && (ownsIndents || SupportsNamedAlignment(result)))
                     { namedAlignmentOwner = item; }
                     hasPlainNamedRightAlignmentChain = alignment == "right" && !ownsIndents && ReferenceEquals(namedAlignmentOwner, item);
-                    alignmentPath = ownsIndents && ReferenceEquals(namedAlignmentOwner, item)
+                    alignmentPath = (ownsIndents || patch.Paragraph.HasLogicalAlignment) && ReferenceEquals(namedAlignmentOwner, item)
                         ? NamedAlignmentPath.Owner : NamedAlignmentPath.None;
                 }
                 else
