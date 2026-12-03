@@ -45,7 +45,6 @@ public sealed class SpreadsheetStringReferenceTests
 
     [Theory]
     [InlineData("short", "0")]
-    [InlineData("short", "7")]
     [InlineData("short", "2.0")]
     [InlineData("short", "32768")]
     [InlineData("short", "&#xA0;2")]
@@ -82,7 +81,7 @@ public sealed class SpreadsheetStringReferenceTests
     public async Task RepeatedUnsupportedModesAndNestedLexemesRemainOrderedOmissions()
     {
         const string nested = "<c:config-item c:name=\"SyntaxStringRef\" c:type=\"short\">2<c:config-item c:name=\"Other\" c:type=\"short\">2</c:config-item></c:config-item>";
-        using var input = Source(Item("SyntaxStringRef", "short", "7") + nested + Item("SyntaxStringRef", "short", "7"));
+        using var input = Source(Item("SyntaxStringRef", "short", "0") + nested + Item("SyntaxStringRef", "short", "0"));
         using var output = new MemoryStream(); using var budget = new TrackingBudget(16 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
@@ -93,6 +92,7 @@ public sealed class SpreadsheetStringReferenceTests
     [Theory]
     [InlineData("2", "INDIRECT(H1)", "ROW(INDIRECT(H1,I1))", false)]
     [InlineData("3", "INDIRECT(H1,FALSE())", "ROW(INDIRECT(H1,IF(I1,FALSE(),FALSE())))", true)]
+    [InlineData("7", "INDIRECT(H1)", "ROW(INDIRECT(H1,I1))", true)]
     public async Task AuthoredIndirectRetainsTheExplicitSourceDialect(string mode, string omitted, string live, bool lossy)
     {
         using var input = SpreadsheetFormulaTests.Input(
@@ -120,7 +120,8 @@ public sealed class SpreadsheetStringReferenceTests
         Assert.Equal([omitted, live, "INDIRECT(H1,FALSE())"],
                 SpreadsheetFormulaTests.Cells(zip).Select(cell => cell.Element(S + "f")!.Value).ToArray());
         var syntax = Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(Calc + "extCalcPr"));
-        Assert.Equal(lossy ? "ExcelR1C1" : "ExcelA1", (string?)syntax.Attribute("stringRefSyntax"));
+        var expected = mode switch { "2" => "ExcelA1", "3" => "ExcelR1C1", _ => "CalcA1ExcelA1" };
+        Assert.Equal(expected, (string?)syntax.Attribute("stringRefSyntax"));
     }
 
     [Fact]

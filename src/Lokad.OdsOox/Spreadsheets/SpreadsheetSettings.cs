@@ -3,7 +3,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal enum StringReferenceSyntax { Unspecified, ExcelA1, ExcelR1C1 }
+internal enum StringReferenceSyntax { Unspecified, ExcelA1, ExcelR1C1, CalcA1ExcelA1 }
 
 // Calc's application-defined settings are separate from ODF content/styles.
 // Retained state scales with views and named sheet settings, never processed rows.
@@ -191,6 +191,9 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         var r1c1 = context.AllowsLossy
             ? xml.DescribeUnsupported("The Excel R1C1 string-reference setting uses Calc's workbook extension. Newly entered formulas can use a different syntax in other editors.")
             : fallback;
+        var combinedA1 = context.AllowsLossy
+            ? xml.DescribeUnsupported("The combined Calc and Excel A1 string-reference setting uses Calc's workbook extension. Other editors may reject Calc-style sheet references in text.")
+            : fallback;
         var state = StringReferenceLexeme.Start;
         var syntax = StringReferenceSyntax.Unspecified;
         var depth = xml.Reader.Depth;
@@ -211,22 +214,29 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
                         state = (state, character) switch
                         {
                             (StringReferenceLexeme.Start, '+' or '0') or (StringReferenceLexeme.Digits, '0') => StringReferenceLexeme.Digits,
-                            (StringReferenceLexeme.Start or StringReferenceLexeme.Digits, '2' or '3') => StringReferenceLexeme.Matched,
+                            (StringReferenceLexeme.Start or StringReferenceLexeme.Digits, '2' or '3' or '7') => StringReferenceLexeme.Matched,
                             (StringReferenceLexeme.Start, ' ' or '\t' or '\r' or '\n') => StringReferenceLexeme.Start,
                             (StringReferenceLexeme.Matched or StringReferenceLexeme.Trailing, ' ' or '\t' or '\r' or '\n') => StringReferenceLexeme.Trailing,
                             _ => StringReferenceLexeme.Unsupported
                         };
                         if (state == StringReferenceLexeme.Matched)
-                        { syntax = character == '2' ? StringReferenceSyntax.ExcelA1 : StringReferenceSyntax.ExcelR1C1; }
+                        {
+                            syntax = character switch
+                            {
+                                '2' => StringReferenceSyntax.ExcelA1,
+                                '3' => StringReferenceSyntax.ExcelR1C1,
+                                _ => StringReferenceSyntax.CalcA1ExcelA1
+                            };
+                        }
                     }
                 }
             }
         }
         if (state is not (StringReferenceLexeme.Matched or StringReferenceLexeme.Trailing))
         { context.Unsupported(fallback); return; }
-        if (syntax == StringReferenceSyntax.ExcelR1C1)
+        if (syntax != StringReferenceSyntax.ExcelA1)
         {
-            context.Unsupported(r1c1);
+            context.Unsupported(syntax == StringReferenceSyntax.ExcelR1C1 ? r1c1 : combinedA1);
             if (StringReferences == StringReferenceSyntax.Unspecified) { StringReferences = syntax; }
             return;
         }

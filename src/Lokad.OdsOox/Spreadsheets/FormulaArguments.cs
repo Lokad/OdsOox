@@ -1202,7 +1202,7 @@ internal sealed partial class OpenFormula
         if (address.Length == 0) { Invalid(); return null; }
         if (!ScalarArguments(call)) { return null; }
         var selector = call.Arguments.Count == 2 ? Argument(call.Arguments[1]) : "";
-        if (StringReferences == StringReferenceSyntax.ExcelA1 && call.Arguments.Count == 1)
+        if (StringReferences != StringReferenceSyntax.ExcelR1C1 && call.Arguments.Count == 1)
         { return NativeCall(call.Name, [address]); }
 
         // Calc's Excel R1C1 mode evaluates a present selector but always uses R1C1.

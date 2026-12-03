@@ -1788,9 +1788,10 @@ a warning. Unknown or out-of-space geometry needs loss permission. Out-of-bounds
 ### Workbook settings
 
 Calc's explicit Excel A1 string-reference setting and scalar worksheet `INDIRECT` formulas
-stay active. With loss permission, Calc also retains the explicit Excel R1C1 setting.
-Existing scalar `INDIRECT` and generated reference formulas use explicit R1C1 arguments.
-Other editors can apply their own syntax to newly entered formulas.
+stay active. With loss permission, Calc also retains its combined Calc and Excel A1 mode
+and the explicit Excel R1C1 setting. Combined A1 accepts both sheet separators. Other
+editors can reject dot-separated sheet references in text. In Excel R1C1 mode, existing
+scalar `INDIRECT` and generated reference formulas use explicit R1C1 arguments.
 Other explicit string-reference modes require loss permission.
 
 - `ScriptConfiguration` keeps workbook (`*doc*`) and sheet `CodeName` independently of display names.

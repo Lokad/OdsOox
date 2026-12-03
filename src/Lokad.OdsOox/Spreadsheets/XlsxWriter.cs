@@ -737,7 +737,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 }
                 if (settings.StringReferences != StringReferenceSyntax.Unspecified)
                 {
-                    var syntax = settings.StringReferences == StringReferenceSyntax.ExcelA1 ? "ExcelA1" : "ExcelR1C1";
+                    var syntax = settings.StringReferences.ToString();
                     const string calc = "http://schemas.libreoffice.org/";
                     await writer.WriteStartElementAsync(null, "ext", Main).ConfigureAwait(false);
                     await writer.WriteAttributeStringAsync("xmlns", "loext", null, calc).ConfigureAwait(false);
