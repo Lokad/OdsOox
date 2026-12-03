@@ -17,7 +17,7 @@ public sealed class SpreadsheetNoteOutlineTests
     [InlineData("", false, false)]
     public async Task RetainedSolidNonblackOutlineRequiresLossPermissionWithoutChangingTheNote(string stroke, bool inherited, bool visible)
     {
-        using var source = Source(stroke + " " + Blue, "", inherited, Note("Keep note", visible));
+        using var source = Source(stroke + " " + Blue + " svg:stroke-width=\"1pt\"", "", inherited, Note("Keep note", visible));
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(8 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
@@ -147,6 +147,28 @@ public sealed class SpreadsheetNoteOutlineTests
         Assert.Equal(0, budget.Current);
 
         static string Opacity(string value) => "svg:stroke-opacity=\"" + value + "\"";
+    }
+
+    [Theory]
+    [InlineData("0.035cm", true, "", "12600")]
+    [InlineData("0.14cm", false, "", "50400")]
+    [InlineData("0.14cm", true, "draw:stroke=\"none\"", null)]
+    [InlineData("0pt", true, "", null)]
+    public async Task NoteOutlineWeightPreservesAnExplicitVisibleSolidWidth(string width, bool inherited, string child, string? weight)
+    {
+        using var input = Source(Solid + " " + Black + $" svg:stroke-width=\"{width}\"", child, inherited, Note("Keep note", true));
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var (s, v, x) = (SpreadsheetCommentTests.S, SpreadsheetCommentTests.V, SpreadsheetCommentTests.X);
+            var note = Assert.Single(SpreadsheetCommentTests.Notes(zip).Descendants(s + "comment"));
+            Assert.Equal("A1", (string?)note.Attribute("ref"));
+            Assert.Equal("Keep note", Assert.Single(note.Descendants(s + "t")).Value);
+            var shape = Assert.Single(SpreadsheetCommentTests.Shapes(zip).Descendants(v + "shape"));
+            Assert.Equal(child.Length == 0 ? null : "f", (string?)shape.Attribute("stroked"));
+            Assert.Single(shape.Descendants(x + "Visible"));
+            if (weight is null) { Assert.Empty(shape.Elements(v + "stroke")); }
+            else { Assert.Equal(weight, (string?)Assert.Single(shape.Elements(v + "stroke")).Attribute("weight")); }
+        });
     }
 
     [Fact]
