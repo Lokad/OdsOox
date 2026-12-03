@@ -191,16 +191,24 @@ internal sealed partial class SpreadsheetFormulas
                 if (scope < 0 || scope >= authoredSheets || names.ContainsKey((scope, key)) || !names.TryGetValue((null, key), out var binding)
                     || binding.Definition is not int index || rebasedNames?.Contains(index) == true
                     || !relativeNameRanges.TryGetValue(index, out var range)
-                    || range.Sheet is not { } fixedSheet
-                    || range.First.FixedRow || range.Last.FixedRow || range.HasRelativeColumns
-                    || range.First.Column == 0 || range.First.Column != range.Last.Column || !range.UsesRangeSyntax)
+                    || range.Sheet is not { } fixedSheet || !range.UsesRangeSyntax)
                 { continue; }
 
                 var sourceSheet = sheets.IndexOfSheet(fixedSheet);
                 if (sourceSheet < 0 || sourceSheet >= authoredSheets) { continue; }
-                // Calc imports the caller row when the cell inside ROW names
-                // the fixed source worksheet explicitly.
-                Place(index, OpenFormula.ListRangeWithQualifiedRowCaller(range, sheets.Names[sourceSheet]));
+                var sheet = sheets.Names[sourceSheet];
+                // Calc imports the caller coordinate when ROW or COLUMN names the source sheet.
+                if (!range.First.FixedRow && !range.Last.FixedRow && !range.HasRelativeColumns
+                    && range.First.Column != 0 && range.First.Column == range.Last.Column)
+                {
+                    Place(index, OpenFormula.ListRangeWithQualifiedRowCaller(range, sheet));
+                }
+                else if (authoredSheets == 1 && range.First.FixedRow && range.Last.FixedRow
+                    && range.First.Row != 0 && range.First.Row == range.Last.Row
+                    && !range.First.FixedColumn && !range.Last.FixedColumn)
+                {
+                    Place(index, OpenFormula.ListRangeWithQualifiedColumnCaller(range, sheet));
+                }
             }
         }
 

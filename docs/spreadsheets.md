@@ -1627,6 +1627,8 @@ Relative sheet displacement and multi-sheet areas require loss permission.
 Workbook names with a fixed source sheet and column and two relative row endpoints
 follow each validated row, including when its sheet differs from the source and on
 copies within the binding sheet. Editing or renaming the workbook name keeps its binding.
+In a single-sheet workbook, a fixed source row with two relative column endpoints
+follows the validated column on copies and tracks edits to the fixed source row.
 
 Sorting leaves a direct one-cell dropdown live. Other sorted dropdowns keep authored
 order with a warning. Unsupported rules are omitted with binding diagnostics. Rich

@@ -695,6 +695,19 @@ internal sealed partial class OpenFormula
         return RangeWithCaller(range, prefix, $"ROW({prefix}$A1)", $"COLUMN({prefix}A$1)");
     }
 
+    internal static string ListRangeWithQualifiedColumnCaller(ValidationListRange range, string sheet)
+    {
+        var prefix = QuoteSheet(sheet) + "!";
+        var caller = $"COLUMN({prefix}A$1)";
+        // The entire source row follows row insertions and still indexes relative columns.
+        var row = range.First.Row.ToString(CultureInfo.InvariantCulture);
+        var source = $"{prefix}${row}:${row}";
+        return Endpoint(range.First) + ":" + Endpoint(range.Last);
+
+        string Endpoint(LocalValidationOffset offset)
+            => $"INDEX({source},1,{ReferenceAxis(offset.Column, offset.FixedColumn, caller, SheetGeometry.MaxColumns)})";
+    }
+
     private static string RangeWithCaller(ValidationListRange range, string prefix, string rowCaller, string columnCaller)
     {
         return Endpoint(range.First) + (range.UsesRangeSyntax ? ":" + Endpoint(range.Last) : "");

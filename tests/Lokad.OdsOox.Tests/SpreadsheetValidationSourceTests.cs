@@ -191,6 +191,57 @@ public sealed class SpreadsheetValidationSourceTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WorkbookNamedListsTrackTheFixedRowAndRelativeColumnsOnOneSheet(bool multipleSheets)
+    {
+        var peer = multipleSheets ? """<table:table table:name="Peer"><table:table-row><table:table-cell/></table:table-row></table:table>""" : "";
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:content-validations>
+              <table:content-validation table:name="PermitBlank" table:base-cell-address="$Entry.$B$3"
+                table:allow-empty-cell="true" table:condition="of:cell-content-is-in-list(Choices)"/>
+              <table:content-validation table:name="RejectBlank" table:base-cell-address="$Entry.$B$3"
+                table:allow-empty-cell="false" table:condition="of:cell-content-is-in-list(Choices)"/>
+            </table:content-validations>
+            <table:table table:name="Entry">
+              <table:table-row table:number-rows-repeated="2"><table:table-cell/></table:table-row>
+              <table:table-row>
+                <table:table-cell/>
+                <table:table-cell table:content-validation-name="PermitBlank"/>
+                <table:table-cell table:content-validation-name="RejectBlank"/>
+              </table:table-row>
+            </table:table>
+            {{peer}}
+            <table:named-expressions>
+              <table:named-range table:name="Choices" table:base-cell-address="$Entry.$B$3" table:cell-range-address="$Entry.B$10:$Entry.D$10"/>
+              <table:named-range table:name="Unused" table:base-cell-address="$Entry.$B$3" table:cell-range-address="$Entry.B$10:$Entry.D$10"/>
+            </table:named-expressions>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+            var names = book.Descendants(S + "definedName").ToArray();
+            var original = Assert.Single(names, n => (string?)n.Attribute("name") == "Choices");
+            const string fallback = "INDEX('Entry'!$A$1:$XFD$1048576,10,COLUMN(!A$1)):INDEX('Entry'!$A$1:$XFD$1048576,10,IF(COLUMN(!A$1)+2>16384,16385,COLUMN(!A$1)+2))";
+            const string qualified = "INDEX('Entry'!$10:$10,1,COLUMN('Entry'!A$1)):INDEX('Entry'!$10:$10,1,IF(COLUMN('Entry'!A$1)+2>16384,16385,COLUMN('Entry'!A$1)+2))";
+            Assert.Equal(multipleSheets ? fallback : qualified, original.Value);
+            Assert.Null(original.Attribute("localSheetId"));
+            Assert.Equal(fallback, Assert.Single(names, n => (string?)n.Attribute("name") == "Unused").Value);
+            var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation").ToArray();
+            Assert.Equal(["B3", "C3"], rules.Select(n => (string?)n.Attribute("sqref")));
+            Assert.Equal(["1", "0"], rules.Select(n => (string?)n.Attribute("allowBlank")));
+            foreach (var rule in rules)
+            {
+                var formula = rule.Element(S + "formula1")?.Value;
+                var alias = Assert.Single(names, n => "'Entry'!" + (string?)n.Attribute("name") == formula);
+                Assert.Equal("0", (string?)alias.Attribute("localSheetId"));
+                Assert.Equal("Choices", alias.Value);
+                Assert.Equal("0", (string?)rule.Attribute("showDropDown"));
+            }
+        });
+    }
+
+    [Theory]
     [InlineData("INDEX([.$A$1:.$B$3];0;IF([.$E$1]>0;1;2))", "INDEX(")]
     [InlineData("INDEX([.$A$1:.$B$3];CHOOSE([.$E$1];1;2);0)", "INDEX(")]
     [InlineData("( IF(TRUE();INDEX([.$A$1:.$B$3];2;0);OFFSET([.$A$1:.$A$3];0;0)) )", "(IF(")]
