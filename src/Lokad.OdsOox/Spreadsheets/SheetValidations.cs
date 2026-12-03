@@ -17,6 +17,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
     private List<BoundValidation>? prepared;
     private int extendedCount;
     private bool hasProjectedLists;
+    private bool hasHiddenCallerRowBand;
 
     public void Add(string? name, int column, int columns, int row, int rows)
     {
@@ -27,6 +28,8 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         var key = (column, column + columns - 1, rule);
         var range = new ValidationRange(column, key.Item2, row, row + rows - 1, rule);
         if (!definitions.CanBind(condition, range)) { return; }
+        hasHiddenCallerRowBand = hasHiddenCallerRowBand || condition.First is
+            ReferencedValidationOperand { Source: ReferencedValidationSource { HiddenCallerRowBand: not null } };
         hasProjectedLists = hasProjectedLists || SpreadsheetValidations.ProjectedList(condition) is not null
             || condition.First is FilteredValidationList;
         if (lastRanges.TryGetValue(key, out var previous) && ranges[previous].LastRow + 1 == row)
@@ -44,10 +47,30 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
     public async Task WriteAsync(XmlWriter writer, string sheet, bool automaticCalculation)
     {
         if (ranges.Count == 0) { return; }
+        var shownCount = 0;
+        if (hasHiddenCallerRowBand)
+        {
+            foreach (var range in ranges)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (ShownCallerRowBand(range) is not null) { shownCount++; }
+            }
+        }
+        using var bandScratch = shownCount == 0 ? null : context.Reserve(budget, checked(128 + 128L * shownCount));
+        HashSet<ValidationListRange>? shownBands = null;
+        if (shownCount > 0)
+        {
+            shownBands = new(shownCount);
+            foreach (var range in ranges)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (ShownCallerRowBand(range) is { } band) { shownBands.Add(band); }
+            }
+        }
         if (!hasProjectedLists)
         {
             await StartListAsync(writer, ranges.Count, false).ConfigureAwait(false);
-            foreach (var range in ranges) { await WriteRuleAsync(writer, new(range, null), sheet, automaticCalculation).ConfigureAwait(false); }
+            foreach (var range in ranges) { await WriteRuleAsync(writer, new(range, null), sheet, automaticCalculation, shownBands).ConfigureAwait(false); }
         }
         else
         {
@@ -60,7 +83,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             await StartListAsync(writer, bindings.Count - extendedCount, false).ConfigureAwait(false);
             foreach (var binding in bindings)
             {
-                if (!binding.UsesExtendedList) { await WriteRuleAsync(writer, binding, sheet, automaticCalculation).ConfigureAwait(false); }
+                if (!binding.UsesExtendedList) { await WriteRuleAsync(writer, binding, sheet, automaticCalculation, shownBands).ConfigureAwait(false); }
             }
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -78,7 +101,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         await StartListAsync(writer, extendedCount, true).ConfigureAwait(false);
         foreach (var binding in bindings)
         {
-            if (binding.UsesExtendedList) { await WriteRuleAsync(writer, binding, sheet, false).ConfigureAwait(false); }
+            if (binding.UsesExtendedList) { await WriteRuleAsync(writer, binding, sheet, false, null).ConfigureAwait(false); }
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -151,7 +174,13 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         await writer.WriteAttributeStringAsync(null, "count", null, count.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
     }
 
-    private async Task WriteRuleAsync(XmlWriter writer, BoundValidation binding, string sheet, bool automaticCalculation)
+    private static ValidationListRange? ShownCallerRowBand(ValidationRange range)
+        => range.Rule is { ShowList: true, Condition.First: ReferencedValidationOperand
+            { Source: ReferencedValidationSource { Kind: ValidationFormulaKind.ListReference, ListRange: { IsCallerRowBand: true } band } } }
+            ? band : null;
+
+    private async Task WriteRuleAsync(XmlWriter writer, BoundValidation binding, string sheet, bool automaticCalculation,
+        HashSet<ValidationListRange>? shownBands)
     {
         var range = binding.Range;
         var extended = binding.UsesExtendedList;
@@ -170,6 +199,22 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         var blankBound = !rule.AllowEmpty ? "NA()" : condition.Operator switch
         { "notEqual" or "lessThan" or "notBetween" => "1", "greaterThan" => "-1", _ => "0" };
         var cell = XlsxWriter.Address(range.FirstColumn, range.FirstRow);
+        string? hiddenCallerRowFormula = null;
+        if (condition.First is ReferencedValidationOperand { Source: ReferencedValidationSource
+            { HiddenCallerRowBand: { } hidden, ListRange: { } band } reference })
+        {
+            if (shownBands?.Contains(band) == true)
+            {
+                var oldCell = context.Cell;
+                context.Cell = cell;
+                try
+                {
+                    context.Unsupported("This hidden caller-relative list shares a source band with a displayed list. Lossy conversion retains the ordinary relative reference to preserve the displayed list's existing behavior after worksheet deletion.");
+                }
+                finally { context.Cell = oldCell; }
+            }
+            else { hiddenCallerRowFormula = definitions.CallerRowBandFormula(reference, hidden, band); }
+        }
         // Calc can retain the original coordinate after resaving a cross-sheet copy.
         // Keep local time bounds and the blank check at the copied cell.
         var singleCell = range.FirstColumn == range.LastColumn && range.FirstRow == range.LastRow;
@@ -232,7 +277,8 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         if (!extended) { await Attribute("sqref", address).ConfigureAwait(false); }
         var formula = extended ? binding.SourceFormula ?? ExtendedFormula(condition)
             : dateInterval ? definitions.DateIntervalFormula(condition, cell, sheet, range)
-            : condition.First is { } first ? groupedTemporal?.Lower ?? temporal ?? binding.SourceFormula ?? definitions.OperandFormula(first, operandCaller, sheet, range)
+            : condition.First is { } first ? hiddenCallerRowFormula ?? groupedTemporal?.Lower ?? temporal ?? binding.SourceFormula
+                ?? definitions.OperandFormula(first, operandCaller, sheet, range)
             : blankOnly ? "NOT(ISBLANK(" + cell + "))" : null;
         if (formula is not null)
         {

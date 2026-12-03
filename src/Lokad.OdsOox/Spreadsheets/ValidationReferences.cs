@@ -11,6 +11,9 @@ internal readonly record struct ValidationListRange(string? Sheet, OpenFormula.L
         || SameAxis(First.Column, First.FixedColumn, Last.Column, Last.FixedColumn);
     public bool HasRelativeAxes => !First.FixedRow || !Last.FixedRow || HasRelativeColumns;
     public bool HasRelativeColumns => !First.FixedColumn || !Last.FixedColumn;
+    public bool IsCallerRowBand => Sheet is null
+        && First is { FixedRow: false, Row: 0, FixedColumn: true, Column: > 0 }
+        && Last is { FixedRow: false, Row: 0, FixedColumn: true } && Last.Column > First.Column;
 
     private static bool SameAxis(int first, bool firstFixed, int last, bool lastFixed)
         => first == last && firstFixed == lastFixed && (!firstFixed || first != 0);
@@ -47,11 +50,18 @@ internal readonly record struct CompiledValidationFormula(string Expression, boo
 internal readonly record struct ValidationGeometryName(string Name, string Expression);
 internal readonly record struct ValidationNameUse(int Scope, int Recipient, string Name, bool IsList);
 
+internal sealed class ValidationCallerRowBand(string owner)
+{
+    public string Owner { get; } = owner;
+    public string? NativeFormula { get; set; }
+}
+
 internal sealed class ReferencedValidationSource(string name, string? expression, string? basis, bool scoped, ValidationFormulaKind kind, bool? predicateAllowEmpty) : ValidationSource(name)
 {
     public string? Expression { get; set; } = expression;
     public string? PendingExpression { get; set; }
     public ValidationListRange? ListRange { get; set; }
+    public ValidationCallerRowBand? HiddenCallerRowBand { get; set; }
     public ValidationListRange? RectangularList { get; set; }
     public bool FixedRectangularList { get; set; }
     public NamedValidationRectangle? FixedNamedRectangle { get; init; }
@@ -126,7 +136,16 @@ internal sealed partial class SpreadsheetValidations
         var kind = body.StartsWith("OFFSET(", StringComparison.OrdinalIgnoreCase) || OpenFormula.StartsWithListSelector(body)
             ? ValidationFormulaKind.OffsetList : ValidationFormulaKind.ListReference;
         var reference = CompileReference(body, basis, kind);
-        return reference is null ? null : new("list", "between", new ReferencedValidationOperand(reference), null);
+        if (reference is null) { return null; }
+        if (calcHidden && !allowEmpty && reference.ListRange is { IsCallerRowBand: true }
+            && body.StartsWith("[.", StringComparison.Ordinal) && body.IndexOf(':') is var separator
+            && separator >= 0 && body[separator + 1] == '.' && basis is not null
+            && OpenFormula.ReadNameAliasBasis(basis) is { } sourceSheet && formulas.ValidationSourceSheet(sourceSheet) is { } bandOwner)
+        {
+            Retain(48 + bandOwner.Length);
+            reference.HiddenCallerRowBand = new(bandOwner);
+        }
+        return new("list", "between", new ReferencedValidationOperand(reference), null);
 
         ValidationCondition? Unsupported()
         {
@@ -424,8 +443,27 @@ internal sealed partial class SpreadsheetValidations
         return SourceFormula(source);
     }
 
+    public string CallerRowBandFormula(ReferencedValidationSource reference, ValidationCallerRowBand band, ValidationListRange range)
+    {
+        if (band.NativeFormula is { } cached) { return cached; }
+        // Calc tracks structural column edits on the authored worksheet. The choices
+        // themselves come from those columns on the worksheet receiving the rule.
+        var left = "COLUMN(INDEX(" + reference.Name + ",1,1))";
+        var formula = $"INDIRECT(ADDRESS(ROW(),{left},4)&\":\"&ADDRESS(ROW(),{left}+COLUMNS({reference.Name})-1,4))";
+        Bound(formula.Length, 255, "A hidden caller-row validation exceeds the native formula-length bound.");
+        var physical = $"{OpenFormula.QuoteSheet(band.Owner)}!${XlsxWriter.ColumnName(range.First.Column)}:${XlsxWriter.ColumnName(range.Last.Column)}";
+        Retain(formula.Length + physical.Length);
+        reference.Expression = physical;
+        reference.Used = true;
+        band.NativeFormula = formula;
+        return formula;
+    }
+
     public bool CanBind(ValidationCondition condition, ValidationRange binding)
     {
+        if (condition.First is ReferencedValidationOperand { Source: ReferencedValidationSource { HiddenCallerRowBand: { } band } }
+            && !string.Equals(band.Owner, context.Sheet, StringComparison.OrdinalIgnoreCase))
+        { context.Invalid("The hidden caller-relative validation must be bound on its authored worksheet."); }
         if (condition.First is not ReferencedValidationOperand
             { ResolvedSource: ReferencedValidationSource { HasRelativeProjection: false, OffsetRanges: { } ranges } }) { return true; }
         if (ranges.All(range => range.Fits(binding))) { return true; }
