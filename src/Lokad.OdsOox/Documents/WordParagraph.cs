@@ -814,7 +814,7 @@ internal sealed partial class WordParagraph : IDisposable
             var history = PriorRun(previousRun, script == TextScript.Complex && previousComplex);
             await WritePropertiesAsync(format.ForTextCase(text, context), id, 0, false, nativeCombination,
                 script == TextScript.Complex && complex, history).ConfigureAwait(false);
-            await DocxWriter.Start(writer, deletion is null ? "t" : "delText").ConfigureAwait(false);
+            await DocxWriter.Start(writer, deletion is null || deletion.Moved ? "t" : "delText").ConfigureAwait(false);
             await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
             await writer.WriteStringAsync(text).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false); await EndRunAsync().ConfigureAwait(false);

@@ -190,6 +190,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         await fonts.PrepareAsync().ConfigureAwait(false);
         context.Part = stylePart;
         Revisions.Prepare();
+        if (writer && Revisions.HasMoveCandidates)
+        { await package.ReadNestedPartAsync("content.xml", Revisions.PlanParagraphMoveAsync).ConfigureAwait(false); }
         styles.Prepare(settings.TabsRelativeToIndent, hasMasterStyles);
         pages.LineNumbering?.Prepare(styles, context);
         styles.PrepareWordNames(budget);
@@ -890,6 +892,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             var customStop = HasCustomTabStop(continuation.Format.Paragraph, listTab ? continuation.List : null);
             if (indexStart is not null || customStop || listTab) { ObserveTabPlacement(customStop || indexStart is not null); }
         }
+        var moveFrom = deletionBody is null ? ParagraphRevisions?.MoveFromFence(continuation.Position) : null;
+        var moveTo = deletionBody is null ? ParagraphRevisions?.MoveToFence(continuation.Position) : null;
+        if ((moveFrom ?? moveTo) is { } fence) { await fence.StartMoveRangeAsync(writer).ConfigureAwait(false); }
         await continuation.StartAsync(writer, revision, first: true, columnBreak, context).ConfigureAwait(false);
         using var paragraph = new WordParagraph(writer, paragraphFont, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, ParagraphRevisions, deletionBody, links, combinationIds, budget, context);
         TrackLineHeightSettings(paragraph, continuation.Format.Run, continuation.MarkFont?.Font,
@@ -916,13 +921,15 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         }
         if (indexStart is not null) { await paragraph.BeginIndexAsync(indexStart).ConfigureAwait(false); }
         if (automaticIndent is not null) { paragraph.TrackAutomaticIndent(); }
-        await WriteParagraphContentAsync(xml, writer, paragraph, format.Paragraph, format.Paragraph.LeadingIndent(list, true, context), continuation, false).ConfigureAwait(false);
+        await WriteParagraphContentAsync(xml, writer, paragraph, format.Paragraph, format.Paragraph.LeadingIndent(list, true, context),
+            continuation with { MoveFrom = moveFrom }, false).ConfigureAwait(false);
         await paragraph.FinishAsync().ConfigureAwait(false);
         paragraph.CheckTerminalLine(continuation.Format.Paragraph.LineSpacing, paragraphFont, continuation.MarkFont?.Font,
             useBreakFontForTerminalLine, useMarkFontForTerminalLine, continuation.HasHiddenMark);
         ObserveLineHeightSettings(paragraph);
         if (indexEnd is not null) { await paragraph.EndFieldAsync(indexEnd).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
+        if (moveTo is { } destination) { await destination.EndMoveRangeAsync(writer).ConfigureAwait(false); }
         lastBlockIsParagraph = true;
         if (deletionBody is null && ParagraphRevisions is { } revisions)
         { previousParagraph = revisions.NeedsTerminalProperties(continuation.Position) ? continuation : null; }
@@ -1488,6 +1495,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     if (index != body.Count)
                     {
                         await history.NextDeletedParagraphAsync().ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
+                        if (current.MoveFrom is { } origin) { await origin.EndMoveRangeAsync(writer).ConfigureAwait(false); }
                         var mark = index < body.Count - 1 ? CurrentRevisions.Next(source) : CurrentRevisions.ContinuationMark(position, current.Position);
                         await current.StartAsync(writer, mark, first: false, columnBreak: false, context).ConfigureAwait(false);
                     }
@@ -1503,6 +1511,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         bool InheritsNamedLine, bool UseStyleIndents, Func<XmlWriter, Task>? Ending, bool Heading)
     {
         public WordParagraphNumberingHistory? NumberingHistory { get; init; }
+        public WordRevision? MoveFrom { get; init; }
         public bool OrdinaryBody { get; init; }
         public bool HasLocalGlyphAlignment { get; init; }
         public bool HasHiddenMark => MarkFont is { Authored: true, Font.Hidden: true };

@@ -15,6 +15,7 @@ internal sealed class RevisionSource(string name, string kind, RevisionAttributi
     public int PointUses { get; set; }
     public XmlSourcePosition? NumberedAnchor { get; set; }
     public (WordRunFormat Font, string Style)? PreviousFormatting { get; init; }
+    public bool Moved { get; init; }
     public bool Used { get; set; }
     public bool Produced { get; set; }
 }
@@ -25,7 +26,22 @@ internal sealed record TerminalDeletion(XmlSourcePosition Previous, RevisionSour
 
 internal readonly record struct WordRevision(int Id, bool Deletion, RevisionAttribution Attribution)
 {
-    public Task StartAsync(XmlWriter writer) => StartAsync(writer, Deletion ? "del" : "ins");
+    public bool Moved { get; init; }
+    private string MoveElement => Deletion ? "moveFrom" : "moveTo";
+
+    public Task StartAsync(XmlWriter writer) => StartAsync(writer, Moved ? MoveElement : Deletion ? "del" : "ins");
+    public async Task StartMoveRangeAsync(XmlWriter writer)
+    {
+        await StartAsync(writer, MoveElement + "RangeStart").ConfigureAwait(false);
+        await DocxWriter.Attribute(writer, "name", "move1").ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+    public async Task EndMoveRangeAsync(XmlWriter writer)
+    {
+        await DocxWriter.Start(writer, MoveElement + "RangeEnd").ConfigureAwait(false);
+        await DocxWriter.Attribute(writer, "id", Id.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
 
     public async Task StartAsync(XmlWriter writer, string element)
     {
@@ -75,6 +91,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
     private bool observed;
     private bool contentSeen;
     private int declarationDepth;
+    private bool inDeclarations;
     private string? indexedRegion;
     private bool read;
     public bool? TrackChanges { get; private set; }
@@ -305,7 +322,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         if (declarations)
         {
             if (observed || contentSeen) { context.Invalid("Tracked change definitions are duplicated or follow their text."); }
-            observed = true; declarationDepth = reader.Depth;
+            observed = true; declarationDepth = reader.Depth; inDeclarations = !reader.IsEmptyElement;
         }
         if (paragraph) { contentSeen = true; }
         if (!observed) { return; }
@@ -331,6 +348,9 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             state.Paragraph = xml.ParagraphPosition; state.Depth = reader.Depth;
             if (reader.IsEmptyElement) { EndParagraph(story, reader.Depth); }
         }
+        if (inDeclarations && reader.Depth == declarationDepth + 4 && indexedRegion is { } moveRegion
+            && xml.Is(WriterExtension, "move-id"))
+        { ObserveMoveMetadata(moveRegion); }
         if (!marker) { return; }
         if (reader.NamespaceURI != OdfPackage.Text || reader.LocalName is not ("change" or "change-start" or "change-end"))
         {
@@ -387,6 +407,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
 
     public void EndParagraph(int story, int depth)
     {
+        if (depth == declarationDepth) { inDeclarations = false; }
         if (!sourceStories.TryGetValue(story, out var state) || state.Depth != depth) { return; }
         EndFormattingScope(state);
         if (state.Active.Count != 0)
@@ -533,7 +554,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                     if (kind == "insertion")
                     {
                         xml.CheckAttributes();
-                        source = new(name, kind, await InlineAttributionAsync(xml, false).ConfigureAwait(false));
+                        source = new(name, kind, await InlineAttributionAsync(xml, false, IsMoved(name)).ConfigureAwait(false)) { Moved = IsMoved(name) };
                     }
                     else if (kind == "deletion") { source = await DeletionAsync(xml, name).ConfigureAwait(false); }
                     else if (kind == "format-change" && inlineFormatting.TryGetValue(name, out var eligible))
@@ -542,7 +563,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                             && styles.FindRevisionStyle(previous) is { } style)
                         {
                             xml.CheckAttributes((WriterExtension, "style-name"));
-                            source = new(name, kind, await InlineAttributionAsync(xml, true).ConfigureAwait(false))
+                            source = new(name, kind, await InlineAttributionAsync(xml, true, false).ConfigureAwait(false))
                             { PreviousFormatting = (styles.Format(style).Run, style.Id) };
                         }
                         else
@@ -575,12 +596,12 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         if (parsed.Supported && parsed.Count == 0) { context.Unsupported("This deletion contains no reconstructible paragraph history and is omitted."); }
         var retain = parsed.Supported && parsed.Count != 0;
         if (!retain) { deletedBodies.RemoveAt(deletedBodies.Count - 1); snapshot.Dispose(); }
-        return new(name, "deletion", attribution) { Deletion = retain ? new(snapshot, parsed.Count, parsed.PlainTableCell, parsed.NumberedItem) : null };
+        return new(name, "deletion", attribution) { Deletion = retain ? new(snapshot, parsed.Count, parsed.PlainTableCell, parsed.NumberedItem) : null, Moved = IsMoved(name) };
 
         async Task ReadAttributionAsync(XmlPart source)
         {
             if (attribution is not null) { context.Invalid("Change attribution is duplicated."); }
-            attribution = await AttributionAsync(source).ConfigureAwait(false);
+            attribution = await AttributionAsync(source, IsMoved(name)).ConfigureAwait(false);
         }
 
         async Task<(int Count, bool Supported, bool PlainTableCell, DeletedNumberedItem? NumberedItem)> ReadAsync()
@@ -695,7 +716,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         return plain && hasText;
     }
 
-    private async Task<RevisionAttribution> InlineAttributionAsync(XmlPart xml, bool formatting)
+    private async Task<RevisionAttribution> InlineAttributionAsync(XmlPart xml, bool formatting, bool moved)
     {
         RevisionAttribution? result = null; var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
@@ -704,7 +725,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             {
                 if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
                 if (xml.Is(OdfPackage.Office, "change-info"))
-                { if (result is not null) { context.Invalid("Change attribution is duplicated."); } result = await AttributionAsync(xml).ConfigureAwait(false); }
+                { if (result is not null) { context.Invalid("Change attribution is duplicated."); } result = await AttributionAsync(xml, moved).ConfigureAwait(false); }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 { context.Invalid(formatting ? "A formatting change definition contains unexpected content." : "An insertion definition contains unexpected content."); }
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
@@ -715,7 +736,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         return result;
     }
 
-    private async Task<RevisionAttribution> AttributionAsync(XmlPart xml)
+    private async Task<RevisionAttribution> AttributionAsync(XmlPart xml, bool moved)
     {
         xml.CheckAttributes(); string? author = null, date = null; var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
@@ -730,6 +751,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                     if (date is not null) { Duplicate(); }
                     date = DocumentAttribution.Date(await DocumentAttribution.ReadTextAsync(xml, budget, context, true, true, 0, Admit).ConfigureAwait(false), context);
                 }
+                else if (moved && xml.Is(WriterExtension, "move-id")) { await xml.SkipElementAsync().ConfigureAwait(false); }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 { context.Unsupported("An authored comment on this change has no native revision-comment binding and is omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in change attribution."); }
@@ -785,7 +807,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         var owner = document ?? this;
         if (owner.nextId == int.MaxValue) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Native revision identities are exhausted."); }
         source.Produced = true;
-        return new(owner.nextId++, source.Kind == "deletion", source.Attribution ?? throw new InvalidOperationException("Only attributed changes produce native revisions."));
+        return new(owner.nextId++, source.Kind == "deletion", source.Attribution ?? throw new InvalidOperationException("Only attributed changes produce native revisions.")) { Moved = source.Moved };
     }
 
     public WordRevision? ParagraphMark(XmlSourcePosition position)
