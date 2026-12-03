@@ -139,7 +139,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
                 if (basis is null) { target = null; branches = null; }
             }
             if (range.Bounds is not { Rows: > 1, Columns: > 1 }
-                && (sheet is not null || range.Bounds is not ({ Rows: 1, Columns: > 1 } or { Columns: 1, Rows: > 1 })))
+                && (sheet is not null || range.Bounds is not ({ Rows: 1 } or { Columns: 1 })))
             { fixedRangeSheet = null; }
             Record(sheet, name, range, target, basis, branches, fixedRangeSheet);
         }
@@ -234,7 +234,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
 
     public bool IsUnshadowedFixedValidationVector(string name)
         => global.TryGetValue(name, out var binding) && binding.FixedRangeSheet is { } sheet
-            && binding.Range.Bounds is { Rows: 1, Columns: > 1 } or { Columns: 1, Rows: > 1 }
+            && binding.Range.Bounds is { Rows: 1 } or { Columns: 1 }
             && ContainsWorksheet(sheet) && !HasLocalName(name);
 
     public NamedValidationRectangle? FixedValidationRectangle(string name, string? caller)

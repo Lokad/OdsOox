@@ -1632,7 +1632,7 @@ resolve on the base sheet and use caller coordinates. Undefined names and sheets
 unresolved. Relative sheet displacement and multi-sheet areas require loss permission.
 
 - **Hidden lists.** Direct absolute vectors accept ODF `none` or Calc `no` with producer
-  metadata. Calc `no` also covers unshadowed workbook names for direct absolute vectors
+  metadata. Calc `no` also covers unshadowed workbook names for direct absolute cells or vectors
   with blanks disallowed, and complete inline `TRANSPOSE` of one direct absolute row or
   column with at least two cells. Names follow edits. Shown `TRANSPOSE` lists require
   a different mapping because Calc formats matrix captions using the recipient cell.
