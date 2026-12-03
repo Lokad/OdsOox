@@ -159,7 +159,7 @@ Sign pairs match by picture and locale unless specified.
 | Fully zero-filled numerators | Two or three digits in mixed and improper en-US, en-GB and fr-FR pictures, or grouped en-US and en-GB pictures. Matching ` ft` in two-digit grouped English or ungrouped mixed British and French pictures. |
 | Worksheet pairs with loss permission | Red parentheses in it-IT improper `??/??` and de-DE grouped `#,##0 ??/??` capped at 99. Named en-US pairs use fixed sixteenths for nonnegative values and red thirty-seconds for negatives. |
 | Named de-DE grouped worksheet pairs with loss permission | Red negatives in `#,##0 ???/???` capped at 999, `#,##0 ?/16` or `#,##0 ??/32`, with optional matching ` m`. Grouping and fixed-denominator midpoint captions can differ. |
-| Named en-GB grouped worksheet pairs with loss permission | Red negatives in `#,##0 ?/16` or `#,##0 ??/32`, with optional matching ` ft` or ` m`. The grouping separator and midpoint captions can differ. |
+| Named en-GB grouped worksheet pairs with loss permission | Red negatives in `#,##0 ?/16` or `#,##0 ??/32`, with optional matching ` ft` or ` m`. Cap-99 and cap-999 pairs also keep matching ` m`. Grouping, midpoint and small-nonzero captions can differ. |
 | Named fr-FR grouped worksheet pairs with loss permission | Red negatives in `#,##0 ??/??` (99), `#,##0 ???/???` (999) and `#,##0 ??/32` can keep matching ` ft`. Fixed `#,##0 ?/16` and `#,##0 ??/32` can keep matching ` m`. Zero-filled `#,##0 00/??` (99) and `#,##0 000/???` (999) also qualify. |
 
 Ungrouped en-US worksheets keep two blank whole slots in standalone pictures and matching
@@ -636,9 +636,10 @@ reference union (`~`) each count independently, including repeats and overlaps.
 Deleting a complete member of that union makes the whole count zero.
 A whole-cell scalar expression can negate `COUNT` over one direct reference
 or union, or combine it with one numeric literal in a single addition,
-subtraction, multiplication or division. Parentheses around the `COUNT`
-operand are allowed. A complete Boolean comparison can compare any of these
-direct COUNT forms with a nonnegative integer literal up to 2^53 in either order.
+subtraction, multiplication or division. A whole cell can also combine two direct
+local `COUNT` unions in one of those operations. Each union returns zero if a complete
+member is deleted. Parentheses around the `COUNT` operands are allowed. A complete Boolean comparison can compare a direct COUNT form
+with a nonnegative integer literal up to 2^53 in either order.
 A whole-cell scalar `IF` can use the comparison over one direct reference or union.
 Its branches accept scalar literals, direct cells and literal error expressions and
 evaluate only when selected. Separate references qualify for text-literal and
@@ -1417,9 +1418,12 @@ name starts its row. XLSX retains the bindings and the editor chooses the displa
   Stacks require explicit zero handling and preserve sparse value positions. Percentage stacks
   need nonnegative data, an automatic value range, 20% ticks and an independent `0%` axis in the
   default or en-US locale.
-- **Local scatter charts** use automatic layout, straight opaque strokes without markers,
-  unlinked General axes, and a complete numeric X and Y pair per series. Each series has its
-  own X and Y literals and editable name. Generated table headings and row numbers stay implicit.
+- **Local scatter charts** use automatic layout, unlinked General axes and a complete
+  numeric X and Y pair per series. Each series has its own X and Y literals and editable name.
+  Generated table headings and row numbers stay implicit. With loss permission, opaque
+  straight lines or marker-only series keep square, diamond and circle markers of equal
+  width and height in whole points or Calc's equivalent hundredth-millimeter sizes. Marker
+  paint can stay fixed after a series color edit.
 - **Local lines** use opaque strokes. Unstacked blanks can leave gaps, span or plot as zero.
   Unmarked stacks require explicit zero handling. Percentage stacks also require nonnegative data,
   an automatic value range, 20% ticks and an independent `0%` axis in the default or en-US locale.
@@ -1652,7 +1656,7 @@ Relative sheet displacement and multi-sheet areas require loss permission.
 | List source | Binding and copy behavior |
 | --- | --- |
 | Hidden absolute sources | Direct absolute vectors accept ODF `none` or Calc `no` with producer metadata. With blanks disallowed, Calc `no` covers unshadowed workbook names for direct absolute cells and vectors. Fully absolute rectangles with an explicit source sheet, unshadowed workbook names, and worksheet-local bindings including one-hop aliases use the lossy projection below. |
-| Hidden caller-row vectors | Calc `no` with blanks disallowed follows the caller's row for an implicit local span with fixed columns. Column edits and deletion follow the original sheet. An active shown list with the same original column band requires loss permission and keeps both direct ranges. |
+| Hidden caller-row or caller-column vectors | Calc `no` with blanks disallowed follows the caller along an implicit local span with fixed columns or rows. Edits to the fixed-axis band and deletion follow the original sheet. For a caller-row vector, an active shown list with the same original column band requires loss permission and keeps both direct ranges. |
 | Inline `TRANSPOSE` with producer Calc `no` | One direct absolute row or column of at least two cells. With an explicit base and blanks disallowed, fixed absolute rectangles on an explicit worksheet use the lossy projection below. Showing the list later can expose different item order and captions. |
 | Rectangles | Automatic calculation and `TOCOL` flatten values in row order into one hidden-sheet column. Dropdowns display numbers in General. Copies of direct caller-sheet lists need destination coverage. Explicit sources stay fixed, and computed lists can keep the original sheet. |
 | Fixed rectangles with loss permission | Tracks insertions in fully absolute rectangles of up to 256 initial cells. Supports absolute workbook or sheet names, unshadowed one-hop workbook aliases and one-hop aliases to direct rectangles in their own sheet scope. Identical direct sources share a projection. Copied names follow range edits or alias rebinding. Other recognized fixed bindings are omitted with a diagnostic. |
