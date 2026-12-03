@@ -738,6 +738,25 @@ public sealed class SpreadsheetNumberFormatTests
         string Field(string unit) => unit.Length == 0 ? field : field + $"<number:text>{unit}</number:text>";
     }
 
+    [Theory]
+    [InlineData(true, "#ff0000", " m", " m", true)]
+    [InlineData(false, "#ff0000", " m", " m", false)]
+    [InlineData(true, "#ff0000", " m", "", false)]
+    [InlineData(true, "#ff0000", " m", " ft", false)]
+    [InlineData(true, "#0000ff", " m", " m", false)]
+    [InlineData(true, "#ff0000", " cm", " cm", false)]
+    public Task GermanGroupedCap99FractionSignsRequireMatchingNamedMetrePictures(
+        bool named, string rgb, string negativeUnit, string nonnegativeUnit, bool qualified)
+    {
+        const string displayLoss =
+            "Excel uses its configured grouping separator and can display zero for small nonzero values in this grouped fraction picture.";
+        return AssertGroupedFractionSignPair(named, rgb, Field(negativeUnit), Field(nonnegativeUnit), ("de", "DE", "407"),
+            ("#,##0 ??/??", displayLoss, negativeUnit), qualified);
+
+        static string Field(string unit) => unit.Length == 0 ? GroupedFractionSignField
+            : GroupedFractionSignField + $"<number:text>{unit}</number:text>";
+    }
+
     private static async Task AssertGroupedFractionSignPair(bool named, string rgb, string negative, string positive,
         (string Language, string Country, string Code) locale, (string Mask, string DisplayLoss, string Unit) picture, bool qualified)
     {
