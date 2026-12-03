@@ -15,7 +15,7 @@ internal sealed record ValidationCondition(string Type, string Operator, Validat
 {
     public OpenFormula.LocalValidationBase? GroupedTemporalOrigin { get; init; }
     public bool UseCallerDate1904BlankGuard { get; init; }
-    public bool HasRelativeDate1904ComparisonBound { get; init; }
+    public bool WarnOnRelativeDate1904Fallback { get; init; }
 }
 internal sealed record ValidationMessage(bool Display, string Title, string Text, string Style);
 internal sealed record ValidationRule(ValidationCondition? Condition, bool AllowEmpty, ValidationMessage? Help, ValidationMessage? Error, bool ShowList)
@@ -189,14 +189,14 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             var value = Operand(first);
             if (value is null) { return null; }
             var callerBlankGuard = date1904 && IsAbsoluteDateCell(first, value);
-            var relativeDate = false;
-            if (date1904 && !callerBlankGuard && op == "greaterThanOrEqual" && basis is not null
+            var warnOnRelativeFallback = false;
+            if (date1904 && !callerBlankGuard && basis is not null
                 && value is ReferencedValidationOperand
                     { Source: ReferencedValidationSource { Kind: ValidationFormulaKind.CellReference, Scoped: false, Expression: not null } reference }
                 && IsBracketedValidationReference(first)
                 && OpenFormula.RelativeValidationDateAtBase(first[1..^1].ToString(), basis) is { } dateLocation)
             {
-                relativeDate = true;
+                warnOnRelativeFallback = op == "greaterThanOrEqual";
                 if (calcProducer && (!dateLocation.FixedRow || !dateLocation.FixedColumn)
                     && formulas.ValidationSourceSheet(dateLocation.Basis.Sheet) is { } canonicalOwner)
                 {
@@ -207,7 +207,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             return new(type, op, value, null)
             {
                 UseCallerDate1904BlankGuard = callerBlankGuard,
-                HasRelativeDate1904ComparisonBound = relativeDate
+                WarnOnRelativeDate1904Fallback = warnOnRelativeFallback
             };
         }
         var comma = BoundsSeparator(expression, false, out _);

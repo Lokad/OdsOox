@@ -921,6 +921,36 @@ public sealed class TemporalValidationTests
         Assert.Equal("IF(ISBLANK(D1),NA(),_OdsOox.ValidationRange1)", other.Element(ns + "formula1")?.Value);
     }
 
+    [Theory]
+    [InlineData("<=", "lessThanOrEqual", false, "NA()")]
+    [InlineData("<=", "lessThanOrEqual", true, "0")]
+    [InlineData(">", "greaterThan", false, "NA()")]
+    [InlineData(">", "greaterThan", true, "-1")]
+    [InlineData("<", "lessThan", false, "NA()")]
+    [InlineData("<", "lessThan", true, "1")]
+    [InlineData("=", "equal", false, "NA()")]
+    [InlineData("=", "equal", true, "0")]
+    [InlineData("!=", "notEqual", false, "NA()")]
+    [InlineData("!=", "notEqual", true, "1")]
+    public async Task Calc1904DateComparisonKeepsItsOperatorAndBlankBehavior(string source, string operation, bool allowBlank,
+        string blankBound)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        var rule = Rule("Tracked", "date", source + "[$Entry.$A1]", allowBlank ? "true" : "false", "Entry.D1");
+        using var input = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + rule
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(BoundCell("Tracked", false)));
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var native = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+        Assert.Equal("date", (string?)native.Attribute("type"));
+        Assert.Equal(operation, (string?)native.Attribute("operator"));
+        Assert.Equal(allowBlank ? "1" : "0", (string?)native.Attribute("allowBlank"));
+        const string reference = "OFFSET(_OO.B1,ROW()-IFERROR(ROW(_OO.R1),1),0)";
+        Assert.Equal($"IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4))),{blankBound},{reference})", native.Element(ns + "formula1")?.Value);
+    }
+
     [Fact]
     public async Task Calc1904DateComparisonRetainsTheDiagnosticWhenTheLiveFormulaExceeds255Characters()
     {

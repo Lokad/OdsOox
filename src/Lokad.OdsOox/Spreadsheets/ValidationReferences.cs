@@ -383,10 +383,9 @@ internal sealed partial class SpreadsheetValidations
 
     public const string CurrentValidationCell = "INDIRECT(ADDRESS(ROW(),COLUMN(),4))";
 
-    public string? CallerRelativeDateFormula(ValidationOperand? operand, string sheet, ValidationRange binding, string blankBound)
+    public string? CallerRelativeDateFormula(ReferencedValidationSource reference, ValidationRelativeDate date, string sheet,
+        ValidationRange binding, string blankBound)
     {
-        if (operand is not ReferencedValidationOperand
-            { Source: ReferencedValidationSource { RelativeDate: { } date } reference }) { return null; }
         var owner = date.Owner;
         var basis = owner.Basis;
         if (basis.Row != binding.FirstRow || basis.Column != binding.FirstColumn

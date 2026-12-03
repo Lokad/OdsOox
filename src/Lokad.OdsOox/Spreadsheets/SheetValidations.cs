@@ -219,9 +219,10 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         // Calc can retain the original coordinate after resaving a cross-sheet copy.
         // Keep local time bounds and the blank check at the copied cell.
         var singleCell = range.FirstColumn == range.LastColumn && range.FirstRow == range.LastRow;
-        var relativeDate1904 = singleCell && condition.HasRelativeDate1904ComparisonBound
-            ? definitions.CallerRelativeDateFormula(condition.First, sheet, range, blankBound) : null;
-        if (singleCell && condition.HasRelativeDate1904ComparisonBound && relativeDate1904 is null)
+        var relativeDate1904 = singleCell && condition.First is ReferencedValidationOperand
+            { Source: ReferencedValidationSource { RelativeDate: { } date } dateReference }
+            ? definitions.CallerRelativeDateFormula(dateReference, date, sheet, range, blankBound) : null;
+        if (singleCell && condition.WarnOnRelativeDate1904Fallback && relativeDate1904 is null)
         {
             var previous = context.Cell;
             context.Cell = cell;
