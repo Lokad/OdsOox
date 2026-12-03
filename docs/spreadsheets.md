@@ -1440,7 +1440,9 @@ name starts its row. XLSX retains the bindings and the editor chooses the displa
   Stacks require explicit zero handling and preserve sparse value positions. Percentage stacks
   need nonnegative data, an automatic value range, 20% ticks and an independent `0%` axis in the
   default or en-US locale.
-- **Local scatter charts** use automatic layout and unlinked General axes. Each series gets
+- **Local scatter charts** use automatic layout and independent unlinked numeric axes.
+  Each axis supports General or default and en-US formats with one required integer digit and
+  fixed decimal or percentage precision, such as `0.00` and `0.0%`. Each series gets
   an editable name and independent X and Y literals from rows or columns, with at least one
   complete numeric pair. Explicit gap, zero and span policies preserve missing coordinates,
   including marker-only series. Generated headings stay implicit. With loss permission, opaque

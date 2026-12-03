@@ -1207,17 +1207,16 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && !lineSeriesStart.HasValue && secondaryXAxis is null && secondaryYAxis is null
             && title?.Source is null && xAxis?.Title?.Source is null && yAxis?.Title?.Source is null
             && (localScatter ? qualifiedLocalScatterPlot && HasLocalScatterAxis(xAxis) && HasLocalScatterAxis(yAxis)
-                : localLine ? HasSupportedLocalLineValueFormat(yAxis?.Style, out localLineAxisDisplayLoss) : yAxis?.Style?.LinkNumberFormat != true)
+                : localLine ? HasSupportedLocalNumericAxisFormat(yAxis?.Style, true, out localLineAxisDisplayLoss) : yAxis?.Style?.LinkNumberFormat != true)
             && (grouping != ChartGrouping.PercentStacked || HasQualifiedLocalPercentAxis())
             && (localScatter ? MatchesLocalScatterData(localData, categories, series, localScatterBlankMode)
                 : MatchesLocalData(localData, categories, series, nonnegativeValues: grouping == ChartGrouping.PercentStacked,
                     allowMissingValues: localLine || qualifiedLocalBarPlot && grouping != ChartGrouping.Standard));
 
         bool HasLocalScatterAxis(ChartAxisSource? axis) => axis?.Style is { LinkNumberFormat: false } style
-            && (style.DataStyle is null || numberFormats?.FindDefinition(new(false, style.DataStyle)) is
-                { Kind: NumberFormatKind.Number, Picture: { StandardCode: "General" or "[$-409]General", ExtendedCode: null } });
+            && HasSupportedLocalNumericAxisFormat(style, false, out _);
 
-        bool HasSupportedLocalLineValueFormat(ChartStyle? style, out string? displayLoss)
+        bool HasSupportedLocalNumericAxisFormat(ChartStyle? style, bool allowOptionalAndRegionalPictures, out string? displayLoss)
         {
             displayLoss = null;
             if (style?.DataStyle is not { } name) { return true; }
@@ -1231,10 +1230,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             const string enUs = "[$-409]";
             const string frFr = "[$-" + OdsNumberStyleReader.FrenchLocale + "]";
             const string deDe = "[$-" + OdsNumberStyleReader.GermanLocale + "]";
-            var regionalPercentage = format.Kind == NumberFormatKind.Percentage
+            var regionalPercentage = allowOptionalAndRegionalPictures && format.Kind == NumberFormatKind.Percentage
                 && (picture.StartsWith(frFr, StringComparison.Ordinal) || picture.StartsWith(deDe, StringComparison.Ordinal));
             if (picture.StartsWith(enUs, StringComparison.Ordinal)
-                || picture.StartsWith("[$-809]", StringComparison.Ordinal) || regionalPercentage) { picture = picture[enUs.Length..]; }
+                || allowOptionalAndRegionalPictures && picture.StartsWith("[$-809]", StringComparison.Ordinal)
+                || regionalPercentage) { picture = picture[enUs.Length..]; }
             if (format.Kind == NumberFormatKind.Percentage)
             {
                 if (!picture.EndsWith("%", StringComparison.Ordinal)) { return false; }
@@ -1244,7 +1244,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if (picture.Length <= 2 || !picture.StartsWith("0.", StringComparison.Ordinal)) { return false; }
             var decimals = picture[2..];
             var optional = decimals.IndexOfAnyExcept('0');
-            if (optional >= 0 && (optional == 0 && regionalPercentage || decimals[optional..].IndexOfAnyExcept('#') >= 0))
+            if (optional >= 0 && (!allowOptionalAndRegionalPictures || optional == 0 && regionalPercentage
+                || decimals[optional..].IndexOfAnyExcept('#') >= 0))
             { return false; }
             if (regionalPercentage)
             { displayLoss = "A locale-tagged chart-local percentage axis can show the editor's decimal separator. The editable axis format is retained."; }

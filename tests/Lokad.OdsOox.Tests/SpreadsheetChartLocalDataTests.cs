@@ -156,6 +156,52 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
+    [InlineData(false, "0.00", "0.0%")]
+    [InlineData(true, "0.0%", "0.00")]
+    public async Task LocalScatterKeepsIndependentUnlinkedAxisPictures(bool percentageOnX, string expectedX, string expectedY)
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", "scatter-local");
+        using (var editable = new ZipArchive(source, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            var document = SpreadsheetConversionTests.ReadXml(editable, Part);
+            XNamespace number = "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0";
+            foreach (var axis in document.Descendants(OdfChart + "axis"))
+            {
+                var isX = (string?)axis.Attribute(OdfChart + "dimension") == "x";
+                var percentage = isX == percentageOnX;
+                var places = percentage ? 1 : 2;
+                var name = isX ? "LocalScatterXAxisPicture" : "LocalScatterYAxisPicture";
+                var properties = SpreadsheetChartTests.StyleProperties(document, axis, name);
+                var style = Assert.IsType<XElement>(properties.Parent);
+                style.SetAttributeValue(Style + "data-style-name", name);
+                var picture = new XElement(number + (percentage ? "percentage-style" : "number-style"),
+                    new XAttribute(Style + "name", name),
+                    new XElement(number + "number", new XAttribute(number + "min-integer-digits", "1"),
+                        new XAttribute(number + "decimal-places", places), new XAttribute(number + "min-decimal-places", places)));
+                if (percentage) { picture.Add(new XElement(number + "text", "%")); }
+                style.AddBeforeSelf(picture);
+            }
+            SpreadsheetChartTests.Write(editable, Part, document);
+        }
+        source.Position = 0;
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var axes = chart.Descendants(C + "valAx").ToDictionary(axis => (string?)axis.Element(C + "axPos")?.Attribute("val") ?? "");
+        AssertAxisFormat(axes["b"], expectedX);
+        AssertAxisFormat(axes["l"], expectedY);
+        Assert.Empty(chart.Descendants(C + "f"));
+
+        static void AssertAxisFormat(XElement axis, string picture)
+        {
+            var format = Assert.IsType<XElement>(axis.Element(C + "numFmt"));
+            Assert.Equal(picture, (string?)format.Attribute("formatCode"));
+            Assert.Equal("0", (string?)format.Attribute("sourceLinked"));
+        }
+    }
+
+    [Theory]
     [InlineData(true, false, "leave-gap", "gap")]
     [InlineData(false, true, "ignore", "span")]
     [InlineData(true, true, "use-zero", "zero")]
