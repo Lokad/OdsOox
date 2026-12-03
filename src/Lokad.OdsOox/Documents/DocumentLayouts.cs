@@ -70,9 +70,9 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             {
                 var definition = styles.Find(true, r.GetAttribute("style-name", OdfPackage.Text));
                 var format = styles.ParagraphFormat(definition, WordStyleFormat.Empty);
-                // Keep the shared graph out of section-entry break ownership.
+                // A section entry can follow the graph only if its break is active in body flow.
                 if (parent.Depth != 2 && parent.Before == previous && definition?.NamedPageBreakOwner is not null)
-                { plainParagraphPageFlow = false; }
+                { plainParagraphPageFlow &= hasBlock && format.Paragraph.BreakBefore == "page"; }
                 Block(format, false, parent.Columns, parent.Protection, definition);
                 if (parent.Depth == 2 && connectors?.NeedsParagraph(xml.Position) == true)
                 { await connectors.PlanParagraphAsync(xml, page, current.Columns, format.Paragraph).ConfigureAwait(false); }

@@ -74,7 +74,7 @@ public sealed class NamedParagraphPageBreakTests
         using var source = Package(body, automatic, Styles);
         using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
         var (owner, child, reset, document) = Properties(zip);
-        var transfers = columns == 1 && !startsWithBreak;
+        var transfers = columns == 1;
         Assert.Equal(transfers ? "1" : null, Value(owner, "pageBreakBefore"));
         Assert.Null(Value(child, "pageBreakBefore"));
         Assert.Equal(transfers ? "0" : null, Value(reset, "pageBreakBefore"));
@@ -84,6 +84,35 @@ public sealed class NamedParagraphPageBreakTests
         Assert.Null(Value(Paragraph(document, "reset"), "pageBreakBefore"));
         Assert.Null(Value(Paragraph(document, "lead"), "pageBreakBefore"));
         Assert.Equal(columns == 1 ? 1 : 3, document.Descendants(W + "sectPr").Count());
+    }
+
+    [Theory]
+    [InlineData("", "Owner", false)]
+    [InlineData("<text:p/>", "Owner", true)]
+    [InlineData("<text:p>lead</text:p>", "Reset", false)]
+    public async Task SectionEntryNeedsAnActiveBreakAfterAnAuthoredBlock(string predecessor, string entryStyle, bool transfers)
+    {
+        var body = $"""
+            {predecessor}
+            <text:section text:name="Interior">
+              <text:p text:style-name="{entryStyle}">entry</text:p>
+              <text:p text:style-name="Owner">owner</text:p>
+              <text:p text:style-name="Child">child</text:p>
+              <text:p text:style-name="Reset">reset</text:p>
+            </text:section>
+            <text:p>tail</text:p>
+            """;
+        using var source = Package(body, "", Styles);
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var (owner, child, reset, document) = Properties(zip);
+        Assert.Equal(transfers ? "1" : null, Value(owner, "pageBreakBefore"));
+        Assert.Null(Value(child, "pageBreakBefore"));
+        Assert.Equal(transfers ? "0" : null, Value(reset, "pageBreakBefore"));
+        Assert.Null(Value(Paragraph(document, "entry"), "pageBreakBefore"));
+        Assert.Equal(transfers ? null : "1", Value(Paragraph(document, "owner"), "pageBreakBefore"));
+        Assert.Equal(transfers ? null : "1", Value(Paragraph(document, "child"), "pageBreakBefore"));
+        Assert.Null(Value(Paragraph(document, "reset"), "pageBreakBefore"));
+        Assert.Single(document.Descendants(W + "sectPr"));
     }
 
     [Fact]
