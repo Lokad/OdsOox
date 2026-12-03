@@ -758,7 +758,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if (int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)
                 && number >= minimum && number <= maximum) { return number; }
             xml.Unsupported("The chart " + name + (nonnegative
-                ? " is outside the qualified 0–100% range. The offset is omitted."
+                ? " is outside the qualified 0â€“100% range. The offset is omitted."
                 : " is outside the native range. The default is used."));
             return null;
         }
@@ -801,7 +801,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && rootStyle.IsOutlineOnly ? rootStyle : null;
         if (Kind(reader, reader.GetAttribute("class", Chart)) is not { } kind || link is not (null or ".." or ".")
             || chartLocal && (!embedded || kind is not (SpreadsheetChartKind.Bar or SpreadsheetChartKind.Area
-                or SpreadsheetChartKind.Line or SpreadsheetChartKind.Pie or SpreadsheetChartKind.Doughnut)
+                or SpreadsheetChartKind.Line or SpreadsheetChartKind.Pie or SpreadsheetChartKind.Doughnut
+                or SpreadsheetChartKind.Scatter)
                 || rootStyleName is not null && chartSpace is null
                 || xml.FirstUnsupportedAttribute((Chart, "class"), (Svg, "width"), (Svg, "height"), (Xlink, "href"),
                     (Xlink, "type"), (Chart, "style-name")) is not null)
@@ -850,8 +851,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var localBars = chartLocal && bars;
         var localArea = chartLocal && area;
         var localLine = chartLocal && line;
-        var supportsLocalOrientation = localBars || localArea || localLine;
-        var requireDottedLocalRanges = localArea || localLine;
+        var localScatter = chartLocal && scatter;
+        var supportsLocalOrientation = localBars || localArea || localLine || localScatter;
+        var requireDottedLocalRanges = localArea || localLine || localScatter;
         ChartStyle? rowSeriesStyle = null;
         var supportsGrouping = bars || area || line;
         var circular = pie || doughnut;
@@ -873,6 +875,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var qualifiedLocalBarPlot = false;
         var qualifiedLocalAreaPlot = false;
         var qualifiedLocalLinePlot = false;
+        var qualifiedLocalScatterPlot = false;
         var stackedLocalAreaByRows = false;
         var horizontalBars = false;
         var includeHiddenCells = true;
@@ -958,7 +961,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 }
                 xml.CheckAttributes((Chart, "style-name"), (Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height"));
                 admitWall = (localBars && (!automaticLocalBarLayout || nativeLocalBars)
-                        || localLine && (grouping == ChartGrouping.Standard || stackedLocalLine))
+                        || localLine && (grouping == ChartGrouping.Standard || stackedLocalLine) || localScatter)
                     && style?.HasThreeDimensionalProperty != true;
                 var outer = ReadPlotRectangle();
                 await ChildrenAsync(xml, PlotChildAsync).ConfigureAwait(false);
@@ -982,6 +985,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 qualifiedLocalLinePlot = localLine && !unknownLocalOrientation
                     && !plotVertical && style?.HasThreeDimensionalProperty != true
                     && !manualPosition && !manualSize && (!groupedLine || stackedLocalLine);
+                qualifiedLocalScatterPlot = localScatter && !unknownLocalOrientation && rowSeriesStyle is null
+                    && style?.HasThreeDimensionalProperty != true && !manualPosition && !manualSize && !smooth;
                 manualLayout = ManualLayout(rectangle, coordinateRegion.HasValue, manualPosition, manualSize);
             }
             else if (xml.Is(Chart, "title"))
@@ -1062,7 +1067,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         ? LocalAreaDiagnostic()
                         : localLine
                             ? "A chart-local line chart requires automatic layout, qualified opaque strokes, markers and value-axis format, and typed local categories, series labels and values. The chart is omitted."
-                            : "A chart-local table requires a qualified bar or column layout and typed local categories, series labels and values. The chart is omitted.");
+                            : localScatter
+                                ? "A chart-local scatter chart requires automatic layout and independent typed local X and Y pairs. The chart is omitted."
+                                : "A chart-local table requires a qualified bar or column layout and typed local categories, series labels and values. The chart is omitted.");
                 return null;
             }
             if (localLine && series.Exists(item => item.Marker.Symbol is not null))
@@ -1195,10 +1202,16 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 : item.Points is null && item.Marker.Symbol is null))
             && !lineSeriesStart.HasValue && secondaryXAxis is null && secondaryYAxis is null
             && title?.Source is null && xAxis?.Title?.Source is null && yAxis?.Title?.Source is null
-            && (localLine ? HasSupportedLocalLineValueFormat(yAxis?.Style, out localLineAxisDisplayLoss) : yAxis?.Style?.LinkNumberFormat != true)
+            && (localScatter ? qualifiedLocalScatterPlot && HasLocalScatterAxis(xAxis) && HasLocalScatterAxis(yAxis)
+                : localLine ? HasSupportedLocalLineValueFormat(yAxis?.Style, out localLineAxisDisplayLoss) : yAxis?.Style?.LinkNumberFormat != true)
             && (grouping != ChartGrouping.PercentStacked || HasQualifiedLocalPercentAxis())
-            && MatchesLocalData(localData, categories, series, nonnegativeValues: grouping == ChartGrouping.PercentStacked,
-                allowMissingValues: localLine || qualifiedLocalBarPlot && grouping != ChartGrouping.Standard);
+            && (localScatter ? MatchesLocalScatterData(localData, categories, series)
+                : MatchesLocalData(localData, categories, series, nonnegativeValues: grouping == ChartGrouping.PercentStacked,
+                    allowMissingValues: localLine || qualifiedLocalBarPlot && grouping != ChartGrouping.Standard));
+
+        bool HasLocalScatterAxis(ChartAxisSource? axis) => axis?.Style is { LinkNumberFormat: false } style
+            && (style.DataStyle is null || numberFormats?.FindDefinition(new(false, style.DataStyle)) is
+                { Kind: NumberFormatKind.Number, Picture: { StandardCode: "General" or "[$-409]General", ExtendedCode: null } });
 
         bool HasSupportedLocalLineValueFormat(ChartStyle? style, out string? displayLoss)
         {
@@ -1788,7 +1801,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     {
                         if (axis.CategoriesSeen) { context.Invalid("A chart element occurs more than once in its parent."); }
                         axis.CategoriesSeen = true;
-                        if (scatter)
+                        if (scatter && !localScatter)
                         {
                             valid = false;
                             await OmitAsync(xml, "A scatter chart requires numeric X coordinates instead of categories.").ConfigureAwait(false);
@@ -1857,6 +1870,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var markerStyle = (seriesStyle?.Marker ?? default).Inherit(plotMarker);
             var seriesSupportsMarkers = supportsMarkers || overlay;
             var marker = seriesSupportsMarkers ? ResolveMarker(markerStyle, series.Count, stroke.Color) : default;
+            if (localScatter && (markerStyle.Kind != MarkerKind.None || stroke is not
+                { Color: not null, Width: > 0, Opacity: null, Visible: not false }
+                || seriesStyle?.Graphic.Stroke.Kind is not (null or "solid"))) { valid = false; }
             if (localLine && (!HasSupportedLocalLineMarker(markerStyle) || stroke is not
                 { Color: not null, Width: > 0, Opacity: null, Visible: not false }
                 || dash == default && seriesStyle?.Graphic.Stroke.Kind is not (null or "solid")))
@@ -1880,7 +1896,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 if (xml.Is(Chart, "domain") && numericX)
                 {
                     if (++domainCount > (bubble ? 2 : 1)) { context.Invalid("A chart element occurs more than once in its parent."); }
-                    var source = Range(reader.GetAttribute("cell-range-address", Table), sheet);
+                    var source = Range(reader.GetAttribute("cell-range-address", Table), sheet, false, localScatter);
                     // ODF puts the bubble Y domain before X and stores the sizes as series values.
                     if (bubble && domainCount == 1) { bubbleY = source; }
                     else { domain = source; }

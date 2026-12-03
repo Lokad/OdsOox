@@ -18,6 +18,12 @@ internal sealed record ChartLocalData(string TableName, IReadOnlyList<ChartLocal
         var (row, column) = SeriesByRows ? (series, point) : (point, series);
         return Cells[(row - 1) * Columns + column - 1];
     }
+
+    public bool MatchesRange(ChartRange cells, int seriesIndex, int first, int last) =>
+        string.Equals(cells.Sheet, TableName, StringComparison.Ordinal)
+        && (SeriesByRows
+            ? cells.First.Row == seriesIndex && cells.Last.Row == seriesIndex && cells.First.Column == first && cells.Last.Column == last
+            : cells.First.Column == seriesIndex && cells.Last.Column == seriesIndex && cells.First.Row == first && cells.Last.Row == last);
 }
 
 internal sealed partial class OdsChartReader
@@ -171,7 +177,7 @@ internal sealed partial class OdsChartReader
     {
         var lastPoint = data.PointCount + 1;
         if (series.Count != data.SeriesCount || data.SeriesCell(1, 1) != default || categories is not { } range
-            || !Matches(range, 1, 2, lastPoint)) { return false; }
+            || !data.MatchesRange(range, 1, 2, lastPoint)) { return false; }
         for (var point = 2; point <= lastPoint; point++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -182,7 +188,7 @@ internal sealed partial class OdsChartReader
             context.CancellationToken.ThrowIfCancellationRequested();
             var value = series[i];
             var seriesIndex = i + 2;
-            if (value.Label is not { } label || !Matches(label, seriesIndex, 1, 1) || !Matches(value.Values, seriesIndex, 2, lastPoint)
+            if (value.Label is not { } label || !data.MatchesRange(label, seriesIndex, 1, 1) || !data.MatchesRange(value.Values, seriesIndex, 2, lastPoint)
                 || data.SeriesCell(1, seriesIndex) is not { Text: not null, Numeric: false } || value.XCoordinates is not null
                 || value.BubbleSizes is not null || value.DataLabel.HasCaptionSettings || value.XErrorBar is not null
                 || value.YErrorBar is not null || value.Trendlines is not null)
@@ -201,11 +207,45 @@ internal sealed partial class OdsChartReader
             }
         }
         return true;
+    }
 
-        bool Matches(ChartRange cells, int seriesIndex, int first, int last) =>
-            string.Equals(cells.Sheet, data.TableName, StringComparison.Ordinal)
-            && (data.SeriesByRows
-                ? cells.First.Row == seriesIndex && cells.Last.Row == seriesIndex && cells.First.Column == first && cells.Last.Column == last
-                : cells.First.Column == seriesIndex && cells.Last.Column == seriesIndex && cells.First.Row == first && cells.Last.Row == last);
+    private bool MatchesLocalScatterData(ChartLocalData data, ChartRange? categories, IReadOnlyList<ChartSeries> series)
+    {
+        var lastPoint = data.PointCount + 1;
+        if (data.SeriesByRows || data.SeriesCount != 2 * series.Count || data.SeriesCell(1, 1) != default
+            || categories is not { } rows || !data.MatchesRange(rows, 1, 2, lastPoint)) { return false; }
+        // Calc writes generated row numbers and X column headings that scatter plots do not display.
+        for (var point = 2; point <= lastPoint; point++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var cell = data.SeriesCell(point, 1);
+            if (cell.Numeric || !IsGeneratedIndex(cell.Text, point - 1)) { return false; }
+        }
+        for (var i = 0; i < series.Count; i++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var value = series[i];
+            var xIndex = 2 * i + 2;
+            var yIndex = xIndex + 1;
+            if (value.XCoordinates is not { } x || !data.MatchesRange(x, xIndex, 2, lastPoint)
+                || !data.MatchesRange(value.Values, yIndex, 2, lastPoint)
+                || value.Label is not { } label || !data.MatchesRange(label, yIndex, 1, 1)
+                || data.SeriesCell(1, yIndex) is not { Text: not null, Numeric: false }
+                || data.SeriesCell(1, xIndex) is not { Text: { } heading, Numeric: false }
+                || !heading.StartsWith("Series", StringComparison.Ordinal) || !IsGeneratedIndex(heading.AsSpan(6), xIndex - 1)
+                || value.DataLabel.HasCaptionSettings || value.Points is not null
+                || value.XErrorBar is not null || value.YErrorBar is not null || value.Trendlines is not null)
+            { return false; }
+            for (var point = 2; point <= lastPoint; point++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (data.SeriesCell(point, xIndex) is not { Text: not null, Numeric: true }
+                    || data.SeriesCell(point, yIndex) is not { Text: not null, Numeric: true }) { return false; }
+            }
+        }
+        return true;
+
+        static bool IsGeneratedIndex(ReadOnlySpan<char> text, int expected) => text.Length <= 7 && !text.IsEmpty && text[0] != '0'
+            && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var actual) && actual == expected;
     }
 }

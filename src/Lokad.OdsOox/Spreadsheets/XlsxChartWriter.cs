@@ -191,10 +191,11 @@ internal static class XlsxChartWriter
                 var index = Number(i);
                 await Value("idx", index).ConfigureAwait(false);
                 await Value("order", index).ConfigureAwait(false);
+                var localSeriesIndex = scatter ? 2 * i + 3 : i + 2;
                 if (localData is not null)
                 {
                     await Start("tx").ConfigureAwait(false);
-                    await LiteralAsync(localData.SeriesCell(1, i + 2)).ConfigureAwait(false);
+                    await LiteralAsync(localData.SeriesCell(1, localSeriesIndex)).ConfigureAwait(false);
                     await End().ConfigureAwait(false);
                 }
                 else if (series.Label is { } label) { await ReferenceAsync("tx", "strRef", Formula(label)).ConfigureAwait(false); }
@@ -234,7 +235,12 @@ internal static class XlsxChartWriter
                 }
                 if (series.YErrorBar is { } yErrors) { await ErrorBarsAsync(yErrors, "y").ConfigureAwait(false); }
                 if (series.XErrorBar is { } xErrors) { await ErrorBarsAsync(xErrors, "x").ConfigureAwait(false); }
-                if (series.XCoordinates is { } xCoordinates)
+                if (scatter && localData is not null)
+                {
+                    await LiteralsAsync("xVal", localData, localSeriesIndex - 1, true).ConfigureAwait(false);
+                    await LiteralsAsync("yVal", localData, localSeriesIndex, true).ConfigureAwait(false);
+                }
+                else if (series.XCoordinates is { } xCoordinates)
                 {
                     await ReferenceAsync("xVal", "numRef", Formula(xCoordinates)).ConfigureAwait(false);
                     await ReferenceAsync("yVal", "numRef", Formula(series.Values)).ConfigureAwait(false);
@@ -243,8 +249,8 @@ internal static class XlsxChartWriter
                 }
                 else if (localData is not null)
                 {
-                    await LiteralsAsync(localData, 1, false).ConfigureAwait(false);
-                    await LiteralsAsync(localData, i + 2, true).ConfigureAwait(false);
+                    await LiteralsAsync("cat", localData, 1, false).ConfigureAwait(false);
+                    await LiteralsAsync("val", localData, localSeriesIndex, true).ConfigureAwait(false);
                 }
                 else
                 {
@@ -302,9 +308,9 @@ internal static class XlsxChartWriter
             await End().ConfigureAwait(false);
         }
 
-        async Task LiteralsAsync(ChartLocalData data, int seriesIndex, bool numeric)
+        async Task LiteralsAsync(string field, ChartLocalData data, int seriesIndex, bool numeric)
         {
-            await Start(numeric ? "val" : "cat").ConfigureAwait(false);
+            await Start(field).ConfigureAwait(false);
             await Start(numeric ? "numLit" : "strLit").ConfigureAwait(false);
             if (numeric)
             {

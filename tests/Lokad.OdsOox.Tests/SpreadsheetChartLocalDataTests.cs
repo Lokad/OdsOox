@@ -77,6 +77,51 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Fact]
+    public async Task LocalScatterKeepsSeparateNumericDomainsAndValues()
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", "scatter-local");
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        Assert.Empty(chart.Descendants(C + "f"));
+        Assert.Empty(chart.Descendants(C + "cat"));
+        Assert.Equal(2, chart.Descendants(C + "valAx").Count());
+        var plot = Assert.Single(chart.Descendants(C + "scatterChart"));
+        var parts = plot.Elements(C + "ser").ToArray();
+        Assert.Equal(new[] { "Plan", "Actual" }, parts.Select(series => series.Element(C + "tx")?.Element(C + "v")?.Value));
+        Assert.Equal(new[] { "-3", "2", "12" }, Points(Assert.IsType<XElement>(parts[0].Element(C + "xVal")), "numLit"));
+        Assert.Equal(new[] { "10", "72.125", "15" }, Points(Assert.IsType<XElement>(parts[0].Element(C + "yVal")), "numLit"));
+        Assert.Equal(new[] { "-5", "6", "9" }, Points(Assert.IsType<XElement>(parts[1].Element(C + "xVal")), "numLit"));
+        Assert.Equal(new[] { "8", "13", "14" }, Points(Assert.IsType<XElement>(parts[1].Element(C + "yVal")), "numLit"));
+    }
+
+    [Theory]
+    [InlineData("scatter-local-domain-alias")]
+    [InlineData("scatter-local-missing-coordinate")]
+    [InlineData("scatter-local-authored-row-label")]
+    public async Task LocalScatterDiagnosesUnqualifiedDomainBindings(string mutation)
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", mutation);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        var diagnostic = Assert.Single(diagnostics.Diagnostics);
+        Assert.Equal(Part, diagnostic.Part);
+        Assert.Contains("independent typed local X and Y pairs", diagnostic.Message, StringComparison.Ordinal);
+        diagnostics.Diagnostics.Clear();
+        source.Position = 0;
+        output.SetLength(0);
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Equal(diagnostic.Message, Assert.Single(diagnostics.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.Null(zip.GetEntry("xl/charts/chart1.xml"));
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
     public async Task ChartLocalDataRefundsAdmissionsOnFailureAndCancellation()
     {
         using var source = await LocalChartAsync(new string('p', 4096), "72", "complete");
@@ -1490,7 +1535,7 @@ public sealed class SpreadsheetChartLocalDataTests
             if (mutation == "formula-cell") { specimen.SetAttributeValue(Table + "formula", "of:=72"); }
             var rows = new XElement(Table + "table-rows",
                 Row(String("Q1"), Number("10"), Number("8")),
-                Row(String(mutation == "escaped-category" ? "East _x000D_ & Ã©tÃ©" : "Edited quarter"), specimen, Number("13")),
+                Row(String(mutation == "escaped-category" ? "East _x000D_ & ÃƒÂ©tÃƒÂ©" : "Edited quarter"), specimen, Number("13")),
                 Row(String("Q3"), Number("15"), Number("14")));
             if (mutation.Contains("-sparse", StringComparison.Ordinal))
             { rows.Elements().ElementAt(1).Elements().Last().ReplaceWith(Number("NaN")); }
@@ -1502,6 +1547,50 @@ public sealed class SpreadsheetChartLocalDataTests
                 new XElement(Table + "table-header-rows",
                     Row(new XElement(Table + "table-cell", new XElement(Text + "p")), String(name), String("Actual"))),
                 rows));
+            if (mutation.StartsWith("scatter-local", StringComparison.Ordinal))
+            {
+                chart.SetAttributeValue(OdfChart + "class", "chart:scatter");
+                var plot = Assert.Single(chart.Elements(OdfChart + "plot-area"));
+                foreach (var axis in plot.Elements(OdfChart + "axis"))
+                {
+                    var dimension = (string?)axis.Attribute(OdfChart + "dimension");
+                    SpreadsheetChartTests.StyleProperties(document, axis, "LocalScatterAxis" + dimension)
+                        .SetAttributeValue(OdfChart + "link-data-style-to-source", "false");
+                }
+                for (var index = 0; index < series.Length; index++)
+                {
+                    var item = series[index];
+                    var x = index == 0 || mutation == "scatter-local-domain-alias" ? "B" : "D";
+                    var y = index == 0 ? "C" : "E";
+                    item.SetAttributeValue(OdfChart + "class", "chart:scatter");
+                    item.SetAttributeValue(OdfChart + "label-cell-address", $"local-table.${y}$1");
+                    item.SetAttributeValue(OdfChart + "values-cell-range-address", $"local-table.${y}$2:.${y}$4");
+                    item.AddFirst(new XElement(OdfChart + "domain",
+                        new XAttribute(Table + "cell-range-address", $"local-table.${x}$2:.${x}$4")));
+                    var style = SpreadsheetChartTests.StyleProperties(document, item, "LocalScatterSeries" + y);
+                    style.SetAttributeValue(OdfChart + "symbol-type", "none");
+                    style.AddAfterSelf(new XElement(Style + "graphic-properties",
+                        new XAttribute(Draw + "stroke", "solid"), new XAttribute(Svg + "stroke-color", "#224080"),
+                        new XAttribute(Svg + "stroke-width", "0.06cm")));
+                }
+                var local = Assert.Single(chart.Elements(Table + "table"));
+                Assert.Single(local.Elements(Table + "table-columns").Elements(Table + "table-column"))
+                    .SetAttributeValue(Table + "number-columns-repeated", "4");
+                var header = Assert.Single(local.Elements(Table + "table-header-rows").Elements(Table + "table-row"));
+                header.Elements(Table + "table-cell").ElementAt(1).AddBeforeSelf(String("Series1"));
+                header.Elements(Table + "table-cell").Last().AddBeforeSelf(String("Series3"));
+                var board = rows.Elements().ToArray();
+                var firstDomain = new[] { "-3", "2", "12" };
+                var secondDomain = new[] { "-5", "6", "9" };
+                for (var point = 0; point < board.Length; point++)
+                {
+                    var cells = board[point].Elements().ToArray();
+                    var label = point == 0 && mutation == "scatter-local-authored-row-label" ? "Early" : ((char)('1' + point)).ToString();
+                    cells[0].ReplaceWith(String(label));
+                    cells[1].AddBeforeSelf(Number(firstDomain[point]));
+                    cells[2].AddBeforeSelf(Number(point == 1 && mutation == "scatter-local-missing-coordinate" ? "NaN" : secondDomain[point]));
+                }
+            }
             if (mutation.StartsWith("line-", StringComparison.Ordinal)) { LocalLine(document, chart, series, mutation); }
             if (byRows) { BindLocalLineRows(document, chart, series, categories, mutation); }
             var pie = mutation.StartsWith("pie", StringComparison.Ordinal);
