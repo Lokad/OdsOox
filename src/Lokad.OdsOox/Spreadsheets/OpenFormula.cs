@@ -339,7 +339,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         Sequence => CompileSequence(call),
                         "TRANSPOSE" => CompileTranspose(call, source.AsSpan(position + 1)),
                         "FREQUENCY" => CompileFrequency(call),
-                        Filter => CompileFilter(call),
+                        Filter => CompileFilter(call, source.AsSpan(position + 1)),
                         Take or Drop => CompileSlice(call),
                         Expand => CompileExpand(call),
                         HStack or VStack => CompileStack(call),

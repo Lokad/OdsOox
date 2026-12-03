@@ -768,7 +768,7 @@ with an implicitly intersected control range outside array context.
 | Functions | Selection and array rules |
 | --- | --- |
 | `TRANSPOSE` | Swaps worksheet rows and columns. Strict mode accepts known value-producing operands and direct dimension queries. Arrays can conflict with neighboring implicit intersections. |
-| `COM.MICROSOFT.FILTER` | A live mask selects rows or columns on positive numbers or true. Mask text and errors give errors. The fallback can be a value or array. |
+| `COM.MICROSOFT.FILTER` | A live mask selects rows or columns on positive numbers or true. Mask text and errors give errors. The fallback can be a value or array. Complete scalar `COUNT(FILTER(...))` and `SUM(FILTER(...))` also accept potential blanks from a fixed local data column and a distinct, row-aligned fixed local mask with a numeric literal fallback. |
 | `COM.MICROSOFT.SEQUENCE` | Live row-major progression with scalar dimensions, start and step. Omitted or empty slots default to 1 in valid calls. Dimensions use Calc’s approximate floor and must fit the XLSX grid. Preserves fixed result rectangles. |
 | `COM.MICROSOFT.SORT` | Sorts rows or columns by live field indexes and orders, including matrix controls. The first occurrence sets a field’s order. Strict mode accepts qualified numeric and logical fields with companion text. Matrix direction flags require loss permission. |
 | `COM.MICROSOFT.SORTBY` | Sorts by live row or column keys with stable ties, scalar orders and fixed result rectangles. Strict mode accepts numeric and logical constant keys and supported type predicates. Matrix orders require loss permission. |

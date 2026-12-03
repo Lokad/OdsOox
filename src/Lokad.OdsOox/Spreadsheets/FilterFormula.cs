@@ -9,7 +9,7 @@ internal sealed partial class OpenFormula
     internal static string FilterMaskAsLogical(string mask, string textError)
         => $"IF(ISBLANK({mask}),FALSE(),IF(ISLOGICAL({mask}),{mask},IF(ISNUMBER({mask}),{mask}>0,IF(ISERROR({mask}),{mask},{textError}))))";
 
-    private string? CompileFilter(MappedCall call)
+    private string? CompileFilter(MappedCall call, ReadOnlySpan<char> remaining)
     {
         var arguments = call.Arguments;
         if (arguments.Count is < 2 or > 3 || arguments[0].Start == arguments[0].End || arguments[1].Start == arguments[1].End)
@@ -19,6 +19,7 @@ internal sealed partial class OpenFormula
         if (arguments.Any(HasThreeDimensionalMatrixOperand))
         { return UnsupportedReference("FILTER has no qualified mapping for three-dimensional worksheet ranges."); }
 
+        var blanksUnobservable = QualifiesScalarFilterReduction(call, remaining);
         arrayRequiringMatrixFunction ??= call.Name;
         requiresSingleCellArray = true;
         var scope = new LetScope(CalendarPrefix(call, "_xlpm.fl.", nested: true), nested: true);
@@ -89,8 +90,30 @@ internal sealed partial class OpenFormula
         string RepresentBlanksAsText((int Start, int End) argument, string operand, string value)
         {
             if (ProducesValues(argument)) { return value; }
-            filtersPossibleBlanks = true;
+            filtersPossibleBlanks |= !blanksUnobservable;
             return $"IF(ISBLANK({operand}),\"\",{value})";
         }
+    }
+
+    private bool QualifiesScalarFilterReduction(MappedCall call, ReadOnlySpan<char> remaining)
+    {
+        if (namedDefinition || validationScalar || validationRange || InArrayCalculation() || frames.Count != 2
+            || frames[1] is not { Opening: 0, Separators: 0 } parent || parent.Start != call.Opening
+            || tokens[parent.Opening].Text is not ("COUNT(" or "SUM(") || !remaining.Trim(" \t\r\n").SequenceEqual(")")
+            || call.Arguments is not [var data, var mask, var fallback] || !TrySignedNumericLiteral(fallback, out _))
+        { return false; }
+
+        // These complete reductions cannot observe a selected blank as empty text.
+        return FixedLocalColumn(data) is { } source && FixedLocalColumn(mask) is { } selector
+            && source.First.Column != selector.First.Column && source.First.Row == selector.First.Row
+            && source.Last.Row == selector.Last.Row;
+
+        FormulaArea? FixedLocalColumn((int Start, int End) argument)
+            => argument.End == argument.Start + 1 && tokens[argument.Start] is
+                {
+                    AuthoredReference: true,
+                    Area: { First: { Sheet: null, Shape: 0, FixedAxes: true }, Last: { Sheet: null, Shape: 0, FixedAxes: true } } area
+                }
+                && area.First.Column == area.Last.Column && area.First.Row < area.Last.Row ? area : null;
     }
 }
