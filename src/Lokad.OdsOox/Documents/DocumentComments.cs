@@ -127,7 +127,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     public struct CoextensiveReplyScan(int depth)
     {
         private bool paragraph;
-        private bool pointRootResolved;
+        private bool threadResolved;
         private ReplyStage stage;
         private Source? reply;
         private Source? parent;
@@ -157,15 +157,15 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                         {
                             if (parent is not null && reply is not null)
                             {
-                                comments.PlanReply(reply, parent, lastReply, firstTerminal, pointRootResolved);
-                                if (pointRootResolved || parent.HasSecondPointReply) { break; }
+                                comments.PlanReply(reply, parent, lastReply, firstTerminal, threadResolved);
+                                if (threadResolved || parent.HasSecondPointReply) { break; }
                                 reply = null; terminal = null; stage = ReplyStage.FindPointReply; return;
                             }
                             firstTerminal = lastReply; terminal = null; stage = ReplyStage.FindParent; return;
                         }
                         break;
                     case ReplyStage.FindParent:
-                        if (xml.Is(OdfPackage.Office, "annotation") && TryAnnotation(xml, false, out var rangedResolved) && !rangedResolved
+                        if (xml.Is(OdfPackage.Office, "annotation") && TryAnnotation(xml, false, out var rangedResolved) && rangedResolved == threadResolved
                             && comments.sources[xml.AnnotationPosition] is { Name.Length: > 0, ParentName: null } root
                             && root.Name == reply?.ParentName)
                         { parent = root; stage = ReplyStage.ParentBody; return; }
@@ -181,7 +181,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                         if (xml.Is(OdfPackage.Office, "annotation")
                             && comments.sources[xml.AnnotationPosition] is { Name: null, ParentName.Length: > 0 } point
                             && point.ParentName == parent?.Name && TryAnnotation(xml, true, out var pointResolved)
-                            && pointResolved == pointRootResolved)
+                            && pointResolved == threadResolved)
                         { reply = point; stage = ReplyStage.ReplyBody; return; }
                         Reset();
                         StartAnnotation(xml, comments);
@@ -203,7 +203,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                             && ReferenceEquals(closedReply, reply) && parent is not null
                             && xml.FirstUnsupportedAttribute((OdfPackage.Office, "name")) is null)
                         {
-                            comments.PlanReply(closedReply, parent, firstTerminal, terminal, false);
+                            comments.PlanReply(closedReply, parent, firstTerminal, terminal, threadResolved);
                         }
                         break;
                 }
@@ -222,9 +222,9 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         {
             if (!xml.Is(OdfPackage.Office, "annotation")
                 || comments.sources[xml.AnnotationPosition] is not { Name.Length: > 0 } candidate) { return; }
-            if (candidate.ParentName is null && TryAnnotation(xml, false, out pointRootResolved))
+            if (candidate.ParentName is null && TryAnnotation(xml, false, out threadResolved))
             { parent = candidate; stage = ReplyStage.ParentBody; }
-            else if (candidate.ParentName is { Length: > 0 } && TryAnnotation(xml, true, out var resolved) && !resolved)
+            else if (candidate.ParentName is { Length: > 0 } && TryAnnotation(xml, true, out threadResolved))
             { reply = candidate; stage = ReplyStage.ReplyBody; }
         }
 
@@ -245,7 +245,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         private void Reset()
         {
             stage = ReplyStage.FindAnnotation;
-            pointRootResolved = false;
+            threadResolved = false;
             parent = reply = null;
             terminal = firstTerminal = null;
         }

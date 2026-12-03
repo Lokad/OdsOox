@@ -273,35 +273,45 @@ public sealed class DocumentCommentTests
     }
 
     [Fact]
-    public async Task ResolvedPointPairUsesAnAlreadySelectedModernLayout()
+    public Task ResolvedPointPairUsesAnAlreadySelectedModernLayout() => CheckResolvedPairUsesAnAlreadySelectedModernLayout(false);
+
+    [Fact]
+    public Task ResolvedRangePairUsesAnAlreadySelectedModernLayout() => CheckResolvedPairUsesAnAlreadySelectedModernLayout(true);
+
+    private static async Task CheckResolvedPairUsesAnAlreadySelectedModernLayout(bool range)
     {
-        using var source = ResolvedPointThread("modern");
+        using var source = range ? ResolvedRangeThread("modern") : ResolvedPointThread("modern");
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
             var annotations = DocumentAnnotations.Read(path);
             Assert.Empty(annotations.Errors);
             var thread = annotations.Annotations.Where(comment => comment.Author != "Independent").ToArray();
-            Assert.Equal(["Root", "Reply"], thread.Select(comment => comment.Author));
+            Assert.Equal(range ? new[] { "Reply", "Root" } : new[] { "Root", "Reply" }, thread.Select(comment => comment.Author));
             Assert.All(thread, comment =>
             {
-                Assert.Equal(new DocumentPosition(0, 6), comment.Start);
-                Assert.Null(comment.End);
+                Assert.Equal(new DocumentPosition(0, range ? 0 : 6), comment.Start);
+                Assert.Equal(range ? new DocumentPosition(0, 16) : (DocumentPosition?)null, comment.End);
             });
 
             using var zip = ZipFile.OpenRead(path);
             XNamespace w14 = "http://schemas.microsoft.com/office/word/2010/wordml";
             XNamespace w15 = "http://schemas.microsoft.com/office/word/2012/wordml";
             var comments = TextDocumentConversionTests.Read(zip, "word/comments.xml").Descendants(W + "comment").ToArray();
-            Assert.Null(comments[0].Elements(W + "p").First().Attribute(w14 + "paraId"));
-            var ids = comments.Take(2).Select(comment => comment.Elements(W + "p").Last()
+            var root = Assert.Single(comments, comment => comment.Attribute(W + "author")?.Value == "Root");
+            var reply = Assert.Single(comments, comment => comment.Attribute(W + "author")?.Value == "Reply");
+            Assert.Null(root.Elements(W + "p").First().Attribute(w14 + "paraId"));
+            var ids = new[] { root, reply }.Select(comment => comment.Elements(W + "p").Last()
                 .Attribute(w14 + "paraId")?.Value).ToArray();
             Assert.All(ids, Assert.NotNull);
             Assert.NotEqual(ids[0], ids[1]);
             var entries = TextDocumentConversionTests.Read(zip, "word/commentsExtended.xml").Descendants(w15 + "commentEx").ToArray();
-            Assert.Equal(ids, entries.Select(entry => entry.Attribute(w15 + "paraId")?.Value));
+            var rootEntry = Assert.Single(entries, entry => entry.Attribute(w15 + "paraId")?.Value == ids[0]);
+            var replyEntry = Assert.Single(entries, entry => entry.Attribute(w15 + "paraId")?.Value == ids[1]);
+            Assert.Equal(2, entries.Length);
+            if (!range) { Assert.Equal(ids, entries.Select(entry => entry.Attribute(w15 + "paraId")?.Value)); }
             Assert.All(entries, entry => Assert.Equal("1", entry.Attribute(w15 + "done")?.Value));
-            Assert.Null(entries[0].Attribute(w15 + "paraIdParent"));
-            Assert.Equal(ids[0], entries[1].Attribute(w15 + "paraIdParent")?.Value);
+            Assert.Null(rootEntry.Attribute(w15 + "paraIdParent"));
+            Assert.Equal(ids[0], replyEntry.Attribute(w15 + "paraIdParent")?.Value);
             var mode = Assert.Single(TextDocumentConversionTests.Read(zip, "word/settings.xml").Descendants(W + "compatSetting"),
                 item => item.Attribute(W + "name")?.Value == "compatibilityMode");
             Assert.Equal("15", mode.Attribute(W + "val")?.Value);
@@ -335,6 +345,34 @@ public sealed class DocumentCommentTests
             Assert.Null(state.Attribute(w15 + "paraIdParent"));
         });
         Assert.Contains(lossySink.Diagnostics, item => item.Message.Contains("parent-name", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("mixed-resolution")]
+    [InlineData("legacy-leading")]
+    public async Task ResolvedRangeFallbackReportsTheParentAttributeAtItsSource(string boundary)
+    {
+        using var source = ResolvedRangeThread(boundary);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("parent-name", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    private static MemoryStream ResolvedRangeThread(string boundary)
+    {
+        const string justified = """<style:style style:name="J" style:family="paragraph"><style:paragraph-properties fo:text-align="justify"/></style:style>""";
+        var body = CoextensiveReply("ordinary")
+            .Replace("<text:p><office:annotation", """<text:p text:style-name="J"><office:annotation""", StringComparison.Ordinal)
+            .Replace(""" office:name="root">""", """
+                 office:name="root" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" loext:resolved="true">
+                """, StringComparison.Ordinal);
+        if (boundary != "mixed-resolution") { body = body.Replace("loext:resolved='false'", "loext:resolved='true'", StringComparison.Ordinal); }
+        var input = TextDocumentConversionTests.Package(body, justified, "");
+        var policy = DocumentSettingsTests.Item("JustifyLinesWithShrinking", "boolean", "true");
+        if (boundary == "legacy-leading") { policy += DocumentSettingsTests.Item("AddExternalLeading", "boolean", "false"); }
+        DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings", policy));
+        return input;
     }
 
     private static MemoryStream ResolvedPointThread(string boundary)

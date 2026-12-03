@@ -110,7 +110,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private LinkedTextFrames? linkedFrames;
     private TextFrameBindings? frameBindings;
     private bool noteMarkerPending;
-    private bool canKeepResolvedPointThread;
+    private bool canKeepResolvedCommentThread;
     private bool hasInlineEquation;
     private RevisionSource? deletionBody;
     private ParagraphContinuation? previousParagraph;
@@ -204,7 +204,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             settings.UnbreakableNumberings == false);
         // Certify the existing mode-15 shrinking decision before admitting a comment reply.
         // Cell and drawing styles can contribute separate layout constraints at body write time.
-        canKeepResolvedPointThread = settings.ShrinkJustifiedLines == true && !settings.RequiresLegacyLeading
+        canKeepResolvedCommentThread = settings.ShrinkJustifiedLines == true && !settings.RequiresLegacyLeading
             && !settings.KeepsPageStartSpacing && !styles.HasPositiveHyphenationZoneDeclaration
             && (settings.TabAtListIndent || !numbering.UsesExplicitListTabs)
             && !contentNeeds.HasTableOrDrawing && !storyNeeds.HasTableOrDrawing;
@@ -1292,7 +1292,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         var allowResolved = reader.Depth == 4 && depth == 3 && cellDepth == 0 && !suppressIdentities
                             && !historicalStart && CurrentRevisions.ActiveCount == 0;
                         var comment = await Comments.ReadAsync(xml, suppressIdentities, historicalStart, allowResolved,
-                            canKeepResolvedPointThread && styles.HasJustifiedParagraphs).ConfigureAwait(false);
+                            canKeepResolvedCommentThread && styles.HasJustifiedParagraphs).ConfigureAwait(false);
                         if (comment is { StartsInDeletion: false }) { await paragraph.CommentAsync(comment, false).ConfigureAwait(false); }
                     }
                 }
