@@ -649,7 +649,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             }
             var feetSuffix = (locale is (BritishEnglishLocale or FrenchLocale) && signMask is ("# ??/??" or "# 00/??")
                 || IsGroupedSignFraction(signMask) || englishSignLocale && signMask == "#,##0 00/??"
-                || locale == FrenchLocale && signMask == "#,##0 ??/??") &&
+                || locale == FrenchLocale && signMask is ("#,##0 ??/??" or "#,##0 ???/???")) &&
                 (signMaps == 0 ? MatchesFractionLiteralTail(0, " ft")
                     : tokens.Count > 1 && tokens[0].Code == "\"(\"" && MatchesFractionLiteralTail(1, " ft)"));
             var mask = feetSuffix ? signMask + "\" ft\"" : signMask;

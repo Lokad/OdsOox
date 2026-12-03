@@ -1226,12 +1226,29 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(true, true, "#ff0000", true)]
     [InlineData(true, false, "#ff0000", false)]
     [InlineData(false, false, "#0000ff", false)]
-    public async Task NamedFrenchGroupedOptionalFractionsRequireMatchingRedSections(
+    public Task NamedFrenchGroupedOptionalFractionsRequireMatchingRedSections(
+        bool negativeFeet, bool nonnegativeFeet, string rgb, bool qualified)
+        => AssertNamedFrenchGroupedOptionalFraction(GroupedFractionSignField, GroupedFractionSignField, "#,##0 ??/??",
+            negativeFeet, nonnegativeFeet, rgb, qualified);
+
+    [Theory]
+    [InlineData(true, false, false, "#ff0000", true)]
+    [InlineData(true, true, true, "#ff0000", true)]
+    [InlineData(false, false, false, "#ff0000", false)]
+    [InlineData(true, true, false, "#ff0000", false)]
+    [InlineData(true, false, false, "#0000ff", false)]
+    public Task NamedFrenchGroupedThreeDigitSectionsKeepMatchingRedMasks(bool sameCap,
+        bool negativeFeet, bool nonnegativeFeet, string rgb, bool qualified)
+        => AssertNamedFrenchGroupedOptionalFraction(ThreeDigitGroupedFractionSignField,
+            sameCap ? ThreeDigitGroupedFractionSignField : GroupedFractionSignField, "#,##0 ???/???",
+            negativeFeet, nonnegativeFeet, rgb, qualified);
+
+    private static async Task AssertNamedFrenchGroupedOptionalFraction(string negativeField, string nonnegativeField, string mask,
         bool negativeFeet, bool nonnegativeFeet, string rgb, bool qualified)
     {
         const string message = "Excel uses its configured grouping separator and can display zero for small nonzero values in this grouped fraction picture.";
-        var negative = GroupedFractionSignField + (negativeFeet ? FeetSignText : "");
-        var nonnegative = GroupedFractionSignField + (nonnegativeFeet ? FeetSignText : "");
+        var negative = negativeField + (negativeFeet ? FeetSignText : "");
+        var nonnegative = nonnegativeField + (nonnegativeFeet ? FeetSignText : "");
         var styles = AsymmetricFractionStyles(negative, nonnegative, rgb, "fr", "FR")
             .Replace("office:automatic-styles", "office:styles", StringComparison.Ordinal);
         using var source = SpreadsheetStyleTests.Package(styles, "", Table("""
@@ -1266,10 +1283,10 @@ public sealed class SpreadsheetNumberFormatTests
         Assert.Equal("-A1", (string?)cells[2].Element(Main + "f"));
         var code = (qualified, negativeFeet) switch
         {
-            (true, false) => """[$-40C]#,##0 ??/??;[RED]\(#,##0 ??/??\)""",
-            (true, true) => "[$-40C]#,##0 ??/??\" ft\";[RED]\\(#,##0 ??/??\" ft)\"",
-            (false, true) => "[$-40C]\"(\"#,##0 ??/??\" ft\"\")\"",
-            _ => "[$-40C]\"(\"#,##0 ??/??\")\""
+            (true, false) => $"[$-40C]{mask};[RED]\\({mask}\\)",
+            (true, true) => $"[$-40C]{mask}\" ft\";[RED]\\({mask}\" ft)\"",
+            (false, true) => $"[$-40C]\"(\"{mask}\" ft\"\")\"",
+            _ => $"[$-40C]\"(\"{mask}\")\""
         };
         Assert.All(cells, cell => Assert.Equal(code, Code(zip, cell)));
     }
