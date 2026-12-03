@@ -1074,6 +1074,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             }
             if (localLine && series.Exists(item => item.Marker.Symbol is not null))
             { context.Unsupported("Chart-local line markers retain their authored paint. The marker paint can stay fixed when the series line color changes."); }
+            if (localScatter && series.Exists(item => item.Marker.Symbol is not null))
+            { context.Unsupported("Chart-local scatter markers retain their authored paint. The marker paint can stay fixed when the series color changes."); }
             if (localLine && series.Exists(item => item.Points is not null))
             { context.Unsupported("Chart-local point markers keep editable glyphs and sizes. Inherited marker paint may lag series color edits or stay fixed."); }
             if (localLineAxisDisplayLoss is not null) { context.Unsupported(localLineAxisDisplayLoss); }
@@ -1870,9 +1872,19 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var markerStyle = (seriesStyle?.Marker ?? default).Inherit(plotMarker);
             var seriesSupportsMarkers = supportsMarkers || overlay;
             var marker = seriesSupportsMarkers ? ResolveMarker(markerStyle, series.Count, stroke.Color) : default;
-            if (localScatter && (markerStyle.Kind != MarkerKind.None || stroke is not
-                { Color: not null, Width: > 0, Opacity: null, Visible: not false }
-                || seriesStyle?.Graphic.Stroke.Kind is not (null or "solid"))) { valid = false; }
+            if (localScatter)
+            {
+                var graphic = seriesStyle?.Graphic ?? default;
+                var supportsMarker = markerStyle.Kind == MarkerKind.None
+                    || markerStyle is { Kind: MarkerKind.Named, Name: "square" or "diamond" or "circle" }
+                    && HasSupportedLocalLineMarker(markerStyle) && graphic.Fill is { Kind: null or "solid", Opacity: null }
+                    && (graphic.Fill.Color is null || OdfLexical.TryRgbColor(graphic.Fill.Color, out var fillColor)
+                        && string.Equals(stroke.Color, fillColor, StringComparison.OrdinalIgnoreCase));
+                var supportsStroke = stroke is { Color: not null, Width: > 0, Opacity: null }
+                    && (stroke.Visible == false ? markerStyle.Kind != MarkerKind.None && graphic.Stroke.Kind == "none"
+                        : graphic.Stroke.Kind is null or "solid");
+                if (!supportsMarker || !supportsStroke) { valid = false; }
+            }
             if (localLine && (!HasSupportedLocalLineMarker(markerStyle) || stroke is not
                 { Color: not null, Width: > 0, Opacity: null, Visible: not false }
                 || dash == default && seriesStyle?.Graphic.Stroke.Kind is not (null or "solid")))

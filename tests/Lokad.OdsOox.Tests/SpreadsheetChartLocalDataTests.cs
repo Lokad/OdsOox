@@ -96,6 +96,36 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LocalScatterKeepsNamedSeriesMarkersAndLineVisibility(bool pointsOnly)
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", pointsOnly ? "scatter-local-points" : "scatter-local-marked");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains(diagnostics.Diagnostics, row => row.Message.Contains("scatter markers retain their authored paint", StringComparison.Ordinal));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var series = chart.Descendants(C + "ser").ToArray();
+        Assert.Equal(2, series.Length);
+        Assert.Equal(new[] { "square", "diamond" }, series.Select(item => (string?)item.Element(C + "marker")?.Element(C + "symbol")?.Attribute("val")));
+        Assert.Equal(new[] { "6", "8" }, series.Select(item => (string?)item.Element(C + "marker")?.Element(C + "size")?.Attribute("val")));
+        foreach (var item in series)
+        {
+            var marker = Assert.IsType<XElement>(item.Element(C + "marker"));
+            Assert.Equal("224080", (string?)marker.Descendants(A + "srgbClr").Single().Attribute("val"));
+            var stroke = Assert.IsType<XElement>(item.Element(C + "spPr")?.Element(A + "ln"));
+            Assert.Equal(pointsOnly, stroke.Element(A + "noFill") is not null);
+            Assert.NotNull(item.Element(C + "xVal")?.Element(C + "numLit"));
+            Assert.NotNull(item.Element(C + "yVal")?.Element(C + "numLit"));
+        }
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData("scatter-local-automatic-marker")]
     [InlineData("scatter-local-domain-alias")]
     [InlineData("scatter-local-missing-coordinate")]
     [InlineData("scatter-local-authored-row-label")]
@@ -1568,9 +1598,18 @@ public sealed class SpreadsheetChartLocalDataTests
                     item.AddFirst(new XElement(OdfChart + "domain",
                         new XAttribute(Table + "cell-range-address", $"local-table.${x}$2:.${x}$4")));
                     var style = SpreadsheetChartTests.StyleProperties(document, item, "LocalScatterSeries" + y);
-                    style.SetAttributeValue(OdfChart + "symbol-type", "none");
+                    var marked = mutation is "scatter-local-points" or "scatter-local-marked";
+                    style.SetAttributeValue(OdfChart + "symbol-type", marked ? "named-symbol"
+                        : mutation == "scatter-local-automatic-marker" ? "automatic" : "none");
+                    if (marked)
+                    {
+                        style.SetAttributeValue(OdfChart + "symbol-name", index == 0 ? "square" : "diamond");
+                        style.SetAttributeValue(OdfChart + "symbol-width", index == 0 ? "6pt" : "8pt");
+                        style.SetAttributeValue(OdfChart + "symbol-height", index == 0 ? "6pt" : "8pt");
+                    }
                     style.AddAfterSelf(new XElement(Style + "graphic-properties",
-                        new XAttribute(Draw + "stroke", "solid"), new XAttribute(Svg + "stroke-color", "#224080"),
+                        new XAttribute(Draw + "stroke", mutation == "scatter-local-points" ? "none" : "solid"),
+                        new XAttribute(Svg + "stroke-color", "#224080"),
                         new XAttribute(Svg + "stroke-width", "0.06cm")));
                 }
                 var local = Assert.Single(chart.Elements(Table + "table"));
