@@ -47,13 +47,14 @@ internal sealed partial class SpreadsheetValidations
         return formula;
     }
 
-    private static bool IsGroupedTemporalTracker(ValidationOperand first, ValidationOperand second, string operation, bool allowEmpty)
+    private static bool IsGroupedTemporalTracker(ValidationOperand first, ValidationOperand second, string operation,
+        bool allowEmpty, bool time)
     {
         if (first is not LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false } lower }
             || second is not LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false } upper }) { return false; }
         if (lower.Row == 0)
         {
-            return operation == "between" && allowEmpty
+            return operation == "between" && (allowEmpty || time)
                 && lower.Column < 0 && upper is { Row: 0, Column: > 0 };
         }
         if (lower.Row > 0) { return false; }
@@ -69,7 +70,7 @@ internal sealed partial class SpreadsheetValidations
     {
         if (condition is not { GroupedTemporalOrigin: { } origin, First: LocalValidationOperand first, Second: LocalValidationOperand second }
             || condition.Type == "date" && !formulas.DateCalendarSupported
-            || !FitsGroupedTemporalRange(first, binding) || origin.Row != binding.FirstRow || origin.Column != binding.FirstColumn
+            || !FitsGroupedTemporalRange(condition.Type, first, binding) || origin.Row != binding.FirstRow || origin.Column != binding.FirstColumn
             || !origin.Sheet.Equals(sheet, StringComparison.OrdinalIgnoreCase)
             || origin.Row + first.Offset.Row < 1 || origin.Column + first.Offset.Column < 1
             || binding.LastRow + second.Offset.Row > SheetGeometry.MaxRows || binding.LastColumn + second.Offset.Column > SheetGeometry.MaxColumns)
@@ -111,8 +112,12 @@ internal sealed partial class SpreadsheetValidations
         }
     }
 
-    private static bool FitsGroupedTemporalRange(LocalValidationOperand first, ValidationRange binding)
-        => first.Offset.Row == 0 ? binding.FirstColumn < binding.LastColumn : binding.FirstRow < binding.LastRow;
+    private static bool FitsGroupedTemporalRange(string type, LocalValidationOperand first, ValidationRange binding)
+    {
+        if (first.Offset.Row != 0) { return binding.FirstRow < binding.LastRow; }
+        if (binding.FirstColumn < binding.LastColumn) { return binding.Rule.AllowEmpty; }
+        return type == "time" && binding.FirstRow < binding.LastRow;
+    }
 
     private static string TemporalAddressName(int row)
     {

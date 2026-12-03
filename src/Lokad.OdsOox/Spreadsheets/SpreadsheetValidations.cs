@@ -170,7 +170,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var lower = Operand(first); if (lower is null) { return null; }
         var upper = Operand(second); if (upper is null) { return null; }
         var trackTemporal = type == "time" || type == "date" && formulas.DateCalendarSupported;
-        var groupedOrigin = trackTemporal && IsGroupedTemporalTracker(lower, upper, op, allowEmpty)
+        var groupedOrigin = trackTemporal && IsGroupedTemporalTracker(lower, upper, op, allowEmpty, type == "time")
             && localOrigin is { } location && formulas.ValidationSourceSheet(location.Sheet) is { } owner
             ? location with { Sheet = owner } : (OpenFormula.LocalValidationBase?)null;
         return new(type, op, lower, upper) { GroupedTemporalOrigin = groupedOrigin };
