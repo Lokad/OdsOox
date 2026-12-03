@@ -239,6 +239,10 @@ public sealed class TextFormulaScopeTests
     [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";FALSE();[.B2:.C3];[.B2];[.B2:.C3])""",
         """_xlfn.TEXTJOIN("-",FALSE(),@B2:C3,@B2,@B2:C3)""", true)]
     [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2:.C3];[.D2:.E3];[.F2:.G3])""",
+        """_xlfn.TEXTJOIN("-",TRUE(),@B2:C3,@D2:E3,@F2:G3)""", true)]
+    [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";FALSE();[.D2];[.F2:.G3];[.B2:.C3];[.D2:.E3];[.B2:.C3])""",
+        """_xlfn.TEXTJOIN("-",FALSE(),@D2,@F2:G3,@B2:C3,@D2:E3,@B2:C3)""", true)]
+    [InlineData("Other Spreadsheet/1", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2:.C3];[.D2:.E3];[.F2:.G3])""",
         """_xlfn.TEXTJOIN("-",TRUE(),B2:C3,D2:E3,F2:G3)""", false)]
     [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2:.C3];[.D2])""",
         """_xlfn.TEXTJOIN("-",TRUE(),@B2:C3,@D2)""", true)]
@@ -261,6 +265,7 @@ public sealed class TextFormulaScopeTests
             Assert.Equal(singleCellArray ? "A1" : null, (string?)formula.Attribute("ref"));
             Assert.Equal(expected.Replace("@B2:C3", GuardedField("B2:C3"), StringComparison.Ordinal)
                 .Replace("@D2:E3", GuardedField("D2:E3"), StringComparison.Ordinal)
+                .Replace("@F2:G3", GuardedField("F2:G3"), StringComparison.Ordinal)
                 .Replace("@D2", GuardedField("D2"), StringComparison.Ordinal)
                 .Replace("@B2", GuardedField("B2"), StringComparison.Ordinal), formula.Value);
             Assert.Equal("str", (string?)cell.Attribute("t"));
