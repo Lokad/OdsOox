@@ -36,7 +36,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool expandTextFramesForMultipleParagraphs;
     private bool checkDrawingLayoutForJustification;
     private int? pageStoryWidth;
-    private int? namedMinimumFooterDepth;
+    private int? namedMinimumStoryDepth;
     private int textBoxBlockCount;
     private bool textBoxHasTable;
     private bool textBoxHasLineBreak;
@@ -490,8 +490,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             previousParagraph = null;
             context.Part = "styles.xml";
             var page = pages.Master(story.Master);
-            namedMinimumFooterDepth = story is { Kind: "footer", Referenced: true }
-                && page is { LinePitch: null, FooterLayout: { Exact: false, Gap: 0 } }
+            var storyLayout = story.Footer ? page.FooterLayout : page.HeaderLayout;
+            namedMinimumStoryDepth = story is { Kind: "header" or "footer", Referenced: true }
+                && page.LinePitch is null && storyLayout is { Exact: false, Gap: 0 }
                 ? xml.Reader.Depth + 1 : null;
             pageStoryWidth = WordHeaderFooterWriter.StoryWidth(page, story.Footer);
             var gap = await WordHeaderFooterWriter.StartBoxAsync(writer, page, story.Footer, context).ConfigureAwait(false);
@@ -515,7 +516,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             pageRevisions = null;
             readingReferencedPageStory = false;
             finalPageStoryParagraph = null;
-            namedMinimumFooterDepth = null;
+            namedMinimumStoryDepth = null;
             pageStoryWidth = null;
             frameBindings = previousFrameBindings;
             cellDepth = previousCellDepth;
@@ -806,9 +807,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && !stylesDocument && !textBoxStory && deletionBody is null;
         // A direct copy of the named style's geometry can block later style edits.
         var ordinaryTextBox = ordinaryParagraph && cellDepth == 0 && xml.Reader.Depth == namedLineTextBox?.Depth;
-        var ordinaryFooter = ordinaryStory && !textBoxStory && cellDepth == 1
-            && xml.Reader.Depth == namedMinimumFooterDepth && !CurrentRevisions.HasDeclarations;
-        var inheritsNamedMinimum = (ordinaryBody || ordinaryFooter)
+        var ordinaryPageStory = ordinaryStory && !textBoxStory && cellDepth == 1
+            && xml.Reader.Depth == namedMinimumStoryDepth && !CurrentRevisions.HasDeclarations;
+        var inheritsNamedMinimum = (ordinaryBody || ordinaryPageStory)
             && format.Paragraph.LineSpacing is { Rule: WordLineSpacingRule.AtLeast, HasCompetingLeading: false } minimum
             && definition is { Key.Scope: TextStyleScope.Named }
             && (ordinaryBody && definition.Patch.Paragraph.LineSpacing == minimum

@@ -378,7 +378,8 @@ Directly applied named styles keep their authored minimum height editable in ord
 single-section body paragraphs without a line grid. With a master-style group, a plain
 named child can inherit the minimum through one or two named links, including an editable
 plain intermediate style. This inheritance also applies to ordinary paragraphs in an active,
-automatically sized default footer with no separate body gap. Authored overrides keep their own height.
+automatically sized default header or footer with no separate body gap. Authored overrides keep
+their own height.
 Automatic children with only top and bottom margins keep fixed height live. Adding
 `style:contextual-spacing="false"` also keeps above-single spacing live. With a master-style
 group, plain named descendants retain fixed height in ordinary body paragraphs and when applied

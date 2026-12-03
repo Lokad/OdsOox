@@ -52,7 +52,17 @@ public sealed class TextDocumentHeaderFooterTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task APlainNamedMinimumFollowsItsStyleOnlyInAnOrdinaryAutomaticFooter(bool automaticHeight)
+    public Task APlainNamedMinimumFollowsItsStyleOnlyInAnOrdinaryAutomaticFooter(bool automaticHeight)
+        => VerifyPlainNamedMinimum(automaticHeight, separateGap: false, footer: true);
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public Task APlainNamedMinimumFollowsItsStyleOnlyInAnOrdinaryAutomaticHeader(bool automaticHeight, bool separateGap)
+        => VerifyPlainNamedMinimum(automaticHeight, separateGap, footer: false);
+
+    private static async Task VerifyPlainNamedMinimum(bool automaticHeight, bool separateGap, bool footer)
     {
         const string named = """
             <office:styles>
@@ -66,48 +76,56 @@ public sealed class TextDocumentHeaderFooterTests
               </style:style>
             </office:styles>
             """;
-        const string stories = """
-            <style:header><text:p text:style-name="Leaf">header</text:p></style:header>
-            <style:footer>
-              <text:p text:style-name="Leaf">footer</text:p>
+        const string paragraphs = """
+              <text:p text:style-name="Leaf">ordinary story paragraph</text:p>
               <text:p text:style-name="Equal">authored equal minimum</text:p>
               <text:p text:style-name="Direct">local minimum</text:p>
               <table:table><table:table-column/><table:table-row><table:table-cell>
                 <text:p text:style-name="Leaf">nested cell</text:p>
               </table:table-cell></table:table-row></table:table>
-            </style:footer>
             """;
+        const string neighbor = "<text:p text:style-name=\"Leaf\">neighbor story paragraph</text:p>";
+        var stories = $"<style:header>{(footer ? neighbor : paragraphs)}</style:header>"
+            + $"<style:footer>{(footer ? paragraphs : neighbor)}</style:footer>";
         const string automatic = """
             <style:style style:name="Direct" style:family="paragraph" style:parent-style-name="Leaf">
               <style:paragraph-properties style:line-height-at-least="26pt"/>
             </style:style>
             """;
         var layout = Styles(stories, automatic, "")
-            .Replace("style:name=\"A\"", "style:name=\"Standard\"", StringComparison.Ordinal)
-            .Replace("fo:margin-top=\"0.1in\"", "fo:margin-top=\"0in\"", StringComparison.Ordinal);
+            .Replace("style:name=\"A\"", "style:name=\"Standard\"", StringComparison.Ordinal);
+        if (!separateGap)
+        {
+            var margin = footer ? "margin-top" : "margin-bottom";
+            layout = layout.Replace($"fo:{margin}=\"0.1in\"", $"fo:{margin}=\"0in\"", StringComparison.Ordinal);
+        }
         if (!automaticHeight)
         {
-            layout = layout.Replace("fo:min-height=\"0.2in\"", "svg:height=\"0.2in\"", StringComparison.Ordinal);
+            var size = footer ? "0.2in" : "0.3in";
+            layout = layout.Replace($"fo:min-height=\"{size}\"", $"svg:height=\"{size}\"", StringComparison.Ordinal);
         }
         using var input = Package("<text:p text:style-name=\"Leaf\">body</text:p>", "", named + layout);
         await Inspect(await ConvertBytes(input), path =>
         {
             using var zip = ZipFile.OpenRead(path);
             var document = Read(zip, "word/document.xml");
-            var header = Read(zip, "word/header1.xml");
-            var footer = Read(zip, "word/footer2.xml");
+            var story = Read(zip, footer ? "word/footer2.xml" : "word/header1.xml");
+            var otherStory = Read(zip, footer ? "word/header1.xml" : "word/footer2.xml");
             var section = Assert.Single(document.Descendants(W + "sectPr"));
-            var primary = Assert.Single(section.Elements(W + "footerReference"), reference => (string?)reference.Attribute(W + "type") == "default");
-            Assert.Equal("s2", (string?)primary.Attribute(XName.Get("id", DocxRelationships)));
+            var referenceName = footer ? "footerReference" : "headerReference";
+            var primary = Assert.Single(section.Elements(W + referenceName), reference => (string?)reference.Attribute(W + "type") == "default");
+            Assert.Equal(footer ? "s2" : "s1", (string?)primary.Attribute(XName.Get("id", DocxRelationships)));
             AssertFloor(At(document, "body"), null);
-            AssertFloor(At(header, "header"), "360");
-            AssertFloor(At(footer, "footer"), automaticHeight ? null : "360");
-            AssertFloor(At(footer, "authored equal minimum"), "360");
-            AssertFloor(At(footer, "local minimum"), "520");
-            AssertFloor(At(footer, "nested cell"), "360");
-            Assert.Equal(2, At(footer, "nested cell").Ancestors(W + "tbl").Count());
-            var wrapper = Assert.Single(Assert.IsType<XElement>(footer.Root).Elements(W + "tbl"));
-            var height = Assert.Single(wrapper.Elements(W + "tr")).Element(W + "trPr")?.Element(W + "trHeight");
+            AssertFloor(At(otherStory, "neighbor story paragraph"), "360");
+            var ordinary = At(story, "ordinary story paragraph");
+            AssertFloor(ordinary, automaticHeight && !separateGap ? null : "360");
+            AssertFloor(At(story, "authored equal minimum"), "360");
+            AssertFloor(At(story, "local minimum"), "520");
+            AssertFloor(At(story, "nested cell"), "360");
+            Assert.Equal(2, At(story, "nested cell").Ancestors(W + "tbl").Count());
+            var wrapper = Assert.Single(Assert.IsType<XElement>(story.Root).Elements(W + "tbl"));
+            Assert.Equal(separateGap ? 2 : 1, wrapper.Elements(W + "tr").Count());
+            var height = Assert.Single(ordinary.Ancestors(W + "tr")).Element(W + "trPr")?.Element(W + "trHeight");
             Assert.Equal(automaticHeight ? "atLeast" : "exact", (string?)height?.Attribute(W + "hRule"));
         });
 
