@@ -648,8 +648,16 @@ public sealed class TemporalValidationTests
                 comparisonRow++;
             }
         }
+        rules += Rule("OutsideInterval", "date", "-is-not-between([$Entry.$A$1],[$Other.$B$1])", "true", "Entry.D22")
+            + Rule("DeniedOutside", "date", "-is-not-between([$Entry.$A$1],[$Other.$B$1])", "false", "Entry.D23");
+        rows += BoundCell("OutsideInterval", false) + BoundCell("DeniedOutside", false);
+        const string other = """
+            <table:table table:name="Other"><table:table-column table:number-columns-repeated="2"/>
+            <table:table-row><table:table-cell/><table:table-cell office:value-type="date" office:date-value="2024-01-03"/></table:table-row>
+            </table:table>
+            """;
         using var input = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + rules
-            + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows));
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows) + other);
         using var output = await SpreadsheetFormulaTests.Convert(input);
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
@@ -664,7 +672,16 @@ public sealed class TemporalValidationTests
         Assert.Equal("1", (string?)validations["D3"].Attribute("allowBlank"));
         Assert.StartsWith(caller + "NA(),", validations["D4"].Element(ns + "formula1")?.Value);
         Assert.Equal("0", (string?)validations["D4"].Attribute("allowBlank"));
-        for (var row = 5; row <= 10; row++)
+        Assert.StartsWith(caller + "0,_OdsOox.ValidationRange", validations["D5"].Element(ns + "formula1")?.Value);
+        Assert.StartsWith(caller + "0,_OdsOox.ValidationRange", validations["D5"].Element(ns + "formula2")?.Value);
+        Assert.Equal("1", (string?)validations["D5"].Attribute("allowBlank"));
+        Assert.StartsWith(caller + "1,_OdsOox.ValidationRange", validations["D22"].Element(ns + "formula1")?.Value);
+        Assert.StartsWith(caller + "1,_OdsOox.ValidationRange", validations["D22"].Element(ns + "formula2")?.Value);
+        Assert.Equal("1", (string?)validations["D22"].Attribute("allowBlank"));
+        Assert.StartsWith(caller + "NA(),_OdsOox.ValidationRange", validations["D23"].Element(ns + "formula1")?.Value);
+        Assert.StartsWith("_OdsOox.ValidationRange", validations["D23"].Element(ns + "formula2")?.Value);
+        Assert.Equal("0", (string?)validations["D23"].Attribute("allowBlank"));
+        for (var row = 6; row <= 10; row++)
         {
             Assert.StartsWith($"IF(ISBLANK(D{row}),", validations[$"D{row}"].Element(ns + "formula1")?.Value);
             Assert.Equal("0", (string?)validations[$"D{row}"].Attribute("allowBlank"));

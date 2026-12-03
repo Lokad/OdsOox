@@ -188,7 +188,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             var value = Operand(first);
             return value is null ? null : new(type, op, value, null)
             {
-                UseCallerDate1904BlankGuard = date1904 && AbsoluteDateOwner(first, value) is not null
+                UseCallerDate1904BlankGuard = date1904 && IsAbsoluteDateCell(first, value)
             };
         }
         var comma = BoundsSeparator(expression, false, out _);
@@ -203,25 +203,20 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         return new(type, op, lower, upper)
         {
             GroupedTemporalOrigin = groupedOrigin,
-            UseCallerDate1904BlankGuard = date1904 && !allowEmpty && (op switch
-            {
-                "notBetween" => lower is InlineValidationOperand literal && upper is InlineValidationOperand
+            UseCallerDate1904BlankGuard = date1904 && (IsAbsoluteDateCell(first, lower) && IsAbsoluteDateCell(second, upper)
+                || !allowEmpty && op == "notBetween" && lower is InlineValidationOperand literal && upper is InlineValidationOperand
                     && TryNumber(first, out _) && TryNumber(second, out _)
-                    && literal.Value.Length + CurrentValidationCell.Length + "IF(ISBLANK(),NA(),)".Length <= 255,
-                "between" => AbsoluteDateOwner(first, lower) is { } firstOwner
-                    && string.Equals(firstOwner, AbsoluteDateOwner(second, upper), StringComparison.OrdinalIgnoreCase),
-                _ => false
-            })
+                    && literal.Value.Length + CurrentValidationCell.Length + "IF(ISBLANK(),NA(),)".Length <= 255)
         };
 
-        string? AbsoluteDateOwner(ReadOnlySpan<char> source, ValidationOperand operand)
+        bool IsAbsoluteDateCell(ReadOnlySpan<char> source, ValidationOperand operand)
         {
             if (operand is not ReferencedValidationOperand
                 { Source: ReferencedValidationSource { Kind: ValidationFormulaKind.CellReference, Scoped: false, Expression: not null } }
                 || !IsBracketedValidationReference(source) || source.IndexOf(':') >= 0)
-            { return null; }
+            { return false; }
             return OpenFormula.FixedLookupRange(source[1..^1].ToString(), out var owner).Bounds is { Rows: 1, Columns: 1 }
-                && owner is not null ? formulas.ValidationSourceSheet(owner) : null;
+                && owner is not null && formulas.ValidationSourceSheet(owner) is not null;
         }
 
         ValidationOperand? Operand(ReadOnlySpan<char> value)
