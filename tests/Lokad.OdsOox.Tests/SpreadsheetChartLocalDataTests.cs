@@ -231,6 +231,26 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
+    [InlineData("line-fixed-one-decimal", "0.0")]
+    [InlineData("line-fixed-three-decimals", "0.000")]
+    [InlineData("line-fixed-en-us", "[$-409]0.00")]
+    public async Task LocalLineValueAxisKeepsAnUnlinkedMandatoryDecimalPicture(string mutation, string picture)
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", mutation);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var axis = Assert.Single(chart.Descendants(C + "valAx"));
+        var format = Assert.IsType<XElement>(axis.Element(C + "numFmt"));
+        Assert.Equal(picture, (string?)format.Attribute("formatCode"));
+        Assert.Equal("0", (string?)format.Attribute("sourceLinked"));
+        var line = Assert.Single(chart.Descendants(C + "lineChart"));
+        Assert.Empty(line.Descendants(C + "f"));
+        Assert.Equal(new[] { "10", "72.125", "15" }, Points(line.Elements(C + "ser").First(), "numLit"));
+    }
+
+    [Theory]
     [InlineData("line-wall-solid", true)]
     [InlineData("line-wall-outline", false)]
     [InlineData("line-wall-opacity", false)]
@@ -276,6 +296,10 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("line-stacked")]
     [InlineData("line-bare-values")]
     [InlineData("line-linked-alternate-format")]
+    [InlineData("line-fixed-optional-decimal")]
+    [InlineData("line-fixed-grouped-decimal")]
+    [InlineData("line-fixed-fr-fr")]
+    [InlineData("line-fixed-percent")]
     [InlineData("line-translucent")]
     public async Task UnqualifiedLocalLineIsDiagnosedAndOmitted(string mutation)
     {
@@ -693,12 +717,35 @@ public sealed class SpreadsheetChartLocalDataTests
         }
         var axis = Assert.Single(chart.Descendants(OdfChart + "axis"), e => (string?)e.Attribute(OdfChart + "dimension") == "y");
         var valueProperties = SpreadsheetChartTests.StyleProperties(document, axis, "LocalLineValueAxis");
-        valueProperties.SetAttributeValue(OdfChart + "link-data-style-to-source", "true");
+        var fixedPicture = mutation.StartsWith("line-fixed-", StringComparison.Ordinal);
+        valueProperties.SetAttributeValue(OdfChart + "link-data-style-to-source", fixedPicture ? "false" : "true");
         var valueStyle = Assert.IsType<XElement>(valueProperties.Parent);
         valueStyle.SetAttributeValue(Style + "data-style-name", "LocalLineValue");
         var digits = new XElement(number + "number", new XAttribute(number + "min-integer-digits", "1"));
-        if (mutation == "line-linked-alternate-format") { digits.SetAttributeValue(number + "decimal-places", "2"); }
-        valueStyle.AddBeforeSelf(new XElement(number + "number-style", new XAttribute(Style + "name", "LocalLineValue"), digits));
+        var places = mutation switch
+        {
+            "line-fixed-one-decimal" => 1,
+            "line-fixed-three-decimals" => 3,
+            "line-fixed-en-us" or "line-fixed-fr-fr" or "line-linked-alternate-format"
+                or "line-fixed-optional-decimal" or "line-fixed-grouped-decimal" => 2,
+            "line-fixed-percent" => 0,
+            _ => (int?)null
+        };
+        if (places is { } count)
+        {
+            digits.SetAttributeValue(number + "decimal-places", count);
+            digits.SetAttributeValue(number + "min-decimal-places", mutation == "line-fixed-optional-decimal" ? 1 : count);
+        }
+        if (mutation == "line-fixed-grouped-decimal") { digits.SetAttributeValue(number + "grouping", "true"); }
+        var format = new XElement(number + (mutation == "line-fixed-percent" ? "percentage-style" : "number-style"),
+            new XAttribute(Style + "name", "LocalLineValue"), digits);
+        if (mutation == "line-fixed-percent") { format.Add(new XElement(number + "text", "%")); }
+        if (mutation is "line-fixed-en-us" or "line-fixed-fr-fr")
+        {
+            format.SetAttributeValue(number + "language", mutation == "line-fixed-en-us" ? "en" : "fr");
+            format.SetAttributeValue(number + "country", mutation == "line-fixed-en-us" ? "US" : "FR");
+        }
+        valueStyle.AddBeforeSelf(format);
         if (mutation.StartsWith("line-wall-", StringComparison.Ordinal))
         {
             var plot = Assert.Single(chart.Elements(OdfChart + "plot-area"));

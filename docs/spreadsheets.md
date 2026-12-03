@@ -1400,7 +1400,9 @@ their cells. Manifest-declared clustered columns, automatic unstacked and row-or
 areas, automatic unstacked lines, and single-series clockwise pies or doughnuts can use one explicit
 chart-local table. Plain string categories, series names and numeric values stay editable as literals
 in General format. Local lines require straight opaque strokes without markers and the gap policy
-for empty cells. Local areas use zero for empty cells. Both use a dot before each second
+for empty cells. Their value axes support General and fixed unlinked formats such as `0.00`, with
+one required integer digit and mandatory decimal places. The fixed format can use the default locale
+or explicit en-US. Local areas use zero for empty cells. Both use a dot before each second
 endpoint, as in `local-table.A2:.A4`. A plot with `chart:series-source="rows"` uses the top row after
 the blank corner for categories and each later row for one series, with its name in the first column.
 Row-oriented stacked areas require an automatic plot and explicit `chart:treat-empty-cells="use-zero"`.

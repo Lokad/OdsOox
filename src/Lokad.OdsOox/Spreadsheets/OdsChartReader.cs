@@ -1154,13 +1154,23 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (!localLine || qualifiedLocalLinePlot && series.TrueForAll(item => item.Points is null))
             && !lineSeriesStart.HasValue && secondaryXAxis is null && secondaryYAxis is null
             && title?.Source is null && xAxis?.Title?.Source is null && yAxis?.Title?.Source is null
-            && (localLine ? HasDefaultLocalValueFormat(yAxis?.Style) : yAxis?.Style?.LinkNumberFormat != true)
+            && (localLine ? HasSupportedLocalLineValueFormat(yAxis?.Style) : yAxis?.Style?.LinkNumberFormat != true)
             && (grouping != ChartGrouping.PercentStacked || HasQualifiedLocalPercentAxis())
             && MatchesLocalData(localData, categories, series, grouping == ChartGrouping.PercentStacked);
 
-        bool HasDefaultLocalValueFormat(ChartStyle? style) => style?.DataStyle is not { } name
-            || numberFormats?.FindDefinition(new(false, name)) is
-                { Kind: NumberFormatKind.Number, Picture: { StandardCode: "General", ExtendedCode: null } };
+        bool HasSupportedLocalLineValueFormat(ChartStyle? style)
+        {
+            if (style?.DataStyle is not { } name) { return true; }
+            if (numberFormats?.FindDefinition(new(false, name)) is not
+                { Kind: NumberFormatKind.Number, Picture: { StandardCode: var code, ExtendedCode: null } }) { return false; }
+            if (code == "General") { return true; }
+            if (style.LinkNumberFormat != false) { return false; }
+            var picture = code.AsSpan();
+            const string enUs = "[$-409]";
+            if (picture.StartsWith(enUs, StringComparison.Ordinal)) { picture = picture[enUs.Length..]; }
+            return picture.Length > 2 && picture.StartsWith("0.", StringComparison.Ordinal)
+                && picture[2..].IndexOfAnyExcept('0') < 0;
+        }
 
         bool HasQualifiedLocalPercentAxis() =>
             yAxis?.Style is { LinkNumberFormat: false, DataStyle: { } formatName, Reversed: not true,
