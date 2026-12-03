@@ -45,19 +45,15 @@ public sealed class SpreadsheetValidationSourceTests
     [InlineData("[$Other.$A$1:.$A$3]", "no", "LibreOffice/26.8.2.2", true, "'Other'!$A$1:$A$3")]
     [InlineData("[$Other.$A$1:.$C$1]", "no", "LibreOffice/26.8.2.2", false, "'Other'!$A$1:$C$1")]
     [InlineData("[$Other.$A$1:.$A$3]", "none", "Independent", true, "'Other'!$A$1:$A$3")]
+    [InlineData("TRANSPOSE([$Other.$A$1:.$A$3])", "no", "LibreOffice/26.8.2.2", true, "'Other'!$A$1:$A$3")]
+    [InlineData("TRANSPOSE([$Other.$A$1:.$C$1])", "no", "LibreOffice/26.8.2.2", false, "'Other'!$A$1:$C$1")]
     [InlineData("[$Other.$A$1:.$A$3]", "no", "Independent", true, null)]
     [InlineData("[$Other.$A$1:.$B$3]", "no", "LibreOffice/26.8.2.2", true, null)]
     [InlineData("[$Other.$A$1:.$A$3]", "invalid", "LibreOffice/26.8.2.2", false, null)]
     public async Task HiddenFixedListUsesTheNativeLiveReference(string expression, string display, string producer,
         bool allowBlank, string? expected)
     {
-        var attributes = $"table:display-list=\"{display}\" table:allow-empty-cell=\"{(allowBlank ? "true" : "false")}\" table:base-cell-address=\"$Entry.$A$1\"";
-        var definition = SpreadsheetValidationTests.Rule($"of:cell-content-is-in-list({expression})", attributes, "");
-        using var input = SpreadsheetStyleTests.Package("", "", "<table:content-validations>" + definition
-            + "</table:content-validations>" + SpreadsheetValidationTests.Table("<table:table-row>"
-                + SpreadsheetValidationTests.Cell + "</table:table-row>")
-            + "<table:table table:name=\"Other\"><table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table>");
-        MetadataTestPackages.WithMetadata(input, $"<meta:generator>{producer}</meta:generator>");
+        using var input = ListWithDisplayMode(expression, display, producer, allowBlank);
         if (expected is null)
         {
             await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput);
@@ -73,6 +69,30 @@ public sealed class SpreadsheetValidationSourceTests
         Assert.Equal("1", (string?)rule.Attribute("showDropDown"));
         Assert.Equal(allowBlank ? "1" : "0", (string?)rule.Attribute("allowBlank"));
         CheckSource(book, rule, expected, inline: true);
+    }
+
+    [Theory]
+    [InlineData("TRANSPOSE([$Other.$A$1:.$A$3])", "unsorted", "LibreOffice/26.8.2.2")]
+    [InlineData("TRANSPOSE([$Other.$A$1:.$A$3])", "no", "Independent")]
+    [InlineData("TRANSPOSE([$Other.$A$1:.$B$3])", "no", "LibreOffice/26.8.2.2")]
+    [InlineData("TRANSPOSE([$Other.$A1:.$A3])", "no", "LibreOffice/26.8.2.2")]
+    [InlineData("TRANSPOSE([$Other.$A$1])", "no", "LibreOffice/26.8.2.2")]
+    public async Task TransposedListRequiresCalcHiddenFixedVector(string expression, string display, string producer)
+    {
+        using var input = ListWithDisplayMode(expression, display, producer, false);
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+    }
+
+    private static MemoryStream ListWithDisplayMode(string expression, string display, string producer, bool allowBlank)
+    {
+        var attributes = $"table:display-list=\"{display}\" table:allow-empty-cell=\"{(allowBlank ? "true" : "false")}\" table:base-cell-address=\"$Entry.$A$1\"";
+        var definition = SpreadsheetValidationTests.Rule($"of:cell-content-is-in-list({expression})", attributes, "");
+        var input = SpreadsheetStyleTests.Package("", "", "<table:content-validations>" + definition
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table("<table:table-row>"
+                + SpreadsheetValidationTests.Cell + "</table:table-row>")
+            + "<table:table table:name=\"Other\"><table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table>");
+        MetadataTestPackages.WithMetadata(input, $"<meta:generator>{producer}</meta:generator>");
+        return input;
     }
 
     [Fact]

@@ -97,7 +97,8 @@ internal sealed partial class SpreadsheetValidations
         }
     }
 
-    private ValidationCondition? CompileSourceList(ReadOnlySpan<char> source, string? basis, bool allowEmpty)
+    private ValidationCondition? CompileSourceList(ReadOnlySpan<char> source, string? basis, bool allowEmpty,
+        bool calcHidden)
     {
         context.CancellationToken.ThrowIfCancellationRequested();
         if (!source.EndsWith(")", StringComparison.Ordinal)) { return Unsupported(); }
@@ -106,6 +107,19 @@ internal sealed partial class SpreadsheetValidations
         {
             return formulas.TryValidationBase(basis, out _)
                 ? new("list", "between", filtered, null) : null;
+        }
+        // Transposing a vector keeps its item order. The hidden list also
+        // avoids the different caption formatting of Calc reference and matrix lists.
+        const string transpose = "TRANSPOSE(";
+        if (calcHidden && body.StartsWith(transpose, StringComparison.OrdinalIgnoreCase) && body[^1] == ')')
+        {
+            Bound(body.Length, 8192, "A validation source reference exceeds the native formula bound.");
+            var area = body[transpose.Length..^1].Trim();
+            if (IsBracketedValidationReference(area)
+                && OpenFormula.FixedLookupRange(area[1..^1].ToString(), out var owner).Bounds is
+                    { Rows: 1, Columns: > 1 } or { Columns: 1, Rows: > 1 }
+                && owner is not null && formulas.ValidationSourceSheet(owner) is not null)
+            { body = area; }
         }
         var kind = body.StartsWith("OFFSET(", StringComparison.OrdinalIgnoreCase) || OpenFormula.StartsWithListSelector(body)
             ? ValidationFormulaKind.OffsetList : ValidationFormulaKind.ListReference;

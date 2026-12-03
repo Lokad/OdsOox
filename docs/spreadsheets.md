@@ -1618,6 +1618,9 @@ native references.
 
 For direct absolute row and column sources, hidden dropdowns accept both the ODF
 spelling `none` and Calc's saved spelling `no` with its producer metadata.
+A complete `TRANSPOSE` of one direct absolute row or column with at least two cells
+uses that vector as the live source for Calc's hidden lists. Shown lists require a
+different mapping because Calc formats array captions using the recipient cell.
 
 Rectangular lists flatten in row order on hidden sheets. Each list needs automatic
 calculation and `TOCOL` and must fit one XLSX column. Dropdowns display numbers in

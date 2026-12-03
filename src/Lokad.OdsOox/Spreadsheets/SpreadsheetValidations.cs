@@ -72,8 +72,8 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var basis = reader.GetAttribute("base-cell-address", Table);
         using var scratch = context.Reserve(budget, checked(65536 + (name.Length + (long)(source?.Length ?? 0) + (basis?.Length ?? 0)) * 8));
         var allowEmpty = Boolean(reader.GetAttribute("allow-empty-cell", Table), true);
-        var condition = Compile(source, basis, reader, allowEmpty);
         var displayList = reader.GetAttribute("display-list", Table)?.Trim();
+        var condition = Compile(source, basis, reader, allowEmpty, displayList);
         // Calc writes "no" for a hidden dropdown, including in its ODF 1.3 save.
         if (displayList == "no" && calcProducer && condition is
             {
@@ -120,7 +120,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         };
     }
 
-    private ValidationCondition? Compile(string? source, string? basis, XmlReader reader, bool allowEmpty)
+    private ValidationCondition? Compile(string? source, string? basis, XmlReader reader, bool allowEmpty, string? displayList)
     {
         if (string.IsNullOrWhiteSpace(source)) { return new("none", "between", null, null); }
         var expression = source.AsSpan().Trim();
@@ -131,7 +131,8 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             if (reader.LookupNamespace(expression[..colon].ToString()) != OpenFormula.Namespace) { return Unsupported(); }
             expression = expression[(colon + 1)..].Trim();
         }
-        if (Take(ref expression, "cell-content-is-in-list(")) { return CompileList(expression, basis, allowEmpty); }
+        if (Take(ref expression, "cell-content-is-in-list("))
+        { return CompileList(expression, basis, allowEmpty, calcProducer && displayList == "no"); }
         if (Take(ref expression, "is-true-formula("))
         {
             if (!expression.EndsWith(")", StringComparison.Ordinal) || expression[..^1].Trim().IsEmpty)
