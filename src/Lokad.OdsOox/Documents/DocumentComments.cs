@@ -93,7 +93,8 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     {
         reply.ThreadParent = parent;
         reply.ThreadParagraph = replyTerminal;
-        parent.ThreadReply = reply;
+        if (parent.ThreadReply is null) { parent.ThreadReply = reply; }
+        else { parent.HasSecondPointReply = true; }
         parent.ThreadParagraph = parentTerminal;
         plannedReplies = true;
     }
@@ -105,14 +106,14 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (source.ParentName is { } name && names.TryGetValue(name, out var owner))
-            { owner.ReplyClaims = Math.Min(2, owner.ReplyClaims + 1); }
+            { owner.ReplyClaims = Math.Min(3, owner.ReplyClaims + 1); }
         }
         foreach (var source in sources.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (source.ThreadParent is not { } parent || source.Eligible && parent.Eligible
                 && source.Range == parent.Range && !parent.DuplicateName
-                && source.ReplyClaims == 0 && parent.ReplyClaims == 1) { continue; }
+                && source.ReplyClaims == 0 && parent.ReplyClaims == (parent.HasSecondPointReply ? 2 : 1)) { continue; }
             source.ThreadParent = null;
             source.ThreadParagraph = null;
             parent.ThreadReply = null;
@@ -121,7 +122,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     }
 
     // Writer serializes same-range replies outside their roots, with adjacent markers.
-    // At a shared point it writes the named root immediately before the unnamed reply.
+    // At a shared point it writes the named root immediately before its unnamed replies.
     public struct CoextensiveReplyScan(int depth)
     {
         private bool paragraph;
@@ -153,7 +154,11 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                         if (reader.NodeType == XmlNodeType.EndElement && terminal is { } lastReply)
                         {
                             if (parent is not null && reply is not null)
-                            { comments.PlanReply(reply, parent, lastReply, firstTerminal); break; }
+                            {
+                                comments.PlanReply(reply, parent, lastReply, firstTerminal);
+                                if (parent.HasSecondPointReply) { break; }
+                                reply = null; terminal = null; stage = ReplyStage.FindPointReply; return;
+                            }
                             firstTerminal = lastReply; terminal = null; stage = ReplyStage.FindParent; return;
                         }
                         break;
@@ -557,6 +562,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         public string? ParentName { get; init; }
         public Source? ThreadParent { get; set; }
         public Source? ThreadReply { get; set; }
+        public bool HasSecondPointReply { get; set; }
         public XmlSourcePosition? ThreadParagraph { get; set; }
         public int ReplyClaims { get; set; }
         public bool Eligible { get; set; } = eligible;

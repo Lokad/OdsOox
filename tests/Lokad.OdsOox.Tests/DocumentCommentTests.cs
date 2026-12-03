@@ -215,6 +215,7 @@ public sealed class DocumentCommentTests
     [InlineData("named-reply")]
     [InlineData("wrong-parent")]
     [InlineData("second-reply")]
+    [InlineData("third-same-point")]
     [InlineData("ambiguous-root")]
     public async Task OnlyTheQualifiedSharedPointShapeImportsItsParent(string boundary)
     {
@@ -239,6 +240,38 @@ public sealed class DocumentCommentTests
         Assert.Contains(lossySink.Diagnostics, item => item.Message.Contains("parent-name", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task TwoConsecutivePointRepliesKeepDistinctNativeEdgesToTheirOneRoot()
+    {
+        using var source = Source(PointReply("siblings"));
+        await DocumentOutputAssertions.Inspect(await Convert(source), path =>
+        {
+            var annotations = DocumentAnnotations.Read(path);
+            Assert.Empty(annotations.Errors);
+            Assert.Equal(4, annotations.Annotations.Count);
+            var thread = annotations.Annotations.Where(comment => comment.Author != "Independent").ToArray();
+            Assert.Equal(["Root", "Reply", "Second"], thread.Select(comment => comment.Author));
+            Assert.Equal(["Second body."], thread[2].Paragraphs);
+            Assert.All(thread, comment =>
+            {
+                Assert.Equal(new DocumentPosition(0, 6), comment.Start);
+                Assert.Null(comment.End);
+            });
+
+            using var zip = ZipFile.OpenRead(path);
+            XNamespace w14 = "http://schemas.microsoft.com/office/word/2010/wordml";
+            XNamespace w15 = "http://schemas.microsoft.com/office/word/2012/wordml";
+            var comments = TextDocumentConversionTests.Read(zip, "word/comments.xml").Descendants(W + "comment").ToArray();
+            var ids = comments.Take(3).Select(comment => comment.Elements(W + "p").Last()
+                .Attribute(w14 + "paraId")?.Value).ToArray();
+            Assert.All(ids, Assert.NotNull);
+            Assert.Equal(3, ids.Distinct().Count());
+            var entries = TextDocumentConversionTests.Read(zip, "word/commentsExtended.xml").Descendants(w15 + "commentEx").ToArray();
+            Assert.Equal(ids[1..], entries.Select(entry => entry.Attribute(w15 + "paraId")?.Value));
+            Assert.All(entries, entry => Assert.Equal(ids[0], entry.Attribute(w15 + "paraIdParent")?.Value));
+        });
+    }
+
     private static string PointReply(string boundary)
     {
         var root = Annotation("root", "<dc:creator>Root</dc:creator>", "<text:p>Root first.</text:p><text:p>Root last.</text:p>");
@@ -255,7 +288,15 @@ public sealed class DocumentCommentTests
             "ambiguous-root" => root,
             _ => ""
         };
-        return "<text:p>before" + root + middle + reply + "follows" + end + extra + neighbor + "</text:p>";
+        var consecutive = boundary is "siblings" or "third-same-point"
+            ? reply.Replace("<dc:creator>Reply", "<dc:creator>Second", StringComparison.Ordinal)
+                .Replace("Reply body.", "Second body.", StringComparison.Ordinal)
+            : "";
+        if (boundary == "third-same-point")
+        {
+            consecutive += consecutive.Replace("<dc:creator>Second", "<dc:creator>Third", StringComparison.Ordinal);
+        }
+        return "<text:p>before" + root + middle + reply + consecutive + "follows" + end + extra + neighbor + "</text:p>";
     }
 
     private static string CoextensiveReply(string boundary)
