@@ -506,6 +506,59 @@ public sealed class SpreadsheetNumberFormatTests
             """));
     }
 
+    private const string FrenchGroupedSixteenthField = """
+        <number:fraction number:min-integer-digits="1" number:grouping="true"
+            number:min-numerator-digits="1" number:denominator-value="16"/>
+        """;
+    private const string FrenchGroupedSixteenthDisplayLoss =
+        "Excel uses its configured grouping separator and can round fixed-sixteenth midpoint captions differently in this grouped fraction picture.";
+
+    [Theory]
+    [InlineData(true, "#ff0000", FrenchGroupedSixteenthField, true)]
+    [InlineData(false, "#ff0000", FrenchGroupedSixteenthField, false)]
+    [InlineData(true, "#0000ff", FrenchGroupedSixteenthField, false)]
+    [InlineData(true, "#ff0000", FixedFractionSignField, false)]
+    public async Task FrenchGroupedSixteenthSignsRequireTheQualifiedNamedRedPair(
+        bool named, string rgb, string positive, bool qualified)
+    {
+        var styles = AsymmetricFractionStyles(FrenchGroupedSixteenthField, positive, rgb, "fr", "FR");
+        var content = Table("""
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-1234567.75"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="2345.03125" table:formula="of:=2345+1/32"/>
+            """);
+        using var source = named
+            ? SpreadsheetStyleTests.Package(styles.Replace("office:automatic-styles", "office:styles", StringComparison.Ordinal), "", content)
+            : SpreadsheetStyleTests.Package("", styles, content);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, output, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, output.Length);
+        Assert.Equal(qualified, Assert.Single(strict.Diagnostics).Message == FrenchGroupedSixteenthDisplayLoss);
+
+        source.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        if (qualified)
+        {
+            Assert.Equal(FrenchGroupedSixteenthDisplayLoss, Assert.Single(lossy.Diagnostics).Message);
+        }
+        else
+        {
+            Assert.Contains(lossy.Diagnostics, diagnostic => diagnostic.Message == SpreadsheetNumberFormatsWarning);
+            Assert.DoesNotContain(lossy.Diagnostics, diagnostic => diagnostic.Message == FrenchGroupedSixteenthDisplayLoss);
+        }
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        Assert.Equal(new[] { "-1234567.75", "0", "2345.03125" }, cells.Select(cell => (string?)cell.Element(Main + "v")));
+        Assert.Equal("2345+1/32", (string?)cells[2].Element(Main + "f"));
+        var code = qualified ? """[$-40C]#,##0 ?/16;[RED]\(#,##0 ?/16\)""" : "[$-40C]\"(\"#,##0 ?/16\")\"";
+        Assert.All(cells, cell => Assert.Equal(code, Code(zip, cell)));
+    }
+
     private const string BlankWholeFixedFractionField = """
         <number:fraction number:min-integer-digits="2" number:min-numerator-digits="2" number:denominator-value="16"
             xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"

@@ -12,7 +12,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private const string Loext = OdfPackage.LibreOfficeExtension;
     private const string UsEnglishLocale = "409";
     private const string BritishEnglishLocale = "809";
-    private const string FrenchLocale = "40C";
+    internal const string FrenchLocale = "40C";
     private const string SpanishLocale = "C0A";
     internal const string NetherlandsDutchLocale = "413";
     private const string HebrewLocale = "40D";
@@ -214,6 +214,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             var fraction = ReadFraction(xml, worksheetUsNumber, standalone,
                                 out blankWholeFraction, out pendingZeroDenominator, out var fractionGrouping);
                             fractionDisplayLoss = signProfile && (locale != ItalianLocale || !fractionGrouping)
+                                && (locale != FrenchLocale || scope == StyleScope.Named)
                                 && SpreadsheetNumberFormats.FractionSignDisplayLoss(locale, fraction) is not null;
                             if (signProfile && kind == NumberFormatKind.Number
                                 && (blankWholeFraction || fraction is ("# ??/??" or "# ?/16")

@@ -158,7 +158,9 @@ Matching pictures and locales in both sign sections support these fraction forma
 
 With loss permission, matching it-IT improper `??/??` and de-DE grouped `#,##0 ??/??`
 worksheet pictures capped at 99 retain red parentheses for negatives. Excel can display
-zero for small nonzero values. Grouped captions use Excel's configured separator.
+zero for small nonzero values. Matching named fr-FR grouped fixed-sixteenth pictures
+also retain red negatives with loss permission, with possible midpoint rounding
+differences in Excel. Grouped captions use Excel's configured separator.
 
 Ungrouped en-US fixed-sixteenth worksheet pictures keep two blank whole slots and two optional
 numerator slots in standalone pictures and matching sign pairs. A Calc maximum numerator width equal to its
