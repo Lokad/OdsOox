@@ -157,6 +157,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         await ReadStylePartAsync("content.xml", false, writer, styleReader, drawingPolicies, checkInlineMath).ConfigureAwait(false);
         styles.ReleasePlainSystemFontFaces();
         Comments.PrepareHistoricalAnchors(links);
+        Comments.PrepareReplies();
         styleReader.CheckDefaultHyphenationLimits();
         if (settings.SeparateEndnotePages && Notes.HasBodies(true))
         { UnsupportedSetting("ContinuousEndnotes=false starts endnotes on a separate page in Writer. Lossy conversion keeps editable notes at the end of the document in Word's native flow."); }
@@ -844,7 +845,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             UsesNamedTabs = ordinaryBody && !pages.HasUnmappedPageWritingMode
                 && format.Paragraph.Tabs is { Count: > 0 } && styles.UseNamedTabs(definition, format),
             HasLocalGlyphAlignment = nativeDefinition != definition && definition?.Patch.Paragraph.GlyphAlignment is not null,
-            ResolvedCommentId = currentComment is { } comment && comment.Metadata.ResolvedParagraph == xml.ParagraphPosition ? comment.Id : null
+            ExtendedCommentId = currentComment is { } comment && comment.ExtendedParagraph == xml.ParagraphPosition ? comment.Id : null
         };
         if (deletionListStyle is not null && list is not null && deletionBody is null && plannedLayout && !commentBody
             && Revisions.ActiveCount == 0 && !format.ControlsLayout && end is null && !columnBreak && !pageBreak
@@ -1559,13 +1560,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         public bool UsesNamedKeepNext { get; init; }
         public bool UsesNamedTabs { get; init; }
         public bool HasLocalGlyphAlignment { get; init; }
-        public int? ResolvedCommentId { get; init; }
+        public int? ExtendedCommentId { get; init; }
         public bool HasHiddenMark => MarkFont is { Authored: true, Font.Hidden: true };
 
         public async Task StartAsync(XmlWriter writer, WordRevision? revision, bool first, bool columnBreak, ConversionContext context)
         {
             await DocxWriter.Start(writer, "p").ConfigureAwait(false);
-            if (first && ResolvedCommentId is { } commentId)
+            if (first && ExtendedCommentId is { } commentId)
             { await DocxWriter.WriteCommentParagraphIdAsync(writer, commentId).ConfigureAwait(false); }
             var paragraph = InheritsNamedLine ? Format.Paragraph with { LineSpacing = null } : Format.Paragraph;
             if (UseStyleIndents) { paragraph = paragraph with { Left = null, Right = null, FirstLine = null }; }

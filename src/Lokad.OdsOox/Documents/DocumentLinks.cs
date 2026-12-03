@@ -86,6 +86,7 @@ internal sealed class DocumentLinks : IDisposable
         var frames = new List<(int Depth, Grammar Kind, DocumentBookmark? Section, int Story, bool DrawingGroup, bool PageStoryFlow)>
             { (xml.Reader.Depth, story ? Grammar.Block : Grammar.Body, null, rootStory, false, pageStory?.Display == true) };
         var depth = xml.Reader.Depth;
+        var replyScan = new DocumentComments.CoextensiveReplyScan(depth + 3);
         var plainPage = pageStory is { Display: true };
         var pageMarker = false;
         var declarationsDepth = -1;
@@ -117,6 +118,7 @@ internal sealed class DocumentLinks : IDisposable
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
+            if (!story && reader.NodeType != XmlNodeType.Element) { replyScan.Observe(xml, comments, false); }
             if (rows is not null) { await rows.ObserveAsync(xml).ConfigureAwait(false); }
             if (!story)
             {
@@ -249,6 +251,7 @@ internal sealed class DocumentLinks : IDisposable
                 var groupMember = frames[^1].DrawingGroup;
                 observe(xml, bodyInline, groupMember);
                 comments.Observe(xml, frames[^1].Story, bodyInline);
+                if (!story) { replyScan.Observe(xml, comments, parent == Grammar.Block && xml.Is(OdfPackage.Text, "p")); }
                 if (writer && !story && crossingHelperParagraphs is not null && parent == Grammar.Paragraph && reader.Depth == depth + 3)
                 {
                     if (reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "change" or "change-start" or "change-end")

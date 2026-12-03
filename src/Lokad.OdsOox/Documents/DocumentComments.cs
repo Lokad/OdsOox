@@ -19,8 +19,13 @@ internal readonly record struct CrossingCommentStarts(string FirstHelper, int Fi
         => name == FirstHelper ? FirstId : SecondHelper is not null && name == SecondHelper ? SecondId : null;
 }
 
-internal sealed record CommentMetadata(string Author, string? Initials, string? Date, XmlSourcePosition? ResolvedParagraph);
-internal sealed record DocumentComment(int Id, XmlSourcePosition Position, CommentMetadata Metadata, bool Range, bool SuppressIdentities, bool StartsInDeletion);
+internal sealed record CommentMetadata(string Author, string? Initials, string? Date, XmlSourcePosition? TerminalParagraph, bool Resolved);
+internal sealed record DocumentComment(int Id, XmlSourcePosition Position, CommentMetadata Metadata, bool Range, bool SuppressIdentities, bool StartsInDeletion)
+{
+    public int? ReplyParentId { get; set; }
+    public bool ThreadRoot { get; set; }
+    public XmlSourcePosition? ExtendedParagraph => Metadata.Resolved || ThreadRoot || ReplyParentId.HasValue ? Metadata.TerminalParagraph : null;
+}
 
 // Indexes source ranges and native occurrences. Bodies are replayed through the ordinary
 // document writer; repeated occurrences share metadata, never retained body markup.
@@ -42,10 +47,11 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     private long bytes;
     private int count;
     private int pendingCrossings;
+    private bool plannedReplies;
     public bool Any => count != 0;
-    public bool AnyResolved { get; private set; }
-    public IEnumerable<DocumentComment> Resolved => occurrences.Values.SelectMany(comments => comments)
-        .Where(comment => comment.Metadata.ResolvedParagraph.HasValue);
+    public bool AnyExtensions { get; private set; }
+    public IEnumerable<DocumentComment> Extended => occurrences.Values.SelectMany(comments => comments)
+        .Where(comment => comment.Metadata.Resolved || comment.ReplyParentId.HasValue);
     public bool HasSourceAnnotations => sources.Count != 0;
     public IReadOnlyList<DocumentComment> At(XmlSourcePosition position) => occurrences.TryGetValue(position, out var value) ? value : [];
 
@@ -54,8 +60,9 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         if (xml.Is(OdfPackage.Office, "annotation"))
         {
             var name = xml.Reader.GetAttribute("name", OdfPackage.Office);
-            Admit(4096 + (name?.Length ?? 0) * 8L);
-            var source = new Source(xml.AnnotationPosition, story, eligible, name);
+            var parentName = xml.Reader.GetAttribute("parent-name", WriterExtension);
+            Admit(4096 + ((name?.Length ?? 0L) + (parentName?.Length ?? 0L)) * 8);
+            var source = new Source(xml.AnnotationPosition, story, eligible, name) { ParentName = parentName };
             sources.Add(source.Position, source);
             if (name is not null)
             {
@@ -80,6 +87,129 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
             Admit(2048);
             ends.Add(xml.AnnotationPosition, source);
         }
+    }
+
+    public void PrepareReplies()
+    {
+        if (!plannedReplies) { return; }
+        foreach (var source in sources.Values)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (source.ParentName is { } name && names.TryGetValue(name, out var owner))
+            { owner.ReplyClaims = Math.Min(2, owner.ReplyClaims + 1); }
+        }
+        foreach (var source in sources.Values)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (source.ThreadParent is not { } parent || source.Eligible && parent.Eligible
+                && source.ReplyClaims == 0 && parent.ReplyClaims == 1) { continue; }
+            source.ThreadParent = null;
+            source.ThreadParagraph = null;
+            parent.ThreadReply = null;
+            parent.ThreadParagraph = null;
+        }
+    }
+
+    // Writer saves the reply before its named root, then closes the root first.
+    // The adjacent starts and ends enclose the same ordinary text in one paragraph.
+    public struct CoextensiveReplyScan(int depth)
+    {
+        private bool paragraph;
+        private ReplyStage stage;
+        private Source? reply;
+        private Source? parent;
+        private XmlSourcePosition? terminal;
+        private XmlSourcePosition? replyTerminal;
+
+        public void Observe(XmlPart xml, DocumentComments comments, bool bodyParagraph)
+        {
+            var reader = xml.Reader;
+            if (reader.Depth == depth - 1)
+            {
+                paragraph = bodyParagraph;
+                Reset();
+                return;
+            }
+            if (!paragraph) { return; }
+
+            if (reader.Depth == depth)
+            {
+                switch (stage)
+                {
+                    case ReplyStage.FindReply:
+                        if (xml.Is(OdfPackage.Office, "annotation")
+                            && comments.sources[xml.AnnotationPosition] is { Name.Length: > 0, ParentName.Length: > 0 } candidate
+                            && OrdinaryAnnotation(xml, true))
+                        { reply = candidate; stage = ReplyStage.ReplyBody; }
+                        return;
+                    case ReplyStage.ReplyBody:
+                        if (reader.NodeType == XmlNodeType.EndElement && terminal is { } lastReply)
+                        { replyTerminal = lastReply; terminal = null; stage = ReplyStage.FindParent; return; }
+                        break;
+                    case ReplyStage.FindParent:
+                        if (xml.Is(OdfPackage.Office, "annotation") && OrdinaryAnnotation(xml, false)
+                            && comments.sources[xml.AnnotationPosition] is { Name.Length: > 0, ParentName: null } root
+                            && root.Name == reply?.ParentName)
+                        { parent = root; stage = ReplyStage.ParentBody; return; }
+                        break;
+                    case ReplyStage.ParentBody:
+                        if (reader.NodeType == XmlNodeType.EndElement && terminal.HasValue)
+                        { stage = ReplyStage.FindText; return; }
+                        break;
+                    case ReplyStage.FindText:
+                        if (reader.NodeType == XmlNodeType.Text) { stage = ReplyStage.FindParentEnd; return; }
+                        break;
+                    case ReplyStage.FindParentEnd:
+                        if (reader.NodeType == XmlNodeType.Text) { return; }
+                        if (xml.Is(OdfPackage.Office, "annotation-end") && reader.IsEmptyElement
+                            && comments.ends.TryGetValue(xml.AnnotationPosition, out var closedParent)
+                            && ReferenceEquals(closedParent, parent)
+                            && xml.FirstUnsupportedAttribute((OdfPackage.Office, "name")) is null)
+                        { stage = ReplyStage.FindReplyEnd; return; }
+                        break;
+                    case ReplyStage.FindReplyEnd:
+                        if (xml.Is(OdfPackage.Office, "annotation-end") && reader.IsEmptyElement
+                            && comments.ends.TryGetValue(xml.AnnotationPosition, out var closedReply)
+                            && ReferenceEquals(closedReply, reply) && parent is not null
+                            && xml.FirstUnsupportedAttribute((OdfPackage.Office, "name")) is null)
+                        {
+                            closedReply.ThreadParent = parent;
+                            closedReply.ThreadParagraph = replyTerminal;
+                            parent.ThreadReply = closedReply;
+                            parent.ThreadParagraph = terminal;
+                            comments.plannedReplies = true;
+                        }
+                        break;
+                }
+                Reset();
+            }
+            else if (reader.NodeType == XmlNodeType.Element && stage is ReplyStage.ReplyBody or ReplyStage.ParentBody)
+            {
+                if (reader.Depth == depth + 1 && xml.Is(OdfPackage.Text, "p")
+                    && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null)
+                { terminal = xml.ParagraphPosition; }
+                else if (reader.Depth != depth + 1 || !IsMetadata(xml)) { Reset(); }
+            }
+        }
+
+        private static bool OrdinaryAnnotation(XmlPart xml, bool reply)
+            => !xml.Reader.IsEmptyElement && Open(xml.Reader.GetAttribute("resolved", WriterExtension))
+                && Open(xml.Reader.GetAttribute("display", OdfPackage.Office))
+                && (reply ? xml.FirstUnsupportedAttribute((OdfPackage.Office, "name"), (OdfPackage.Office, "display"),
+                              (WriterExtension, "resolved"), (WriterExtension, "parent-name"))
+                    : xml.FirstUnsupportedAttribute((OdfPackage.Office, "name"), (OdfPackage.Office, "display"),
+                        (WriterExtension, "resolved"))) is null;
+
+        private static bool Open(string? value) => value is null || OdfLexical.TryBoolean(value.AsSpan().Trim(" \t\r\n"), out var on) && !on;
+
+        private void Reset()
+        {
+            stage = ReplyStage.FindReply;
+            parent = reply = null;
+            terminal = replyTerminal = null;
+        }
+
+        private enum ReplyStage { FindReply, ReplyBody, FindParent, ParentBody, FindText, FindParentEnd, FindReplyEnd }
     }
 
     public void PlanHistoricalAnchor(XmlSourcePosition paragraph, XmlSourcePosition start, XmlSourcePosition? end,
@@ -230,10 +360,14 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
             await xml.SkipElementAsync().ConfigureAwait(false);
             return null;
         }
+        DocumentComment? reply = null;
+        var thread = allowResolved && (source.ThreadParent is not null && open.Count == 0
+            || source.ThreadReply is { } child && open.Count == 1 && open.TryGetValue(child, out reply)
+                && reply.Metadata.TerminalParagraph.HasValue);
         var metadata = source.Metadata;
         if (metadata is null)
         {
-            metadata = await ReadMetadataAsync(xml, source, allowResolved).ConfigureAwait(false);
+            metadata = await ReadMetadataAsync(xml, source, allowResolved, thread).ConfigureAwait(false);
             source.Metadata = metadata;
         }
         else { await xml.SkipElementAsync().ConfigureAwait(false); }
@@ -248,7 +382,13 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         Admit(8192);
         if (crossing.HasValue) { source.CrossingId = null; pendingCrossings--; }
         var comment = new DocumentComment(id, source.Position, metadata, range, suppress, crossing.HasValue);
-        AnyResolved |= metadata.ResolvedParagraph.HasValue;
+        if (thread && reply is not null)
+        {
+            reply.ReplyParentId = id;
+            comment.ThreadRoot = true;
+            AnyExtensions = true;
+        }
+        AnyExtensions |= metadata.Resolved;
         if (!occurrences.TryGetValue(source.Position, out var found)) { found = []; occurrences.Add(source.Position, found); }
         found.Add(comment);
         if (range) { open.Add(source, comment); }
@@ -280,9 +420,11 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         => xml.Reader.NamespaceURI == Dc && xml.Reader.LocalName is "creator" or "date"
             || xml.Reader.NamespaceURI == Meta && xml.Reader.LocalName is "creator-initials" or "date-string";
 
-    private async Task<CommentMetadata> ReadMetadataAsync(XmlPart xml, Source source, bool allowResolved)
+    private async Task<CommentMetadata> ReadMetadataAsync(XmlPart xml, Source source, bool allowResolved, bool thread)
     {
-        var mapped = xml.CheckAttributes((OdfPackage.Office, "name"), (OdfPackage.Office, "display"), (WriterExtension, "resolved"));
+        var mapped = thread && source.ThreadParent is not null
+            ? xml.CheckAttributes((OdfPackage.Office, "name"), (OdfPackage.Office, "display"), (WriterExtension, "resolved"), (WriterExtension, "parent-name"))
+            : xml.CheckAttributes((OdfPackage.Office, "name"), (OdfPackage.Office, "display"), (WriterExtension, "resolved"));
         var resolved = false;
         if (xml.Reader.GetAttribute("resolved", WriterExtension) is { } authored &&
             !OdfLexical.TryBoolean(authored.AsSpan().Trim(" \t\r\n"), out resolved))
@@ -338,7 +480,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         }
         if (resolved && (!plain || terminal is null))
         { context.Unsupported("This resolved annotation has no qualified native resolved-state mapping; the comment remains open."); }
-        return new(author ?? "", initials, date, plain ? terminal : null);
+        return new(author ?? "", initials, date, thread ? source.ThreadParagraph : plain ? terminal : null, plain && terminal.HasValue);
         void Duplicate() => context.Invalid("Annotation metadata is duplicated.");
     }
 
@@ -371,6 +513,11 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         public XmlSourcePosition Position { get; } = position;
         public int Story { get; } = story;
         public string? Name { get; } = name;
+        public string? ParentName { get; init; }
+        public Source? ThreadParent { get; set; }
+        public Source? ThreadReply { get; set; }
+        public XmlSourcePosition? ThreadParagraph { get; set; }
+        public int ReplyClaims { get; set; }
         public bool Eligible { get; set; } = eligible;
         public bool DuplicateName { get; set; }
         public bool Range { get; set; }
