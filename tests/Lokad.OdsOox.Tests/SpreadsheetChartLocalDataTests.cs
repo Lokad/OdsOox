@@ -204,9 +204,14 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Fact]
-    public async Task UnmarkedLocalLineKeepsTypedLiteralsAndIndependentStroke()
+    public Task UnmarkedLocalLineKeepsTypedLiteralsAndIndependentStroke() => AssertUnmarkedLocalLineAsync(false);
+
+    [Fact]
+    public Task UnmarkedLocalLineByRowsKeepsTypedLiteralsAndIndependentStroke() => AssertUnmarkedLocalLineAsync(true);
+
+    private static async Task AssertUnmarkedLocalLineAsync(bool byRows)
     {
-        using var source = await LocalChartAsync("Plan", "72.125", "line-unmarked");
+        using var source = await LocalChartAsync("Plan", "72.125", "line-unmarked", byRows);
         using var output = await SpreadsheetFormulaTests.Convert(source);
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read);
@@ -237,9 +242,19 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("line-sparse-zero", "standard", "zero")]
     [InlineData("line-stacked-zero-sparse", "stacked", "zero")]
     [InlineData("line-stacked-zero-sparse-percent", "percentStacked", "zero")]
-    public async Task LocalLineKeepsTheOriginalIndicesOfMissingNumericPoints(string mutation, string grouping, string blankMode)
+    public Task LocalLineKeepsTheOriginalIndicesOfMissingNumericPoints(string mutation, string grouping, string blankMode)
+        => AssertLocalLineMissingPointIndicesAsync(mutation, grouping, blankMode, false);
+
+    [Theory]
+    [InlineData("line-sparse-span", "standard", "span")]
+    [InlineData("line-stacked-zero-sparse", "stacked", "zero")]
+    [InlineData("line-stacked-zero-sparse-percent", "percentStacked", "zero")]
+    public Task LocalLineByRowsKeepsTheOriginalIndicesOfMissingNumericPoints(string mutation, string grouping, string blankMode)
+        => AssertLocalLineMissingPointIndicesAsync(mutation, grouping, blankMode, true);
+
+    private static async Task AssertLocalLineMissingPointIndicesAsync(string mutation, string grouping, string blankMode, bool byRows)
     {
-        using var source = await LocalChartAsync("Plan", "72.125", mutation);
+        using var source = await LocalChartAsync("Plan", "72.125", mutation, byRows);
         using var output = await SpreadsheetFormulaTests.Convert(source);
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read);
@@ -727,9 +742,16 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("line-linked-percent")]
     [InlineData("line-fixed-fr-fr-spaced-percent")]
     [InlineData("line-translucent")]
-    public async Task UnqualifiedLocalLineIsDiagnosedAndOmitted(string mutation)
+    public Task UnqualifiedLocalLineIsDiagnosedAndOmitted(string mutation) => AssertUnqualifiedLocalLineAsync(mutation, false);
+
+    [Theory]
+    [InlineData("line-row-wrong-label")]
+    [InlineData("line-row-shared-style")]
+    public Task UnqualifiedLocalLineByRowsIsDiagnosedAndOmitted(string mutation) => AssertUnqualifiedLocalLineAsync(mutation, true);
+
+    private static async Task AssertUnqualifiedLocalLineAsync(string mutation, bool byRows)
     {
-        using var source = await LocalChartAsync("Plan", "72.125", mutation);
+        using var source = await LocalChartAsync("Plan", "72.125", mutation, byRows);
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(32 * 1024 * 1024);
         var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
@@ -737,6 +759,7 @@ public sealed class SpreadsheetChartLocalDataTests
             SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None));
         Assert.Equal(ConversionFailure.UnsupportedContent, refusal.Failure);
         Assert.Equal(Part, Assert.Single(diagnostics.Diagnostics).Part);
+        if (byRows) { Assert.Contains("series-source", diagnostics.Diagnostics[0].Message, StringComparison.Ordinal); }
         diagnostics.Diagnostics.Clear();
         source.Position = 0;
         output.SetLength(0);
@@ -1232,7 +1255,33 @@ public sealed class SpreadsheetChartLocalDataTests
         }
     }
 
-    private static Task<MemoryStream> LocalChartAsync(string name, string value, string mutation)
+    private static void BindLocalLineRows(XDocument document, XElement chart, XElement[] series, XElement categories, string mutation)
+    {
+        var plot = Assert.Single(chart.Elements(OdfChart + "plot-area"));
+        var properties = SpreadsheetChartTests.StyleProperties(document, plot, "LocalLineRows");
+        properties.SetAttributeValue(OdfChart + "series-source", "rows");
+        categories.SetAttributeValue(Table + "cell-range-address", "local-table.$B$1:.$D$1");
+        for (var index = 0; index < series.Length; index++)
+        {
+            var row = index + 2;
+            series[index].SetAttributeValue(OdfChart + "label-cell-address", $"local-table.$A${row}");
+            series[index].SetAttributeValue(OdfChart + "values-cell-range-address", $"local-table.$B${row}:.$D${row}");
+        }
+        if (mutation == "line-row-wrong-label") { series[1].SetAttributeValue(OdfChart + "label-cell-address", "local-table.$A$2"); }
+        if (mutation == "line-row-shared-style") { series[1].SetAttributeValue(OdfChart + "style-name", "LocalLineRows"); }
+        var table = Assert.Single(chart.Elements(Table + "table"));
+        var headers = Assert.Single(table.Elements(Table + "table-header-rows"));
+        var body = Assert.Single(table.Elements(Table + "table-rows"));
+        var columns = table.Descendants(Table + "table-row").Select(row => row.Elements(Table + "table-cell").ToArray()).ToArray();
+        var rows = Enumerable.Range(0, columns[0].Length)
+            .Select(index => new XElement(Table + "table-row", columns.Select(column => column[index]))).ToArray();
+        headers.ReplaceNodes(rows[0]);
+        body.ReplaceNodes(rows.Skip(1));
+        Assert.Single(table.Elements(Table + "table-columns").Elements(Table + "table-column"))
+            .SetAttributeValue(Table + "number-columns-repeated", "3");
+    }
+
+    private static Task<MemoryStream> LocalChartAsync(string name, string value, string mutation, bool byRows = false)
         => SpreadsheetChartTests.AlterAsync(zip =>
         {
             var book = SpreadsheetConversionTests.ReadXml(zip, "content.xml");
@@ -1310,6 +1359,7 @@ public sealed class SpreadsheetChartLocalDataTests
                     Row(new XElement(Table + "table-cell", new XElement(Text + "p")), String(name), String("Actual"))),
                 rows));
             if (mutation.StartsWith("line-", StringComparison.Ordinal)) { LocalLine(document, chart, series, mutation); }
+            if (byRows) { BindLocalLineRows(document, chart, series, categories, mutation); }
             var pie = mutation.StartsWith("pie", StringComparison.Ordinal);
             if (pie || mutation.StartsWith("ring", StringComparison.Ordinal))
             {

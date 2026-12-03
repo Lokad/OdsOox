@@ -893,13 +893,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var style = BindStyle(StyleUse.Plot, "plot");
                 var unknownLocalOrientation = (localArea || localLine) && (style?.HasUnqualifiedSeriesSource
                     ?? (reader.GetAttribute("style-name", Chart) is not null));
-                if (localArea && style?.RowSeriesDiagnostic is not null) { rowSeriesStyle = style; }
+                if ((localArea || localLine) && style?.RowSeriesDiagnostic is not null) { rowSeriesStyle = style; }
                 if (style is not null && supportsGrouping) { grouping = style.Grouping.GetValueOrDefault(); }
                 var plotVertical = style?.Vertical == true;
                 var groupedLine = line && grouping != ChartGrouping.Standard;
                 var horizontalLegendPlot = worksheetLinked && bars && plotVertical;
                 var automaticLegendLayout = requiresAutomaticLegendLayout || groupedLine || horizontalLegendPlot;
-                stackedLocalAreaByRows = rowSeriesStyle is not null && grouping != ChartGrouping.Standard
+                stackedLocalAreaByRows = localArea && rowSeriesStyle is not null && grouping != ChartGrouping.Standard
                     && style?.BlankMode == ChartBlankMode.Zero;
                 var stackedLocalLine = localLine && groupedLine && style?.BlankMode == ChartBlankMode.Zero;
                 plainLegendPlot = (grouping == ChartGrouping.Standard || horizontalLegendPlot || stackedLocalAreaByRows
@@ -969,7 +969,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 }
                 qualifiedLocalAreaPlot = localArea && !unknownLocalOrientation && plainLegendPlot
                     && !manualPosition && !manualSize && blankMode == ChartBlankMode.Zero;
-                qualifiedLocalLinePlot = localLine && !unknownLocalOrientation && style?.RowSeriesDiagnostic is null
+                qualifiedLocalLinePlot = localLine && !unknownLocalOrientation
                     && !plotVertical && style?.HasThreeDimensionalProperty != true
                     && style?.Curve.Interpolation is (null or CurveInterpolation.Straight)
                     && !manualPosition && !manualSize && (!groupedLine || stackedLocalLine);
@@ -1178,7 +1178,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             localData is not null && plot && valid && !horizontalBars
             && (grouping == ChartGrouping.Standard || stackedLocalAreaByRows || qualifiedLocalLinePlot)
             && (!circular || clockwiseCircularSlices && series.Count == 1)
-            && (!localArea || qualifiedLocalAreaPlot && (rowSeriesStyle is null or { UsedBy: StyleUse.Plot }))
+            && (rowSeriesStyle is null or { UsedBy: StyleUse.Plot })
+            && (!localArea || qualifiedLocalAreaPlot)
             && (!localLine || qualifiedLocalLinePlot && series.TrueForAll(item => grouping == ChartGrouping.Standard
                 ? item.Points is null || item.Points.All(point => point.MarkerInheritsSeriesPaint)
                 : item.Points is null && item.Marker.Symbol is null))
