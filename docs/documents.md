@@ -353,6 +353,7 @@ group and no paragraph default for the property.
 | --- | --- |
 | Centered or physical-right alignment | Unindented LTR paragraphs and a plain child |
 | Physical-left reset | Unindented LTR paragraphs with a plain child and an immediate qualified physical-right named parent |
+| Logical start or end alignment | Unindented paragraphs with an explicit LTR or RTL direction on the owner and a plain child. Both alignment and direction follow the owner. |
 | `fo:keep-with-next` | Active on the owner |
 | `fo:keep-together` | Active on the owner, with fixed line height, inactive Keep With Next and disabled widow control |
 
@@ -834,7 +835,7 @@ top-level body paragraphs.
 | Resolved comment | Unique anchor. Absent or false resolution stays open. |
 | Point thread | A named root immediately followed by consecutive unnamed replies at the same point. Up to three replies qualify in an open thread and up to two qualify in a resolved thread. |
 | Range thread | One reply encloses the named root's plain text range, with markers immediately outside the root's markers. |
-| Open table-cell pair | In a direct paragraph of an unmerged, nonrepeated cell in a top-level body table, one unnamed reply immediately follows the named root at a point. A shared plain text range has adjoining markers at each end and closes in the same root/reply order it opens. |
+| Open table-cell thread | A direct paragraph in an unmerged, nonrepeated cell of a top-level body table. Up to two unnamed replies can immediately follow the named root at a point. One reply can share a plain text range when the adjoining start and end markers use the same root/reply order. |
 
 Replies reference the root's name. The root and all replies must be open or all resolved.
 Resolved threads require qualified justified shrinking to select Word mode 15 before the
