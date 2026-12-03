@@ -41,7 +41,7 @@ public static class SpreadsheetConverter
         context.Part = "";
         using var sheets = new SheetNames(scope, context);
         var calcProducer = properties.Generator?.StartsWith("LibreOffice/", StringComparison.Ordinal) == true;
-        using var styles = new SpreadsheetStyles(scope, context, calcProducer);
+        using var styles = new SpreadsheetStyles(scope, context, calcProducer, properties.Title);
         using var filters = new SpreadsheetFilters(scope, context);
         using var lookupNames = new LookupRangeNames(scope, context);
         await filters.ReadAsync(package, lookupNames, sheets, styles.TabIntervals, styles.ShapeUnderlines, styles.Decorations).ConfigureAwait(false);

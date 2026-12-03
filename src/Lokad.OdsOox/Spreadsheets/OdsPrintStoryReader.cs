@@ -6,11 +6,14 @@ namespace Lokad.OdsOox;
 
 // Native print stories are bounded by Excel's 255-character format, including commands.
 // Source spans stream with depth-only scratch; empty spans never retain processed history.
-internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudget budget, ConversionContext context, bool calcProducer)
+internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudget budget, ConversionContext context, bool calcProducer, string? documentTitle)
 {
     private const string Style = OdsStyleReader.Style;
     private const string Text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+    private const string GeneratedTitleCache = "???";
     private readonly StringBuilder output = new(256);
+    // At most one offset per three output characters, covered by the story scratch reservation.
+    private List<int>? titleCaches;
     private readonly List<(int Depth, FontSet Font)> frames = [];
     private FontSet font = FontSet.Initial;
     private FontSpec? emitted;
@@ -65,6 +68,17 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
         }
         FlushLiteral();
         if (!display && hasText) { context.Unsupported("Disabled print story text has no inactive native variant storage and is omitted."); }
+        if (display && titleCaches is { Count: > 0 } && documentTitle is { } title)
+        {
+            var encoded = title.Replace("&", "&&", StringComparison.Ordinal);
+            if (output.Length + (encoded.Length - GeneratedTitleCache.Length) * titleCaches.Count <= 255)
+            {
+                for (var i = titleCaches.Count - 1; i >= 0; i--)
+                {
+                    output.Remove(titleCaches[i], GeneratedTitleCache.Length).Insert(titleCaches[i], encoded);
+                }
+            }
+        }
         return (display ? output.ToString() : "", display);
     }
 
@@ -92,17 +106,41 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
         font = styles.HeaderFonts(FontSet.Initial, patch.Font.WithoutShapeTypography(context, story)); textScript = TextScript.Latin;
         if (paragraph) { Literal("\n"); } paragraph = true; pending = null; content = false;
         var depth = xml.Reader.Depth;
+        var titleDepth = -1; var titleCacheLength = 0;
         if (xml.Reader.IsEmptyElement) { return; }
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
+            if (xml.Reader.NodeType == XmlNodeType.Element) { titleDepth = -1; }
             if (xml.Reader.NodeType == XmlNodeType.EndElement)
             {
                 if (xml.Reader.Depth == depth) { pending = null; FlushLiteral(); return; }
+                if (xml.Reader.Depth == titleDepth)
+                {
+                    if (titleCacheLength == GeneratedTitleCache.Length)
+                    {
+                        FlushLiteral();
+                        (titleCaches ??= []).Add(output.Length - GeneratedTitleCache.Length);
+                    }
+                    titleDepth = -1;
+                }
                 if (frames.Count != 0 && frames[^1].Depth == xml.Reader.Depth)
                 { font = frames[^1].Font; frames.RemoveAt(frames.Count - 1); }
             }
             else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
-            { int count; while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0) { Characters(xml.TextChunk(count)); } }
+            {
+                int count;
+                while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
+                {
+                    var chunk = xml.TextChunk(count);
+                    if (titleDepth >= 0)
+                    {
+                        if (count > GeneratedTitleCache.Length - titleCacheLength || chunk.ContainsAnyExcept('?'))
+                        { titleDepth = -1; }
+                        else { titleCacheLength += count; }
+                    }
+                    Characters(chunk);
+                }
+            }
             else if (xml.Is(Text, "span"))
             {
                 var patchFont = styles.HeaderStyle(StyleFamily.Text, xml.Reader.GetAttribute("style-name", Text), document).Font;
@@ -137,6 +175,12 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
             { var text = xml.Is(Text, "tab") ? "\t" : "\n"; xml.CheckAttributes(); Literal(text); await EmptyAsync(xml).ConfigureAwait(false); }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
             {
+                if (xml.Reader.Depth == depth + 1 && HasSnapshotTitle(xml))
+                {
+                    context.Unsupported("A live document title cannot follow metadata edits in native print stories. Lossy conversion updates Calc's generated title cache when the current title fits.");
+                    titleDepth = xml.Reader.Depth; titleCacheLength = 0;
+                    continue;
+                }
                 var code = Field(xml, document);
                 if (code is not null)
                 {
@@ -151,6 +195,13 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
             }
         }
     }
+
+    private bool HasSnapshotTitle(XmlPart xml)
+        => calcProducer && xml.Is(Text, "title") && !xml.Reader.IsEmptyElement
+            && xml.Reader.GetAttribute("fixed", Text) is null or "false" or "0"
+            && xml.FirstUnsupportedAttribute((Text, "fixed")) is null
+            && documentTitle is { Length: > 0 and <= 255 } title
+            && title[0] is not ('+' or '-') && title.AsSpan().IndexOfAnyExceptInRange(' ', '~') < 0;
 
     private string? Field(XmlPart xml, bool document)
     {

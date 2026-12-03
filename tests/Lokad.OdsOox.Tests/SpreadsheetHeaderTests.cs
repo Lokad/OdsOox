@@ -127,6 +127,49 @@ public sealed class SpreadsheetHeaderTests
     }
 
     [Theory]
+    [InlineData("LibreOffice/26.8.2.2", "<dc:title>Edited A&amp;B &amp;P 2026</dc:title>", "", "???", "Edited A&&B &&P 2026", true)]
+    [InlineData("LibreOffice/26.8.2.2", "<dc:title>Live</dc:title>", " text:fixed=\"false\"", "???", "Live", true)]
+    [InlineData("LibreOffice/26.8.2.2", "<dc:title>Live</dc:title>", " text:fixed=\"true\"", "???", "???", false)]
+    [InlineData("LibreOffice/26.8.2.2", "<dc:title>Live</dc:title>", "", "Authored cache", "Authored cache", true)]
+    [InlineData("LibreOffice/26.8.2.2", "<dc:title/>", "", "???", "???", false)]
+    [InlineData("LibreOffice/26.8.2.2", "", "", "???", "???", false)]
+    [InlineData("Other ODF editor", "<dc:title>Live</dc:title>", "", "???", "???", false)]
+    public async Task CalcLivePrintTitleUsesCurrentMetadataOnlyForItsGeneratedCache(string generator, string metadata,
+        string fieldAttributes, string cache, string expected, bool titleDiagnostic)
+    {
+        using var input = Source($"<style:header><text:p>??? (<text:title{fieldAttributes}>{cache}</text:title>)</text:p></style:header>",
+            Geometry, "");
+        MetadataTestPackages.WithMetadata(input, $"<meta:generator>{generator}</meta:generator>{metadata}");
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        using var output = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output,
+            new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Equal(titleDiagnostic, Assert.Single(sink.Diagnostics).Message.Contains("live document title", StringComparison.Ordinal));
+        input.Position = 0; output.SetLength(0); sink = new();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(titleDiagnostic, Assert.Single(sink.Diagnostics).Message.Contains("live document title", StringComparison.Ordinal));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal(Prefix + "??? (" + expected + ")", SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "oddHeader").Single().Value);
+    }
+
+    [Fact]
+    public async Task OverlengthTitleReplacementKeepsTheOriginalStoryWithinTheNativeBound()
+    {
+        var longTitle = new string('a', 240);
+        using var input = Source("<style:header><text:p><text:title>???</text:title></text:p></style:header>", Geometry, "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator><dc:title>" + longTitle + "</dc:title>");
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        using var output = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Single(sink.Diagnostics);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal(Prefix + "???", SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "oddHeader").Single().Value);
+    }
+
+    [Theory]
     [InlineData("full", "&Z&F")]
     [InlineData("path", "&Z")]
     [InlineData("name-and-extension", "&F")]

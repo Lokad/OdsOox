@@ -29,6 +29,7 @@ internal sealed class DocumentProperties(IMemoryBudget budget, ConversionContext
     private long bytes;
     private string? printedBy;
     public string? PrintedByPrefix { get; private set; }
+    public string? Title => values.Find(property => property.Namespace == Dc && property.Name == "title")?.Value;
     public string? Generator => values.Find(property => property.Part == "app" && property.Name == "Application")?.Value;
 
     public IEnumerable<(string Name, string Root, string Namespace, string Relationship, string ContentType)> Parts

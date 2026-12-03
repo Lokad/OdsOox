@@ -138,14 +138,14 @@ internal sealed class SpreadsheetStyles : IDisposable
         themeSeen = true; Theme = await DocumentTheme.ReadAsync(xml, Retain, context).ConfigureAwait(false);
     }
 
-    public SpreadsheetStyles(IMemoryBudget budget, ConversionContext context, bool calcProducer)
+    public SpreadsheetStyles(IMemoryBudget budget, ConversionContext context, bool calcProducer, string? documentTitle)
     {
         this.context = context;
         reservation = context.Reserve(budget, 8192);
         fonts = new(this); fills = new(this); borders = new(this); formats = new(this);
         bindings = new(this);
         Numbers = new(budget, context);
-        Printing = new(budget, context, this, calcProducer);
+        Printing = new(budget, context, this, calcProducer, documentTitle);
         Conditions = new(this, budget, context);
         TabIntervals = new(budget, context);
         ShapeUnderlines = new(budget, context);
