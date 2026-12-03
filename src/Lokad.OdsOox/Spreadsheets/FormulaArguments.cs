@@ -972,14 +972,13 @@ internal sealed partial class OpenFormula
         if (wholeCell && calcProducer && !authoredArray && !namedDefinition && !validationRange && !validationScalar
             && TextLiteral(call.Arguments[0]) && NumericLogicalLiteral(call.Arguments[1].Start, call.Arguments[1].End) is not null)
         {
-            var rectangle = RectangularCalcPayload();
-            if ((rectangle ?? ScalarCalcPayloads()) is { } qualified)
+            if (CalcPayloads(out var singleCellArray) is { } qualified)
             {
                 var normalized = FutureCall("TEXTJOIN", qualified);
                 CheckNesting(normalized, "TEXTJOIN");
                 // An ordinary cell formula causes Excel to intersect the range
                 // inside IF. The join still returns one text value in array mode.
-                requiresSingleCellArray |= rectangle is not null;
+                requiresSingleCellArray |= singleCellArray;
                 return normalized;
             }
         }
@@ -987,27 +986,13 @@ internal sealed partial class OpenFormula
         var expression = FutureCall("TEXTJOIN", call.Arguments.Select(Argument));
         return CompileComposedNative(call, "_xlfn.TEXTJOIN", expression);
 
-        string[]? RectangularCalcPayload()
+        string[]? CalcPayloads(out bool singleCellArray)
         {
-            if (call.Arguments is not [var delimiter, var flag, var payload, var suffix] || !TextLiteral(suffix))
-            { return null; }
-
-            var (start, end) = payload;
-            if (end != start + 1 || tokens[start] is not
-                { AuthoredReference: true, ContainsAbsentWorksheet: false, Area: { } area } token
-                || area.First is not { Shape: 0, Sheet: null } || area.Last is not { Shape: 0, Sheet: null }
-                || area.Last.Row != area.First.Row + 1 || area.Last.Column != area.First.Column + 1)
-            { return null; }
-
-            return [Argument(delimiter), Argument(flag), NormalizePayload(token.Text), Argument(suffix)];
-        }
-
-        string[]? ScalarCalcPayloads()
-        {
+            singleCellArray = false;
             var operands = new string[call.Arguments.Count];
             operands[0] = Argument(call.Arguments[0]);
             operands[1] = Argument(call.Arguments[1]);
-            var liveCell = false;
+            var liveReference = false;
             for (var index = 2; index < operands.Length; index++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -1016,10 +1001,15 @@ internal sealed partial class OpenFormula
                 if (NumericLogicalLiteral(start, end) is { } logical) { operands[index] = logical; }
                 else if (TextLiteral(argument) || TrySignedNumericLiteral(argument, out _))
                 { operands[index] = Argument(argument); }
-                else if (!liveCell && end == start + 1 && IsLiveAuthoredCell(argument)
-                    && tokens[start] is { ExplicitRange: false, Area.First.Sheet: null } token)
+                else if (!liveReference && end == start + 1)
                 {
-                    liveCell = true;
+                    var token = tokens[start];
+                    singleCellArray = IsOrderedLocalRectangle(token);
+                    if (!singleCellArray && !(token is { ExplicitRange: false, Area.First.Sheet: null }
+                        && IsLiveAuthoredCell(argument)))
+                    { return null; }
+
+                    liveReference = true;
                     // Calc renders logical payloads as 1/0. Keep genuine blanks
                     // empty in either skip-empty mode.
                     operands[index] = NormalizePayload(token.Text);
@@ -1028,6 +1018,12 @@ internal sealed partial class OpenFormula
             }
             return operands;
         }
+
+        static bool IsOrderedLocalRectangle(Token token)
+            => token is { AuthoredReference: true, ContainsAbsentWorksheet: false, Area: { } area }
+                && area.First is { Shape: 0, Sheet: null } && area.Last is { Shape: 0, Sheet: null }
+                && area.Last.Row >= area.First.Row && area.Last.Column >= area.First.Column
+                && (area.Last.Row > area.First.Row || area.Last.Column > area.First.Column);
 
         static string NormalizePayload(string reference)
             => NumericLogicals(reference, $"IF(ISBLANK({reference}),\"\",{reference})");

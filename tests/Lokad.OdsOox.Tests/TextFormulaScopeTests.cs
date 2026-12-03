@@ -156,8 +156,6 @@ public sealed class TextFormulaScopeTests
         """_xlfn.TEXTJOIN("-",TRUE(),B2,TRUE())""")]
     [InlineData("Other Spreadsheet/1", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2];TRUE())""",
         """_xlfn.TEXTJOIN("-",TRUE(),B2,TRUE())""")]
-    [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2:.C3];TRUE())""",
-        """_xlfn.TEXTJOIN("-",TRUE(),B2:C3,TRUE())""")]
     [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2];[.C2])""",
         """_xlfn.TEXTJOIN("-",TRUE(),B2,C2)""")]
     [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN([.C2];TRUE();[.B2];TRUE())""",
@@ -191,11 +189,19 @@ public sealed class TextFormulaScopeTests
     [InlineData("Other Spreadsheet/1", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2:.C3];"end")""",
         """_xlfn.TEXTJOIN("-",TRUE(),B2:C3,"end")""", false)]
     [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2:.C4];"end")""",
-        """_xlfn.TEXTJOIN("-",TRUE(),B2:C4,"end")""", false)]
-    [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2:.C3];"end";"tail")""",
-        """_xlfn.TEXTJOIN("-",TRUE(),B2:C3,"end","tail")""", false)]
+        """_xlfn.TEXTJOIN("-",TRUE(),IF(ISLOGICAL(B2:C4),--B2:C4,IF(ISBLANK(B2:C4),"",B2:C4)),"end")""", true)]
+    [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";TRUE();"begin";[.B2:.E2];"end";"tail")""",
+        """_xlfn.TEXTJOIN("-",TRUE(),"begin",IF(ISLOGICAL(B2:E2),--B2:E2,IF(ISBLANK(B2:E2),"",B2:E2)),"end","tail")""", true)]
+    [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";FALSE();[.B2:.B5])""",
+        """_xlfn.TEXTJOIN("-",FALSE(),IF(ISLOGICAL(B2:B5),--B2:B5,IF(ISBLANK(B2:B5),"",B2:B5)))""", true)]
+    [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2:.C3];[.D2:.E3])""",
+        """_xlfn.TEXTJOIN("-",TRUE(),B2:C3,D2:E3)""", false)]
+    [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2:.C3];[.D2])""",
+        """_xlfn.TEXTJOIN("-",TRUE(),B2:C3,D2)""", false)]
     [InlineData("LibreOffice/26.8", """LEN(COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2:.C3];"end"))""",
         """LEN(_xlfn.TEXTJOIN("-",TRUE(),B2:C3,"end"))""", false)]
+    [InlineData("LibreOffice/26.8", """COM.MICROSOFT.TEXTJOIN("-";TRUE();[.B2:.C3];TRUE())""",
+        """_xlfn.TEXTJOIN("-",TRUE(),IF(ISLOGICAL(B2:C3),--B2:C3,IF(ISBLANK(B2:C3),"",B2:C3)),1)""", true)]
     public async Task TextJoinUsesOneCellArrayOnlyForTheQualifiedCalcRectangle(string? generator, string authored,
         string expected, bool singleCellArray)
     {
