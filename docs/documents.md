@@ -277,8 +277,10 @@ as column keeping and moves the line by default.
 
 Custom sets replace inherited stops, even when empty. Stops default to the leading indent.
 Eligible unindented LTR body paragraphs keep plain left and right stops editable
-through a named owner and its immediate named child. A default, ancestor or
-descendant tab set outside that profile retains the existing direct formatting.
+through a named owner, an immediate named child, or a continuous chain of plain
+named descendants. A descendant's replacement set, including an empty set,
+keeps the owner's tab formatting direct. Default tab sets and other style or
+story profiles retain their direct formatting.
 Word permits 64 records per set including clears, within ±22 inches after resolution. Paragraph
 defaults can select the outer margin with `text:relative-tab-stop-position` and set the global
 interval with `style:tab-stop-distance`. The ODF 1.4 position setting overrides a conflicting

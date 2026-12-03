@@ -168,7 +168,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                             GlyphAlignment = local.GlyphAlignment,
                             KeepNext = definition.UsesInheritedNamedKeep ? null : paragraph.KeepNext,
                             KeepLines = definition.UsesInheritedNamedKeepLines ? null : paragraph.KeepLines,
-                            Tabs = definition.UsesInheritedNamedTabs ? null : paragraph.Tabs,
+                            Tabs = styles.StyleInheritsNamedTabs(definition) ? null : paragraph.Tabs,
                             Alignment = alignment != NamedAlignmentUse.None ? null : paragraph.Alignment,
                             Direction = alignment == NamedAlignmentUse.AlignmentIndentsAndDirection
                                 || alignment is not (NamedAlignmentUse.None or NamedAlignmentUse.AlignmentWithLocalDirection) && paragraph.HasLogicalAlignment

@@ -323,6 +323,8 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool HasNamedTabReplacement { get; set; }
     public bool HasPlainNamedTabChild { get; set; }
     public bool UsesInheritedNamedTabs { get; set; }
+    public bool HasPlainNamedTabPath { get; set; }
+    public bool UsesDeepNamedTabs { get; set; }
     public StyleIndentOwnership IndentOwnership { get; } = indentOwnership;
     public bool HasIsolatedVerticalMargins => AuthorsOnlyTopMargin || IndentOwnership == StyleIndentOwnership.AutomaticMarginPair;
     public bool HasNamedIndentChain { get; set; }
@@ -736,11 +738,19 @@ internal sealed class TextStyles : IDisposable
             || !SupportsNamedTabGeometry(format)) { return false; }
         if (!ReferenceEquals(definition, owner))
         {
-            if (definition.Parent != owner.Key.Name) { return false; }
-            definition.UsesInheritedNamedTabs = true;
+            if (definition.Parent == owner.Key.Name) { definition.UsesInheritedNamedTabs = true; }
+            else
+            {
+                if (!definition.HasPlainNamedTabPath) { return false; }
+                owner.UsesDeepNamedTabs = true;
+            }
         }
         return true;
     }
+
+    public bool StyleInheritsNamedTabs(TextStyleDefinition definition) => definition.UsesInheritedNamedTabs
+        || definition.HasPlainNamedTabPath && definition.NamedTabOwner is { UsesDeepNamedTabs: true } owner
+            && !ReferenceEquals(definition, owner);
 
     public void UseWriterBodyTextName(TextStyleDefinition body) => writerBodyText = body;
     public void UseWriterStandardName(TextStyleDefinition standard, bool keepSingleSpacingLive)
@@ -933,6 +943,7 @@ internal sealed class TextStyles : IDisposable
         var alignmentPath = NamedAlignmentPath.None;
         TextStyleDefinition? namedPageBreakOwner = null;
         TextStyleDefinition? namedTabOwner = null;
+        var hasPlainNamedTabPath = false;
         WordStyleFormat result;
         while (true)
         {
@@ -949,6 +960,7 @@ internal sealed class TextStyles : IDisposable
                 alignmentPath = current.AlignmentPath;
                 namedPageBreakOwner = current.NamedPageBreakOwner;
                 namedTabOwner = current.NamedTabOwner;
+                hasPlainNamedTabPath = current.HasPlainNamedTabPath;
                 break;
             }
             if (!visiting.Add(current.Key)) { context.Part = current.Part; context.Invalid("Text style inheritance contains a cycle."); }
@@ -1077,18 +1089,28 @@ internal sealed class TextStyles : IDisposable
             {
                 if (patch.Paragraph.Tabs is { } ownTabs)
                 {
+                    hasPlainNamedTabPath = false;
                     // Word clears inherited stops by position. Moving the owner's stops can
                     // expose them again, even when the descendant's source set is empty.
                     if (namedTabOwner is not null) { namedTabOwner.HasNamedTabReplacement = true; }
                     else if (!inheritsTabs && item.Key.Scope == TextStyleScope.Named && SupportsNamedTabGeometry(result)
                         && ownTabs.All(stop => stop is { Position: > 0, Alignment: "left" or "right", Leader: "none" }))
-                    { namedTabOwner = item; }
+                    {
+                        namedTabOwner = item;
+                        hasPlainNamedTabPath = true;
+                    }
                 }
-                else if (namedTabOwner is not null && item.Key.Scope == TextStyleScope.Named
-                    && item.Parent == namedTabOwner.Key.Name && SupportsNamedTabGeometry(result))
-                { namedTabOwner.HasPlainNamedTabChild = true; }
+                else if (namedTabOwner is not null)
+                {
+                    if (item.Key.Scope == TextStyleScope.Named && item.Parent == namedTabOwner.Key.Name
+                        && SupportsNamedTabGeometry(result))
+                    { namedTabOwner.HasPlainNamedTabChild = true; }
+                    hasPlainNamedTabPath &= item.Key.Scope == TextStyleScope.Named
+                        && item.IndentOwnership == StyleIndentOwnership.NamedChild && item.Patch == WordStyleFormat.Empty;
+                }
             }
             item.NamedTabOwner = namedTabOwner;
+            item.HasPlainNamedTabPath = hasPlainNamedTabPath;
             item.HasNamedIndentChain = hasNamedIndentChain = item.IndentOwnership == StyleIndentOwnership.NamedRoot
                 || item.IndentOwnership == StyleIndentOwnership.NamedChild && hasNamedIndentChain;
             item.HasNamedFixedLineChain = hasNamedFixedLineChain =

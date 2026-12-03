@@ -137,6 +137,68 @@ public sealed class NamedParagraphTabTests
         Assert.Equal(new[] { "left:1440", "right:3360" }, TabStops(Paragraph(doc, "child")));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeepNamedTabsFollowPlainBranchesUnlessAnAuthoredResetBlocksTheOwner(bool reset)
+    {
+        const string branches = """
+            <style:style style:name="Bridge" style:family="paragraph" style:parent-style-name="Child"/>
+            <style:style style:name="Leaf" style:family="paragraph" style:parent-style-name="Bridge"/>
+            <style:style style:name="Peer" style:family="paragraph" style:parent-style-name="Bridge"/>
+            <style:style style:name="StyledBridge" style:family="paragraph" style:parent-style-name="Bridge">
+                <style:paragraph-properties fo:margin-top="5pt"/>
+            </style:style>
+            <style:style style:name="StyledLeaf" style:family="paragraph" style:parent-style-name="StyledBridge"/>
+            """;
+        const string resetStyle = """
+            <style:style style:name="Reset" style:family="paragraph" style:parent-style-name="Leaf">
+                <style:paragraph-properties><style:tab-stops/></style:paragraph-properties>
+            </style:style>
+            """;
+        const string body = """
+            <text:p text:style-name="Leaf">leaf<text:tab/>right</text:p>
+            <text:p text:style-name="StyledLeaf">styled<text:tab/>right</text:p>
+            <text:h text:style-name="Leaf" text:outline-level="1">heading<text:tab/>right</text:h>
+            <table:table><table:table-column/><table:table-row><table:table-cell>
+                <text:p text:style-name="Child">cell<text:tab/>right</text:p>
+            </table:table-cell></table:table-row></table:table>
+            """;
+        using var source = Package(body, "", Named(OwnerAndChild + branches + (reset ? resetStyle : "")));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var doc = Read(zip, "word/document.xml");
+        string[] stops = ["left:1440", "right:3360"];
+        Assert.Equal(stops, TabStops(Style(styles, "Owner")));
+        Chain("Owner", "Child", "Bridge", "Leaf");
+        Chain("Bridge", "Peer");
+        Chain("Bridge", "StyledBridge", "StyledLeaf");
+        foreach (var name in new[] { "Child", "Bridge", "Leaf", "Peer" })
+        {
+            Assert.Equal(reset ? stops : [], TabStops(Style(styles, name)));
+        }
+        var leaf = Paragraph(doc, "leaf");
+        Assert.Equal(Id(Style(styles, "Leaf")), Binding(leaf));
+        Assert.Equal(reset ? stops : [], TabStops(leaf));
+        foreach (var name in new[] { "StyledBridge", "StyledLeaf" })
+        {
+            Assert.Equal(stops, TabStops(Style(styles, name)));
+        }
+        foreach (var name in new[] { "styled", "heading", "cell" })
+        {
+            Assert.Equal(stops, TabStops(Paragraph(doc, name)));
+        }
+        if (reset) { Assert.Equal(new[] { "clear:1440", "clear:3360" }, TabStops(Style(styles, "Reset"))); }
+
+        void Chain(params string[] names)
+        {
+            for (var index = 1; index < names.Length; index++)
+            {
+                Assert.Equal(Id(Style(styles, names[index - 1])), Val(Style(styles, names[index]).Element(W + "basedOn")));
+            }
+        }
+    }
+
     private static string Named(string content) => "<office:styles>" + content + "</office:styles><office:master-styles/>";
 
     private static XElement Style(XDocument styles, string name) =>
