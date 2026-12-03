@@ -66,7 +66,8 @@ original `source` identities with the following `binding` roles.
 | `content.xml` | `officeDocument` follows the package relationship |
 | `styles.xml` | `styles` follows the office document's styles relationship |
 
-Standard custom XML properties identify the vocabulary. Literal or element metadata, fragments,
+Standard custom XML properties identify the vocabulary. XLSX uses the numbered item and
+properties pair that Calc retains when saving. Literal or element metadata, fragments,
 other resources, base overrides and other RDF serializations require diagnosed omission.
 Malformed XML and malformed known resource properties fail under either policy. The inventory
 profile excludes RDFa and general RDF interpretation.

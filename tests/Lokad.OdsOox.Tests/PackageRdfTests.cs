@@ -101,7 +101,7 @@ public sealed class PackageRdfTests
         await Inspect(bytes, document, path =>
         {
             using var zip = ZipFile.OpenRead(path);
-            Assert.Equal(inventoryRemains, zip.GetEntry("customXml/sourcePackage.xml") is not null);
+            Assert.Equal(inventoryRemains, zip.GetEntry(document ? "customXml/sourcePackage.xml" : "customXml/item1.xml") is not null);
             var main = SpreadsheetConversionTests.ReadXml(zip, document ? "word/document.xml" : "xl/worksheets/sheet1.xml");
             Assert.Contains("Inventory", main.Root?.Value ?? "");
         });
@@ -167,7 +167,7 @@ public sealed class PackageRdfTests
         using var bytes = Copy(fixture.Output);
         using (var zip = new ZipArchive(bytes, ZipArchiveMode.Update, true))
         {
-            var part = "customXml/sourcePackage.xml";
+            var part = document ? "customXml/sourcePackage.xml" : "customXml/item1.xml";
             var data = SpreadsheetConversionTests.ReadXml(zip, part);
             if (change is "term" or "redirect") { data.Descendants(Data + "statement").First().SetAttributeValue("resource", "urn:changed"); }
             else if (change == "missing") { data.Descendants(Data + "statement").First().Remove(); }
@@ -191,12 +191,13 @@ public sealed class PackageRdfTests
             if (change is "schema" or "properties-binding")
             {
                 XNamespace ds = "http://schemas.openxmlformats.org/officeDocument/2006/customXml";
-                var properties = SpreadsheetConversionTests.ReadXml(zip, "customXml/sourcePackageProps.xml");
+                var propertiesPart = document ? "customXml/sourcePackageProps.xml" : "customXml/itemProps1.xml";
+                var properties = SpreadsheetConversionTests.ReadXml(zip, propertiesPart);
                 properties.Descendants(ds + "schemaRef").Single().SetAttributeValue(ds + "uri", "urn:unrelated");
-                if (change == "schema") { Write(zip, "customXml/sourcePackageProps.xml", properties); }
+                if (change == "schema") { Write(zip, propertiesPart, properties); }
                 else
                 {
-                    NativeDocumentMutation.RedirectRelatedPart(zip, "customXml/sourcePackage.xml", "customXml/sourcePackageProps.xml", "customXml/alternateProps.xml", "customXmlProps", properties);
+                    NativeDocumentMutation.RedirectRelatedPart(zip, part, propertiesPart, "customXml/alternateProps.xml", "customXmlProps", properties);
                 }
             }
             if (change == "font")
@@ -314,9 +315,9 @@ public sealed class PackageRdfTests
     }
 
     [Theory]
-    [InlineData(false, "customXml/sourcePackage.xml")]
+    [InlineData(false, "customXml/item1.xml")]
     [InlineData(true, "customXml/sourcePackage.xml")]
-    [InlineData(false, "customXml/sourcePackageProps.xml")]
+    [InlineData(false, "customXml/itemProps1.xml")]
     [InlineData(true, "customXml/sourcePackageProps.xml")]
     public async Task OutstandingMetadataWritesRemainOwnedUntilReleasedAndPermitSameBudgetReplay(bool document, string part)
     {

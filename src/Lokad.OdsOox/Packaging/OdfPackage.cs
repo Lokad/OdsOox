@@ -40,6 +40,7 @@ internal sealed class OdfPackage
         this.context = context;
         this.budget = budget;
         this.mime = mime;
+        Rdf = new(mime == SpreadsheetMime);
     }
 
     public static async Task<OdfPackage> OpenAsync(Stream input, string mime, IMemoryBudget budget, ConversionContext context)
@@ -57,7 +58,7 @@ internal sealed class OdfPackage
     public bool IsDeclaredXml(string part) => identities.TryGetValue(part, out var entry) && entry.XmlDeclaration;
     public bool HasEquationParts { get; private set; }
     public long PartLength(string part) => identities[part].Length;
-    public PackageRdf Rdf { get; } = new();
+    public PackageRdf Rdf { get; }
     public IEnumerable<(string Name, string Media)> Images => identities.Values
         .Where(entry => entry.Media is "image/png" or "image/jpeg" or "image/svg+xml").Select(entry => (entry.Name, entry.Media ?? ""));
     public IEnumerable<string> Fonts => identities.Values.Where(entry => entry.Media == "font/sfnt").Select(entry => entry.Name);

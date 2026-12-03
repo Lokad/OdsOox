@@ -4,7 +4,7 @@ namespace Lokad.OdsOox;
 
 // Retain source inventory statements, with target roles resolved through live OPC relationships.
 // Fixed flags cover the entire supported graph, independent of input repetition.
-internal sealed class PackageRdf
+internal sealed class PackageRdf(bool spreadsheet)
 {
     public const string Namespace = "urn:lokad:odsoox:source-package:1";
     private const string Rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -13,6 +13,9 @@ internal sealed class PackageRdf
     private const string Relationships = "http://schemas.openxmlformats.org/package/2006/relationships";
     private const string OfficeRelationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private const string CustomXml = "http://schemas.openxmlformats.org/officeDocument/2006/customXml";
+    // Calc imports custom XML from numbered item/property pairs and saves their links.
+    private readonly string itemName = spreadsheet ? "item1.xml" : "sourcePackage.xml";
+    private readonly string propertiesName = spreadsheet ? "itemProps1.xml" : "sourcePackageProps.xml";
     private Statement statements;
     public bool Any => statements != Statement.None;
 
@@ -97,7 +100,7 @@ internal sealed class PackageRdf
     public async Task WritePartsAsync(Func<string, Func<XmlWriter, Task>, Task> writePart)
     {
         if (!Any) { return; }
-        await writePart("customXml/sourcePackage.xml", async writer =>
+        await writePart("customXml/" + itemName, async writer =>
         {
             await writer.WriteStartElementAsync(null, "sourcePackage", Namespace).ConfigureAwait(false);
             if ((statements & (Statement.Document | Statement.HasContent | Statement.HasStyles)) != 0) { await Resource("", "package").ConfigureAwait(false); }
@@ -127,7 +130,7 @@ internal sealed class PackageRdf
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
         }).ConfigureAwait(false);
-        await writePart("customXml/sourcePackageProps.xml", async writer =>
+        await writePart("customXml/" + propertiesName, async writer =>
         {
             await writer.WriteStartElementAsync("ds", "datastoreItem", CustomXml).ConfigureAwait(false);
             // One deterministic, package-local data-store identity; no document clock or randomness.
@@ -139,13 +142,13 @@ internal sealed class PackageRdf
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
-        await writePart("customXml/_rels/sourcePackage.xml.rels", async writer =>
+        await writePart("customXml/_rels/" + itemName + ".rels", async writer =>
         {
             await writer.WriteStartElementAsync(null, "Relationships", Relationships).ConfigureAwait(false);
             await writer.WriteStartElementAsync(null, "Relationship", Relationships).ConfigureAwait(false);
             await writer.WriteAttributeStringAsync(null, "Id", null, "properties").ConfigureAwait(false);
             await writer.WriteAttributeStringAsync(null, "Type", null, OfficeRelationships + "/customXmlProps").ConfigureAwait(false);
-            await writer.WriteAttributeStringAsync(null, "Target", null, "sourcePackageProps.xml").ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "Target", null, propertiesName).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
@@ -157,7 +160,7 @@ internal sealed class PackageRdf
         await writer.WriteStartElementAsync(null, "Relationship", Relationships).ConfigureAwait(false);
         await writer.WriteAttributeStringAsync(null, "Id", null, "rIdSourcePackage").ConfigureAwait(false);
         await writer.WriteAttributeStringAsync(null, "Type", null, OfficeRelationships + "/customXml").ConfigureAwait(false);
-        await writer.WriteAttributeStringAsync(null, "Target", null, "../customXml/sourcePackage.xml").ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "Target", null, "../customXml/" + itemName).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
@@ -165,7 +168,7 @@ internal sealed class PackageRdf
     {
         if (!Any) { return; }
         const string types = "http://schemas.openxmlformats.org/package/2006/content-types";
-        foreach (var (name, type) in new[] { ("sourcePackage.xml", "application/xml"), ("sourcePackageProps.xml", "application/vnd.openxmlformats-officedocument.customXmlProperties+xml") })
+        foreach (var (name, type) in new[] { (itemName, "application/xml"), (propertiesName, "application/vnd.openxmlformats-officedocument.customXmlProperties+xml") })
         {
             await writer.WriteStartElementAsync(null, "Override", types).ConfigureAwait(false);
             await writer.WriteAttributeStringAsync(null, "PartName", null, "/customXml/" + name).ConfigureAwait(false);
