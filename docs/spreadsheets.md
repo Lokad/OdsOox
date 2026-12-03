@@ -167,6 +167,9 @@ numerator slots in standalone pictures and matching sign pairs. A Calc maximum n
 explicit minimum is redundant on a fixed worksheet fraction. En-US and nl-NL worksheet pairs
 with red negatives can mix caps of 99 for nonnegative values and 999 for negatives. These unequal
 and blank-whole sign pairs require loss permission in differential formats.
+With loss permission, named en-US worksheet pairs retain fixed sixteenths for nonnegative
+values and red fixed thirty-seconds for negatives. Excel can round exact midpoints
+differently in either branch.
 
 Calc's extended zero-filled numerators stay editable in worksheet pictures capped at 99 or
 999 with explicit minima. A wider maximum numerator retains leading optional slots up to

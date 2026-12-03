@@ -221,6 +221,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                                     || locale is (SpanishLocale or NetherlandsDutchLocale) && fraction == "# ???/???"
                                     || !regionalMixedFractionLocale && fraction is ("??/??" or "# ???/???" or "???/???" or "# ?/8" or "# ??/32"
                                         or "# 00/??" or "00/??" or "# 000/???" or "000/???")
+                                    || locale == UsEnglishLocale && scope == StyleScope.Named
+                                        && fraction == SpreadsheetNumberFormats.FixedThirtySecondSignMask
                                     || fractionDisplayLoss
                                     || IsGroupedSignFraction(fraction)
                                     || englishSignLocale && fraction is ("#,##0 00/??" or "#,##0 000/???" or "#,##0 ?/8" or "#,##0 ???/100")))
@@ -614,8 +616,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 };
             }
             if (signMask is null || numericFields != 1) { return ReadStandaloneZeroSection(); }
-            // In nl-NL the wide picture is qualified only as the red negative mapped branch.
-            if (locale == NetherlandsDutchLocale && signMask == "# ???/???"
+            // These pictures are qualified only as red negative mapped branches.
+            if ((locale == NetherlandsDutchLocale && signMask == "# ???/???"
+                || signMask == SpreadsheetNumberFormats.FixedThirtySecondSignMask)
                 && (signMaps != 1 || sectionColor != NumberSectionColor.Red)) { return null; }
             if (fractionDisplayLoss && signMaps == 0 && volatileDiagnostic is null) { return null; }
             var body = kind switch

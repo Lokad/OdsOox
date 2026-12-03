@@ -37,6 +37,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
 {
     public const string UnsupportedFormatProperty = "Conditional, colored or extended number-format properties are not implemented.";
     public const string ThresholdFractionMask = "# ??/??";
+    internal const string FixedThirtySecondSignMask = "# ?/32";
 
     internal static string? FractionSignDisplayLoss(string? locale, string mask) => (locale, mask) switch
     {
@@ -106,10 +107,19 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             if (sign.ThresholdAtOne && (differentMasks
                 || nonnegative is not { Color: NumberSectionColor.None, VolatileDiagnostic: not null }
                 || definitions.ContainsKey(new(StyleScope.StylesAutomatic, target)))) { continue; }
-            if (differentMasks && (definition.Kind != NumberFormatKind.Number
-                || sign is not { Mask: "# ???/???", LocaleId: "409" or OdsNumberStyleReader.NetherlandsDutchLocale,
-                    Color: NumberSectionColor.Red, NegativeBody: null }
-                || nonnegative is not { Mask: "# ??/??", Color: NumberSectionColor.None, VolatileDiagnostic: not null })) { continue; }
+            if (differentMasks)
+            {
+                if (definition.Kind != NumberFormatKind.Number
+                    || sign is not { Color: NumberSectionColor.Red, NegativeBody: null }
+                    || nonnegative is not { Color: NumberSectionColor.None, VolatileDiagnostic: not null }) { continue; }
+                if (sign.Mask == FixedThirtySecondSignMask)
+                {
+                    if (nonnegative.Mask != "# ?/16" || definitions.ContainsKey(new(StyleScope.StylesAutomatic, target))) { continue; }
+                    displayLoss = "Excel can round exact midpoints differently in this fixed-sixteenth and fixed-thirty-second fraction picture.";
+                }
+                else if (sign is not { Mask: "# ???/???", LocaleId: "409" or OdsNumberStyleReader.NetherlandsDutchLocale }
+                    || nonnegative.Mask != "# ??/??") { continue; }
+            }
             var unit = definition.Kind == NumberFormatKind.Currency ? "[$$-409]" : "";
             var locale = unit.Length != 0 ? unit : $"[$-{sign.LocaleId}]";
             var body = definition.Kind == NumberFormatKind.Percentage ? sign.Mask + "%" : sign.Mask;

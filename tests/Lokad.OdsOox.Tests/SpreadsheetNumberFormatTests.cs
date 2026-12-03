@@ -559,6 +559,61 @@ public sealed class SpreadsheetNumberFormatTests
         Assert.All(cells, cell => Assert.Equal(code, Code(zip, cell)));
     }
 
+    private const string SingleSlotThirtySecondFractionField = """
+        <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:denominator-value="32"/>
+        """;
+    private const string FixedSixteenthAndThirtySecondDisplayLoss =
+        "Excel can round exact midpoints differently in this fixed-sixteenth and fixed-thirty-second fraction picture.";
+
+    [Theory]
+    [InlineData(true, 32, 16, "#ff0000", true)]
+    [InlineData(false, 32, 16, "#ff0000", false)]
+    [InlineData(true, 16, 32, "#ff0000", false)]
+    [InlineData(true, 32, 32, "#ff0000", false)]
+    [InlineData(true, 32, 16, "#0000ff", false)]
+    public async Task UnequalFixedFractionSignsRequireTheQualifiedNamedRedPair(
+        bool named, int negativeDivisor, int positiveDivisor, string rgb, bool qualified)
+    {
+        var negative = negativeDivisor == 16 ? FixedFractionSignField : SingleSlotThirtySecondFractionField;
+        var positive = positiveDivisor == 16 ? FixedFractionSignField : SingleSlotThirtySecondFractionField;
+        var styles = AsymmetricFractionStyles(negative, positive, rgb);
+        var content = Table("""
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-0.015625"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0.03125" table:formula="of:=-[.A1]*2"/>
+            """);
+        using var source = named
+            ? SpreadsheetStyleTests.Package(styles.Replace("office:automatic-styles", "office:styles", StringComparison.Ordinal), "", content)
+            : SpreadsheetStyleTests.Package("", styles, content);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, output, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, output.Length);
+        Assert.Equal(qualified, Assert.Single(strict.Diagnostics).Message == FixedSixteenthAndThirtySecondDisplayLoss);
+
+        source.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        if (qualified)
+        {
+            Assert.Equal(FixedSixteenthAndThirtySecondDisplayLoss, Assert.Single(lossy.Diagnostics).Message);
+        }
+        else
+        {
+            Assert.Contains(lossy.Diagnostics, diagnostic => diagnostic.Message == SpreadsheetNumberFormatsWarning);
+            Assert.DoesNotContain(lossy.Diagnostics, diagnostic => diagnostic.Message == FixedSixteenthAndThirtySecondDisplayLoss);
+        }
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        Assert.Equal(new[] { "-0.015625", "0", "0.03125" }, cells.Select(cell => (string?)cell.Element(Main + "v")));
+        Assert.Equal("-A1*2", (string?)cells[2].Element(Main + "f"));
+        var code = qualified ? """[$-409]# ?/16;[RED]\(# ?/32\)""" : $"[$-409]\"(\"# ?/{negativeDivisor}\")\"";
+        Assert.All(cells, cell => Assert.Equal(code, Code(zip, cell)));
+    }
+
     private const string BlankWholeFixedFractionField = """
         <number:fraction number:min-integer-digits="2" number:min-numerator-digits="2" number:denominator-value="16"
             xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"
