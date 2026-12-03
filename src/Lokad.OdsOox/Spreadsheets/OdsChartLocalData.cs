@@ -234,7 +234,8 @@ internal sealed partial class OdsChartReader
                 || data.SeriesCell(1, yIndex) is not { Text: not null, Numeric: false }
                 || data.SeriesCell(1, xIndex) is not { Text: { } heading, Numeric: false }
                 || !heading.StartsWith("Series", StringComparison.Ordinal) || !IsGeneratedIndex(heading.AsSpan(6), xIndex - 1)
-                || value.DataLabel.HasCaptionSettings || value.Points is not null
+                || value.DataLabel.HasCaptionSettings
+                || value.Points?.Any(point => !point.MarkerInheritsSeriesPaint) == true
                 || value.XErrorBar is not null || value.YErrorBar is not null || value.Trendlines is not null)
             { return false; }
             var allowMissingPoints = explicitBlankMode is ChartBlankMode.Gap or ChartBlankMode.Zero

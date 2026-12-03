@@ -230,6 +230,84 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
+    [InlineData("square", "8pt", "8", "line")]
+    [InlineData("circle", "0.212cm", "6", "sparse")]
+    [InlineData("diamond", "0.318cm", "9", "marker-only")]
+    [InlineData("square", "8pt", null, "paint")]
+    [InlineData("square", "8pt", null, "automatic")]
+    [InlineData("square", "8pt", null, "repeated")]
+    public async Task LocalScatterKeepsOnlyQualifiedPointMarkerGeometry(string symbol, string width, string? size, string mode)
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", mode == "marker-only" ? "scatter-local-points" : "scatter-local");
+        var sparse = mode == "sparse";
+        using (var editable = new ZipArchive(source, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            var document = SpreadsheetConversionTests.ReadXml(editable, Part);
+            var plot = Assert.Single(document.Descendants(OdfChart + "plot-area"));
+            var series = plot.Elements(OdfChart + "series").First();
+            if (sparse)
+            {
+                SpreadsheetChartTests.StyleProperties(document, plot, "LocalSparseMarkerPlot")
+                    .SetAttributeValue(OdfChart + "treat-empty-cells", "leave-gap");
+                var rows = Assert.Single(document.Descendants(Table + "table-rows"));
+                rows.Elements(Table + "table-row").ElementAt(1).Elements(Table + "table-cell").ElementAt(1)
+                    .ReplaceWith(Number("NaN"));
+            }
+
+            var point = new XElement(OdfChart + "data-point");
+            series.Add(new XElement(OdfChart + "data-point",
+                sparse ? new XAttribute(OdfChart + "repeated", "2") : null), point);
+            if (mode == "repeated") { point.SetAttributeValue(OdfChart + "repeated", "2"); }
+            var marker = SpreadsheetChartTests.StyleProperties(document, point, "LocalScatterPoint");
+            marker.SetAttributeValue(OdfChart + "symbol-type", mode == "automatic" ? "automatic" : "named-symbol");
+            if (mode != "automatic") { marker.SetAttributeValue(OdfChart + "symbol-name", symbol); }
+            marker.SetAttributeValue(OdfChart + "symbol-width", width);
+            marker.SetAttributeValue(OdfChart + "symbol-height", width);
+            if (mode == "paint")
+            { Assert.IsType<XElement>(marker.Parent).Add(new XElement(Style + "graphic-properties", new XAttribute(Svg + "stroke-color", "#A48821"))); }
+            SpreadsheetChartTests.Write(editable, Part, document);
+        }
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        if (mode == "line")
+        {
+            using var refused = new MemoryStream();
+            var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+                SpreadsheetConversionTests.Convert(source, refused, budget, diagnostics, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+            Assert.Contains("Inherited marker paint may lag", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+            source.Position = 0;
+            diagnostics.Diagnostics.Clear();
+        }
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        if (size is null)
+        {
+            Assert.Contains(diagnostics.Diagnostics, row => row.Message.Contains("A chart-local scatter chart requires", StringComparison.Ordinal));
+            Assert.Null(zip.GetEntry("xl/charts/chart1.xml"));
+            return;
+        }
+
+        Assert.Single(diagnostics.Diagnostics, row => row.Message.Contains("Inherited marker paint may lag", StringComparison.Ordinal));
+        var chart = Assert.Single(SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml").Descendants(C + "scatterChart"));
+        Assert.Empty(chart.Descendants(C + "f"));
+        var seriesOutput = chart.Elements(C + "ser").ToArray();
+        var pointOutput = Assert.Single(seriesOutput[0].Elements(C + "dPt"));
+        Assert.Empty(seriesOutput[1].Elements(C + "dPt"));
+        Assert.Equal(sparse ? "2" : "1", (string?)pointOutput.Element(C + "idx")?.Attribute("val"));
+        Assert.Equal(symbol, (string?)pointOutput.Element(C + "marker")?.Element(C + "symbol")?.Attribute("val"));
+        Assert.Equal(size, (string?)pointOutput.Element(C + "marker")?.Element(C + "size")?.Attribute("val"));
+        Assert.Null(pointOutput.Element(C + "spPr"));
+        Assert.Equal("224080", (string?)Assert.Single(pointOutput.Descendants(A + "srgbClr")).Attribute("val"));
+        var x = Assert.IsType<XElement>(seriesOutput[0].Element(C + "xVal"));
+        Assert.Equal(sparse ? new[] { "-3", "12" } : ["-3", "2", "12"], Points(x, "numLit"));
+    }
+
+    [Theory]
     [InlineData("scatter-local-automatic-marker")]
     [InlineData("scatter-local-domain-alias")]
     [InlineData("scatter-local-missing-coordinate")]

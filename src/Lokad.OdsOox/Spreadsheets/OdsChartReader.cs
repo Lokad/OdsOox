@@ -1078,7 +1078,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             { context.Unsupported("Chart-local line markers retain their authored paint. The marker paint can stay fixed when the series line color changes."); }
             if (localScatter && series.Exists(item => item.Marker.Symbol is not null))
             { context.Unsupported("Chart-local scatter markers retain their authored paint. The marker paint can stay fixed when the series color changes."); }
-            if (localLine && series.Exists(item => item.Points is not null))
+            if ((localLine || localScatter) && series.Exists(item => item.Points is not null))
             { context.Unsupported("Chart-local point markers keep editable glyphs and sizes. Inherited marker paint may lag series color edits or stay fixed."); }
             if (localLineAxisDisplayLoss is not null) { context.Unsupported(localLineAxisDisplayLoss); }
         }
@@ -2044,7 +2044,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var area = !circular || style is null ? default : style.NativeFill ??= ReadFill(style.Graphic.Fill);
                 var outline = !circular || style is null ? default : style.NativeStroke ??= ReadStroke(style.Graphic.Stroke, null, default);
                 var offset = circular ? style?.SliceOffset : null;
-                var inheritsMarkerPaint = localLine && count == 1 && pointLabel == default && style is not null
+                var inheritsMarkerPaint = (localLine || localScatter) && count == 1 && pointLabel == default && style is not null
                     && style.Graphic == default && style.Marker is { Kind: MarkerKind.Named, Name: "square" or "diamond" or "circle" }
                     && HasSupportedLocalLineMarker(style.Marker);
                 var pointMarker = seriesSupportsMarkers && style is not null ? ReadPointMarker(style, inheritsMarkerPaint) : null;

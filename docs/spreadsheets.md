@@ -1432,7 +1432,8 @@ name starts its row. XLSX retains the bindings and the editor chooses the displa
   complete numeric pair. Explicit gap and zero policies preserve missing coordinates. Connected
   series also support span. Generated headings stay implicit. With loss permission, opaque
   straight lines and marker-only series keep square, diamond and circle markers with equal
-  dimensions in whole points or Calc's equivalent. Marker paint can stay fixed after a series color edit.
+  dimensions in whole points or Calc's equivalent. Individual point overrides that inherit series
+  paint retain their index, glyph and size. Marker paint may lag a series color edit or stay fixed.
 - **Local lines** use opaque strokes. Unstacked blanks can leave gaps, span or plot as zero.
   Unmarked stacks require explicit zero handling. Percentage stacks also require nonnegative data,
   an automatic value range, 20% ticks and an independent `0%` axis in the default or en-US locale.
