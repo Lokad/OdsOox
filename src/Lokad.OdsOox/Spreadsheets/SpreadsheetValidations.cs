@@ -207,14 +207,21 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var groupedOrigin = trackTemporal && IsGroupedTemporalTracker(lower, upper, op, allowEmpty, type == "time")
             && localOrigin is { } location && formulas.ValidationSourceSheet(location.Sheet) is { } owner
             ? location with { Sheet = owner } : (OpenFormula.LocalValidationBase?)null;
+        var absoluteLower = date1904 && IsAbsoluteDateCell(first, lower);
+        var absoluteUpper = date1904 && IsAbsoluteDateCell(second, upper);
         return new(type, op, lower, upper)
         {
             GroupedTemporalOrigin = groupedOrigin,
-            UseCallerDate1904BlankGuard = date1904 && (IsAbsoluteDateCell(first, lower) && IsAbsoluteDateCell(second, upper)
-                || !allowEmpty && op == "notBetween" && lower is InlineValidationOperand literal && upper is InlineValidationOperand
-                    && TryNumber(first, out _) && TryNumber(second, out _)
-                    && literal.Value.Length + CurrentValidationCell.Length + "IF(ISBLANK(),NA(),)".Length <= 255)
+            UseCallerDate1904BlankGuard = date1904
+                && (absoluteLower && (absoluteUpper || FitsDateLiteral(second, upper, allowEmpty))
+                    || (absoluteUpper || !allowEmpty && FitsDateLiteral(second, upper, false))
+                        && FitsDateLiteral(first, lower, true))
         };
+
+        bool FitsDateLiteral(ReadOnlySpan<char> source, ValidationOperand operand, bool guarded)
+            => operand is InlineValidationOperand literal && TryNumber(source, out _)
+                && (!guarded || literal.Value.Length + CurrentValidationCell.Length
+                    + (allowEmpty ? "IF(ISBLANK(),0,)".Length : "IF(ISBLANK(),NA(),)".Length) <= 255);
 
         bool IsAbsoluteDateCell(ReadOnlySpan<char> source, ValidationOperand operand)
         {

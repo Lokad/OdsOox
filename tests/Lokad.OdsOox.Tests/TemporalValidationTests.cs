@@ -681,7 +681,10 @@ public sealed class TemporalValidationTests
         Assert.StartsWith(caller + "NA(),_OdsOox.ValidationRange", validations["D23"].Element(ns + "formula1")?.Value);
         Assert.StartsWith("_OdsOox.ValidationRange", validations["D23"].Element(ns + "formula2")?.Value);
         Assert.Equal("0", (string?)validations["D23"].Attribute("allowBlank"));
-        for (var row = 6; row <= 10; row++)
+        Assert.Equal(caller + "NA(),1.25)", validations["D7"].Element(ns + "formula1")?.Value);
+        Assert.StartsWith("_OdsOox.ValidationRange", validations["D7"].Element(ns + "formula2")?.Value);
+        Assert.Equal("0", (string?)validations["D7"].Attribute("allowBlank"));
+        foreach (var row in new[] { 6, 8, 9, 10 })
         {
             Assert.StartsWith($"IF(ISBLANK(D{row}),", validations[$"D{row}"].Element(ns + "formula1")?.Value);
             Assert.Equal("0", (string?)validations[$"D{row}"].Attribute("allowBlank"));
@@ -700,6 +703,78 @@ public sealed class TemporalValidationTests
             Assert.StartsWith(caller + "NA(),_OdsOox.ValidationRange", deniedFormula);
             Assert.StartsWith(caller + fallback + ",_OdsOox.ValidationRange", allowed.Element(ns + "formula1")?.Value);
         }
+    }
+
+    [Theory]
+    [InlineData("-is-between", "between", true, true, "0")]
+    [InlineData("-is-between", "between", true, false, "NA()")]
+    [InlineData("-is-between", "between", false, true, "0")]
+    [InlineData("-is-not-between", "notBetween", true, true, "1")]
+    [InlineData("-is-not-between", "notBetween", true, false, "NA()")]
+    [InlineData("-is-not-between", "notBetween", false, true, "1")]
+    [InlineData("-is-not-between", "notBetween", false, false, "NA()")]
+    public async Task Native1904DateIntervalKeepsOneAbsoluteBoundAndOneLiteral(string condition, string operation,
+        bool referenceFirst, bool allowBlank, string blankFallback)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        const string literal = "43831.25";
+        const string reference = "[$Entry.$B$1]";
+        var bounds = referenceFirst ? $"{reference},{literal}" : $"{literal},{reference}";
+        var rule = Rule("Mixed", "date", $"{condition}({bounds})", allowBlank ? "true" : "false", "Entry.D1");
+        using var input = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + rule
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(BoundCell("Mixed", false)));
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var native = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+        var defined = Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(ns + "definedName"));
+        Assert.Equal("'Entry'!$B$1", defined.Value);
+        Assert.Equal("date", (string?)native.Attribute("type"));
+        Assert.Equal(operation, (string?)native.Attribute("operator"));
+        Assert.Equal(allowBlank ? "1" : "0", (string?)native.Attribute("allowBlank"));
+        var name = (string?)defined.Attribute("name");
+        var first = referenceFirst ? name : literal;
+        var second = referenceFirst ? literal : name;
+        var guard = $"IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4))),{blankFallback},";
+        Assert.Equal(guard + first + ")", native.Element(ns + "formula1")?.Value);
+        Assert.Equal(allowBlank ? guard + second + ")" : second, native.Element(ns + "formula2")?.Value);
+    }
+
+    [Fact]
+    public async Task Native1904DateIntervalKeepsTheOriginalGuardOutsideTheMixedBoundLimit()
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        const string guard = "IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4))),0,";
+        var exact = "1." + new string('0', 255 - guard.Length - 4) + "5";
+        var tooLong = exact + "0";
+        var rules = string.Concat(
+            Rule("Exact", "date", "-is-between([$Entry.$A$1]," + exact + ")", "true", "Entry.D1"),
+            Rule("TooLong", "date", "-is-between([$Entry.$A$1]," + tooLong + ")", "true", "Entry.D2"),
+            Rule("Implicit", "date", "-is-between([.$A$1],1.25)", "true", "Entry.D3"),
+            Rule("Grouped", "date", "-is-between([$Entry.$A$1],1.25)", "true", "Entry.D4"),
+            Rule("DatesOnlyDeny", "date", "-is-between(43830.75,43832.25)", "false", "Entry.D5"),
+            Rule("DatesOnlyAllow", "date", "-is-between(43830.75,43832.25)", "true", "Entry.D6"));
+        var rows = string.Concat(BoundCell("Exact", false), BoundCell("TooLong", false),
+            BoundCell("Implicit", false), BoundCell("Grouped", true),
+            BoundCell("DatesOnlyDeny", false), BoundCell("DatesOnlyAllow", false));
+        using var input = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + rules
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows));
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var validations = SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation").ToDictionary(
+            r => (string?)r.Attribute("sqref") ?? "", r => r);
+        var formula = validations["D1"].Element(ns + "formula2")?.Value ?? "";
+        Assert.Equal(255, formula.Length);
+        Assert.Equal(guard + exact + ")", formula);
+        Assert.Equal("IF(ISBLANK(D2),0," + tooLong + ")", validations["D2"].Element(ns + "formula2")?.Value);
+        Assert.Equal("0", (string?)validations["D2"].Attribute("allowBlank"));
+        Assert.Equal("IF(ISBLANK(D3),0,1.25)", validations["D3"].Element(ns + "formula2")?.Value);
+        Assert.Equal("IF(ISBLANK(D4),0,1.25)", validations["D4:E4"].Element(ns + "formula2")?.Value);
+        Assert.Equal("IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4))),NA(),43830.75)", validations["D5"].Element(ns + "formula1")?.Value);
+        Assert.Equal("43832.25", validations["D5"].Element(ns + "formula2")?.Value);
+        Assert.Equal("43830.75", validations["D6"].Element(ns + "formula1")?.Value);
+        Assert.Equal("1", (string?)validations["D6"].Attribute("allowBlank"));
     }
 
     [Fact]
