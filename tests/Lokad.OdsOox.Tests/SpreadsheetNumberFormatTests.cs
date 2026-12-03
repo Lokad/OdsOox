@@ -615,6 +615,22 @@ public sealed class SpreadsheetNumberFormatTests
             GroupedSixteenthField + (nonnegativeFeet ? FeetSignText : ""), ("en", "GB", "809"),
             ("#,##0 ?/16", GroupedSixteenthDisplayLoss, " ft"), qualified);
 
+    [Theory]
+    [InlineData(true, "#ff0000", "", "", true)]
+    [InlineData(true, "#ff0000", " m", " m", true)]
+    [InlineData(false, "#ff0000", "", "", false)]
+    [InlineData(true, "#ff0000", " m", "", false)]
+    [InlineData(true, "#ff0000", " ft", " ft", false)]
+    [InlineData(true, "#0000ff", "", "", false)]
+    public Task GermanGroupedSixteenthSignsRequireMatchingNamedMetrePictures(
+        bool named, string rgb, string negativeUnit, string nonnegativeUnit, bool qualified)
+    {
+        return AssertGroupedFixedFractionSignPair(named, rgb, Field(negativeUnit), Field(nonnegativeUnit), ("de", "DE", "407"),
+            ("#,##0 ?/16", GroupedSixteenthDisplayLoss, negativeUnit), qualified);
+
+        static string Field(string unit) => unit.Length == 0 ? GroupedSixteenthField : GroupedSixteenthField + $"<number:text>{unit}</number:text>";
+    }
+
     private const string GroupedThirtySecondField = """
         <number:fraction number:min-integer-digits="1" number:grouping="true"
             number:min-numerator-digits="2" number:denominator-value="32"/>
