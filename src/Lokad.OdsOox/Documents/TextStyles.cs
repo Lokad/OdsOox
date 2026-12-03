@@ -1094,7 +1094,8 @@ internal sealed class TextStyles : IDisposable
                     // expose them again, even when the descendant's source set is empty.
                     if (namedTabOwner is not null) { namedTabOwner.HasNamedTabReplacement = true; }
                     else if (!inheritsTabs && item.Key.Scope == TextStyleScope.Named && SupportsNamedTabGeometry(result)
-                        && ownTabs.All(stop => stop is { Position: > 0, Alignment: "left" or "right", Leader: "none" }))
+                        && ownTabs.All(stop => stop is
+                            { Position: > 0, Alignment: "left" or "center" or "right", Leader: "none" or "dot" }))
                     {
                         namedTabOwner = item;
                         hasPlainNamedTabPath = true;

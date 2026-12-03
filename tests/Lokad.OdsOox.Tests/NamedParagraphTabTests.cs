@@ -199,6 +199,72 @@ public sealed class NamedParagraphTabTests
         }
     }
 
+    [Theory]
+    [InlineData("center", "", true, false)]
+    [InlineData("left", ".", true, false)]
+    [InlineData("center", ".", true, false)]
+    [InlineData("left", "-", false, false)]
+    [InlineData("char", ".", false, false)]
+    [InlineData("center", ".", false, true)]
+    public async Task CenteredOrDottedNamedStopsStayEditableWithinTheQualifiedGraph(
+        string alignment, string fill, bool inherits, bool partialReplacement)
+    {
+        var leader = fill == "" ? "" : $"""style:leader-text="{fill}" """;
+        var named = $"""
+            <style:style style:name="Owner" style:family="paragraph">
+              <style:paragraph-properties><style:tab-stops>
+                <style:tab-stop style:position="72pt" style:type="{alignment}" style:char="." {leader}/>
+                <style:tab-stop style:position="168pt" style:type="right" {leader}/>
+              </style:tab-stops></style:paragraph-properties>
+              <style:text-properties fo:language="en" fo:country="US"/>
+            </style:style>
+            <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner"/>
+            <style:style style:name="Leaf" style:family="paragraph" style:parent-style-name="Child"/>
+            """;
+        const string replacement = """
+            <style:style style:name="Partial" style:family="paragraph" style:parent-style-name="Leaf">
+              <style:paragraph-properties><style:tab-stops>
+                <style:tab-stop style:position="102pt" style:type="left"/>
+              </style:tab-stops></style:paragraph-properties>
+            </style:style>
+            """;
+        const string body = """
+            <text:p text:style-name="Leaf">leaf<text:tab/>right</text:p>
+            <text:h text:style-name="Leaf" text:outline-level="1">heading<text:tab/>right</text:h>
+            """;
+        using var source = Package(body, "", Named(named + (partialReplacement ? replacement : "")));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var doc = Read(zip, "word/document.xml");
+        var owner = Style(styles, "Owner");
+        var child = Style(styles, "Child");
+        var leaf = Style(styles, "Leaf");
+        var paragraph = Paragraph(doc, "leaf");
+        Assert.Equal(Id(owner), Val(child.Element(W + "basedOn")));
+        Assert.Equal(Id(child), Val(leaf.Element(W + "basedOn")));
+        Assert.Equal(Id(leaf), Binding(paragraph));
+        var nativeAlignment = alignment == "char" ? "decimal" : alignment;
+        string? nativeLeader = fill switch { "." => "dot", "-" => "hyphen", _ => null };
+        AssertStops(owner);
+        AssertStops(Paragraph(doc, "heading"));
+        foreach (var node in new[] { child, leaf, paragraph })
+        {
+            if (inherits) { Assert.Empty(TabStops(node)); }
+            else { AssertStops(node); }
+        }
+        if (partialReplacement)
+        {
+            Assert.Equal(new[] { "clear:1440", "left:2040", "clear:3360" }, TabStops(Style(styles, "Partial")));
+        }
+
+        void AssertStops(XElement node)
+        {
+            Assert.Equal(new[] { nativeAlignment + ":1440", "right:3360" }, TabStops(node));
+            var tabs = node.Element(W + "pPr")?.Element(W + "tabs")?.Elements(W + "tab") ?? [];
+            Assert.All(tabs, tab => Assert.Equal(nativeLeader, (string?)tab.Attribute(W + "leader")));
+        }
+    }
+
     private static string Named(string content) => "<office:styles>" + content + "</office:styles><office:master-styles/>";
 
     private static XElement Style(XDocument styles, string name) =>
