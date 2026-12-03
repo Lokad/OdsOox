@@ -1625,6 +1625,8 @@ native references.
 
 For direct absolute row and column sources, hidden dropdowns accept both the ODF
 spelling `none` and Calc's saved spelling `no` with its producer metadata.
+Calc's spelling also qualifies for an unshadowed workbook name bound to a direct
+absolute vector when the rule disallows blanks. The native rule follows name edits.
 A complete `TRANSPOSE` of one direct absolute row or column with at least two cells
 uses that vector as the live source for Calc's hidden lists. Shown lists require a
 different mapping because Calc formats array captions using the recipient cell.

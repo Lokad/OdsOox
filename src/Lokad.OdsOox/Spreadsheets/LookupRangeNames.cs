@@ -138,7 +138,9 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
                 basis = OpenFormula.ReadNameAliasBasis(origin);
                 if (basis is null) { target = null; branches = null; }
             }
-            if (range.Bounds is not { Rows: > 1, Columns: > 1 }) { fixedRangeSheet = null; }
+            if (range.Bounds is not { Rows: > 1, Columns: > 1 }
+                && (sheet is not null || range.Bounds is not ({ Rows: 1, Columns: > 1 } or { Columns: 1, Rows: > 1 })))
+            { fixedRangeSheet = null; }
             Record(sheet, name, range, target, basis, branches, fixedRangeSheet);
         }
     }
@@ -230,6 +232,11 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         return entries?.GetValueOrDefault(name).Dependency;
     }
 
+    public bool IsUnshadowedFixedValidationVector(string name)
+        => global.TryGetValue(name, out var binding) && binding.FixedRangeSheet is { } sheet
+            && binding.Range.Bounds is { Rows: 1, Columns: > 1 } or { Columns: 1, Rows: > 1 }
+            && ContainsWorksheet(sheet) && !HasLocalName(name);
+
     public NamedValidationRectangle? FixedValidationRectangle(string name, string? caller)
     {
         caller ??= FirstWorksheet;
@@ -253,7 +260,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         if (binding.Dependency is { Selector: false, Targets: [{ Sheet: null } target] })
         {
             if (!global.TryGetValue(target.Name, out source) || source.FixedRangeSheet is null
-                || HasLocalName(target.Name)) { return null; }
+                || source.Range.Bounds is not { Rows: > 1, Columns: > 1 } || HasLocalName(target.Name)) { return null; }
         }
         return ValidationRectangle(binding, source, null);
     }
@@ -390,7 +397,15 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
             names = scope.Names;
         }
         if (names.ContainsKey(name)) { return; } // The main parser diagnoses duplicate declarations.
-        Retain(160 + 2L * (name.Length + (long)(fixedRangeSheet?.Length ?? 0)));
+        var fixedSheetLength = fixedRangeSheet?.Length ?? 0;
+        if (range.Bounds is { Rows: 1 } or { Columns: 1 } && fixedRangeSheet is { } sourceSheet
+            && local.TryGetValue(sourceSheet, out var owner))
+        {
+            // Fixed workbook vectors can refer to an already admitted worksheet name.
+            fixedRangeSheet = owner.Name;
+            fixedSheetLength = 0;
+        }
+        Retain(160 + 2L * (name.Length + (long)fixedSheetLength));
         RangeDependency? dependency = null;
         if (target is not null || selector is not null)
         {

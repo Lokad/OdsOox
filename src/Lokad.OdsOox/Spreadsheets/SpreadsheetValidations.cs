@@ -76,12 +76,13 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var condition = Compile(source, basis, reader, allowEmpty, displayList);
         // Calc writes "no" for a hidden dropdown, including in its ODF 1.3 save.
         if (displayList == "no" && calcProducer && condition is
-            {
-                Type: "list",
-                First: ReferencedValidationOperand { Source: ReferencedValidationSource { ListRange:
-                    { IsVector: true, HasRelativeAxes: false, Sheet: { } sourceSheet,
-                        First: { Row: > 0, Column: > 0 }, Last: { Row: > 0, Column: > 0 } } } }
-            } && formulas.ValidationSourceSheet(sourceSheet) is not null)
+            { Type: "list", First: ReferencedValidationOperand { Source: ReferencedValidationSource reference } }
+            && (reference.ListRange is { IsVector: true, HasRelativeAxes: false, Sheet: { } sourceSheet,
+                    First: { Row: > 0, Column: > 0 }, Last: { Row: > 0, Column: > 0 } }
+                && formulas.ValidationSourceSheet(sourceSheet) is not null
+                // With blanks allowed, Excel can accept a nonmember if a named source contains a blank.
+                || !allowEmpty && reference is { Kind: ValidationFormulaKind.ListReference, Scoped: true, Expression: { } identifier }
+                && formulas.IsUnshadowedFixedValidationVector(identifier)))
         { displayList = "none"; }
         if (displayList is not (null or "none" or "unsorted" or "sort-ascending")) { context.Invalid("The validation list-display mode is invalid."); }
         if (condition?.Type == "list" && displayList == "sort-ascending"

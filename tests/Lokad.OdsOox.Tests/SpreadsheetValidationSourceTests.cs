@@ -95,6 +95,56 @@ public sealed class SpreadsheetValidationSourceTests
         return input;
     }
 
+    [Theory]
+    [InlineData("$Other.$A$1:.$A$3", false, false, "LibreOffice/26.8.2.2", "'Other'!$A$1:$A$3")]
+    [InlineData("$Other.$A$1:.$C$1", false, false, "LibreOffice/26.8.2.2", "'Other'!$A$1:$C$1")]
+    [InlineData("$Other.$A$1:.$A$3", true, false, "LibreOffice/26.8.2.2", null)]
+    [InlineData("$Other.$A$1:.$A$3", false, true, "LibreOffice/26.8.2.2", null)]
+    [InlineData("$Other.$A1:.$A3", false, false, "LibreOffice/26.8.2.2", null)]
+    [InlineData("$Other.$A$1:.$B$3", false, false, "LibreOffice/26.8.2.2", null)]
+    [InlineData("$Other.$A$1:.$A$3", false, false, "Independent", null)]
+    public async Task HiddenFixedWorkbookNamePreservesTheLiveDefinedRange(string range, bool allowBlank,
+        bool shadow, string generator, string? expected)
+    {
+        var attributes = $"table:display-list=\"no\" table:allow-empty-cell=\"{(allowBlank ? "true" : "false")}\" table:base-cell-address=\"$Entry.$A$1\"";
+        var definition = SpreadsheetValidationTests.Rule("of:cell-content-is-in-list(Choices)", attributes, "");
+        var local = shadow ? """
+            <table:named-expressions><table:named-range table:name="cHoIcEs" table:base-cell-address="$Other.$A$1"
+              table:cell-range-address="$Other.$D$1:.$D$3"/></table:named-expressions>
+            """ : "";
+        using var input = SpreadsheetStyleTests.Package("", "", "<table:content-validations>" + definition
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table("<table:table-row>"
+                + SpreadsheetValidationTests.Cell + "</table:table-row>")
+            + $$"""
+            <table:table table:name="Other"><table:table-column/><table:table-row><table:table-cell/></table:table-row>{{local}}</table:table>
+            <table:named-expressions><table:named-range table:name="Choices" table:base-cell-address="$Entry.$A$1"
+              table:cell-range-address="{{range}}"/></table:named-expressions>
+            """);
+        MetadataTestPackages.WithMetadata(input, $"<meta:generator>{generator}</meta:generator>");
+        if (expected is null)
+        {
+            await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput);
+            return;
+        }
+
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        Assert.Equal(2, book.Descendants(S + "sheet").Count());
+        var names = book.Descendants(S + "definedName").ToArray();
+        var original = Assert.Single(names, n => n.Attribute("hidden") is null);
+        var alias = Assert.Single(names, n => (string?)n.Attribute("hidden") == "1");
+        Assert.Equal("Choices", (string?)original.Attribute("name"));
+        Assert.Equal(expected, original.Value);
+        Assert.Equal("Choices", alias.Value);
+        Assert.Equal("0", (string?)alias.Attribute("localSheetId"));
+        var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation"));
+        Assert.Equal("1", (string?)rule.Attribute("showDropDown"));
+        Assert.Equal("0", (string?)rule.Attribute("allowBlank"));
+        Assert.Equal("'Entry'!" + (string?)alias.Attribute("name"), rule.Element(S + "formula1")?.Value);
+    }
+
     [Fact]
     public async Task DefinedNameOperandsKeepIdentityAndLiteralEscapeText()
     {
