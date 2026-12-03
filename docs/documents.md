@@ -346,6 +346,10 @@ Horizontal LTR/RTL inherit and reset (`page` selects LTR). Logical alignment fol
 and physical alignment keeps its edge. Vertical or sideways writing, automatic direction and
 RTL layout objects need loss permission.
 
+Ordinary unindented LTR body paragraphs keep centered alignment editable on a named owner
+and its plain immediate child. Branches with authored descendant alignment overrides keep
+direct values. Word can remove equal alignment overrides on save.
+
 Top, middle and baseline character alignment inherit through named styles. Automatic styles keep
 local overrides. Bottom and explicit automatic alignment retain inherited alignment with loss
 permission.

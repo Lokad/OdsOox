@@ -844,6 +844,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             UsesNamedKeepNext = ordinaryBody && nativeBase.KeepNext == true && styles.UseNamedKeepNext(definition, format),
             UsesNamedKeepLines = ordinaryBody && !pages.HasUnmappedPageWritingMode
                 && nativeBase.KeepLines == true && styles.UseNamedKeepLines(definition, format),
+            UsesNamedAlignment = ordinaryBody && !pages.HasUnmappedPageWritingMode
+                && nativeBase.Alignment == "center" && styles.UseNamedAlignment(definition, format),
             UsesNamedTabs = ordinaryBody && !pages.HasUnmappedPageWritingMode
                 && format.Paragraph.Tabs is { Count: > 0 } && styles.UseNamedTabs(definition, format),
             HasLocalGlyphAlignment = nativeDefinition != definition && definition?.Patch.Paragraph.GlyphAlignment is not null,
@@ -1561,6 +1563,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         public bool OrdinaryBody { get; init; }
         public bool UsesNamedKeepNext { get; init; }
         public bool UsesNamedKeepLines { get; init; }
+        public bool UsesNamedAlignment { get; init; }
         public bool UsesNamedTabs { get; init; }
         public bool HasLocalGlyphAlignment { get; init; }
         public int? ExtendedCommentId { get; init; }
@@ -1575,6 +1578,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if (UseStyleIndents) { paragraph = paragraph with { Left = null, Right = null, FirstLine = null }; }
             if (UsesNamedKeepNext) { paragraph = paragraph with { KeepNext = null }; }
             if (UsesNamedKeepLines) { paragraph = paragraph with { KeepLines = null }; }
+            if (UsesNamedAlignment) { paragraph = paragraph with { Alignment = null }; }
             if (UsesNamedTabs) { paragraph = paragraph with { Tabs = null }; }
             if (!HasLocalGlyphAlignment && paragraph.GlyphAlignment is not null && paragraph.GlyphAlignment == NativeBase.GlyphAlignment)
             { paragraph = paragraph with { GlyphAlignment = null }; }

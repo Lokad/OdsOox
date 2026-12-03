@@ -1,0 +1,83 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class NamedParagraphAlignmentTests
+{
+    private const string Named = """
+        <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner"/>
+        <style:style style:name="Owner" style:family="paragraph">
+            <style:paragraph-properties fo:text-align="center" fo:line-height="18pt"/>
+        </style:style>
+        """;
+
+    [Fact]
+    public async Task CenteredBodyParagraphsAndTheirPlainChildStyleUseNativeInheritance()
+    {
+        const string body = Body + """<text:h text:style-name="Child" text:outline-level="1">heading</text:h>""";
+        using var source = Package(body, "", Styles(Named));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var document = Read(zip, "word/document.xml");
+        var owner = Style(styles, "Owner");
+        var child = Style(styles, "Child");
+        Assert.Equal("center", Value(owner, "jc"));
+        Assert.Null(Value(child, "jc"));
+        Assert.Equal(Id(owner), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal(Id(owner), Value(Paragraph(document, "owner"), "pStyle"));
+        Assert.Equal(Id(child), Value(Paragraph(document, "child"), "pStyle"));
+        Assert.Null(Value(Paragraph(document, "owner"), "jc"));
+        Assert.Null(Value(Paragraph(document, "child"), "jc"));
+        Assert.Equal("center", Value(Paragraph(document, "heading"), "jc"));
+        Assert.Equal("360", (string?)owner.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "line"));
+    }
+
+    [Theory]
+    [InlineData(true, "center")]
+    [InlineData(false, "left")]
+    public async Task EqualAndResetOverridesKeepTheirOwnBranch(bool named, string alignment)
+    {
+        var local = $"""
+            <style:style style:name="Override" style:family="paragraph" style:parent-style-name="Child">
+                <style:paragraph-properties fo:text-align="{alignment}"/>
+            </style:style>
+            """;
+        const string body = Body + """<text:p text:style-name="Override">override</text:p>""";
+        using var source = Package(body, named ? "" : local, Styles(named ? Named + local : Named));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        Assert.Equal("center", Value(Style(Read(zip, "word/styles.xml"), "Child"), "jc"));
+        var document = Read(zip, "word/document.xml");
+        Assert.Equal("center", Value(Paragraph(document, "owner"), "jc"));
+        Assert.Equal("center", Value(Paragraph(document, "child"), "jc"));
+        Assert.Equal(alignment, Value(Paragraph(document, "override"), "jc"));
+    }
+
+    [Theory]
+    [InlineData("fo:text-align=\"right\"", "right")]
+    [InlineData("fo:text-align=\"center\" style:writing-mode=\"rl-tb\"", "center")]
+    [InlineData("fo:text-align=\"center\" fo:margin-left=\"5pt\"", "center")]
+    public async Task OtherAlignmentOrGeometryKeepsDirectValues(string properties, string native)
+    {
+        using var source = Package(Body, "", Styles(Named.Replace("fo:text-align=\"center\"", properties, StringComparison.Ordinal)));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        Assert.Equal(native, Value(Style(Read(zip, "word/styles.xml"), "Child"), "jc"));
+        var document = Read(zip, "word/document.xml");
+        Assert.Equal(native, Value(Paragraph(document, "owner"), "jc"));
+        Assert.Equal(native, Value(Paragraph(document, "child"), "jc"));
+    }
+
+    private const string Body = """
+        <text:p text:style-name="Owner">owner</text:p>
+        <text:p text:style-name="Child">child</text:p>
+        """;
+
+    private static string Styles(string named) => "<office:styles>" + named + "</office:styles><office:master-styles/>";
+    private static XElement Style(XDocument styles, string name) =>
+        styles.Root!.Elements(W + "style").Single(s => (string?)s.Element(W + "name")?.Attribute(W + "val") == name);
+    private static XElement Paragraph(XDocument document, string text) =>
+        document.Descendants(W + "p").Single(p => p.Descendants(W + "t").Any(t => t.Value == text));
+    private static string? Value(XElement node, string key) => (string?)node.Element(W + "pPr")?.Element(W + key)?.Attribute(W + "val");
+    private static string? Id(XElement style) => (string?)style.Attribute(W + "styleId");
+}
