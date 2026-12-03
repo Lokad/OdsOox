@@ -202,6 +202,61 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.NotNull(zip.GetEntry("xl/worksheets/sheet2.xml"));
     }
 
+    [Fact]
+    public async Task UnmarkedLocalLineKeepsTypedLiteralsAndIndependentStroke()
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", "line-unmarked");
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var plot = Assert.Single(chart.Descendants(C + "lineChart"));
+        Assert.Empty(chart.Descendants(C + "f"));
+        Assert.Equal("standard", (string?)plot.Element(C + "grouping")?.Attribute("val"));
+        var series = plot.Elements(C + "ser").ToArray();
+        Assert.Equal(new[] { "Plan", "Actual" }, series.Select(s => s.Element(C + "tx")?.Element(C + "v")?.Value));
+        Assert.All(series, s =>
+        {
+            Assert.Equal(new[] { "Q1", "Edited quarter", "Q3" }, Points(s, "strLit"));
+            Assert.Equal("none", (string?)s.Element(C + "marker")?.Element(C + "symbol")?.Attribute("val"));
+        });
+        Assert.Equal(new[] { "10", "72.125", "15" }, Points(series[0], "numLit"));
+        Assert.Equal(new[] { "8", "13", "14" }, Points(series[1], "numLit"));
+        var lines = series.Select(s => Assert.Single(s.Descendants(A + "ln"))).ToArray();
+        Assert.Equal(new[] { "19800", "24480" }, lines.Select(line => (string?)line.Attribute("w")));
+        Assert.Equal(new[] { "285BC4", "BA582B" }, lines.Select(line => (string?)line.Descendants(A + "srgbClr").Single().Attribute("val")));
+        var sheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml");
+        var cell = sheet.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == "B3");
+        Assert.Equal("12", cell.Element(S + "v")?.Value);
+    }
+
+    [Theory]
+    [InlineData("line-marked")]
+    [InlineData("line-stacked")]
+    [InlineData("line-bare-values")]
+    [InlineData("line-linked-alternate-format")]
+    [InlineData("line-translucent")]
+    public async Task UnqualifiedLocalLineIsDiagnosedAndOmitted(string mutation)
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", mutation);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var refusal = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, refusal.Failure);
+        Assert.Equal(Part, Assert.Single(diagnostics.Diagnostics).Part);
+        diagnostics.Diagnostics.Clear();
+        source.Position = 0;
+        output.SetLength(0);
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains(diagnostics.Diagnostics, row => row.Message.Contains("A chart-local line chart requires", StringComparison.Ordinal));
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.Null(zip.GetEntry("xl/charts/chart1.xml"));
+        Assert.NotNull(zip.GetEntry("xl/worksheets/sheet2.xml"));
+    }
+
     [Theory]
     [InlineData("absolute")]
     [InlineData("relative")]
@@ -568,6 +623,41 @@ public sealed class SpreadsheetChartLocalDataTests
     private static IEnumerable<string> Points(XElement series, string kind)
         => Assert.Single(series.Descendants(C + kind)).Elements(C + "pt").Select(p => p.Element(C + "v")?.Value ?? "");
 
+    private static void LocalLine(XDocument document, XElement chart, XElement[] series, string mutation)
+    {
+        XNamespace svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+        XNamespace number = "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0";
+        chart.SetAttributeValue(OdfChart + "class", "chart:line");
+        for (var i = 0; i < series.Length; i++)
+        {
+            var item = series[i];
+            item.SetAttributeValue(OdfChart + "class", "chart:line");
+            var properties = SpreadsheetChartTests.StyleProperties(document, item, "LocalLine" + i);
+            properties.SetAttributeValue(OdfChart + "symbol-type", i == 0 && mutation == "line-marked" ? "automatic" : "none");
+            var graphics = new XElement(Style + "graphic-properties",
+                new XAttribute(svg + "stroke-color", i == 0 ? "#285bc4" : "#ba582b"),
+                new XAttribute(svg + "stroke-width", i == 0 ? "0.055cm" : "0.068cm"));
+            if (i == 0 && mutation == "line-translucent") { graphics.SetAttributeValue(svg + "stroke-opacity", "70%"); }
+            Assert.IsType<XElement>(properties.Parent).Add(graphics);
+        }
+        if (mutation == "line-bare-values")
+        { series[0].SetAttributeValue(OdfChart + "values-cell-range-address", "local-table.$B$2:$B$4"); }
+        if (mutation == "line-stacked")
+        {
+            var plot = Assert.Single(chart.Elements(OdfChart + "plot-area"));
+            SpreadsheetChartTests.StyleProperties(document, plot, "LocalLineStack")
+                .SetAttributeValue(OdfChart + "stacked", "true");
+        }
+        var axis = Assert.Single(chart.Descendants(OdfChart + "axis"), e => (string?)e.Attribute(OdfChart + "dimension") == "y");
+        var valueProperties = SpreadsheetChartTests.StyleProperties(document, axis, "LocalLineValueAxis");
+        valueProperties.SetAttributeValue(OdfChart + "link-data-style-to-source", "true");
+        var valueStyle = Assert.IsType<XElement>(valueProperties.Parent);
+        valueStyle.SetAttributeValue(Style + "data-style-name", "LocalLineValue");
+        var digits = new XElement(number + "number", new XAttribute(number + "min-integer-digits", "1"));
+        if (mutation == "line-linked-alternate-format") { digits.SetAttributeValue(number + "decimal-places", "2"); }
+        valueStyle.AddBeforeSelf(new XElement(number + "number-style", new XAttribute(Style + "name", "LocalLineValue"), digits));
+    }
+
     private static Task<MemoryStream> LocalChartAsync(string name, string value, string mutation)
         => SpreadsheetChartTests.AlterAsync(zip =>
         {
@@ -643,6 +733,7 @@ public sealed class SpreadsheetChartLocalDataTests
                 new XElement(Table + "table-header-rows",
                     Row(new XElement(Table + "table-cell", new XElement(Text + "p")), String(name), String("Actual"))),
                 rows));
+            if (mutation.StartsWith("line-", StringComparison.Ordinal)) { LocalLine(document, chart, series, mutation); }
             var pie = mutation.StartsWith("pie", StringComparison.Ordinal);
             if (pie || mutation.StartsWith("ring", StringComparison.Ordinal))
             {

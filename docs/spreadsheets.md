@@ -1409,9 +1409,10 @@ default fill. Blur is unsupported. Calc can ignore VML shadows.
 Inline and manifest-declared charts remain editable. Values and series names can bind to any
 authored worksheet. Plots include hidden cells by default and can exclude them. Errors stay in
 their cells. Manifest-declared clustered columns, automatic unstacked and row-oriented stacked
-areas, and single-series clockwise pies or doughnuts can use one explicit chart-local table. Plain string
-categories, series names and numeric values stay editable as literals in General format.
-Local area plots use zero for empty cells. Their ranges use a dot before each second
+areas, automatic unstacked lines, and single-series clockwise pies or doughnuts can use one explicit
+chart-local table. Plain string categories, series names and numeric values stay editable as literals
+in General format. Local lines require straight opaque strokes without markers and the gap policy
+for empty cells. Local areas use zero for empty cells. Both use a dot before each second
 endpoint, as in `local-table.A2:.A4`. A plot with `chart:series-source="rows"` uses the top row after
 the blank corner for categories and each later row for one series, with its name in the first column.
 Row-oriented stacked areas require an automatic plot and explicit `chart:treat-empty-cells="use-zero"`.
