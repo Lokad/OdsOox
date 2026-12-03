@@ -295,6 +295,9 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool PlainNamedLineChild { get; } = plainNamedLineChild;
     public bool HasNamedFixedLineChain { get; set; }
     public bool InheritsNamedLine { get; set; }
+    public TextStyleDefinition? NamedKeepOwner { get; set; }
+    public bool HasNamedKeepOverride { get; set; }
+    public bool UsesInheritedNamedKeep { get; set; }
     public StyleIndentOwnership IndentOwnership { get; } = indentOwnership;
     public bool HasIsolatedVerticalMargins => AuthorsOnlyTopMargin || IndentOwnership == StyleIndentOwnership.AutomaticMarginPair;
     public bool HasNamedIndentChain { get; set; }
@@ -449,6 +452,7 @@ internal sealed class TextStyles : IDisposable
     public void UseContextualSpacing() => HasContextualSpacing = true;
     public IEnumerable<TextStyleDefinition> Definitions => definitions.Values.Where(value => value.Key.Family != TextStyleFamily.Ruby);
     public string DefaultSourcePart => defaults.TryGetValue(TextStyleFamily.Paragraph, out var value) ? value.Part : "styles.xml";
+    private bool useNamedKeepGraph;
     private WordStyleFormat SourceDefault => defaults.TryGetValue(TextStyleFamily.Paragraph, out var value) ? Resolve(value) : WordStyleFormat.Empty;
     public WordStyleFormat Default => Initial.Overlay(SourceDefault);
     public WordRunFormat TextDefault => defaults.TryGetValue(TextStyleFamily.Character, out var value) ? Initial.Run.Overlay(Resolve(value).Run) : Initial.Run;
@@ -535,6 +539,7 @@ internal sealed class TextStyles : IDisposable
             finally { context.Part = part; }
         }
         var useNamedLineGraph = hasMasterStyles && SupportsNamedLineGeometry(Default);
+        useNamedKeepGraph = hasMasterStyles && SourceDefault.Paragraph.KeepNext is null;
         foreach (var value in definitions.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested(); Resolve(value);
@@ -601,6 +606,18 @@ internal sealed class TextStyles : IDisposable
             return owner is { Patch.Paragraph.LineSpacing: { Rule: WordLineSpacingRule.AtLeast, HasCompetingLeading: false } }
                 && SupportsNamedLineGeometry(ParagraphFormat(child));
         }
+    }
+
+    public bool UseNamedKeepNext(TextStyleDefinition? definition, WordStyleFormat format)
+    {
+        if (definition is not { Key.Scope: TextStyleScope.Named, NamedKeepOwner: { HasNamedKeepOverride: false } owner }
+            || !SupportsNamedLineGeometry(format)) { return false; }
+        if (!ReferenceEquals(definition, owner))
+        {
+            if (definition.Parent != owner.Key.Name) { return false; }
+            definition.UsesInheritedNamedKeep = true;
+        }
+        return true;
     }
 
     public void UseWriterBodyTextName(TextStyleDefinition body) => writerBodyText = body;
@@ -787,6 +804,7 @@ internal sealed class TextStyles : IDisposable
         var current = value;
         var hasNamedIndentChain = false;
         var hasNamedFixedLineChain = false;
+        TextStyleDefinition? namedKeepOwner = null;
         WordStyleFormat result;
         while (true)
         {
@@ -796,6 +814,7 @@ internal sealed class TextStyles : IDisposable
                 result = cached;
                 hasNamedIndentChain = current.HasNamedIndentChain;
                 hasNamedFixedLineChain = current.HasNamedFixedLineChain;
+                namedKeepOwner = current.NamedKeepOwner;
                 break;
             }
             if (!visiting.Add(current.Key)) { context.Part = current.Part; context.Invalid("Text style inheritance contains a cycle."); }
@@ -827,7 +846,17 @@ internal sealed class TextStyles : IDisposable
                 patch = patch with { Run = ResolveSizes(patch.Run, result.Run, fallback) };
             }
             context.Part = part;
+            var inheritsKeep = result.Paragraph.KeepNext is not null;
             result = result.Overlay(patch);
+            if (useNamedKeepGraph && item.Key.Paragraph && patch.Paragraph.KeepNext is { } ownKeep)
+            {
+                // Word can normalize local values during the owner's edit/save cycle.
+                // Keep the entire inherited path materialized when any descendant overrides it.
+                if (namedKeepOwner is not null) { namedKeepOwner.HasNamedKeepOverride = true; }
+                else if (ownKeep && !inheritsKeep && item.Key.Scope == TextStyleScope.Named && SupportsNamedLineGeometry(result))
+                { namedKeepOwner = item; }
+            }
+            item.NamedKeepOwner = namedKeepOwner;
             item.HasNamedIndentChain = hasNamedIndentChain = item.IndentOwnership == StyleIndentOwnership.NamedRoot
                 || item.IndentOwnership == StyleIndentOwnership.NamedChild && hasNamedIndentChain;
             item.HasNamedFixedLineChain = hasNamedFixedLineChain =

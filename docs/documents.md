@@ -359,6 +359,11 @@ left or right in single-column body flow if the table fits. Left allows a nonneg
 requires zero. Cell paragraph or text fallback, repeated rows or cells, header rows, merges,
 explicit row heights and vertically centered or bottom-aligned cells keep direct indents.
 
+Ordinary body paragraphs can follow an active named `fo:keep-with-next` owner
+and its immediate named child with a master-style group. An authored ancestor
+setting or descendant override keeps the branch's current settings direct. Word can normalize an
+equal-valued local override when saving.
+
 Widow and orphan counts inherit separately. A pair of twos enables widow control. Counts both
 at zero or one disable it. Other pairs keep the inherited flag with loss permission.
 
