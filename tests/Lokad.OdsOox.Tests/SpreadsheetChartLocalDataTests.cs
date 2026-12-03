@@ -331,6 +331,38 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
+    [InlineData("line-named-square-diamond", false, "400000", "square")]
+    [InlineData("line-named-circle-diamond", true, "137000,400000,400000", "circle")]
+    public async Task NamedMarkersAndRelativeDashesStayEditableTogether(string mutation, bool twoGroups, string lengths, string symbol)
+    {
+        using var source = await LocalLineDashAsync("400%", "200%", 1, false, dash =>
+        {
+            if (!twoGroups) { return; }
+            dash.SetAttributeValue(Draw + "dots1", "1");
+            dash.SetAttributeValue(Draw + "dots1-length", "137%");
+            dash.SetAttributeValue(Draw + "dots2", "2");
+        }, mutation);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Equal(2, diagnostics.Diagnostics.Count);
+        Assert.Contains(diagnostics.Diagnostics, row => row.Message.Contains("cannot retain shared editing", StringComparison.Ordinal));
+        Assert.Contains(diagnostics.Diagnostics, row => row.Message.Contains("marker paint can stay fixed", StringComparison.Ordinal));
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var line = Assert.Single(SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml").Descendants(C + "lineChart"));
+        Assert.Empty(line.Descendants(C + "f"));
+        var series = line.Elements(C + "ser").ToArray();
+        Assert.Equal(new[] { "10", "72.125", "15" }, Points(series[0], "numLit"));
+        var firstStroke = Assert.Single(series[0].Descendants(A + "custDash"));
+        Assert.Equal(lengths.Split(','), firstStroke.Elements(A + "ds").Select(stop => (string?)stop.Attribute("d")));
+        Assert.All(firstStroke.Elements(A + "ds"), stop => Assert.Equal("200000", (string?)stop.Attribute("sp")));
+        Assert.Empty(series[1].Descendants(A + "custDash"));
+        Assert.Equal(new[] { symbol, "diamond" }, series.Select(item => (string?)item.Element(C + "marker")?.Element(C + "symbol")?.Attribute("val")));
+    }
+
+    [Theory]
     [InlineData(null, "300%", "rect")]
     [InlineData("3", "300%", "rect")]
     [InlineData("1", "0.4cm", "rect")]
@@ -376,10 +408,14 @@ public sealed class SpreadsheetChartLocalDataTests
         length.Remove();
     }
 
-    private static async Task<MemoryStream> LocalLineDashAsync(string length, string space, int seriesCount, bool duplicate,
+    private static Task<MemoryStream> LocalLineDashAsync(string length, string space, int seriesCount, bool duplicate,
         Action<XElement>? changeDash)
+        => LocalLineDashAsync(length, space, seriesCount, duplicate, changeDash, "line-unmarked");
+
+    private static async Task<MemoryStream> LocalLineDashAsync(string length, string space, int seriesCount, bool duplicate,
+        Action<XElement>? changeDash, string mutation)
     {
-        var source = await LocalChartAsync("Plan", "72.125", "line-unmarked");
+        var source = await LocalChartAsync("Plan", "72.125", mutation);
         try
         {
             using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))

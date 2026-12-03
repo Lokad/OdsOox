@@ -1209,10 +1209,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             return true;
         }
 
-        static bool HasSupportedLocalLineMarker(MarkerStyle style, bool dashed)
+        static bool HasSupportedLocalLineMarker(MarkerStyle style)
         {
             if (style.Kind == MarkerKind.None) { return true; }
-            if (dashed || style is not
+            if (style is not
                 { Kind: MarkerKind.Named, Name: "square" or "diamond" or "circle" or "x" or "plus" or "arrow-up" or "horizontal-bar",
                     Width: { } width, Height: { } height } || width != height) { return false; }
             var points = decimal.Round(width, 0, MidpointRounding.AwayFromZero);
@@ -1830,7 +1830,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var markerStyle = (seriesStyle?.Marker ?? default).Inherit(plotMarker);
             var seriesSupportsMarkers = supportsMarkers || overlay;
             var marker = seriesSupportsMarkers ? ResolveMarker(markerStyle, series.Count, stroke.Color) : default;
-            if (localLine && (!HasSupportedLocalLineMarker(markerStyle, dash != default) || stroke is not
+            if (localLine && (!HasSupportedLocalLineMarker(markerStyle) || stroke is not
                 { Color: not null, Width: > 0, Opacity: null, Visible: not false }
                 || dash == default && seriesStyle?.Graphic.Stroke.Kind is not (null or "solid")))
             { valid = false; }

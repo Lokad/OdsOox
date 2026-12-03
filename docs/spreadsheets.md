@@ -1409,8 +1409,8 @@ name in the first column.
   pictures can make every fractional digit optional. Some editors show the decimal separator
   when the digits disappear. Plain French and German percentage pictures with a required
   fractional digit stay editable with loss permission. The editor can use its own decimal separator.
-  With loss permission, solid series can use named square, diamond, circle, cross, plus,
-  up-arrow or horizontal-bar markers. These use equal dimensions in whole points or
+  With loss permission, solid or qualified dashed series can use named square, diamond, circle,
+  cross, plus, up-arrow or horizontal-bar markers. These use equal dimensions in whole points or
   Calc's equivalent hundredth-millimeter sizes. Marker paint can stay fixed when the
   series line color changes.
   With loss permission, rectangular dashes keep one segment or two groups of one or two segments.
