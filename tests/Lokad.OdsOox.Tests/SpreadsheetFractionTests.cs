@@ -19,6 +19,7 @@ public sealed class SpreadsheetFractionTests
     [InlineData("number:min-integer-digits=\"0\" number:max-denominator-value=\"9\" number:min-denominator-digits=\"1\"", "# ?/?")]
     [InlineData("number:min-integer-digits=\"0\" number:max-denominator-value=\"99\" number:min-denominator-digits=\"1\"", "# ?/#?")]
     [InlineData("number:min-integer-digits=\"0\" number:min-numerator-digits=\"2\" number:max-denominator-value=\"99\" number:min-denominator-digits=\"2\"", "# ??/??")]
+    [InlineData(FractionExtension + TwoDigitFraction + "loext:max-numerator-digits=\"3\"", "#??/??")]
     [InlineData("number:min-numerator-digits=\"0\" number:max-denominator-value=\"99\" number:min-denominator-digits=\"0\"", "#/##")]
     [InlineData("number:grouping=\"true\" number:denominator-value=\"8\"", "?/8")]
     [InlineData("number:denominator-value=\"8\" number:max-denominator-value=\"9999999999999999999999999999999999999999999\"", "?/8")]
@@ -53,7 +54,6 @@ public sealed class SpreadsheetFractionTests
 
     [Theory]
     [InlineData(TwoDigitFraction, "loext:zeros-denominator-digits=\"1\"", "zeros-denominator-digits")]
-    [InlineData(TwoDigitFraction, "loext:max-numerator-digits=\"3\"", "max-numerator-digits")]
     [InlineData(TwoDigitFraction, "loext:zeros-numerator-digits=\"3\"", "zeros-numerator-digits")]
     [InlineData(TwoDigitFraction, "loext:max-numerator-digits=\"bad\"", "max-numerator-digits")]
     [InlineData(TwoDigitFraction, "loext:max-numerator-digits=\"31\"", "max-numerator-digits")]
