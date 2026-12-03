@@ -634,6 +634,18 @@ public sealed class SpreadsheetNumberFormatTests
             GroupedThirtySecondField + (nonnegativeFeet ? FeetSignText : ""), ("en", "GB", "809"),
             ("#,##0 ??/32", GroupedThirtySecondDisplayLoss), qualified);
 
+    [Theory]
+    [InlineData(true, false, false, true)]
+    [InlineData(true, true, true, true)]
+    [InlineData(false, false, false, false)]
+    [InlineData(true, true, false, false)]
+    public Task FrenchGroupedThirtySecondSignsRequireMatchingNamedRedPictures(
+        bool named, bool negativeFeet, bool nonnegativeFeet, bool qualified)
+        => AssertGroupedFixedFractionSignPair(named, "#ff0000",
+            GroupedThirtySecondField + (negativeFeet ? FeetSignText : ""),
+            GroupedThirtySecondField + (nonnegativeFeet ? FeetSignText : ""), ("fr", "FR", "40C"),
+            ("#,##0 ??/32", GroupedThirtySecondDisplayLoss), qualified);
+
     private static async Task AssertGroupedFixedFractionSignPair(bool named, string rgb, string negative, string positive,
         (string Language, string Country, string Code) locale, (string Mask, string DisplayLoss) picture, bool qualified)
     {
