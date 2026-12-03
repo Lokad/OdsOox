@@ -673,36 +673,43 @@ internal sealed class TextStyles : IDisposable
         if (definition is not { Key.Scope: TextStyleScope.Named,
                 NamedAlignmentOwner: { HasNamedAlignmentOverride: false, HasPlainNamedAlignmentChild: true } owner })
         { return NamedAlignmentUse.None; }
-        var use = ResolveNamedAlignmentUse(definition, owner, format);
-        if (use == NamedAlignmentUse.AlignmentIndentsAndDirection) { owner.AlignmentGraph = NamedAlignmentGraph.Used; }
+        var use = ResolveNamedAlignmentUse(definition, owner, format, out var followsGraph);
+        if (followsGraph) { owner.AlignmentGraph = NamedAlignmentGraph.Used; }
         if (use != NamedAlignmentUse.None && !ReferenceEquals(definition, owner))
         { definition.InheritedNamedAlignment = use; }
         return use;
     }
 
     public NamedAlignmentUse StyleNamedAlignment(TextStyleDefinition definition, WordStyleFormat format)
-        => definition is { Key.Scope: TextStyleScope.Named, NamedAlignmentOwner: { AlignmentGraph: NamedAlignmentGraph.Used } owner }
-            && !ReferenceEquals(definition, owner)
-            && ResolveNamedAlignmentUse(definition, owner, format) == NamedAlignmentUse.AlignmentIndentsAndDirection
-            ? NamedAlignmentUse.AlignmentIndentsAndDirection
-            : definition.InheritedNamedAlignment;
+    {
+        if (definition is { Key.Scope: TextStyleScope.Named, NamedAlignmentOwner: { AlignmentGraph: NamedAlignmentGraph.Used } owner }
+            && !ReferenceEquals(definition, owner))
+        {
+            var use = ResolveNamedAlignmentUse(definition, owner, format, out var followsGraph);
+            if (followsGraph) { return use; }
+        }
+        return definition.InheritedNamedAlignment;
+    }
 
     private NamedAlignmentUse ResolveNamedAlignmentUse(TextStyleDefinition definition, TextStyleDefinition owner,
-        WordStyleFormat format)
+        WordStyleFormat format, out bool followsGraph)
     {
+        followsGraph = false;
         var indented = OwnsNamedAlignmentIndents(owner.Patch.Paragraph, format);
         if (!indented && !SupportsNamedAlignment(format)) { return NamedAlignmentUse.None; }
 
-        var followsGraph = indented && owner.AlignmentGraph != NamedAlignmentGraph.None
+        var plainPath = indented && owner.AlignmentGraph != NamedAlignmentGraph.None
             && definition.AlignmentPath != NamedAlignmentPath.None;
         if (!ReferenceEquals(definition, owner))
         {
             if (definition.Patch != WordStyleFormat.Empty
                 || indented && definition.IndentOwnership != StyleIndentOwnership.NamedChild)
             { return NamedAlignmentUse.None; }
-            if (definition.Parent != owner.Key.Name && !followsGraph) { return NamedAlignmentUse.None; }
+            if (definition.Parent != owner.Key.Name && !plainPath) { return NamedAlignmentUse.None; }
         }
-        if (followsGraph) { return NamedAlignmentUse.AlignmentIndentsAndDirection; }
+        followsGraph = plainPath;
+        // A right-aligned style can reload as logical end, so keep its explicit LTR direction.
+        if (followsGraph && owner.Patch.Paragraph.Alignment == "center") { return NamedAlignmentUse.AlignmentIndentsAndDirection; }
         return indented ? NamedAlignmentUse.AlignmentAndIndents : NamedAlignmentUse.Alignment;
     }
 
@@ -1009,7 +1016,7 @@ internal sealed class TextStyles : IDisposable
                         && (ownsIndents || SupportsNamedAlignment(result)))
                     { namedAlignmentOwner = item; }
                     hasPlainNamedRightAlignmentChain = alignment == "right" && !ownsIndents && ReferenceEquals(namedAlignmentOwner, item);
-                    alignmentPath = alignment == "center" && ownsIndents && ReferenceEquals(namedAlignmentOwner, item)
+                    alignmentPath = ownsIndents && ReferenceEquals(namedAlignmentOwner, item)
                         ? NamedAlignmentPath.Owner : NamedAlignmentPath.None;
                 }
                 else

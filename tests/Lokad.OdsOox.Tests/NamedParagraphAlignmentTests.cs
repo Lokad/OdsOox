@@ -138,8 +138,9 @@ public sealed class NamedParagraphAlignmentTests
         Assert.Equal(Id(middle), (string?)grandchild.Element(W + "basedOn")?.Attribute(W + "val"));
         Assert.Equal("0", Value(owner, "bidi"));
         Assert.Equal("120", Indent(owner)?.Attribute(W + "firstLine")?.Value);
-        var usesGraph = alignment == "center" && !masksFirstLine;
-        CheckInheritance(middle, usesGraph || writesMiddle && !masksFirstLine);
+        var usesGraph = !masksFirstLine;
+        var inheritsDirection = usesGraph && alignment == "center";
+        CheckInheritance(middle, usesGraph);
         CheckInheritance(grandchild, usesGraph);
         CheckInheritance(Paragraph(doc, "owner"), !masksFirstLine);
         if (writesMiddle) { CheckInheritance(Paragraph(doc, "child"), !masksFirstLine); }
@@ -160,7 +161,7 @@ public sealed class NamedParagraphAlignmentTests
         void CheckInheritance(XElement paragraph, bool inheritsGeometry)
         {
             Assert.Equal(inheritsGeometry ? null : alignment, Value(paragraph, "jc"));
-            Assert.Equal(usesGraph ? null : "0", Value(paragraph, "bidi"));
+            Assert.Equal(inheritsDirection ? null : "0", Value(paragraph, "bidi"));
             if (inheritsGeometry) { Assert.Null(Indent(paragraph)); }
             else { Assert.NotNull(Indent(paragraph)); }
         }
@@ -266,6 +267,71 @@ public sealed class NamedParagraphAlignmentTests
             Assert.Equal("center", Value(paragraph, "jc"));
             Assert.Equal("0", Value(paragraph, "bidi"));
             Assert.Equal(first, (string?)Indent(paragraph)?.Attribute(W + "firstLine"));
+        }
+    }
+
+    [Theory]
+    [InlineData(4, true, false)]
+    [InlineData(20, false, true)]
+    public async Task RightAlignedParagraphsInheritDeepGeometryAndKeepExplicitDirection(int depth, bool writesBridge, bool masksBridge)
+    {
+        var named = Named.Replace("fo:text-align=\"center\"", """
+            fo:text-align="right" style:writing-mode="lr-tb"
+            fo:margin-left="24pt" fo:margin-right="12pt" fo:text-indent="6pt"
+            """, StringComparison.Ordinal);
+        var parentA = "Child";
+        var parentB = "Owner";
+        for (var level = 1; level <= depth; level++)
+        {
+            var a = $"A{level}";
+            var b = $"B{level}";
+            var local = masksBridge && level == 2 ? """<style:paragraph-properties fo:text-indent="0pt"/>""" : "";
+            named += $"""
+                <style:style style:name="{a}" style:family="paragraph" style:parent-style-name="{parentA}">{local}</style:style>
+                <style:style style:name="{b}" style:family="paragraph" style:parent-style-name="{parentB}"/>
+                """;
+            parentA = a;
+            parentB = b;
+        }
+        var root = writesBridge ? Body + """<text:p text:style-name="A2">bridge</text:p>"""
+            : """<text:p text:style-name="Owner">owner</text:p>""";
+        var body = root + $"""
+            <text:p text:style-name="{parentA}">leaf A</text:p>
+            <text:p text:style-name="{parentB}">leaf B</text:p>
+            <table:table table:name="Boundary"><table:table-column/><table:table-row><table:table-cell>
+                <text:p text:style-name="{parentB}">cell</text:p>
+            </table:table-cell></table:table-row></table:table>
+            """;
+        using var source = Package(body, "", Styles(named));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var doc = Read(zip, "word/document.xml");
+        CheckGeometry(Style(styles, "Owner"), "120");
+        CheckGeometry(Style(styles, "Child"), null);
+        for (var level = 1; level <= depth; level++)
+        {
+            var a = Style(styles, $"A{level}");
+            var b = Style(styles, $"B{level}");
+            Assert.Equal(Id(Style(styles, level == 1 ? "Child" : $"A{level - 1}")), BasedOn(a));
+            Assert.Equal(Id(Style(styles, level == 1 ? "Owner" : $"B{level - 1}")), BasedOn(b));
+            CheckGeometry(a, masksBridge && level >= 2 ? "0" : null);
+            CheckGeometry(b, null);
+        }
+        CheckGeometry(Paragraph(doc, "owner"), null);
+        if (writesBridge) { CheckGeometry(Paragraph(doc, "bridge"), null); }
+        CheckGeometry(Paragraph(doc, "leaf A"), masksBridge ? "0" : null);
+        CheckGeometry(Paragraph(doc, "leaf B"), null);
+        CheckGeometry(Paragraph(doc, "cell"), "120");
+
+        static string? BasedOn(XElement style) => (string?)style.Element(W + "basedOn")?.Attribute(W + "val");
+
+        static void CheckGeometry(XElement paragraph, string? first)
+        {
+            Assert.Equal("0", Value(paragraph, "bidi"));
+            Assert.Equal(first is null ? null : "right", Value(paragraph, "jc"));
+            var indent = paragraph.Element(W + "pPr")?.Element(W + "ind");
+            if (first is null) { Assert.Null(indent); }
+            else { Assert.Equal(first, (string?)indent?.Attribute(W + "firstLine")); }
         }
     }
 
