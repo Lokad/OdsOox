@@ -133,6 +133,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         private bool cellThread;
         private bool threadResolved;
         private bool rangeStartsWithRoot;
+        private int styledSpans;
         private ReplyStage stage;
         private Source? reply;
         private Source? parent;
@@ -223,19 +224,19 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                         StartAnnotation(xml, comments);
                         return;
                     case ReplyStage.FindText:
+                    case ReplyStage.FindFirstEnd:
                         if (reader.NodeType == XmlNodeType.Text) { stage = ReplyStage.FindFirstEnd; return; }
-                        // Writer can start the shared cell selection with one direct styled text span.
-                        if (cellThread && !rangeStartsWithRoot && xml.Is(OdfPackage.Text, "span") && !reader.IsEmptyElement
+                        // Writer can include two direct styled text spans in the shared cell selection.
+                        if (cellThread && styledSpans < 2 && xml.Is(OdfPackage.Text, "span") && !reader.IsEmptyElement
                             && reader.GetAttribute("style-name", OdfPackage.Text) is { Length: > 0 }
                             && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null)
                         {
+                            styledSpans++;
                             stage = ReplyStage.FindSpanText;
                             return;
                         }
-                        break;
-                    case ReplyStage.FindFirstEnd:
-                        if (reader.NodeType == XmlNodeType.Text) { return; }
-                        if (Closes(xml, comments, cellThread && !rangeStartsWithRoot ? reply : parent)) { stage = ReplyStage.FindSecondEnd; return; }
+                        if (stage == ReplyStage.FindFirstEnd && Closes(xml, comments, cellThread && !rangeStartsWithRoot ? reply : parent))
+                        { stage = ReplyStage.FindSecondEnd; return; }
                         break;
                     case ReplyStage.FindSecondEnd:
                         if (reply is not null && parent is not null && Closes(xml, comments, cellThread && !rangeStartsWithRoot ? parent : reply))
@@ -289,6 +290,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         {
             stage = ReplyStage.FindAnnotation;
             threadResolved = rangeStartsWithRoot = false;
+            styledSpans = 0;
             parent = reply = null;
             terminal = firstTerminal = null;
         }

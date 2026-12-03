@@ -355,7 +355,7 @@ public sealed class DocumentCommentTests
     [Fact]
     public async Task SameCellRangeReplyKeepsItsLeadingStyledText()
     {
-        using var source = StyledCellRangeThread("<text:span text:style-name='Strong'>North</text:span> range text");
+        using var source = StyledCellRangeThread("<text:span text:style-name='Strong'>North</text:span> range text", false);
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
             using var zip = ZipFile.OpenRead(path);
@@ -380,25 +380,65 @@ public sealed class DocumentCommentTests
     [Theory]
     [InlineData("<text:span text:style-name='Strong'>North<text:tab/></text:span> range text")]
     [InlineData("<text:span text:style-name='Strong'></text:span>North range text")]
-    public async Task StyledCellRangeReplyRequiresTextOnlyInsideTheLeadingSpan(string selection)
+    public Task StyledCellRangeReplyRequiresTextOnlyInsideTheLeadingSpan(string selection)
+        => AssertStyledCellRangeReplyIsUnsupported(selection);
+
+    private static async Task AssertStyledCellRangeReplyIsUnsupported(string selection)
     {
-        using var source = StyledCellRangeThread(selection);
+        using var source = StyledCellRangeThread(selection, false);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
         Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
         Assert.Contains("parent-name", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
     }
 
-    private static MemoryStream StyledCellRangeThread(string selection)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SameCellRangeReplyKeepsTwoStyledTextSpans(bool rootFirst)
+    {
+        const string spans = "<text:span text:style-name='Strong'>range</text:span><text:span text:style-name='Emphasis'> text</text:span>";
+        var selection = rootFirst ? "North " + spans : spans;
+        using var source = StyledCellRangeThread(selection, rootFirst);
+        await DocumentOutputAssertions.Inspect(await Convert(source), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            AssertOpenThreadLinks(zip, ["Reply"]);
+            var annotations = DocumentAnnotations.Read(path);
+            Assert.Empty(annotations.Errors);
+            var thread = annotations.Annotations.Where(comment => comment.Author is "Root" or "Reply").ToArray();
+            Assert.Equal(rootFirst ? new[] { "Root", "Reply" } : new[] { "Reply", "Root" }, thread.Select(comment => comment.Author));
+            Assert.All(thread, comment =>
+            {
+                Assert.Equal(new DocumentPosition(0, 0), comment.Start);
+                Assert.Equal(new DocumentPosition(0, rootFirst ? 16 : 10), comment.End);
+            });
+            var cell = TextDocumentConversionTests.Read(zip, "word/document.xml").Descendants(W + "tc").First();
+            var bold = Assert.Single(cell.Descendants(W + "r"), run => (string?)run.Element(W + "t") == "range");
+            Assert.NotNull(bold.Element(W + "rPr")?.Element(W + "b"));
+            var italic = Assert.Single(cell.Descendants(W + "r"), run => (string?)run.Element(W + "t") == " text");
+            Assert.NotNull(italic.Element(W + "rPr")?.Element(W + "i"));
+        });
+    }
+
+    [Fact]
+    public Task StyledCellRangeReplyKeepsTheThreeSpanDiagnostic()
+        => AssertStyledCellRangeReplyIsUnsupported(
+            "<text:span text:style-name='Strong'>North</text:span>" +
+            "<text:span text:style-name='Emphasis'> range</text:span>" +
+            "<text:span text:style-name='Strong'> text</text:span>");
+
+    private static MemoryStream StyledCellRangeThread(string selection, bool rootFirst)
     {
         const string styles = """
             <style:style style:name="Strong" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
+            <style:style style:name="Emphasis" style:family="text"><style:text-properties fo:font-style="italic"/></style:style>
             """;
         const string rootEnd = """<office:annotation-end office:name="root"/>""";
         const string replyEnd = """<office:annotation-end office:name="reply"/>""";
-        var body = CoextensiveReply("ordinary")
-            .Replace("North range text", selection, StringComparison.Ordinal)
-            .Replace(rootEnd + replyEnd, replyEnd + rootEnd, StringComparison.Ordinal);
+        var body = CoextensiveReply(rootFirst ? "root-first" : "ordinary")
+            .Replace("North range text", selection, StringComparison.Ordinal);
+        if (!rootFirst) { body = body.Replace(rootEnd + replyEnd, replyEnd + rootEnd, StringComparison.Ordinal); }
         return TextDocumentConversionTests.Package(CellCommentThread(body, ""), styles, "");
     }
 
