@@ -1277,6 +1277,35 @@ public sealed class SpreadsheetFormulaTests
         Assert.Equal("6", cell.Element(S + "v")?.Value);
     }
 
+    [Theory]
+    [InlineData("LibreOffice/26.8", "COUNT([.A2:.C4]~[.B2])", "A2:C4,B2", true)]
+    [InlineData("LibreOffice/26.8", "COUNT(([.A2]~[.A2]~[.$C$3:.D7]))", "A2,A2,$C$3:D7", true)]
+    [InlineData(null, "COUNT([.A2:.C4]~[.B2])", "COUNT((A2:C4,B2))", false)]
+    [InlineData("LibreOffice/26.8", "COUNT([.A:.A]~[.B2])", "COUNT((A:A,B2))", false)]
+    [InlineData("LibreOffice/26.8", "COUNT([.A2:.C4]~[.B2];7)", "COUNT((A2:C4,B2),7)", false)]
+    [InlineData("LibreOffice/26.8", "COUNT([.A2:.C4]~[.B2])+1", "COUNT((A2:C4,B2))+1", false)]
+    public async Task WorksheetCountKeepsDirectUnionMultiplicityAndScope(
+        string? generator, string source, string expression, bool normalize)
+    {
+        using var input = Input(Cell("of:=" + source, "float", "6"), "");
+        if (generator is not null) { MetadataTestPackages.WithMetadata(input, $"<meta:generator>{generator}</meta:generator>"); }
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        if (normalize)
+        {
+            var references = expression.Split(',');
+            var tests = string.Join(',', references.Select(reference => $"ISREF({reference})"));
+            var masks = string.Join(',', references.Select(reference => $"SUMPRODUCT(--(ISNUMBER({reference})+ISLOGICAL({reference})>0))"));
+            expression = $"IF(IFERROR(AND({tests}),FALSE()),SUM({masks}),0)";
+        }
+        Assert.Equal(expression, formula.Value);
+        Assert.Empty(formula.Attributes());
+        Assert.Equal("n", cell.Attribute("t")?.Value);
+        Assert.Equal("6", cell.Element(S + "v")?.Value);
+    }
+
     [Fact]
     public async Task OverlengthWorksheetCountUsesNativeCountOnlyWithLossPermission()
         => await AssertOverlengthWorksheetCount("@", "@");

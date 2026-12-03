@@ -622,7 +622,9 @@ counts logicals as numbers. Blanks, text and errors give false. The saved
 result stays Boolean. A complete scalar `IF` can use the same test with
 literals, direct cells, cell negation or the tested cell times a numeric literal.
 Standalone Calc `COUNT` counts logicals in direct local cells and ordered
-local ranges. Separate arguments count independently, including overlaps.
+local ranges. Separate arguments and the members of one explicit local
+reference union (`~`) each count independently, including repeats and overlaps.
+Deleting a complete member of that union makes the whole count zero.
 A whole-cell scalar expression can negate a single-argument `COUNT` or use
 it with one numeric literal in a single addition, subtraction, multiplication
 or division. Parentheses around the `COUNT` operand are allowed. A whole-cell
@@ -634,8 +636,8 @@ branches are text literals or `TRUE()`/`FALSE()`. With numeric or live-cell
 branches, Calc can show a selected number as logical after deleting a COUNT
 argument and reopening. COUNT skips
 blanks, text and cell errors. A translated formula beyond the
-XLSX length limit uses native `COUNT` with loss permission. After an editor
-deletes a complete argument, Excel drops its contribution immediately.
+XLSX length limit uses native `COUNT` with loss permission. When an editor
+deletes a complete separate argument, Excel drops its contribution immediately.
 Calc shows `#REF!` until the workbook is reopened.
 
 `XOR` tests for an odd count of nonzero numbers or true logicals. Ranges,

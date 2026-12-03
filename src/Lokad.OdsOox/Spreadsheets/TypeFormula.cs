@@ -9,7 +9,7 @@ internal sealed partial class OpenFormula
     {
         if (IsWorksheetCountArithmetic(frame, remaining))
         {
-            var count = CompileWorksheetCount(frame);
+            var count = CompileWorksheetCount(frame, allowUnion: false);
             if (count is not null) { CheckNesting(count, "COUNT"); }
             return count;
         }
@@ -24,7 +24,7 @@ internal sealed partial class OpenFormula
 
         if (tokens[0].Text == "COUNT(")
         {
-            var count = CompileWorksheetCount(frame);
+            var count = CompileWorksheetCount(frame, allowUnion: true);
             if (count is not null) { CheckNesting(count, "COUNT"); }
             return count;
         }
@@ -151,9 +151,14 @@ internal sealed partial class OpenFormula
     private bool IsCalcWorksheetFormula()
         => calcProducer && !namedDefinition && !validationScalar && !validationRange && !InArrayCalculation();
 
-    private string? CompileWorksheetCount(Frame frame)
+    private string? CompileWorksheetCount(Frame frame, bool allowUnion)
     {
-        if (frame.Separators == 0) { return CompileWorksheetCountTerm((frame.Start, tokens.Count)); }
+        if (frame.Separators == 0)
+        {
+            var argument = (frame.Start, tokens.Count);
+            var term = CompileWorksheetCountTerm(argument);
+            return term ?? (allowUnion ? CompileWorksheetCountUnion(argument) : null);
+        }
         if (frame.ComparisonSelectionArguments is not { Count: > 1 } arguments) { return null; }
         var expression = CompileWorksheetCountArguments(arguments, out var overlength);
         return overlength ? OverlengthWorksheetCount() : expression;
@@ -179,7 +184,37 @@ internal sealed partial class OpenFormula
         return null;
     }
 
+    private string? CompileWorksheetCountUnion((int Start, int End) argument)
+    {
+        var (start, end) = Unwrap(argument);
+        var length = end - start;
+        if (length < 3 || length % 2 == 0 || !tokens[start + 1].UnionOperator) { return null; }
+
+        var references = new string[(length + 1) / 2];
+        for (var index = start; index < end; index += 2)
+        {
+            if (index != start && !tokens[index - 1].UnionOperator
+                || ReadWorksheetCountReference((index, index + 1)) is not { } reference) { return null; }
+            references[(index - start) / 2] = reference;
+        }
+
+        // A broken member invalidates the entire Calc union. COUNT returns zero even if other members survive.
+        var tests = string.Join(',', references.Select(static reference => $"ISREF({reference})"));
+        var masks = string.Join(',', references.Select(WorksheetCountMask));
+        var expression = $"IF(IFERROR(AND({tests}),FALSE()),SUM({masks}),0)";
+        return expression.Length > MaxFormulaLength ? OverlengthWorksheetCount() : expression;
+    }
+
     private string? CompileWorksheetCountTerm((int Start, int End) argument)
+    {
+        if (ReadWorksheetCountReference(argument) is not { } reference) { return null; }
+        // Separate COUNT arguments retain the editor's treatment of a reference broken by deletion.
+        return $"IF(IFERROR(ISREF({reference}),FALSE()),{WorksheetCountMask(reference)},COUNT({reference}))";
+    }
+
+    private static string WorksheetCountMask(string reference) => $"SUMPRODUCT(--{CalcNumberPredicate(reference)})";
+
+    private string? ReadWorksheetCountReference((int Start, int End) argument)
     {
         var (first, last) = Unwrap(argument);
         if (last != first + 1 || tokens[first] is not
@@ -187,9 +222,7 @@ internal sealed partial class OpenFormula
             || area.First is not { Shape: 0, Sheet: null } || area.Last is not { Shape: 0, Sheet: null }
             || area.First.Row > area.Last.Row || area.First.Column > area.Last.Column)
         { return null; }
-        var reference = token.Text;
-        // COUNT preserves the editor's treatment of a reference broken by deletion.
-        return $"IF(IFERROR(ISREF({reference}),FALSE()),SUMPRODUCT(--{CalcNumberPredicate(reference)}),COUNT({reference}))";
+        return token.Text;
     }
 
     private string? CompileType(MappedCall call)
