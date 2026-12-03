@@ -160,7 +160,7 @@ Sign pairs match by picture and locale unless specified.
 | Worksheet pairs with loss permission | Red parentheses in it-IT improper `??/??` and de-DE grouped `#,##0 ??/??` capped at 99. Named en-US pairs use fixed sixteenths for nonnegative values and red thirty-seconds for negatives. |
 | Named de-DE grouped worksheet pairs with loss permission | Red negatives in `#,##0 ???/???` capped at 999, `#,##0 ?/16` or `#,##0 ??/32`, with optional matching ` m`. Grouping and fixed-denominator midpoint captions can differ. |
 | Named en-GB grouped worksheet pairs with loss permission | Red negatives in `#,##0 ?/16` or `#,##0 ??/32`, with optional matching ` ft`. The grouping separator and midpoint captions can differ. |
-| Named fr-FR grouped worksheet pairs with loss permission | Red negatives in `#,##0 ??/??` (99), `#,##0 ???/???` (999) or `#,##0 ??/32` with optional matching ` ft`, fixed sixteenths, and zero-filled `#,##0 00/??` (99) or `#,##0 000/???` (999). |
+| Named fr-FR grouped worksheet pairs with loss permission | Red negatives in `#,##0 ??/??` (99), `#,##0 ???/???` (999) and `#,##0 ??/32` can keep matching ` ft`. Fixed `#,##0 ?/16` and `#,##0 ??/32` can keep matching ` m`. Zero-filled `#,##0 00/??` (99) and `#,##0 000/???` (999) also qualify. |
 
 Ungrouped en-US worksheets keep two blank whole slots in standalone pictures and matching
 sign pairs. Fixed sixteenths use two optional numerator slots. With loss permission,
@@ -564,6 +564,9 @@ flag accepts literals, direct local cells and ordered local ranges. The single-c
 formula keeps ranges independently editable and preserves blanks, error order and Boolean
 `1` or `0`. Other rectangular fields use native Boolean coercion. Multiple-field translations
 over 8,192 characters require loss permission and keep the native formula.
+The same editable fields work in either result arm of a whole-cell `IF` whose selector is
+`ISBLANK`, `ISERROR` or `ISNA` on a direct local cell. Use text literals or eligible
+`TEXTJOIN` expressions for both arms. The 8,192-character limit covers the combined formula.
 `CONCAT` reads in row order, treats omissions as empty text and supports
 more than 253 arguments. The editor controls text coercion and result
 length. Generated `LET` formulas keep operand order for `CONCAT`, `TEXTJOIN`
@@ -1401,13 +1404,16 @@ and uses native insets. Blur is unsupported. Calc can ignore VML shadows.
 Inline and manifest-declared charts remain editable. Values and series names can bind to any
 authored worksheet. Plots include hidden cells by default and can exclude them. Errors stay in their cells.
 
-Manifest-declared clustered columns, automatic lines and areas, and single-series clockwise pies
-or doughnuts can use one chart-local table. Categories and series names are text, and numeric
-values stay editable as General literals. Local lines and areas use ranges such as
-`local-table.A2:.A4`. Row-oriented lines and areas put categories in the top row and each
-series name in the first column of its row. XLSX keeps the series bindings and lets the editor
-choose how to display the data table.
+Manifest-declared bars, columns, automatic lines and areas, and single-series clockwise pies or
+doughnuts can use an editable chart-local table. Categories and series names use text literals.
+Values use General numeric literals. Qualified ranges use dotted endpoints such as
+`local-table.A2:.A4`. In a row-oriented table, categories occupy the top row and each series
+name starts its row. XLSX retains the bindings and the editor chooses the displayed orientation.
 
+- **Local bars and columns** support automatic horizontal, row-oriented and stacked layouts.
+  Stacks require explicit zero handling and preserve sparse value positions. Percentage stacks
+  need nonnegative data, an automatic value range, 20% ticks and an independent `0%` axis in the
+  default or en-US locale.
 - **Local lines** use opaque strokes. Unstacked blanks can leave gaps, span or plot as zero.
   Unmarked stacks require explicit zero handling. Percentage stacks also require nonnegative data,
   an automatic value range, 20% ticks and an independent `0%` axis in the default or en-US locale.
@@ -1429,9 +1435,9 @@ choose how to display the data table.
   An all-zero category stays at zero.
 
 An automatic chart-space style with only `draw:stroke="none"` removes the outline from the opaque
-white background. Chart-local clustered columns and automatic unmarked lines keep one wall styled
-only with solid RGB fill, separate from the background. Clustered columns also support this wall
-with qualified manual layout. Other wall styles and
+white background. Chart-local bars, columns and automatic unmarked lines keep an independent wall
+with solid RGB fill and no outline. Clustered columns also keep it with qualified manual layout.
+Other wall styles and
 floor paint require loss permission. It omits charts with local formulas, formatting or escape-like text, or
 unqualified circular direction or series count. External workbooks, replacement images, 3-D plots
 and unlisted styles, plot types or metadata also require loss permission. Embedded charts allow
@@ -1594,6 +1600,8 @@ In qualified 1904 workbooks, single-cell DATE rules keep the blank guard on the 
 copies and row insertions. All six comparisons accept one explicit absolute cell. `between` and
 `notBetween` accept two explicit absolute cells on one or two sheets under either blank policy.
 With blanks denied, `notBetween` also accepts two numeric literals.
+Single-cell 1904 DATE `>=` rules with an explicit same-sheet relative or mixed cell bound
+require loss permission. A native editor can resolve the bound to a different cell after edits.
 
 Single-cell date or time comparisons with a fully absolute local bound use the
 native flag for allowed blanks. The following relative rules follow copies within
@@ -1701,8 +1709,8 @@ Table, master and page layouts inherit within their declaring part. Absolute sam
 retain every print cell. Settings preserve common paper sizes, orientation, margins, order,
 centering, grid, headings, end comments, first-page numbering and contiguous print titles. Missing
 margins use zero. Calc's referenced page layouts use 2 cm per missing edge when the workbook has
-no default page layout. Calc's saved decimal-inch dimensions for A3, A4, A5, JIS B5 and ISO B5
-map to the corresponding named sizes.
+no default page layout. Calc's exact saved decimal-inch dimensions for A2 through A6, ISO B4
+and B5, JIS B5 and B6, and C5 and DL envelopes map to native paper IDs.
 
 | Layout | Supported behavior and limits |
 | --- | --- |

@@ -699,9 +699,10 @@ authored margins.
 A named Page Before break can stay editable on its owner and plain immediate child in
 single-column body flow without a line grid. An explicit `auto` on an immediate named child
 keeps the break off. Visible, unprotected sections with shared body geometry support one
-chain of up to three levels or two chains of two levels. With one shared owner, the second
-chain needs an active break. The first can contribute an active break or a break at the
-first body paragraph. Named regions become bookmarks. Other nesting, incompatible descendants,
+chain of up to three levels or independent two-level chains. Two chains sharing an owner and
+layouts with three or more chains need an active break in each chain. A break at the first body
+paragraph can stay dormant when a later chain has an active break from the same owner.
+Named regions become bookmarks. Other nesting, incompatible descendants,
 other stories, tables, headings, section-entry controls, active break-after or column breaks,
 and page masters or restarts use direct breaks and sections.
 
@@ -834,7 +835,7 @@ top-level body paragraphs.
 | Resolved comment | Unique anchor. Absent or false resolution stays open. |
 | Point thread | A named root immediately followed by consecutive unnamed replies at the same point. Up to three replies qualify in an open thread and up to two qualify in a resolved thread. |
 | Range thread | One reply encloses the named root's plain text range, with markers immediately outside the root's markers. |
-| Table-cell thread | A direct paragraph in an unmerged, nonrepeated cell of a top-level body table. Up to three open or two resolved replies can share a named root's point. The first reply can be named. One open reply can share a plain text range with matching start and end marker order. |
+| Table-cell thread | A direct paragraph in an unmerged, nonrepeated cell of a top-level body table. Up to three open or two resolved replies can share a named root's point. The first reply can be named. One open or resolved reply can share a nonempty plain text range with matching start and end marker order. |
 
 Replies reference the root's name. The root and all replies must be open or all resolved.
 Resolved threads require justified shrinking in Word mode 15. Drawings, positive paragraph
