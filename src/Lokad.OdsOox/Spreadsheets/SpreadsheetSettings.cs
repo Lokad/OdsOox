@@ -27,7 +27,6 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
     public IReadOnlyList<int> GridColors => gridColors;
     public bool? AutomaticCalculation { get; private set; }
     public StringReferenceSyntax StringReferences { get; private set; }
-    public bool ExcelA1StringReferences => StringReferences == StringReferenceSyntax.ExcelA1;
     public bool? PageBreakGuides { get; private set; }
     public bool ReadOnlyRecommended { get; private set; }
     public ushort ModifyPasswordHash { get; private set; }
@@ -189,6 +188,9 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
     private async Task ReadStringReferenceSyntaxAsync(XmlPart xml)
     {
         var fallback = xml.DescribeUnsupported(UnmappedConfiguration);
+        var r1c1 = context.AllowsLossy
+            ? xml.DescribeUnsupported("The Excel R1C1 string-reference setting uses Calc's workbook extension. Newly entered formulas can use a different syntax in other editors.")
+            : fallback;
         var state = StringReferenceLexeme.Start;
         var syntax = StringReferenceSyntax.Unspecified;
         var depth = xml.Reader.Depth;
@@ -224,11 +226,11 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         { context.Unsupported(fallback); return; }
         if (syntax == StringReferenceSyntax.ExcelR1C1)
         {
-            context.Unsupported(fallback);
+            context.Unsupported(r1c1);
             if (StringReferences == StringReferenceSyntax.Unspecified) { StringReferences = syntax; }
             return;
         }
-        if (ExcelA1StringReferences) { context.Invalid("A spreadsheet configuration property is duplicated."); }
+        if (StringReferences == StringReferenceSyntax.ExcelA1) { context.Invalid("A spreadsheet configuration property is duplicated."); }
         StringReferences = syntax;
     }
 

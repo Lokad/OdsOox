@@ -381,7 +381,8 @@ internal sealed partial class SpreadsheetValidations
             _ => throw new InvalidOperationException("Unknown validation operand.")
         };
 
-    public const string CurrentValidationCell = "INDIRECT(ADDRESS(ROW(),COLUMN(),4))";
+    public string CurrentValidationCell => formulas.UsesR1C1StringReferences
+        ? "INDIRECT(ADDRESS(ROW(),COLUMN(),1,0),0)" : "INDIRECT(ADDRESS(ROW(),COLUMN(),4))";
 
     public string? CallerRelativeDateFormula(ReferencedValidationSource reference, ValidationRelativeDate date, string sheet,
         ValidationRange binding, string blankBound)
@@ -406,7 +407,8 @@ internal sealed partial class SpreadsheetValidations
         // original worksheet still supplies the tracked target coordinates.
         var row = $"ROW({target})" + (owner.FixedRow ? "" : "+" + rowDelta);
         var column = $"COLUMN({target})" + (owner.FixedColumn ? "" : "+" + columnDelta);
-        var formula = owner.FixedSheet ? $"OFFSET({target},{rowDelta},{columnDelta})" : $"INDIRECT(ADDRESS({row},{column},4))";
+        var formula = owner.FixedSheet ? $"OFFSET({target},{rowDelta},{columnDelta})"
+            : formulas.UsesR1C1StringReferences ? $"INDIRECT(ADDRESS({row},{column},1,0),0)" : $"INDIRECT(ADDRESS({row},{column},4))";
         if (formula.Length + CurrentValidationCell.Length + blankBound.Length + "IF(ISBLANK(),,)".Length > 255) { return null; }
 
         Retain(128 + formula.Length + anchors.Sum(anchor => anchor.Name.Length + anchor.Expression.Length));
@@ -517,7 +519,9 @@ internal sealed partial class SpreadsheetValidations
         var last = $"{first}+{size}({reference.Name})-1";
         var start = columnBand ? $"{first},COLUMN()" : $"ROW(),{first}";
         var end = columnBand ? $"{last},COLUMN()" : $"ROW(),{last}";
-        var formula = $"INDIRECT(ADDRESS({start},4)&\":\"&ADDRESS({end},4))";
+        var formula = formulas.UsesR1C1StringReferences
+            ? $"INDIRECT(ADDRESS({start},1,0)&\":\"&ADDRESS({end},1,0),0)"
+            : $"INDIRECT(ADDRESS({start},4)&\":\"&ADDRESS({end},4))";
         Bound(formula.Length, 255, "A hidden caller-relative validation exceeds the native formula-length bound.");
         var lower = columnBand ? range.First.Row.ToString(CultureInfo.InvariantCulture) : XlsxWriter.ColumnName(range.First.Column);
         var upper = columnBand ? range.Last.Row.ToString(CultureInfo.InvariantCulture) : XlsxWriter.ColumnName(range.Last.Column);

@@ -722,7 +722,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await writer.WriteAttributeStringAsync(null, "ref", null, reference).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
-            if (formulas.NeedsUnicodeTextPositions || settings.ExcelA1StringReferences)
+            if (formulas.NeedsUnicodeTextPositions || settings.StringReferences != StringReferenceSyntax.Unspecified)
             {
                 await writer.WriteStartElementAsync(null, "extLst", Main).ConfigureAwait(false);
                 if (formulas.NeedsUnicodeTextPositions)
@@ -735,15 +735,15 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                     await writer.WriteEndElementAsync().ConfigureAwait(false);
                     await writer.WriteEndElementAsync().ConfigureAwait(false);
                 }
-                if (settings.ExcelA1StringReferences)
+                if (settings.StringReferences != StringReferenceSyntax.Unspecified)
                 {
-                    // Excel uses A1 for string references by default. Calc otherwise accepts its own A1 syntax too.
+                    var syntax = settings.StringReferences == StringReferenceSyntax.ExcelA1 ? "ExcelA1" : "ExcelR1C1";
                     const string calc = "http://schemas.libreoffice.org/";
                     await writer.WriteStartElementAsync(null, "ext", Main).ConfigureAwait(false);
                     await writer.WriteAttributeStringAsync("xmlns", "loext", null, calc).ConfigureAwait(false);
                     await writer.WriteAttributeStringAsync(null, "uri", null, "{7626C862-2A13-11E5-B345-FEFF819CDC9F}").ConfigureAwait(false);
                     await writer.WriteStartElementAsync("loext", "extCalcPr", calc).ConfigureAwait(false);
-                    await writer.WriteAttributeStringAsync(null, "stringRefSyntax", null, "ExcelA1").ConfigureAwait(false);
+                    await writer.WriteAttributeStringAsync(null, "stringRefSyntax", null, syntax).ConfigureAwait(false);
                     await writer.WriteEndElementAsync().ConfigureAwait(false);
                     await writer.WriteEndElementAsync().ConfigureAwait(false);
                 }

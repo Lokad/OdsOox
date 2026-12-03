@@ -19,7 +19,7 @@ internal sealed partial class SpreadsheetValidations
     private int extendedLookupFirstColumn;
     private (int Sheet, int Column) projectionErrorCell;
 
-    public static string ExtendedProjectionFormula(ValidationListRange range)
+    public string ExtendedProjectionFormula(ValidationListRange range)
     {
         var (left, right, width) = ListAxis.Columns(range).CallerFormula(CallerColumn);
         var (top, bottom, height) = ListAxis.Rows(range).CallerFormula(CallerRow);
@@ -31,7 +31,8 @@ internal sealed partial class SpreadsheetValidations
         var rows = Invariant(LookupRows);
         var row = $"MOD({ordinal},{rows})+1";
         var column = $"INT({ordinal}/{rows})+1";
-        var anchor = $"INDIRECT(ADDRESS(1,1,1,TRUE(),{At(ProjectionLookupField.HelperSheet)}))";
+        var helper = At(ProjectionLookupField.HelperSheet);
+        var anchor = formulas.UsesR1C1StringReferences ? $"INDIRECT(ADDRESS(1,1,1,0,{helper}),0)" : $"INDIRECT(ADDRESS(1,1,1,TRUE(),{helper}))";
         var down = $"IF({ordinal}>0,({top}-{At(ProjectionLookupField.FirstRow)})*{width},0)";
         var across = $"{At(ProjectionLookupField.HelperColumn)}-1";
         var length = $"IF({ordinal}>0,{height}*{width},1)";

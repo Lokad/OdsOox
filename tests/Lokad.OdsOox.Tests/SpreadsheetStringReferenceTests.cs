@@ -45,7 +45,6 @@ public sealed class SpreadsheetStringReferenceTests
 
     [Theory]
     [InlineData("short", "0")]
-    [InlineData("short", "3")]
     [InlineData("short", "7")]
     [InlineData("short", "2.0")]
     [InlineData("short", "32768")]
@@ -120,7 +119,35 @@ public sealed class SpreadsheetStringReferenceTests
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         Assert.Equal([omitted, live, "INDIRECT(H1,FALSE())"],
                 SpreadsheetFormulaTests.Cells(zip).Select(cell => cell.Element(S + "f")!.Value).ToArray());
-        Assert.Equal(!lossy, SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(Calc + "extCalcPr").Any());
+        var syntax = Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(Calc + "extCalcPr"));
+        Assert.Equal(lossy ? "ExcelR1C1" : "ExcelA1", (string?)syntax.Attribute("stringRefSyntax"));
+    }
+
+    [Fact]
+    public async Task ExcelR1C1ListsUseTheSameSyntaxForGeneratedReferences()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="List" table:base-cell-address="$Entry.$D$1"
+                table:condition="of:cell-content-is-in-list([.A1:.B2])"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row table:number-rows-repeated="2">
+              <table:table-cell table:number-columns-repeated="3"/>
+              <table:table-cell table:content-validation-name="List"/>
+            </table:table-row></table:table>
+            """);
+        DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings",
+            Item("SyntaxStringRef", "short", "3")));
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Equal("settings.xml", diagnostic.Part);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        XNamespace x14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
+        var source = Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet1.xml").Descendants(x14 + "formula1"));
+        Assert.StartsWith("OFFSET(INDIRECT(ADDRESS(1,1,1,0,", source.Value);
     }
 
     private static MemoryStream Source(string configuration) => SpreadsheetConfigurationTests.Source(Group(configuration), true);

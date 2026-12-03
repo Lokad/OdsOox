@@ -281,7 +281,7 @@ internal sealed partial class OpenFormula
         return marker;
     }
 
-    internal static string BindNamedOffsetRange(DefinedOffsetRange reference, bool referenceSelector, bool compact)
+    internal static string BindNamedOffsetRange(DefinedOffsetRange reference, bool referenceSelector, bool compact, bool r1c1)
     {
         if (!reference.CallerIndirect) { return reference.Expression; }
         var range = reference.Range;
@@ -294,7 +294,7 @@ internal sealed partial class OpenFormula
             return $"IF(ISREF({native}),{native},INDIRECT(\"\"))";
         }
         if (!compact) { return reference.Expression; }
-        if (range.HasRelativeAxes || range.First.Row == 0 || range.First.Column == 0 || range.Last.Row == 0 || range.Last.Column == 0)
+        if (r1c1 || range.HasRelativeAxes || range.First.Row == 0 || range.First.Column == 0 || range.Last.Row == 0 || range.Last.Column == 0)
         {
             // Preserve R1C1 when the address encodes a caller displacement or a whole axis.
             return string.Concat(reference.Expression.AsSpan(0, reference.Expression.Length - IndirectR1C1Suffix.Length), ",0)");

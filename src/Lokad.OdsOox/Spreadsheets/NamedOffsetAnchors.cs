@@ -166,7 +166,7 @@ internal sealed partial class SpreadsheetFormulas
                 if (operand >= 0) { return Reference(operands[operand]); }
                 var range = definition.Ranges[~operand];
                 if (rebaseRanges) { return RenderRange(formula, range.Range); }
-                return OpenFormula.BindNamedOffsetRange(range, definition.ReferenceSelector, compact);
+                return OpenFormula.BindNamedOffsetRange(range, definition.ReferenceSelector, compact, UsesR1C1StringReferences);
             }
         }
         if (omitted.Count != 0)

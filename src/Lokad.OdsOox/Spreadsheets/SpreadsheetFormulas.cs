@@ -28,6 +28,7 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
     public bool DateCalendarSupported => compiler.DateCalendarSupported;
     public bool Date1904 { get; private set; }
     public bool NeedsUnicodeTextPositions => compiler.NeedsUnicodeTextPositions;
+    public bool UsesR1C1StringReferences => compiler.StringReferences == StringReferenceSyntax.ExcelR1C1;
     public bool UsesNumberCodePoints { get; private set; }
     public WorksheetFormulaFeatures WorksheetFeatures { get; private set; }
 

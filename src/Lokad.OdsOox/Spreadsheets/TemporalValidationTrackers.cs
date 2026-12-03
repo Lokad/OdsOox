@@ -29,7 +29,8 @@ internal sealed partial class SpreadsheetValidations
         if (!known) { row = (temporalRows?.Count ?? 0) + 1; }
         if (row > SourceRows) { return null; }
         var helper = temporalSheet ??= ReserveTemporalSheetName();
-        var axis = "INDIRECT(\"" + helper + "!$A$" + row.ToString(CultureInfo.InvariantCulture) + "\")";
+        var index = row.ToString(CultureInfo.InvariantCulture);
+        var axis = formulas.UsesR1C1StringReferences ? $"INDIRECT(\"{helper}!R{index}C1\",0)" : $"INDIRECT(\"{helper}!$A${index}\")";
         var bound = offset.FixedRow
             ? "INDEX($A$1:$XFD$1048576," + axis + ",COLUMN())"
             : "INDEX($A$1:$XFD$1048576,ROW()," + axis + ")";

@@ -112,8 +112,11 @@ internal sealed partial class SpreadsheetValidations
             var row = $"(({top}-INDEX({firstRow},{choices}))*{width}+1)";
             var col = $"INDEX({Column(ProjectionLookupField.HelperColumn)},{choices})";
             var helper = $"INDEX({Column(ProjectionLookupField.HelperSheet)},{choices})";
-            var address = $"ADDRESS({row},{col},1,TRUE(),{helper})&\":\"&ADDRESS({row}+{height}*{width}-1,{col},1)";
-            yield return new(name, key.Scope, $"INDIRECT(IFERROR({address},\"\"))");
+            var finalAddressRow = $"{row}+{height}*{width}-1";
+            var reference = formulas.UsesR1C1StringReferences
+                ? $"INDIRECT(IFERROR(ADDRESS({row},{col},1,0,{helper})&\":\"&ADDRESS({finalAddressRow},{col},1,0),\"\"),0)"
+                : $"INDIRECT(IFERROR(ADDRESS({row},{col},1,TRUE(),{helper})&\":\"&ADDRESS({finalAddressRow},{col},1),\"\"))";
+            yield return new(name, key.Scope, reference);
 
             string Column(ProjectionLookupField field)
             {

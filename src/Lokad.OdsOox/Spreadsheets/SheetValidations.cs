@@ -255,7 +255,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             || singleCell && relativeDate1904 is not null;
         var operandCaller = callerRelativeTimeBound ? null : cell;
         var destination = callerRelativeTimeBound || callerDate1904BlankGuard || temporal is not null || groupedTemporal is not null
-            ? SpreadsheetValidations.CurrentValidationCell : cell;
+            ? definitions.CurrentValidationCell : cell;
         var absoluteTemporalComparison = singleCell && condition is
         {
             Type: "date" or "time", Second: null,
@@ -316,14 +316,14 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
 
         bool FitsLiteral(ValidationOperand operand, bool guarded)
             => operand is InlineValidationOperand literal && (!guarded
-                || literal.Value.Length + SpreadsheetValidations.CurrentValidationCell.Length + blankBound.Length
+                || literal.Value.Length + definitions.CurrentValidationCell.Length + blankBound.Length
                     + "IF(ISBLANK(),,)".Length <= 255);
 
-        static string ExtendedFormula(ValidationCondition condition)
+        string ExtendedFormula(ValidationCondition condition)
         {
             var range = SpreadsheetValidations.ProjectedList(condition)?.RectangularList
                 ?? throw new InvalidOperationException("An extended list has no rectangular source.");
-            return SpreadsheetValidations.ExtendedProjectionFormula(range);
+            return definitions.ExtendedProjectionFormula(range);
         }
     }
 
