@@ -142,6 +142,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         bool? hasTypedDatabaseSyntax = null;
         var hasSavedReferenceError = source.Contains("#REF!", StringComparison.Ordinal);
         WorksheetCountPredicate? worksheetCountPredicate = null;
+        TextJoinBranch? textJoinThen = null, textJoinElse = null;
         var hasUnreducedArea = false;
         var absentWorksheetReferences = 0;
         var trackAbsentWorksheetChoices = source.Contains('[') && HasFunctionSyntax(source, "IFERROR(");
@@ -191,6 +192,14 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (TryCompileWorksheetNumericFunction(frame, source.AsSpan(position + 1), worksheetCountPredicate) is { } numericFunction)
                 {
                     ReplaceTail(frame.Opening, numericFunction, numeric: tokens[frame.Opening].Text == "COUNT(");
+                    position++;
+                    operand = false;
+                    continue;
+                }
+                if (CompileTextJoinConditional(frame, source.AsSpan(position + 1), textJoinThen, textJoinElse) is { } textJoinIf)
+                {
+                    if (frame.Mapped is not null) { mappedFunctions--; }
+                    ReplaceTail(frame.Opening, textJoinIf, numeric: false);
                     position++;
                     operand = false;
                     continue;
@@ -254,6 +263,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (frame.Mapped is { } call)
                 {
                     mappedFunctions--;
+                    (string Text, bool Array)? conditionalTextJoin = null;
                     var expression = call.Name switch
                     {
                         _ when IsCriteriaFunction(call.Name) => CompileCriteria(call, frame.Opening == 0 && source.AsSpan(position + 1).TrimStart().IsEmpty),
@@ -320,7 +330,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "CHOOSE" when InReferenceQuery() => CompileSheetChoice(call),
                         "CHOOSE" when InFindOperand() || InTextPictureValueOperand() => CompileTrackedScalarChoice(call),
                         "CHOOSE" => TokenText((call.Opening, tokens.Count)) + ")",
-                        TextJoin => CompileTextJoin(call, frame.Opening == 0 && source.AsSpan(position + 1).TrimStart().IsEmpty),
+                        TextJoin => CompileTextJoin(call, frame.Opening == 0 && source.AsSpan(position + 1).TrimStart().IsEmpty,
+                            frames.Count == 2 && frames[1] is { Opening: 0, Separators: 1 or 2 } parent
+                                && parent.Start == call.Opening && IsCalcWorksheetFormula() && IsWorksheetTextJoinSelector(),
+                            out conditionalTextJoin),
                         Concat => CompileConcat(call),
                         _ when ComposesNativeArguments(call.Name) || ComposesTextArguments(call.Name)
                             || IsNativeReductionFunction(call.Name) && hasDatabaseSyntax == true
@@ -406,6 +419,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     { criteria.LiveNumericCriterionArgument = call.Opening; }
                     if (ReadWorksheetCountPredicate(call, rendered) is { } countPredicate)
                     { worksheetCountPredicate = countPredicate; }
+                    if (conditionalTextJoin is { } join)
+                    {
+                        var branch = new TextJoinBranch(rendered, join.Text, join.Array);
+                        if (frames[1].Separators == 1) { textJoinThen = branch; }
+                        else { textJoinElse = branch; }
+                    }
                     ReplaceMapped(call, rendered);
                     if (liveUnionChoice is not null)
                     { tokens[^1] = tokens[^1] with { ConditionalSumChoice = liveUnionChoice with { End = tokens.Count } }; }

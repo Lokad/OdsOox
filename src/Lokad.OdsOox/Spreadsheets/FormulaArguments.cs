@@ -962,21 +962,63 @@ internal sealed partial class OpenFormula
             || end == start + 2 && tokens[start].Text == "NA(" && tokens[start + 1].Text == ")";
     }
 
-    private string? CompileTextJoin(MappedCall call, bool wholeCell)
+    private const string TextJoinLengthDiagnostic =
+        "Preserving Calc TEXTJOIN payloads exceeds the XLSX 8192-character bound. Lossy conversion retains native TEXTJOIN.";
+
+    private readonly record struct TextJoinBranch(string Carrier, string Replacement, bool Array);
+
+    // A native reference predicate keeps the selector scalar even on a CSE cell.
+    private bool IsWorksheetTextJoinSelector()
+        => tokens.Count >= 5 && tokens[0].Text == "IF("
+            && tokens[1].Text is ("ISBLANK(" or "ISERROR(" or "ISNA(")
+            && IsLiveAuthoredCell((2, 3)) && tokens[2].Text.AsSpan().IndexOfAny('!', ':') < 0
+            && tokens[3].Text == ")" && tokens[4].Text == ",";
+
+    private string? CompileTextJoinConditional(Frame frame, ReadOnlySpan<char> remaining,
+        TextJoinBranch? whenTrue, TextJoinBranch? whenFalse)
     {
+        // The native predicate and both complete arms must still occupy their original slots.
+        if (whenTrue is null && whenFalse is null
+            || frame is not { Opening: 0, Separators: 2, Start: 7 }
+            || tokens.Count != 8 || !remaining.TrimStart().IsEmpty || !IsWorksheetTextJoinSelector())
+        { return null; }
+
+        if (ReadArm(tokens[5], whenTrue) is not { } yes || ReadArm(tokens[7], whenFalse) is not { } no)
+        { return null; }
+        var conditional = NativeCall("IF", [TokenText((1, 4)), yes, no]);
+        if (conditional.Length > MaxFormulaLength)
+        {
+            context.Unsupported(TextJoinLengthDiagnostic);
+            return null;
+        }
+        CheckNesting(conditional, "TEXTJOIN");
+        requiresSingleCellArray |= whenTrue is { Array: true } || whenFalse is { Array: true };
+        return conditional;
+
+        static string? ReadArm(Token token, TextJoinBranch? branch)
+            => branch is { } join && ReferenceEquals(token.Text, join.Carrier) ? join.Replacement
+                : token.Text.StartsWith('"') ? token.Text : null;
+    }
+
+    private string? CompileTextJoin(MappedCall call, bool wholeCell, bool conditionalArm,
+        out (string Text, bool Array)? conditional)
+    {
+        conditional = null;
         if (call.Arguments.Count < 3 || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
         if (call.Arguments.Count > 254)
         { return UnsupportedReference("TEXTJOIN exceeds the XLSX limit of 252 text arguments."); }
         if (!ScalarArgument(call, call.Arguments[1])) { return null; }
         if (!CheckSingleWorksheetAreas(call, "TEXTJOIN")) { return null; }
-        if (wholeCell && calcProducer && !authoredArray && !namedDefinition && !validationRange && !validationScalar
+        if ((wholeCell || conditionalArm) && calcProducer && !authoredArray && !namedDefinition && !validationRange && !validationScalar
             && TextLiteral(call.Arguments[0]) && NumericLogicalLiteral(call.Arguments[1].Start, call.Arguments[1].End) is not null)
         {
             if (CalcPayloads(out var singleCellArray, out var multipleFields) is { } qualified)
             {
                 var normalized = FutureCall("TEXTJOIN", qualified);
-                if (multipleFields && normalized.Length > MaxFormulaLength)
-                { context.Unsupported("Preserving Calc TEXTJOIN payloads exceeds the XLSX 8192-character bound. Lossy conversion retains native TEXTJOIN."); }
+                if (conditionalArm)
+                { conditional = (normalized, singleCellArray); }
+                else if (multipleFields && normalized.Length > MaxFormulaLength)
+                { context.Unsupported(TextJoinLengthDiagnostic); }
                 else
                 {
                     CheckNesting(normalized, "TEXTJOIN");
@@ -1031,8 +1073,9 @@ internal sealed partial class OpenFormula
             if (firstField >= 0)
             {
                 var reference = operands[firstField];
-                operands[firstField] = multipleFields ? NormalizeLivePayload(reference) : NormalizePayload(reference);
+                operands[firstField] = multipleFields || conditionalArm ? NormalizeLivePayload(reference) : NormalizePayload(reference);
             }
+            else if (conditionalArm) { return null; }
             return operands;
         }
 
