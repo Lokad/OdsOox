@@ -502,43 +502,36 @@ outside the profile.
 
 ### Tables
 
-Tables support grids up to 63 columns, rectangular merges, unmerged repeats,
-nested tables, paragraphs and lists. Out-of-grid or overlapping merges, missing
-covered cells and repeated rows with vertical merges fail. Missing trailing
-ordinary cells become empty. Repeated XML identities keep their first copy with
-a warning.
+Tables support up to 63 columns, rectangular merges, unmerged repeats, nesting, paragraphs
+and lists. Out-of-grid or overlapping merges, missing covered cells and vertical merges in
+repeated rows fail. Missing trailing ordinary cells become empty. Repeated XML identities
+bind to the first copy and warn.
 
-Cell formatting resolves explicit parents, row, column and family defaults,
-including resets. Paragraph and span overrides take precedence over cell text
-properties. Table names become captions and table styles keep their identities.
-Row, column and cell styles store resolved properties.
+Cell formatting resolves explicit parents and row, column and family defaults, including
+resets. Paragraph and span formatting overrides cell text properties. Table names become captions.
+Table styles keep their identities. Row, column and cell styles store resolved properties.
 
-Layout keeps physical widths, weighted columns within a fixed table width,
-alignment, indents, row heights and splitting, contiguous initial headers, fills,
-padding, basic borders and vertical alignment. The nearest fixed or minimum row
-height applies independently. Optimal rows retain inherited minima and grow with
-content. Fixed heights round to at least one twip. The height limit is 31,680 twips.
+Native layout keeps physical widths, alignment, indents, row height and splitting, contiguous
+initial headers, fills, padding, basic borders and vertical alignment. Fixed-width tables support
+weighted columns. The nearest fixed or minimum height applies independently. Optimal rows grow
+from inherited minima. Fixed heights round to at least one twip. The row-height limit is 31,680 twips.
 
-Direct cell `tb-rl` in eligible left-aligned fixed body tables uses editable Word
-`tbRlV` with loss permission. Native line and row geometry can differ. The mapping
-requires an unmerged, unrepeated top-aligned cell in a fixed-height body row, and
-an absolute multi-column grid with collapsed borders. Inherited directions and
-other shapes keep the direction omission. Writer can resave the native direction
-as `tbRl`, which changes glyph orientation when Word reopens that resave.
+With loss permission, left-aligned fixed body tables keep direct `tb-rl` editable as `tbRlV`.
+The table needs an absolute multi-column grid and collapsed borders. Only unmerged, unrepeated
+top-aligned cells in fixed-height body rows qualify. Native line and row geometry can differ.
+Inherited or ineligible `tb-rl` is omitted. Writer can resave `tbRlV` as `tbRl`, changing glyph
+orientation on Word reopen.
 
-Collapsing borders compare exact decimal lengths before rounding and take the
-wider edge. Side declarations override shorthand. Explicit double-border
-components determine total width and map to Word presets. Physical stroke order
-is independent of cell ownership. Unmatched components fall back to equal
-components. Pixel components fall back to the generic width. Both require loss
-permission. Without explicit components, the generic width divides equally
-among two strokes and a gap, within 0.25–12 pt each. Excess comparison precision
-fails.
+Collapsed borders choose the wider exact-decimal edge before rounding. Side declarations
+override shorthand, and physical stroke order is independent of edge ownership. Explicit
+double-border components set total width and use Word presets. With loss permission, unmatched
+components use equal ones and pixel components use the generic width. Without explicit
+components, the generic width divides equally into two strokes and one gap (0.25–12 pt each).
+Excess comparison precision fails.
 
-Word can draw competing partial borders separately. Each shared edge uses one
-owner. Where merged cells prevent assignment, loss permission retains the
-source borders on unresolved segments and still resolves independent edges.
-Separating borders, table formulas and types, covered-cell content and styles,
+Shared edges have one owner. Word can draw competing partial borders separately. Where merges
+prevent assignment, lossy conversion keeps source borders on unresolved segments and resolves
+independent edges. Separating borders, table formulas and types, covered-cell content and styles,
 noncontiguous headers and weights without a total width require loss permission.
 
 ## Pictures, pages and stories
