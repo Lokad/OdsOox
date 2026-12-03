@@ -293,6 +293,61 @@ public sealed class NamedParagraphPageBreakTests
         AssertMaterialized(zip);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task ParallelNestedSectionsRequireIndependentNamedBreakOwners(bool firstActive, bool sharedOwner)
+    {
+        const string other = """
+            <style:style style:name="OtherOwner" style:family="paragraph">
+              <style:paragraph-properties fo:break-before="page"/>
+            </style:style>
+            <style:style style:name="OtherChild" style:family="paragraph" style:parent-style-name="OtherOwner"/>
+            <style:style style:name="OtherReset" style:family="paragraph" style:parent-style-name="OtherOwner">
+              <style:paragraph-properties fo:break-before="auto" fo:break-after="auto"/>
+            </style:style>
+            """;
+        var firstLater = firstActive ? """<text:p text:style-name="Owner">first later</text:p>""" : "<text:p>first later</text:p>";
+        var otherChild = sharedOwner ? "Child" : "OtherChild";
+        var otherOwner = sharedOwner ? "Owner" : "OtherOwner";
+        var otherReset = sharedOwner ? "Reset" : "OtherReset";
+        var body = $"""
+            <text:section text:name="FirstOuter">
+              <text:section text:name="FirstInner">
+                <text:p text:style-name="Child">first entry</text:p>
+                {firstLater}
+                <text:p text:style-name="Reset">first reset</text:p>
+              </text:section>
+            </text:section>
+            <text:p>between</text:p>
+            <text:section text:name="OtherOuter">
+              <text:section text:name="OtherInner">
+                <text:p text:style-name="{otherChild}">other entry</text:p>
+                <text:p text:style-name="{otherOwner}">other later</text:p>
+                <text:p text:style-name="{otherReset}">other reset</text:p>
+              </text:section>
+            </text:section>
+            """;
+        using var source = Package(body, "", Styles.Replace("</office:styles>", other + "</office:styles>", StringComparison.Ordinal));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var (owner, child, reset, document) = Properties(zip);
+        var styles = Read(zip, "word/styles.xml");
+        Assert.Equal(firstActive && !sharedOwner ? "1" : null, Value(owner, "pageBreakBefore"));
+        Assert.Null(Value(child, "pageBreakBefore"));
+        Assert.Equal(firstActive && !sharedOwner ? "0" : null, Value(reset, "pageBreakBefore"));
+        Assert.Equal(sharedOwner ? null : "1", Value(Style(styles, "OtherOwner"), "pageBreakBefore"));
+        Assert.Null(Value(Style(styles, "OtherChild"), "pageBreakBefore"));
+        Assert.Equal(sharedOwner ? null : "0", Value(Style(styles, "OtherReset"), "pageBreakBefore"));
+        Assert.Null(Value(Paragraph(document, "first entry"), "pageBreakBefore"));
+        Assert.Equal(sharedOwner ? "1" : null, Value(Paragraph(document, "first later"), "pageBreakBefore"));
+        Assert.Equal(sharedOwner ? "1" : null, Value(Paragraph(document, "other entry"), "pageBreakBefore"));
+        Assert.Equal(sharedOwner ? "1" : null, Value(Paragraph(document, "other later"), "pageBreakBefore"));
+        Assert.Null(Value(Paragraph(document, "first reset"), "pageBreakBefore"));
+        Assert.Null(Value(Paragraph(document, "other reset"), "pageBreakBefore"));
+        Assert.Single(document.Descendants(W + "sectPr"));
+    }
+
     [Fact]
     public async Task AutomaticResetPreventsTransferringTheSharedNamedGraph()
     {

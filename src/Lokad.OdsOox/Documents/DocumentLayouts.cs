@@ -36,6 +36,11 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         var bodyContent = false;
         var plainParagraphPageFlow = !hasPageSequence;
         var nestedSectionCount = 0;
+        var nestedInCurrentRoot = false;
+        var parallelNestedSections = false;
+        var nestedOwnersConsistent = true;
+        TextStyleDefinition? firstNestedOwner = null;
+        TextStyleDefinition? secondNestedOwner = null;
         var transparentSections = true;
         var enabled = pages.HasPageSettings;
         string? pending = null;
@@ -71,9 +76,19 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             {
                 var definition = styles.Find(true, r.GetAttribute("style-name", OdfPackage.Text));
                 var format = styles.ParagraphFormat(definition, WordStyleFormat.Empty);
-                // A first-block page break can stay dormant while later uses establish the named graph.
-                if (parent.Depth != 2 && parent.Before == previous && definition?.NamedPageBreakOwner is not null)
-                { plainParagraphPageFlow &= format.Paragraph.BreakBefore == "page"; }
+                if (definition?.NamedPageBreakOwner is { } breakOwner)
+                {
+                    // A first-block break can stay dormant while a later use of its own owner establishes the graph.
+                    if (parent.Depth != 2 && parent.Before == previous)
+                    { plainParagraphPageFlow &= format.Paragraph.BreakBefore == "page"; }
+                    if (plainParagraphPageFlow && parent.Depth == 4)
+                    {
+                        var sectionOwner = nestedSectionCount == 1
+                            ? firstNestedOwner ??= breakOwner
+                            : secondNestedOwner ??= breakOwner;
+                        nestedOwnersConsistent &= ReferenceEquals(sectionOwner, breakOwner);
+                    }
+                }
                 Block(format, false, parent.Columns, parent.Protection, definition);
                 if (parent.Depth == 2 && connectors?.NeedsParagraph(xml.Position) == true)
                 { await connectors.PlanParagraphAsync(xml, page, current.Columns, format.Paragraph).ConfigureAwait(false); }
@@ -87,10 +102,21 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             }
             else if (parent.Kind == Kind.Block && r.NamespaceURI == OdfPackage.Text && r.LocalName is "section" or "table-of-content" or "index-title")
             {
-                // Admit a single nested chain of at most three transparent sections.
-                plainParagraphPageFlow &= (parent.Depth == 2 || nestedSectionCount < 2 && parent.Depth == 3 + nestedSectionCount)
-                    && xml.Is(OdfPackage.Text, "section") && r.GetAttribute("display", OdfPackage.Text) is null or "true";
-                if (plainParagraphPageFlow && parent.Depth > 2) { nestedSectionCount++; }
+                plainParagraphPageFlow &= xml.Is(OdfPackage.Text, "section") && r.GetAttribute("display", OdfPackage.Text) is null or "true";
+                if (parent.Depth == 2) { nestedInCurrentRoot = false; }
+                else if (plainParagraphPageFlow)
+                {
+                    // A second nested section extends the same chain or starts one under a different root.
+                    var extendsChain = parent.Depth == 4 && nestedInCurrentRoot;
+                    plainParagraphPageFlow = nestedSectionCount < 2
+                        && (extendsChain || parent.Depth == 3 && !nestedInCurrentRoot);
+                    if (plainParagraphPageFlow)
+                    {
+                        nestedSectionCount++;
+                        parallelNestedSections = nestedSectionCount == 2 && !extendsChain;
+                        nestedInCurrentRoot = true;
+                    }
+                }
                 var protect = ReadProtection(r, context);
                 var columns = pages.Section(r.GetAttribute("style-name", OdfPackage.Text));
                 transparentSections &= !protect && columns.Same(DocumentColumns.Single);
@@ -108,6 +134,8 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         { End(); current = new(page, page.Columns, "continuous", null) { ProtectionRegion = current.ProtectionRegion }; enabled = true; }
         Final = enabled ? current : null;
         PlainParagraphPageFlow = plainParagraphPageFlow && (nestedSectionCount == 0 || transparentSections)
+            && (!parallelNestedSections || nestedOwnersConsistent && firstNestedOwner is not null && secondNestedOwner is not null
+                && !ReferenceEquals(firstNestedOwner, secondNestedOwner))
             && SingleSection && !MultipleColumns && !HasProtectedSections
             && Final is { NumberStart: null, Page.LinePitch: null };
         if (!hasBlock) { pages.SelectPage(page, activeMaster); }
