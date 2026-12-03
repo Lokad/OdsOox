@@ -219,8 +219,9 @@ internal static class XlsxChartWriter
                             await Start("dPt").ConfigureAwait(false);
                             await Value("idx", Number(point)).ConfigureAwait(false);
                             await MarkerAsync(pointMarker).ConfigureAwait(false);
-                            // Calc reads point paint from dPt when importing marker overrides.
-                            if (pointMarker.Symbol is not null) { await MarkerPaintAsync(pointMarker).ConfigureAwait(false); }
+                            // Calc reads independent point paint from dPt when importing a marker override.
+                            if (pointMarker.Symbol is not null && !run.MarkerInheritsSeriesPaint)
+                            { await MarkerPaintAsync(pointMarker).ConfigureAwait(false); }
                             await End().ConfigureAwait(false);
                         }
                     }

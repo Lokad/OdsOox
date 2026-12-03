@@ -32,6 +32,7 @@ internal readonly record struct ChartPointRun(int Start, int Count, ChartFill Fi
 {
     public ChartDataLabel DataLabel { get; init; }
     public ChartMarker? Marker { get; init; }
+    public bool MarkerInheritsSeriesPaint { get; init; }
 }
 internal readonly record struct ChartMarker(string? Symbol, int Size, string? Color);
 internal sealed record ChartTitle(string? Text, ChartRange? Source);
@@ -1055,6 +1056,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             }
             if (localLine && series.Exists(item => item.Marker.Symbol is not null))
             { context.Unsupported("Chart-local line markers retain their authored paint. The marker paint can stay fixed when the series line color changes."); }
+            if (localLine && series.Exists(item => item.Points is not null))
+            { context.Unsupported("Chart-local point markers keep editable glyphs and sizes. Inherited marker paint may lag series color edits or stay fixed."); }
             if (localLineAxisDisplayLoss is not null) { context.Unsupported(localLineAxisDisplayLoss); }
         }
         else if (localTable && !worksheetLinked)
@@ -1174,7 +1177,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (grouping == ChartGrouping.Standard || stackedLocalAreaByRows)
             && (!circular || clockwiseCircularSlices && series.Count == 1)
             && (!localArea || qualifiedLocalAreaPlot && (rowSeriesStyle is null or { UsedBy: StyleUse.Plot }))
-            && (!localLine || qualifiedLocalLinePlot && series.TrueForAll(item => item.Points is null))
+            && (!localLine || qualifiedLocalLinePlot && series.TrueForAll(item =>
+                item.Points is null || item.Points.All(point => point.MarkerInheritsSeriesPaint)))
             && !lineSeriesStart.HasValue && secondaryXAxis is null && secondaryYAxis is null
             && title?.Source is null && xAxis?.Title?.Source is null && yAxis?.Title?.Source is null
             && (localLine ? HasSupportedLocalLineValueFormat(yAxis?.Style, out localLineAxisDisplayLoss) : yAxis?.Style?.LinkNumberFormat != true)
@@ -1992,7 +1996,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var area = !circular || style is null ? default : style.NativeFill ??= ReadFill(style.Graphic.Fill);
                 var outline = !circular || style is null ? default : style.NativeStroke ??= ReadStroke(style.Graphic.Stroke, null, default);
                 var offset = circular ? style?.SliceOffset : null;
-                var pointMarker = seriesSupportsMarkers && style is not null ? ReadPointMarker(style) : null;
+                var inheritsMarkerPaint = localLine && count == 1 && pointLabel == default && style is not null
+                    && style.Graphic == default && style.Marker is { Kind: MarkerKind.Named, Name: "square" or "diamond" or "circle" }
+                    && HasSupportedLocalLineMarker(style.Marker);
+                var pointMarker = seriesSupportsMarkers && style is not null ? ReadPointMarker(style, inheritsMarkerPaint) : null;
                 if (area == default && outline == default && offset is null && pointLabel == default && pointMarker is null) { return; }
                 if (withinRange < count) { xml.Unsupported("Chart point styles outside the worksheet value range are omitted."); }
                 if (withinRange == 0) { return; }
@@ -2001,7 +2008,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 if (outline.Visible is null && stroke.Visible == false && (outline.Color is not null || outline.Opacity.HasValue))
                 { xml.Unsupported("A chart point inheriting no stroke cannot retain its own stroke color or opacity."); }
                 AddRecord(ref points, new ChartPointRun(pointIndex, withinRange, area, outline, offset)
-                { DataLabel = pointLabel, Marker = pointMarker }, 256);
+                { DataLabel = pointLabel, Marker = pointMarker, MarkerInheritsSeriesPaint = inheritsMarkerPaint }, 256);
             }
 
             void ReportBubbleLabelLoss(ChartDataLabel caption)
@@ -2010,7 +2017,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 { xml.Unsupported("Bubble chart data labels are omitted."); }
             }
 
-            ChartMarker? ReadPointMarker(ChartStyle style)
+            ChartMarker? ReadPointMarker(ChartStyle style, bool retainsExplicitGeometry)
             {
                 var effectiveStyle = style.Marker.Inherit(markerStyle);
                 var point = effectiveStyle == markerStyle ? marker : ResolveMarker(effectiveStyle, series.Count, stroke.Color);
@@ -2021,7 +2028,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     style.MarkerPointColorUsed = true;
                     point = point with { Color = color };
                 }
-                return point == marker ? null : point;
+                return point == marker && !retainsExplicitGeometry ? null : point;
             }
 
             void CheckLabelFormat(ChartDataLabel caption)

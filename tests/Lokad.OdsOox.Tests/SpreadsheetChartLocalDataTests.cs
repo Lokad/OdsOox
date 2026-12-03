@@ -630,6 +630,62 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
+    [InlineData("square", "8pt", "8", "plain")]
+    [InlineData("circle", "0.212cm", "6", "plain")]
+    [InlineData("diamond", "9pt", "9", "plain")]
+    [InlineData("square", "8pt", "8", "same")]
+    [InlineData("square", "8pt", null, "paint")]
+    [InlineData("circle", "6pt", null, "repeat")]
+    [InlineData("star", "8pt", null, "plain")]
+    public async Task LocalLinePointMarkersKeepOnlyQualifiedGeometry(string symbol, string width, string? size, string mode)
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", mode == "same" ? "line-named-square-diamond" : "line-unmarked");
+        using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
+        {
+            var document = SpreadsheetConversionTests.ReadXml(zip, Part);
+            var series = document.Descendants(OdfChart + "series").First();
+            series.Elements(OdfChart + "data-point").Remove();
+            var point = new XElement(OdfChart + "data-point");
+            series.Add(new XElement(OdfChart + "data-point"), point);
+            if (mode == "repeat") { point.SetAttributeValue(OdfChart + "repeated", "2"); }
+            var properties = SpreadsheetChartTests.StyleProperties(document, point, "LocalPoint");
+            properties.SetAttributeValue(OdfChart + "symbol-type", "named-symbol");
+            properties.SetAttributeValue(OdfChart + "symbol-name", symbol);
+            properties.SetAttributeValue(OdfChart + "symbol-width", width);
+            properties.SetAttributeValue(OdfChart + "symbol-height", width);
+            if (mode == "paint")
+            { Assert.IsType<XElement>(properties.Parent).Add(new XElement(Style + "graphic-properties", new XAttribute(Svg + "stroke-color", "#A48821"))); }
+            SpreadsheetChartTests.Write(zip, Part, document);
+        }
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var native = new ZipArchive(output, ZipArchiveMode.Read);
+        if (size is null)
+        {
+            Assert.Contains(diagnostics.Diagnostics, row => row.Message.Contains("A chart-local line chart requires", StringComparison.Ordinal));
+            Assert.Null(native.GetEntry("xl/charts/chart1.xml"));
+            return;
+        }
+        Assert.Contains(diagnostics.Diagnostics, row => row.Message.Contains("Inherited marker paint may lag", StringComparison.Ordinal));
+        var chart = Assert.Single(SpreadsheetConversionTests.ReadXml(native, "xl/charts/chart1.xml").Descendants(C + "lineChart"));
+        Assert.Equal("1", (string?)chart.Element(C + "marker")?.Attribute("val"));
+        Assert.Empty(chart.Descendants(C + "f"));
+        var line = chart.Elements(C + "ser").First();
+        Assert.Equal(new[] { "10", "72.125", "15" }, Points(line, "numLit"));
+        var marker = Assert.Single(line.Elements(C + "dPt"));
+        Assert.Equal("1", (string?)marker.Element(C + "idx")?.Attribute("val"));
+        Assert.Equal(symbol, (string?)marker.Element(C + "marker")?.Element(C + "symbol")?.Attribute("val"));
+        Assert.Equal(size, (string?)marker.Element(C + "marker")?.Element(C + "size")?.Attribute("val"));
+        Assert.Equal("285BC4", (string?)Assert.Single(marker.Descendants(A + "srgbClr")).Attribute("val"));
+        Assert.Null(marker.Element(C + "spPr"));
+    }
+
+    [Theory]
     [InlineData("line-marked")]
     [InlineData("line-wall-marked")]
     [InlineData("line-named-unequal")]
