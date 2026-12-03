@@ -412,6 +412,60 @@ public sealed class SpreadsheetCommentTests
         Assert.Equal("Visible note", Assert.Single(Notes(zip).Descendants(S + "t")).Value);
     }
 
+    [Theory]
+    [InlineData(true, "true", true)]
+    [InlineData(true, "", true)]
+    [InlineData(false, "", true)]
+    [InlineData(true, "false", false)]
+    [InlineData(true, "unused", false)]
+    public async Task EffectiveNoteWidthGrowthRequiresPermissionWhileKeepingTheSavedBox(
+        bool named, string local, bool diagnosed)
+    {
+        const string draw = """xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" """;
+        var defaults = local is "" or "false"
+            ? """<style:default-style style:family="graphic"><style:graphic-properties draw:auto-grow-width="true"/></style:default-style>""" : "";
+        var unused = local == "unused"
+            ? """<style:style style:name="Unused" style:family="graphic"><style:graphic-properties draw:auto-grow-width="true"/></style:style>""" : "";
+        var growth = local is "true" or "false" ? $"""draw:auto-grow-width="{local}" """ : "";
+        var binding = named ? $"""{draw} draw:style-name="Caption" """ : "";
+        var note = Note("<dc:creator>Ada</dc:creator><text:p>Editable note</text:p>", $"""{binding} office:display="true" svg:width="144pt" svg:height="79pt" """);
+        using var source = SpreadsheetStyleTests.Package($"<office:styles {draw}>{defaults}{unused}</office:styles>",
+            $"""<office:automatic-styles {draw}><style:style style:name="Caption" style:family="graphic"><style:graphic-properties {growth}/></style:style></office:automatic-styles>""",
+            "<table:table table:name=\"Notes\"><table:table-column/><table:table-row><table:table-cell>" + note + "</table:table-cell></table:table-row></table:table>");
+        using var budget = new TrackingBudget(8 * 1024 * 1024); using var strict = new MemoryStream();
+        var errorSink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (diagnosed)
+        {
+            var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+                source, strict, new(UnsupportedContentHandling.Strict), budget, errorSink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+            var error = Assert.Single(errorSink.Diagnostics);
+            Assert.Equal("Automatic annotation width has no qualified Excel mapping. The saved width is retained, and text edits may grow the note vertically.", error.Message);
+            Assert.Equal(ConversionDiagnosticSeverity.Error, error.Severity);
+            Assert.Equal("content.xml", error.Part); Assert.Equal("A1", error.Cell);
+
+            source.Position = 0;
+            using var lossy = new MemoryStream();
+            var warningSink = new SpreadsheetConversionTests.DiagnosticSink();
+            await SpreadsheetConverter.ConvertAsync(source, lossy, new(UnsupportedContentHandling.AllowLossy), budget, warningSink, CancellationToken.None);
+            Assert.Equal(error with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(warningSink.Diagnostics));
+            await SpreadsheetFormulaTests.Validate(lossy);
+            using var zip = new ZipArchive(lossy, ZipArchiveMode.Read, true);
+            var shape = Assert.Single(Shapes(zip).Descendants(V + "shape"));
+            Assert.Contains("width:144pt;height:79pt;visibility:visible", (string?)shape.Attribute("style"), StringComparison.Ordinal);
+            var comments = Notes(zip);
+            Assert.Equal("A1", (string?)Assert.Single(comments.Descendants(S + "comment")).Attribute("ref"));
+            Assert.Equal("Ada", Assert.Single(comments.Descendants(S + "author")).Value);
+            Assert.Equal("Editable note", Assert.Single(comments.Descendants(S + "t")).Value);
+        }
+        else
+        {
+            await SpreadsheetConverter.ConvertAsync(source, strict, new(UnsupportedContentHandling.Strict), budget, errorSink, CancellationToken.None);
+            Assert.Empty(errorSink.Diagnostics);
+        }
+        Assert.Equal(0, budget.Current);
+    }
+
     [Fact]
     public async Task DiscardedNotePaintDoesNotAddAnotherLossWarning()
     {

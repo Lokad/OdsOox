@@ -113,6 +113,8 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         // A bound note uses its resolved graphic padding. An unbound note uses Calc's own caption defaults.
         if (retained && graphicName is not null && (paint.Left is > 0 || paint.Top is > 0 || paint.Right is > 0 || paint.Bottom is > 0))
         { context.Unsupported("Annotation text padding has no qualified Excel mapping; the native note uses its default insets."); }
+        if (retained && paint.GrowWidth == true)
+        { context.Unsupported("Automatic annotation width has no qualified Excel mapping. The saved width is retained, and text edits may grow the note vertically."); }
 
         void CheckPunctuation(bool? hanging)
         {
