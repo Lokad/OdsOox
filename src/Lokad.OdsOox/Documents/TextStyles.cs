@@ -188,6 +188,7 @@ internal sealed record WordParagraphFormat
     public string? BreakAfter { get; init; }
     public int? PageNumber { get; init; }
     public string? Alignment { get; init; }
+    public bool HasLogicalAlignment => Alignment is "start" or "end";
     public string? GlyphAlignment { get; init; }
     public int? Before { get; init; }
     public int? After { get; init; }
@@ -963,7 +964,9 @@ internal sealed class TextStyles : IDisposable
                 if (patch.Paragraph.Alignment is { } alignment)
                 {
                     if (namedAlignmentOwner is not null) { namedAlignmentOwner.HasNamedAlignmentOverride = true; }
-                    var startsAlignment = inheritedAlignment is null && alignment is "center" or "right";
+                    var startsAlignment = inheritedAlignment is null && (alignment is "center" or "right"
+                        || patch.Paragraph.HasLogicalAlignment
+                            && patch.Paragraph.Direction is ParagraphDirection.LeftToRight or ParagraphDirection.RightToLeft);
                     // A distinct physical left reset can own its plain child without reviving the right branch.
                     var resetsRight = alignment == "left" && inheritedAlignment == "right"
                         && namedAlignmentOwner is not null && item.Parent == namedAlignmentOwner.Key.Name;
@@ -1019,14 +1022,18 @@ internal sealed class TextStyles : IDisposable
     }
 
     public static bool SupportsNamedLineGeometry(WordStyleFormat format) =>
-        format.Paragraph.Tabs is null && SupportsNamedStyleGeometry(format);
+        format.Paragraph is { Tabs: null, Direction: not ParagraphDirection.RightToLeft }
+        && SupportsNamedStyleGeometry(format);
 
     private static bool SupportsNamedKeepLines(WordStyleFormat format) => SupportsNamedLineGeometry(format)
         && format.Paragraph is { KeepNext: not true, Orphans: <= 1, Widows: <= 1,
             LineSpacing: { Rule: WordLineSpacingRule.Exact, HasCompetingLeading: false } };
 
-    private static bool SupportsNamedAlignment(WordStyleFormat format) => SupportsNamedLineGeometry(format)
-        && format.Paragraph is { Alignment: "center" or "left" or "right", Left: null or 0, Right: null or 0, FirstLine: null or 0 };
+    private static bool SupportsNamedAlignment(WordStyleFormat format) => SupportsNamedStyleGeometry(format)
+        && format.Paragraph is { Tabs: null, Left: null or 0, Right: null or 0, FirstLine: null or 0 } paragraph
+        && (paragraph.HasLogicalAlignment
+            ? paragraph.Direction is ParagraphDirection.LeftToRight or ParagraphDirection.RightToLeft
+            : paragraph is { Alignment: "center" or "left" or "right", Direction: not ParagraphDirection.RightToLeft });
 
     private static bool SupportsNamedPageBreak(WordStyleFormat format)
         => SupportsNamedLineGeometry(format with { Paragraph = format.Paragraph with { BreakBefore = null } });
@@ -1037,13 +1044,12 @@ internal sealed class TextStyles : IDisposable
 
     private static bool SupportsNamedTabGeometry(WordStyleFormat format) => SupportsNamedStyleGeometry(format)
         && format.Paragraph is { Tabs.Count: > 0, Left: null or 0, Right: null or 0,
-            FirstLine: null or 0, Alignment: null or "left" or "start" };
+            FirstLine: null or 0, Alignment: null or "left" or "start", Direction: not ParagraphDirection.RightToLeft };
 
     private static bool SupportsNamedStyleGeometry(WordStyleFormat format) => format is
     {
         ControlsLayout: false, ListStyle: null, DefaultOutline: null,
-        Paragraph: { Borders: null, ContextualSpacing: not true, SnapToGrid: not true,
-            Direction: not ParagraphDirection.RightToLeft, AutomaticFirstLineIndent: not true }
+        Paragraph: { Borders: null, ContextualSpacing: not true, SnapToGrid: not true, AutomaticFirstLineIndent: not true }
     };
 
     private void Admit(long characters)

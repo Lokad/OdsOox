@@ -1590,7 +1590,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if (UseStyleIndents) { paragraph = paragraph with { Left = null, Right = null, FirstLine = null }; }
             if (UsesNamedKeepNext) { paragraph = paragraph with { KeepNext = null }; }
             if (UsesNamedKeepLines) { paragraph = paragraph with { KeepLines = null }; }
-            if (UsesNamedAlignment) { paragraph = paragraph with { Alignment = null }; }
+            if (UsesNamedAlignment)
+            {
+                paragraph = paragraph with { Alignment = null, Direction = paragraph.HasLogicalAlignment ? null : paragraph.Direction };
+            }
             if (UsesNamedTabs) { paragraph = paragraph with { Tabs = null }; }
             if (!HasLocalGlyphAlignment && paragraph.GlyphAlignment is not null && paragraph.GlyphAlignment == NativeBase.GlyphAlignment)
             { paragraph = paragraph with { GlyphAlignment = null }; }

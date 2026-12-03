@@ -167,6 +167,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                             KeepLines = definition.UsesInheritedNamedKeepLines ? null : paragraph.KeepLines,
                             Tabs = definition.UsesInheritedNamedTabs ? null : paragraph.Tabs,
                             Alignment = definition.UsesInheritedNamedAlignment ? null : paragraph.Alignment,
+                            Direction = definition.UsesInheritedNamedAlignment && paragraph.HasLogicalAlignment
+                                ? null : paragraph.Direction,
                             LineSpacing = definition.InheritsNamedLine ? null : paragraph.LineSpacing,
                             Left = definition.UseStyleIndents ? local.Left : paragraph.Left,
                             Right = definition.UseStyleIndents ? local.Right : paragraph.Right,

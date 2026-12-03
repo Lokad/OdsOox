@@ -140,6 +140,71 @@ public sealed class NamedParagraphAlignmentTests
     }
 
     [Theory]
+    [InlineData("start", "lr-tb", "0")]
+    [InlineData("end", "lr-tb", "0")]
+    [InlineData("start", "rl-tb", "1")]
+    [InlineData("end", "rl-tb", "1")]
+    public async Task LogicalAlignmentAndDirectionFollowTheirNamedOwner(string align, string direction, string bidi)
+    {
+        var named = Named.Replace("fo:text-align=\"center\"", $"fo:text-align=\"{align}\" style:writing-mode=\"{direction}\"",
+            StringComparison.Ordinal);
+        named += """
+            <style:style style:name="DirectionOnly" style:family="paragraph" style:parent-style-name="Owner">
+              <style:paragraph-properties style:writing-mode="lr-tb"/>
+            </style:style>
+            """;
+        const string body = Body + """
+            <text:p text:style-name="DirectionOnly">local direction</text:p>
+            <text:h text:style-name="Child" text:outline-level="1">heading</text:h>
+            """;
+        using var source = Package(body, "", Styles(named));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var document = Read(zip, "word/document.xml");
+        var owner = Style(styles, "Owner");
+        var child = Style(styles, "Child");
+        Assert.Equal(align, Value(owner, "jc"));
+        Assert.Equal(bidi, Value(owner, "bidi"));
+        Assert.Equal(Id(owner), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal(Id(owner), Value(Paragraph(document, "owner"), "pStyle"));
+        Assert.Equal(Id(child), Value(Paragraph(document, "child"), "pStyle"));
+        foreach (var node in new[] { child, Paragraph(document, "owner"), Paragraph(document, "child") })
+        {
+            Assert.Null(Value(node, "jc"));
+            Assert.Null(Value(node, "bidi"));
+        }
+        foreach (var node in new[] { Style(styles, "DirectionOnly"), Paragraph(document, "local direction") })
+        {
+            Assert.Equal(align, Value(node, "jc"));
+            Assert.Equal("0", Value(node, "bidi"));
+        }
+        var heading = Paragraph(document, "heading");
+        Assert.Equal(align, Value(heading, "jc"));
+        Assert.Equal(bidi, Value(heading, "bidi"));
+    }
+
+    [Fact]
+    public async Task ExplicitEqualLogicalOverrideKeepsTheOriginalSerialization()
+    {
+        const string local = """
+            <style:style style:name="Override" style:family="paragraph" style:parent-style-name="Child">
+              <style:paragraph-properties fo:text-align="end"/>
+            </style:style>
+            """;
+        var named = Named.Replace("fo:text-align=\"center\"", "fo:text-align=\"end\" style:writing-mode=\"rl-tb\"",
+            StringComparison.Ordinal) + local;
+        using var source = Package(Body + """<text:p text:style-name="Override">override</text:p>""", "", Styles(named));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var document = Read(zip, "word/document.xml");
+        foreach (var text in new[] { "owner", "child", "override" })
+        {
+            Assert.Equal("end", Value(Paragraph(document, text), "jc"));
+            Assert.Equal("1", Value(Paragraph(document, text), "bidi"));
+        }
+        Assert.Equal("end", Value(Style(Read(zip, "word/styles.xml"), "Child"), "jc"));
+    }
+
+    [Theory]
     [InlineData("fo:text-align=\"end\"", "end")]
     [InlineData("fo:text-align=\"left\"", "left")]
     [InlineData("fo:text-align=\"right\" style:writing-mode=\"rl-tb\"", "start")]
