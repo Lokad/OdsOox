@@ -9,7 +9,8 @@ internal readonly record struct NumberFormatSpec(int Id, NumberFormatKind Kind, 
     public NumberTextAffixes? TextAffixes { get; init; }
 }
 internal readonly record struct NumberFormatPicture(string StandardCode, string? ExtendedCode);
-internal readonly record struct NumberStyleDefinition(NumberFormatPicture Picture, NumberFormatKind Kind, bool UsesMinguoEra, NumberSignStyle? Sign);
+internal readonly record struct NumberStyleDefinition(NumberFormatPicture Picture, NumberFormatKind Kind, bool UsesMinguoEra,
+    NumberSignStyle? Sign, bool ZeroFilledWorksheetDenominator);
 internal sealed record NumberSectionMap(string Positive, string Negative, string? Zero);
 internal sealed record NumberTextAffixes(string Prefix, string Suffix);
 
@@ -56,14 +57,15 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         reservation = context.Reserve(budget, 24 * 1024);
     }
 
-    public void Add(NumberStyleKey key, NumberFormatPicture picture, NumberFormatKind kind, bool usesMinguoEra, NumberSignStyle? sign)
+    public void Add(NumberStyleKey key, NumberFormatPicture picture, NumberFormatKind kind, bool usesMinguoEra,
+        NumberSignStyle? sign, bool zeroFilledWorksheetDenominator)
     {
         if (frozen) { context.Invalid("Number styles must precede the spreadsheet body."); }
         Admit(checked(key.Name.Length + PictureCharacters(picture) + (sign?.Mask.Length ?? 0)
             + (sign?.NonnegativeStyle?.Length ?? 0) + (sign?.VolatileDiagnostic?.Length ?? 0) + (sign?.NegativeBody?.Length ?? 0)
             + (sign?.Sections?.Positive.Length ?? 0) + (sign?.Sections?.Negative.Length ?? 0) + (sign?.Sections?.Zero?.Length ?? 0)
             + (sign?.TextAffixes?.Prefix.Length ?? 0) + (sign?.TextAffixes?.Suffix.Length ?? 0)));
-        if (!definitions.TryAdd(key, new(picture, kind, usesMinguoEra, sign))) { context.Invalid("A number-style name is duplicated in its scope."); }
+        if (!definitions.TryAdd(key, new(picture, kind, usesMinguoEra, sign, zeroFilledWorksheetDenominator))) { context.Invalid("A number-style name is duplicated in its scope."); }
         hasSignMappingsOrVolatileStyles |= sign is { NonnegativeStyle: not null } or { VolatileDiagnostic: not null } or { Sections: not null };
     }
 
@@ -172,6 +174,10 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     public NumberFormatSpec Resolve(NumberStyleReference reference, bool differential)
     {
         var definition = Find(reference);
+        if (!differential && definition.ZeroFilledWorksheetDenominator)
+        {
+            return Intern(new("[$-409]# ??/00", null), definition.Kind, definition.UsesMinguoEra);
+        }
         if (definition.Sign is not { Composite: { } code } sign)
         {
             if (definition.Sign is { IsVolatilePartner: true, Color: not NumberSectionColor.None, DirectColorReported: false } colored)

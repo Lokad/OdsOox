@@ -167,7 +167,10 @@ Matching fully zero-filled sign sections support mixed and improper two- and thr
 pictures in en-US, en-GB and fr-FR, plus grouped pictures in en-US and en-GB. A literal
 ` ft` works in two-digit grouped English pictures and ungrouped mixed British and French
 pictures. Excel can show one fewer zero in mixed pictures when the value rounds to zero.
-Other grouped sign pictures, suffixes and extended zero-filled denominators require loss permission.
+Loss permission retains the editable en-US worksheet picture `# ??/00` with a maximum
+denominator of 99. Excel hides the fractional part when it rounds to zero, while Calc displays
+`0/01`. Other extended zero-filled denominators, grouped sign pictures and suffixes require
+loss permission.
 
 - Explicit maxima through eight digits widen to the same-width all-nine bound when needed
   and clip excess denominator padding. One warning covers both adjustments when applicable.

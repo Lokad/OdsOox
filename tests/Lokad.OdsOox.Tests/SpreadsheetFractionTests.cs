@@ -52,6 +52,76 @@ public sealed class SpreadsheetFractionTests
         Assert.Empty(sink.Diagnostics);
     }
 
+    [Fact]
+    public async Task ZeroFilledWorksheetDenominatorRetainsTheEditablePictureWithOneDisplayLoss()
+    {
+        const string message = "Excel omits the fraction when it rounds to zero, even with a zero-filled denominator.";
+        using var source = ZeroDenominatorSource("2", "");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, output, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, output.Length);
+        Assert.Equal(0, budget.Current);
+        Assert.Equal(message, Assert.Single(strict.Diagnostics).Message);
+
+        using var lossy = ZeroDenominatorSource("2", "");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await Inspect(await Convert(lossy, UnsupportedContentHandling.AllowLossy, sink), zip =>
+        {
+            var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(S + "c").ToArray();
+            Assert.Collection(cells,
+                cell =>
+                {
+                    Assert.Equal("0.75", cell.Element(S + "v")?.Value);
+                    Assert.Equal("[$-409]# ??/00", Code(zip, cell));
+                },
+                cell =>
+                {
+                    Assert.Equal("A1*2", cell.Element(S + "f")?.Value);
+                    Assert.Equal("1.5", cell.Element(S + "v")?.Value);
+                    Assert.Equal("[$-409]# ??/00", Code(zip, cell));
+                });
+        });
+        Assert.Equal(message, Assert.Single(sink.Diagnostics).Message);
+    }
+
+    [Theory]
+    [InlineData("1", "", "[$-409]# ??/??")]
+    [InlineData("2", "<number:text> ft</number:text>", "[$-409]# ??/??\" ft\"")]
+    public async Task PartialAndCompoundDenominatorPicturesKeepTheExistingFallback(string zeros, string suffix, string expected)
+    {
+        using var strict = ZeroDenominatorSource(zeros, suffix);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(strict, UnsupportedContentHandling.Strict, new()));
+        Assert.Contains("zeros-denominator-digits", error.Diagnostic.Message, StringComparison.Ordinal);
+
+        using var lossy = ZeroDenominatorSource(zeros, suffix);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await Inspect(await Convert(lossy, UnsupportedContentHandling.AllowLossy, sink), zip =>
+        {
+            var cell = Read(zip, "xl/worksheets/sheet1.xml").Descendants(S + "c").First();
+            Assert.Equal(expected, Code(zip, cell));
+        });
+        Assert.Collection(sink.Diagnostics,
+            first => Assert.Contains("zeros-denominator-digits", first.Message, StringComparison.Ordinal),
+            second => Assert.Contains("max-numerator-digits", second.Message, StringComparison.Ordinal));
+    }
+
+    private static MemoryStream ZeroDenominatorSource(string zeros, string suffix)
+    {
+        var styles = "<office:automatic-styles><number:number-style style:name=\"N\" number:language=\"en\" number:country=\"US\">"
+            + "<number:fraction " + FractionExtension + $"loext:zeros-denominator-digits=\"{zeros}\""
+            + " loext:max-numerator-digits=\"2\" number:min-integer-digits=\"0\" " + TwoDigitFraction + "/>"
+            + suffix + "</number:number-style><style:style style:name=\"C\" style:family=\"table-cell\" style:data-style-name=\"N\"/>"
+            + "</office:automatic-styles>";
+        var row = SpreadsheetConditionalTests.Row("",
+            SpreadsheetConditionalTests.Cell("""table:style-name="C" office:value-type="float" office:value="0.75" """)
+            + SpreadsheetConditionalTests.Cell("""table:style-name="C" table:formula="of:=[.A1]*2" office:value-type="float" office:value="1.5" """));
+        return SpreadsheetStyleTests.Package("", styles, SpreadsheetConditionalTests.Table("<table:table-column/>", row));
+    }
+
     [Theory]
     [InlineData(TwoDigitFraction, "loext:zeros-denominator-digits=\"1\"", "zeros-denominator-digits")]
     [InlineData(TwoDigitFraction, "loext:zeros-numerator-digits=\"3\"", "zeros-numerator-digits")]

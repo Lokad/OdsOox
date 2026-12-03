@@ -26,6 +26,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
          (Number, "grouping"), (Number, "denominator-value"), (Number, "max-denominator-value")];
     private static readonly (string Namespace, string Name)[] ExtendedFractionAttributes =
         [.. FractionAttributes, (Loext, "max-numerator-digits"), (Loext, "zeros-numerator-digits")];
+    private static readonly (string Namespace, string Name)[] ZeroDenominatorFractionAttributes =
+        [.. ExtendedFractionAttributes, (Loext, "zeros-denominator-digits")];
     private static readonly (string Namespace, string Name)[] BlankIntegerFractionAttributes =
         [.. ExtendedFractionAttributes, (Loext, "max-blank-integer-digits")];
     private static readonly (string Namespace, string Name)[] NumberStyleAttributes =
@@ -49,7 +51,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var fallbackName = xml.Reader.GetAttribute("name", Style);
             context.Unsupported("This number-style family has no preservation mapping.");
             await xml.SkipElementAsync().ConfigureAwait(false);
-            if (!string.IsNullOrEmpty(fallbackName)) { formats.Add(new(scope, fallbackName), new("General", null), NumberFormatKind.Number, false, null); }
+            if (!string.IsNullOrEmpty(fallbackName)) { formats.Add(new(scope, fallbackName), new("General", null), NumberFormatKind.Number, false, null, false); }
             return;
         }
         var name = xml.Reader.GetAttribute("name", Style);
@@ -91,6 +93,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var decimalSignMask = false;
         var blueFractionPicture = false;
         var blankWholeFraction = false;
+        (string First, string? Second)? pendingZeroDenominator = null;
+        var zeroFilledWorksheetDenominator = false;
         var signMaps = 0;
         var signColors = 0;
         var sectionColor = NumberSectionColor.None;
@@ -120,7 +124,23 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         {
             while (await xml.ReadAsync().ConfigureAwait(false))
             {
-                if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+                var endOfStyle = xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth;
+                if (pendingZeroDenominator is { } pending
+                    && (endOfStyle || xml.Reader.NodeType is XmlNodeType.Element or XmlNodeType.Text or XmlNodeType.CDATA))
+                {
+                    if (endOfStyle)
+                    {
+                        context.Unsupported("Excel omits the fraction when it rounds to zero, even with a zero-filled denominator.");
+                        zeroFilledWorksheetDenominator = true;
+                    }
+                    else
+                    {
+                        context.Unsupported(pending.First);
+                        if (pending.Second is { } second) { context.Unsupported(second); }
+                    }
+                    pendingZeroDenominator = null;
+                }
+                if (endOfStyle) { break; }
                 if (xml.Reader.NodeType == XmlNodeType.Element && xml.Reader.NamespaceURI == Number)
                 {
                     var element = xml.Reader.LocalName;
@@ -182,8 +202,11 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                                 && IsBlueFractionField(xml);
                             if (!blueFractionPicture || sectionColor is not (NumberSectionColor.None or NumberSectionColor.Red or NumberSectionColor.Blue))
                             { ExcludeExtendedPalette(); }
-                            var fraction = ReadFraction(xml, signProfile && locale == UsEnglishLocale && kind == NumberFormatKind.Number,
-                                out blankWholeFraction);
+                            var worksheetUsNumber = signProfile && locale == UsEnglishLocale && kind == NumberFormatKind.Number;
+                            var standalone = worksheetUsNumber && tokens.Count == 0 && !omittedFields
+                                && volatileDiagnostic is null && signMaps == 0 && signColors == 0 && context.WarningsReported == initialWarnings;
+                            var fraction = ReadFraction(xml, worksheetUsNumber, standalone,
+                                out blankWholeFraction, out pendingZeroDenominator);
                             if (signProfile && kind == NumberFormatKind.Number
                                 && (blankWholeFraction || fraction is ("# ??/??" or "# ?/16")
                                     || !regionalMixedFractionLocale && fraction is ("??/??" or "# ???/???" or "???/???" or "# ?/8" or "# ??/32"
@@ -512,7 +535,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         if (numericFields == 0 && tokens.All(t => t.Field == '\0')) { outputKind = omittedFields ? NumberFormatKind.Number : NumberFormatKind.Literal; }
         var picture = mainCode.Length == 0 ? new NumberFormatPicture(omittedFields ? "General" : ";;;", null)
             : new NumberFormatPicture(FormatCode(standardPrefix), extendedPrefix is null ? null : FormatCode(extendedPrefix));
-        formats.Add(new(scope, name), picture, outputKind, usesMinguoEra, signStyle);
+        formats.Add(new(scope, name), picture, outputKind, usesMinguoEra, signStyle, zeroFilledWorksheetDenominator);
 
         void ReportPendingSignProperties()
         {
@@ -779,7 +802,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         && xml.Reader.GetAttribute("zeros-numerator-digits", Loext) is null
         && xml.FirstUnsupportedAttribute(ExtendedFractionAttributes) is null;
 
-    private string ReadFraction(XmlPart xml, bool worksheetUsNumber, out bool blankWhole)
+    private string ReadFraction(XmlPart xml, bool worksheetUsNumber, bool standalone,
+        out bool blankWhole, out (string First, string? Second)? pendingZeroDenominator)
     {
         var integers = xml.Reader.GetAttribute("min-integer-digits", Number);
         var minimumIntegers = Integer(integers, 0, 30);
@@ -794,12 +818,12 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var maximumDigits = maximumValue is null ? ReadOnlySpan<char>.Empty : Positive(maximumValue);
         var maximumNumerator = xml.Reader.GetAttribute("max-numerator-digits", Loext);
         var zeroNumeratorValue = xml.Reader.GetAttribute("zeros-numerator-digits", Loext);
+        var zeroDenominatorValue = xml.Reader.GetAttribute("zeros-denominator-digits", Loext);
         var maximumNumeratorDigits = 0;
         var hasMaximumNumerator = maximumNumerator is not null
             && int.TryParse(maximumNumerator, NumberStyles.Integer, CultureInfo.InvariantCulture, out maximumNumeratorDigits);
         var maximumNumeratorMatchesMinimum = hasMaximumNumerator && maximumNumeratorDigits == numerator;
-        var worksheetNumerator = !chart && numeratorValue is not null && numerator > 0
-            && xml.Reader.GetAttribute("zeros-denominator-digits", Loext) is null;
+        var worksheetNumerator = !chart && numeratorValue is not null && numerator > 0 && zeroDenominatorValue is null;
         var zeroNumerator = 0;
         var extendedDigits = (maximumNumerator is not null || zeroNumeratorValue is not null) && worksheetNumerator && fixedValue is null
             && maximumDigits.Length is 2 or 3 && maximumDigits.IndexOfAnyExcept('9') < 0
@@ -813,9 +837,34 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             && denominatorValue is null && fixedValue == "16" && maximumValue is null && zeroNumeratorValue is null
             && (maximumNumerator is null || redundantFixedWidth) && xml.Reader.GetAttribute("max-blank-integer-digits", Loext) == "2"
             && xml.Reader.IsEmptyElement && xml.FirstUnsupportedAttribute(BlankIntegerFractionAttributes) is null;
+        var fullZeroDenominator = standalone && zeroDenominatorValue == "2" && fixedValue is null
+            && maximumDigits.SequenceEqual("99") && denominator == 2 && numerator == 2 && !grouping
+            && integers is not null && minimumIntegers == 0 && zeroNumeratorValue is null
+            && (maximumNumerator is null || maximumNumeratorMatchesMinimum) && xml.Reader.IsEmptyElement
+            && xml.FirstUnsupportedAttribute(ZeroDenominatorFractionAttributes) is null;
+        pendingZeroDenominator = null;
+        if (fullZeroDenominator && xml.Reader.MoveToFirstAttribute())
+        {
+            // Keep the original attribute diagnostics if a following field makes this a compound picture.
+            string? first = null;
+            string? second = null;
+            do
+            {
+                if (xml.Reader.NamespaceURI != Loext || xml.Reader.LocalName is not ("max-numerator-digits" or "zeros-denominator-digits"))
+                { continue; }
+                var diagnostic = xml.DescribeUnsupported("Unsupported XML attribute.");
+                if (first is null) { first = diagnostic; }
+                else { second = diagnostic; }
+            } while (xml.Reader.MoveToNextAttribute());
+            xml.Reader.MoveToElement();
+            if (first is not null) { pendingZeroDenominator = (first, second); }
+        }
         if (!extendedDigits) { zeroNumerator = 0; }
-        xml.CheckAttributes(blankWhole ? BlankIntegerFractionAttributes
-            : extendedDigits || redundantFixedWidth ? ExtendedFractionAttributes : FractionAttributes);
+        if (!fullZeroDenominator)
+        {
+            xml.CheckAttributes(blankWhole ? BlankIntegerFractionAttributes
+                : extendedDigits || redundantFixedWidth ? ExtendedFractionAttributes : FractionAttributes);
+        }
         string divisor;
         if (fixedValue is not null)
         {
