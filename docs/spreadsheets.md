@@ -1404,23 +1404,25 @@ default fill. Blur is unsupported. Calc can ignore VML shadows.
 ### Charts
 
 Inline and manifest-declared charts remain editable. Values and series names can bind to any
-authored worksheet. Plots include hidden cells by default and can exclude them. Errors stay in
-their cells. Manifest-declared clustered columns, automatic unstacked and row-oriented stacked
-areas, automatic unstacked lines, and single-series clockwise pies or doughnuts can use one explicit
-chart-local table. Plain string categories, series names and numeric values stay editable as literals
-in General format. With loss permission, local line series retain rectangular dash patterns with
-one segment or two groups of one or two segments each. Lengths and the shared gap use positive
-whole percentages of stroke width. The XLSX strokes keep independent dash settings.
-Editing a shared named preset in Calc can change several series together.
-Local lines require straight opaque strokes without markers and the gap policy
-for empty cells. Their value axes support General and fixed unlinked formats such as `0.00`, with
-one required integer digit and mandatory decimal places. The fixed format can use the default locale
-or explicit en-US. Local areas use zero for empty cells. Both use a dot before each second
-endpoint, as in `local-table.A2:.A4`. A plot with `chart:series-source="rows"` uses the top row after
-the blank corner for categories and each later row for one series, with its name in the first column.
-Row-oriented stacked areas require an automatic plot and explicit `chart:treat-empty-cells="use-zero"`.
-This includes percentage stacking for nonnegative data with an automatic value range, an authored
-20% major interval and an independent `0%` axis picture. An all-zero category stays at zero.
+authored worksheet. Plots include hidden cells by default and can exclude them. Errors stay in their cells.
+
+Manifest-declared clustered columns, automatic unstacked lines and areas, automatic row-oriented
+stacked areas and single-series clockwise pies or doughnuts can use one chart-local table.
+Plain string categories, series names and numeric values stay editable as General literals.
+Local lines and areas use ranges such as `local-table.A2:.A4`. With `chart:series-source="rows"`,
+categories follow the blank corner in the top row. Each later row holds one series, with its
+name in the first column.
+
+- **Local lines** use straight opaque strokes, no markers and gaps for empty cells. Value axes
+  support General and fixed unlinked formats such as `0.00`, with one required integer digit,
+  mandatory decimals and default or explicit en-US locale. With loss permission, rectangular
+  dashes keep one segment or two groups of one or two segments, using positive whole percentages
+  of stroke width for lengths and the gap. XLSX keeps independent strokes. A named Calc preset
+  can change several series together.
+- **Local areas** use zero for empty cells. Row-oriented stacks require explicit
+  `chart:treat-empty-cells="use-zero"`. Percentage stacks also need nonnegative data,
+  an automatic value range, a 20% major interval and an independent `0%` axis format.
+  An all-zero category stays at zero.
 
 An automatic chart-space style with only `draw:stroke="none"` removes the outline from the opaque
 white background. Chart-local clustered columns and automatic unmarked lines keep one wall styled
@@ -1512,19 +1514,22 @@ multi-ring offsets on the outer ring.
   for partial or out-of-viewport manual rectangles. A complete rectangle inside the viewport maps
   to native layout. The inner `chart:coordinate-region` overrides the outer `chart:plot-area`.
   Four legend positions and drawing anchors survive.
-  Bottom and right legends on worksheet-linked standard line charts keep an opaque solid RGB
-  background, a solid RGB outline of positive absolute width, or both. The legend style contains
-  only that paint and sets any absent fill or outline to `none`.
-  Paired opaque fill and outline also survive at either position on worksheet-linked XY scatter,
-  bubble and area charts with automatic plot layout, including stacked and percentage-stacked areas.
-  Stacked and percentage-stacked line charts use the same paired paint with automatic plot layout
-  and explicit zero handling for empty cells.
-  Worksheet-linked filled radar, unmarked radar lines and marker-only radar retain paired paint
-  with automatic plot layout, gap handling and no point overrides. Pinned Calc can reverse the
-  radar category axis when it saves XLSX, including charts with unstyled legends or without legends.
-  Chart-local clustered columns, automatic unstacked and row-oriented stacked areas, and
-  single-series clockwise pies and doughnuts also retain this paint. Worksheet-linked horizontal clustered, stacked and
-  percentage-stacked bars and chart-local tables require automatic plot layout for this paint.
+
+Styled legends dock at the bottom or right. Use only opaque solid RGB fill and solid RGB outline
+with an absolute width from half an EMU before rounding through 22 inches. Set absent paint to `none`.
+
+| Data and plot | Legend paint | Layout and blanks |
+| --- | --- | --- |
+| Worksheet-linked unstacked line | Fill, outline or both | Automatic or qualified manual |
+| Worksheet-linked clustered columns | Both | Automatic or qualified manual |
+| Worksheet-linked XY scatter, bubble, or unstacked, stacked and percentage-stacked areas | Both | Automatic |
+| Worksheet-linked stacked or percentage-stacked line | Both | Automatic with explicit zero for blanks |
+| Worksheet-linked horizontal clustered, stacked or percentage-stacked bars | Both | Automatic |
+| Worksheet-linked filled radar, unmarked radar lines or marker-only radar | Both | Automatic with gaps and no point overrides |
+| Chart-local clustered columns, unstacked or row-oriented stacked areas, or single-series clockwise pie or doughnut | Both | Automatic |
+
+Pinned Calc can reverse the radar category axis when saving XLSX, including charts with unstyled
+legends or without legends.
 
 #### Labels, trendlines and error bars
 
