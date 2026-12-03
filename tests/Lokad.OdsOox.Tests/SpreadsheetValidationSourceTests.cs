@@ -77,7 +77,7 @@ public sealed class SpreadsheetValidationSourceTests
     [Fact]
     public async Task HiddenCalcCallerRowListKeepsItsOriginBandAndNativeReceiverRow()
     {
-        using var input = CallerRowLists("no", true, false, "Entry");
+        using var input = CallerBandLists("no", true, false, "Entry", false);
         using var output = await SpreadsheetFormulaTests.Convert(input);
         await SpreadsheetFormulaTests.Validate(output);
         output.Position = 0;
@@ -94,12 +94,12 @@ public sealed class SpreadsheetValidationSourceTests
         Assert.Equal($"INDIRECT(ADDRESS(ROW(),{left},4)&\":\"&ADDRESS(ROW(),{left}+COLUMNS(_OdsOox.ValidationRange1)-1,4))",
             rule.Element(S + "formula1")?.Value);
 
-        using var dormant = CallerRowLists("no", false, false, "Entry");
+        using var dormant = CallerBandLists("no", false, false, "Entry", false);
         using var dormantOutput = await SpreadsheetFormulaTests.Convert(dormant);
         using var dormantZip = new ZipArchive(dormantOutput, ZipArchiveMode.Read, true);
         Assert.Empty(SpreadsheetFormulaTests.Read(dormantZip, "xl/workbook.xml").Descendants(S + "definedName"));
 
-        using var foreignBinding = CallerRowLists("no", true, false, "Other");
+        using var foreignBinding = CallerBandLists("no", true, false, "Other", false);
         await SpreadsheetPrintTests.Reject(foreignBinding, ConversionFailure.InvalidInput);
         using var foreignBand = ListWithDisplayMode("[$Other.$A1:.$B1]", "no", "LibreOffice/26.8.2.2", false);
         await SpreadsheetPrintTests.Reject(foreignBand, ConversionFailure.InvalidInput);
@@ -108,12 +108,45 @@ public sealed class SpreadsheetValidationSourceTests
     }
 
     [Fact]
+    public async Task HiddenCalcCallerColumnListKeepsItsOriginBandAndNativeReceiverColumn()
+    {
+        using var input = CallerBandLists("no", true, false, "Entry", true);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        output.Position = 0;
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        var name = Assert.Single(book.Descendants(S + "definedName"));
+        Assert.Equal("'Entry'!$1:$2", name.Value);
+        Assert.Equal("1", (string?)name.Attribute("hidden"));
+        var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation"));
+        Assert.Equal("C4:D4", (string?)rule.Attribute("sqref"));
+        Assert.Equal("1", (string?)rule.Attribute("showDropDown"));
+        Assert.Equal("0", (string?)rule.Attribute("allowBlank"));
+        const string first = "ROW(INDEX(_OdsOox.ValidationRange1,1,1))";
+        Assert.Equal($"INDIRECT(ADDRESS({first},COLUMN(),4)&\":\"&ADDRESS({first}+ROWS(_OdsOox.ValidationRange1)-1,COLUMN(),4))",
+            rule.Element(S + "formula1")?.Value);
+
+        using var dormant = CallerBandLists("no", false, false, "Entry", true);
+        using var dormantOutput = await SpreadsheetFormulaTests.Convert(dormant);
+        using var dormantZip = new ZipArchive(dormantOutput, ZipArchiveMode.Read, true);
+        Assert.Empty(SpreadsheetFormulaTests.Read(dormantZip, "xl/workbook.xml").Descendants(S + "definedName"));
+
+        using var foreignBinding = CallerBandLists("no", true, false, "Other", true);
+        await SpreadsheetPrintTests.Reject(foreignBinding, ConversionFailure.InvalidInput);
+        using var foreignBand = ListWithDisplayMode("[$Other.A$1:.A$2]", "no", "LibreOffice/26.8.2.2", false);
+        await SpreadsheetPrintTests.Reject(foreignBand, ConversionFailure.InvalidInput);
+        using var allowBlank = ListWithDisplayMode("[.A$1:.A$2]", "no", "LibreOffice/26.8.2.2", true);
+        await SpreadsheetPrintTests.Reject(allowBlank, ConversionFailure.InvalidInput);
+    }
+
+    [Fact]
     public async Task DisplayedCallerRowListKeepsTheOrdinaryReferenceInMixedLossyRules()
     {
-        using var strict = CallerRowLists("no", true, true, "Entry");
+        using var strict = CallerBandLists("no", true, true, "Entry", false);
         await SpreadsheetPrintTests.Reject(strict, ConversionFailure.UnsupportedContent);
 
-        using var input = CallerRowLists("no", true, true, "Entry");
+        using var input = CallerBandLists("no", true, true, "Entry", false);
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(8 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
@@ -122,24 +155,58 @@ public sealed class SpreadsheetValidationSourceTests
         Assert.Equal("D3", diagnostic.Cell);
         Assert.Contains("shares a source band with a displayed list", diagnostic.Message, StringComparison.Ordinal);
 
-        using var standard = CallerRowLists("none", true, true, "Entry");
+        using var standard = CallerBandLists("none", true, true, "Entry", false);
         using var original = await SpreadsheetFormulaTests.Convert(standard);
         Assert.Equal(original.ToArray(), output.ToArray());
     }
 
-    private static MemoryStream CallerRowLists(string displayMode, bool bindHidden, bool bindShown, string recipient)
+    [Fact]
+    public async Task HiddenCallerColumnListKeepsTheAdjacentDisplayedListNative()
     {
-        const string source = "of:cell-content-is-in-list([.$A3:.$B3])";
+        using var input = CallerBandLists("no", true, true, "Entry", true);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation").ToArray();
+        Assert.Collection(rules,
+            hidden =>
+            {
+                Assert.Equal("C4:D4", (string?)hidden.Attribute("sqref"));
+                Assert.Contains("ROWS(_OdsOox.ValidationRange1)", hidden.Element(S + "formula1")?.Value, StringComparison.Ordinal);
+            },
+            shown =>
+            {
+                Assert.Equal("C6:D6", (string?)shown.Attribute("sqref"));
+                Assert.Equal("0", (string?)shown.Attribute("showDropDown"));
+                Assert.Equal("C$1:C$2", shown.Element(S + "formula1")?.Value);
+            });
+        var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName");
+        Assert.Equal("'Entry'!$1:$2", Assert.Single(names).Value);
+    }
+
+    private static MemoryStream CallerBandLists(string displayMode, bool bindHidden, bool bindShown, string recipient, bool columnBand)
+    {
+        var source = columnBand ? "of:cell-content-is-in-list([.C$1:.C$2])" : "of:cell-content-is-in-list([.$A3:.$B3])";
+        var hiddenBasis = columnBand ? "Entry.C4" : "Entry.D3";
+        var shownBasis = columnBand ? "Entry.C6" : "Entry.F3";
         var hidden = SpreadsheetValidationTests.Rule(source,
-            $"table:display-list=\"{displayMode}\" table:allow-empty-cell=\"false\" table:base-cell-address=\"Entry.D3\"", "");
+            $"table:display-list=\"{displayMode}\" table:allow-empty-cell=\"false\" table:base-cell-address=\"{hiddenBasis}\"", "");
         var shown = SpreadsheetValidationTests.Rule(source,
-            "table:display-list=\"unsorted\" table:allow-empty-cell=\"false\" table:base-cell-address=\"Entry.F3\"", "")
+            $"table:display-list=\"unsorted\" table:allow-empty-cell=\"false\" table:base-cell-address=\"{shownBasis}\"", "")
             .Replace("table:name=\"Rule\"", "table:name=\"Shown\"", StringComparison.Ordinal);
         var hiddenCell = bindHidden ? "<table:table-cell table:content-validation-name=\"Rule\"/>" : "<table:table-cell/>";
         var shownCell = bindShown ? "<table:table-cell table:content-validation-name=\"Shown\"/>" : "<table:table-cell/>";
         var cells = "<table:table-cell table:number-columns-repeated=\"3\"/>" + hiddenCell + "<table:table-cell/>" + shownCell;
         var rows = "<table:table-row table:number-rows-repeated=\"2\"/><table:table-row>" + cells + "</table:table-row>"
             + "<table:table-row>" + cells + "</table:table-row>";
+        if (columnBand)
+        {
+            const string leading = "<table:table-cell table:number-columns-repeated=\"2\"/>";
+            const string repeated = "<table:table-cell table:number-columns-repeated=\"2\"";
+            rows = "<table:table-row table:number-rows-repeated=\"3\"/><table:table-row>" + leading
+                + hiddenCell.Replace("<table:table-cell", repeated, StringComparison.Ordinal)
+                + "</table:table-row><table:table-row/><table:table-row>" + leading
+                + shownCell.Replace("<table:table-cell", repeated, StringComparison.Ordinal) + "</table:table-row>";
+        }
         var entry = SpreadsheetValidationTests.Table(recipient == "Entry" ? rows : "<table:table-row><table:table-cell/></table:table-row>");
         var other = "<table:table table:name=\"Other\"><table:table-column table:number-columns-repeated=\"6\"/>"
             + (recipient == "Other" ? rows : "<table:table-row><table:table-cell/></table:table-row>") + "</table:table>";

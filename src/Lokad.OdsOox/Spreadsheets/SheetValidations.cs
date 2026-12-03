@@ -28,8 +28,9 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         var key = (column, column + columns - 1, rule);
         var range = new ValidationRange(column, key.Item2, row, row + rows - 1, rule);
         if (!definitions.CanBind(condition, range)) { return; }
-        hasHiddenCallerRowBand = hasHiddenCallerRowBand || condition.First is
-            ReferencedValidationOperand { Source: ReferencedValidationSource { HiddenCallerRowBand: not null } };
+        // The displayed-list deletion conflict is specific to bands following the caller's row.
+        hasHiddenCallerRowBand = hasHiddenCallerRowBand || condition.First is ReferencedValidationOperand
+            { Source: ReferencedValidationSource { HiddenCallerBand: not null, ListRange: { IsCallerRowBand: true } } };
         hasProjectedLists = hasProjectedLists || SpreadsheetValidations.ProjectedList(condition) is not null
             || condition.First is FilteredValidationList;
         if (lastRanges.TryGetValue(key, out var previous) && ranges[previous].LastRow + 1 == row)
@@ -199,9 +200,9 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         var blankBound = !rule.AllowEmpty ? "NA()" : condition.Operator switch
         { "notEqual" or "lessThan" or "notBetween" => "1", "greaterThan" => "-1", _ => "0" };
         var cell = XlsxWriter.Address(range.FirstColumn, range.FirstRow);
-        string? hiddenCallerRowFormula = null;
+        string? hiddenCallerFormula = null;
         if (condition.First is ReferencedValidationOperand { Source: ReferencedValidationSource
-            { HiddenCallerRowBand: { } hidden, ListRange: { } band } reference })
+            { HiddenCallerBand: { } hidden, ListRange: { } band } reference })
         {
             if (shownBands?.Contains(band) == true)
             {
@@ -213,7 +214,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
                 }
                 finally { context.Cell = oldCell; }
             }
-            else { hiddenCallerRowFormula = definitions.CallerRowBandFormula(reference, hidden, band); }
+            else { hiddenCallerFormula = definitions.CallerBandFormula(reference, hidden, band); }
         }
         // Calc can retain the original coordinate after resaving a cross-sheet copy.
         // Keep local time bounds and the blank check at the copied cell.
@@ -277,7 +278,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         if (!extended) { await Attribute("sqref", address).ConfigureAwait(false); }
         var formula = extended ? binding.SourceFormula ?? ExtendedFormula(condition)
             : dateInterval ? definitions.DateIntervalFormula(condition, cell, sheet, range)
-            : condition.First is { } first ? hiddenCallerRowFormula ?? groupedTemporal?.Lower ?? temporal ?? binding.SourceFormula
+            : condition.First is { } first ? hiddenCallerFormula ?? groupedTemporal?.Lower ?? temporal ?? binding.SourceFormula
                 ?? definitions.OperandFormula(first, operandCaller, sheet, range)
             : blankOnly ? "NOT(ISBLANK(" + cell + "))" : null;
         if (formula is not null)
