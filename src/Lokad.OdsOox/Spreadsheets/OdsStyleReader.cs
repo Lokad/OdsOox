@@ -27,10 +27,11 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
             if (container == "font-face-decls" && xml.Is(Style, "font-face"))
             {
                 var name = Required(xml.Reader.GetAttribute("name", Style));
-                var family = FontName(Required(xml.Reader.GetAttribute("font-family", Svg)));
+                var declared = xml.Reader.GetAttribute("font-family", Svg);
+                var family = declared is null || declared.AsSpan().Trim(" \t\r\n").IsEmpty ? null : FontName(declared);
                 // Styles-part lookups cannot borrow a content-local declaration.
                 var reportUnmapped = stylesDocument || mayUseContentFontFaces || !xml.Reader.IsEmptyElement;
-                var hints = FontHints.Read(xml, document: false, namedFamily: true, reportUnmapped, context);
+                var hints = FontHints.Read(xml, document: false, namedFamily: family is not null, reportUnmapped, context);
                 styles.AddFontName(stylesDocument, name, family, hints);
                 await FontHints.ReadSourcesAsync(xml, context).ConfigureAwait(false);
             }
@@ -440,17 +441,28 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
         FontProfile ReadHints(FontProfile profile, string suffix)
         {
             var hints = FontHints.ReadText(xml, suffix, false, context);
-            if (profile.Name is null || hints is null) { return profile; }
-            var family = hints.Value.Family;
-            if (profile.Alias is { } alias)
+            var directName = hints is null ? null : profile.Name;
+            var family = hints?.Family;
+            if (profile.Alias is { } alias && (directName is not null || styles.HasUnboundFontFaces))
             {
-                var face = styles.FontFace(document, alias);
-                if (!FontHints.MatchNames(profile.Name, face.Name, context)) { return profile; }
-                if (face.Hints.Family is not null && family is not null && face.Hints.Family != family)
-                { context.Unsupported("Conflicting direct and declared font hints require loss permission; the alias declaration is retained."); }
-                family = face.Hints.Family ?? family;
+                if (!styles.TryFontFace(document, alias, out var face))
+                {
+                    if (directName is not null) { context.Invalid("A style refers to a missing font-face declaration."); }
+                }
+                else if (face.Name is null)
+                {
+                    styles.ReportUnboundFontFace();
+                    profile = profile with { Alias = null };
+                }
+                else if (directName is not null)
+                {
+                    if (!FontHints.MatchNames(directName, face.Name, context)) { return profile; }
+                    if (face.Hints.Family is not null && family is not null && face.Hints.Family != family)
+                    { context.Unsupported("Conflicting direct and declared font hints require loss permission; the alias declaration is retained."); }
+                    family = face.Hints.Family ?? family;
+                }
             }
-            return profile with { Family = family };
+            return directName is not null ? profile with { Family = family } : profile;
         }
 
         bool ReadFontProfile(string ns, string name, string value)

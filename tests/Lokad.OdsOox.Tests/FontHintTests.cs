@@ -784,6 +784,68 @@ public sealed class FontHintTests
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" \t ")]
+    public async Task UnusedFaceWithoutAFamilyKeepsStrictOutput(string? family)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("fonts-direct.ods.xml");
+        using var input = Copy(fixture.Input);
+        AddFamilyDeclaration(input, family);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(fixture.Output, await Convert(input, false, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("font-name", false)]
+    [InlineData("font-name-asian", false)]
+    [InlineData("font-name-complex", false)]
+    [InlineData("font-name", true)]
+    public async Task ReferencedFaceWithoutAFamilyNeedsLossPermissionAndKeepsExistingFormatting(string attribute, bool direct)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("fonts-direct.ods.xml");
+        using var control = Copy(fixture.Input);
+        if (!direct)
+        {
+            AddStyles(control, """
+                <office:styles><style:style style:name="Inherited" style:family="table-cell">
+                  <style:text-properties fo:font-family="Times New Roman" style:font-family-generic="roman"
+                    style:font-family-asian="Noto Sans CJK JP" style:font-family-complex="Noto Naskh Arabic"/>
+                </style:style></office:styles>
+                """);
+            Change(control, "content.xml", xml =>
+            {
+                var cellStyle = xml.Descendants(Style + "style").First();
+                cellStyle.SetAttributeValue(Style + "parent-style-name", "Inherited");
+                var properties = cellStyle.Element(Style + "text-properties") ?? throw new InvalidDataException();
+                properties.RemoveAttributes();
+            });
+        }
+        using var input = Copy(control.ToArray());
+        AddFamilyDeclaration(input, "");
+        Change(input, "content.xml", xml => xml.Descendants(Style + "text-properties").First()
+            .SetAttributeValue(Style + attribute, "EmptyFamily"));
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, false, UnsupportedContentHandling.Strict, strict));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Same(error.Diagnostic, Assert.Single(strict.Diagnostics));
+        Assert.Equal("content.xml", error.Diagnostic.Part);
+        Assert.Contains("no font family", error.Diagnostic.Message, StringComparison.Ordinal);
+
+        input.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        var expected = await Convert(control, false, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink());
+        Assert.Equal(expected, await Convert(input, false, UnsupportedContentHandling.AllowLossy, lossy));
+        Assert.Equal(error.Diagnostic.Message, Assert.Single(lossy.Diagnostics).Message);
+    }
+
+    private static void AddFamilyDeclaration(MemoryStream input, string? family)
+        => Change(input, "content.xml", xml => xml.Root?.AddFirst(new XElement(Office + "font-face-decls",
+            new XElement(Style + "font-face", new XAttribute(Style + "name", "EmptyFamily"),
+                family is null ? null : new XAttribute(Svg + "font-family", family)))));
+
+    [Theory]
     [InlineData("font-name")]
     [InlineData("font-name-asian")]
     [InlineData("font-name-complex")]

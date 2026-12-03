@@ -212,6 +212,8 @@ keep the alias declaration with loss permission. Changing face clears its former
 System-family selection and active pitch require loss permission. Explicit names survive. Empty
 content-local declarations skip the pitch warning when there are no alias references or embedded
 drawings with uncertain scope.
+Unused font faces can omit the family. A reference to an unbound face requires loss permission
+and keeps the direct or inherited font. A named Calc reset may use the workbook default instead.
 Conditional family changes and header/footer family hints require loss permission.
 
 Named and automatic styles keep declaring-part scope. Parents resolve within their family. Cycles

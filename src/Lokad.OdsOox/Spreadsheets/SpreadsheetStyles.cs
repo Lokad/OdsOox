@@ -95,7 +95,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private bool hasPendingWatermarks;
     private readonly Dictionary<StyleFamily, StylePatch> defaults = [];
     private readonly HashSet<StyleFamily> headerFamilies = [];
-    private readonly Dictionary<(bool Document, string Name), FontFace> fontNames = [];
+    private readonly Dictionary<(bool Document, string Name), (string? Name, FontHints Hints)> fontNames = [];
     private readonly Dictionary<StyleKey, CellStyleReference> cellIds = [];
     private readonly Dictionary<(CellStyleReference? Cell, CellStyleReference? Row, CellStyleReference? Column), int> cascades = [];
     private readonly StyleTable<CellBinding> bindings;
@@ -171,12 +171,18 @@ internal sealed class SpreadsheetStyles : IDisposable
 
     private void GrowReservation() => context.Grow(reservation, checked(8192 + strings + capacity * 4096L + tabStorage));
 
-    public void AddFontName(bool document, string name, string family, FontHints hints)
+    public bool HasUnboundFontFaces { get; private set; }
+
+    public void AddFontName(bool document, string name, string? family, FontHints hints)
     {
         EnsureMutable();
-        Retain(checked(name.Length + family.Length));
-        if (!fontNames.TryAdd((document, name), new(family, hints))) { context.Invalid("A font-face name is duplicated in its document scope."); }
+        Retain(checked(name.Length + (family?.Length ?? 0)));
+        if (!fontNames.TryAdd((document, name), (family, hints))) { context.Invalid("A font-face name is duplicated in its document scope."); }
+        HasUnboundFontFaces |= family is null;
     }
+
+    public void ReportUnboundFontFace()
+        => context.Unsupported("A referenced font-face declaration has no font family. Lossy conversion retains the direct or inherited font.");
 
     public void Add(StyleKey key, string? parent, string? displayName, StylePatch patch, string? watermarkSource)
     {
@@ -577,22 +583,18 @@ internal sealed class SpreadsheetStyles : IDisposable
         var family = name is null ? originalFamily : patch.Family;
         if (patch.Alias is { } alias)
         {
-            var face = FontFace(patch.StylesDocument, alias);
-            name = face.Name;
-            family = face.Hints.Family ?? patch.Family;
+            if (!TryFontFace(patch.StylesDocument, alias, out var face))
+            { context.Invalid("A style refers to a missing font-face declaration."); }
+            if (face.Name is null) { ReportUnboundFontFace(); }
+            else { name = face.Name; family = face.Hints.Family ?? patch.Family; }
         }
         // An explicit new face without a hint clears a prior face's classification, including in rich runs.
         if (name is not null && family is null && originalFamily is not null) { family = FontFamilyKind.None; }
         return (name ?? originalName, family);
     }
 
-    public FontFace FontFace(bool document, string alias)
-    {
-        if (!fontNames.TryGetValue((document, alias), out var face)
-            && (document || !fontNames.TryGetValue((true, alias), out face)))
-        { context.Invalid("A style refers to a missing font-face declaration."); }
-        return face;
-    }
+    public bool TryFontFace(bool document, string alias, out (string? Name, FontHints Hints) face)
+        => fontNames.TryGetValue((document, alias), out face) || !document && fontNames.TryGetValue((true, alias), out face);
 
     private (StyleKey Key, Definition Definition) Find(StyleFamily family, string name)
     {
