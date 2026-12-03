@@ -158,7 +158,7 @@ Sign pairs match by picture and locale unless specified.
 | en-US, nl-NL worksheets | Cap 99 for nonnegative values and 999 for red negatives. Loss permission in differential formats. |
 | Fully zero-filled numerators | Two or three digits in mixed and improper en-US, en-GB and fr-FR pictures, or grouped en-US and en-GB pictures. Matching ` ft` in two-digit grouped English or ungrouped mixed British and French pictures. |
 | Worksheet pairs with loss permission | Red parentheses in it-IT improper `??/??` and de-DE grouped `#,##0 ??/??` capped at 99. Named en-US pairs use fixed sixteenths for nonnegative values and red thirty-seconds for negatives. |
-| Named de-DE grouped worksheet pairs with loss permission | Red negatives in `#,##0 ???/???` capped at 999 or fixed `#,##0 ??/32`, with optional matching ` m`. The grouping separator and fixed-denominator midpoint captions can differ. |
+| Named de-DE grouped worksheet pairs with loss permission | Red negatives in `#,##0 ???/???` capped at 999, `#,##0 ?/16` or `#,##0 ??/32`, with optional matching ` m`. Grouping and fixed-denominator midpoint captions can differ. |
 | Named en-GB grouped worksheet pairs with loss permission | Red negatives in `#,##0 ?/16` or `#,##0 ??/32`, with optional matching ` ft`. The grouping separator and midpoint captions can differ. |
 | Named fr-FR grouped worksheet pairs with loss permission | Red negatives in `#,##0 ??/??` (99), `#,##0 ???/???` (999) or `#,##0 ??/32` with optional matching ` ft`, fixed sixteenths, and zero-filled `#,##0 00/??` (99) or `#,##0 000/???` (999). |
 
@@ -560,9 +560,9 @@ pictures. Arbitrary format text and other codes require loss permission.
 rectangles. Unions and 3-D ranges require loss permission. `TEXTJOIN` allows a
 rectangular delimiter, a scalar skip-empty flag and 252 text arguments.
 Whole-cell Calc `TEXTJOIN` with a literal text delimiter and `TRUE()` or `FALSE()` skip-empty
-flag accepts literals, direct local cells and up to two ordered local ranges. Each range stays
-independently editable in a single-cell array formula. Blanks, error order and Boolean `1` or `0`
-survive edits. Other rectangular fields use native Boolean coercion. Multiple-field translations
+flag accepts literals, direct local cells and ordered local ranges. The single-cell array
+formula keeps ranges independently editable and preserves blanks, error order and Boolean
+`1` or `0`. Other rectangular fields use native Boolean coercion. Multiple-field translations
 over 8,192 characters require loss permission and keep the native formula.
 `CONCAT` reads in row order, treats omissions as empty text and supports
 more than 253 arguments. The editor controls text coercion and result
@@ -1408,27 +1408,21 @@ values stay editable as General literals. Local lines and areas use ranges such 
 series name in the first column of its row. XLSX keeps the series bindings and lets the editor
 choose how to display the data table.
 
-- **Local lines** use straight opaque strokes. Unstacked lines can leave gaps, connect across a
-  missing value or plot it as zero. Unmarked stacks require
-  explicit zero handling. Percentage stacks also require nonnegative data, an automatic value
-  range, a 20% major interval and an independent `0%` axis in the default or en-US locale. An
-  all-zero category stays at zero. Empty numeric slots keep their positions in either mode.
-  Value axes support General and unlinked pictures such as `0.00`, `0%` and `0.0#%`. Use default, en-US or
-  en-GB formats with one required integer digit. Strict mode requires at least one required
-  fractional digit if the picture has a decimal point. With loss permission, default, en-US and en-GB
-  pictures can make every fractional digit optional. Some editors show the decimal separator
-  when the digits disappear. Plain French and German percentage pictures with a required
-  fractional digit stay editable with loss permission. The editor can use its own decimal separator.
-  With loss permission, solid or qualified dashed series can use named square, diamond, circle,
-  cross, plus, up-arrow or horizontal-bar markers. These use equal dimensions in whole points or
-  Calc's equivalent hundredth-millimeter sizes. Marker paint can stay fixed when the
-  series line color changes.
-  Individual square, diamond and circle markers can also keep their glyph and size with
-  inherited series paint. The same paint caveat applies to their color after a series edit.
-  With loss permission, one segment or two groups of one or two segments stay editable with
-  whole-percentage lengths and gaps. Rectangular presets use flat caps by default. Explicit
-  square caps and round caps with gaps above 198% of the stroke width work with either preset
-  shape. Shared preset edits require changing each stroke in XLSX.
+- **Local lines** use opaque strokes. Unstacked blanks can leave gaps, span or plot as zero.
+  Unmarked stacks require explicit zero handling. Percentage stacks also require nonnegative data,
+  an automatic value range, 20% ticks and an independent `0%` axis in the default or en-US locale.
+  All-zero categories stay at zero and blank slots keep their positions.
+  Value axes use General or unlinked default, en-US and en-GB pictures such as `0.00`, `0%` and
+  `0.0#%`, with one required integer digit. Making every fractional digit optional requires loss
+  permission because the editor can show the decimal separator alone. Plain French and German
+  percentage pictures with a required fractional digit also need loss permission for separators.
+  With loss permission, solid or qualified dashed series keep square, diamond, circle, cross, plus,
+  up-arrow and horizontal-bar markers of equal width and height in whole points or Calc's equivalent
+  hundredth-millimeter sizes. Points also keep individual square, diamond and circle glyphs and
+  sizes with inherited series paint. Marker paint can stay fixed after a series color edit.
+  Dashes keep one segment or two groups of one or two segments with whole-percentage lengths and
+  gaps, with loss permission. Rectangular presets default to flat caps. Either preset shape accepts
+  square caps and round caps with gaps above 198% of stroke width. Shared presets become separate strokes.
 - **Local areas** use zero for empty cells. Row-oriented stacks require explicit
   `chart:treat-empty-cells="use-zero"`. Percentage stacks also need nonnegative data,
   an automatic value range, a 20% major interval and an independent `0%` axis format.
@@ -1488,8 +1482,9 @@ Line and scatter markers default to hidden. Plot, series or point styles select 
 symbols, and points can hide or recolor them. Active markers inherit series stroke color and take
 whole-point sizes from 2 to 72. Unequal dimensions, rounding, unsupported glyphs and image markers
 require loss permission. Markers are independent of lines. A series `chart:lines` flag overrides
-the scatter plot flag and graphic stroke visibility. Default and one-interval splines use straight
-segments. With loss permission, other plot splines use native smoothing and steps become straight.
+the scatter plot flag and graphic stroke visibility. Default lines and unit-resolution splines use
+straight segments. With loss permission, other plot splines use native smoothing and steps become
+straight. These interpolation rules apply to chart-local lines and worksheet-linked plots.
 Line-plot visibility flags and series-local interpolation also require loss permission.
 
 Circular series and point paint keep solid RGB, opacity, absolute outline width and explicit no fill
@@ -1596,9 +1591,9 @@ and caches can retain invalid entries.
 | Custom | Scalar `is-true-formula` treats zero as false and other numbers as true. Errors reject input. Editors coerce text. Expressions handle blanks and blank-only rules with `allowBlank` off. Pinned Calc can reject allowed blanks and some caller-sheet names. |
 
 In qualified 1904 workbooks, single-cell DATE rules keep the blank guard on the recipient after
-copies and row insertions. All six comparisons qualify with one explicit absolute cell. With
-blanks denied, `notBetween` accepts two numeric literals and `between` accepts two explicit
-absolute cells on one sheet.
+copies and row insertions. All six comparisons accept one explicit absolute cell. `between` and
+`notBetween` accept two explicit absolute cells on one or two sheets under either blank policy.
+With blanks denied, `notBetween` also accepts two numeric literals.
 
 Single-cell date or time comparisons with a fully absolute local bound use the
 native flag for allowed blanks. The following relative rules follow copies within
@@ -1706,7 +1701,8 @@ Table, master and page layouts inherit within their declaring part. Absolute sam
 retain every print cell. Settings preserve common paper sizes, orientation, margins, order,
 centering, grid, headings, end comments, first-page numbering and contiguous print titles. Missing
 margins use zero. Calc's referenced page layouts use 2 cm per missing edge when the workbook has
-no default page layout.
+no default page layout. Calc's saved decimal-inch dimensions for A3, A4, A5, JIS B5 and ISO B5
+map to the corresponding named sizes.
 
 | Layout | Supported behavior and limits |
 | --- | --- |
