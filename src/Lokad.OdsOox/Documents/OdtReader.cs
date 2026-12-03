@@ -841,6 +841,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         {
             OrdinaryBody = ordinaryBody,
             UsesNamedKeepNext = ordinaryBody && nativeBase.KeepNext == true && styles.UseNamedKeepNext(definition, format),
+            UsesNamedTabs = ordinaryBody && !pages.HasUnmappedPageWritingMode
+                && format.Paragraph.Tabs is { Count: > 0 } && styles.UseNamedTabs(definition, format),
             HasLocalGlyphAlignment = nativeDefinition != definition && definition?.Patch.Paragraph.GlyphAlignment is not null,
             ResolvedCommentId = currentComment is { } comment && comment.Metadata.ResolvedParagraph == xml.ParagraphPosition ? comment.Id : null
         };
@@ -1555,6 +1557,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         public WordRevision? MoveFrom { get; init; }
         public bool OrdinaryBody { get; init; }
         public bool UsesNamedKeepNext { get; init; }
+        public bool UsesNamedTabs { get; init; }
         public bool HasLocalGlyphAlignment { get; init; }
         public int? ResolvedCommentId { get; init; }
         public bool HasHiddenMark => MarkFont is { Authored: true, Font.Hidden: true };
@@ -1567,6 +1570,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             var paragraph = InheritsNamedLine ? Format.Paragraph with { LineSpacing = null } : Format.Paragraph;
             if (UseStyleIndents) { paragraph = paragraph with { Left = null, Right = null, FirstLine = null }; }
             if (UsesNamedKeepNext) { paragraph = paragraph with { KeepNext = null }; }
+            if (UsesNamedTabs) { paragraph = paragraph with { Tabs = null }; }
             if (!HasLocalGlyphAlignment && paragraph.GlyphAlignment is not null && paragraph.GlyphAlignment == NativeBase.GlyphAlignment)
             { paragraph = paragraph with { GlyphAlignment = null }; }
             await DocxWriter.WriteParagraphPropertiesAsync(writer, Style, paragraph, List, NativeBase, RelativeTabs, MarkFont,

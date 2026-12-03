@@ -298,6 +298,10 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public TextStyleDefinition? NamedKeepOwner { get; set; }
     public bool HasNamedKeepOverride { get; set; }
     public bool UsesInheritedNamedKeep { get; set; }
+    public TextStyleDefinition? NamedTabOwner { get; set; }
+    public bool HasNamedTabReplacement { get; set; }
+    public bool HasPlainNamedTabChild { get; set; }
+    public bool UsesInheritedNamedTabs { get; set; }
     public StyleIndentOwnership IndentOwnership { get; } = indentOwnership;
     public bool HasIsolatedVerticalMargins => AuthorsOnlyTopMargin || IndentOwnership == StyleIndentOwnership.AutomaticMarginPair;
     public bool HasNamedIndentChain { get; set; }
@@ -453,6 +457,7 @@ internal sealed class TextStyles : IDisposable
     public IEnumerable<TextStyleDefinition> Definitions => definitions.Values.Where(value => value.Key.Family != TextStyleFamily.Ruby);
     public string DefaultSourcePart => defaults.TryGetValue(TextStyleFamily.Paragraph, out var value) ? value.Part : "styles.xml";
     private bool useNamedKeepGraph;
+    private bool useNamedTabGraph;
     private WordStyleFormat SourceDefault => defaults.TryGetValue(TextStyleFamily.Paragraph, out var value) ? Resolve(value) : WordStyleFormat.Empty;
     public WordStyleFormat Default => Initial.Overlay(SourceDefault);
     public WordRunFormat TextDefault => defaults.TryGetValue(TextStyleFamily.Character, out var value) ? Initial.Run.Overlay(Resolve(value).Run) : Initial.Run;
@@ -540,6 +545,7 @@ internal sealed class TextStyles : IDisposable
         }
         var useNamedLineGraph = hasMasterStyles && SupportsNamedLineGeometry(Default);
         useNamedKeepGraph = hasMasterStyles && SourceDefault.Paragraph.KeepNext is null;
+        useNamedTabGraph = hasMasterStyles && SourceDefault.Paragraph.Tabs is null;
         foreach (var value in definitions.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested(); Resolve(value);
@@ -616,6 +622,19 @@ internal sealed class TextStyles : IDisposable
         {
             if (definition.Parent != owner.Key.Name) { return false; }
             definition.UsesInheritedNamedKeep = true;
+        }
+        return true;
+    }
+
+    public bool UseNamedTabs(TextStyleDefinition? definition, WordStyleFormat format)
+    {
+        if (definition is not { Key.Scope: TextStyleScope.Named,
+                NamedTabOwner: { HasNamedTabReplacement: false, HasPlainNamedTabChild: true } owner }
+            || !SupportsNamedTabGeometry(format)) { return false; }
+        if (!ReferenceEquals(definition, owner))
+        {
+            if (definition.Parent != owner.Key.Name) { return false; }
+            definition.UsesInheritedNamedTabs = true;
         }
         return true;
     }
@@ -805,6 +824,7 @@ internal sealed class TextStyles : IDisposable
         var hasNamedIndentChain = false;
         var hasNamedFixedLineChain = false;
         TextStyleDefinition? namedKeepOwner = null;
+        TextStyleDefinition? namedTabOwner = null;
         WordStyleFormat result;
         while (true)
         {
@@ -815,6 +835,7 @@ internal sealed class TextStyles : IDisposable
                 hasNamedIndentChain = current.HasNamedIndentChain;
                 hasNamedFixedLineChain = current.HasNamedFixedLineChain;
                 namedKeepOwner = current.NamedKeepOwner;
+                namedTabOwner = current.NamedTabOwner;
                 break;
             }
             if (!visiting.Add(current.Key)) { context.Part = current.Part; context.Invalid("Text style inheritance contains a cycle."); }
@@ -847,6 +868,7 @@ internal sealed class TextStyles : IDisposable
             }
             context.Part = part;
             var inheritsKeep = result.Paragraph.KeepNext is not null;
+            var inheritsTabs = result.Paragraph.Tabs is not null;
             result = result.Overlay(patch);
             if (useNamedKeepGraph && item.Key.Paragraph && patch.Paragraph.KeepNext is { } ownKeep)
             {
@@ -857,6 +879,22 @@ internal sealed class TextStyles : IDisposable
                 { namedKeepOwner = item; }
             }
             item.NamedKeepOwner = namedKeepOwner;
+            if (useNamedTabGraph && item.Key.Paragraph)
+            {
+                if (patch.Paragraph.Tabs is { } ownTabs)
+                {
+                    // Word clears inherited stops by position. Moving the owner's stops can
+                    // expose them again, even when the descendant's source set is empty.
+                    if (namedTabOwner is not null) { namedTabOwner.HasNamedTabReplacement = true; }
+                    else if (!inheritsTabs && item.Key.Scope == TextStyleScope.Named && SupportsNamedTabGeometry(result)
+                        && ownTabs.All(stop => stop is { Position: > 0, Alignment: "left" or "right", Leader: "none" }))
+                    { namedTabOwner = item; }
+                }
+                else if (namedTabOwner is not null && item.Key.Scope == TextStyleScope.Named
+                    && item.Parent == namedTabOwner.Key.Name && SupportsNamedTabGeometry(result))
+                { namedTabOwner.HasPlainNamedTabChild = true; }
+            }
+            item.NamedTabOwner = namedTabOwner;
             item.HasNamedIndentChain = hasNamedIndentChain = item.IndentOwnership == StyleIndentOwnership.NamedRoot
                 || item.IndentOwnership == StyleIndentOwnership.NamedChild && hasNamedIndentChain;
             item.HasNamedFixedLineChain = hasNamedFixedLineChain =
@@ -868,10 +906,17 @@ internal sealed class TextStyles : IDisposable
         return result;
     }
 
-    public static bool SupportsNamedLineGeometry(WordStyleFormat format) => format is
+    public static bool SupportsNamedLineGeometry(WordStyleFormat format) =>
+        format.Paragraph.Tabs is null && SupportsNamedStyleGeometry(format);
+
+    private static bool SupportsNamedTabGeometry(WordStyleFormat format) => SupportsNamedStyleGeometry(format)
+        && format.Paragraph is { Tabs.Count: > 0, Left: null or 0, Right: null or 0,
+            FirstLine: null or 0, Alignment: null or "left" or "start" };
+
+    private static bool SupportsNamedStyleGeometry(WordStyleFormat format) => format is
     {
         ControlsLayout: false, ListStyle: null, DefaultOutline: null,
-        Paragraph: { Borders: null, Tabs: null, ContextualSpacing: not true, SnapToGrid: not true,
+        Paragraph: { Borders: null, ContextualSpacing: not true, SnapToGrid: not true,
             Direction: not ParagraphDirection.RightToLeft, AutomaticFirstLineIndent: not true }
     };
 

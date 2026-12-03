@@ -250,7 +250,11 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
             else if (ns == Style && name == "writing-mode")
             {
                 writingRight = value is "rl-tb" or "tb-rl" or "rl" or "tb";
-                if (value is not ("lr-tb" or "lr")) { context.Unsupported("This page writing mode has no qualified text-flow mapping and is omitted; its gutter binding edge is retained."); }
+                if (value is not ("lr-tb" or "lr"))
+                {
+                    pages.DeclareUnmappedPageWritingMode();
+                    context.Unsupported("This page writing mode has no qualified text-flow mapping and is omitted; its gutter binding edge is retained.");
+                }
             }
             else if (ns == Style && name == "print-orientation")
             { if (value is not ("portrait" or "landscape")) { context.Invalid("Page print orientation is invalid."); } patch = patch with { Landscape = value == "landscape" }; }

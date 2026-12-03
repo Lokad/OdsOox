@@ -1,0 +1,156 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class NamedParagraphTabTests
+{
+    private const string Stops = """
+        <style:tab-stops><style:tab-stop style:position="72pt" style:type="left"/>
+          <style:tab-stop style:position="168pt" style:type="right"/></style:tab-stops>
+        """;
+
+    private const string OwnerAndChild = """
+        <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner"/>
+        <style:style style:name="Owner" style:family="paragraph">
+            <style:paragraph-properties>
+        """ + Stops + """
+            </style:paragraph-properties>
+        </style:style>
+        """;
+
+    private const string Body = """
+        <text:p text:style-name="Owner">owner<text:tab/>right</text:p>
+        <text:p text:style-name="Child">child<text:tab/>right</text:p>
+        """;
+
+    [Fact]
+    public async Task NamedStopsFollowTheOwnerAndImmediateChildInOrdinaryBodyOnly()
+    {
+        const string outside = """
+            <style:style style:name="Outside" style:family="paragraph">
+                <style:paragraph-properties>
+            """ + Stops + """
+                </style:paragraph-properties>
+            </style:style>
+            """;
+        const string nearby = """
+            <text:p text:style-name="Outside">outside<text:tab/>right</text:p>
+            <table:table><table:table-column/><table:table-row><table:table-cell>
+                <text:p text:style-name="Child">cell<text:tab/>right</text:p>
+            </table:table-cell></table:table-row></table:table>
+            """;
+        const string pageDirection = """
+            <style:default-style style:family="paragraph">
+                <style:paragraph-properties style:writing-mode="page"/>
+            </style:default-style>
+            """;
+        using var source = Package(Body + nearby, "", Named(pageDirection + OwnerAndChild + outside));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var doc = Read(zip, "word/document.xml");
+        var owner = Style(styles, "Owner");
+        var child = Style(styles, "Child");
+        Assert.Equal(new[] { "left:1440", "right:3360" }, TabStops(owner));
+        Assert.Empty(TabStops(child));
+        Assert.Equal(Id(owner), Val(child.Element(W + "basedOn")));
+        Assert.Equal(Id(owner), Binding(Paragraph(doc, "owner")));
+        Assert.Equal(Id(child), Binding(Paragraph(doc, "child")));
+        Assert.Empty(TabStops(Paragraph(doc, "owner")));
+        Assert.Empty(TabStops(Paragraph(doc, "child")));
+        Assert.Equal(new[] { "left:1440", "right:3360" }, TabStops(Paragraph(doc, "outside")));
+        Assert.Equal(new[] { "left:1440", "right:3360" }, TabStops(Paragraph(doc, "cell")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NamedEmptyResetAndAutomaticReplacementBlockTheInheritedBranch(bool reset)
+    {
+        var local = """
+            <style:style style:name="Local" style:family="paragraph" style:parent-style-name="Child">
+                <style:paragraph-properties><style:tab-stops>
+            """ + (reset ? "" : """<style:tab-stop style:position="91pt"/>""") + """
+                </style:tab-stops></style:paragraph-properties>
+            </style:style>
+            """;
+        using var source = Package(Body + """<text:p text:style-name="Local">local<text:tab/>right</text:p>""",
+            reset ? "" : local, Named(reset ? local + OwnerAndChild : OwnerAndChild));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var doc = Read(zip, "word/document.xml");
+        Assert.Equal(new[] { "left:1440", "right:3360" }, TabStops(Style(styles, "Child")));
+        Assert.Equal(new[] { "left:1440", "right:3360" }, TabStops(Paragraph(doc, "owner")));
+        Assert.Equal(new[] { "left:1440", "right:3360" }, TabStops(Paragraph(doc, "child")));
+        Assert.Equal(reset ? new[] { "clear:1440", "clear:3360" }
+            : new[] { "clear:1440", "left:1820", "clear:3360" }, TabStops(Style(styles, "Local")));
+    }
+
+    [Theory]
+    [InlineData("""fo:margin-left="5pt" """, false, "left:1540")]
+    [InlineData("""style:contextual-spacing="true" """, false, "left:1440")]
+    [InlineData("", true, "left:1440")]
+    [InlineData("""style:writing-mode="rl-tb" """, false, "left:1440")]
+    public async Task IndentedContextualAndDefaultStopsRetainDirectValues(string attributes, bool defaultSet, string position)
+    {
+        var named = OwnerAndChild.Replace("<style:paragraph-properties>", "<style:paragraph-properties " + attributes + ">",
+            StringComparison.Ordinal);
+        if (defaultSet)
+        {
+            named = """
+                <style:default-style style:family="paragraph"><style:paragraph-properties>
+                    <style:tab-stops><style:tab-stop style:position="36pt"/></style:tab-stops>
+                </style:paragraph-properties></style:default-style>
+                """ + named;
+        }
+        using var source = Package(Body, "", Named(named));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var doc = Read(zip, "word/document.xml");
+        Assert.Contains(position, TabStops(Paragraph(doc, "owner")));
+        Assert.Contains(position, TabStops(Paragraph(doc, "child")));
+    }
+
+    [Fact]
+    public async Task UnmappedContainingPageDirectionRetainsDirectTabsAndDiagnostic()
+    {
+        const string directions = """
+            <style:default-style style:family="paragraph">
+                <style:paragraph-properties style:writing-mode="page"/>
+            </style:default-style>
+            """;
+        var named = "<office:styles>" + directions + OwnerAndChild + "</office:styles>" + """
+            <office:automatic-styles>
+              <style:page-layout style:name="Layout">
+                <style:page-layout-properties style:writing-mode="tb-lr"/>
+              </style:page-layout>
+            </office:automatic-styles>
+            <office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Layout"/></office:master-styles>
+            """;
+        using var source = Package(Body, "", named);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var result = await DocumentSettingsTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Contains("page writing mode", Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(new MemoryStream(result));
+        var doc = Read(zip, "word/document.xml");
+        Assert.Equal(new[] { "left:1440", "right:3360" }, TabStops(Paragraph(doc, "owner")));
+        Assert.Equal(new[] { "left:1440", "right:3360" }, TabStops(Paragraph(doc, "child")));
+    }
+
+    private static string Named(string content) => "<office:styles>" + content + "</office:styles><office:master-styles/>";
+
+    private static XElement Style(XDocument styles, string name) =>
+        styles.Descendants(W + "style").Single(s => Val(s.Element(W + "name")) == name);
+
+    private static XElement Paragraph(XDocument main, string left) =>
+        main.Descendants(W + "p").Single(p => Text(p) == left + "\tright");
+
+    private static string? Id(XElement style) => (string?)style.Attribute(W + "styleId");
+
+    private static string? Binding(XElement paragraph) => Val(paragraph.Element(W + "pPr")?.Element(W + "pStyle"));
+
+    private static string? Val(XElement? node) => (string?)node?.Attribute(W + "val");
+
+    private static IEnumerable<string> TabStops(XElement node) => (node.Element(W + "pPr")?.Element(W + "tabs")?.Elements(W + "tab") ?? [])
+        .Select(stop => Val(stop) + ":" + (string?)stop.Attribute(W + "pos"));
+}
