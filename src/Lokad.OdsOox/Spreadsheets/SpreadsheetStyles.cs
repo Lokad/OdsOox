@@ -355,7 +355,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         return id;
     }
 
-    public int ValueStyle(int style, CellKind kind, string? currency, string value)
+    public int ValueStyle(int style, CellKind kind, string? currency, string value, bool date1904)
     {
         const int FirstMinguoSerial = 4384; // 1912-01-01 in the XLSX 1900 date system.
         var format = formats.Values[style];
@@ -366,12 +366,15 @@ internal sealed class SpreadsheetStyles : IDisposable
             || kind is CellKind.Date or CellKind.DateTime && format.NumberFormat?.Kind is NumberFormatKind.Number or NumberFormatKind.Percentage or NumberFormatKind.Currency;
         var parsed = needsRange && (numeric || kind is CellKind.Date or CellKind.DateTime)
             && double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out serial);
-        if (numeric && format.NumberFormat?.Kind == NumberFormatKind.Date && parsed && (serial < 61 || serial >= 2958466))
+        var dateOffset = date1904 ? OdsTemporalValues.Date1904Offset : 0;
+        var firstDate = date1904 ? 1 : 61;
+        if (numeric && format.NumberFormat?.Kind == NumberFormatKind.Date && parsed && (serial < firstDate || serial >= 2958466 - dateOffset))
         {
-            context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
-                "An ODF numeric date outside 1900-03-01 through 9999 cannot retain both its scalar and calendar display in XLSX.");
+            context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, date1904
+                ? "An ODF numeric date outside 1904-01-02 through 9999 cannot retain both its scalar and calendar display in XLSX."
+                : "An ODF numeric date outside 1900-03-01 through 9999 cannot retain both its scalar and calendar display in XLSX.");
         }
-        if (parsed && format.NumberFormat is { UsesMinguoEra: true } && serial < FirstMinguoSerial)
+        if (parsed && format.NumberFormat is { UsesMinguoEra: true } && serial + dateOffset < FirstMinguoSerial)
         {
             context.Unsupported("Minguo year or era fields before 1912-01-01 display differently across editors. The serial and native format are retained in lossy mode.");
         }
@@ -379,7 +382,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         {
             context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A formatted time exceeds the supported XLSX 1900-system range.");
         }
-        if (kind is CellKind.Date or CellKind.DateTime && serial < 61 && format.NumberFormat?.Kind is NumberFormatKind.Number or NumberFormatKind.Percentage or NumberFormatKind.Currency or NumberFormatKind.ElapsedTime)
+        if (!date1904 && kind is CellKind.Date or CellKind.DateTime && serial < 61 && format.NumberFormat?.Kind is NumberFormatKind.Number or NumberFormatKind.Percentage or NumberFormatKind.Currency or NumberFormatKind.ElapsedTime)
         {
             context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "An early calendar date with a numeric/elapsed format cannot retain its ODF display in the XLSX 1900 system.");
         }

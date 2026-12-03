@@ -302,7 +302,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 { await writer.WriteAttributeStringAsync(null, "cm", null, "1").ConfigureAwait(false); }
                 var style = styles.CellFormat(cell.Style, format.Style, geometry.ColumnStyle(cell.Column + repeat));
                 style = styles.AlignmentStyle(style, cell.Kind, cell.Formula is not null);
-                style = styles.ValueStyle(style, cell.Kind, cell.Currency, cell.Value);
+                style = styles.ValueStyle(style, cell.Kind, cell.Currency, cell.Value, formulas.Date1904);
                 style = styles.ScalarFontStyle(style, cell.Kind, cell.Formula is not null);
                 if (multiline) { style = styles.MultilineStyle(style); }
                 // The complete property cascade is serialized as a native cell format.
@@ -504,7 +504,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             await writer.WriteStartElementAsync(null, "workbookPr", Main).ConfigureAwait(false);
-            await writer.WriteAttributeStringAsync(null, "date1904", null, "0").ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "date1904", null, formulas.Date1904 ? "1" : "0").ConfigureAwait(false);
             if (settings.WorkbookCodeName is { } codeName) { await writer.WriteAttributeStringAsync(null, "codeName", null, codeName).ConfigureAwait(false); }
             if (settings.LinkUpdate is { } update)
             {

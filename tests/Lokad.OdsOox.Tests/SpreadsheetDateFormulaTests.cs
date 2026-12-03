@@ -237,8 +237,15 @@ public sealed class DateFormulaConversionTests
         using var input = SpreadsheetStyleTests.Package("", "", settings + "<table:table table:name=\"Date\"><table:table-row><table:table-cell table:formula=\"of:=" + formula + "\" office:value-type=\"float\" office:value=\"987.125\"/></table:table-row></table:table>");
         using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024); var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
-        Assert.Equal(2, sink.Diagnostics.Count); Assert.Equal(0, budget.Current); output.Position = 0; using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
-        var sheet = SpreadsheetPrintTests.Sheet(zip); Assert.Empty(sheet.Descendants(SpreadsheetPrintTests.S + "f")); Assert.Equal("987.125", Assert.Single(sheet.Descendants(SpreadsheetPrintTests.S + "v")).Value);
+        Assert.Equal(kind == "epoch" ? 1 : 2, sink.Diagnostics.Count);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var sheet = SpreadsheetPrintTests.Sheet(zip);
+        var ns = SpreadsheetPrintTests.S;
+        Assert.Empty(sheet.Descendants(ns + "f"));
+        Assert.Equal("987.125", Assert.Single(sheet.Descendants(ns + "v")).Value);
+        var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        Assert.Equal(kind == "epoch" ? "1" : "0", (string?)book.Root?.Element(ns + "workbookPr")?.Attribute("date1904"));
     }
 
     [Theory]

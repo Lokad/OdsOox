@@ -561,12 +561,75 @@ public sealed class TemporalValidationTests
         using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
-        Assert.Equal(warns, sink.Diagnostics.Any(d => d.Message.Contains("calculation epoch", StringComparison.Ordinal)));
-        output.Position = 0;
+        var preserves1904 = epoch == "1904-01-01";
+        Assert.Equal(warns && !preserves1904, sink.Diagnostics.Any(d => d.Message.Contains("calculation epoch", StringComparison.Ordinal)));
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var ns = SpreadsheetPrintTests.S;
         Assert.StartsWith("IF(ISBLANK(D6),", Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "formula1")).Value);
         Assert.Null(zip.GetEntry("xl/worksheets/sheet2.xml"));
+        var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        Assert.Equal(preserves1904 ? "1" : "0", (string?)book.Root?.Element(ns + "workbookPr")?.Attribute("date1904"));
+    }
+
+    [Fact]
+    public async Task Native1904RetainsDateLiteralsAndBothKindsOfDateScalars()
+    {
+        const string styles = """
+            <office:automatic-styles>
+              <number:date-style style:name="Calendar"><number:year number:style="long"/></number:date-style>
+              <style:style style:name="ShownDate" style:family="table-cell" style:data-style-name="Calendar"/>
+            </office:automatic-styles>
+            """;
+        const string settings = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        var rule = Rule("Interval", "date", "-is-between(1.25,4.75)", "true", "Entry.D1");
+        using var input = SpreadsheetStyleTests.Package("", styles, settings + "<table:content-validations>" + rule
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table("""
+                <table:table-row>
+                  <table:table-cell office:value-type="date" office:date-value="1904-01-02T06:00:00"/>
+                  <table:table-cell table:style-name="ShownDate" office:value-type="float" office:value="2.5"/>
+                  <table:table-cell table:formula="of:=[.A1]+1.5" office:value-type="date" office:date-value="1904-01-03T18:00:00"/>
+                  <table:table-cell table:content-validation-name="Interval"/>
+                </table:table-row>
+                """));
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var sheet = SpreadsheetPrintTests.Sheet(zip);
+        var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        Assert.Equal("1", (string?)book.Root?.Element(ns + "workbookPr")?.Attribute("date1904"));
+        var values = sheet.Descendants(ns + "c").ToDictionary(c => (string?)c.Attribute("r") ?? "", c => c.Element(ns + "v")?.Value);
+        Assert.Equal("1.25", values["A1"]);
+        Assert.Equal("2.5", values["B1"]);
+        Assert.Equal("2.75", values["C1"]);
+        Assert.Contains("A1", Assert.Single(sheet.Descendants(ns + "f")).Value, StringComparison.Ordinal);
+        var validation = Assert.Single(sheet.Descendants(ns + "dataValidation"));
+        Assert.Equal("date", (string?)validation.Attribute("type"));
+        Assert.Equal("1.25", validation.Element(ns + "formula1")?.Value);
+        Assert.Equal("4.75", validation.Element(ns + "formula2")?.Value);
+    }
+
+    [Theory]
+    [InlineData("1904-01-01")]
+    [InlineData("1903-12-31")]
+    public async Task ADateBeforeTheNative1904RangeKeepsTheOriginalLossPolicy(string date)
+    {
+        const string settings = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        using var input = SpreadsheetStyleTests.Package("", "", settings + SpreadsheetValidationTests.Table($$"""
+            <table:table-row><table:table-cell office:value-type="date" office:date-value="2024-01-01"/></table:table-row>
+            <table:table-row><table:table-cell office:value-type="date" office:date-value="{{date}}"/></table:table-row>
+            """));
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains("calculation epoch", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        Assert.Equal("0", (string?)book.Root?.Element(ns + "workbookPr")?.Attribute("date1904"));
     }
 
     [Theory]

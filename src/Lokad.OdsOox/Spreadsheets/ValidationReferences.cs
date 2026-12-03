@@ -184,7 +184,10 @@ internal sealed partial class SpreadsheetValidations
 
         ReferencedValidationSource? Unsupported()
         {
-            context.Unsupported("This validation operand has no mapping. Lists require a name or internal area. Date bounds accept literals starting at 61 (1900-03-01), single cells, names and supported scalar expressions. The rule is omitted."); return null;
+            context.Unsupported(formulas.Date1904
+                ? "This validation operand has no mapping. Lists require a name or internal area. Date bounds accept literals starting at 1 (1904-01-02), single cells, names and supported scalar expressions. The rule is omitted."
+                : "This validation operand has no mapping. Lists require a name or internal area. Date bounds accept literals starting at 61 (1900-03-01), single cells, names and supported scalar expressions. The rule is omitted.");
+            return null;
         }
     }
 

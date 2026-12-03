@@ -5,12 +5,13 @@ namespace Lokad.OdsOox;
 internal static class OdsTemporalValues
 {
     private const decimal MaximumDays = 2958466;
+    public const int Date1904Offset = 1462;
     private static readonly string[] DateTimeFormats = ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF"];
 
     public static bool TryIsoTimestamp(ReadOnlySpan<char> text, out DateTime stamp)
         => DateTime.TryParseExact(text, DateTimeFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out stamp);
 
-    public static (CellKind Kind, string Value, string SourceValue) Date(string? value, ConversionContext context)
+    public static (CellKind Kind, string Value, string SourceValue) Date(string? value, bool date1904, ConversionContext context)
     {
         if (value is null) { context.Invalid("A date cell has no calendar value."); }
         var text = value.AsSpan().Trim();
@@ -57,6 +58,7 @@ internal static class OdsTemporalValues
         if (day.Year < 1900) { Limit(context, "Dates before 1900 are outside the supported XLSX calendar range."); }
         var serial = day.DayNumber - new DateOnly(1899, 12, 31).DayNumber;
         if (day >= new DateOnly(1900, 3, 1)) { serial++; }
+        if (date1904) { serial -= Date1904Offset; }
         var result = serial + ticks / (decimal)TimeSpan.TicksPerDay;
         if (Math.Floor((double)result) != serial)
         {

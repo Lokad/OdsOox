@@ -503,7 +503,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 row.Retain(value.Length);
                 break;
             case "date":
-                (kind, value, sourceValue) = OdsTemporalValues.Date(value, context);
+                (kind, value, sourceValue) = OdsTemporalValues.Date(value, formulas.Date1904, context);
                 formulas.RecordCalendar(sourceValue);
                 row.Retain(value.Length);
                 row.Retain(sourceValue.Length);

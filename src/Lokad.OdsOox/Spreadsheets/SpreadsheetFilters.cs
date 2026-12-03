@@ -19,6 +19,7 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
     private long criteria;
     private long hiddenSpans;
     public bool MayUseContentFontFaces { get; private set; }
+    public bool CanPreserveDate1904 { get; private set; }
 
     public async Task ReadAsync(OdfPackage package, LookupRangeNames lookupNames, SheetNames sheets,
         ShapeTabIntervals tabIntervals, ShapeUnderlinePlan underlines, ShapeDecorations decorations)
@@ -31,6 +32,7 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
         var decorationsDone = false;
         var temporalRules = false;
         var temporalNamesDone = false;
+        var date1904Done = package.HasUnreadCharts;
         xml.ObserveElementsUntil(reader =>
         {
             if (!decorationsDone) { decorationsDone = decorations.Observe(reader); }
@@ -41,7 +43,9 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
                 if (underlines.WaitingForFrameText) { xml.ObserveNextText(underlines.RecordFrameText); }
             }
             if (!temporalNamesDone) { temporalNamesDone = ObserveTemporalNames(reader, sheets, ref temporalRules); }
-            return (MayUseContentFontFaces || ObserveFontFaceUse(reader)) && tabIntervalsDone && underlinesDone && decorationsDone && temporalNamesDone;
+            if (!date1904Done) { date1904Done = ObserveDate1904(reader); }
+            return (MayUseContentFontFaces || ObserveFontFaceUse(reader)) && tabIntervalsDone && underlinesDone
+                && decorationsDone && temporalNamesDone && date1904Done;
         });
         var collections = 0;
         while (await xml.ReadAsync().ConfigureAwait(false))
@@ -74,6 +78,29 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
         lookupNames.ResolveDependencies();
         RetainAmbiguousRows();
         context.Sheet = null;
+    }
+
+    private bool ObserveDate1904(XmlReader reader)
+    {
+        if (!CanPreserveDate1904)
+        {
+            if (reader.NamespaceURI != Table) { return false; }
+            if (reader.Depth == 4 && reader.LocalName == "null-date"
+                && reader.GetAttribute("date-value", Table).AsSpan().Trim(" \t\r\n").SequenceEqual("1904-01-01"))
+            { CanPreserveDate1904 = true; }
+            return reader.Depth == 3 && reader.LocalName == "table";
+        }
+        // Charts have their own date-axis behavior. Dates before the first
+        // native 1904 day retain the existing conversion and diagnostics.
+        if (reader is { LocalName: "chart", NamespaceURI: "urn:oasis:names:tc:opendocument:xmlns:chart:1.0" }
+            || reader.NamespaceURI == Table && reader.LocalName is "table-cell" or "covered-table-cell"
+                && reader.GetAttribute("date-value", Office) is { } date
+                && date.AsSpan().Trim().CompareTo("1904-01-02", StringComparison.Ordinal) < 0)
+        {
+            CanPreserveDate1904 = false;
+            return true;
+        }
+        return false;
     }
 
     private bool ObserveTemporalNames(XmlReader reader, SheetNames sheets, ref bool temporalRules)

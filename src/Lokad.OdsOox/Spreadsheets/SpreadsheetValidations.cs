@@ -200,8 +200,8 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         ValidationOperand? Operand(ReadOnlySpan<char> value)
         {
             var literal = TryNumber(value, out var number);
-            // Literal date bounds retain the shared March 1900 and later serial domain.
-            if (literal && (type != "date" || number >= 61))
+            // Calendar literals use the preserved workbook's native serial domain.
+            if (literal && (type != "date" || number >= (formulas.Date1904 ? 1 : 61)))
             {
                 Bound(value.Length, 255, "A validation operand exceeds the native formula bound.");
                 return new InlineValidationOperand(value.ToString());

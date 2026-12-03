@@ -54,6 +54,7 @@ internal sealed class OdfPackage
 
     public bool Contains(string part) => identities.ContainsKey(part);
     public bool IsChartPart(string part) => identities.TryGetValue(part, out var entry) && entry.Media == ChartMime;
+    public bool HasUnreadCharts => unreadCharts != 0;
     public bool IsEquationPart(string part) => identities.TryGetValue(part, out var entry) && entry.Media == FormulaMime;
     public bool IsDeclaredXml(string part) => identities.TryGetValue(part, out var entry) && entry.XmlDeclaration;
     public bool HasEquationParts { get; private set; }

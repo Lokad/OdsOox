@@ -26,6 +26,7 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
     public string BindProjectedListSelector(string template, Func<int, string> resolve) => compiler.BindProjectedListSelector(template, resolve);
     public bool HasCells { get; private set; }
     public bool DateCalendarSupported => compiler.DateCalendarSupported;
+    public bool Date1904 { get; private set; }
     public bool NeedsUnicodeTextPositions => compiler.NeedsUnicodeTextPositions;
     public bool UsesNumberCodePoints { get; private set; }
     public WorksheetFormulaFeatures WorksheetFeatures { get; private set; }
@@ -56,10 +57,22 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
                 if (date) { context.Invalid("The calculation epoch is duplicated."); }
                 date = true;
                 var source = xml.Reader.GetAttribute("date-value", table);
-                if (source is not null && !source.AsSpan().Trim(" \t\r\n").SequenceEqual("1899-12-30"))
+                if (source is not null)
                 {
-                    compiler.DateCalendarSupported = false;
-                    Unmapped("This calculation epoch has no date-system-aware mapping; dependent date and matching formulas are omitted.");
+                    var epoch = source.AsSpan().Trim(" \t\r\n");
+                    if (!epoch.SequenceEqual("1899-12-30"))
+                    {
+                        compiler.DateCalendarSupported = false;
+                        if (filters.CanPreserveDate1904 && epoch.SequenceEqual("1904-01-01"))
+                        {
+                            Date1904 = true;
+                            compiler.MatchingEnabled = false;
+                        }
+                        else
+                        {
+                            Unmapped("This calculation epoch has no date-system-aware mapping; dependent date and matching formulas are omitted.");
+                        }
+                    }
                 }
                 if (xml.Reader.GetAttribute("value-type", table) is { } type && type != "date") { context.Invalid("The calculation epoch must have date type."); }
                 if (!xml.CheckAttributes((table, "date-value"), (table, "value-type")))
