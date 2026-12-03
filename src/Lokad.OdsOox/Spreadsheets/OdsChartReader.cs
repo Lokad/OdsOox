@@ -1043,10 +1043,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     : localArea
                         ? LocalAreaDiagnostic()
                         : localLine
-                            ? "A chart-local line chart requires automatic unstacked straight lines with opaque strokes, no markers, a supported value-axis format and complete typed local categories, series labels and values. The chart is omitted."
+                            ? "A chart-local line chart requires automatic unstacked straight lines with opaque strokes, supported series markers and value-axis format, and complete typed local categories, series labels and values. The chart is omitted."
                             : "A chart-local table requires a complete clustered column chart with typed local categories, series labels and values. The chart is omitted.");
                 return null;
             }
+            if (localLine && series.Exists(item => item.Marker.Symbol is not null))
+            { context.Unsupported("Chart-local line markers retain their authored paint. The marker paint can stay fixed when the series line color changes."); }
         }
         else if (localTable && !worksheetLinked)
         {
@@ -1194,6 +1196,20 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var decimals = picture[2..];
             var optional = decimals.IndexOfAnyExcept('0');
             return optional < 0 || optional > 0 && decimals[optional..].IndexOfAnyExcept('#') < 0;
+        }
+
+        static bool HasSupportedLocalLineMarker(MarkerStyle style, bool dashed)
+        {
+            if (style.Kind == MarkerKind.None) { return true; }
+            if (dashed || style is not
+                { Kind: MarkerKind.Named, Name: "square" or "diamond" or "circle" or "x" or "plus" or "arrow-up" or "horizontal-bar",
+                    Width: { } width, Height: { } height } || width != height) { return false; }
+            var points = decimal.Round(width, 0, MidpointRounding.AwayFromZero);
+            // Calc saves symbol dimensions on the hundredth-millimeter grid.
+            const decimal hundredthMillimeter = 360m;
+            const decimal emuPerPoint = 12700m;
+            var grid = decimal.Round(points * emuPerPoint / hundredthMillimeter, 0, MidpointRounding.AwayFromZero);
+            return points is >= 2 and <= 72 && (width == points || width == grid * hundredthMillimeter / emuPerPoint);
         }
 
         bool HasQualifiedLocalPercentAxis() =>
@@ -1803,7 +1819,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var markerStyle = (seriesStyle?.Marker ?? default).Inherit(plotMarker);
             var seriesSupportsMarkers = supportsMarkers || overlay;
             var marker = seriesSupportsMarkers ? ResolveMarker(markerStyle, series.Count, stroke.Color) : default;
-            if (localLine && (markerStyle.Kind != MarkerKind.None || stroke is not
+            if (localLine && (!HasSupportedLocalLineMarker(markerStyle, dash != default) || stroke is not
                 { Color: not null, Width: > 0, Opacity: null, Visible: not false }
                 || dash == default && seriesStyle?.Graphic.Stroke.Kind is not (null or "solid")))
             { valid = false; }

@@ -487,8 +487,46 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
+    [InlineData("line-named-square-diamond", "square", "diamond")]
+    [InlineData("line-named-circle-diamond", "circle", "diamond")]
+    [InlineData("line-named-cross-plus", "x", "plus")]
+    [InlineData("line-named-triangle-dash", "triangle", "dash")]
+    public async Task NamedSeriesMarkersKeepEditableLocalLinesWithADiagnostic(string mutation, string first, string second)
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", mutation);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        var markerWarning = Assert.Single(diagnostics.Diagnostics).Message;
+        Assert.Contains("marker paint can stay fixed", markerWarning, StringComparison.Ordinal);
+        diagnostics.Diagnostics.Clear();
+        source.Position = 0;
+        output.SetLength(0);
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Equal(markerWarning, Assert.Single(diagnostics.Diagnostics).Message);
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var line = Assert.Single(SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml").Descendants(C + "lineChart"));
+        Assert.Empty(line.Descendants(C + "f"));
+        Assert.Equal("1", (string?)line.Element(C + "marker")?.Attribute("val"));
+        var series = line.Elements(C + "ser").ToArray();
+        Assert.Equal(new[] { "10", "72.125", "15" }, Points(series[0], "numLit"));
+        var marks = series.Select(item => Assert.IsType<XElement>(item.Element(C + "marker"))).ToArray();
+        Assert.Equal(new[] { first, second }, marks.Select(mark => (string?)mark.Element(C + "symbol")?.Attribute("val")));
+        Assert.Equal(new[] { "8", "6" }, marks.Select(mark => (string?)mark.Element(C + "size")?.Attribute("val")));
+        Assert.Equal(new[] { "285BC4", "BA582B" }, marks.Select(mark => (string?)Assert.Single(mark.Descendants(A + "srgbClr")).Attribute("val")));
+    }
+
+    [Theory]
     [InlineData("line-marked")]
     [InlineData("line-wall-marked")]
+    [InlineData("line-named-unequal")]
+    [InlineData("line-named-fractional")]
+    [InlineData("line-named-star")]
     [InlineData("line-stacked")]
     [InlineData("line-bare-values")]
     [InlineData("line-linked-alternate-format")]
@@ -897,6 +935,23 @@ public sealed class SpreadsheetChartLocalDataTests
             item.SetAttributeValue(OdfChart + "class", "chart:line");
             var properties = SpreadsheetChartTests.StyleProperties(document, item, "LocalLine" + i);
             properties.SetAttributeValue(OdfChart + "symbol-type", i == 0 && mutation is ("line-marked" or "line-wall-marked") ? "automatic" : "none");
+            if (mutation.StartsWith("line-named-", StringComparison.Ordinal))
+            {
+                var name = mutation switch
+                {
+                    "line-named-circle-diamond" => i == 0 ? "circle" : "diamond",
+                    "line-named-cross-plus" => i == 0 ? "x" : "plus",
+                    "line-named-triangle-dash" => i == 0 ? "arrow-up" : "horizontal-bar",
+                    "line-named-star" when i == 1 => "star",
+                    _ => i == 0 ? "square" : "diamond"
+                };
+                var width = i == 0 ? "8pt" : "6pt";
+                if (i == 0 && mutation == "line-named-fractional") { width = "0.25cm"; }
+                properties.SetAttributeValue(OdfChart + "symbol-type", "named-symbol");
+                properties.SetAttributeValue(OdfChart + "symbol-name", name);
+                properties.SetAttributeValue(OdfChart + "symbol-width", width);
+                properties.SetAttributeValue(OdfChart + "symbol-height", i == 0 && mutation == "line-named-unequal" ? "6pt" : width);
+            }
             var graphics = new XElement(Style + "graphic-properties",
                 new XAttribute(svg + "stroke-color", i == 0 ? "#285bc4" : "#ba582b"),
                 new XAttribute(svg + "stroke-width", i == 0 ? "0.055cm" : "0.068cm"));
