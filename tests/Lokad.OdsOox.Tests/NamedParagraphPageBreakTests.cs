@@ -144,7 +144,7 @@ public sealed class NamedParagraphPageBreakTests
 
     [Theory]
     [InlineData("plain", true)]
-    [InlineData("nested", false)]
+    [InlineData("nested", true)]
     [InlineData("columns", false)]
     [InlineData("protected", false)]
     public async Task NamedPageBreakTransfersAcrossTransparentSiblingSections(string secondLayout, bool transfers)
@@ -193,6 +193,65 @@ public sealed class NamedParagraphPageBreakTests
         Assert.Equal(transfers || changesGeometry ? null : "1", Value(Paragraph(document, "second opening"), "pageBreakBefore"));
         Assert.Null(Value(Paragraph(document, "second reset"), "pageBreakBefore"));
         Assert.Equal(changesGeometry ? 3 : 1, document.Descendants(W + "sectPr").Count());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LeadingNestedSectionNeedsALaterActiveBreakFromTheSameOwner(bool activeLater)
+    {
+        var laterStyle = activeLater ? "Owner" : "Standard";
+        var body = $"""
+            <text:section text:name="Outer">
+              <text:section text:name="Inner">
+                <text:p text:style-name="Child">entry</text:p>
+                <text:p text:style-name="{laterStyle}">later</text:p>
+                <text:p text:style-name="Reset">reset</text:p>
+              </text:section>
+              <text:p>outer tail</text:p>
+            </text:section>
+            <text:section text:name="Peer">
+              <text:p text:style-name="Fixed">independent</text:p>
+            </text:section>
+            """;
+        const string extraStyles = """
+            <style:style style:name="Standard" style:family="paragraph"/>
+            <style:style style:name="Fixed" style:family="paragraph">
+              <style:paragraph-properties fo:break-before="page"/>
+            </style:style>
+            """;
+        using var source = Package(body, "", Styles.Replace("</office:styles>", extraStyles + "</office:styles>", StringComparison.Ordinal));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var (owner, child, reset, document) = Properties(zip);
+        Assert.Equal(activeLater ? "1" : null, Value(owner, "pageBreakBefore"));
+        Assert.Null(Value(child, "pageBreakBefore"));
+        Assert.Equal(activeLater ? "0" : null, Value(reset, "pageBreakBefore"));
+        foreach (var text in new[] { "entry", "later", "reset" })
+        {
+            Assert.Null(Value(Paragraph(document, text), "pageBreakBefore"));
+        }
+        var fixedStyle = Style(Read(zip, "word/styles.xml"), "Fixed");
+        Assert.Null(Value(fixedStyle, "pageBreakBefore"));
+        Assert.Equal("1", Value(Paragraph(document, "independent"), "pageBreakBefore"));
+        Assert.Equal(new[] { "Outer", "Inner", "Peer" },
+            document.Descendants(W + "bookmarkStart").Select(element => (string?)element.Attribute(W + "name")));
+        Assert.Single(document.Descendants(W + "sectPr"));
+    }
+
+    [Theory]
+    [InlineData("<text:section text:name=\"Deep\"><text:p>deep</text:p></text:section>")]
+    [InlineData("</text:section><text:section text:name=\"Other\"><text:p>other</text:p>")]
+    public async Task MoreThanOneNestedRegionKeepsTheOriginalBreakOwnership(string extra)
+    {
+        var body = Body + $"""
+            <text:section text:name="Outer"><text:section text:name="Inner">
+              <text:p>inner</text:p>
+              {extra}
+            </text:section></text:section>
+            """;
+        using var source = Package(body, "", Styles);
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        AssertMaterialized(zip);
     }
 
     [Fact]

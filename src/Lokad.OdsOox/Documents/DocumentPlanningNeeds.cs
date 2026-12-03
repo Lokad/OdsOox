@@ -8,6 +8,7 @@ internal enum FieldRefreshNeeds { None = 0, ManualCache = 1, Unqualified = 2, In
 internal sealed class DocumentPlanningNeeds
 {
     private bool inTopLevelSection;
+    private bool inNestedSection;
 
     public bool Variables { get; private set; }
     public bool Regions { get; private set; }
@@ -48,9 +49,19 @@ internal sealed class DocumentPlanningNeeds
         IndexEntryTemplates |= xml.Is(OdfPackage.Text, "table-of-content-entry-template");
         Lists |= xml.Is(OdfPackage.Text, "list");
         HasTableOrDrawing |= xml.Reader.NamespaceURI is OdfPackage.Table or OdtGraphicStyleReader.Draw;
-        if (xml.Reader.Depth == 3) { inTopLevelSection = xml.Is(OdfPackage.Text, "section"); }
+        switch (xml.Reader.Depth)
+        {
+            case 3:
+                inTopLevelSection = xml.Is(OdfPackage.Text, "section");
+                inNestedSection = false;
+                break;
+            case 4:
+                inNestedSection = inTopLevelSection && xml.Is(OdfPackage.Text, "section");
+                break;
+        }
         NonBodyParagraphs |= xml.Is(OdfPackage.Text, "h")
-            || xml.Is(OdfPackage.Text, "p") && xml.Reader.Depth != 3 && !(inTopLevelSection && xml.Reader.Depth == 4);
+            || xml.Is(OdfPackage.Text, "p") && xml.Reader.Depth != 3 && !(inTopLevelSection && xml.Reader.Depth == 4)
+                && !(inNestedSection && xml.Reader.Depth == 5);
         PageSequence |= xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "page-sequence");
         if (CheckFieldRefresh) { FieldRefresh |= ObserveFieldRefresh(xml, bodyStory); }
         if (CheckHiddenTextPrinting && !HasHiddenText && xml.Reader.NamespaceURI == OdfPackage.Text)

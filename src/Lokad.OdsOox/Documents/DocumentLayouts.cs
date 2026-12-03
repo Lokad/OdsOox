@@ -35,6 +35,8 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         var hasBlock = false;
         var bodyContent = false;
         var plainParagraphPageFlow = !hasPageSequence;
+        var hasNestedSection = false;
+        var transparentSections = true;
         var enabled = pages.HasPageSettings;
         string? pending = null;
         while (await xml.ReadAsync().ConfigureAwait(false))
@@ -85,11 +87,14 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             }
             else if (parent.Kind == Kind.Block && r.NamespaceURI == OdfPackage.Text && r.LocalName is "section" or "table-of-content" or "index-title")
             {
-                plainParagraphPageFlow &= parent.Depth == 2 && xml.Is(OdfPackage.Text, "section")
-                    && r.GetAttribute("display", OdfPackage.Text) is null or "true";
+                plainParagraphPageFlow &= (parent.Depth == 2 || parent.Depth == 3 && !hasNestedSection)
+                    && xml.Is(OdfPackage.Text, "section") && r.GetAttribute("display", OdfPackage.Text) is null or "true";
+                hasNestedSection |= parent.Depth > 2;
                 var protect = ReadProtection(r, context);
+                var columns = pages.Section(r.GetAttribute("style-name", OdfPackage.Text));
+                transparentSections &= !protect && columns.Same(DocumentColumns.Single);
                 XmlSourcePosition? protection = protect ? xml.Position : null;
-                Push(Kind.Block, pages.Section(r.GetAttribute("style-name", OdfPackage.Text)), protection, protect || parent.Protection is not null);
+                Push(Kind.Block, columns, protection, protect || parent.Protection is not null);
             }
             else if (parent.Kind == Kind.Block && xml.Is(OdfPackage.Text, "index-body"))
             { plainParagraphPageFlow = false; Push(Kind.Block, parent.Columns, parent.Protection, false); }
@@ -101,7 +106,8 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         if (hasBlock && !current.Columns.Same(page.Columns))
         { End(); current = new(page, page.Columns, "continuous", null) { ProtectionRegion = current.ProtectionRegion }; enabled = true; }
         Final = enabled ? current : null;
-        PlainParagraphPageFlow = plainParagraphPageFlow && SingleSection && !MultipleColumns && !HasProtectedSections
+        PlainParagraphPageFlow = plainParagraphPageFlow && (!hasNestedSection || transparentSections)
+            && SingleSection && !MultipleColumns && !HasProtectedSections
             && Final is { NumberStart: null, Page.LinePitch: null };
         if (!hasBlock) { pages.SelectPage(page, activeMaster); }
 
