@@ -283,20 +283,28 @@ public sealed class DocumentCommentTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task SameCellPointRepliesRetainTheirCellAndParent(bool siblings)
+    public Task SameCellPointRepliesRetainTheirCellAndParent(bool siblings)
+        => CheckSameCellPointReplies(siblings ? 2 : 1);
+
+    [Fact]
+    public Task ThreeSameCellPointRepliesRetainTheirCellAndParent()
+        => CheckSameCellPointReplies(3);
+
+    private static async Task CheckSameCellPointReplies(int replyCount)
     {
-        using var source = Source(CellCommentThread(PointReply(siblings ? "siblings" : "ordinary"), ""));
+        var shape = replyCount switch { 1 => "ordinary", 2 => "siblings", _ => "third-same-point" };
+        using var source = Source(CellCommentThread(PointReply(shape), ""));
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
             using var zip = ZipFile.OpenRead(path);
             var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
             var cell = document.Descendants(W + "tc").First();
             var markers = cell.Descendants(W + "commentReference").Select(item => item.Attribute(W + "id")?.Value ?? "").ToArray();
-            Assert.Equal(siblings ? new[] { "0", "1", "2", "3" } : new[] { "0", "1", "2" }, markers);
+            Assert.Equal(new[] { "0", "1", "2", "3", "4" }[..(replyCount + 2)], markers);
             Assert.Empty(document.Descendants(W + "commentRangeStart"));
             Assert.Contains("neighbor", document.Descendants(W + "tc").Last().Value, StringComparison.Ordinal);
 
-            AssertOpenThreadLinks(zip, siblings ? ["Reply", "Second"] : ["Reply"]);
+            AssertOpenThreadLinks(zip, new[] { "Reply", "Second", "Third" }[..replyCount]);
         });
     }
 

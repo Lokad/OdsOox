@@ -35,7 +35,6 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     public const string Meta = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0";
     public const int MaximumWriterHelperNameLength = 64;
     private const int MaximumOpenPointReplies = 3;
-    private const int MaximumCellOpenPointReplies = 2;
     private const int MaximumResolvedPointReplies = 2;
     private const string WriterExtension = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
     private const string WriterHelperSuffix = "____ Copy 1";
@@ -172,8 +171,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                             {
                                 if (rangeStartsWithRoot) { stage = ReplyStage.FindText; return; }
                                 comments.PlanReply(reply, parent, lastReply, firstTerminal, threadResolved);
-                                var maximum = cellThread ? MaximumCellOpenPointReplies
-                                    : threadResolved ? MaximumResolvedPointReplies : MaximumOpenPointReplies;
+                                var maximum = threadResolved ? MaximumResolvedPointReplies : MaximumOpenPointReplies;
                                 if (parent.PlannedReplyCount == maximum) { break; }
                                 reply = null; terminal = null; stage = ReplyStage.FindReply; return;
                             }
