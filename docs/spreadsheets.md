@@ -1399,8 +1399,9 @@ This includes percentage stacking for nonnegative data with an automatic value r
 20% major interval and an independent `0%` axis picture. An all-zero category stays at zero.
 
 An automatic chart-space style with only `draw:stroke="none"` removes the outline from the opaque
-white background. Chart-local clustered columns keep one wall styled only with solid RGB fill,
-separate from the background, with automatic or qualified manual layout. Other wall styles and
+white background. Chart-local clustered columns and automatic unmarked lines keep one wall styled
+only with solid RGB fill, separate from the background. Clustered columns also support this wall
+with qualified manual layout. Other wall styles and
 floor paint require loss permission. It omits charts with local formulas, formatting or escape-like text, or
 unqualified circular direction or series count. External workbooks, replacement images, 3-D plots
 and unlisted styles, plot types or metadata also require loss permission. Embedded charts allow

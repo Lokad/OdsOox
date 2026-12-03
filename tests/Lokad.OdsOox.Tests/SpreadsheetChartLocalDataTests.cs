@@ -231,7 +231,48 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
+    [InlineData("line-wall-solid", true)]
+    [InlineData("line-wall-outline", false)]
+    [InlineData("line-wall-opacity", false)]
+    [InlineData("line-wall-floor", false)]
+    public async Task LocalLineWallPaintRequiresAnOpaqueUnoutlinedWall(string mutation, bool retained)
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", mutation);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        if (retained) { await SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None); }
+        else
+        {
+            var refusal = await Assert.ThrowsAsync<ConversionException>(() =>
+                SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, refusal.Failure);
+            Assert.Contains("This plot-area element is omitted.", Assert.Single(diagnostics.Diagnostics).Message);
+            diagnostics.Diagnostics.Clear();
+            source.Position = 0;
+            output.SetLength(0);
+            await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        }
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var plot = Assert.Single(chart.Descendants(C + "plotArea"));
+        var line = Assert.IsType<XElement>(plot.Element(C + "lineChart"));
+        Assert.Empty(line.Descendants(C + "f"));
+        var paint = plot.Element(C + "spPr");
+        if (retained)
+        {
+            Assert.Empty(diagnostics.Diagnostics);
+            Assert.Equal("D9D9D9", (string?)paint?.Descendants(A + "srgbClr").Single().Attribute("val"));
+            Assert.NotNull(paint?.Element(A + "ln")?.Element(A + "noFill"));
+        }
+        else { Assert.Null(paint); }
+        Assert.Null(chart.Root?.Element(C + "spPr"));
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("line-marked")]
+    [InlineData("line-wall-marked")]
     [InlineData("line-stacked")]
     [InlineData("line-bare-values")]
     [InlineData("line-linked-alternate-format")]
@@ -251,6 +292,8 @@ public sealed class SpreadsheetChartLocalDataTests
         output.SetLength(0);
         await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
         Assert.Contains(diagnostics.Diagnostics, row => row.Message.Contains("A chart-local line chart requires", StringComparison.Ordinal));
+        if (mutation == "line-wall-marked")
+        { Assert.Contains(diagnostics.Diagnostics, row => row.Message.Contains("This plot-area element is omitted.", StringComparison.Ordinal)); }
         Assert.Equal(0, budget.Current);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read);
         Assert.Null(zip.GetEntry("xl/charts/chart1.xml"));
@@ -633,7 +676,7 @@ public sealed class SpreadsheetChartLocalDataTests
             var item = series[i];
             item.SetAttributeValue(OdfChart + "class", "chart:line");
             var properties = SpreadsheetChartTests.StyleProperties(document, item, "LocalLine" + i);
-            properties.SetAttributeValue(OdfChart + "symbol-type", i == 0 && mutation == "line-marked" ? "automatic" : "none");
+            properties.SetAttributeValue(OdfChart + "symbol-type", i == 0 && mutation is ("line-marked" or "line-wall-marked") ? "automatic" : "none");
             var graphics = new XElement(Style + "graphic-properties",
                 new XAttribute(svg + "stroke-color", i == 0 ? "#285bc4" : "#ba582b"),
                 new XAttribute(svg + "stroke-width", i == 0 ? "0.055cm" : "0.068cm"));
@@ -656,6 +699,18 @@ public sealed class SpreadsheetChartLocalDataTests
         var digits = new XElement(number + "number", new XAttribute(number + "min-integer-digits", "1"));
         if (mutation == "line-linked-alternate-format") { digits.SetAttributeValue(number + "decimal-places", "2"); }
         valueStyle.AddBeforeSelf(new XElement(number + "number-style", new XAttribute(Style + "name", "LocalLineValue"), digits));
+        if (mutation.StartsWith("line-wall-", StringComparison.Ordinal))
+        {
+            var plot = Assert.Single(chart.Elements(OdfChart + "plot-area"));
+            var graphics = new XElement(Style + "graphic-properties",
+                new XAttribute(Draw + "fill", "solid"), new XAttribute(Draw + "fill-color", "#d9d9d9"));
+            if (mutation == "line-wall-outline") { graphics.SetAttributeValue(Draw + "stroke", "solid"); }
+            if (mutation == "line-wall-opacity") { graphics.SetAttributeValue(Draw + "opacity", "65%"); }
+            valueStyle.AddAfterSelf(new XElement(Style + "style", new XAttribute(Style + "name", "LocalLineWall"),
+                new XAttribute(Style + "family", "chart"), graphics));
+            plot.Add(new XElement(OdfChart + (mutation == "line-wall-floor" ? "floor" : "wall"),
+                new XAttribute(OdfChart + "style-name", "LocalLineWall")));
+        }
     }
 
     private static Task<MemoryStream> LocalChartAsync(string name, string value, string mutation)

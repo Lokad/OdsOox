@@ -863,6 +863,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var wallSeen = false;
         var admitWall = false;
         ChartStyle? wallStyle = null;
+        string? localLineWallDiagnostic = null;
         ChartFill wallFill = default;
         await ChildrenAsync(xml, async () =>
         {
@@ -926,7 +927,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     }
                 }
                 xml.CheckAttributes((Chart, "style-name"), (Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height"));
-                admitWall = chartLocal && bars && !horizontalBars && grouping == ChartGrouping.Standard
+                admitWall = chartLocal && (bars || localLine) && !horizontalBars && grouping == ChartGrouping.Standard
                     && style?.HasThreeDimensionalProperty != true;
                 var outer = ReadPlotRectangle();
                 await ChildrenAsync(xml, PlotChildAsync).ConfigureAwait(false);
@@ -1001,6 +1002,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var categories = xAxis?.Categories;
         if (localData is not null) { localData.SeriesByRows = rowSeriesStyle is not null; }
         var qualifiedLocalTable = chartLocal && HasQualifiedLocalTable();
+        if (localLineWallDiagnostic is not null)
+        {
+            if (qualifiedLocalTable && wallStyle is { } localWall) { BindWallPaint(localWall); }
+            else { context.Unsupported(localLineWallDiagnostic); }
+        }
         // Keep the existing legend diagnostic first when the stacked chart is omitted.
         if (stackedLocalAreaByRows && !qualifiedLocalTable) { CompleteLegendPaint(false); }
         if (!qualifiedLocalTable && rowSeriesStyle?.RowSeriesDiagnostic is { } orientationDiagnostic)
@@ -1573,6 +1579,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 => OdfDrawingLength.TryReadValue(value, context, out length, "A chart layout length");
         }
 
+        void BindWallPaint(ChartStyle style)
+        {
+            wallFill = style.NativeFill ??= ReadFill(style.Graphic.Fill);
+            style.UsedBy |= StyleUse.Wall;
+        }
+
         async Task PlotChildAsync()
         {
             if (admitWall && xml.Is(Chart, "wall"))
@@ -1586,6 +1598,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     wallStyle.UsedBy &= ~StyleUse.Wall;
                     wallStyle = null;
                     wallFill = default;
+                    localLineWallDiagnostic = null;
                 }
                 if (duplicate || name is null || styles is null || !styles.TryGetValue(name, out var wall)
                     || !wall.IsSolidWallFillOnly || xml.FirstUnsupportedAttribute((Chart, "style-name")) is not null)
@@ -1593,6 +1606,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     await OmitAsync(xml, unsupportedWall).ConfigureAwait(false);
                     return;
                 }
+                var diagnostic = localLine ? xml.DescribeUnsupported(unsupportedWall) : null;
                 var hasChildren = false;
                 await ChildrenAsync(xml, () =>
                 {
@@ -1601,9 +1615,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 }).ConfigureAwait(false);
                 if (!hasChildren)
                 {
-                    wallFill = wall.NativeFill ??= ReadFill(wall.Graphic.Fill);
-                    wall.UsedBy |= StyleUse.Wall;
                     wallStyle = wall;
+                    // A local line can still be omitted after its plot or literal table is read.
+                    if (diagnostic is null) { BindWallPaint(wall); }
+                    else { localLineWallDiagnostic = diagnostic; }
                 }
                 return;
             }
