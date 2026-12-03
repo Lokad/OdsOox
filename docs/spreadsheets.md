@@ -160,7 +160,7 @@ Sign pairs match by picture and locale unless specified.
 | Worksheet pairs with loss permission | Red parentheses in it-IT improper `??/??` and de-DE grouped `#,##0 ??/??` capped at 99. Named en-US pairs use fixed sixteenths for nonnegative values and red thirty-seconds for negatives. |
 | Named de-DE grouped worksheet pairs with loss permission | Red negatives in cap-99, cap-999, fixed sixteenth or fixed thirty-second pictures can keep matching ` m`. Grouping, small-nonzero captions and fixed-denominator midpoints can differ. |
 | Named en-GB grouped worksheet pairs with loss permission | Red negatives in `#,##0 ?/16` or `#,##0 ??/32`, with optional matching ` ft` or ` m`. Cap-99 and cap-999 pairs also keep matching ` m`. Grouping, midpoint and small-nonzero captions can differ. |
-| Named fr-FR grouped worksheet pairs with loss permission | Red negatives in cap-99 and cap-999 variable pictures can keep matching ` ft` or ` m`. Fixed `#,##0 ?/16` keeps matching ` m` and `#,##0 ??/32` keeps either suffix. Zero-filled `#,##0 00/??` and `#,##0 000/???` also qualify. |
+| Named fr-FR grouped worksheet pairs with loss permission | Cap-99 and cap-999 pictures with red negatives keep matching ` ft` or ` m`, including `#,##0 00/??` and `#,##0 000/???`. Fixed `#,##0 ?/16` keeps matching ` m` and `#,##0 ??/32` keeps either suffix. |
 
 Ungrouped en-US worksheets keep two blank whole slots in standalone pictures and matching
 sign pairs. Fixed sixteenths use two optional numerator slots. With loss permission,
@@ -266,7 +266,8 @@ spans, notes and conditional colors. Flattened styles lose dormant RGB for edits
 depends on the system. Adaptive dark-background printing and general Excel behavior are unqualified.
 
 Row height and optimal sizing use saved heights without measuring text. An explicit
-default sizing flag without a cache uses 15 pt. Fixed column widths convert to 1/256-character
+default sizing flag without a cache uses 15 pt. Repeated explicit fixed heights keep their own
+row records, so later changes to the sheet default preserve those heights. Fixed column widths convert to 1/256-character
 units using 96-DPI maximum digit widths for regular Arial 10/12, Aptos 11, Calibri 11, Times New
 Roman 11 and Verdana 10. Other default fonts use an Arial 10 approximation with a warning. Visible styled
 columns with implicit widths use the 96-DPI native default estimate. Named column styles keep

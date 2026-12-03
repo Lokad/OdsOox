@@ -351,7 +351,7 @@ group and no paragraph default for the property.
 
 | Property | Additional requirements |
 | --- | --- |
-| Centered or physical-right alignment | Unindented LTR paragraphs and a plain child. An explicit LTR owner can have positive side margins and an authored offset with the first line at or to the right of the body’s left edge. A centered owner can also drive direction and geometry through one plain named intermediate style. |
+| Centered or physical-right alignment | Unindented LTR paragraphs and a plain child. An explicit LTR owner can have positive side margins and a first line at or to the right of the body’s left edge. For that centered owner, direction, alignment and indents follow a continuous chain of plain named styles. |
 | Physical-left reset | Unindented LTR paragraphs, a plain child and a qualified physical-right named ancestor. Any intervening named styles must be plain. |
 | Logical start or end alignment | Unindented paragraphs with an explicit LTR or RTL direction on the owner and a plain child. Both alignment and direction follow the owner. |
 | `fo:keep-with-next` | Active on the owner |
@@ -835,7 +835,7 @@ top-level body paragraphs.
 | Resolved comment | Unique anchor. Absent or false resolution stays open. |
 | Point thread | A named root immediately followed by consecutive unnamed replies at the same point. Up to three replies qualify in either an open or a resolved thread. |
 | Range thread | One reply encloses the named root's plain text range, with markers immediately outside the root's markers. |
-| Table-cell thread | A direct paragraph in an unmerged, nonrepeated cell of a top-level body table. A point thread supports up to three replies and the first can be named. A single range reply allows up to two direct text-only styled spans. Two replies can share one nonempty plain-text range when both start before the root. Start and end marker order must match. |
+| Table-cell thread | A direct paragraph in an unmerged, nonrepeated cell of a top-level body table. A point thread supports up to three replies and the first can be named. A shared text range can include up to two direct text-only styled spans. For two replies, both start before the root and start and end marker order must match. |
 
 Replies reference the root's name. The root and all replies must be open or all resolved.
 Resolved threads require justified shrinking in Word mode 15. Drawings, positive paragraph
