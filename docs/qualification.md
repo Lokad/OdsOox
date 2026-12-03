@@ -12,7 +12,9 @@ The consumer installs the exact package in a fresh directory and cache outside t
 On both frameworks, `tools/PackageConsumer/fixtures.json` defines inputs, outputs and intents.
 Each fixture checks borrowed ownership in seekable and buffered modes. Equal sizes and hashes
 let both modes share schema and semantic checks. Loss fixtures verify strict refusal and exact
-warnings. CI uploads inputs, source/intent hashes, outputs and receipts from `artifacts/package-consumers/`.
+warnings. Successful runs retain inputs, outputs and receipts in `artifacts/package-consumers/`
+for CI upload and remove the temporary build and cache. Failed verification leaves its scratch
+directory for diagnosis.
 
 ## Tests with distinct responsibilities
 

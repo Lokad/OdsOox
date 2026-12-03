@@ -44,7 +44,8 @@ try {
 
 # A fresh directory outside the checkout prevents inherited build props and project references.
 $runId = [guid]::NewGuid().ToString('N')
-$consumerRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('Lokad.OdsOox-consumer-' + $runId)
+$tempRoot = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).ProviderPath
+$consumerRoot = Join-Path $tempRoot ('Lokad.OdsOox-consumer-' + $runId)
 $evidenceRoot = Join-Path $repoRoot "artifacts/package-consumers/$runId"
 New-Item -ItemType Directory -Path $consumerRoot | Out-Null
 $qualifiedRuns = @{}
@@ -120,5 +121,15 @@ try {
         Write-Warning "Evidence retention failed: $($_.Exception.Message)"
     }
 }
+
+# Both evidence receipts are written before a successful run releases its build and cache.
+$consumerDirectory = Get-Item -LiteralPath $consumerRoot -Force
+if ($consumerDirectory.FullName -cne $consumerRoot -or -not $consumerDirectory.PSIsContainer -or
+    ($consumerDirectory.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+    (Get-ChildItem -LiteralPath $consumerRoot -Force -Recurse -Attributes ReparsePoint | Select-Object -First 1)) {
+    throw "Unexpected package consumer directory: $consumerRoot"
+}
+Remove-Item -LiteralPath $consumerRoot -Recurse -Force
+
 Write-Output "Qualified exact local package assets and all catalog inputs on both frameworks: $packagePath"
 Write-Output "Consumer inputs, outputs and receipts retained at $evidenceRoot"
