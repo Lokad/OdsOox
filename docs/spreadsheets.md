@@ -1433,8 +1433,8 @@ name starts its row. XLSX retains the bindings and the editor chooses the displa
   default or en-US locale.
 - **Local scatter charts** use automatic layout and unlinked General axes. Each series gets
   an editable name and independent X and Y literals from rows or columns, with at least one
-  complete numeric pair. Explicit gap and zero policies preserve missing coordinates. Connected
-  series also support span. Generated headings stay implicit. With loss permission, opaque
+  complete numeric pair. Explicit gap, zero and span policies preserve missing coordinates,
+  including marker-only series. Generated headings stay implicit. With loss permission, opaque
   straight lines and marker-only series keep square, diamond and circle markers with equal
   dimensions in whole points or Calc's equivalent. Point overrides that inherit series paint
   retain their index, glyph and size, including each point in an in-range repeat.

@@ -200,6 +200,49 @@ public sealed class SpreadsheetChartLocalDataTests
         }
     }
 
+    [Fact]
+    public async Task LocalScatterMarkerOnlySpanRetainsSparseCoordinateBindings()
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", "scatter-local-points");
+        using (var editable = new ZipArchive(source, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            var document = SpreadsheetConversionTests.ReadXml(editable, Part);
+            var plot = Assert.Single(document.Descendants(OdfChart + "plot-area"));
+            SpreadsheetChartTests.StyleProperties(document, plot, "LocalSparseMarkerOnlyPlot")
+                .SetAttributeValue(OdfChart + "treat-empty-cells", "ignore");
+            var rows = Assert.Single(document.Descendants(Table + "table-rows"));
+            var cells = rows.Elements(Table + "table-row").ElementAt(1).Elements(Table + "table-cell").ToArray();
+            cells[1].ReplaceWith(Number("NaN"));
+            cells[4].ReplaceWith(Number("NaN"));
+            SpreadsheetChartTests.Write(editable, Part, document);
+        }
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        Assert.Single(diagnostics.Diagnostics, row => row.Message.Contains("scatter markers retain their authored paint", StringComparison.Ordinal));
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        Assert.Equal("span", (string?)Assert.Single(chart.Descendants(C + "dispBlanksAs")).Attribute("val"));
+        var series = chart.Descendants(C + "ser").ToArray();
+        Assert.Equal(2, series.Length);
+        Assert.All(series, item => Assert.NotNull(item.Element(C + "spPr")?.Element(A + "ln")?.Element(A + "noFill")));
+        AssertSparseRange(series[0], "xVal", ["-3", "12"]);
+        AssertSparseRange(series[1], "yVal", ["8", "14"]);
+
+        static void AssertSparseRange(XElement series, string field, string[] expected)
+        {
+            var values = Assert.IsType<XElement>(series.Element(C + field)?.Element(C + "numLit"));
+            Assert.Equal("3", (string?)values.Element(C + "ptCount")?.Attribute("val"));
+            var points = values.Elements(C + "pt").ToArray();
+            Assert.Equal(new[] { "0", "2" }, points.Select(point => (string?)point.Attribute("idx")));
+            Assert.Equal(expected, points.Select(point => point.Element(C + "v")?.Value));
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -222,6 +222,7 @@ internal sealed partial class OdsChartReader
             var cell = data.SeriesCell(point, 1);
             if (cell.Numeric || !IsGeneratedIndex(cell.Text, point - 1)) { return false; }
         }
+        var allowMissingPoints = explicitBlankMode.HasValue;
         for (var i = 0; i < series.Count; i++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -238,8 +239,6 @@ internal sealed partial class OdsChartReader
                 || value.Points?.Any(point => !point.MarkerInheritsSeriesPaint) == true
                 || value.XErrorBar is not null || value.YErrorBar is not null || value.Trendlines is not null)
             { return false; }
-            var allowMissingPoints = explicitBlankMode is ChartBlankMode.Gap or ChartBlankMode.Zero
-                || explicitBlankMode == ChartBlankMode.Span && value.Stroke.Visible != false;
             var hasCompletePoint = false;
             for (var point = 2; point <= lastPoint; point++)
             {
