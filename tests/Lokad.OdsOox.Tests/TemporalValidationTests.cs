@@ -777,6 +777,76 @@ public sealed class TemporalValidationTests
         Assert.Equal("1", (string?)validations["D6"].Attribute("allowBlank"));
     }
 
+    [Theory]
+    [InlineData("=0", "equal", false, "0")]
+    [InlineData(">0.5", "greaterThan", false, "0.5")]
+    [InlineData("<=0.5", "lessThanOrEqual", true, "0.5")]
+    [InlineData(">=43831.25", "greaterThanOrEqual", false, "43831.25")]
+    public async Task Native1904DateLiteralComparisonKeepsItsBlankGuardOnTheCaller(string source, string operation,
+        bool allowBlank, string threshold)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        var rule = Rule("Epoch", "date", source, allowBlank ? "true" : "false", "Entry.D1");
+        var rows = BoundCell("Epoch", true) + BoundCell("Epoch", true);
+        using var input = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + rule
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows));
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var native = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+        Assert.Equal("1", (string?)SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml")
+            .Descendants(ns + "workbookPr").Single().Attribute("date1904"));
+        Assert.Equal("date", (string?)native.Attribute("type"));
+        Assert.Equal(operation, (string?)native.Attribute("operator"));
+        Assert.Equal("D1:E2", (string?)native.Attribute("sqref"));
+        Assert.Equal(allowBlank ? "1" : "0", (string?)native.Attribute("allowBlank"));
+        var formula = allowBlank ? threshold : $"IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4))),NA(),{threshold})";
+        Assert.Equal(formula, native.Element(ns + "formula1")?.Value);
+    }
+
+    [Fact]
+    public async Task Native1904DateFirstDayBlankGuardFitsTheNativeLimit()
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        const string guard = "IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4))),NA(),";
+        var literal = "0.5" + new string('0', 255 - guard.Length - 4);
+        var rules = Rule("Exact", "date", "=" + literal, "false", "Entry.D1")
+            + Rule("Overlong", "date", "=" + literal + "0", "false", "Entry.D2");
+        using var input = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + rules
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(BoundCell("Exact", false) + BoundCell("Overlong", false)));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Cell == "D2");
+        output.Position = 0;
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var native = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+        Assert.Equal("D1", (string?)native.Attribute("sqref"));
+        var formula = native.Element(ns + "formula1")?.Value ?? "";
+        Assert.Equal(255, formula.Length);
+        Assert.Equal(guard + literal + ")", formula);
+    }
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("0")]
+    public async Task Native1904DateIntervalRetainsUnsupportedFirstDayAndEarlierLiteral(string threshold)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        var rule = Rule("Epoch", "date", "-is-between(" + threshold + ",1)", "true", "Entry.D1");
+        using var input = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + rule
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(BoundCell("Epoch", false)));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output,
+            new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("literals starting at 1 (1904-01-02)", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Relative1904DateComparisonDiagnosesOnlyActiveExplicitSingletons()
     {

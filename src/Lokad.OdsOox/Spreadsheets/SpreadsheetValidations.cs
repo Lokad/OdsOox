@@ -186,9 +186,13 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             first = expression.Trim();
             _ = BoundsSeparator(first, false, out var junction);
             if (junction) { return Unsupported(); }
-            var value = Operand(first);
+            // The preserved 1904 calendar has a real first day at serial zero.
+            var epochDay = date1904 && TryNumber(first, out var serial) && serial is >= 0 and < 1
+                && FitsDateLength(first.Length, !allowEmpty);
+            var value = epochDay ? new InlineValidationOperand(first.ToString()) : Operand(first);
             if (value is null) { return null; }
-            var callerBlankGuard = date1904 && IsAbsoluteDateCell(first, value);
+            var callerBlankGuard = date1904
+                && (FitsDateLiteral(first, value, !allowEmpty) || IsAbsoluteDateCell(first, value));
             var warnOnRelativeFallback = false;
             if (date1904 && !callerBlankGuard && basis is not null
                 && value is ReferencedValidationOperand
@@ -232,8 +236,11 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
 
         bool FitsDateLiteral(ReadOnlySpan<char> source, ValidationOperand operand, bool guarded)
             => operand is InlineValidationOperand literal && TryNumber(source, out _)
-                && (!guarded || literal.Value.Length + CurrentValidationCell.Length
-                    + (allowEmpty ? "IF(ISBLANK(),0,)".Length : "IF(ISBLANK(),NA(),)".Length) <= 255);
+                && FitsDateLength(literal.Value.Length, guarded);
+
+        bool FitsDateLength(int length, bool guarded)
+            => length <= 255 - (guarded ? CurrentValidationCell.Length
+                + (allowEmpty ? "IF(ISBLANK(),0,)".Length : "IF(ISBLANK(),NA(),)".Length) : 0);
 
         bool IsAbsoluteDateCell(ReadOnlySpan<char> source, ValidationOperand operand)
         {
