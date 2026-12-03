@@ -1620,7 +1620,7 @@ Relative sheet displacement and multi-sheet areas require loss permission.
 
 | List source | Binding and copy behavior |
 | --- | --- |
-| Hidden absolute sources | Direct absolute vectors accept ODF `none` or Calc `no` with producer metadata. With blanks disallowed, Calc `no` also covers unshadowed workbook names for direct absolute cells, vectors or rectangles, and unshadowed one-hop workbook aliases to rectangular names. Names follow edits. Rectangles use the lossy projection below. |
+| Hidden absolute sources | Direct absolute vectors accept ODF `none` or Calc `no` with producer metadata. With blanks disallowed, Calc `no` covers unshadowed workbook names for direct absolute cells and vectors. Rectangular lists use the lossy projection below for unshadowed workbook and worksheet-local bindings, including supported one-hop aliases. |
 | Inline `TRANSPOSE` with producer Calc `no` | One direct absolute row or column of at least two cells. Shown lists need a mapping for Calc's recipient-cell caption formatting. |
 | Rectangles | Automatic calculation and `TOCOL` flatten values in row order into one hidden-sheet column. Dropdowns display numbers in General. Copies of direct caller-sheet lists need destination coverage. Explicit sources stay fixed, and computed lists can keep the original sheet. |
 | Fixed rectangles with loss permission | Tracks insertions in fully absolute rectangles of up to 256 initial cells. Supports absolute workbook or sheet names, unshadowed one-hop workbook aliases and one-hop aliases to direct rectangles in their own sheet scope. Identical direct sources share a projection. Copied names follow range edits or alias rebinding. Other recognized fixed bindings are omitted with a diagnostic. |

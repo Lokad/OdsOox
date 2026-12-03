@@ -83,7 +83,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
                 // With blanks allowed, Excel can accept a nonmember if a named source contains a blank.
                 || !allowEmpty && (reference is { Kind: ValidationFormulaKind.ListReference, Scoped: true, Expression: { } identifier }
                     && formulas.IsUnshadowedFixedValidationVector(identifier)
-                    || reference.FixedNamedRectangle is { Scope: null, LocalProjectionBox: false, Cells: <= FixedProjectionReserve })))
+                    || reference.FixedNamedRectangle is { LocalProjectionBox: false, Cells: <= FixedProjectionReserve })))
         { displayList = "none"; }
         if (displayList is not (null or "none" or "unsorted" or "sort-ascending")) { context.Invalid("The validation list-display mode is invalid."); }
         if (condition?.Type == "list" && displayList == "sort-ascending"

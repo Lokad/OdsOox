@@ -1129,6 +1129,50 @@ public sealed class SpreadsheetValidationSourceTests
         Assert.Equal(rules[0].Element(X14 + "formula1")?.Value, rules[1].Element(X14 + "formula1")?.Value);
     }
 
+    [Fact]
+    public async Task HiddenCalcRectanglesKeepWorksheetNameAndAliasScope()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="Direct" table:display-list="no" table:allow-empty-cell="false"
+                table:base-cell-address="$Entry.$A$1" table:condition="of:cell-content-is-in-list(Choices)"/>
+              <table:content-validation table:name="Alias" table:display-list="no" table:allow-empty-cell="false"
+                table:base-cell-address="$Entry.$B$1" table:condition="of:cell-content-is-in-list(AliasChoices)"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:content-validation-name="Direct"/>
+              <table:table-cell table:content-validation-name="Alias"/>
+            </table:table-row><table:named-expressions>
+              <table:named-range table:name="Choices" table:base-cell-address="$Entry.$A$1" table:cell-range-address="$Other.$A$1:.$B$2"/>
+              <table:named-expression table:name="AliasChoices" table:base-cell-address="$Entry.$A$1" table:expression="Choices"/>
+            </table:named-expressions></table:table>
+            <table:table table:name="Other"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:named-expressions>
+              <table:named-range table:name="Choices" table:cell-range-address="$Other.$C$1:.$D$2"/>
+            </table:named-expressions>
+            """);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(["A1", "B1"], sink.Diagnostics.Select(d => d.Cell));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        var names = book.Descendants(S + "definedName").ToDictionary(
+            n => ((string?)n.Attribute("localSheetId"), (string?)n.Attribute("name")), n => n.Value);
+        Assert.Equal("'Other'!$A$1:$B$2", names[("0", "Choices")]);
+        Assert.Equal("'Other'!$C$1:$D$2", names[(null, "Choices")]);
+        Assert.Equal("'Entry'!Choices", names[("0", "AliasChoices")]);
+        Assert.Equal("'Entry'!Choices", names[(null, "_OdsOox.ValidationFixed1.Box")]);
+        Assert.Equal("'Entry'!AliasChoices", names[(null, "_OdsOox.ValidationFixed2.Box")]);
+        var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(X14 + "dataValidation").ToArray();
+        Assert.Equal(["1", "1"], rules.Select(r => (string?)r.Attribute("showDropDown")));
+        Assert.Equal(["0", "0"], rules.Select(r => (string?)r.Attribute("allowBlank")));
+        Assert.NotEqual(rules[0].Element(X14 + "formula1")?.Value, rules[1].Element(X14 + "formula1")?.Value);
+    }
+
     [Theory]
     [InlineData("Choices", "$Other.$A$1:.$A$3")]
     [InlineData("Choices", "$Other.$A1:.$B$2")]
