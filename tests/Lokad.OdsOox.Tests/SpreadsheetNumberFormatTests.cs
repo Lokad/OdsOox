@@ -266,6 +266,28 @@ public sealed class SpreadsheetNumberFormatTests
         }
     }
 
+    [Theory]
+    [InlineData(3, true, "#ff0000", " ft", " ft", true)]
+    [InlineData(3, true, "#ff0000", " m", " m", true)]
+    [InlineData(3, false, "#ff0000", " ft", " ft", false)]
+    [InlineData(3, true, "#ff0000", " m", " ft", false)]
+    [InlineData(2, true, "#ff0000", " m", " m", false)]
+    [InlineData(3, true, "#0000ff", " ft", " ft", false)]
+    [InlineData(3, true, "#ff0000", " cm", " cm", false)]
+    [InlineData(3, true, "#ff0000", " ft", "", false)]
+    public Task NamedBritishGroupedThreeDigitZeroFilledFractionsRequireMatchingQualifiedSuffixes(
+        int width, bool named, string rgb, string negativeUnit, string nonnegativeUnit, bool qualified)
+    {
+        const string displayLoss = "Excel uses its configured grouping separator in this grouped fraction picture.";
+        var (field, mask) = width == 3
+            ? (WithZeroNumerator(ThreeDigitGroupedFractionSignField, "3"), "#,##0 000/???")
+            : (WithZeroNumerator(GroupedFractionSignField, "2"), "#,##0 00/??");
+        return AssertGroupedFractionSignPair(named, rgb, Field(negativeUnit), Field(nonnegativeUnit), ("en", "GB", "809"),
+            (mask, displayLoss, negativeUnit), qualified);
+
+        string Field(string unit) => unit.Length == 0 ? field : field + $"<number:text>{unit}</number:text>";
+    }
+
     [Fact]
     public Task PartiallyZeroFilledFractionSignSectionsStillRequireLossPermission()
     {
