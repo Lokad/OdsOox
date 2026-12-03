@@ -19,7 +19,7 @@ internal readonly record struct CrossingCommentStarts(string FirstHelper, int Fi
         => name == FirstHelper ? FirstId : SecondHelper is not null && name == SecondHelper ? SecondId : null;
 }
 
-internal sealed record CommentMetadata(string Author, string? Initials, string? Date);
+internal sealed record CommentMetadata(string Author, string? Initials, string? Date, XmlSourcePosition? ResolvedParagraph);
 internal sealed record DocumentComment(int Id, XmlSourcePosition Position, CommentMetadata Metadata, bool Range, bool SuppressIdentities, bool StartsInDeletion);
 
 // Indexes source ranges and native occurrences. Bodies are replayed through the ordinary
@@ -29,6 +29,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     public const string Dc = DocumentAttribution.Dc;
     public const string Meta = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0";
     public const int MaximumWriterHelperNameLength = 64;
+    private const string WriterExtension = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
     private const string WriterHelperSuffix = "____ Copy 1";
     private readonly IMemoryReservation memory = context.Reserve(budget, 0);
     private readonly Dictionary<XmlSourcePosition, Source> sources = [];
@@ -42,6 +43,9 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     private int count;
     private int pendingCrossings;
     public bool Any => count != 0;
+    public bool AnyResolved { get; private set; }
+    public IEnumerable<DocumentComment> Resolved => occurrences.Values.SelectMany(comments => comments)
+        .Where(comment => comment.Metadata.ResolvedParagraph.HasValue);
     public bool HasSourceAnnotations => sources.Count != 0;
     public IReadOnlyList<DocumentComment> At(XmlSourcePosition position) => occurrences.TryGetValue(position, out var value) ? value : [];
 
@@ -217,7 +221,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     public bool IsStaleWriterHelper(XmlSourcePosition paragraph, string? name)
         => HistoricalAnchor(paragraph)?.HelperOwner is { IgnoreWriterHelper: true, WriterHelper: { } helper } && name == helper;
 
-    public async Task<DocumentComment?> ReadAsync(XmlPart xml, bool suppress, bool historicalStart)
+    public async Task<DocumentComment?> ReadAsync(XmlPart xml, bool suppress, bool historicalStart, bool allowResolved)
     {
         if (!sources.TryGetValue(xml.AnnotationPosition, out var source)) { context.Invalid("A source annotation identity was not indexed."); }
         if (!source.Eligible && !historicalStart)
@@ -227,7 +231,11 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
             return null;
         }
         var metadata = source.Metadata;
-        if (metadata is null) { metadata = await ReadMetadataAsync(xml).ConfigureAwait(false); source.Metadata = metadata; }
+        if (metadata is null)
+        {
+            metadata = await ReadMetadataAsync(xml, source, allowResolved).ConfigureAwait(false);
+            source.Metadata = metadata;
+        }
         else { await xml.SkipElementAsync().ConfigureAwait(false); }
         var range = source.Range;
         if (range && open.ContainsKey(source))
@@ -240,6 +248,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         Admit(8192);
         if (crossing.HasValue) { source.CrossingId = null; pendingCrossings--; }
         var comment = new DocumentComment(id, source.Position, metadata, range, suppress, crossing.HasValue);
+        AnyResolved |= metadata.ResolvedParagraph.HasValue;
         if (!occurrences.TryGetValue(source.Position, out var found)) { found = []; occurrences.Add(source.Position, found); }
         found.Add(comment);
         if (range) { open.Add(source, comment); }
@@ -271,9 +280,16 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         => xml.Reader.NamespaceURI == Dc && xml.Reader.LocalName is "creator" or "date"
             || xml.Reader.NamespaceURI == Meta && xml.Reader.LocalName is "creator-initials" or "date-string";
 
-    private async Task<CommentMetadata> ReadMetadataAsync(XmlPart xml)
+    private async Task<CommentMetadata> ReadMetadataAsync(XmlPart xml, Source source, bool allowResolved)
     {
-        xml.CheckAttributes((OdfPackage.Office, "name"), (OdfPackage.Office, "display"));
+        var mapped = xml.CheckAttributes((OdfPackage.Office, "name"), (OdfPackage.Office, "display"), (WriterExtension, "resolved"));
+        var resolved = false;
+        if (xml.Reader.GetAttribute("resolved", WriterExtension) is { } authored &&
+            !OdfLexical.TryBoolean(authored.AsSpan().Trim(" \t\r\n"), out resolved))
+        { context.Invalid("The annotation resolved flag is not an ODF boolean."); }
+        var plain = resolved && allowResolved && mapped && (source.Name is null ||
+            !source.DuplicateName && names.TryGetValue(source.Name, out var owner) && ReferenceEquals(owner, source));
+        XmlSourcePosition? terminal = null;
         if (xml.Reader.GetAttribute("display", OdfPackage.Office) is { } display)
         {
             if (!OdfLexical.TryBoolean(display.AsSpan().Trim(" \t\r\n"), out var visible)) { context.Invalid("The annotation visibility flag is not an ODF boolean."); }
@@ -307,12 +323,36 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                         context.Unsupported("An annotation's authored date display string has no native comment field and is omitted; its typed date is retained.");
                     }
                 }
-                else if (xml.Reader.NodeType == XmlNodeType.Element) { await xml.SkipElementAsync().ConfigureAwait(false); }
+                else if (plain && xml.Is(OdfPackage.Text, "p") && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null)
+                {
+                    terminal = xml.ParagraphPosition;
+                    plain = await ReadPlainParagraphAsync(xml).ConfigureAwait(false);
+                }
+                else if (xml.Reader.NodeType == XmlNodeType.Element)
+                {
+                    plain = false;
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                }
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Annotation text requires a paragraph or list."); }
             }
         }
-        return new(author ?? "", initials, date);
+        if (resolved && (!plain || terminal is null))
+        { context.Unsupported("This resolved annotation has no qualified native resolved-state mapping; the comment remains open."); }
+        return new(author ?? "", initials, date, plain ? terminal : null);
         void Duplicate() => context.Invalid("Annotation metadata is duplicated.");
+    }
+
+    private static async ValueTask<bool> ReadPlainParagraphAsync(XmlPart xml)
+    {
+        if (xml.Reader.IsEmptyElement) { return true; }
+        var depth = xml.Reader.Depth;
+        var plain = true;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return plain; }
+            if (xml.Reader.NodeType == XmlNodeType.Element) { plain = false; await xml.SkipElementAsync().ConfigureAwait(false); }
+        }
+        return false;
     }
 
     private Task<string> TextAsync(XmlPart xml, bool trim, bool retain, int limit)

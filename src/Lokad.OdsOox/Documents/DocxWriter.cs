@@ -351,6 +351,11 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             if (notes.Footnotes) { await RelationshipAsync(writer, "footnotes", "footnotes", "footnotes.xml").ConfigureAwait(false); }
             if (notes.Endnotes) { await RelationshipAsync(writer, "endnotes", "endnotes", "endnotes.xml").ConfigureAwait(false); }
             if (comments.Any) { await RelationshipAsync(writer, "comments", "comments", "comments.xml").ConfigureAwait(false); }
+            if (comments.AnyResolved)
+            {
+                await RelationshipTypeAsync(writer, "commentsExtended", "http://schemas.microsoft.com/office/2011/relationships/commentsExtended",
+                    "commentsExtended.xml", false).ConfigureAwait(false);
+            }
             if (pages.Stories.Any)
             {
                 await RelationshipAsync(writer, "header0", "header", "header0.xml").ConfigureAwait(false);
@@ -429,6 +434,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             if (notes.Footnotes) { await StoryType("footnotes.xml", "footnotes").ConfigureAwait(false); }
             if (notes.Endnotes) { await StoryType("endnotes.xml", "endnotes").ConfigureAwait(false); }
             if (comments.Any) { await StoryType("comments.xml", "comments").ConfigureAwait(false); }
+            if (comments.AnyResolved) { await StoryType("commentsExtended.xml", "commentsExtended").ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             async Task StoryType(string part, string type)
             {
@@ -491,6 +497,11 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         await WritePartAsync("word/comments.xml", async writer =>
         {
             await Start(writer, "comments").ConfigureAwait(false);
+            if (comments.AnyResolved)
+            {
+                await writer.WriteAttributeStringAsync("xmlns", "w14", null, Word2010).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync("mc", "Ignorable", MarkupCompatibility, "w14").ConfigureAwait(false);
+            }
             await reader.VisitCommentsAsync(async (xml, comment) =>
             {
                 await Start(writer, "comment").ConfigureAwait(false);
@@ -504,8 +515,31 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
         await WriteStoryRelationshipsAsync("comments.xml").ConfigureAwait(false);
+        if (comments.AnyResolved)
+        {
+            await WritePartAsync("word/commentsExtended.xml", async writer =>
+            {
+                await writer.WriteStartElementAsync("w15", "commentsEx", Word2013).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync("mc", "Ignorable", MarkupCompatibility, "w15").ConfigureAwait(false);
+                foreach (var comment in comments.Resolved)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    await writer.WriteStartElementAsync("w15", "commentEx", Word2013).ConfigureAwait(false);
+                    await writer.WriteAttributeStringAsync("w15", "paraId", Word2013, CommentParagraphId(comment.Id)).ConfigureAwait(false);
+                    await writer.WriteAttributeStringAsync("w15", "done", Word2013, "1").ConfigureAwait(false);
+                    await writer.WriteEndElementAsync().ConfigureAwait(false);
+                }
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        }
         links.SelectPart("document");
     }
+
+    public static Task WriteCommentParagraphIdAsync(XmlWriter writer, int commentId)
+        => writer.WriteAttributeStringAsync("w14", "paraId", Word2010, CommentParagraphId(commentId));
+
+    private static string CommentParagraphId(int commentId)
+        => (commentId + 1).ToString("X8", CultureInfo.InvariantCulture);
 
     private async Task WriteStoryRelationshipsAsync(string part)
     {
@@ -890,11 +924,14 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     private static async Task RelationshipAsync(XmlWriter writer, string id, string type, string target)
         => await RelationshipAsync(writer, id, type, target, false).ConfigureAwait(false);
 
-    private static async Task RelationshipAsync(XmlWriter writer, string id, string type, string target, bool external)
+    private static Task RelationshipAsync(XmlWriter writer, string id, string type, string target, bool external)
+        => RelationshipTypeAsync(writer, id, Relationships + "/" + type, target, external);
+
+    private static async Task RelationshipTypeAsync(XmlWriter writer, string id, string type, string target, bool external)
     {
         await writer.WriteStartElementAsync(null, "Relationship", PackageRelationships).ConfigureAwait(false);
         await writer.WriteAttributeStringAsync(null, "Id", null, id).ConfigureAwait(false);
-        await writer.WriteAttributeStringAsync(null, "Type", null, Relationships + "/" + type).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "Type", null, type).ConfigureAwait(false);
         await writer.WriteAttributeStringAsync(null, "Target", null, target).ConfigureAwait(false);
         if (external) { await writer.WriteAttributeStringAsync(null, "TargetMode", null, "External").ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);

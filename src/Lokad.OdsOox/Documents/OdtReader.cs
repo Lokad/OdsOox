@@ -103,7 +103,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     public IReadOnlyList<DocumentIndexEntryStyle?> IndexEntryStyles => indexes.EntryStyles;
     public bool PageWideFootnotes { get; private set; }
     private DocumentNote? noteBody;
-    private bool commentBody;
+    private DocumentComment? currentComment;
+    private bool commentBody => currentComment is not null;
     private bool textBoxStory;
     private (int Depth, TextBoxLineInheritance Mode)? namedLineTextBox;
     private LinkedTextFrames? linkedFrames;
@@ -839,7 +840,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             xml.Is(OdfPackage.Text, "h"))
         {
             OrdinaryBody = ordinaryBody,
-            HasLocalGlyphAlignment = nativeDefinition != definition && definition?.Patch.Paragraph.GlyphAlignment is not null
+            HasLocalGlyphAlignment = nativeDefinition != definition && definition?.Patch.Paragraph.GlyphAlignment is not null,
+            ResolvedCommentId = currentComment is { } comment && comment.Metadata.ResolvedParagraph == xml.ParagraphPosition ? comment.Id : null
         };
         if (deletionListStyle is not null && list is not null && deletionBody is null && plannedLayout && !commentBody
             && Revisions.ActiveCount == 0 && !format.ControlsLayout && end is null && !columnBreak && !pageBreak
@@ -1270,7 +1272,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     }
                     else
                     {
-                        var comment = await Comments.ReadAsync(xml, suppressIdentities, historicalStart).ConfigureAwait(false);
+                        var allowResolved = reader.Depth == 4 && depth == 3 && cellDepth == 0 && !suppressIdentities
+                            && !historicalStart && CurrentRevisions.ActiveCount == 0;
+                        var comment = await Comments.ReadAsync(xml, suppressIdentities, historicalStart, allowResolved).ConfigureAwait(false);
                         if (comment is { StartsInDeletion: false }) { await paragraph.CommentAsync(comment, false).ConfigureAwait(false); }
                     }
                 }
@@ -1550,11 +1554,14 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         public WordRevision? MoveFrom { get; init; }
         public bool OrdinaryBody { get; init; }
         public bool HasLocalGlyphAlignment { get; init; }
+        public int? ResolvedCommentId { get; init; }
         public bool HasHiddenMark => MarkFont is { Authored: true, Font.Hidden: true };
 
         public async Task StartAsync(XmlWriter writer, WordRevision? revision, bool first, bool columnBreak, ConversionContext context)
         {
             await DocxWriter.Start(writer, "p").ConfigureAwait(false);
+            if (first && ResolvedCommentId is { } commentId)
+            { await DocxWriter.WriteCommentParagraphIdAsync(writer, commentId).ConfigureAwait(false); }
             var paragraph = InheritsNamedLine ? Format.Paragraph with { LineSpacing = null } : Format.Paragraph;
             if (UseStyleIndents) { paragraph = paragraph with { Left = null, Right = null, FirstLine = null }; }
             if (!HasLocalGlyphAlignment && paragraph.GlyphAlignment is not null && paragraph.GlyphAlignment == NativeBase.GlyphAlignment)
@@ -2247,12 +2254,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     }
 
     public Task WriteNoteBodyAsync(XmlPart xml, XmlWriter writer, DocumentNote note)
-        => WriteSecondaryBodyAsync(xml, writer, note, false, note.SuppressIdentities);
+        => WriteSecondaryBodyAsync(xml, writer, note, null, note.SuppressIdentities);
 
     public Task WriteCommentBodyAsync(XmlPart xml, XmlWriter writer, DocumentComment comment)
-        => WriteSecondaryBodyAsync(xml, writer, null, true, comment.SuppressIdentities);
+        => WriteSecondaryBodyAsync(xml, writer, null, comment, comment.SuppressIdentities);
 
-    private async Task WriteSecondaryBodyAsync(XmlPart xml, XmlWriter writer, DocumentNote? note, bool comment, bool suppress)
+    private async Task WriteSecondaryBodyAsync(XmlPart xml, XmlWriter writer, DocumentNote? note, DocumentComment? comment, bool suppress)
     {
         var previousLists = lists;
         var previousHeadings = headings;
@@ -2260,7 +2267,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var previousSuppression = suppressIdentities;
         var previousBlock = lastBlockIsParagraph;
         var previousNote = noteBody;
-        var previousComment = commentBody;
+        var previousComment = currentComment;
         var previousMarker = noteMarkerPending;
         var previousCellDepth = cellDepth;
         var noteLists = new OdtListReader(styles, numbering, tables, graphics, pages, false, context);
@@ -2270,7 +2277,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             lists = noteLists;
             headings = noteHeadings;
             noteBody = note;
-            commentBody = comment;
+            currentComment = comment;
             noteMarkerPending = note is not null;
             cellDepth = 1;
             inherited = WordStyleFormat.Empty;
@@ -2280,9 +2287,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             context.Part = "content.xml";
             await WriteTextAsync(xml, writer).ConfigureAwait(false);
             if (noteMarkerPending) { await WriteNoteCarrierAsync(writer).ConfigureAwait(false); }
-            else if (comment && !lastBlockIsParagraph)
+            else if (comment is not null && !lastBlockIsParagraph)
             { await DocxWriter.Start(writer, "p").ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false); }
-            if (!comment) { Revisions.FinishStory(); }
+            if (comment is null) { Revisions.FinishStory(); }
         }
         finally
         {
@@ -2291,7 +2298,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             inherited = previousInherited;
             suppressIdentities = previousSuppression;
             noteBody = previousNote;
-            commentBody = previousComment;
+            currentComment = previousComment;
             noteMarkerPending = previousMarker;
             cellDepth = previousCellDepth;
             lastBlockIsParagraph = previousBlock;

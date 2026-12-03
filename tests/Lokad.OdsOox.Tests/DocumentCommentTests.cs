@@ -27,6 +27,91 @@ public sealed class DocumentCommentTests
     }
 
     [Fact]
+    public async Task ResolvedCommentsBindTheTerminalBodyParagraphForEachNativeOccurrence()
+    {
+        const string end = """<office:annotation-end office:name="range"/>""";
+        var first = ResolvedAnnotation("range", "true", "<text:p>First.</text:p><text:p>Last.</text:p>");
+        var open = ResolvedAnnotation(null, "false", "<text:p>Open.</text:p>");
+        var second = ResolvedAnnotation(null, "true", "<text:p>Resolved point.</text:p>");
+        using var source = Source("<text:p>" + first + "range" + end + open + " next" + second + ".</text:p>");
+        await DocumentOutputAssertions.Inspect(await Convert(source), path =>
+        {
+            var annotations = DocumentAnnotations.Read(path);
+            Assert.Empty(annotations.Errors);
+            Assert.Equal(3, annotations.Annotations.Count);
+            Assert.Equal(new DocumentPosition(0, 0), annotations.Annotations[0].Start);
+            Assert.Equal(new DocumentPosition(0, 5), annotations.Annotations[0].End);
+            Assert.Equal(new DocumentPosition(0, 5), annotations.Annotations[1].Start);
+            Assert.Null(annotations.Annotations[1].End);
+            Assert.Equal(new DocumentPosition(0, 10), annotations.Annotations[2].Start);
+            Assert.Null(annotations.Annotations[2].End);
+            Assert.Equal(["First.", "Last."], annotations.Annotations[0].Paragraphs);
+            Assert.Equal(["Open."], annotations.Annotations[1].Paragraphs);
+            Assert.Equal(["Resolved point."], annotations.Annotations[2].Paragraphs);
+
+            using var zip = ZipFile.OpenRead(path);
+            XNamespace w14 = "http://schemas.microsoft.com/office/word/2010/wordml";
+            XNamespace w15 = "http://schemas.microsoft.com/office/word/2012/wordml";
+            var comments = TextDocumentConversionTests.Read(zip, "word/comments.xml").Descendants(W + "comment").ToArray();
+            Assert.Null(comments[0].Elements(W + "p").First().Attribute(w14 + "paraId"));
+            Assert.Null(comments[1].Elements(W + "p").Single().Attribute(w14 + "paraId"));
+            var terminalIds = new[] { comments[0], comments[2] }.Select(comment => comment.Elements(W + "p").Last()
+                .Attribute(w14 + "paraId")?.Value).ToArray();
+            Assert.All(terminalIds, id => Assert.NotNull(id));
+            Assert.NotEqual(terminalIds[0], terminalIds[1]);
+            var state = TextDocumentConversionTests.Read(zip, "word/commentsExtended.xml").Descendants(w15 + "commentEx").ToArray();
+            Assert.Equal(terminalIds, state.Select(entry => entry.Attribute(w15 + "paraId")?.Value));
+            Assert.All(state, entry => Assert.Equal("1", entry.Attribute(w15 + "done")?.Value));
+            Assert.Null(zip.GetEntry("word/commentsIds.xml"));
+        });
+    }
+
+    [Fact]
+    public async Task ExplicitOpenAndAbsentCommentStateProduceTheSamePackage()
+    {
+        using var authored = Source("<text:p>" + ResolvedAnnotation(null, "false", "<text:p>Open.</text:p>") + "text</text:p>");
+        using var absent = Source("<text:p>" + Annotation(null, "", "<text:p>Open.</text:p>") + "text</text:p>");
+        Assert.Equal(await Convert(absent), await Convert(authored));
+    }
+
+    [Theory]
+    [InlineData("styled-body")]
+    [InlineData("repeated-row")]
+    [InlineData("ambiguous-name")]
+    [InlineData("reply")]
+    public async Task UnqualifiedResolvedCommentsKeepTheirBodiesAndDiagnoseTheOpenState(string boundary)
+    {
+        var annotation = ResolvedAnnotation("known", "true", "<text:p>Keep comment.</text:p>");
+        var content = boundary switch
+        {
+            "styled-body" => "<text:p>" + annotation.Replace("Keep comment.", "<text:span>Keep comment.</text:span>", StringComparison.Ordinal) + "live</text:p>",
+            "ambiguous-name" => "<text:p>" + annotation + "live" + Annotation("known", "", "<text:p>Neighbor.</text:p>") + "</text:p>",
+            "reply" => "<text:p>" + annotation.Replace("loext:resolved=", "loext:parent-name='parent' loext:resolved=", StringComparison.Ordinal) + "live</text:p>",
+            _ => "<table:table><table:table-column/><table:table-row table:number-rows-repeated='2'><table:table-cell><text:p>"
+                + annotation + "live</text:p></table:table-cell></table:table-row></table:table>"
+        };
+        using var strict = Source(content);
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(strict));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        using var lossy = Source(content);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await Convert(lossy, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            var annotations = DocumentAnnotations.Read(path);
+            Assert.Empty(annotations.Errors);
+            Assert.Contains(annotations.Annotations, comment => comment.Paragraphs.SequenceEqual(["Keep comment."]));
+            using var zip = ZipFile.OpenRead(path);
+            Assert.Null(zip.GetEntry("word/commentsExtended.xml"));
+        });
+        Assert.Contains(sink.Diagnostics, item => item.Message.Contains("comment remains open", StringComparison.Ordinal));
+    }
+
+    private static string ResolvedAnnotation(string? name, string resolved, string body)
+        => Annotation(name, "", body).Replace("<office:annotation",
+            $"<office:annotation xmlns:loext='urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0' loext:resolved='{resolved}'",
+            StringComparison.Ordinal);
+
+    [Fact]
     public async Task RangesCrossParagraphsWithoutMovingTheirTextOrAuthors()
     {
         using var input = Source("<text:p>a" + Annotation("range", "<dc:creator>Author</dc:creator>", "<text:p>range body</text:p>")
