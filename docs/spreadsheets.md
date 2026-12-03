@@ -160,7 +160,7 @@ Sign pairs match by picture and locale unless specified.
 | Worksheet pairs with loss permission | Red parentheses in it-IT improper `??/??` and de-DE grouped `#,##0 ??/??` capped at 99. Named en-US pairs use fixed sixteenths for nonnegative values and red thirty-seconds for negatives. |
 | Named de-DE grouped worksheet pairs with loss permission | Red negatives in `#,##0 ???/???` capped at 999, with optional matching ` m` in both signs. |
 | Named en-GB grouped worksheet pairs with loss permission | Red negatives in `#,##0 ?/16` or `#,##0 ??/32`, with optional matching ` ft`. The grouping separator and midpoint captions can differ. |
-| Named fr-FR grouped worksheet pairs with loss permission | Red negatives in `#,##0 ??/??` (99) or `#,##0 ???/???` (999) with optional matching ` ft`, fixed sixteenths, and zero-filled `#,##0 00/??` (99) or `#,##0 000/???` (999). |
+| Named fr-FR grouped worksheet pairs with loss permission | Red negatives in `#,##0 ??/??` (99), `#,##0 ???/???` (999) or `#,##0 ??/32` with optional matching ` ft`, fixed sixteenths, and zero-filled `#,##0 00/??` (99) or `#,##0 000/???` (999). |
 
 Ungrouped en-US worksheets keep two blank whole slots in standalone pictures and matching
 sign pairs. Fixed sixteenths use two optional numerator slots. With loss permission,
@@ -559,12 +559,12 @@ pictures. Arbitrary format text and other codes require loss permission.
 `COM.MICROSOFT.TEXTJOIN` and `COM.MICROSOFT.CONCAT` accept scalars and
 rectangles. Unions and 3-D ranges require loss permission. `TEXTJOIN` allows a
 rectangular delimiter, a scalar skip-empty flag and 252 text arguments.
-Whole-cell Calc `TEXTJOIN` with a literal text delimiter and a literal `TRUE()` or `FALSE()`
-skip-empty flag renders Boolean fields as `1` or `0`. Its fields can be literals and direct
-local cells, or literals and one ordered local range. Quoted Boolean words stay text. Direct
-cells keep blanks and error order through edits. The range uses a single-cell array formula.
-Other rectangular fields use native Boolean coercion. If the multiple-cell translation exceeds
-8,192 characters, loss permission keeps the native formula.
+Whole-cell Calc `TEXTJOIN` with a literal text delimiter and `TRUE()` or `FALSE()` skip-empty
+flag renders Boolean fields as `1` or `0`. It accepts literals, direct local cells and at most
+one ordered local range. The range uses a single-cell array formula. Quoted Boolean words stay
+text. Mixed fields keep blanks and error order through edits. Other rectangular fields use native
+Boolean coercion. If the multiple-field translation exceeds 8,192 characters, loss permission
+keeps the native formula.
 `CONCAT` reads in row order, treats omissions as empty text and supports
 more than 253 arguments. The editor controls text coercion and result
 length. Generated `LET` formulas keep operand order for `CONCAT`, `TEXTJOIN`
@@ -1409,7 +1409,8 @@ values stay editable as General literals. Local lines and areas use ranges such 
 `local-table.A2:.A4`. Row-oriented areas put categories across the top row and each series name
 in the first column of its row.
 
-- **Local lines** use straight opaque strokes. Unstacked lines keep gaps. Unmarked stacks require
+- **Local lines** use straight opaque strokes. Unstacked lines can leave gaps, connect across a
+  missing value or plot it as zero. Unmarked stacks require
   explicit zero handling. Percentage stacks also require nonnegative data, an automatic value
   range, a 20% major interval and an independent `0%` axis in the default or en-US locale. An
   all-zero category stays at zero. Empty numeric slots keep their positions in either mode.
@@ -1592,8 +1593,12 @@ and caches can retain invalid entries.
 | --- | --- |
 | Literal bounds | Decimals keep XML spelling. Date bounds start at serial 61 for the 1900 epoch and serial 1 for a qualified 1904 epoch. Fractional days and multi-day times survive. |
 | Literal lists | Used lists get collision-free names and very hidden sheets. They preserve order, duplicates, empty and formula-like text, punctuation and Unicode. Limits are 1,048,576 items and 32,767 UTF-16 units per item. |
-| Live bounds | One cell, supported name or scalar expression. Dates and rolling times need the default epoch. Date expressions rebase local references in either bound order. Excel can store edited January/February 1900 dates as numbers. Readers differ on errors and name edits. Multi-cell, standalone text and array bounds need loss permission. |
+| Live bounds | One cell, supported name or scalar expression. Date expressions and rolling times need the default epoch. Date expressions rebase local references in either bound order. Excel can store edited January/February 1900 dates as numbers. Readers differ on errors and name edits. Multi-cell, standalone text and array bounds need loss permission. |
 | Custom | Scalar `is-true-formula` treats zero as false and other numbers as true. Errors reject input. Editors coerce text. Expressions handle blanks and blank-only rules with `allowBlank` off. Pinned Calc can reject allowed blanks and some caller-sheet names. |
+
+In qualified 1904 workbooks, single-cell DATE rules keep the blank guard on the recipient after
+copies and row insertions. This covers `>=` with one explicit absolute cell, plus blanks-denied
+`notBetween` with two numeric literals and `between` with two explicit absolute cells on one sheet.
 
 Single-cell date or time comparisons with a fully absolute local bound use the
 native flag for allowed blanks. The following relative rules follow copies within
@@ -1722,11 +1727,11 @@ disabled `PrinterPaperFromSetup`. Other values need loss permission.
 ### Saved views
 
 Explicit views retain selections, scrolling, freezes relative to the visible origin, zoom, preview
-and grid, header, zero, outline and tab flags. In normal view, movable panes keep explicit positive
-twip positions on every moving axis, with independent origins and the active pane. Legacy pixel
-distances, mixed frozen/movable panes and preview splits need loss permission to remove the moving
-split and retain active-pane scrolling. Zoom defaults to 100%, or 60% in preview, and clamps to
-10–400% with a warning. Fixed default row heights cover written rows and empty ranges. Dynamic
+and grid, header, zero, outline and tab flags. Movable panes keep explicit positive twip positions
+on every moving axis, with independent origins and the active pane. Page-break preview also needs
+a worksheet-local zoom. Legacy pixel distances, mixed frozen/movable panes and other preview
+splits preserve active-pane scrolling with loss permission. Zoom defaults to 100%, or 60% in
+preview, and clamps to 10–400% with a warning. Fixed default row heights cover written rows and empty ranges. Dynamic
 fitting and conflicts between view and print-zero flags require loss permission.
 
 Hidden sheets keep cells and references. A hidden active sheet yields to the next visible tab or
