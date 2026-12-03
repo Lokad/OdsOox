@@ -1384,6 +1384,48 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("COUNT([.A2]~[.C4:.C5])/COUNT([.F2:.F3]~[.H5])", "A2,C4:C5", "/", "F2:F3,H5")]
+    [InlineData("COUNT([.F4]~[.H4:.H5])-COUNT([.A2]~[.C4:.C5])", "F4,H4:H5", "-", "A2,C4:C5")]
+    [InlineData("COUNT([.A2]~[.A2])+COUNT([.A2:.C4]~[.B2]~[.C4:.C5])", "A2,A2", "+", "A2:C4,B2,C4:C5")]
+    [InlineData("COUNT(([.A2]~[.A2])) * count([.F4]~[.H4:.H5])", "A2,A2", "*", "F4,H4:H5")]
+    public async Task WorksheetCountUnionArithmeticRetainsBothEditableOperands(
+        string source, string left, string operation, string right)
+    {
+        using var input = Input(Cell("of:=" + source, "float", "1.5"), "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Empty(formula.Attributes());
+        Assert.Equal(Union(left) + operation + Union(right), formula.Value);
+        Assert.Equal("n", cell.Attribute("t")?.Value);
+        Assert.Equal("1.5", cell.Element(S + "v")?.Value);
+
+        static string Union(string authored)
+        {
+            var references = authored.Split(',');
+            var tests = string.Join(',', references.Select(reference => $"ISREF({reference})"));
+            var masks = string.Join(',', references.Select(reference => $"SUMPRODUCT(--(ISNUMBER({reference})+ISLOGICAL({reference})>0))"));
+            return $"IF(IFERROR(AND({tests}),FALSE()),SUM({masks}),0)";
+        }
+    }
+
+    [Theory]
+    [InlineData(false, "COUNT([.A2]~[.C4:.C5])/COUNT([.F4]~[.H4:.H5])", "COUNT((A2,C4:C5))/COUNT((F4,H4:H5))")]
+    [InlineData(true, "COUNT([.A2];[.C4:.C5])/COUNT([.F4]~[.H4:.H5])", "COUNT(A2,C4:C5)/COUNT((F4,H4:H5))")]
+    [InlineData(true, "COUNT([.A2]~[.C4:.C5])/COUNT([.F4]~[.H4:.H5])+1", "COUNT((A2,C4:C5))/COUNT((F4,H4:H5))+1")]
+    [InlineData(true, "COUNT([.A2]~[.C4:.C5])/COUNT([.F:.F]~[.H4:.H5])", "COUNT((A2,C4:C5))/COUNT((F:F,H4:H5))")]
+    public async Task WorksheetCountUnionArithmeticLeavesAdjacentScopesUnchanged(bool calc, string source, string expected)
+    {
+        using var input = Input(Cell("of:=" + source, "float", "1"), "");
+        if (calc) { MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>"); }
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal(expected, Assert.Single(Cells(zip)).Element(S + "f")?.Value);
+    }
+
+    [Theory]
     [InlineData(true, "COUNT([.A2:.C4])>=2", "range>=2")]
     [InlineData(true, "(2<=COUNT([.A2:.C4];[.B2]))", "(2<=SUM(range,cell))")]
     [InlineData(true, "COUNT([.A2:.C4]~[.B2])<>2", "IF(IFERROR(AND(ISREF(A2:C4),ISREF(B2)),FALSE()),SUM(SUMPRODUCT(--(ISNUMBER(A2:C4)+ISLOGICAL(A2:C4)>0)),SUMPRODUCT(--(ISNUMBER(B2)+ISLOGICAL(B2)>0))),0)<>2")]

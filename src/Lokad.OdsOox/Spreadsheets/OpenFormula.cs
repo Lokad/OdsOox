@@ -143,6 +143,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         var hasSavedReferenceError = source.Contains("#REF!", StringComparison.Ordinal);
         WorksheetCountPredicate? worksheetCountPredicate = null;
         WorksheetCountFallback? worksheetCountFallback = null;
+        (int Start, int End)? leftCountUnion = null;
         TextJoinBranch? textJoinThen = null, textJoinElse = null;
         var hasUnreducedArea = false;
         var absentWorksheetReferences = 0;
@@ -205,6 +206,16 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     operand = false;
                     continue;
                 }
+                if (leftCountUnion is { } left
+                    && CompileWorksheetCountUnionArithmetic(frame, left, source.AsSpan(position + 1)) is { } countArithmetic)
+                {
+                    ReplaceTail(0, countArithmetic, numeric: true);
+                    position++;
+                    operand = false;
+                    continue;
+                }
+                if (ReadLeftWorksheetCountUnion(frame, source.AsSpan(position + 1)) is { } countUnion)
+                { leftCountUnion = countUnion; }
                 if (frame.Opening == 1 && TryReadWorksheetCountFallback(frame) is { } countFallback)
                 { worksheetCountFallback = countFallback; }
                 if (worksheetCountFallback is { } countInIfError
@@ -728,7 +739,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 }
                 if (position == source.Length || quote) { Invalid(); }
                 if (position - start > 8192) { Limit("A reference exceeds the XLSX formula-length bound."); }
-                var worksheetCount = RetainWorksheetCountReference(trackConditionalUnions);
+                var worksheetCount = RetainWorksheetCountReference(trackConditionalUnions, leftCountUnion?.End);
                 var reference = Reference(source[start..position++], hasSavedReferenceError || worksheetCount,
                     out var area, out var explicitRange, out var scalarCell, out var absentWorksheet);
                 if (reference is null) { return null; }

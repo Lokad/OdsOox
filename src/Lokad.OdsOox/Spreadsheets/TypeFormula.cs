@@ -166,10 +166,44 @@ internal sealed partial class OpenFormula
         => frame is { Opening: 0, Mapped: null } && tokens[0].Text == "COUNT("
             && (frame.Separators == 0 || frame.ComparisonSelectionArguments is not null) && IsCalcWorksheetFormula();
 
-    private bool RetainWorksheetCountReference(bool containsUnion)
+    private (int Start, int End)? ReadLeftWorksheetCountUnion(Frame frame, ReadOnlySpan<char> remaining)
+    {
+        if (frame is not { Opening: 0, Separators: 0, Mapped: null } || tokens[0].Text != "COUNT("
+            || !IsCalcWorksheetFormula())
+        { return null; }
+
+        remaining = remaining.TrimStart();
+        return remaining.Length > 1 && IsCountArithmeticOperator(remaining[..1])
+            && remaining[1..].TrimStart().StartsWith("COUNT(", StringComparison.OrdinalIgnoreCase)
+            ? (frame.Start, tokens.Count) : null;
+    }
+
+    private bool IsRightWorksheetCountUnion(Frame frame, int leftEnd)
+        => frame.Opening == leftEnd + 2 && frame.Separators == 0 && frame.Mapped is null
+            && tokens[frame.Opening].Text == "COUNT(" && IsCountArithmeticOperator(tokens[leftEnd + 1].Text);
+
+    private string? CompileWorksheetCountUnionArithmetic(Frame frame, (int Start, int End) left, ReadOnlySpan<char> remaining)
+    {
+        if (frames.Count != 1 || !remaining.TrimStart().IsEmpty || !IsRightWorksheetCountUnion(frame, left.End))
+        { return null; }
+
+        var first = CompileWorksheetCountUnion(left, out var firstOverlength);
+        if (first is null && !firstOverlength) { return null; }
+        var second = CompileWorksheetCountUnion((frame.Start, tokens.Count), out var secondOverlength);
+        if (second is null && !secondOverlength) { return null; }
+        if (first is null || second is null || first.Length + 1 + second.Length > MaxFormulaLength)
+        { return OverlengthWorksheetCount(); }
+
+        var expression = first + tokens[left.End + 1].Text + second;
+        CheckNesting(expression, "COUNT");
+        return expression;
+    }
+
+    private bool RetainWorksheetCountReference(bool containsUnion, int? leftCountUnionEnd)
     {
         if (frames.Count == 1) { return false; }
         if (CanNormalizeWorksheetCount(frames[1])) { return true; }
+        if (leftCountUnionEnd is { } leftEnd && IsRightWorksheetCountUnion(frames[1], leftEnd)) { return true; }
         if (frames.Count == 3 && frames[2] is { Opening: 1 } && tokens[1].Text == "COUNT("
             && InWorksheetCountFallbackPrimary() && IsCalcWorksheetFormula())
         { return true; }
