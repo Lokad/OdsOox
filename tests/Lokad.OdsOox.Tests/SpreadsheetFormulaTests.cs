@@ -1313,6 +1313,50 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("[.H2];[.H3];[.H4];[.H5]")]
+    [InlineData("[.H2];;[.$H$4];")]
+    public async Task FutureValueComposesACompleteCalcRateWithALiveGuess(string outer)
+    {
+        var formula = $"of:=FV(RATE([.A2];[.B2];[.C2];[.D2];[.E2];[.F2]);{outer})";
+        using var input = Input(Cell(formula, "float", "149.65"), "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var stored = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)stored.Attribute("t"));
+        Assert.Equal("A1", (string?)stored.Attribute("ref"));
+        Assert.StartsWith("IF(IFERROR(_xlfn.ORG.LIBREOFFICE.REGEX", stored.Value);
+        Assert.Contains("_xlpm.odsRate,RATE(A2,B2,C2,D2,E2,F2),_xlpm.odsValue,FV(_xlpm.odsRate,H2,", stored.Value);
+        Assert.Contains("IF(ISERROR(_xlpm.odsRate),IF(IFERROR(ERROR.TYPE(_xlpm.odsRate)=5", stored.Value);
+        Assert.Contains("_xlfn.REDUCE(", stored.Value);
+        Assert.True(stored.Value.Length <= 8192);
+        Assert.Equal("n", (string?)cell.Attribute("t"));
+        Assert.Equal("149.65", (string?)cell.Element(S + "v"));
+    }
+
+    [Theory]
+    [InlineData("FV(RATE([.A2];[.B2];[.C2];[.D2];[.E2]);[.H2];[.H3])", true)]
+    [InlineData("FV(RATE([.A2];[.B2];[.C2];[.D2];[.E2];0.25);[.H2];[.H3])", true)]
+    [InlineData("FV(RATE([.A2];[.B2];[.C2];[.D2];[.E2];[.F2])+1%;[.H2];[.H3])", true)]
+    [InlineData("FV(RATE([.A2];[.B2];[.C2];[.D2];[.E2];[.F2]);[.H2];[.H3])+1", true)]
+    [InlineData("FV(RATE([.A2];[.B2];[.C2];[.D2];[.E2];[.F2]);[.H2];[.H3])", false)]
+    public async Task FutureValueRetainsAdjacentRateDiagnostics(string expression, bool calc)
+    {
+        using var input = Input(Cell("of:=" + expression, "float", "149.65"), "");
+        if (calc) { MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>"); }
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            input, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("RATE in a function that combines LET scopes has no qualified recalculation mapping.",
+            Assert.Single(sink.Diagnostics).Message);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("[.G3];[.G4];[.G5];[.G6]")]
     [InlineData("[.G3];;[.$G$5];")]
     [InlineData("8;-5;[.G5]")]

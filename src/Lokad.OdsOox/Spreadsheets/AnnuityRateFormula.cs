@@ -2,6 +2,34 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
+    private string? UnsupportedNestedRate()
+        => UnsupportedReference("RATE in a function that combines LET scopes has no qualified recalculation mapping.");
+
+    private MappedCall? DirectFutureValueRateParent(MappedCall call)
+        => call.Opening == 1 && call.Arguments.Count == 6 && frames.Count == 2 && IsCalcWorksheetFormula()
+            && frames[1] is { Mapped: { Name: "FV", Opening: 0, Arguments.Count: 0 } parent, Start: 1 }
+            && call.Arguments.All(IsDirectLocalFinanceCell) ? parent : null;
+
+    private static string RenderFutureValueRate(string solver, string[] rate, string[] futureValue)
+    {
+        const string calcRate = "_xlpm.odsRate";
+        const string calcValue = "_xlpm.odsValue";
+        var nativeRate = NativeCall("RATE", rate);
+        var nativeValue = NativeCall("FV", futureValue.Prepend(calcRate));
+        // Repair lost references within the operand group that produced the error.
+        // An earlier live #NAME? from RATE wins over a broken FV reference.
+        var calc = $"{LetOpen}{calcRate},{nativeRate},{calcValue},{nativeValue},"
+            + $"IF(ISERROR({calcRate}),{Repair(calcRate, rate)},{Repair(calcValue, futureValue)}))";
+        return $"IF({CalcRegexAvailable},{calc},{solver})";
+
+        static string Repair(string value, IEnumerable<string> arguments)
+        {
+            var broken = NativeCall("OR", arguments.Where(reference => reference.Length != 0).Distinct(StringComparer.Ordinal)
+                .Select(reference => $"IFERROR(AND(NOT(ISREF({reference})),ERROR.TYPE({reference})=5),FALSE())"));
+            return $"IF(IFERROR(ERROR.TYPE({value})=5,FALSE()),IF({broken},{ReferenceErrorFormula},{value}),{value})";
+        }
+    }
+
     private static string BindAnnuityRate(MappedCall call, LetScope scope, string periods, string payment,
         string present, string future, string advance, string? guess)
     {

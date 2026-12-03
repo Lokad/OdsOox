@@ -35,6 +35,12 @@ internal sealed partial class OpenFormula
             _ => (3, 5)
         };
         if (call.Arguments.Count < minimum || call.Arguments.Count > maximum) { Invalid(); }
+        var futureValueRate = call.FutureValueRateOperands;
+        if (futureValueRate is not null
+            && (!remaining.TrimStart().IsEmpty || GeneratedLetOperand(call.Arguments[0]) is null
+                || !IsDirectLocalFinanceCell(call.Arguments[1])
+                || call.Arguments.Skip(2).Any(argument => argument.Start != argument.End && !IsDirectLocalFinanceCell(argument))))
+        { return UnsupportedNestedRate(); }
         if (call.HasFutureValueIrr
             && (!remaining.TrimStart().IsEmpty || GeneratedLetOperand(call.Arguments[0]) is null
                 || call.Arguments.Skip(1).Any(argument => argument.Start != argument.End
@@ -53,13 +59,10 @@ internal sealed partial class OpenFormula
         // Expose worksheet-level depreciation bindings so Calc can evaluate
         // multiple depreciation calls in a single LET.
         var nested = depreciation || InLetComposition();
-        if (solveRate && nested)
-        {
-            // Calc can import RATE's dormant REDUCE branch in a result expression,
-            // but cannot resolve the parent LET bindings when the branch is embedded there.
-            context.Unsupported("RATE in a function that combines LET scopes has no qualified recalculation mapping.");
-            return null;
-        }
+        var futureValueParent = solveRate && nested ? DirectFutureValueRateParent(call) : null;
+        if (solveRate && nested && futureValueParent is null) { return UnsupportedNestedRate(); }
+        if (futureValueParent is not null)
+        { futureValueParent.FutureValueRateOperands = call.Arguments.Select(Argument).ToArray(); }
 
         var compact = periodCount || solveRate || paymentComponent || cumulative || rateConversion || investmentGrowth || constantPrincipal || depreciation
             || call.Arguments.Any(HasLargeAnnuityBindings);
@@ -77,7 +80,8 @@ internal sealed partial class OpenFormula
         var prefix = CalendarPrefix(call, stem, nested);
         // Leave room for the solver when annuity formulas are composed.
         var binding = 0;
-        var scope = call.HasFutureValueIrr ? new LetScope("", nested, NextVariableBalanceBinding)
+        var scope = call.HasFutureValueIrr || futureValueRate is not null || futureValueParent is not null
+            ? new LetScope("", nested, NextVariableBalanceBinding)
             : decliningBalance ? new LetScope(prefix, nested, NextDecliningBalanceBinding)
             : compact ? new LetScope(prefix, nested, () => prefix + Dimension(++binding)) : new LetScope(prefix, nested);
         List<((int Start, int End) Argument, string Raw, string Number, bool Eager, string? SelectionFailure)> supplied = [];
@@ -141,6 +145,11 @@ internal sealed partial class OpenFormula
             if (eager) { result = PreserveFinanceOperandError(argument, raw, result, selectionFailure); }
         }
         var expression = scope.Finish(call, result);
+        if (futureValueRate is not null)
+        {
+            expression = RenderFutureValueRate(expression, futureValueRate, call.Arguments.Skip(1).Select(Argument).ToArray());
+            if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return UnsupportedNestedRate(); }
+        }
         if (call.HasFutureValueIrr && (expression.Length > MaxFormulaLength
             || expression.AsSpan(LetOpen.Length).Contains(LetOpen, StringComparison.Ordinal)))
         { return UnsupportedReference(FutureValueAreaDiagnostic); }
