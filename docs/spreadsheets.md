@@ -159,7 +159,7 @@ Sign pairs match by picture and locale unless specified.
 | Fully zero-filled numerators | Two or three digits in mixed and improper en-US, en-GB and fr-FR pictures, or grouped en-US and en-GB pictures. Matching ` ft` in two-digit grouped English or ungrouped mixed British and French pictures. |
 | Worksheet pairs with loss permission | Red parentheses in it-IT improper `??/??` and de-DE grouped `#,##0 ??/??` capped at 99. Named en-US pairs use fixed sixteenths for nonnegative values and red thirty-seconds for negatives. |
 | Named de-DE grouped worksheet pairs with loss permission | Red negatives in cap-99, cap-999, fixed sixteenth or fixed thirty-second pictures can keep matching ` m`. Grouping, small-nonzero captions and fixed-denominator midpoints can differ. |
-| Named en-GB grouped worksheet pairs with loss permission | Red negatives in `#,##0 ?/16` or `#,##0 ??/32`, with optional matching ` ft` or ` m`. Cap-99 and cap-999 pairs also keep matching ` m`. Grouping, midpoint and small-nonzero captions can differ. |
+| Named en-GB grouped worksheet pairs with loss permission | Red negatives in `#,##0 ?/16` or `#,##0 ??/32`, with optional matching ` ft` or ` m`. Cap-99 and cap-999 pairs also keep matching ` m`. `#,##0 000/???` keeps either matching suffix. Grouping, midpoint and small-nonzero captions can differ. |
 | Named fr-FR grouped worksheet pairs with loss permission | Cap-99 and cap-999 pictures with red negatives keep matching ` ft` or ` m`, including `#,##0 00/??` and `#,##0 000/???`. Fixed `#,##0 ?/16` keeps matching ` m` and `#,##0 ??/32` keeps either suffix. |
 
 Ungrouped en-US worksheets keep two blank whole slots in standalone pictures and matching
