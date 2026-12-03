@@ -140,7 +140,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     }
 
     // Writer serializes same-range replies outside their roots, with adjacent markers.
-    // Its supported cell range closes in the same order it opens.
+    // Cell ranges and two-reply body ranges close in the order they open.
     // At a shared point it writes the named root immediately before its unnamed replies.
     public struct CoextensiveReplyScan
     {
@@ -229,7 +229,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                     case ReplyStage.FindReply:
                         if (xml.Is(OdfPackage.Office, "annotation")
                             && comments.sources[xml.AnnotationPosition] is { ParentName.Length: > 0 } child
-                            && (child.Name is null || cellThread && child.Name is { Length: > 0 } && parent is { PlannedReplyCount: 0 })
+                            && (child.Name is null || child.Name is { Length: > 0 } && parent is { PlannedReplyCount: 0 })
                             && child.ParentName == parent?.Name && TryAnnotation(xml, true, out var childResolved)
                             && childResolved == threadResolved)
                         {
@@ -245,8 +245,9 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                     case ReplyStage.FindFirstEnd:
                         if (stage == ReplyStage.FindText && rangeStartsWithRoot && TryStartRangeSibling(xml, comments)) { return; }
                         if (reader.NodeType == XmlNodeType.Text) { stage = ReplyStage.FindFirstEnd; return; }
-                        // Writer can include two direct styled text spans in the shared cell selection.
-                        if (cellThread && styledSpans < 2 && xml.Is(OdfPackage.Text, "span") && !reader.IsEmptyElement
+                        // Writer can include two direct styled text spans in a shared selection.
+                        if ((cellThread || earlierRangeReply is not null) && styledSpans < 2
+                            && xml.Is(OdfPackage.Text, "span") && !reader.IsEmptyElement
                             && reader.GetAttribute("style-name", OdfPackage.Text) is { Length: > 0 }
                             && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null)
                         {
@@ -255,7 +256,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                             return;
                         }
                         if (stage == ReplyStage.FindFirstEnd && Closes(xml, comments,
-                            cellThread && !rangeStartsWithRoot ? earlierRangeReply ?? reply : parent))
+                            !rangeStartsWithRoot && (cellThread || earlierRangeReply is not null) ? earlierRangeReply ?? reply : parent))
                         { stage = ReplyStage.FindSecondEnd; return; }
                         break;
                     case ReplyStage.FindSecondEnd:
@@ -265,7 +266,8 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                             { stage = ReplyStage.FindLastEnd; return; }
                             break;
                         }
-                        if (reply is not null && parent is not null && Closes(xml, comments, cellThread && !rangeStartsWithRoot ? parent : reply))
+                        if ((cellThread || !rangeStartsWithRoot) && reply is not null && parent is not null
+                            && Closes(xml, comments, cellThread && !rangeStartsWithRoot ? parent : reply))
                         {
                             parent.RangeThreadStartsWithRoot = rangeStartsWithRoot;
                             comments.PlanReply(reply, parent, rangeStartsWithRoot ? terminal : firstTerminal,
@@ -298,7 +300,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
 
         private bool TryStartRangeSibling(XmlPart xml, DocumentComments comments)
         {
-            if (!cellThread || earlierRangeReply is not null || !xml.Is(OdfPackage.Office, "annotation")
+            if (earlierRangeReply is not null || !xml.Is(OdfPackage.Office, "annotation")
                 || comments.sources[xml.AnnotationPosition] is not { Name.Length: > 0, ParentName.Length: > 0 } sibling
                 || sibling.ParentName != reply?.ParentName || !TryAnnotation(xml, true, out var resolved)
                 || resolved != threadResolved) { return false; }

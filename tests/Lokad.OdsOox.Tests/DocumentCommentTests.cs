@@ -446,23 +446,31 @@ public sealed class DocumentCommentTests
     [InlineData(false)]
     [InlineData(true)]
     public Task SameCellRangeRepliesPreserveBothRangesAndParent(bool resolved)
-        => CheckSameCellRangeReplies(resolved, styled: false, rootFirst: false);
+        => CheckRangeReplies(resolved, styled: false, rootFirst: false, cell: true);
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public Task SameCellStyledRangeRepliesPreserveBothRangesAndFormatting(bool resolved)
-        => CheckSameCellRangeReplies(resolved, styled: true, rootFirst: false);
+        => CheckRangeReplies(resolved, styled: true, rootFirst: false, cell: true);
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public Task RootFirstSameCellRangeRepliesPreserveBothRangesAndFormatting(bool resolved)
-        => CheckSameCellRangeReplies(resolved, styled: true, rootFirst: true);
+        => CheckRangeReplies(resolved, styled: true, rootFirst: true, cell: true);
 
-    private static async Task CheckSameCellRangeReplies(bool resolved, bool styled, bool rootFirst)
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public Task OrdinaryBodyRangeRepliesPreserveBothRangesAndFormatting(bool rootFirst, bool resolved)
+        => CheckRangeReplies(resolved, styled: true, rootFirst, cell: false);
+
+    private static async Task CheckRangeReplies(bool resolved, bool styled, bool rootFirst, bool cell)
     {
-        using var source = TwoSameCellRangeReplies(resolved, "", styled, rootFirst);
+        using var source = TwoRangeReplies(resolved, "", styled, rootFirst, cell);
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
             var annotations = DocumentAnnotations.Read(path);
@@ -478,12 +486,14 @@ public sealed class DocumentCommentTests
             using var zip = ZipFile.OpenRead(path);
             if (styled)
             {
-                var cell = TextDocumentConversionTests.Read(zip, "word/document.xml").Descendants(W + "tc").First();
-                var leading = Assert.Single(cell.Descendants(W + "r"),
+                var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+                var story = cell ? document.Descendants(W + "tc").First()
+                    : document.Descendants(W + "p").ElementAt(resolved ? 1 : 0);
+                var leading = Assert.Single(story.Descendants(W + "r"),
                     run => (string?)run.Element(W + "t") == (rootFirst ? "range" : "North"));
                 Assert.NotNull(leading.Element(W + "rPr")?.Element(W + "b"));
                 var tailText = rootFirst ? " text" : resolved ? " range" : " range text";
-                var tail = Assert.Single(cell.Descendants(W + "r"), run => (string?)run.Element(W + "t") == tailText);
+                var tail = Assert.Single(story.Descendants(W + "r"), run => (string?)run.Element(W + "t") == tailText);
                 var italic = tail.Element(W + "rPr")?.Element(W + "i");
                 Assert.Equal(resolved, italic is not null && (string?)italic.Attribute(W + "val") != "0");
             }
@@ -521,12 +531,12 @@ public sealed class DocumentCommentTests
 
     private static async Task CheckSameCellRangeReplyFallback(string boundary, bool rootFirst)
     {
-        using var source = TwoSameCellRangeReplies(false, boundary, rootFirst, rootFirst);
+        using var source = TwoRangeReplies(false, boundary, rootFirst, rootFirst, cell: true);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
         Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
         Assert.Contains("parent-name", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
-        using var fallback = TwoSameCellRangeReplies(false, boundary, rootFirst, rootFirst);
+        using var fallback = TwoRangeReplies(false, boundary, rootFirst, rootFirst, cell: true);
         await DocumentOutputAssertions.Inspect(await Convert(fallback, UnsupportedContentHandling.AllowLossy, new SpreadsheetConversionTests.DiagnosticSink()), path =>
         {
             using var zip = ZipFile.OpenRead(path);
@@ -534,7 +544,7 @@ public sealed class DocumentCommentTests
         });
     }
 
-    private static MemoryStream TwoSameCellRangeReplies(bool resolved, string boundary, bool styled, bool rootFirst)
+    private static MemoryStream TwoRangeReplies(bool resolved, string boundary, bool styled, bool rootFirst, bool cell)
     {
         const string justified = """<style:style style:name="J" style:family="paragraph"><style:paragraph-properties fo:text-align="justify"/></style:style>""";
         var value = resolved ? "true" : "false";
@@ -560,7 +570,8 @@ public sealed class DocumentCommentTests
         var starts = rootFirst ? root + replies : replies + root;
         var paragraph = "<text:p>" + starts + selection + markers + extra + "</text:p>";
         var lead = resolved ? """<text:p text:style-name="J">Justified lead.</text:p>""" : "";
-        var source = TextDocumentConversionTests.Package(lead + CellCommentThread(paragraph, ""), justified + (styled ? styles : ""), "");
+        var source = TextDocumentConversionTests.Package(lead + (cell ? CellCommentThread(paragraph, "") : paragraph),
+            justified + (styled ? styles : ""), "");
         if (resolved)
         {
             var policy = DocumentSettingsTests.Item("JustifyLinesWithShrinking", "boolean", "true");
