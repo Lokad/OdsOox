@@ -157,6 +157,22 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                 return;
             }
 
+            if (stage is ReplyStage.FindSpanText or ReplyStage.FindSpanEnd)
+            {
+                if (reader.Depth == depth + 1 && reader.NodeType == XmlNodeType.Text)
+                {
+                    stage = ReplyStage.FindSpanEnd;
+                    return;
+                }
+                if (stage == ReplyStage.FindSpanEnd && reader.Depth == depth && reader.NodeType == XmlNodeType.EndElement)
+                {
+                    stage = ReplyStage.FindFirstEnd;
+                    return;
+                }
+                Reset();
+                return;
+            }
+
             if (reader.Depth == depth)
             {
                 switch (stage)
@@ -208,6 +224,14 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                         return;
                     case ReplyStage.FindText:
                         if (reader.NodeType == XmlNodeType.Text) { stage = ReplyStage.FindFirstEnd; return; }
+                        // Writer can start the shared cell selection with one direct styled text span.
+                        if (cellThread && !rangeStartsWithRoot && xml.Is(OdfPackage.Text, "span") && !reader.IsEmptyElement
+                            && reader.GetAttribute("style-name", OdfPackage.Text) is { Length: > 0 }
+                            && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null)
+                        {
+                            stage = ReplyStage.FindSpanText;
+                            return;
+                        }
                         break;
                     case ReplyStage.FindFirstEnd:
                         if (reader.NodeType == XmlNodeType.Text) { return; }
@@ -271,7 +295,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
 
         private enum ReplyStage
         {
-            FindAnnotation, ReplyBody, FindParent, ParentBody, FindReply, FindText, FindFirstEnd, FindSecondEnd
+            FindAnnotation, ReplyBody, FindParent, ParentBody, FindReply, FindText, FindSpanText, FindSpanEnd, FindFirstEnd, FindSecondEnd
         }
     }
 

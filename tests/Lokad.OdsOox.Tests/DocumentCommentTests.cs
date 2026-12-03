@@ -352,6 +352,56 @@ public sealed class DocumentCommentTests
         });
     }
 
+    [Fact]
+    public async Task SameCellRangeReplyKeepsItsLeadingStyledText()
+    {
+        using var source = StyledCellRangeThread("<text:span text:style-name='Strong'>North</text:span> range text");
+        await DocumentOutputAssertions.Inspect(await Convert(source), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            AssertOpenThreadLinks(zip, ["Reply"]);
+            var annotations = DocumentAnnotations.Read(path);
+            Assert.Empty(annotations.Errors);
+            var thread = annotations.Annotations.Where(comment => comment.Author is "Root" or "Reply").ToArray();
+            Assert.Equal(2, thread.Length);
+            Assert.All(thread, comment =>
+            {
+                Assert.Equal(new DocumentPosition(0, 0), comment.Start);
+                Assert.Equal(new DocumentPosition(0, 16), comment.End);
+            });
+            var cell = TextDocumentConversionTests.Read(zip, "word/document.xml").Descendants(W + "tc").First();
+            var leading = Assert.Single(cell.Descendants(W + "r"), run => (string?)run.Element(W + "t") == "North");
+            Assert.NotNull(leading.Element(W + "rPr")?.Element(W + "b"));
+            var trailing = Assert.Single(cell.Descendants(W + "r"), run => (string?)run.Element(W + "t") == " range text");
+            Assert.Equal("0", (string?)trailing.Element(W + "rPr")?.Element(W + "b")?.Attribute(W + "val"));
+        });
+    }
+
+    [Theory]
+    [InlineData("<text:span text:style-name='Strong'>North<text:tab/></text:span> range text")]
+    [InlineData("<text:span text:style-name='Strong'></text:span>North range text")]
+    public async Task StyledCellRangeReplyRequiresTextOnlyInsideTheLeadingSpan(string selection)
+    {
+        using var source = StyledCellRangeThread(selection);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("parent-name", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    private static MemoryStream StyledCellRangeThread(string selection)
+    {
+        const string styles = """
+            <style:style style:name="Strong" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
+            """;
+        const string rootEnd = """<office:annotation-end office:name="root"/>""";
+        const string replyEnd = """<office:annotation-end office:name="reply"/>""";
+        var body = CoextensiveReply("ordinary")
+            .Replace("North range text", selection, StringComparison.Ordinal)
+            .Replace(rootEnd + replyEnd, replyEnd + rootEnd, StringComparison.Ordinal);
+        return TextDocumentConversionTests.Package(CellCommentThread(body, ""), styles, "");
+    }
+
     private static void AssertOpenThreadLinks(ZipArchive zip, string[] replyAuthors)
     {
         XNamespace w14 = "http://schemas.microsoft.com/office/word/2010/wordml";
