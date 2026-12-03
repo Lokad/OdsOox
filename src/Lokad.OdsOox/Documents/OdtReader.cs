@@ -849,8 +849,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             ? styles.UseNamedAlignment(definition, format)
             : NamedAlignmentUse.None;
         var inheritsAlignmentIndents = namedAlignment is NamedAlignmentUse.AlignmentAndIndents or NamedAlignmentUse.AlignmentIndentsAndDirection;
+        var usesNamedTabs = ordinaryBody && !pages.HasUnmappedPageWritingMode
+            && format.Paragraph.Tabs is { Count: > 0 } && styles.UseNamedTabs(definition, format);
+        var inheritsTabIndents = usesNamedTabs && format.Paragraph.Left is > 0;
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,
-            markFont, pageBreak && !styles.FollowsNamedPageBreak(definition), inheritsNamedLine, usesStyleIndents || inheritsAlignmentIndents,
+            markFont, pageBreak && !styles.FollowsNamedPageBreak(definition), inheritsNamedLine,
+            usesStyleIndents || inheritsAlignmentIndents || inheritsTabIndents,
             end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, false, context),
             xml.Is(OdfPackage.Text, "h"))
         {
@@ -859,8 +863,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             UsesNamedKeepLines = ordinaryBody && !pages.HasUnmappedPageWritingMode
                 && nativeBase.KeepLines == true && styles.UseNamedKeepLines(definition, format),
             NamedAlignment = namedAlignment,
-            UsesNamedTabs = ordinaryBody && !pages.HasUnmappedPageWritingMode
-                && format.Paragraph.Tabs is { Count: > 0 } && styles.UseNamedTabs(definition, format),
+            UsesNamedTabs = usesNamedTabs,
             HasLocalGlyphAlignment = nativeDefinition != definition && definition?.Patch.Paragraph.GlyphAlignment is not null,
             ExtendedCommentId = currentComment is { } comment && comment.ExtendedParagraph == xml.ParagraphPosition ? comment.Id : null
         };

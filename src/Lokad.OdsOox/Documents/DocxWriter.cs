@@ -160,7 +160,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                         var local = definition.Patch.Paragraph;
                         var alignment = styles.StyleNamedAlignment(definition, format);
                         var useStyleIndents = definition.UseStyleIndents
-                            || alignment is NamedAlignmentUse.AlignmentAndIndents or NamedAlignmentUse.AlignmentIndentsAndDirection;
+                            || alignment is NamedAlignmentUse.AlignmentAndIndents or NamedAlignmentUse.AlignmentIndentsAndDirection
+                            || styles.StyleUsesNamedTabIndents(definition, paragraph);
                         paragraph = paragraph with
                         {
                             Before = definition.UsesDirectMargins ? null : local.Before,

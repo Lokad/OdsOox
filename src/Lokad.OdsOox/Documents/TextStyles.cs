@@ -324,7 +324,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool HasPlainNamedTabChild { get; set; }
     public bool UsesInheritedNamedTabs { get; set; }
     public bool HasPlainNamedTabPath { get; set; }
-    public bool UsesDeepNamedTabs { get; set; }
+    public bool UsesNamedTabPath { get; set; }
     public StyleIndentOwnership IndentOwnership { get; } = indentOwnership;
     public bool HasIsolatedVerticalMargins => AuthorsOnlyTopMargin || IndentOwnership == StyleIndentOwnership.AutomaticMarginPair;
     public bool HasNamedIndentChain { get; set; }
@@ -736,21 +736,31 @@ internal sealed class TextStyles : IDisposable
         if (definition is not { Key.Scope: TextStyleScope.Named,
                 NamedTabOwner: { HasNamedTabReplacement: false, HasPlainNamedTabChild: true } owner }
             || !SupportsNamedTabGeometry(format)) { return false; }
-        if (!ReferenceEquals(definition, owner))
+        if (format.Paragraph.Left is > 0)
+        {
+            if (!definition.HasPlainNamedTabPath || owner.Resolved?.Paragraph.Left != format.Paragraph.Left)
+            { return false; }
+            owner.UsesNamedTabPath = true;
+        }
+        else if (!ReferenceEquals(definition, owner))
         {
             if (definition.Parent == owner.Key.Name) { definition.UsesInheritedNamedTabs = true; }
             else
             {
                 if (!definition.HasPlainNamedTabPath) { return false; }
-                owner.UsesDeepNamedTabs = true;
+                owner.UsesNamedTabPath = true;
             }
         }
         return true;
     }
 
     public bool StyleInheritsNamedTabs(TextStyleDefinition definition) => definition.UsesInheritedNamedTabs
-        || definition.HasPlainNamedTabPath && definition.NamedTabOwner is { UsesDeepNamedTabs: true } owner
+        || definition.HasPlainNamedTabPath && definition.NamedTabOwner is { UsesNamedTabPath: true } owner
             && !ReferenceEquals(definition, owner);
+
+    public bool StyleUsesNamedTabIndents(TextStyleDefinition definition, WordParagraphFormat paragraph)
+        => !RelativeTabs && paragraph.Left is > 0 && definition.HasPlainNamedTabPath
+            && definition.NamedTabOwner is { UsesNamedTabPath: true };
 
     public void UseWriterBodyTextName(TextStyleDefinition body) => writerBodyText = body;
     public void UseWriterStandardName(TextStyleDefinition standard, bool keepSingleSpacingLive)
@@ -1093,7 +1103,7 @@ internal sealed class TextStyles : IDisposable
                     // Word clears inherited stops by position. Moving the owner's stops can
                     // expose them again, even when the descendant's source set is empty.
                     if (namedTabOwner is not null) { namedTabOwner.HasNamedTabReplacement = true; }
-                    else if (!inheritsTabs && item.Key.Scope == TextStyleScope.Named && SupportsNamedTabGeometry(result)
+                    else if (!inheritsTabs && item.Key.Scope == TextStyleScope.Named && SupportsNamedTabOwner(item, result)
                         && ownTabs.All(stop => stop is
                             { Position: > 0, Alignment: "left" or "center" or "right", Leader: "none" or "dot" }))
                     {
@@ -1152,9 +1162,24 @@ internal sealed class TextStyles : IDisposable
         => patch.Paragraph is { BreakBefore: "auto", BreakAfter: null or "auto" }
             && patch with { Paragraph = patch.Paragraph with { BreakBefore = null, BreakAfter = null } } == WordStyleFormat.Empty;
 
-    private static bool SupportsNamedTabGeometry(WordStyleFormat format) => SupportsNamedStyleGeometry(format)
-        && format.Paragraph is { Tabs.Count: > 0, Left: null or 0, Right: null or 0,
-            FirstLine: null or 0, Alignment: null or "left" or "start", Direction: not ParagraphDirection.RightToLeft };
+    private bool SupportsNamedTabOwner(TextStyleDefinition definition, WordStyleFormat format)
+    {
+        if (!SupportsNamedTabGeometry(format)) { return false; }
+        if (format.Paragraph.Left is not > 0) { return true; }
+        if (definition.Parent is null) { return false; }
+        var local = definition.Patch.Paragraph;
+        // A tab owner can inherit the whole indent group from a distinct named style.
+        // Partial local resets need their own group, which can freeze the copied leading indent.
+        return local.Left == format.Paragraph.Left
+            || local is { Left: null, Right: null, FirstLine: null }
+                && FindNamed(true, definition.Parent) is { Parent: not null } parent
+                && parent.Patch.Paragraph.Left == format.Paragraph.Left;
+    }
+
+    private bool SupportsNamedTabGeometry(WordStyleFormat format) => SupportsNamedStyleGeometry(format)
+        && format.Paragraph is { Tabs.Count: > 0, Right: null or 0, FirstLine: null or 0,
+            Alignment: null or "left" or "start", Direction: not ParagraphDirection.RightToLeft } paragraph
+        && (paragraph.Left is null or 0 || !RelativeTabs && paragraph.Left > 0);
 
     private static bool SupportsNamedStyleGeometry(WordStyleFormat format) => format is
     {

@@ -265,6 +265,76 @@ public sealed class NamedParagraphTabTests
         }
     }
 
+    [Theory]
+    [InlineData("direct", false, true)]
+    [InlineData("ancestor", false, true)]
+    [InlineData("ancestor", true, false)]
+    [InlineData("root", false, false)]
+    [InlineData("reset", false, false)]
+    public async Task MarginRelativeTabsKeepTheNamedIndentGroupEditable(
+        string ownership, bool relativeToIndent, bool inherits)
+    {
+        var rootIndent = ownership == "root" ? """<style:paragraph-properties fo:margin-left="36pt"/>""" : "";
+        var parent = ownership is "direct" or "root" ? "Standard" : "IndentOwner";
+        var local = ownership switch
+        {
+            "direct" => """fo:margin-left="36pt" fo:margin-right="0pt" fo:text-indent="0pt" """,
+            "reset" => """fo:margin-right="0pt" fo:text-indent="0pt" """,
+            _ => ""
+        };
+        var named = $"""
+            <style:style style:name="Standard" style:family="paragraph">{rootIndent}</style:style>
+            <style:style style:name="IndentOwner" style:family="paragraph" style:parent-style-name="Standard">
+              <style:paragraph-properties fo:margin-left="36pt"/>
+            </style:style>
+            <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="{parent}">
+              <style:paragraph-properties {local}>{Stops}</style:paragraph-properties>
+            </style:style>
+            <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner"/>
+            <style:style style:name="Leaf" style:family="paragraph" style:parent-style-name="Child"/>
+            <style:style style:name="Mask" style:family="paragraph" style:parent-style-name="Child">
+              <style:paragraph-properties fo:margin-left="36pt"/>
+            </style:style>
+            """;
+        const string body = Body + """
+            <text:p text:style-name="Leaf">leaf<text:tab/>right</text:p>
+            <text:p text:style-name="Mask">mask<text:tab/>right</text:p>
+            <text:h text:style-name="Leaf" text:outline-level="1">heading<text:tab/>right</text:h>
+            """;
+        using var source = Package(body, "", Named(named));
+        var origin = relativeToIndent ? "true" : "false";
+        DocumentSettingsTests.AddSettings(source, $"""
+            <c:config-item-set c:name="app:configuration-settings">
+              <c:config-item c:name="TabsRelativeToIndent" c:type="boolean">{origin}</c:config-item>
+            </c:config-item-set>
+            """);
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var doc = Read(zip, "word/document.xml");
+        var owner = Style(styles, "Owner");
+        var child = Style(styles, "Child");
+        var leaf = Style(styles, "Leaf");
+        Assert.Equal(Id(Style(styles, parent)), Val(owner.Element(W + "basedOn")));
+        Assert.Equal(Id(owner), Val(child.Element(W + "basedOn")));
+        Assert.Equal(Id(child), Val(leaf.Element(W + "basedOn")));
+        string[] stops = relativeToIndent ? ["left:2160", "right:4080"] : ["left:1440", "right:3360"];
+        Assert.Equal(stops, TabStops(owner));
+        Assert.Equal(ownership == "ancestor" && inherits ? null : "720", Left(owner));
+        foreach (var node in new[] { child, leaf, Paragraph(doc, "owner"), Paragraph(doc, "child"), Paragraph(doc, "leaf") })
+        {
+            Assert.Equal(inherits ? [] : stops, TabStops(node));
+            if (inherits) { Assert.Null(node.Element(W + "pPr")?.Element(W + "ind")); }
+            else { Assert.Equal("720", Left(node)); }
+        }
+        foreach (var node in new[] { Style(styles, "Mask"), Paragraph(doc, "mask"), Paragraph(doc, "heading") })
+        {
+            Assert.Equal(stops, TabStops(node));
+            Assert.Equal("720", Left(node));
+        }
+
+        static string? Left(XElement node) => (string?)node.Element(W + "pPr")?.Element(W + "ind")?.Attribute(W + "left");
+    }
+
     private static string Named(string content) => "<office:styles>" + content + "</office:styles><office:master-styles/>";
 
     private static XElement Style(XDocument styles, string name) =>
