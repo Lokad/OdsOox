@@ -1,0 +1,96 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using static Lokad.OdsOox.Tests.SpreadsheetViewTests;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class SpreadsheetStringReferenceTests
+{
+    private static readonly XNamespace Calc = "http://schemas.libreoffice.org/";
+    private const string Identity = "{7626C862-2A13-11E5-B345-FEFF819CDC9F}";
+
+    [Theory]
+    [InlineData("2")]
+    [InlineData(" &#x9;+002&#xA; ")]
+    public async Task ExcelA1StringReferencesUseTheCalcWorkbookExtension(string value)
+    {
+        using var input = Source(Item("SyntaxStringRef", "short", value));
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        var extension = Assert.Single(workbook.Root?.Element(S + "extLst")?.Elements(S + "ext") ?? []);
+        Assert.Equal(Identity, (string?)extension.Attribute("uri"));
+        Assert.Equal("ExcelA1", (string?)extension.Element(Calc + "extCalcPr")?.Attribute("stringRefSyntax"));
+        Assert.Null(workbook.Root?.Element(S + "calcPr")?.Attribute("refMode"));
+    }
+
+    [Fact]
+    public async Task StringReferenceAndUnicodePoliciesShareOneExtensionList()
+    {
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=LEN([.B1])", "float", "2"), "");
+        DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings",
+            Item("SyntaxStringRef", "short", "2")));
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        var extensions = Assert.Single(workbook.Root?.Elements(S + "extLst") ?? []);
+        Assert.Equal(2, extensions.Elements(S + "ext").Count());
+        Assert.Single(extensions.Descendants(Calc + "extCalcPr"));
+        Assert.Single(extensions.Descendants(XName.Get("version", "http://schemas.microsoft.com/office/spreadsheetml/2024/workbookCompatibilityVersion")));
+        Assert.Null(workbook.Root?.Element(S + "calcPr")?.Attribute("refMode"));
+        Assert.Equal("LEN(B1)", Assert.Single(SpreadsheetFormulaTests.Cells(zip)).Element(S + "f")?.Value);
+    }
+
+    [Theory]
+    [InlineData("short", "0")]
+    [InlineData("short", "3")]
+    [InlineData("short", "7")]
+    [InlineData("short", "2.0")]
+    [InlineData("short", "32768")]
+    [InlineData("short", "&#xA0;2")]
+    [InlineData("int", "2")]
+    public async Task OtherStringReferenceSettingsKeepTheUnmappedDiagnosticAndDefaultOutput(string type, string value)
+    {
+        using var input = Source(Item("UnknownBefore", "boolean", "true") + Item("SyntaxStringRef", type, value)
+            + Item("UnknownAfter", "boolean", "false"));
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Collection(sink.Diagnostics, before => Check(before, "UnknownBefore"), syntax => Check(syntax, "SyntaxStringRef"),
+            after => Check(after, "UnknownAfter"));
+        using var baseline = Source("");
+        using var expected = await SpreadsheetFormulaTests.Convert(baseline);
+        Assert.Equal(expected.ToArray(), output.ToArray());
+
+        static void Check(ConversionDiagnostic diagnostic, string name)
+        {
+            Assert.Equal("settings.xml", diagnostic.Part);
+            Assert.Equal(ConversionDiagnosticCode.UnsupportedContent, diagnostic.Code);
+            Assert.EndsWith("config:name \"" + name + "\".", diagnostic.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task TwoExplicitStringReferenceSettingsAreInvalid()
+    {
+        using var input = Source(Item("SyntaxStringRef", "short", "2") + Item("SyntaxStringRef", "short", "2"));
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput);
+    }
+
+    [Fact]
+    public async Task RepeatedUnsupportedModesAndNestedLexemesRemainOrderedOmissions()
+    {
+        const string nested = "<c:config-item c:name=\"SyntaxStringRef\" c:type=\"short\">2<c:config-item c:name=\"Other\" c:type=\"short\">2</c:config-item></c:config-item>";
+        using var input = Source(Item("SyntaxStringRef", "short", "7") + nested + Item("SyntaxStringRef", "short", "7"));
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(3, sink.Diagnostics.Count);
+        Assert.All(sink.Diagnostics, diagnostic => Assert.EndsWith("config:name \"SyntaxStringRef\".", diagnostic.Message, StringComparison.Ordinal));
+    }
+
+    private static MemoryStream Source(string configuration) => SpreadsheetConfigurationTests.Source(Group(configuration), true);
+    private static string Group(string configuration) => "<c:config-item-set c:name=\"v:configuration-settings\">" + configuration + "</c:config-item-set>";
+}

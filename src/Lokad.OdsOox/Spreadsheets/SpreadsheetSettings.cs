@@ -8,6 +8,7 @@ namespace Lokad.OdsOox;
 internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private const string Config = OdfSettings.Config;
+    private const string UnmappedConfiguration = "This spreadsheet configuration setting has no preservation mapping and is omitted.";
     private readonly IMemoryReservation retained = context.Reserve(budget, 0);
     private readonly List<WorkbookView> views = [];
     private readonly List<int> gridColors = [];
@@ -23,6 +24,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
     public IReadOnlyList<WorkbookView> Views => views;
     public IReadOnlyList<int> GridColors => gridColors;
     public bool? AutomaticCalculation { get; private set; }
+    public bool ExcelA1StringReferences { get; private set; }
     public bool? PageBreakGuides { get; private set; }
     public bool ReadOnlyRecommended { get; private set; }
     public ushort ModifyPasswordHash { get; private set; }
@@ -179,6 +181,45 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         }
     }
 
+    private enum StringReferenceLexeme { Start, Digits, Matched, Trailing, Unsupported }
+
+    private async Task ReadStringReferenceSyntaxAsync(XmlPart xml)
+    {
+        var fallback = xml.DescribeUnsupported(UnmappedConfiguration);
+        var state = StringReferenceLexeme.Start;
+        var depth = xml.Reader.Depth;
+        if (!xml.Reader.IsEmptyElement)
+        {
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+                if (state == StringReferenceLexeme.Unsupported) { continue; }
+                if (xml.Reader.NodeType == XmlNodeType.Element) { state = StringReferenceLexeme.Unsupported; continue; }
+                if (xml.Reader.NodeType is not (XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace))
+                { continue; }
+                int count;
+                while (state != StringReferenceLexeme.Unsupported && (count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
+                {
+                    foreach (var character in xml.TextChunk(count))
+                    {
+                        state = (state, character) switch
+                        {
+                            (StringReferenceLexeme.Start, '+' or '0') or (StringReferenceLexeme.Digits, '0') => StringReferenceLexeme.Digits,
+                            (StringReferenceLexeme.Start or StringReferenceLexeme.Digits, '2') => StringReferenceLexeme.Matched,
+                            (StringReferenceLexeme.Start, ' ' or '\t' or '\r' or '\n') => StringReferenceLexeme.Start,
+                            (StringReferenceLexeme.Matched or StringReferenceLexeme.Trailing, ' ' or '\t' or '\r' or '\n') => StringReferenceLexeme.Trailing,
+                            _ => StringReferenceLexeme.Unsupported
+                        };
+                    }
+                }
+            }
+        }
+        if (state is not (StringReferenceLexeme.Matched or StringReferenceLexeme.Trailing))
+        { context.Unsupported(fallback); return; }
+        if (ExcelA1StringReferences) { context.Invalid("A spreadsheet configuration property is duplicated."); }
+        ExcelA1StringReferences = true;
+    }
+
     private async Task ReadConfigurationAsync(XmlPart xml)
     {
         var name = xml.Reader.GetAttribute("name", Config);
@@ -186,6 +227,13 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         {
             context.Unsupported("This password-to-modify verifier has no qualified XLSX mapping and is omitted; the read-only recommendation is preserved separately.");
             await xml.SkipElementAsync().ConfigureAwait(false);
+            return;
+        }
+        if (name == "SyntaxStringRef" && xml.Is(Config, "config-item")
+            && xml.Reader.GetAttribute("type", Config) == "short"
+            && xml.FirstUnsupportedAttribute((Config, "name"), (Config, "type")) is null)
+        {
+            await ReadStringReferenceSyntaxAsync(xml).ConfigureAwait(false);
             return;
         }
         var type = name switch
@@ -201,7 +249,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         var printSetting = OdfSettings.GetPrintSetting(name, false);
         if (!xml.Is(Config, "config-item") || name is null || type is null && printSetting == OdfSettings.PrintSetting.None)
         {
-            xml.Unsupported("This spreadsheet configuration setting has no preservation mapping and is omitted.");
+            xml.Unsupported(UnmappedConfiguration);
             await xml.SkipElementAsync().ConfigureAwait(false);
             return;
         }
