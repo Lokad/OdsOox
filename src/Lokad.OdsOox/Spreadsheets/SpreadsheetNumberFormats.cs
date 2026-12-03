@@ -38,18 +38,24 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     public const string UnsupportedFormatProperty = "Conditional, colored or extended number-format properties are not implemented.";
     public const string ThresholdFractionMask = "# ??/??";
     internal const string FixedThirtySecondSignMask = "# ?/32";
+    private const string GroupedVariableFractionDisplayLoss =
+        "Excel uses its configured grouping separator and can display zero for small nonzero values in this grouped fraction picture.";
     internal const string AlignedVariableFractionDisplayLoss = "Excel can round small nonzero values differently in this aligned variable fraction picture.";
+
+    internal static bool IsNamedRegionalGroupedOptionalFraction(string? locale, string mask) => (locale, mask) is
+        (OdsNumberStyleReader.FrenchLocale or OdsNumberStyleReader.SpanishLocale or OdsNumberStyleReader.ItalianLocale
+            or OdsNumberStyleReader.NetherlandsDutchLocale, "#,##0 ??/??" or "#,##0 ???/???" or "#,##0 ??/??\" m\"" or "#,##0 ???/???\" m\"");
 
     internal static string? FractionSignDisplayLoss(string? locale, string mask) => (locale, mask) switch
     {
         ("409", "?? ??/??" or "?? ???/???") => AlignedVariableFractionDisplayLoss,
         (OdsNumberStyleReader.ItalianLocale, "??/??") =>
             "Excel can display 0/1 for small nonzero values in this improper fraction picture.",
-        (OdsNumberStyleReader.GermanLocale or OdsNumberStyleReader.FrenchLocale, "#,##0 ??/??" or "#,##0 ???/???")
+        _ when IsNamedRegionalGroupedOptionalFraction(locale, mask) => GroupedVariableFractionDisplayLoss,
+        (OdsNumberStyleReader.GermanLocale, "#,##0 ??/??" or "#,##0 ???/???")
             or (OdsNumberStyleReader.FrenchLocale or OdsNumberStyleReader.GermanLocale, "#,##0 ??/??\" ft\"" or "#,##0 ???/???\" ft\"")
-            or (OdsNumberStyleReader.FrenchLocale or OdsNumberStyleReader.GermanLocale or OdsNumberStyleReader.BritishEnglishLocale,
-                "#,##0 ??/??\" m\"" or "#,##0 ???/???\" m\"") =>
-            "Excel uses its configured grouping separator and can display zero for small nonzero values in this grouped fraction picture.",
+            or (OdsNumberStyleReader.GermanLocale or OdsNumberStyleReader.BritishEnglishLocale,
+                "#,##0 ??/??\" m\"" or "#,##0 ???/???\" m\"") => GroupedVariableFractionDisplayLoss,
         (OdsNumberStyleReader.FrenchLocale,
             "#,##0 00/??" or "#,##0 000/???" or "#,##0 00/??\" ft\"" or "#,##0 000/???\" ft\""
                 or "#,##0 00/??\" m\"" or "#,##0 000/???\" m\"")

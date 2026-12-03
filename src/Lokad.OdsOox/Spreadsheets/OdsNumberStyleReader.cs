@@ -13,7 +13,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private const string UsEnglishLocale = "409";
     internal const string BritishEnglishLocale = "809";
     internal const string FrenchLocale = "40C";
-    private const string SpanishLocale = "C0A";
+    internal const string SpanishLocale = "C0A";
     internal const string NetherlandsDutchLocale = "413";
     private const string HebrewLocale = "40D";
     private const string JapaneseLocale = "411";
@@ -213,10 +213,11 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                                 && volatileDiagnostic is null && signMaps == 0 && signColors == 0 && context.WarningsReported == initialWarnings;
                             var fraction = ReadFraction(xml, worksheetUsNumber, standalone,
                                 out blankWholeFraction, out pendingZeroDenominator, out var fractionGrouping);
-                            var namedFractionOnly = locale == FrenchLocale || (locale, fraction) is
+                            var namedFractionOnly = locale == FrenchLocale
+                                || SpreadsheetNumberFormats.IsNamedRegionalGroupedOptionalFraction(locale, fraction) || (locale, fraction) is
                                 (GermanLocale, "#,##0 ???/???" or "#,##0 ?/16" or "#,##0 ??/32" or "#,##0 00/??" or "#,##0 000/???")
                                 or (BritishEnglishLocale, "#,##0 ?/16" or "#,##0 ??/32");
-                            fractionDisplayLoss = signProfile && (locale != ItalianLocale || !fractionGrouping)
+                            fractionDisplayLoss = signProfile && (locale != ItalianLocale || !fractionGrouping || fraction != "??/??")
                                 && (!namedFractionOnly || scope == StyleScope.Named)
                                 && SpreadsheetNumberFormats.FractionSignDisplayLoss(locale, fraction) is not null;
                             if (signProfile && kind == NumberFormatKind.Number
@@ -671,9 +672,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var metres = locale is (FrenchLocale or GermanLocale) && groupedZeroFilled || britishGroupedThreeDigitZeroFilled
                 || (locale, signMask) is (GermanLocale, "#,##0 ???/???")
                 || regionalGroupedFixed
+                || fractionDisplayLoss && SpreadsheetNumberFormats.IsNamedRegionalGroupedOptionalFraction(locale, signMask)
                 || (locale == BritishEnglishLocale && IsGroupedSignFraction(signMask)
-                    || (locale, signMask) is (GermanLocale, "#,##0 ??/??")
-                        or (FrenchLocale, "#,##0 ??/??" or "#,##0 ???/???"))
+                    || (locale, signMask) is (GermanLocale, "#,##0 ??/??"))
                 && scope == StyleScope.Named && (signMaps == 1 || volatileDiagnostic is not null);
             var unit = metres && MatchesFractionSuffix(" m") ? " m" : feet && MatchesFractionSuffix(" ft") ? " ft" : null;
             var suffix = unit is not null;

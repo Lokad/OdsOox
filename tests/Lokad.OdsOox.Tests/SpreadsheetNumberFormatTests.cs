@@ -840,6 +840,29 @@ public sealed class SpreadsheetNumberFormatTests
         int denominatorCap, bool named, string rgb, string negativeUnit, string nonnegativeUnit, bool qualified)
         => AssertGroupedVariableFractionUnitPair(denominatorCap, named, rgb, negativeUnit, nonnegativeUnit, ("de", "DE", "407"), qualified);
 
+    [Theory]
+    [InlineData("es", "ES", "C0A", 99, true, "#ff0000", "", "", true)]
+    [InlineData("es", "ES", "C0A", 99, true, "#ff0000", " m", " m", true)]
+    [InlineData("es", "ES", "C0A", 999, true, "#ff0000", "", "", true)]
+    [InlineData("es", "ES", "C0A", 999, true, "#ff0000", " m", " m", true)]
+    [InlineData("es", "ES", "C0A", 99, false, "#ff0000", " m", " m", false)]
+    [InlineData("it", "IT", "410", 99, true, "#ff0000", "", "", true)]
+    [InlineData("it", "IT", "410", 99, true, "#ff0000", " m", " m", true)]
+    [InlineData("it", "IT", "410", 999, true, "#ff0000", "", "", true)]
+    [InlineData("it", "IT", "410", 999, true, "#ff0000", " m", " m", true)]
+    [InlineData("it", "IT", "410", 99, false, "#ff0000", " m", " m", false)]
+    [InlineData("nl", "NL", "413", 99, true, "#ff0000", "", "", true)]
+    [InlineData("nl", "NL", "413", 99, true, "#ff0000", " m", " m", true)]
+    [InlineData("nl", "NL", "413", 999, true, "#ff0000", "", "", true)]
+    [InlineData("nl", "NL", "413", 999, true, "#ff0000", " m", " m", true)]
+    [InlineData("nl", "NL", "413", 99, false, "#ff0000", " m", " m", false)]
+    [InlineData("it", "IT", "410", 999, true, "#0000ff", " m", " m", false)]
+    [InlineData("nl", "NL", "413", 999, true, "#ff0000", " m", "", false)]
+    public Task RegionalGroupedOptionalFractionSignsRequireMatchingNamedRedSections(
+        string language, string country, string locale, int denominatorCap, bool named, string rgb,
+        string negativeUnit, string nonnegativeUnit, bool qualified)
+        => AssertGroupedVariableFractionUnitPair(denominatorCap, named, rgb, negativeUnit, nonnegativeUnit, (language, country, locale), qualified);
+
     private static Task AssertGroupedVariableFractionUnitPair(
         int denominatorCap, bool named, string rgb, string negativeUnit, string nonnegativeUnit,
         (string Language, string Country, string Code) locale, bool qualified)

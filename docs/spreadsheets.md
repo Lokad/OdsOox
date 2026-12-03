@@ -161,6 +161,7 @@ Sign pairs match by picture and locale unless specified.
 | Named de-DE grouped variable worksheet pairs with loss permission | Cap 99 or 999, with optional or zero-filled numerators and red negatives. Both sections can keep matching ` ft` or ` m`. |
 | Named en-GB grouped variable worksheet pairs with loss permission | Cap 99 or 999 with red negatives keeps matching ` m`. The three-digit zero-filled picture keeps matching ` ft` or ` m`. |
 | Named fr-FR grouped variable worksheet pairs with loss permission | Cap 99 or 999 with red negatives keeps matching ` ft` or ` m`, including `#,##0 00/??` and `#,##0 000/???`. |
+| Named es-ES, it-IT and nl-NL grouped variable worksheet pairs with loss permission | Cap 99 or 999, optional numerators and red negatives, with or without matching ` m`. Excel grouping and small-nonzero captions can differ. |
 | Named de-DE, en-GB and fr-FR grouped fixed worksheet pairs with loss permission | `#,##0 ?/16` and `#,##0 ??/32` keep red negatives and optional matching ` ft` or ` m`. Excel uses its configured grouping separator and can round midpoint captions differently. |
 
 Ungrouped en-US worksheets keep two blank whole slots in standalone pictures and matching
