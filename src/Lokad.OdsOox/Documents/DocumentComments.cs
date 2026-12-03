@@ -158,7 +158,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                             if (parent is not null && reply is not null)
                             {
                                 comments.PlanReply(reply, parent, lastReply, firstTerminal, threadResolved);
-                                if (threadResolved || parent.HasSecondPointReply) { break; }
+                                if (parent.HasSecondPointReply) { break; }
                                 reply = null; terminal = null; stage = ReplyStage.FindPointReply; return;
                             }
                             firstTerminal = lastReply; terminal = null; stage = ReplyStage.FindParent; return;

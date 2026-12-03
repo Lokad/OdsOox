@@ -273,20 +273,25 @@ public sealed class DocumentCommentTests
     }
 
     [Fact]
-    public Task ResolvedPointPairUsesAnAlreadySelectedModernLayout() => CheckResolvedPairUsesAnAlreadySelectedModernLayout(false);
+    public Task ResolvedPointPairUsesAnAlreadySelectedModernLayout() => CheckResolvedThreadInModernLayout("modern", ["Root", "Reply"]);
 
     [Fact]
-    public Task ResolvedRangePairUsesAnAlreadySelectedModernLayout() => CheckResolvedPairUsesAnAlreadySelectedModernLayout(true);
+    public Task ResolvedRangePairUsesAnAlreadySelectedModernLayout() => CheckResolvedThreadInModernLayout("range", ["Reply", "Root"]);
 
-    private static async Task CheckResolvedPairUsesAnAlreadySelectedModernLayout(bool range)
+    [Fact]
+    public Task ResolvedPointSiblingsUseAnAlreadySelectedModernLayout()
+        => CheckResolvedThreadInModernLayout("two-resolved-replies", ["Root", "Reply", "Second"]);
+
+    private static async Task CheckResolvedThreadInModernLayout(string boundary, string[] authors)
     {
-        using var source = range ? ResolvedRangeThread("modern") : ResolvedPointThread("modern");
+        var range = boundary == "range";
+        using var source = range ? ResolvedRangeThread("modern") : ResolvedPointThread(boundary);
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
             var annotations = DocumentAnnotations.Read(path);
             Assert.Empty(annotations.Errors);
             var thread = annotations.Annotations.Where(comment => comment.Author != "Independent").ToArray();
-            Assert.Equal(range ? new[] { "Reply", "Root" } : new[] { "Root", "Reply" }, thread.Select(comment => comment.Author));
+            Assert.Equal(authors, thread.Select(comment => comment.Author));
             Assert.All(thread, comment =>
             {
                 Assert.Equal(new DocumentPosition(0, range ? 0 : 6), comment.Start);
@@ -298,20 +303,21 @@ public sealed class DocumentCommentTests
             XNamespace w15 = "http://schemas.microsoft.com/office/word/2012/wordml";
             var comments = TextDocumentConversionTests.Read(zip, "word/comments.xml").Descendants(W + "comment").ToArray();
             var root = Assert.Single(comments, comment => comment.Attribute(W + "author")?.Value == "Root");
-            var reply = Assert.Single(comments, comment => comment.Attribute(W + "author")?.Value == "Reply");
             Assert.Null(root.Elements(W + "p").First().Attribute(w14 + "paraId"));
-            var ids = new[] { root, reply }.Select(comment => comment.Elements(W + "p").Last()
-                .Attribute(w14 + "paraId")?.Value).ToArray();
+            var rootId = root.Elements(W + "p").Last().Attribute(w14 + "paraId")?.Value;
+            var ids = authors.Select(author => Assert.Single(comments, comment => comment.Attribute(W + "author")?.Value == author)
+                .Elements(W + "p").Last().Attribute(w14 + "paraId")?.Value).ToArray();
             Assert.All(ids, Assert.NotNull);
-            Assert.NotEqual(ids[0], ids[1]);
+            Assert.Equal(authors.Length, ids.Distinct().Count());
             var entries = TextDocumentConversionTests.Read(zip, "word/commentsExtended.xml").Descendants(w15 + "commentEx").ToArray();
-            var rootEntry = Assert.Single(entries, entry => entry.Attribute(w15 + "paraId")?.Value == ids[0]);
-            var replyEntry = Assert.Single(entries, entry => entry.Attribute(w15 + "paraId")?.Value == ids[1]);
-            Assert.Equal(2, entries.Length);
+            Assert.Equal(authors.Length, entries.Length);
             if (!range) { Assert.Equal(ids, entries.Select(entry => entry.Attribute(w15 + "paraId")?.Value)); }
-            Assert.All(entries, entry => Assert.Equal("1", entry.Attribute(w15 + "done")?.Value));
-            Assert.Null(rootEntry.Attribute(w15 + "paraIdParent"));
-            Assert.Equal(ids[0], replyEntry.Attribute(w15 + "paraIdParent")?.Value);
+            foreach (var id in ids)
+            {
+                var entry = Assert.Single(entries, item => item.Attribute(w15 + "paraId")?.Value == id);
+                Assert.Equal("1", entry.Attribute(w15 + "done")?.Value);
+                Assert.Equal(id == rootId ? null : rootId, entry.Attribute(w15 + "paraIdParent")?.Value);
+            }
             var mode = Assert.Single(TextDocumentConversionTests.Read(zip, "word/settings.xml").Descendants(W + "compatSetting"),
                 item => item.Attribute(W + "name")?.Value == "compatibilityMode");
             Assert.Equal("15", mode.Attribute(W + "val")?.Value);
@@ -325,7 +331,8 @@ public sealed class DocumentCommentTests
     [InlineData("later-positive-zone")]
     [InlineData("later-drawing")]
     [InlineData("mixed-resolution")]
-    [InlineData("two-resolved-replies")]
+    [InlineData("mixed-second-reply")]
+    [InlineData("three-resolved-replies")]
     public async Task ResolvedThreadFallbackReportsTheParentAttributeAtItsSource(string boundary)
     {
         using var strict = ResolvedPointThread(boundary);
@@ -385,8 +392,14 @@ public sealed class DocumentCommentTests
         var resolved = boundary == "mixed-resolution" ? "" : " " + state;
         var reply = Annotation(null, "<dc:creator>Reply</dc:creator>", "<text:p>Reply body.</text:p>")
             .Replace("<office:annotation", $"<office:annotation {extension}{resolved} loext:parent-name='root'", StringComparison.Ordinal);
-        var extra = boundary == "two-resolved-replies"
-            ? reply.Replace("<dc:creator>Reply", "<dc:creator>Second", StringComparison.Ordinal) : "";
+        var second = reply.Replace("<dc:creator>Reply", "<dc:creator>Second", StringComparison.Ordinal);
+        var extra = boundary switch
+        {
+            "two-resolved-replies" => second,
+            "mixed-second-reply" => second.Replace(state, "", StringComparison.Ordinal),
+            "three-resolved-replies" => second + reply.Replace("<dc:creator>Reply", "<dc:creator>Third", StringComparison.Ordinal),
+            _ => ""
+        };
         var neighbor = Annotation("independent", "<dc:creator>Independent</dc:creator>", "<text:p>Independent note.</text:p>");
         var firstTag = boundary == "later-justification" ? "<text:p>" : """<text:p text:style-name="J">""";
         var suffix = boundary switch

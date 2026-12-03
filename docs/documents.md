@@ -831,7 +831,7 @@ In top-level body paragraphs with plain comment bodies, these Writer states stay
 | Resolved comment | Unique anchor. Absent or false resolution stays open. |
 | Open point thread | Named root immediately followed by one or two consecutive unnamed replies at the same point. |
 | Open range thread | One reply encloses the root's plain text range, with markers immediately outside the root's markers. |
-| Resolved point thread | One named root and one immediate unnamed reply at the same point, both resolved. |
+| Resolved point thread | A named root and one or two consecutive unnamed replies at the same point, all resolved. |
 | Resolved range thread | One resolved reply and resolved root share the range and marker order of an open range thread. |
 
 Resolved threads require qualified justified shrinking to select Word mode 15 before the thread.
