@@ -644,6 +644,74 @@ public sealed class NamedParagraphAlignmentTests
         <text:p text:style-name="Child">child</text:p>
         """;
 
+    [Theory]
+    [InlineData("start", "lr-tb", "0")]
+    [InlineData("end", "rl-tb", "1")]
+    public async Task PairedLocalVerticalMarginsKeepTheNamedLogicalAlignmentAndDirection(string alignment, string direction, string bidi)
+    {
+        var named = $"""
+            <style:style style:name="Owner" style:family="paragraph">
+              <style:paragraph-properties fo:text-align="{alignment}" style:writing-mode="{direction}"/>
+            </style:style>
+            <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner"/>
+            <style:style style:name="Grandchild" style:family="paragraph" style:parent-style-name="Child"/>
+            """;
+        const string margins = """fo:margin-top="6pt" fo:margin-bottom="9pt" style:contextual-spacing="false" """;
+        var automatic = $"""
+            <style:style style:name="Pair" style:family="paragraph" style:parent-style-name="Grandchild">
+              <style:paragraph-properties {margins}/>
+            </style:style>
+            <style:style style:name="DirectionMask" style:family="paragraph" style:parent-style-name="Grandchild">
+              <style:paragraph-properties {margins} style:writing-mode="{direction}"/>
+            </style:style>
+            <style:style style:name="Single" style:family="paragraph" style:parent-style-name="Grandchild">
+              <style:paragraph-properties fo:margin-top="6pt"/>
+            </style:style>
+            <style:style style:name="HeadingPair" style:family="paragraph" style:parent-style-name="Grandchild">
+              <style:paragraph-properties {margins}/>
+            </style:style>
+            """;
+        const string body = """
+            <text:p text:style-name="Pair">body pair</text:p>
+            <text:p text:style-name="DirectionMask">local direction</text:p>
+            <text:p text:style-name="Single">single margin</text:p>
+            <text:h text:style-name="HeadingPair" text:outline-level="1">separate heading pair</text:h>
+            <text:h text:style-name="Pair" text:outline-level="1">shared heading pair</text:h>
+            """;
+        using var source = Package(body, automatic, Styles(named));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var document = Read(zip, "word/document.xml");
+        var child = Style(styles, "Child");
+        var grandchild = Style(styles, "Grandchild");
+        var pair = Style(styles, "Pair");
+        var paragraph = Paragraph(document, "body pair");
+        Assert.Equal(Id(Style(styles, "Owner")), Parent(child));
+        Assert.Equal(Id(child), Parent(grandchild));
+        Assert.Equal(Id(grandchild), Parent(pair));
+        Assert.Equal(Id(pair), Value(paragraph, "pStyle"));
+        Assert.Equal("120", Spacing(pair, "before"));
+        Assert.Equal("180", Spacing(pair, "after"));
+        foreach (var node in new[] { child, grandchild, pair, paragraph })
+        {
+            Assert.Null(Value(node, "jc"));
+            Assert.Null(Value(node, "bidi"));
+        }
+        foreach (var node in new[]
+        {
+            Style(styles, "DirectionMask"), Style(styles, "Single"), Style(styles, "HeadingPair"),
+            Paragraph(document, "local direction"), Paragraph(document, "single margin"),
+            Paragraph(document, "separate heading pair"), Paragraph(document, "shared heading pair")
+        })
+        {
+            Assert.Equal(alignment, Value(node, "jc"));
+            Assert.Equal(bidi, Value(node, "bidi"));
+        }
+
+        static string? Parent(XElement style) => (string?)style.Element(W + "basedOn")?.Attribute(W + "val");
+        static string? Spacing(XElement node, string key) => (string?)node.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + key);
+    }
+
     private static string Styles(string named) => "<office:styles>" + named + "</office:styles><office:master-styles/>";
     private static XElement Style(XDocument styles, string name) =>
         styles.Root!.Elements(W + "style").Single(s => (string?)s.Element(W + "name")?.Attribute(W + "val") == name);

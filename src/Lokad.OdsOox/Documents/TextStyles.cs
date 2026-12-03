@@ -670,8 +670,8 @@ internal sealed class TextStyles : IDisposable
 
     public NamedAlignmentUse UseNamedAlignment(TextStyleDefinition? definition, WordStyleFormat format)
     {
-        if (definition is not { Key.Scope: TextStyleScope.Named,
-                NamedAlignmentOwner: { HasNamedAlignmentOverride: false, HasPlainNamedAlignmentChild: true } owner })
+        if (definition is not { NamedAlignmentOwner: { HasNamedAlignmentOverride: false, HasPlainNamedAlignmentChild: true } owner }
+            || definition.Key.Scope != TextStyleScope.Named && !definition.AuthorsPairedMarginsWithContextualReset)
         { return NamedAlignmentUse.None; }
         var use = ResolveNamedAlignmentUse(definition, owner, format, out var followsGraph);
         if (followsGraph) { owner.AlignmentGraph = NamedAlignmentGraph.Used; }
@@ -706,6 +706,7 @@ internal sealed class TextStyles : IDisposable
         if (!ReferenceEquals(definition, owner))
         {
             if (definition.Patch != WordStyleFormat.Empty
+                && !(logical && plainPath && definition.AuthorsPairedMarginsWithContextualReset)
                 || indented && definition.IndentOwnership != StyleIndentOwnership.NamedChild)
             { return NamedAlignmentUse.None; }
             if (definition.Parent != owner.Key.Name && !plainPath) { return NamedAlignmentUse.None; }
@@ -1037,7 +1038,10 @@ internal sealed class TextStyles : IDisposable
                             NamedAlignmentPath.Child or NamedAlignmentPath.Descendant => NamedAlignmentPath.Descendant,
                             _ => NamedAlignmentPath.None
                         }
-                        : NamedAlignmentPath.None;
+                        // A terminal automatic child follows the graph without declaring it.
+                        : alignmentPath != NamedAlignmentPath.None && item.AuthorsPairedMarginsWithContextualReset
+                            ? NamedAlignmentPath.Child
+                            : NamedAlignmentPath.None;
                     if (alignmentPath == NamedAlignmentPath.Descendant
                         && namedAlignmentOwner is { AlignmentGraph: NamedAlignmentGraph.None })
                     {
