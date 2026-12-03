@@ -215,7 +215,7 @@ public sealed class DocumentCommentTests
     [InlineData("named-reply")]
     [InlineData("wrong-parent")]
     [InlineData("second-reply")]
-    [InlineData("third-same-point")]
+    [InlineData("fourth-same-point")]
     [InlineData("ambiguous-root")]
     public async Task OnlyTheQualifiedSharedPointShapeImportsItsParent(string boundary)
     {
@@ -240,18 +240,22 @@ public sealed class DocumentCommentTests
         Assert.Contains(lossySink.Diagnostics, item => item.Message.Contains("parent-name", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public async Task TwoConsecutivePointRepliesKeepDistinctNativeEdgesToTheirOneRoot()
+    [Theory]
+    [InlineData("siblings", 2)]
+    [InlineData("third-same-point", 3)]
+    public async Task ConsecutivePointRepliesKeepDistinctNativeEdgesToTheirOneRoot(string boundary, int replyCount)
     {
-        using var source = Source(PointReply("siblings"));
+        using var source = Source(PointReply(boundary));
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
             var annotations = DocumentAnnotations.Read(path);
             Assert.Empty(annotations.Errors);
-            Assert.Equal(4, annotations.Annotations.Count);
+            Assert.Equal(replyCount + 2, annotations.Annotations.Count);
             var thread = annotations.Annotations.Where(comment => comment.Author != "Independent").ToArray();
-            Assert.Equal(["Root", "Reply", "Second"], thread.Select(comment => comment.Author));
+            var authors = new[] { "Root", "Reply", "Second", "Third" };
+            Assert.Equal(authors[..(replyCount + 1)], thread.Select(comment => comment.Author));
             Assert.Equal(["Second body."], thread[2].Paragraphs);
+            if (replyCount == 3) { Assert.Equal(["Third body."], thread[3].Paragraphs); }
             Assert.All(thread, comment =>
             {
                 Assert.Equal(new DocumentPosition(0, 6), comment.Start);
@@ -262,13 +266,17 @@ public sealed class DocumentCommentTests
             XNamespace w14 = "http://schemas.microsoft.com/office/word/2010/wordml";
             XNamespace w15 = "http://schemas.microsoft.com/office/word/2012/wordml";
             var comments = TextDocumentConversionTests.Read(zip, "word/comments.xml").Descendants(W + "comment").ToArray();
-            var ids = comments.Take(3).Select(comment => comment.Elements(W + "p").Last()
+            var ids = comments.Take(replyCount + 1).Select(comment => comment.Elements(W + "p").Last()
                 .Attribute(w14 + "paraId")?.Value).ToArray();
             Assert.All(ids, Assert.NotNull);
-            Assert.Equal(3, ids.Distinct().Count());
+            Assert.Equal(replyCount + 1, ids.Distinct().Count());
             var entries = TextDocumentConversionTests.Read(zip, "word/commentsExtended.xml").Descendants(w15 + "commentEx").ToArray();
             Assert.Equal(ids[1..], entries.Select(entry => entry.Attribute(w15 + "paraId")?.Value));
-            Assert.All(entries, entry => Assert.Equal(ids[0], entry.Attribute(w15 + "paraIdParent")?.Value));
+            Assert.All(entries, entry =>
+            {
+                Assert.Equal(ids[0], entry.Attribute(w15 + "paraIdParent")?.Value);
+                Assert.Null(entry.Attribute(w15 + "done"));
+            });
         });
     }
 
@@ -449,14 +457,17 @@ public sealed class DocumentCommentTests
             "ambiguous-root" => root,
             _ => ""
         };
-        var consecutive = boundary is "siblings" or "third-same-point"
-            ? reply.Replace("<dc:creator>Reply", "<dc:creator>Second", StringComparison.Ordinal)
-                .Replace("Reply body.", "Second body.", StringComparison.Ordinal)
-            : "";
-        if (boundary == "third-same-point")
+        var second = reply.Replace("<dc:creator>Reply", "<dc:creator>Second", StringComparison.Ordinal)
+            .Replace("Reply body.", "Second body.", StringComparison.Ordinal);
+        var third = reply.Replace("<dc:creator>Reply", "<dc:creator>Third", StringComparison.Ordinal)
+            .Replace("Reply body.", "Third body.", StringComparison.Ordinal);
+        var consecutive = boundary switch
         {
-            consecutive += consecutive.Replace("<dc:creator>Second", "<dc:creator>Third", StringComparison.Ordinal);
-        }
+            "siblings" => second,
+            "third-same-point" => second + third,
+            "fourth-same-point" => second + third + reply.Replace("<dc:creator>Reply", "<dc:creator>Fourth", StringComparison.Ordinal),
+            _ => ""
+        };
         return "<text:p>before" + root + middle + reply + consecutive + "follows" + end + extra + neighbor + "</text:p>";
     }
 

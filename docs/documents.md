@@ -828,7 +828,7 @@ These Writer comment forms stay editable in top-level body paragraphs with plain
 | Form | Anchor |
 | --- | --- |
 | Resolved comment | Unique anchor. Absent or false resolution stays open. |
-| Point thread | A named root immediately followed by one or two consecutive unnamed replies at the same point. |
+| Point thread | A named root immediately followed by consecutive unnamed replies at the same point. Up to three replies qualify in an open thread and up to two qualify in a resolved thread. |
 | Range thread | One reply encloses the named root's plain text range, with markers immediately outside the root's markers. |
 
 Replies reference the root's name. The root and all replies must be open or all resolved.

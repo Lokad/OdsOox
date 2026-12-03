@@ -34,6 +34,8 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     public const string Dc = DocumentAttribution.Dc;
     public const string Meta = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0";
     public const int MaximumWriterHelperNameLength = 64;
+    private const int MaximumOpenPointReplies = 3;
+    private const int MaximumResolvedPointReplies = 2;
     private const string WriterExtension = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
     private const string WriterHelperSuffix = "____ Copy 1";
     private readonly IMemoryReservation memory = context.Reserve(budget, 0);
@@ -94,8 +96,8 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         reply.ThreadParent = parent;
         reply.ResolvedThread = parent.ResolvedThread = resolved;
         reply.ThreadParagraph = replyTerminal;
-        if (parent.ThreadReply is null) { parent.ThreadReply = reply; }
-        else { parent.HasSecondPointReply = true; }
+        parent.ThreadReply ??= reply;
+        parent.PlannedReplyCount++;
         parent.ThreadParagraph = parentTerminal;
         plannedReplies = true;
     }
@@ -107,14 +109,14 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (source.ParentName is { } name && names.TryGetValue(name, out var owner))
-            { owner.ReplyClaims = Math.Min(3, owner.ReplyClaims + 1); }
+            { owner.ReplyClaims = Math.Min(MaximumOpenPointReplies + 1, owner.ReplyClaims + 1); }
         }
         foreach (var source in sources.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (source.ThreadParent is not { } parent || source.Eligible && parent.Eligible
                 && source.Range == parent.Range && !parent.DuplicateName
-                && source.ReplyClaims == 0 && parent.ReplyClaims == (parent.HasSecondPointReply ? 2 : 1)) { continue; }
+                && source.ReplyClaims == 0 && parent.ReplyClaims == parent.PlannedReplyCount) { continue; }
             source.ThreadParent = null;
             source.ThreadParagraph = null;
             parent.ThreadReply = null;
@@ -158,7 +160,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                             if (parent is not null && reply is not null)
                             {
                                 comments.PlanReply(reply, parent, lastReply, firstTerminal, threadResolved);
-                                if (parent.HasSecondPointReply) { break; }
+                                if (parent.PlannedReplyCount == (threadResolved ? MaximumResolvedPointReplies : MaximumOpenPointReplies)) { break; }
                                 reply = null; terminal = null; stage = ReplyStage.FindPointReply; return;
                             }
                             firstTerminal = lastReply; terminal = null; stage = ReplyStage.FindParent; return;
@@ -570,7 +572,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         public string? ParentName { get; init; }
         public Source? ThreadParent { get; set; }
         public Source? ThreadReply { get; set; }
-        public bool HasSecondPointReply { get; set; }
+        public int PlannedReplyCount { get; set; }
         public bool ResolvedThread { get; set; }
         public XmlSourcePosition? ThreadParagraph { get; set; }
         public int ReplyClaims { get; set; }
