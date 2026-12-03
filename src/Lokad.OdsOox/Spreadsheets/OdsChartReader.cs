@@ -1251,7 +1251,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             return true;
         }
 
-        static bool HasSupportedLocalLineMarker(MarkerStyle style)
+        static bool HasSupportedLocalMarker(MarkerStyle style)
         {
             if (style.Kind == MarkerKind.None) { return true; }
             if (style is not
@@ -1877,17 +1877,16 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if (localScatter)
             {
                 var graphic = seriesStyle?.Graphic ?? default;
-                var supportsMarker = markerStyle.Kind == MarkerKind.None
-                    || markerStyle is { Kind: MarkerKind.Named, Name: "square" or "diamond" or "circle" }
-                    && HasSupportedLocalLineMarker(markerStyle) && graphic.Fill is { Kind: null or "solid", Opacity: null }
+                var supportsMarker = HasSupportedLocalMarker(markerStyle) && (markerStyle.Kind == MarkerKind.None
+                    || graphic.Fill is { Kind: null or "solid", Opacity: null }
                     && (graphic.Fill.Color is null || OdfLexical.TryRgbColor(graphic.Fill.Color, out var fillColor)
-                        && string.Equals(stroke.Color, fillColor, StringComparison.OrdinalIgnoreCase));
+                        && string.Equals(stroke.Color, fillColor, StringComparison.OrdinalIgnoreCase)));
                 var supportsStroke = stroke is { Color: not null, Width: > 0, Opacity: null }
                     && (stroke.Visible == false ? markerStyle.Kind != MarkerKind.None && graphic.Stroke.Kind == "none"
                         : graphic.Stroke.Kind is null or "solid");
                 if (!supportsMarker || !supportsStroke) { valid = false; }
             }
-            if (localLine && (!HasSupportedLocalLineMarker(markerStyle) || stroke is not
+            if (localLine && (!HasSupportedLocalMarker(markerStyle) || stroke is not
                 { Color: not null, Width: > 0, Opacity: null, Visible: not false }
                 || dash == default && seriesStyle?.Graphic.Stroke.Kind is not (null or "solid")))
             { valid = false; }
@@ -2047,7 +2046,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var inheritsMarkerPaint = (localLine || localScatter) && (count == 1 || withinRange == count)
                     && pointLabel == default && style is not null
                     && style.Graphic == default && style.Marker is { Kind: MarkerKind.Named, Name: "square" or "diamond" or "circle" }
-                    && HasSupportedLocalLineMarker(style.Marker);
+                    && HasSupportedLocalMarker(style.Marker);
                 var pointMarker = seriesSupportsMarkers && style is not null ? ReadPointMarker(style, inheritsMarkerPaint) : null;
                 if (area == default && outline == default && offset is null && pointLabel == default && pointMarker is null) { return; }
                 if (withinRange < count) { xml.Unsupported("Chart point styles outside the worksheet value range are omitted."); }

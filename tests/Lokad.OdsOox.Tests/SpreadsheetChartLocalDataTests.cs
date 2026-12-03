@@ -273,6 +273,38 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
+    [InlineData(false, "x", "plus", "x", "plus")]
+    [InlineData(true, "arrow-up", "horizontal-bar", "triangle", "dash")]
+    public async Task LocalScatterKeepsAdditionalSeriesGlyphs(bool pointsOnly, string firstSource, string secondSource,
+        string firstNative, string secondNative)
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", pointsOnly ? "scatter-local-points" : "scatter-local-marked");
+        using (var editable = new ZipArchive(source, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            var document = SpreadsheetConversionTests.ReadXml(editable, Part);
+            var series = document.Descendants(OdfChart + "series").ToArray();
+            SpreadsheetChartTests.StyleProperties(document, series[0], "LocalScatterSeriesC")
+                .SetAttributeValue(OdfChart + "symbol-name", firstSource);
+            SpreadsheetChartTests.StyleProperties(document, series[1], "LocalScatterSeriesE")
+                .SetAttributeValue(OdfChart + "symbol-name", secondSource);
+            SpreadsheetChartTests.Write(editable, Part, document);
+        }
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Single(diagnostics.Diagnostics, row => row.Message.Contains("scatter markers retain their authored paint", StringComparison.Ordinal));
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var markers = chart.Descendants(C + "ser").Select(item => Assert.IsType<XElement>(item.Element(C + "marker"))).ToArray();
+        Assert.Equal(new[] { firstNative, secondNative }, markers.Select(item => (string?)item.Element(C + "symbol")?.Attribute("val")));
+        Assert.Equal(new[] { "6", "8" }, markers.Select(item => (string?)item.Element(C + "size")?.Attribute("val")));
+    }
+
+    [Theory]
     [InlineData("square", "8pt", "8", "line")]
     [InlineData("circle", "0.212cm", "6", "sparse")]
     [InlineData("diamond", "0.318cm", "9", "marker-only")]
