@@ -290,6 +290,22 @@ public sealed class TextFormulaScopeTests
         """IF(ISBLANK(H1),_xlfn.TEXTJOIN("|",TRUE(),A2:B3)&"tail","wait")""", false)]
     [InlineData("Other Spreadsheet/1", """IF(ISBLANK([.H1]);COM.MICROSOFT.TEXTJOIN("|";TRUE();[.A2:.B3]);"wait")""",
         """IF(ISBLANK(H1),_xlfn.TEXTJOIN("|",TRUE(),A2:B3),"wait")""", false)]
+    [InlineData("LibreOffice/26.8", """IFERROR(COM.MICROSOFT.TEXTJOIN("|";FALSE();[.B3]);"0")""",
+        """IFERROR(_xlfn.TEXTJOIN("|",FALSE(),@B3),"0")""", false)]
+    [InlineData("LibreOffice/26.8", """IFERROR(COM.MICROSOFT.TEXTJOIN("|";TRUE();[.A2:.B3]);COM.MICROSOFT.TEXTJOIN("-";FALSE();[.B3]))""",
+        """IFERROR(_xlfn.TEXTJOIN("|",TRUE(),@A2:B3),_xlfn.TEXTJOIN("-",FALSE(),@B3))""", true)]
+    [InlineData("LibreOffice/26.8", """IFNA(COM.MICROSOFT.TEXTJOIN("|";TRUE();[.B3]);COM.MICROSOFT.TEXTJOIN("-";FALSE();[.A2:.B3]))""",
+        """_xlfn.IFNA(_xlfn.TEXTJOIN("|",TRUE(),@B3),_xlfn.TEXTJOIN("-",FALSE(),@A2:B3))""", true)]
+    [InlineData("LibreOffice/26.8", """IFNA(COM.MICROSOFT.TEXTJOIN("|";FALSE();[.A2:.B3]);"no NA")""",
+        """_xlfn.IFNA(_xlfn.TEXTJOIN("|",FALSE(),@A2:B3),"no NA")""", true)]
+    [InlineData("LibreOffice/26.8", """IFERROR(COM.MICROSOFT.TEXTJOIN("|";FALSE();[.A2:.B3]);TRUE())""",
+        """IFERROR(_xlfn.TEXTJOIN("|",FALSE(),A2:B3),TRUE())""", false)]
+    [InlineData("LibreOffice/26.8", """IFERROR(NA();COM.MICROSOFT.TEXTJOIN("|";FALSE();[.A2:.B3]))""",
+        """IFERROR(NA(),_xlfn.TEXTJOIN("|",FALSE(),A2:B3))""", false)]
+    [InlineData("LibreOffice/26.8", """IFERROR(COM.MICROSOFT.TEXTJOIN("|";FALSE();[.A2:.B3])&"!";"none")""",
+        """IFERROR(_xlfn.TEXTJOIN("|",FALSE(),A2:B3)&"!","none")""", false)]
+    [InlineData("Other Spreadsheet/1", """IFNA(COM.MICROSOFT.TEXTJOIN("|";FALSE();[.A2:.B3]);"no NA")""",
+        """_xlfn.IFNA(_xlfn.TEXTJOIN("|",FALSE(),A2:B3),"no NA")""", false)]
     public async Task TextJoinNormalizesCompleteCalcTextResultArms(string generator, string authored, string expected, bool array)
     {
         using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + authored, "string", "saved"), "");

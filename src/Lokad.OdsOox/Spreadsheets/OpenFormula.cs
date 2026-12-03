@@ -144,7 +144,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         WorksheetCountPredicate? worksheetCountPredicate = null;
         WorksheetCountFallback? worksheetCountFallback = null;
         (int Start, int End)? leftCountUnion = null;
-        TextJoinBranch? textJoinThen = null, textJoinElse = null;
+        TextJoinBranch? textJoinFirst = null, textJoinSecond = null;
         var hasUnreducedArea = false;
         var absentWorksheetReferences = 0;
         var trackAbsentWorksheetChoices = source.Contains('[') && HasFunctionSyntax(source, "IFERROR(");
@@ -198,7 +198,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     operand = false;
                     continue;
                 }
-                if (CompileTextJoinConditional(frame, source.AsSpan(position + 1), textJoinThen, textJoinElse) is { } textJoinIf)
+                if (CompileTextJoinConditional(frame, source.AsSpan(position + 1), textJoinFirst, textJoinSecond) is { } textJoinIf)
                 {
                     if (frame.Mapped is not null) { mappedFunctions--; }
                     ReplaceTail(frame.Opening, textJoinIf, numeric: false);
@@ -354,8 +354,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "CHOOSE" when InFindOperand() || InTextPictureValueOperand() => CompileTrackedScalarChoice(call),
                         "CHOOSE" => TokenText((call.Opening, tokens.Count)) + ")",
                         TextJoin => CompileTextJoin(call, frame.Opening == 0 && source.AsSpan(position + 1).TrimStart().IsEmpty,
-                            frames.Count == 2 && frames[1] is { Opening: 0, Separators: 1 or 2 } parent
-                                && parent.Start == call.Opening && IsCalcWorksheetFormula() && IsWorksheetTextJoinSelector(),
+                            IsWorksheetTextJoinArm(call.Opening),
                             out conditionalTextJoin),
                         Concat => CompileConcat(call),
                         _ when ComposesNativeArguments(call.Name) || ComposesTextArguments(call.Name)
@@ -445,8 +444,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     if (conditionalTextJoin is { } join)
                     {
                         var branch = new TextJoinBranch(rendered, join.Text, join.Array);
-                        if (frames[1].Separators == 1) { textJoinThen = branch; }
-                        else { textJoinElse = branch; }
+                        var firstArm = tokens[0].Text == "IF(" ? 1 : 0;
+                        if (frames[1].Separators == firstArm) { textJoinFirst = branch; }
+                        else { textJoinSecond = branch; }
                     }
                     ReplaceMapped(call, rendered);
                     if (liveUnionChoice is not null)

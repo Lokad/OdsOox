@@ -974,25 +974,50 @@ internal sealed partial class OpenFormula
             && IsLiveAuthoredCell((2, 3)) && tokens[2].Text.AsSpan().IndexOfAny('!', ':') < 0
             && tokens[3].Text == ")" && tokens[4].Text == ",";
 
-    private string? CompileTextJoinConditional(Frame frame, ReadOnlySpan<char> remaining,
-        TextJoinBranch? whenTrue, TextJoinBranch? whenFalse)
+    private bool IsWorksheetTextJoinArm(int opening)
     {
-        // The native predicate and both complete arms must still occupy their original slots.
-        if (whenTrue is null && whenFalse is null
-            || frame is not { Opening: 0, Separators: 2, Start: 7 }
-            || tokens.Count != 8 || !remaining.TrimStart().IsEmpty || !IsWorksheetTextJoinSelector())
+        if (frames.Count != 2 || frames[1] is not { Opening: 0 } parent
+            || parent.Start != opening || !IsCalcWorksheetFormula())
+        { return false; }
+
+        return tokens[0].Text is "IFERROR(" or "IFNA("
+            ? parent.Separators is 0 or 1
+            : parent.Separators is 1 or 2 && IsWorksheetTextJoinSelector();
+    }
+
+    private string? CompileTextJoinConditional(Frame frame, ReadOnlySpan<char> remaining,
+        TextJoinBranch? first, TextJoinBranch? second)
+    {
+        if (first is null && second is null || frame.Opening != 0 || !remaining.TrimStart().IsEmpty)
         { return null; }
 
-        if (ReadArm(tokens[5], whenTrue) is not { } yes || ReadArm(tokens[7], whenFalse) is not { } no)
-        { return null; }
-        var conditional = NativeCall("IF", [TokenText((1, 4)), yes, no]);
+        // Match complete arms by token identity before adding single-cell array metadata.
+        string conditional;
+        if (tokens[0].Text == "IF(")
+        {
+            if (frame is not { Separators: 2, Start: 7 } || tokens.Count != 8 || !IsWorksheetTextJoinSelector()
+                || ReadArm(tokens[5], first) is not { } yes || ReadArm(tokens[7], second) is not { } no)
+            { return null; }
+            conditional = NativeCall("IF", [TokenText((1, 4)), yes, no]);
+        }
+        else
+        {
+            if (tokens[0].Text is not ("IFERROR(" or "IFNA(")
+                || frame is not { Separators: 1, Start: 3 } || tokens.Count != 4
+                || first is not { } primary || !ReferenceEquals(tokens[1].Text, primary.Carrier)
+                || ReadArm(tokens[3], second) is not { } fallback)
+            { return null; }
+            var name = tokens[0].Text == "IFERROR(" ? "IFERROR" : "_xlfn.IFNA";
+            conditional = NativeCall(name, [primary.Replacement, fallback]);
+        }
+
         if (conditional.Length > MaxFormulaLength)
         {
             context.Unsupported(TextJoinLengthDiagnostic);
             return null;
         }
         CheckNesting(conditional, "TEXTJOIN");
-        requiresSingleCellArray |= whenTrue is { Array: true } || whenFalse is { Array: true };
+        requiresSingleCellArray |= first is { Array: true } || second is { Array: true };
         return conditional;
 
         static string? ReadArm(Token token, TextJoinBranch? branch)
