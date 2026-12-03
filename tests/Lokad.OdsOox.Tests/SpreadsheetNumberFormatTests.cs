@@ -503,11 +503,24 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Fact]
-    public async Task GermanGroupedFractionsKeepEditableSignSectionsWithOneDisplayDiagnostic()
+    public Task GermanGroupedFractionsKeepEditableSignSectionsWithOneDisplayDiagnostic()
+        => AssertGermanGroupedFractionPair(GroupedFractionSignField, "#,##0 ??/??", "");
+
+    [Fact]
+    public Task NamedGermanGroupedCap999KeepsEditableMatchingRedSectionsWithOneDisplayDiagnostic()
+        => AssertGermanGroupedFractionPair(ThreeDigitGroupedFractionSignField, "#,##0 ???/???", "");
+
+    [Fact]
+    public Task NamedGermanGroupedCap999KeepsMatchingMetreSuffixes()
+        => AssertGermanGroupedFractionPair(ThreeDigitGroupedFractionSignField, "#,##0 ???/???", " m");
+
+    private static async Task AssertGermanGroupedFractionPair(string field, string mask, string suffix)
     {
         const string message = "Excel uses its configured grouping separator and can display zero for small nonzero values in this grouped fraction picture.";
-        const string code = """[$-407]#,##0 ??/??;[RED]\(#,##0 ??/??\)""";
-        using var source = GermanGroupedFraction(GroupedFractionSignField, "#ff0000");
+        var code = suffix.Length == 0 ? $"[$-407]{mask};[RED]\\({mask}\\)"
+            : $"[$-407]{mask}\"{suffix}\";[RED]\\({mask}\"{suffix})\"";
+        var picture = suffix.Length == 0 ? field : field + $"<number:text>{suffix}</number:text>";
+        using var source = GermanGroupedFraction(picture, picture, "#ff0000", true);
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var strict = new SpreadsheetConversionTests.DiagnosticSink();
@@ -532,9 +545,25 @@ public sealed class SpreadsheetNumberFormatTests
     [Theory]
     [InlineData(GroupedFractionSignField, "#0000ff")]
     [InlineData(ThreeDigitGroupedFractionSignField, "#ff0000")]
-    public async Task OtherGermanGroupedSignSectionsKeepTheirSingleSectionFallback(string nonnegative, string rgb)
+    public Task OtherGermanGroupedSignSectionsKeepTheirSingleSectionFallback(string nonnegative, string rgb)
+        => AssertGermanGroupedFractionFallback(GroupedFractionSignField, nonnegative, rgb, true, "[$-407]\"(\"#,##0 ??/??\")\"");
+
+    [Theory]
+    [InlineData(true, GroupedFractionSignField, "#ff0000")]
+    [InlineData(true, ThreeDigitGroupedFractionSignField, "#0000ff")]
+    [InlineData(false, ThreeDigitGroupedFractionSignField, "#ff0000")]
+    public Task GermanGroupedCap999RequiresBothMatchingNamedRedSections(bool named, string nonnegative, string rgb)
+        => AssertGermanGroupedFractionFallback(ThreeDigitGroupedFractionSignField, nonnegative, rgb, named,
+            "[$-407]\"(\"#,##0 ???/???\")\"");
+
+    [Fact]
+    public Task GermanGroupedCap999KeepsItsFallbackWhenOnlyTheNegativeHasMetres()
+        => AssertGermanGroupedFractionFallback(ThreeDigitGroupedFractionSignField + "<number:text> m</number:text>",
+            ThreeDigitGroupedFractionSignField, "#ff0000", true, "[$-407]\"(\"#,##0 ???/???\" m\"\")\"");
+
+    private static async Task AssertGermanGroupedFractionFallback(string negative, string nonnegative, string rgb, bool named, string expected)
     {
-        using var source = GermanGroupedFraction(nonnegative, rgb);
+        using var source = GermanGroupedFraction(negative, nonnegative, rgb, named);
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
@@ -542,18 +571,20 @@ public sealed class SpreadsheetNumberFormatTests
         Assert.Contains(diagnostics.Diagnostics, diagnostic => diagnostic.Message == SpreadsheetNumberFormatsWarning);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read);
         var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c");
-        Assert.All(cells, cell => Assert.Equal("[$-407]\"(\"#,##0 ??/??\")\"", Code(zip, cell)));
+        Assert.All(cells, cell => Assert.Equal(expected, Code(zip, cell)));
     }
 
-    private static MemoryStream GermanGroupedFraction(string nonnegative, string rgb)
+    private static MemoryStream GermanGroupedFraction(string negative, string nonnegative, string rgb, bool named)
     {
-        var named = AsymmetricFractionStyles(GroupedFractionSignField, nonnegative, rgb, "de", "DE")
-            .Replace("office:automatic-styles", "office:styles", StringComparison.Ordinal);
-        return SpreadsheetStyleTests.Package(named, "", Table("""
+        var styles = AsymmetricFractionStyles(negative, nonnegative, rgb, "de", "DE");
+        var content = Table("""
             <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-1234567.75"/>
             <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>
             <table:table-cell table:style-name="Cell" office:value-type="float" office:value="1234567.75" table:formula="of:=-[.A1]"/>
-            """));
+            """);
+        return named
+            ? SpreadsheetStyleTests.Package(styles.Replace("office:automatic-styles", "office:styles", StringComparison.Ordinal), "", content)
+            : SpreadsheetStyleTests.Package("", styles, content);
     }
 
     private const string FrenchGroupedSixteenthField = """

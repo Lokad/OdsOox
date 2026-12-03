@@ -213,8 +213,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                                 && volatileDiagnostic is null && signMaps == 0 && signColors == 0 && context.WarningsReported == initialWarnings;
                             var fraction = ReadFraction(xml, worksheetUsNumber, standalone,
                                 out blankWholeFraction, out pendingZeroDenominator, out var fractionGrouping);
+                            var namedFractionOnly = locale == FrenchLocale || locale == GermanLocale && fraction == "#,##0 ???/???";
                             fractionDisplayLoss = signProfile && (locale != ItalianLocale || !fractionGrouping)
-                                && (locale != FrenchLocale || scope == StyleScope.Named)
+                                && (!namedFractionOnly || scope == StyleScope.Named)
                                 && SpreadsheetNumberFormats.FractionSignDisplayLoss(locale, fraction) is not null;
                             if (signProfile && kind == NumberFormatKind.Number
                                 && (blankWholeFraction || fraction is ("# ??/??" or "# ?/16")
@@ -647,17 +648,18 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         { Section = NumberSignSection.Positive };
                 }
             }
-            var feetSuffix = (locale is (BritishEnglishLocale or FrenchLocale) && signMask is ("# ??/??" or "# 00/??")
+            var unit = locale is (BritishEnglishLocale or FrenchLocale) && signMask is ("# ??/??" or "# 00/??")
                 || IsGroupedSignFraction(signMask) || englishSignLocale && signMask == "#,##0 00/??"
-                || locale == FrenchLocale && signMask is ("#,##0 ??/??" or "#,##0 ???/???")) &&
-                (signMaps == 0 ? MatchesFractionLiteralTail(0, " ft")
-                    : tokens.Count > 1 && tokens[0].Code == "\"(\"" && MatchesFractionLiteralTail(1, " ft)"));
-            var mask = feetSuffix ? signMask + "\" ft\"" : signMask;
-            if (signMaps == 0 && signColors == 0 && (mainCode == body || feetSuffix))
+                || locale == FrenchLocale && signMask is ("#,##0 ??/??" or "#,##0 ???/???") ? " ft"
+                : locale == GermanLocale && signMask == "#,##0 ???/???" ? " m" : null;
+            var suffix = unit is not null && (signMaps == 0 ? MatchesFractionLiteralTail(0, unit)
+                : tokens.Count > 1 && tokens[0].Code == "\"(\"" && MatchesFractionLiteralTail(1, unit + ")"));
+            var mask = suffix ? signMask + "\"" + unit + "\"" : signMask;
+            if (signMaps == 0 && signColors == 0 && (mainCode == body || suffix))
             { return new(mask, locale, null, NumberSectionColor.None, context.Part, volatileDiagnostic, null); }
-            if (signMaps == 1 && signColors <= 1 && volatileDiagnostic is null && (mainCode == "\"(\"" + body + "\")\"" || feetSuffix))
+            if (signMaps == 1 && signColors <= 1 && volatileDiagnostic is null && (mainCode == "\"(\"" + body + "\")\"" || suffix))
             {
-                return new(mask, locale, nonnegativeStyle, sectionColor, context.Part, null, feetSuffix ? signMask + "\" ft)\"" : null)
+                return new(mask, locale, nonnegativeStyle, sectionColor, context.Part, null, suffix ? signMask + "\"" + unit + ")\"" : null)
                     { WorksheetOnlyComposite = blankWholeFraction, ThresholdAtOne = thresholdAtOne };
             }
             return ReadStandaloneZeroSection();
