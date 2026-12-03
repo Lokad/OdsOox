@@ -162,6 +162,9 @@ pictures `#,##0 ??/??` and `#,##0 ???/???` with an optional ` ft` in both branch
 fixed pictures `#,##0 ?/8` and `#,##0 ???/100`.
 The en-US worksheet picture `# ??/??` also supports blue negative parentheses with
 the same optional mixed picture in the nonnegative branch and maximum denominator 99.
+An en-US worksheet sign pair with red negatives also supports optional mixed pictures
+capped at 99 for nonnegative values and 999 for negatives. Applying this pair in a
+differential format requires loss permission.
 A Calc maximum numerator width equal to the explicit minimum is redundant on a fixed
 worksheet fraction.
 Calc and Excel can round halfway values differently in fixed fractions.

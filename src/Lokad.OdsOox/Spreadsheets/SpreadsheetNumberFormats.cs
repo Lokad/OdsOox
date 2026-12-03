@@ -83,18 +83,23 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             if (sign.NonnegativeStyle is not { } target) { continue; }
             var reference = new NumberStyleReference(sign.Part == "styles.xml", target);
             if (FindDefinition(reference) is not { Sign: { NonnegativeStyle: null, Section: NumberSignSection.None or NumberSignSection.Positive, Sections: null } nonnegative } partner
-                || partner.Kind != definition.Kind || nonnegative.Mask != sign.Mask || nonnegative.LocaleId != sign.LocaleId) { continue; }
+                || partner.Kind != definition.Kind || nonnegative.LocaleId != sign.LocaleId) { continue; }
+            var differentMasks = nonnegative.Mask != sign.Mask;
+            if (differentMasks && (definition.Kind != NumberFormatKind.Number
+                || sign is not { Mask: "# ???/???", LocaleId: "409", Color: NumberSectionColor.Red, NegativeBody: null }
+                || nonnegative is not { Mask: "# ??/??", Color: NumberSectionColor.None, VolatileDiagnostic: not null })) { continue; }
             var unit = definition.Kind == NumberFormatKind.Currency ? "[$$-409]" : "";
             var locale = unit.Length != 0 ? unit : $"[$-{sign.LocaleId}]";
             var body = definition.Kind == NumberFormatKind.Percentage ? sign.Mask + "%" : sign.Mask;
+            var positiveBody = differentMasks ? nonnegative.Mask : body;
             var positiveColor = nonnegative.Color.Token();
             var negativeColor = sign.Color.Token();
-            var composite = sign.NegativeBody is { } negativeBody ? $"{positiveColor}{locale}{body};{negativeColor}\\({unit}{negativeBody}"
-                : $"{positiveColor}{locale}{body};{negativeColor}\\({unit}{body}\\)";
+            var composite = sign.NegativeBody is { } negativeBody ? $"{positiveColor}{locale}{positiveBody};{negativeColor}\\({unit}{negativeBody}"
+                : $"{positiveColor}{locale}{positiveBody};{negativeColor}\\({unit}{body}\\)";
             if (composite.Length > 255) { continue; }
             Admit(composite.Length);
             sign.Composite = composite;
-            sign.WorksheetOnlyComposite = nonnegative.Color != NumberSectionColor.None || IsNewPaletteColor(sign.Color);
+            sign.WorksheetOnlyComposite = differentMasks || nonnegative.Color != NumberSectionColor.None || IsNewPaletteColor(sign.Color);
             sign.VolatilePartner = RetainVolatilePartner(nonnegative);
         }
         foreach (var definition in definitions.Values)

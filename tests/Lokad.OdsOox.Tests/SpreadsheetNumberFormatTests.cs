@@ -267,6 +267,67 @@ public sealed class SpreadsheetNumberFormatTests
             """;
     }
 
+    private const string AsymmetricFractionPicture = """[$-409]# ??/??;[RED]\(# ???/???\)""";
+
+    [Fact]
+    public async Task DifferentMixedFractionCapsKeepTheirSignedPicturesAndLiveResults()
+    {
+        await WithOutput("", AsymmetricFractionStyles(ThreeDigitMixedFractionSignField, MixedFractionSignField, "#ff0000"), Table("""
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0.009900990099"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-0.009900990099" table:formula="of:=-[.A1]"/>
+            """), zip =>
+        {
+            var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+            Assert.Equal(new[] { "0.009900990099", "0", "-0.009900990099" }, cells.Select(cell => (string?)cell.Element(Main + "v")));
+            Assert.Equal("-A1", (string?)cells[2].Element(Main + "f"));
+            Assert.All(cells, cell => Assert.Equal(AsymmetricFractionPicture, Code(zip, cell)));
+        });
+    }
+
+    [Theory]
+    [InlineData(MixedFractionSignField, ThreeDigitMixedFractionSignField, "#ff0000")]
+    [InlineData(ThreeDigitMixedFractionSignField, MixedFractionSignField, "#0000ff")]
+    public async Task DifferentFractionCapsRequireTheQualifiedRedSignOrder(string negative, string nonnegative, string rgb)
+    {
+        using var source = SpreadsheetStyleTests.Package("", AsymmetricFractionStyles(negative, nonnegative, rgb),
+            Table("""<table:table-cell table:style-name="Cell" office:value-type="float" office:value="-0.009900990099"/>"""));
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+    }
+
+    [Fact]
+    public async Task DifferentFractionCapsKeepTheirDifferentialFallback()
+    {
+        var named = AsymmetricFractionStyles(ThreeDigitMixedFractionSignField, MixedFractionSignField, "#ff0000")
+            .Replace("office:automatic-styles", "office:styles", StringComparison.Ordinal)
+            .Replace("</office:styles>", """
+                <style:style style:name="Conditional" style:family="table-cell">
+                  <style:map style:condition="cell-content()&gt;0" style:apply-style-name="Cell"/>
+                </style:style>
+                </office:styles>
+                """, StringComparison.Ordinal);
+        using var source = SpreadsheetStyleTests.Package(named, "", Table("""
+            <table:table-cell table:style-name="Conditional" office:value-type="float" office:value="1"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>
+            """));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(SpreadsheetNumberFormatsWarning, Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var sheet = Read(zip, "xl/worksheets/sheet1.xml");
+        Assert.NotEmpty(sheet.Descendants(Main + "conditionalFormatting"));
+        var live = Assert.Single(sheet.Descendants(Main + "c"), entry => (string?)entry.Attribute("r") == "B1");
+        Assert.Equal(AsymmetricFractionPicture, Code(zip, live));
+        var dxf = Assert.Single(Read(zip, "xl/styles.xml").Descendants(Main + "dxf"));
+        Assert.Equal("[$-409]\"(\"# ???/???\")\"", (string?)dxf.Element(Main + "numFmt")?.Attribute("formatCode"));
+    }
+
+    private static string AsymmetricFractionStyles(string negative, string nonnegative, string rgb)
+        => FractionPaintStyles(negative, nonnegative, "value()&gt;=0", true, rgb)
+            .Replace("""style:name="Nonnegative" """, """style:name="Nonnegative" style:volatile="true" """, StringComparison.Ordinal);
+
     private static string WithZeroNumerator(string field, string zeros)
     {
         const string loext = " xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\"";
