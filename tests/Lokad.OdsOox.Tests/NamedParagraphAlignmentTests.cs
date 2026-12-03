@@ -169,6 +169,107 @@ public sealed class NamedParagraphAlignmentTests
     }
 
     [Theory]
+    [InlineData(4, true, false)]
+    [InlineData(20, false, false)]
+    [InlineData(5, true, true)]
+    public async Task PlainCenteredAncestryKeepsIndependentBranchesAndStoryOverrides(int depth, bool writesBridge, bool masksBridge)
+    {
+        var named = Named.Replace("fo:text-align=\"center\"", """
+            fo:text-align="center" style:writing-mode="lr-tb"
+            fo:margin-left="24pt" fo:margin-right="12pt" fo:text-indent="6pt"
+            """, StringComparison.Ordinal);
+        var parentA = "Child";
+        var parentB = "Owner";
+        for (var level = 1; level <= depth; level++)
+        {
+            var a = $"A{level}";
+            var b = $"B{level}";
+            var local = masksBridge && level == 2 ? """<style:paragraph-properties fo:text-indent="0pt"/>""" : "";
+            named += $"""
+                <style:style style:name="{a}" style:family="paragraph" style:parent-style-name="{parentA}">{local}</style:style>
+                <style:style style:name="{b}" style:family="paragraph" style:parent-style-name="{parentB}"/>
+                """;
+            parentA = a;
+            parentB = b;
+        }
+        named += $"""
+            <style:style style:name="MaskLtr" style:family="paragraph" style:parent-style-name="{parentB}">
+                <style:paragraph-properties style:writing-mode="lr-tb"/>
+            </style:style>
+            """;
+        var automatic = $"""
+            <style:style style:name="MaskRtl" style:family="paragraph" style:parent-style-name="{parentB}">
+                <style:paragraph-properties style:writing-mode="rl-tb"/>
+            </style:style>
+            """;
+        var bridge = writesBridge ? """<text:p text:style-name="A2">bridge</text:p>""" : "";
+        var body = Body + bridge + $"""
+            <text:p text:style-name="{parentA}">leaf A</text:p>
+            <text:p text:style-name="{parentB}">leaf B</text:p>
+            <text:p text:style-name="MaskLtr">named ltr</text:p>
+            <text:p text:style-name="MaskRtl">local rtl</text:p>
+            <text:p>call<text:note text:id="n" text:note-class="footnote"><text:note-citation>1</text:note-citation>
+                <text:note-body><text:p text:style-name="{parentB}">note</text:p></text:note-body>
+                </text:note></text:p>
+            <table:table table:name="Boundary"><table:table-column/><table:table-row><table:table-cell>
+                <text:p text:style-name="{parentB}">cell</text:p>
+            </table:table-cell></table:table-row></table:table>
+            """;
+        using var source = Package(body, automatic, Styles(named));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var doc = Read(zip, "word/document.xml");
+        AssertDirect(Style(styles, "Owner"), "120");
+        for (var level = 1; level <= depth; level++)
+        {
+            var a = Style(styles, $"A{level}");
+            var b = Style(styles, $"B{level}");
+            Assert.Equal(Id(Style(styles, level == 1 ? "Child" : $"A{level - 1}")), BasedOn(a));
+            Assert.Equal(Id(Style(styles, level == 1 ? "Owner" : $"B{level - 1}")), BasedOn(b));
+            if (masksBridge && level >= 2) { AssertDirect(a, "0"); }
+            else { AssertInherited(a); }
+            AssertInherited(b);
+        }
+
+        AssertInherited(Paragraph(doc, "owner"));
+        AssertInherited(Paragraph(doc, "leaf B"));
+        if (masksBridge)
+        {
+            AssertDirect(Paragraph(doc, "leaf A"), "0");
+            AssertDirect(Paragraph(doc, "bridge"), "0");
+        }
+        else
+        {
+            AssertInherited(Paragraph(doc, "leaf A"));
+            if (writesBridge) { AssertInherited(Paragraph(doc, "bridge")); }
+        }
+
+        Assert.Equal("0", Value(Style(styles, "MaskLtr"), "bidi"));
+        Assert.Equal("0", Value(Paragraph(doc, "named ltr"), "bidi"));
+        Assert.Equal("1", Value(Paragraph(doc, "local rtl"), "bidi"));
+        AssertDirect(Paragraph(doc, "cell"), "120");
+        AssertDirect(Paragraph(Read(zip, "word/footnotes.xml"), "note"), "120");
+
+        static string? BasedOn(XElement style) => (string?)style.Element(W + "basedOn")?.Attribute(W + "val");
+
+        static XElement? Indent(XElement paragraph) => paragraph.Element(W + "pPr")?.Element(W + "ind");
+
+        static void AssertInherited(XElement paragraph)
+        {
+            Assert.Null(Value(paragraph, "jc"));
+            Assert.Null(Value(paragraph, "bidi"));
+            Assert.Null(Indent(paragraph));
+        }
+
+        static void AssertDirect(XElement paragraph, string first)
+        {
+            Assert.Equal("center", Value(paragraph, "jc"));
+            Assert.Equal("0", Value(paragraph, "bidi"));
+            Assert.Equal(first, (string?)Indent(paragraph)?.Attribute(W + "firstLine"));
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task PhysicalRightAlignmentKeepsTheNamedBranchUnlessADescendantOverridesIt(bool equalOverride)

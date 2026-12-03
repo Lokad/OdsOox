@@ -267,6 +267,7 @@ internal enum TextStyleFamily { Character, Paragraph, Ruby }
 internal enum StyleIndentOwnership { Materialized, NamedRoot, NamedChild, Automatic, AutomaticMarginPair }
 internal enum NamedAlignmentUse { None, Alignment, AlignmentAndIndents, AlignmentIndentsAndDirection }
 internal enum NamedAlignmentGraph { None, Declared, Used }
+internal enum NamedAlignmentPath : byte { None, Owner, Child, Descendant }
 internal readonly record struct TextStyleKey(TextStyleFamily Family, TextStyleScope Scope, string Name)
 {
     public bool Paragraph => Family == TextStyleFamily.Paragraph;
@@ -311,6 +312,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool HasPlainNamedAlignmentChild { get; set; }
     public NamedAlignmentUse InheritedNamedAlignment { get; set; }
     public NamedAlignmentGraph AlignmentGraph { get; set; }
+    public NamedAlignmentPath AlignmentPath { get; set; }
     public TextStyleDefinition? NamedPageBreakOwner { get; set; }
     public bool HasIncompatiblePageBreakChild { get; set; }
     public bool HasPlainPageBreakChild { get; set; }
@@ -691,23 +693,18 @@ internal sealed class TextStyles : IDisposable
         var indented = OwnsNamedAlignmentIndents(owner.Patch.Paragraph, format);
         if (!indented && !SupportsNamedAlignment(format)) { return NamedAlignmentUse.None; }
 
-        var followsGraph = indented && owner.AlignmentGraph != NamedAlignmentGraph.None;
+        var followsGraph = indented && owner.AlignmentGraph != NamedAlignmentGraph.None
+            && definition.AlignmentPath != NamedAlignmentPath.None;
         if (!ReferenceEquals(definition, owner))
         {
             if (definition.Patch != WordStyleFormat.Empty
                 || indented && definition.IndentOwnership != StyleIndentOwnership.NamedChild)
             { return NamedAlignmentUse.None; }
-            if (definition.Parent != owner.Key.Name && (!followsGraph || !HasPlainAlignmentBridge(definition, owner)))
-            { return NamedAlignmentUse.None; }
+            if (definition.Parent != owner.Key.Name && !followsGraph) { return NamedAlignmentUse.None; }
         }
         if (followsGraph) { return NamedAlignmentUse.AlignmentIndentsAndDirection; }
         return indented ? NamedAlignmentUse.AlignmentAndIndents : NamedAlignmentUse.Alignment;
     }
-
-    private bool HasPlainAlignmentBridge(TextStyleDefinition definition, TextStyleDefinition owner)
-        => definition.Parent is { } parent && LookupNamed(true, parent) is
-            { IndentOwnership: StyleIndentOwnership.NamedChild } bridge
-            && bridge.Patch == WordStyleFormat.Empty && bridge.Parent == owner.Key.Name;
 
     public bool FollowsNamedPageBreak(TextStyleDefinition? definition) => AllowNamedPageBreaks
         && definition?.NamedPageBreakOwner is { HasPlannedNamedPageBreak: true,
@@ -918,6 +915,7 @@ internal sealed class TextStyles : IDisposable
         TextStyleDefinition? namedKeepLinesOwner = null;
         TextStyleDefinition? namedAlignmentOwner = null;
         var hasPlainNamedRightAlignmentChain = false;
+        var alignmentPath = NamedAlignmentPath.None;
         TextStyleDefinition? namedPageBreakOwner = null;
         TextStyleDefinition? namedTabOwner = null;
         WordStyleFormat result;
@@ -933,6 +931,7 @@ internal sealed class TextStyles : IDisposable
                 namedKeepLinesOwner = current.NamedKeepLinesOwner;
                 namedAlignmentOwner = current.NamedAlignmentOwner;
                 hasPlainNamedRightAlignmentChain = current.HasPlainNamedRightAlignmentChain;
+                alignmentPath = current.AlignmentPath;
                 namedPageBreakOwner = current.NamedPageBreakOwner;
                 namedTabOwner = current.NamedTabOwner;
                 break;
@@ -1010,26 +1009,36 @@ internal sealed class TextStyles : IDisposable
                         && (ownsIndents || SupportsNamedAlignment(result)))
                     { namedAlignmentOwner = item; }
                     hasPlainNamedRightAlignmentChain = alignment == "right" && !ownsIndents && ReferenceEquals(namedAlignmentOwner, item);
+                    alignmentPath = alignment == "center" && ownsIndents && ReferenceEquals(namedAlignmentOwner, item)
+                        ? NamedAlignmentPath.Owner : NamedAlignmentPath.None;
                 }
                 else
                 {
                     var plainNamed = item.Key.Scope == TextStyleScope.Named && patch == WordStyleFormat.Empty;
                     hasPlainNamedRightAlignmentChain &= plainNamed;
-                    if (plainNamed && namedAlignmentOwner is not null)
+                    if (plainNamed && namedAlignmentOwner is not null && item.Parent == namedAlignmentOwner.Key.Name)
+                    { namedAlignmentOwner.HasPlainNamedAlignmentChild = true; }
+
+                    alignmentPath = plainNamed && item.IndentOwnership == StyleIndentOwnership.NamedChild
+                        && item.Patch == WordStyleFormat.Empty
+                        ? alignmentPath switch
+                        {
+                            NamedAlignmentPath.Owner => NamedAlignmentPath.Child,
+                            NamedAlignmentPath.Child or NamedAlignmentPath.Descendant => NamedAlignmentPath.Descendant,
+                            _ => NamedAlignmentPath.None
+                        }
+                        : NamedAlignmentPath.None;
+                    if (alignmentPath == NamedAlignmentPath.Descendant
+                        && namedAlignmentOwner is { AlignmentGraph: NamedAlignmentGraph.None })
                     {
-                        if (item.Parent == namedAlignmentOwner.Key.Name)
-                        { namedAlignmentOwner.HasPlainNamedAlignmentChild = true; }
-                        // Direction must stay live from the first ordinary use, even when the grandchild appears later.
-                        else if (item.IndentOwnership == StyleIndentOwnership.NamedChild
-                            && namedAlignmentOwner.Patch.Paragraph.Alignment == "center"
-                            && OwnsNamedAlignmentIndents(namedAlignmentOwner.Patch.Paragraph, result)
-                            && HasPlainAlignmentBridge(item, namedAlignmentOwner))
-                        { namedAlignmentOwner.AlignmentGraph = NamedAlignmentGraph.Declared; }
+                        // Direction must stay live from the first ordinary use, even when deeper descendants appear later.
+                        namedAlignmentOwner.AlignmentGraph = NamedAlignmentGraph.Declared;
                     }
                 }
             }
             item.NamedAlignmentOwner = namedAlignmentOwner;
             item.HasPlainNamedRightAlignmentChain = hasPlainNamedRightAlignmentChain;
+            item.AlignmentPath = alignmentPath;
             if (useNamedPageBreakGraph && item.Key.Paragraph)
             {
                 if (namedPageBreakOwner is null)
