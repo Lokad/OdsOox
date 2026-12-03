@@ -15,6 +15,7 @@ internal sealed record ValidationCondition(string Type, string Operator, Validat
 {
     public OpenFormula.LocalValidationBase? GroupedTemporalOrigin { get; init; }
     public bool UseCallerDate1904BlankGuard { get; init; }
+    public bool UseGroupedFirstDayDate1904Guard { get; init; }
     public bool WarnOnRelativeDate1904Fallback { get; init; }
 }
 internal sealed record ValidationMessage(bool Display, string Title, string Text, string Style);
@@ -217,6 +218,27 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var comma = BoundsSeparator(expression, false, out _);
         if (comma < 0 || !expression.EndsWith(")", StringComparison.Ordinal)) { return Unsupported(); }
         first = expression[..comma].Trim(); second = expression[(comma + 1)..^1].Trim();
+        if (date1904 && TryPresentDateIntervalLiteral(first, out var firstSerial)
+            && TryPresentDateIntervalLiteral(second, out var secondSerial)
+            && Math.Min(firstSerial, secondSerial) < 1)
+        {
+            var literalLower = first;
+            var literalUpper = second;
+            if (firstSerial > secondSerial)
+            {
+                literalLower = second;
+                literalUpper = first;
+            }
+            if (FitsDateLength(literalLower.Length, !allowEmpty) && FitsDateLength(literalUpper.Length, false))
+            {
+                return new(type, op, new InlineValidationOperand(literalLower.ToString()),
+                    new InlineValidationOperand(literalUpper.ToString()))
+                {
+                    UseCallerDate1904BlankGuard = true,
+                    UseGroupedFirstDayDate1904Guard = true
+                };
+            }
+        }
         var lower = Operand(first); if (lower is null) { return null; }
         var upper = Operand(second); if (upper is null) { return null; }
         var trackTemporal = type == "time" || type == "date" && formulas.DateCalendarSupported;
@@ -233,6 +255,11 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
                     || (absoluteUpper || !allowEmpty && FitsDateLiteral(second, upper, false))
                         && FitsDateLiteral(first, lower, true))
         };
+
+        // Calc saves an omitted interval bound as bare zero. Signed midnight is distinguishable.
+        bool TryPresentDateIntervalLiteral(ReadOnlySpan<char> source, out double value)
+            => TryNumber(source, out value)
+                && (value > 0 || source.SequenceEqual("+0") || source.SequenceEqual("-0"));
 
         bool FitsDateLiteral(ReadOnlySpan<char> source, ValidationOperand operand, bool guarded)
             => operand is InlineValidationOperand literal && TryNumber(source, out _)

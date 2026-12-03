@@ -830,6 +830,32 @@ public sealed class TemporalValidationTests
     }
 
     [Theory]
+    [InlineData("0.75,0.125", "between", false, "0.125", "0.75")]
+    [InlineData("0.25,1.5", "between", true, "0.25", "1.5")]
+    [InlineData("0.75,-0", "notBetween", false, "-0", "0.75")]
+    [InlineData("+0,-0", "notBetween", true, "+0", "-0")]
+    public async Task Native1904DateFirstDayIntervalKeepsBothBoundsAcrossGroupedCells(string bounds, string operation,
+        bool allowBlank, string lower, string upper)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        var stem = operation == "between" ? "-is-between(" : "-is-not-between(";
+        var rule = Rule("Epoch", "date", stem + bounds + ")", allowBlank ? "true" : "false", "Entry.D1");
+        using var input = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + rule
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(BoundCell("Epoch", true) + BoundCell("Epoch", true)));
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var native = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+        Assert.Equal("date", (string?)native.Attribute("type"));
+        Assert.Equal(operation, (string?)native.Attribute("operator"));
+        Assert.Equal("D1:E2", (string?)native.Attribute("sqref"));
+        Assert.Equal(allowBlank ? "1" : "0", (string?)native.Attribute("allowBlank"));
+        var formula = allowBlank ? lower : $"IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4))),NA(),{lower})";
+        Assert.Equal(formula, native.Element(ns + "formula1")?.Value);
+        Assert.Equal(upper, native.Element(ns + "formula2")?.Value);
+    }
+
+    [Theory]
     [InlineData("-1")]
     [InlineData("0")]
     public async Task Native1904DateIntervalRetainsUnsupportedFirstDayAndEarlierLiteral(string threshold)

@@ -249,9 +249,10 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             ? definitions.TemporalTrackerFormula(condition.Operator, local.Offset, sheet, blankBound) : null;
         var groupedTemporal = automaticCalculation && condition.GroupedTemporalOrigin is not null
             ? definitions.GroupedTemporalBounds(condition, range, sheet, blankBound) : null;
-        // Literal comparisons have no bound coordinates to rebase across a grouped rule.
+        // Qualified literal rules can guard the caller throughout a grouped range.
         var callerDate1904BlankGuard = condition.UseCallerDate1904BlankGuard
-            && (singleCell || condition is { First: InlineValidationOperand, Second: null })
+            && (singleCell || condition.UseGroupedFirstDayDate1904Guard
+                || condition is { First: InlineValidationOperand, Second: null })
             || singleCell && relativeDate1904 is not null;
         var operandCaller = callerRelativeTimeBound ? null : cell;
         var destination = callerRelativeTimeBound || callerDate1904BlankGuard || temporal is not null || groupedTemporal is not null
