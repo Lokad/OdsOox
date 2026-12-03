@@ -47,14 +47,14 @@ internal sealed partial class SpreadsheetFormulas
     }
 
     public int? BindNameReferences(int authoredSheets, IEnumerable<(int Scope, string Name)> listNames,
-        IEnumerable<(int Scope, string Name)> directListNames)
+        IEnumerable<ValidationNameUse> directNames)
     {
         using var roots = listNames.Select(name => ((int?)name.Scope, name.Name)).Concat(lookupNames.UsedAliases).GetEnumerator();
         var haveRoots = (relativeNameRanges is not null || nameAliases is not null || pendingOffsetDefinitions is not null) && roots.MoveNext();
         IReadOnlyList<PendingOffsetDefinition> pending = pendingOffsetDefinitions ?? [];
         if (pending.Count == 0 && !haveRoots)
         {
-            BindWorkbookListNames(null);
+            BindWorkbookListNames(null, null, null);
             return null;
         }
 
@@ -119,7 +119,7 @@ internal sealed partial class SpreadsheetFormulas
         int? auxiliarySheet = null;
         Dictionary<string, string> aliases = [];
         var referencedNames = haveRoots ? RebaseReferencedNames() : null;
-        BindWorkbookListNames(referencedNames);
+        BindWorkbookListNames(referencedNames, bindings.Values, omitted);
         foreach (var definition in pending)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -181,33 +181,105 @@ internal sealed partial class SpreadsheetFormulas
         }
         return auxiliarySheet;
 
-        void BindWorkbookListNames(HashSet<int>? rebasedNames)
+        void BindWorkbookListNames(HashSet<int>? rebasedNames, IEnumerable<OffsetNameBinding[]>? computedBindings,
+            Dictionary<int, string>? omittedNames)
         {
             if (relativeNameRanges is null) { return; }
-            foreach (var (scope, name) in directListNames)
+            Dictionary<int, (int SourceSheet, int Recipient)>? horizontalUses = null;
+            IMemoryReservation? useMemory = null;
+            try
             {
-                context.CancellationToken.ThrowIfCancellationRequested();
-                var key = name.ToUpperInvariant();
-                if (scope < 0 || scope >= authoredSheets || names.ContainsKey((scope, key)) || !names.TryGetValue((null, key), out var binding)
-                    || binding.Definition is not int index || rebasedNames?.Contains(index) == true
-                    || !relativeNameRanges.TryGetValue(index, out var range)
-                    || range.Sheet is not { } fixedSheet || !range.UsesRangeSyntax)
-                { continue; }
+                foreach (var use in directNames)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    var key = use.Name.ToUpperInvariant();
+                    if (use.Scope < 0 || use.Scope >= authoredSheets || names.ContainsKey((use.Scope, key))
+                        || !names.TryGetValue((null, key), out var binding) || binding.Definition is not int index
+                        || rebasedNames?.Contains(index) == true || !relativeNameRanges.TryGetValue(index, out var range)
+                        || range.Sheet is not { } fixedSheet || !range.UsesRangeSyntax)
+                    { continue; }
 
-                var sourceSheet = sheets.IndexOfSheet(fixedSheet);
-                if (sourceSheet < 0 || sourceSheet >= authoredSheets) { continue; }
-                var sheet = sheets.Names[sourceSheet];
-                // Calc imports the caller coordinate when ROW or COLUMN names the source sheet.
-                if (!range.First.FixedRow && !range.Last.FixedRow && !range.HasRelativeColumns
-                    && range.First.Column != 0 && range.First.Column == range.Last.Column)
-                {
-                    Place(index, OpenFormula.ListRangeWithQualifiedRowCaller(range, sheet));
+                    var sourceSheet = sheets.IndexOfSheet(fixedSheet);
+                    if (sourceSheet < 0 || sourceSheet >= authoredSheets) { continue; }
+                    var sheet = sheets.Names[sourceSheet];
+                    // Calc imports the caller coordinate when ROW or COLUMN names the source sheet.
+                    if (use.IsList && !range.First.FixedRow && !range.Last.FixedRow && !range.HasRelativeColumns
+                        && range.First.Column != 0 && range.First.Column == range.Last.Column)
+                    {
+                        Place(index, OpenFormula.ListRangeWithQualifiedRowCaller(range, sheet));
+                    }
+                    else if (range.First.FixedRow && range.Last.FixedRow && range.First.Row != 0
+                        && range.First.Row == range.Last.Row && !range.First.FixedColumn && !range.Last.FixedColumn)
+                    {
+                        if (authoredSheets == 1)
+                        {
+                            if (use.IsList) { Place(index, OpenFormula.ListRangeWithQualifiedColumnCaller(range, sheet)); }
+                            continue;
+                        }
+
+                        if (lookupNames.UsedByOrdinaryFormula(use.Name)) { continue; }
+                        // A global definition is shared by all uses. Only a single receiving
+                        // worksheet that also supplies the authored lookup scope qualifies.
+                        var recipient = use.IsList && use.Recipient == use.Scope && use.Recipient != sourceSheet ? use.Recipient : -1;
+                        if (horizontalUses?.TryGetValue(index, out var earlier) == true)
+                        {
+                            if (earlier.Recipient != recipient) { horizontalUses[index] = (sourceSheet, -1); }
+                            continue;
+                        }
+                        var bytes = checked(4096 + ((horizontalUses?.Count ?? 0) + 1L) * 128);
+                        useMemory ??= context.Reserve(budget, bytes);
+                        if (useMemory.Bytes < bytes) { context.Grow(useMemory, bytes); }
+                        (horizontalUses ??= []).Add(index, (sourceSheet, recipient));
+                    }
                 }
-                else if (authoredSheets == 1 && range.First.FixedRow && range.Last.FixedRow
-                    && range.First.Row != 0 && range.First.Row == range.Last.Row
-                    && !range.First.FixedColumn && !range.Last.FixedColumn)
+                if (horizontalUses is null) { return; }
+                ExcludeDependentNames(horizontalUses, computedBindings, omittedNames);
+                foreach (var (index, use) in horizontalUses)
                 {
-                    Place(index, OpenFormula.ListRangeWithQualifiedColumnCaller(range, sheet));
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    if (use.Recipient < 0) { continue; }
+                    Place(index, OpenFormula.ListRangeWithQualifiedColumnCaller(relativeNameRanges[index], sheets.Names[use.SourceSheet]));
+                }
+            }
+            finally { useMemory?.Dispose(); }
+        }
+
+        void ExcludeDependentNames(Dictionary<int, (int SourceSheet, int Recipient)> horizontalUses,
+            IEnumerable<OffsetNameBinding[]>? computedBindings, Dictionary<int, string>? omittedNames)
+        {
+            // An unsupported local shadow can be absent from an AllowLossy workbook.
+            foreach (var (scope, name) in lookupNames.ObservedLocalNameReferences())
+            {
+                var key = name.ToUpperInvariant();
+                if (names.TryGetValue((scope, key), out var local) && local.Definition is int definition
+                    && omittedNames?.ContainsKey(definition) != true) { continue; }
+                if (names.TryGetValue((null, key), out var global) && global.Definition is int index)
+                { horizontalUses.Remove(index); }
+            }
+            if (nameAliases is not null)
+            {
+                foreach (var alias in nameAliases.Values)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    var key = alias.Target.Name.ToUpperInvariant();
+                    if (!names.TryGetValue((null, key), out var global) || global.Definition is not int index
+                        || !horizontalUses.ContainsKey(index)) { continue; }
+                    // A qualified local dependency cannot use this workbook name.
+                    if (alias.Target.Sheet is { } qualified)
+                    {
+                        var scope = sheets.IndexOfSheet(qualified);
+                        if (scope < 0 || names.ContainsKey((scope, key))) { continue; }
+                    }
+                    horizontalUses.Remove(index);
+                }
+            }
+            if (computedBindings is null) { return; }
+            foreach (var operands in computedBindings)
+            {
+                foreach (var operand in operands)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    if (operand.Definition is int index) { horizontalUses.Remove(index); }
                 }
             }
         }

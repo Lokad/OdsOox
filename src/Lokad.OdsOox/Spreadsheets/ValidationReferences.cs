@@ -45,6 +45,7 @@ internal readonly record struct CompiledValidationFormula(string Expression, boo
     bool ScopedOffsetExpression, ValidationListRange? RectangularList, IReadOnlyList<ValidationListRange>? ProjectedListRanges,
     IReadOnlyList<string>? ProjectedPositions, bool FixedRectangularList);
 internal readonly record struct ValidationGeometryName(string Name, string Expression);
+internal readonly record struct ValidationNameUse(int Scope, int Recipient, string Name, bool IsList);
 
 internal sealed class ReferencedValidationSource(string name, string? expression, string? basis, bool scoped, ValidationFormulaKind kind, bool? predicateAllowEmpty) : ValidationSource(name)
 {
@@ -63,6 +64,7 @@ internal sealed class ReferencedValidationSource(string name, string? expression
     public bool ScopedOffsetExpression { get; set; }
     public string? Basis { get; set; } = basis;
     public bool Scoped { get; } = scoped;
+    public string? DirectNameRecipient { get; set; }
     public ValidationFormulaKind Kind { get; } = kind;
     public bool IsRelativeCellDateValue { get; init; }
     public bool IsDirectSingleCellList => Kind == ValidationFormulaKind.ListReference
@@ -393,6 +395,13 @@ internal sealed partial class SpreadsheetValidations
             var expression = offset.Expression ?? throw new InvalidOperationException("A bound OFFSET list was not compiled.");
             return offset.OffsetRanges is { } ranges ? BindOffsetList(expression, ranges, sheet, binding) : expression;
         }
+        if (source is ReferencedValidationSource { Scoped: true, Kind: not ValidationFormulaKind.OffsetList } named)
+        {
+            // Different bound sheets can share one authored lookup base.
+            var recipient = named.DirectNameRecipient;
+            named.DirectNameRecipient = recipient is null ? sheet
+                : string.Equals(recipient, sheet, StringComparison.OrdinalIgnoreCase) ? recipient : "";
+        }
         return SourceFormula(source);
     }
 
@@ -443,13 +452,18 @@ internal sealed partial class SpreadsheetValidations
         }
     }
 
-    public IEnumerable<(int Scope, string Name)> DirectListNameOperands()
+    public IEnumerable<ValidationNameUse> DirectNameOperands()
     {
         foreach (var reference in references)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (reference is { Used: true, Scoped: true, Kind: ValidationFormulaKind.ListReference, Expression: { } name })
-            { yield return (workbook.IndexOfSheet(reference.Basis ?? workbook.Names[0]), name); }
+            if (reference is { Used: true, Scoped: true, Kind: not ValidationFormulaKind.OffsetList, Expression: { } name })
+            {
+                var recipient = reference.DirectNameRecipient;
+                yield return new(workbook.IndexOfSheet(reference.Basis ?? workbook.Names[0]),
+                    string.IsNullOrEmpty(recipient) ? -1 : workbook.IndexOfSheet(recipient),
+                    name, reference.Kind == ValidationFormulaKind.ListReference);
+            }
         }
     }
 

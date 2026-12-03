@@ -904,6 +904,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 continue;
             }
             if (sheet is { Length: > 0 }) { sheets.Reference(sheet); }
+            // An unqualified name inside a defined formula can bind at use time.
+            // Retain a possible workbook reference even if later lowering drops the operand.
+            lookupNames.ObserveOrdinaryName(identifier, sheet is { Length: > 0 } ? sheet : namedDefinition ? null : context.Sheet);
             if (namedDefinition && !validationRange)
             { namedAlias = (tokens.Count, new(identifier, sheet is { Length: > 0 } ? sheet : null)); }
             Add(namedReferenceSelector && sheet is not { Length: > 0 } && ReferenceOperand() == ReferenceOperandRole.None

@@ -22,7 +22,10 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         public Dictionary<string, NameEntry>? Names { get; set; }
     }
 
-    private readonly record struct NameEntry(int Order, string Name, LookupRangeDefinition Range, RangeDependency? Dependency, string? FixedRangeSheet);
+    private readonly record struct NameEntry(int Order, string Name, LookupRangeDefinition Range, RangeDependency? Dependency, string? FixedRangeSheet)
+    {
+        public bool UsedByOrdinaryFormula { get; init; }
+    }
 
     private sealed class RangeDependency(string name, int order, NameScope? scope, string? basis,
         IReadOnlyList<DefinedOffsetAnchor> targets, bool selector)
@@ -55,6 +58,34 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
     public string? FirstWorksheet { get; private set; }
 
     public bool ContainsWorksheet(string name) => local.ContainsKey(name);
+
+    public void ObserveOrdinaryName(string name, string? scope)
+    {
+        if (local.Count < 2 || !global.TryGetValue(name, out var workbook) || workbook.UsedByOrdinaryFormula) { return; }
+        if (scope is not null && local.TryGetValue(scope, out var owner) && owner.Names is { } entries
+            && entries.TryGetValue(name, out var shadow))
+        {
+            if (!shadow.UsedByOrdinaryFormula) { entries[name] = shadow with { UsedByOrdinaryFormula = true }; }
+            return;
+        }
+        global[name] = workbook with { UsedByOrdinaryFormula = true };
+    }
+
+    public bool UsedByOrdinaryFormula(string name) => global.TryGetValue(name, out var workbook) && workbook.UsedByOrdinaryFormula;
+
+    public IEnumerable<(int Scope, string Name)> ObservedLocalNameReferences()
+    {
+        foreach (var scope in local.Values)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (scope.Names is not { } entries) { continue; }
+            foreach (var entry in entries.Values)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (entry.UsedByOrdinaryFormula) { yield return (scope.Index, entry.Name); }
+            }
+        }
+    }
 
     public string? CanonicalWorksheetName(string name) => local.TryGetValue(name, out var scope) ? scope.Name : null;
 

@@ -242,6 +242,153 @@ public sealed class SpreadsheetValidationSourceTests
     }
 
     [Theory]
+    [InlineData("direct", true)]
+    [InlineData("shared-recipient", false)]
+    [InlineData("different-lookup-base", false)]
+    [InlineData("same-sheet", false)]
+    [InlineData("other-recipient", false)]
+    [InlineData("authored-alias", false)]
+    [InlineData("ordinary-other", false)]
+    [InlineData("compound-global", false)]
+    [InlineData("ordinary-shadow", true)]
+    [InlineData("qualified-shadow", true)]
+    public async Task CrossSheetHorizontalWorkbookListQualifiesExactlyOneDirectRecipient(string scenario, bool qualified)
+    {
+        var extra = scenario switch
+        {
+            "shared-recipient" => ("Other", "Entry", "PermitBlank"),
+            "different-lookup-base" => ("Other", "Entry", "Extra"),
+            "same-sheet" => ("Source", "Source", "Extra"),
+            "other-recipient" => ("Other", "Other", "Extra"),
+            "authored-alias" => ("Other", "Other", "Extra"),
+            _ => ("", "", ""),
+        };
+        var extraRule = extra.Item3 == "Extra"
+            ? Rule("Extra", extra.Item2, scenario == "authored-alias" ? "Alias" : "Choices", false) : "";
+        var alias = scenario switch
+        {
+            "authored-alias" => """
+                <table:named-expression table:name="Alias" table:base-cell-address="$Other.$A$2" table:expression="of:=Choices"/>
+                """,
+            "compound-global" => """
+                <table:named-expression table:name="Total" table:expression="of:=SUM(cHoIcEs)"/>
+                """,
+            _ => "",
+        };
+        var otherCells = scenario switch
+        {
+            "ordinary-other" => FormulaCell("SUM(cHoIcEs)"),
+            "qualified-shadow" => FormulaCell("SUM('Shadow'.cHoIcEs)"),
+            _ => extra.Item1 == "Other" ? Cell(extra.Item3) : "<table:table-cell/>",
+        };
+        var shadowCells = Cell("ShadowRule") + (scenario == "ordinary-shadow" ? FormulaCell("SUM(cHoIcEs)") : "");
+        var shadow = """
+            <table:named-expressions>
+              <table:named-range table:name="Choices" table:base-cell-address="$Shadow.$A$2" table:cell-range-address="$Shadow.$B$1:$Shadow.$D$1"/>
+            </table:named-expressions>
+            """;
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:content-validations>
+              {{Rule("PermitBlank", "Entry", "Choices", true)}}
+              {{Rule("RejectBlank", "Entry", "Choices", false)}}
+              {{Rule("ShadowRule", "Shadow", "Choices", false)}}
+              {{extraRule}}
+            </table:content-validations>
+            {{Sheet("Entry", Cell("PermitBlank") + Cell("RejectBlank"), "")}}
+            {{Sheet("Source", extra.Item1 == "Source" ? Cell(extra.Item3) : "<table:table-cell/>", "")}}
+            {{Sheet("Shadow", shadowCells, shadow)}}
+            {{Sheet("Other", otherCells, "")}}
+            <table:named-expressions>
+              <table:named-range table:name="Choices" table:base-cell-address="$Entry.$A$2" table:cell-range-address="$Source.A$1:$Source.C$1"/>
+              {{alias}}
+            </table:named-expressions>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+            var names = book.Descendants(S + "definedName").ToArray();
+            var original = Assert.Single(names, n => (string?)n.Attribute("name") == "Choices" && n.Attribute("localSheetId") is null);
+            const string fallback = "INDEX('Source'!$A$1:$XFD$1048576,1,COLUMN(!A$1)):INDEX('Source'!$A$1:$XFD$1048576,1,IF(COLUMN(!A$1)+2>16384,16385,COLUMN(!A$1)+2))";
+            const string crossSheet = "INDEX('Source'!$1:$1,1,COLUMN('Source'!A$1)):INDEX('Source'!$1:$1,1,IF(COLUMN('Source'!A$1)+2>16384,16385,COLUMN('Source'!A$1)+2))";
+            Assert.Equal(qualified ? crossSheet : fallback, original.Value);
+            Assert.Equal("'Shadow'!$B$1:$D$1", Assert.Single(names,
+                n => (string?)n.Attribute("name") == "Choices" && (string?)n.Attribute("localSheetId") == "2").Value);
+            Assert.Single(names, n => (string?)n.Attribute("localSheetId") == "2" && n.Value == "'Shadow'!Choices");
+            var entry = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation").ToArray();
+            Assert.Equal(["1", "0"], entry.Select(rule => (string?)rule.Attribute("allowBlank")));
+            if (scenario == "compound-global")
+            {
+                Assert.Equal("SUM(cHoIcEs)", Assert.Single(names, n => (string?)n.Attribute("name") == "Total").Value);
+            }
+            if (scenario is "ordinary-other" or "ordinary-shadow" or "qualified-shadow")
+            {
+                var member = scenario == "ordinary-shadow" ? "xl/worksheets/sheet3.xml" : "xl/worksheets/sheet4.xml";
+                var worksheet = SpreadsheetFormulaTests.Read(zip, member);
+                Assert.Equal(scenario == "qualified-shadow" ? "SUM('Shadow'!cHoIcEs)" : "SUM(cHoIcEs)",
+                    Assert.Single(worksheet.Descendants(S + "f")).Value);
+            }
+        });
+
+        static string Rule(string name, string basis, string list, bool blanks)
+            => $"""
+                <table:content-validation table:name="{name}" table:base-cell-address="${basis}.$A$2"
+                  table:allow-empty-cell="{(blanks ? "true" : "false")}" table:condition="of:cell-content-is-in-list({list})"/>
+                """;
+
+        static string Cell(string rule) => $"""<table:table-cell table:content-validation-name="{rule}"/>""";
+
+        static string FormulaCell(string formula)
+            => $"""<table:table-cell table:formula="of:={formula}" office:value-type="float" office:value="0"/>""";
+
+        static string Sheet(string name, string cells, string definitions) => $"""
+            <table:table table:name="{name}">
+              <table:table-row><table:table-cell/></table:table-row>
+              <table:table-row>{cells}</table:table-row>
+              {definitions}
+            </table:table>
+            """;
+    }
+
+    [Fact]
+    public async Task CrossSheetHorizontalWorkbookListKeepsGlobalMappingWhenAnOrdinaryFormulaLosesItsLocalShadow()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="List" table:base-cell-address="$Entry.$A$1"
+                table:condition="of:cell-content-is-in-list(Choices)"/>
+            </table:content-validations>
+            <table:table table:name="Entry">
+              <table:table-row><table:table-cell table:content-validation-name="List"/></table:table-row>
+            </table:table>
+            <table:table table:name="Source">
+              <table:table-row><table:table-cell office:value-type="float" office:value="1"/></table:table-row>
+            </table:table>
+            <table:table table:name="Shadow">
+              <table:table-row><table:table-cell table:formula="of:=SUM(cHoIcEs)" office:value-type="float" office:value="0"/></table:table-row>
+              <table:named-expressions>
+                <table:named-expression table:name="Choices" table:expression="of:=UNKNOWNFUNC()"/>
+              </table:named-expressions>
+            </table:table>
+            <table:named-expressions>
+              <table:named-range table:name="Choices" table:base-cell-address="$Entry.$A$1" table:cell-range-address="$Source.A$1:$Source.C$1"/>
+            </table:named-expressions>
+            """);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains("UNKNOWNFUNC", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        var name = Assert.Single(book.Descendants(S + "definedName"), n => (string?)n.Attribute("name") == "Choices");
+        Assert.Null(name.Attribute("localSheetId"));
+        Assert.StartsWith("INDEX('Source'!$A$1:$XFD$1048576,1,COLUMN(!A$1))", name.Value, StringComparison.Ordinal);
+        var sheet = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet3.xml");
+        Assert.Equal("SUM(cHoIcEs)", Assert.Single(sheet.Descendants(S + "f")).Value);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("INDEX([.$A$1:.$B$3];0;IF([.$E$1]>0;1;2))", "INDEX(")]
     [InlineData("INDEX([.$A$1:.$B$3];CHOOSE([.$E$1];1;2);0)", "INDEX(")]
     [InlineData("( IF(TRUE();INDEX([.$A$1:.$B$3];2;0);OFFSET([.$A$1:.$A$3];0;0)) )", "(IF(")]

@@ -429,7 +429,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             codePointSheet = workbook.AddAuxiliary(NumberCodePoints.SheetPrefix, ref candidate);
             context.Sheet = null;
         }
-        var offsetAnchorSheet = formulas.BindNameReferences(authoredSheets, validations.OffsetListNames(), validations.DirectListNameOperands());
+        var offsetAnchorSheet = formulas.BindNameReferences(authoredSheets, validations.OffsetListNames(), validations.DirectNameOperands());
         int? namedSelectorSheet = null;
         if (formulas.NamedSelectorBindings.Count != 0)
         {
