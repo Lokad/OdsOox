@@ -19,10 +19,42 @@ public sealed class SpreadsheetPrintTests
     [InlineData("21cm", "29.7cm", "portrait", "9")]
     [InlineData("14in", "8.5in", "landscape", "5")]
     [InlineData("297mm", "420mm", "portrait", "8")]
+    [InlineData("182mm", "257mm", "portrait", "13")]
     public async Task RecognizedPaperSizesAndOrientationRetainPhysicalGeometry(string width, string height, string orientation, string paper)
     {
         using var input = Input("fo:page-width=\"" + width + "\" fo:page-height=\"" + height + "\" fo:margin=\"0.5in\" style:print-orientation=\"" + orientation + "\"", "", "");
         await Check(input, zip => { var setup = Sheet(zip).Element(S + "pageSetup"); Assert.Equal(paper, (string?)setup?.Attribute("paperSize")); Assert.Equal(orientation, (string?)setup?.Attribute("orientation")); });
+    }
+
+    [Theory]
+    [InlineData("8.2681in", "11.6929in", "portrait", "9")]
+    [InlineData("11.6929in", "8.2681in", "landscape", "9")]
+    [InlineData("11.6929in", "16.5354in", "portrait", "8")]
+    [InlineData("8.2681in", "5.8272in", "landscape", "11")]
+    [InlineData("7.1654in", "10.1181in", "portrait", "13")]
+    [InlineData("6.9291in", "9.8425in", "portrait", "34")]
+    public async Task CalcPaperAliasesPreserveNamedPageSizes(string width, string height, string orientation, string paper)
+    {
+        using var input = Input($"fo:page-width=\"{width}\" fo:page-height=\"{height}\" style:print-orientation=\"{orientation}\"", "", "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        await Check(input, zip =>
+        {
+            var setup = Sheet(zip).Element(S + "pageSetup");
+            Assert.Equal(paper, (string?)setup?.Attribute("paperSize"));
+            Assert.Equal(orientation, (string?)setup?.Attribute("orientation"));
+            Assert.Null(setup?.Attribute("paperWidth")); Assert.Null(setup?.Attribute("paperHeight"));
+        });
+    }
+
+    [Theory]
+    [InlineData("8.2681in", false)]
+    [InlineData("8.2717in", true)]
+    [InlineData("8.2680in", true)]
+    public async Task CustomPaperDoesNotUseUnqualifiedCalcAliases(string width, bool calc)
+    {
+        using var input = Input($"fo:page-width=\"{width}\" fo:page-height=\"11.6929in\"", "", "");
+        if (calc) { MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>"); }
+        await Reject(input, ConversionFailure.UnsupportedContent);
     }
 
     [Theory]

@@ -226,10 +226,18 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
         if (width is not null && height is not null)
         {
             foreach (var (id, w, h) in Papers)
-            { if (Math.Abs(width.Inches - w) <= 1e-9 && Math.Abs(height.Inches - h) <= 1e-9) { return new(layout, id, orientation, null, null); } }
+            { if (SameDimensions(width, height, w, h)) { return new(layout, id, orientation, null, null); } }
+            if (calcProducer)
+            {
+                foreach (var (id, w, h) in CalcPaperAliases)
+                { if (SameDimensions(width, height, w, h)) { return new(layout, id, orientation, null, null); } }
+            }
         }
         context.Unsupported("Custom or incomplete paper measurements are retained as standard OOXML attributes, which Excel ignores; no printer-specific settings are fabricated.");
         return new(layout, null, orientation, width, height);
+
+        static bool SameDimensions(PrintMeasure width, PrintMeasure height, double expectedWidth, double expectedHeight)
+            => Math.Abs(width.Inches - expectedWidth) <= 1e-9 && Math.Abs(height.Inches - expectedHeight) <= 1e-9;
     }
 
     private async Task<PrintStoryArea> ReadAreaAsync(XmlPart xml, bool footer)
@@ -441,11 +449,17 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
     [
         (1, 8.5, 11), (3, 11, 17), (5, 8.5, 14), (6, 5.5, 8.5), (7, 7.25, 10.5),
         (8, 297 / 25.4, 420 / 25.4), (9, 210 / 25.4, 297 / 25.4), (11, 148 / 25.4, 210 / 25.4),
-        (14, 8.5, 13), (15, 215 / 25.4, 275 / 25.4), (16, 10, 14),
+        (13, 182 / 25.4, 257 / 25.4), (14, 8.5, 13), (15, 215 / 25.4, 275 / 25.4), (16, 10, 14),
         (27, 110 / 25.4, 220 / 25.4), (28, 162 / 25.4, 229 / 25.4), (29, 324 / 25.4, 458 / 25.4),
         (30, 229 / 25.4, 324 / 25.4), (31, 114 / 25.4, 162 / 25.4), (32, 114 / 25.4, 229 / 25.4),
         (33, 250 / 25.4, 353 / 25.4), (34, 176 / 25.4, 250 / 25.4),
         (37, 3.875, 7.5), (38, 3.625, 6.5), (43, 100 / 25.4, 148 / 25.4),
         (66, 420 / 25.4, 594 / 25.4), (70, 105 / 25.4, 148 / 25.4), (88, 128 / 25.4, 182 / 25.4)
     ]);
+    // Exact Calc ODS save dimensions for named papers that reopen at the same native size.
+    private static readonly (uint Id, double Width, double Height)[] CalcPaperAliases =
+    [
+        (8, 11.6929, 16.5354), (9, 8.2681, 11.6929), (11, 5.8272, 8.2681),
+        (13, 7.1654, 10.1181), (34, 6.9291, 9.8425)
+    ];
 }
