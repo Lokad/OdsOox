@@ -720,6 +720,66 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    [InlineData(3, true)]
+    public async Task AlignedVariableFractionsKeepBlankWholeDigitsAndEditableNumbers(int width, bool paired)
+    {
+        const string message = "Excel can round small nonzero values differently in this aligned variable fraction picture.";
+        var field = AlignedVariableFractionField(width);
+        var styles = paired ? AsymmetricFractionStyles(field, field, "#ff0000") : StandaloneFractionStyles(field);
+        using var input = SpreadsheetStyleTests.Package("", styles, Table("""
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-0.0078125"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0.0078125" table:formula="of:=-[.A1]"/>
+            """));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            input, output, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, output.Length);
+        Assert.Equal(message, Assert.Single(strict.Diagnostics).Message);
+
+        input.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Equal(message, Assert.Single(lossy.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        Assert.Equal(new[] { "-0.0078125", "0", "0.0078125" }, cells.Select(cell => (string?)cell.Element(Main + "v")));
+        Assert.Equal("-A1", (string?)cells[2].Element(Main + "f"));
+        var slots = new string('?', width);
+        var mask = $"?? {slots}/{slots}";
+        var code = paired ? $$"""[$-409]{{mask}};[RED]\({{mask}}\)""" : $"[$-409]{mask}";
+        Assert.All(cells, cell => Assert.Equal(code, Code(zip, cell)));
+    }
+
+    [Fact]
+    public async Task DifferingAlignedVariableCapsStillKeepTheirSingleSectionFallback()
+    {
+        var styles = AsymmetricFractionStyles(AlignedVariableFractionField(3), AlignedVariableFractionField(2), "#ff0000");
+        using var source = SpreadsheetStyleTests.Package("", styles, Table("""
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-1.25"/>
+            """));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await SpreadsheetFractionTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message == SpreadsheetNumberFormatsWarning);
+        using var output = new MemoryStream(bytes);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.Equal("[$-409]\"(\"?? ???/???\")\"", Code(zip, Cell(zip)));
+    }
+
+    private static string AlignedVariableFractionField(int width) => $"""
+        <number:fraction number:min-integer-digits="2" number:min-numerator-digits="{width}"
+            number:min-denominator-digits="{width}" number:max-denominator-value="{new string('9', width)}"
+            xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"
+            loext:max-blank-integer-digits="2" loext:max-numerator-digits="{width}"/>
+        """;
+
+    [Theory]
     [InlineData("loext:max-blank-integer-digits=\"2\"", "loext:max-blank-integer-digits=\"1\"")]
     [InlineData("number:denominator-value=\"16\"", "number:denominator-value=\"32\"")]
     [InlineData("number:denominator-value=\"16\"", "number:denominator-value=\"16\" number:grouping=\"true\"")]

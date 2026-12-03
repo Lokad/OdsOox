@@ -554,7 +554,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         }
         var mainCode = result.ToString();
         var signStyle = SignStyle();
-        if (signStyle is null) { ReportPendingSignProperties(); }
+        if (signStyle is null)
+        {
+            if (blankWholeFraction && fractionDisplayLoss && signMaps == 0 && signColors == 0
+                && volatileDiagnostic is null && mainCode == signMask)
+            { context.Unsupported(SpreadsheetNumberFormats.AlignedVariableFractionDisplayLoss); }
+            ReportPendingSignProperties();
+        }
         var outputKind = kind.Value;
         if (kind == NumberFormatKind.Date && !hasDateField) { outputKind = NumberFormatKind.Time; }
         if (elapsed != '\0') { outputKind = NumberFormatKind.ElapsedTime; }
@@ -866,9 +872,12 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 && zeroNumerator >= 0 && zeroNumerator <= numerator);
         var redundantFixedWidth = worksheetNumerator && fixedValue is not null && maximumValue is null
             && maximumNumeratorMatchesMinimum && zeroNumeratorValue is null;
-        blankWhole = worksheetUsNumber && !grouping && minimumIntegers == 2 && numerator == 2
-            && denominatorValue is null && fixedValue == "16" && maximumValue is null && zeroNumeratorValue is null
-            && (maximumNumerator is null || redundantFixedWidth) && xml.Reader.GetAttribute("max-blank-integer-digits", Loext) == "2"
+        var alignedFixed = fixedValue == "16" && maximumValue is null && denominatorValue is null && numerator == 2;
+        var alignedVariable = fixedValue is null && denominatorValue is not null && numerator is 2 or 3 && denominator == numerator
+            && maximumDigits.Length == denominator && maximumDigits.IndexOfAnyExcept('9') < 0;
+        blankWhole = worksheetUsNumber && !grouping && minimumIntegers == 2 && numeratorValue is not null
+            && (alignedFixed || alignedVariable) && zeroNumeratorValue is null && zeroDenominatorValue is null
+            && (maximumNumerator is null || maximumNumeratorMatchesMinimum) && xml.Reader.GetAttribute("max-blank-integer-digits", Loext) == "2"
             && xml.Reader.IsEmptyElement && xml.FirstUnsupportedAttribute(BlankIntegerFractionAttributes) is null;
         var fullZeroDenominator = standalone && zeroDenominatorValue == "2" && fixedValue is null
             && maximumDigits.SequenceEqual("99") && denominator == 2 && numerator == 2 && !grouping

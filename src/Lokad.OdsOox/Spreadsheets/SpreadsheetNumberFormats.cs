@@ -38,9 +38,11 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     public const string UnsupportedFormatProperty = "Conditional, colored or extended number-format properties are not implemented.";
     public const string ThresholdFractionMask = "# ??/??";
     internal const string FixedThirtySecondSignMask = "# ?/32";
+    internal const string AlignedVariableFractionDisplayLoss = "Excel can round small nonzero values differently in this aligned variable fraction picture.";
 
     internal static string? FractionSignDisplayLoss(string? locale, string mask) => (locale, mask) switch
     {
+        ("409", "?? ??/??" or "?? ???/???") => AlignedVariableFractionDisplayLoss,
         (OdsNumberStyleReader.ItalianLocale, "??/??") =>
             "Excel can display 0/1 for small nonzero values in this improper fraction picture.",
         (OdsNumberStyleReader.GermanLocale or OdsNumberStyleReader.FrenchLocale, "#,##0 ??/??" or "#,##0 ???/???")
