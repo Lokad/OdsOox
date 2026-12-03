@@ -20,7 +20,12 @@ internal sealed class RevisionSource(string name, string kind, RevisionAttributi
     public bool Produced { get; set; }
 }
 
-internal sealed record DeletedParagraphs(OdtSourceSnapshot Source, int Count, bool PlainTableCell, DeletedNumberedItem? NumberedItem);
+internal sealed record DeletedParagraphs(OdtSourceSnapshot Source, int Count, bool PlainTableCell, DeletedNumberedItem? NumberedItem)
+{
+    public StyledDeletionInterior? StyledInterior { get; init; }
+}
+
+internal readonly record struct StyledDeletionInterior(TextStyleDefinition Paragraph, TextStyleDefinition Join);
 internal sealed record DeletedNumberedItem(string ListStyle, string? ParagraphStyle, int? Restart);
 internal sealed record TerminalDeletion(XmlSourcePosition Previous, RevisionSource? Next);
 
@@ -556,7 +561,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         xml.CheckAttributes();
                         source = new(name, kind, await InlineAttributionAsync(xml, false, IsMoved(name)).ConfigureAwait(false)) { Moved = IsMoved(name) };
                     }
-                    else if (kind == "deletion") { source = await DeletionAsync(xml, name).ConfigureAwait(false); }
+                    else if (kind == "deletion") { source = await DeletionAsync(xml, name, styles).ConfigureAwait(false); }
                     else if (kind == "format-change" && inlineFormatting.TryGetValue(name, out var eligible))
                     {
                         if (eligible && xml.Reader.GetAttribute("style-name", WriterExtension) is { } previous
@@ -586,7 +591,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         HasInsertions |= source.Kind == "insertion";
     }
 
-    private async Task<RevisionSource> DeletionAsync(XmlPart xml, string name)
+    private async Task<RevisionSource> DeletionAsync(XmlPart xml, string name, TextStyles styles)
     {
         xml.CheckAttributes(); RevisionAttribution? attribution = null;
         Admit(2048); var snapshot = new OdtSourceSnapshot(budget, context); deletedBodies.Add(snapshot);
@@ -596,7 +601,11 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         if (parsed.Supported && parsed.Count == 0) { context.Unsupported("This deletion contains no reconstructible paragraph history and is omitted."); }
         var retain = parsed.Supported && parsed.Count != 0;
         if (!retain) { deletedBodies.RemoveAt(deletedBodies.Count - 1); snapshot.Dispose(); }
-        return new(name, "deletion", attribution) { Deletion = retain ? new(snapshot, parsed.Count, parsed.PlainTableCell, parsed.NumberedItem) : null, Moved = IsMoved(name) };
+        return new(name, "deletion", attribution)
+        {
+            Deletion = retain ? new(snapshot, parsed.Count, parsed.PlainTableCell, parsed.NumberedItem) { StyledInterior = parsed.StyledInterior } : null,
+            Moved = IsMoved(name)
+        };
 
         async Task ReadAttributionAsync(XmlPart source)
         {
@@ -604,12 +613,15 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             attribution = await AttributionAsync(source, IsMoved(name)).ConfigureAwait(false);
         }
 
-        async Task<(int Count, bool Supported, bool PlainTableCell, DeletedNumberedItem? NumberedItem)> ReadAsync()
+        async Task<(int Count, bool Supported, bool PlainTableCell, DeletedNumberedItem? NumberedItem, StyledDeletionInterior? StyledInterior)> ReadAsync()
         {
             await using var replay = new XmlPart(snapshot.Open(), budget, context, snapshot.Positions);
             await replay.ReadAsync().ConfigureAwait(false);
             var count = 0; var supported = true; var depth = replay.Reader.Depth;
             var plain = tableRowCellNames.Contains(name); DeletedNumberedItem? numbered = null;
+            var styled = document is null && !plain && !IsMoved(name);
+            TextStyleDefinition? inner = null;
+            TextStyleDefinition? join = null;
             if (!replay.Reader.IsEmptyElement)
             {
                 while (await replay.ReadAsync().ConfigureAwait(false))
@@ -620,7 +632,26 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         count = checked(count + 1);
                         if (plain && count == 1 && replay.Is(OdfPackage.Text, "p"))
                         { plain = await ReadPlainDeletedParagraphAsync(replay).ConfigureAwait(false); }
-                        else { plain = false; await replay.SkipElementAsync().ConfigureAwait(false); }
+                        else
+                        {
+                            plain = false;
+                            var style = styled && count <= 3 && replay.Is(OdfPackage.Text, "p")
+                                && replay.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null
+                                ? styles.Find(true, replay.Reader.GetAttribute("style-name", OdfPackage.Text), false)
+                                : null;
+                            if (style is { Key.Scope: TextStyleScope.Named })
+                            {
+                                styled = count == 3 ? await ReadEmptyDeletedJoinAsync(replay).ConfigureAwait(false)
+                                    : await ReadPlainDeletedParagraphAsync(replay).ConfigureAwait(false);
+                                if (styled && count == 2) { inner = style; }
+                                if (styled && count == 3) { join = style; }
+                            }
+                            else
+                            {
+                                styled = false;
+                                await replay.SkipElementAsync().ConfigureAwait(false);
+                            }
+                        }
                     }
                     else if (count == 0 && numbered is null && supported && replay.Is(OdfPackage.Text, "list"))
                     {
@@ -633,7 +664,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                 }
             }
             if (numbered is not null && count != 0) { supported = false; context.Unsupported(UnsupportedDeletedBlock); }
-            return (numbered is null ? count : 1, supported, numbered is null && plain && count == 1, numbered);
+            return (numbered is null ? count : 1, supported, numbered is null && plain && count == 1, numbered,
+                styled && count == 3 && inner is not null && join is not null ? new(inner, join) : null);
         }
     }
 
@@ -693,6 +725,19 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { valid = false; }
         }
         return valid && items == 2 ? new(listStyle, paragraphStyle, restartValue) : null;
+    }
+
+    private static async ValueTask<bool> ReadEmptyDeletedJoinAsync(XmlPart xml)
+    {
+        if (xml.Reader.IsEmptyElement) { return true; }
+        var depth = xml.Reader.Depth;
+        var empty = true;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return empty; }
+            empty = false;
+        }
+        return false;
     }
 
     private static async Task<bool> ReadPlainDeletedParagraphAsync(XmlPart xml)
@@ -818,6 +863,9 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
 
     public WordRevision? ContinuationMark(XmlSourcePosition anchor, XmlSourcePosition paragraph)
         => deletionMarks.TryGetValue(anchor, out var deletion) ? Next(deletion) : FinalMark(paragraph);
+
+    public bool HasSingleDeletionAnchor(XmlSourcePosition paragraph)
+        => deletionAnchors.TryGetValue(paragraph, out var anchors) && anchors.Count == 1;
 
     public bool OmittedDeletion(XmlSourcePosition position) => mixedDeletions.ContainsKey(position) || omittedTerminals.Contains(position);
 

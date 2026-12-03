@@ -70,6 +70,97 @@ public sealed class DocumentDeletionBoundaryTests
         Assert.NotEmpty(sink.Diagnostics);
     }
 
+    private const string StyledDeletionStyles = """
+        <office:styles>
+        <style:style style:name="First" style:family="paragraph">
+          <style:paragraph-properties fo:text-align="end" fo:margin-left="1cm" fo:margin-top="0.5cm"/>
+        </style:style>
+        <style:style style:name="Inner" style:family="paragraph">
+          <style:paragraph-properties fo:text-align="center" fo:margin-left="2cm" fo:margin-top="1cm"/>
+        </style:style>
+        <style:style style:name="Survivor" style:family="paragraph">
+          <style:paragraph-properties fo:text-align="start" fo:margin-left="3cm" fo:margin-top="2cm"/>
+        </style:style>
+        </office:styles>
+        """;
+    private const string StyledDeletionBody = """
+        <text:p text:style-name="First">First historical paragraph.</text:p><text:p text:style-name="Inner">Inner historical paragraph.</text:p><text:p text:style-name="Survivor"/>
+        """;
+    private const string StyledSurvivor = """
+        <text:p text:style-name="Survivor"><text:change text:change-id="d"/>Survivor.</text:p>
+        """;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ACompleteInnerDeletedParagraphRetainsItsOwnStyleAndReviewGeometry(bool expandedJoin)
+    {
+        var deleted = expandedJoin ? StyledDeletionBody.Replace("""Survivor"/>""", """Survivor"></text:p>""", StringComparison.Ordinal)
+            : StyledDeletionBody;
+        using var input = Package(Content(StyledSurvivor, Deletion(deleted), null), "", StyledDeletionStyles);
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(input), path =>
+        {
+            var history = DocumentRevisionHistory.Read(path);
+            Assert.Empty(history.Errors);
+            Assert.Equal(["Survivor."], history.AcceptedParagraphs);
+            Assert.Equal(["First historical paragraph.", "Inner historical paragraph.", "Survivor."], history.RejectedParagraphs);
+            using var zip = ZipFile.OpenRead(path);
+            var paragraphs = Read(zip, "word/document.xml").Descendants(W + "p").ToArray();
+            Assert.Equal(3, paragraphs.Length);
+            var styleIds = paragraphs.Select(p => p.Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val")?.Value).ToArray();
+            Assert.NotNull(styleIds[0]);
+            Assert.NotNull(styleIds[1]);
+            Assert.Equal(styleIds[0], styleIds[2]);
+            Assert.NotEqual(styleIds[0], styleIds[1]);
+            var style = Assert.Single(Read(zip, "word/styles.xml").Descendants(W + "style"), p => p.Attribute(W + "styleId")?.Value == styleIds[1]);
+            var properties = Assert.IsType<System.Xml.Linq.XElement>(style.Element(W + "pPr"));
+            Assert.Equal("center", properties.Element(W + "jc")?.Attribute(W + "val")?.Value);
+            Assert.Equal("1134", properties.Element(W + "ind")?.Attribute(W + "left")?.Value
+                ?? properties.Element(W + "ind")?.Attribute(W + "start")?.Value);
+            Assert.Equal("567", properties.Element(W + "spacing")?.Attribute(W + "before")?.Value);
+            var marks = paragraphs.Take(2).Select(p => Assert.Single(p.Element(W + "pPr")!.Descendants(W + "del")));
+            var runs = paragraphs.Take(2).Select(p => Assert.Single(p.Elements(W + "del")));
+            var revisions = marks.Concat(runs).ToArray();
+            Assert.Equal(4, revisions.Select(p => p.Attribute(W + "id")?.Value).Distinct().Count());
+            Assert.All(revisions, p => Assert.Equal("Zoë 🧮", p.Attribute(W + "author")?.Value));
+        });
+    }
+
+    [Theory]
+    [InlineData("partial-start")]
+    [InlineData("nonempty-join")]
+    [InlineData("reused-change")]
+    [InlineData("different-run-format")]
+    public async Task UnqualifiedInnerParagraphStylesRetainTheLossDiagnostic(string boundary)
+    {
+        var current = StyledSurvivor;
+        var historical = StyledDeletionBody;
+        var styles = StyledDeletionStyles;
+        switch (boundary)
+        {
+            case "partial-start": current = current.Replace("><text:change", ">Live prefix <text:change", StringComparison.Ordinal); break;
+            case "nonempty-join": historical = historical.Replace("""Survivor"/>""", """Survivor">Partial survivor.</text:p>""", StringComparison.Ordinal); break;
+            case "reused-change": current += current; break;
+            case "different-run-format":
+                styles = styles.Replace("""fo:margin-top="1cm"/>""", """fo:margin-top="1cm"/><style:text-properties fo:font-weight="bold"/>""", StringComparison.Ordinal);
+                break;
+        }
+        var body = Content(current, Deletion(historical), null);
+        const string expected = "Historical paragraph formatting across this deletion has no qualified revision mapping";
+        using var strict = Package(body, "", styles);
+        var strictError = await Assert.ThrowsAsync<ConversionException>(() => Convert(strict, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+        Assert.Contains(expected, strictError.Diagnostic.Message, StringComparison.Ordinal);
+        using var lossy = Package(body, "", styles);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await Convert(lossy, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            var history = DocumentRevisionHistory.Read(path);
+            Assert.Empty(history.Errors);
+            Assert.Contains("Inner historical paragraph.", history.RejectedParagraphs);
+        });
+        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains(expected, StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task DifferentHistoricalParagraphFormatsRequireLossWithoutChangingCurrentText()
     {

@@ -852,6 +852,11 @@ Typed dates and authors follow the [comment limits](#comments). Changed paragrap
 joins and restored breaks across paragraphs and repeated cells. Deleted content keeps supported
 spans, links, fields and PNG/JPEG/SVG pictures. Editors may add a caret paragraph to an empty story.
 
+A leading deletion used once can keep the second of two plain removed body paragraphs
+in its own named style. Only alignment, left indent and spacing before may differ from
+the survivor's style. The empty join must have the survivor's style. Both removed paragraphs
+share one review decision. The first uses the survivor's properties, matching Writer after reopen.
+
 One Writer move of a plain body paragraph across its immediate neighbor stays one review decision
 in either direction. Both sides need the same move identity, text and attribution, with one source
 point and a whole destination paragraph. The participating default or Writer Standard paragraphs

@@ -576,7 +576,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     }
                 }
             }
-            else if (IsChangeMarker(xml)) { await ReadChangeMarkerAsync(xml, writer, null, null).ConfigureAwait(false); }
+            else if (IsChangeMarker(xml)) { await ReadChangeMarkerAsync(xml, writer, null, null, false).ConfigureAwait(false); }
             else if (depth == 2 && !stylesDocument && !textBoxStory && !commentBody && noteBody is null
                 && xml.Reader.Depth == depth + 1 && layouts.ExplicitPages.Count != 0 && xml.Is(OdfPackage.Text, "page-sequence"))
             {
@@ -1160,11 +1160,14 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         int? anchorDepth = null, bool checkedTabGrid = false)
     {
         using var nestedRubies = rubyFallback ? new RubyFallbackFrames(this, budget, context) : null;
+        var firstChild = true;
         if (current || !xml.Reader.IsEmptyElement)
         {
             while (current || await xml.ReadAsync().ConfigureAwait(false))
             {
                 current = false;
+                var leading = firstChild && xml.Reader.Depth == depth + 1;
+                firstChild = false;
                 if (nestedRubies is not null && await nestedRubies.HandleAsync(xml).ConfigureAwait(false)) { continue; }
                 var reader = xml.Reader;
                 if (reader.NodeType == XmlNodeType.EndElement)
@@ -1191,7 +1194,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     xml.Unsupported("This text frame inline element and its content have no qualified textbox-story mapping and are omitted.");
                     await xml.SkipElementAsync().ConfigureAwait(false);
                 }
-                else if (IsChangeMarker(xml)) { await ReadChangeMarkerAsync(xml, writer, paragraph, continuation).ConfigureAwait(false); }
+                else if (IsChangeMarker(xml)) { await ReadChangeMarkerAsync(xml, writer, paragraph, continuation, leading).ConfigureAwait(false); }
                 else if (xml.Is(OdfPackage.Text, "span"))
                 {
                     var (run, id) = ReadInlineStyle(xml);
@@ -1371,7 +1374,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private static bool IsChangeMarker(XmlPart xml) => xml.Reader.NodeType == XmlNodeType.Element && xml.Reader.NamespaceURI == OdfPackage.Text && xml.Reader.LocalName is "change" or "change-start" or "change-end";
 
-    private async Task ReadChangeMarkerAsync(XmlPart xml, XmlWriter writer, WordParagraph? paragraph, ParagraphContinuation? continuation)
+    private async Task ReadChangeMarkerAsync(XmlPart xml, XmlWriter writer, WordParagraph? paragraph, ParagraphContinuation? continuation, bool leading)
     {
         xml.CheckAttributes((OdfPackage.Text, "change-id"));
         if (commentBody && Revisions.HasDeclarations)
@@ -1395,8 +1398,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         // Comment bodies have separate paragraph positions in the same spool.
                         && (positions.Count == 1 || helpers.InteriorPoints.First.HasValue)
                         ? Comments.StartCrossings(position, helpers, current.Position, CurrentRevisions, links) : null;
+                    var interior = leading && xml.Reader.Depth == 4 && body.StyledInterior is { } styled
+                        && source.PointUses == 1 && CurrentRevisions.ActiveCount == 0 && CurrentRevisions.HasSingleDeletionAnchor(current.Position)
+                        && !stylesDocument && noteBody is null && !textBoxStory && cellDepth == 0 && !suppressIdentities
+                        ? StyledDeletionContinuation(styled, current) : null;
                     await paragraph.DeletedAsync(source, history => WriteDeletedInlineAsync(source, body, writer, history, current, position,
-                        plainHistoricalFragment, crossing)).ConfigureAwait(false);
+                        plainHistoricalFragment, crossing, interior)).ConfigureAwait(false);
                 }
             }
             else if ((source.Kind == "insertion" || source.PreviousFormatting is not null) && paragraph is not null)
@@ -1459,8 +1466,34 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         finally { deletionBody = previous; }
     }
 
+    private ParagraphContinuation? StyledDeletionContinuation(StyledDeletionInterior styled, ParagraphContinuation current)
+    {
+        if (current.Style != styled.Join.Id || current.Style == styled.Paragraph.Id || current.Heading || current.List is not null
+            || current.Format.ControlsLayout || current.Format.Paragraph.ContextualSpacing == true || current.MarkFont is not null
+            || current.PageBreak || current.Ending is not null || inherited != WordStyleFormat.Empty)
+        { return null; }
+
+        var historical = styles.ParagraphFormat(styled.Paragraph);
+        var live = current.Format.Paragraph;
+        var paragraph = historical.Paragraph;
+        // Only the measured paragraph geometry may differ. The existing deleted
+        // text stream still uses the survivor's run defaults and revision owner.
+        if (historical with { Paragraph = paragraph with { Alignment = live.Alignment, Left = live.Left, Before = live.Before } } != current.Format)
+        { return null; }
+
+        return current with
+        {
+            Format = historical,
+            Style = styled.Paragraph.Id,
+            NativeBase = paragraph,
+            Margins = DirectMargins(paragraph, true, paragraph, styled.Paragraph, styled.Paragraph),
+            UseStyleIndents = false
+        };
+    }
+
     private async Task WriteDeletedInlineAsync(RevisionSource source, DeletedParagraphs body, XmlWriter writer, WordParagraph history,
-        ParagraphContinuation current, XmlSourcePosition position, bool plainHistoricalFragment, CrossingCommentStarts? crossingComments)
+        ParagraphContinuation current, XmlSourcePosition position, bool plainHistoricalFragment, CrossingCommentStarts? crossingComments,
+        ParagraphContinuation? interior)
     {
         var previous = deletionBody; deletionBody = source;
         try
@@ -1474,14 +1507,15 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 {
                     if (index == 0 && current.Heading != xml.Is(OdfPackage.Text, "h"))
                     { context.Unsupported("This deletion starts with a different paragraph/heading kind; the current kind is retained."); }
+                    var properties = PropertiesAt(index);
                     if (index != 0)
                     {
                         var definition = styles.Find(true, xml.Reader.GetAttribute("style-name", OdfPackage.Text), stylesDocument);
-                        if (styles.ParagraphFormat(definition, inherited) != current.Format || current.Heading != xml.Is(OdfPackage.Text, "h"))
+                        if (styles.ParagraphFormat(definition, inherited) != properties.Format || current.Heading != xml.Is(OdfPackage.Text, "h"))
                         { context.Unsupported("Historical paragraph formatting across this deletion has no qualified revision mapping; current formatting is retained."); }
                     }
                     xml.CheckAttributes((OdfPackage.Text, "style-name"), (OdfPackage.Text, "outline-level"), (OdfPackage.Text, "restart-numbering"), (OdfPackage.Text, "start-value"), (OdfPackage.Text, "is-list-header"));
-                    var leading = current.Format.Paragraph.LeadingIndent(current.List, true, context);
+                    var leading = properties.Format.Paragraph.LeadingIndent(properties.List, true, context);
                     if (plainHistoricalFragment)
                     {
                         var getters = Variables.HasHistoricalGetters(xml.ParagraphPosition, out var needsBookmarks);
@@ -1490,20 +1524,22 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         if (crossingComments.HasValue || comment || getters && !needsBookmarks || bookmarks && (!needsGetters || getters))
                         { await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, crossingComments).ConfigureAwait(false); }
                     }
-                    await WriteParagraphContentAsync(xml, writer, history, current.Format.Paragraph, leading, null, false).ConfigureAwait(false);
+                    await WriteParagraphContentAsync(xml, writer, history, properties.Format.Paragraph, leading, null, false).ConfigureAwait(false);
                     index++;
                     if (index != body.Count)
                     {
                         await history.NextDeletedParagraphAsync().ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
                         if (current.MoveFrom is { } origin) { await origin.EndMoveRangeAsync(writer).ConfigureAwait(false); }
                         var mark = index < body.Count - 1 ? CurrentRevisions.Next(source) : CurrentRevisions.ContinuationMark(position, current.Position);
-                        await current.StartAsync(writer, mark, first: false, columnBreak: false, context).ConfigureAwait(false);
+                        await PropertiesAt(index).StartAsync(writer, mark, first: false, columnBreak: false, context).ConfigureAwait(false);
                     }
                 }
             }
             await history.FinishDeletedFragmentAsync().ConfigureAwait(false);
         }
         finally { deletionBody = previous; }
+
+        ParagraphContinuation PropertiesAt(int index) => index == 1 && interior is { } original ? original : current;
     }
 
     private readonly record struct ParagraphContinuation(XmlSourcePosition Position, WordStyleFormat Format, string? Style, WordListParagraph? List,
