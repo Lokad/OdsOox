@@ -655,11 +655,15 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         { Section = NumberSignSection.Positive };
                 }
             }
-            var feet = locale is (BritishEnglishLocale or FrenchLocale) && signMask is ("# ??/??" or "# 00/??")
+            var frenchGroupedZeroFilled = locale == FrenchLocale && fractionDisplayLoss
+                && signMask is ("#,##0 00/??" or "#,##0 000/???");
+            var feet = frenchGroupedZeroFilled
+                || locale is (BritishEnglishLocale or FrenchLocale) && signMask is ("# ??/??" or "# 00/??")
                 || IsGroupedSignFraction(signMask) || englishSignLocale && signMask == "#,##0 00/??"
                 || locale == FrenchLocale && signMask is ("#,##0 ??/??" or "#,##0 ???/???" or "#,##0 ??/32")
                 || locale == BritishEnglishLocale && signMask is ("#,##0 ?/16" or "#,##0 ??/32");
-            var metres = (locale, signMask) is (GermanLocale, "#,##0 ???/???")
+            var metres = frenchGroupedZeroFilled
+                || (locale, signMask) is (GermanLocale, "#,##0 ???/???")
                 or (FrenchLocale or BritishEnglishLocale or GermanLocale, "#,##0 ?/16" or "#,##0 ??/32")
                 || (locale == BritishEnglishLocale && IsGroupedSignFraction(signMask)
                     || (locale, signMask) is (GermanLocale, "#,##0 ??/??")

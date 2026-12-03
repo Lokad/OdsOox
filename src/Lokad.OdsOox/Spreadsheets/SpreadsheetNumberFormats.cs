@@ -50,7 +50,9 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             or (OdsNumberStyleReader.FrenchLocale or OdsNumberStyleReader.GermanLocale or OdsNumberStyleReader.BritishEnglishLocale,
                 "#,##0 ??/??\" m\"" or "#,##0 ???/???\" m\"") =>
             "Excel uses its configured grouping separator and can display zero for small nonzero values in this grouped fraction picture.",
-        (OdsNumberStyleReader.FrenchLocale, "#,##0 00/??" or "#,##0 000/???") =>
+        (OdsNumberStyleReader.FrenchLocale,
+            "#,##0 00/??" or "#,##0 000/???" or "#,##0 00/??\" ft\"" or "#,##0 000/???\" ft\""
+                or "#,##0 00/??\" m\"" or "#,##0 000/???\" m\"") =>
             "Excel uses its configured grouping separator in this grouped fraction picture.",
         (OdsNumberStyleReader.FrenchLocale or OdsNumberStyleReader.BritishEnglishLocale or OdsNumberStyleReader.GermanLocale,
             "#,##0 ?/16" or "#,##0 ?/16\" m\"")
