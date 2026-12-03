@@ -5,13 +5,19 @@ namespace Lokad.OdsOox;
 
 internal readonly record struct PrintStart(uint? Number);
 internal sealed record PrintMeasure(double Inches, string Native);
-internal sealed record PrintStoryArea(double? Height, double? Gap, bool? Automatic)
+internal sealed record PrintStoryArea(double? Height, double? Gap, bool? Automatic, bool CalcProducer)
 {
-    public PrintStoryArea Overlay(PrintStoryArea child) => new(child.Height ?? Height, child.Gap ?? Gap, child.Automatic ?? Automatic);
+    public PrintStoryArea Overlay(PrintStoryArea child) => new(child.Height ?? Height, child.Gap ?? Gap, child.Automatic ?? Automatic, CalcProducer);
 
-    // A fixed extent already includes the body gap. Calc scales that extent with
-    // the sheet, while Excel keeps the page margins fixed.
-    public double Reservation(double scale) => Automatic == false ? (Height ?? 0) * scale : (Height ?? 0) + (Gap ?? 0);
+    public double Reservation(double scale)
+    {
+        var height = Height ?? 0;
+        var gap = Gap ?? 0;
+        // A fixed extent includes the gap and scales with the sheet. Calc also
+        // measures the automatic minimum against the text height plus the gap.
+        if (Automatic == false) { return height * scale; }
+        return CalcProducer ? Math.Max(height, gap) : height + gap;
+    }
 }
 internal sealed record PrintStories(string? Header, string? Footer, string? EvenHeader, string? EvenFooter, string? FirstHeader, string? FirstFooter)
 {
@@ -269,7 +275,7 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected print header/footer style text."); }
             }
         }
-        return new(height, gap, automatic);
+        return new(height, gap, automatic, calcProducer);
     }
 
     private async Task ReadAreaContentAsync(XmlPart xml)
