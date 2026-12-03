@@ -168,6 +168,50 @@ public sealed class SpreadsheetStyleTests
     }
 
     [Fact]
+    public async Task WideStyledBlankRunKeepsExplicitCellsAndAdjacentValues()
+    {
+        await WithOutput("", """
+            <office:automatic-styles>
+            <style:style style:name="Marked" style:family="table-cell"><style:table-cell-properties fo:background-color="#DD9922"/></style:style>
+            </office:automatic-styles>
+            """, """
+            <table:table table:name="Widths">
+              <table:table-row table:number-rows-repeated="96"/>
+              <table:table-row>
+                <table:table-cell office:value-type="float" office:value="7"/>
+                <table:table-cell table:number-columns-repeated="720" table:style-name="Marked"/>
+                <table:table-cell office:value-type="float" office:value="9"/>
+              </table:table-row>
+            </table:table>
+            """, zip =>
+        {
+            var sheet = Read(zip, "xl/worksheets/sheet1.xml");
+            var row = Assert.Single(sheet.Descendants(Main + "row"));
+            Assert.Equal("97", row.Attribute("r")?.Value);
+            var cells = row.Elements(Main + "c").ToArray();
+            Assert.Equal(722, cells.Length);
+            Assert.Equal("A97", cells[0].Attribute("r")?.Value);
+            Assert.Equal("7", cells[0].Element(Main + "v")?.Value);
+            Assert.Equal("AAT97", cells[^1].Attribute("r")?.Value);
+            Assert.Equal("9", cells[^1].Element(Main + "v")?.Value);
+            var blanks = cells[1..^1];
+            Assert.Equal("B97", blanks[0].Attribute("r")?.Value);
+            Assert.Equal("Z97", blanks[24].Attribute("r")?.Value);
+            Assert.Equal("AA97", blanks[25].Attribute("r")?.Value);
+            Assert.Equal("ZZ97", blanks[700].Attribute("r")?.Value);
+            Assert.Equal("AAA97", blanks[701].Attribute("r")?.Value);
+            Assert.Equal("AAS97", blanks[^1].Attribute("r")?.Value);
+            var style = Assert.IsType<XAttribute>(blanks[0].Attribute("s")).Value;
+            Assert.NotEqual(cells[0].Attribute("s")?.Value, style);
+            Assert.All(blanks, cell =>
+            {
+                Assert.Equal(style, cell.Attribute("s")?.Value);
+                Assert.Empty(cell.Elements());
+            });
+        });
+    }
+
+    [Fact]
     public async Task RepeatedFixedRowsKeepTheirExplicitNativeHeights()
     {
         await WithOutput("", """

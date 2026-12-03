@@ -25,6 +25,7 @@ internal sealed class RowBuffer : IDisposable
     private long textScratch;
     private long largeTextScratch;
     private long hyperlinkScratch;
+    private char[]? writeBuffer;
     private readonly List<CellData> cells = [];
     private readonly List<CellPlacement> placements = [];
     public IReadOnlyList<CellData> Cells => cells;
@@ -38,9 +39,9 @@ internal sealed class RowBuffer : IDisposable
         reservation = context.Reserve(budget, 256 * 1024);
     }
 
-    // After cell parsing, an empty row can reuse the admitted text scratch
-    // for several native row elements at a time.
-    public char[] AllocateEmptyRowWriteBuffer() => new char[4096];
+    // The row's base admission covers this buffer in the writing phase,
+    // when the bounded parsing scratch is no longer live.
+    public char[] GetWriteBuffer() => writeBuffer ??= new char[4096];
 
     public string RetainText(StringBuilder builder)
     {

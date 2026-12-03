@@ -269,7 +269,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         // Preserve the explicit row elements so that the sheet default cannot own their height.
         const string prefix = "<row r=\"";
         var suffix = "\" ht=\"" + height.ToString("R", CultureInfo.InvariantCulture) + "\" customHeight=\"1\" />";
-        var buffer = row.AllocateEmptyRowWriteBuffer();
+        var buffer = row.GetWriteBuffer();
         var maximumRowLength = prefix.Length + SheetGeometry.MaxRows.ToString(CultureInfo.InvariantCulture).Length + suffix.Length;
         var written = 0;
         context.Cell = null;
@@ -288,6 +288,37 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             suffix.AsSpan().CopyTo(buffer.AsSpan(written));
             written += suffix.Length;
         }
+        await writer.WriteRawAsync(buffer, 0, written).ConfigureAwait(false);
+    }
+
+    private async Task WriteBlankCellRunAsync(XmlWriter writer, RowBuffer row, int number, int first, int last, string nativeStyle)
+    {
+        // Keep the cell's explicit style. The address and style index need no XML escaping.
+        const string prefix = "<c r=\"";
+        var suffix = Invariant(number) + "\" s=\"" + nativeStyle + "\" />";
+        var buffer = row.GetWriteBuffer();
+        var maximumCellLength = prefix.Length + 3 + suffix.Length;
+        var written = 0;
+        for (var column = first; column <= last; column++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (buffer.Length - written < maximumCellLength)
+            {
+                context.Cell = Address(column - 1, number);
+                await writer.WriteRawAsync(buffer, 0, written).ConfigureAwait(false);
+                written = 0;
+            }
+
+            prefix.AsSpan().CopyTo(buffer.AsSpan(written));
+            written += prefix.Length;
+            var letters = buffer.AsSpan(written, 3);
+            var position = FormatColumn(column, letters);
+            letters[position..].CopyTo(letters);
+            written += letters.Length - position;
+            suffix.AsSpan().CopyTo(buffer.AsSpan(written));
+            written += suffix.Length;
+        }
+        context.Cell = Address(last, number);
         await writer.WriteRawAsync(buffer, 0, written).ConfigureAwait(false);
     }
 
@@ -434,12 +465,19 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         }
         async Task Blank(int first, int last, int style)
         {
+            var nativeStyle = Invariant(styles.NativeFormat(style));
+            if (last - first + 1 >= 64)
+            {
+                await WriteBlankCellRunAsync(writer, row, number, first, last, nativeStyle).ConfigureAwait(false);
+                return;
+            }
+
             for (var column = first; column <= last; column++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested(); var address = Address(column, number); context.Cell = address;
                 await writer.WriteStartElementAsync(null, "c", Main).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "r", null, address).ConfigureAwait(false);
-                await writer.WriteAttributeStringAsync(null, "s", null, Invariant(styles.NativeFormat(style))).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "s", null, nativeStyle).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
         }
