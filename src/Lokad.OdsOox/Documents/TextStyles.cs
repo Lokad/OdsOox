@@ -931,7 +931,7 @@ internal sealed class TextStyles : IDisposable
             context.Part = part;
             var inheritsKeep = result.Paragraph.KeepNext is not null;
             var inheritsKeepLines = result.Paragraph.KeepLines is not null;
-            var inheritsAlignment = result.Paragraph.Alignment is not null;
+            var inheritedAlignment = result.Paragraph.Alignment;
             var inheritsPageBreak = result.Paragraph.BreakBefore is not null;
             var inheritsTabs = result.Paragraph.Tabs is not null;
             result = result.Overlay(patch);
@@ -960,10 +960,14 @@ internal sealed class TextStyles : IDisposable
             item.NamedKeepLinesOwner = namedKeepLinesOwner;
             if (useNamedAlignmentGraph && item.Key.Paragraph)
             {
-                if (patch.Paragraph.Alignment is not null)
+                if (patch.Paragraph.Alignment is { } alignment)
                 {
                     if (namedAlignmentOwner is not null) { namedAlignmentOwner.HasNamedAlignmentOverride = true; }
-                    else if (!inheritsAlignment && item.Key.Scope == TextStyleScope.Named && SupportsNamedAlignment(result))
+                    var startsAlignment = inheritedAlignment is null && alignment is "center" or "right";
+                    // A distinct physical left reset can own its plain child without reviving the right branch.
+                    var resetsRight = alignment == "left" && inheritedAlignment == "right"
+                        && namedAlignmentOwner is not null && item.Parent == namedAlignmentOwner.Key.Name;
+                    if ((startsAlignment || resetsRight) && item.Key.Scope == TextStyleScope.Named && SupportsNamedAlignment(result))
                     { namedAlignmentOwner = item; }
                 }
                 else if (namedAlignmentOwner is not null && item.Key.Scope == TextStyleScope.Named
@@ -1022,7 +1026,7 @@ internal sealed class TextStyles : IDisposable
             LineSpacing: { Rule: WordLineSpacingRule.Exact, HasCompetingLeading: false } };
 
     private static bool SupportsNamedAlignment(WordStyleFormat format) => SupportsNamedLineGeometry(format)
-        && format.Paragraph is { Alignment: "center" or "right", Left: null or 0, Right: null or 0, FirstLine: null or 0 };
+        && format.Paragraph is { Alignment: "center" or "left" or "right", Left: null or 0, Right: null or 0, FirstLine: null or 0 };
 
     private static bool SupportsNamedPageBreak(WordStyleFormat format)
         => SupportsNamedLineGeometry(format with { Paragraph = format.Paragraph with { BreakBefore = null } });
