@@ -142,7 +142,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         bool? hasDatabaseSyntax = null;
         bool? hasTypedDatabaseSyntax = null;
         var hasSavedReferenceError = source.Contains("#REF!", StringComparison.Ordinal);
-        WorksheetCountPredicate? worksheetCountPredicate = null;
+        WorksheetCountPredicate? worksheetCountPredicate = null, leftWorksheetCount = null;
         WorksheetCountFallback? worksheetCountFallback = null;
         (int Start, int End)? leftCountUnion = null;
         TextJoinBranch? textJoinFirst = null, textJoinSecond = null;
@@ -442,7 +442,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         && frames.Count != 0 && frames[^1].Mapped is { Name: "COUNTIF" or "SUMIF", Arguments.Count: 1 } criteria)
                     { criteria.LiveNumericCriterionArgument = call.Opening; }
                     if (ReadWorksheetCountPredicate(call, rendered) is { } countPredicate)
-                    { worksheetCountPredicate = countPredicate; }
+                    {
+                        worksheetCountPredicate = countPredicate;
+                        if (call.Opening == 0) { leftWorksheetCount = countPredicate; }
+                    }
                     if (conditionalTextJoin is { } join)
                     {
                         var branch = new TextJoinBranch(rendered, join.Text, join.Array);
@@ -1011,7 +1014,13 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         { context.Unsupported("FILTER can return blank cells from its data or fallback. The live target formula represents these as empty text."); }
         if (hasSavedReferenceError) { RewriteSavedReferenceArgument(frames[0]); }
         ReducePower(frames[0], ref callSequence, ref powerText);
-        ReduceScalarComparison(frames[0], wholeFormula: true, worksheetCountPredicate);
+        if (leftWorksheetCount is { } leftCount && worksheetCountPredicate is { } rightCount
+            && CompileWorksheetCountUnionComparison(leftCount, rightCount) is { } unionComparison)
+        {
+            CheckNesting(unionComparison, "COUNT");
+            ReplaceTail(0, unionComparison, numeric: false);
+        }
+        else { ReduceScalarComparison(frames[0], wholeFormula: true, worksheetCountPredicate); }
         // Keep existing direct selection ahead of mapped IF, then mapped POWER.
         var switchSite = composedSwitch.Seen ? composedSwitch.Candidate : composedMappedSwitch.Candidate;
         if (unqualifiedCaseComparison)

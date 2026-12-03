@@ -1515,6 +1515,80 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("=", true)]
+    [InlineData("<>", false)]
+    [InlineData("<", true)]
+    [InlineData("<=", false)]
+    [InlineData(">", true)]
+    [InlineData(">=", false)]
+    public async Task WorksheetCountUnionComparisonRetainsBothEditableOperandsAndBooleanCache(string operation, bool cached)
+    {
+        using var input = Input(Cell($"of:=count(([.D2:.E4]~[.D2])) {operation} COUNT([.A2]~[.A3:.B3])",
+            "boolean", cached ? "true" : "false"), "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Empty(formula.Attributes());
+        const string first = "IF(IFERROR(AND(ISREF(D2:E4),ISREF(D2)),FALSE()),SUM(SUMPRODUCT(--(ISNUMBER(D2:E4)+ISLOGICAL(D2:E4)>0)),SUMPRODUCT(--(ISNUMBER(D2)+ISLOGICAL(D2)>0))),0)";
+        const string second = "IF(IFERROR(AND(ISREF(A2),ISREF(A3:B3)),FALSE()),SUM(SUMPRODUCT(--(ISNUMBER(A2)+ISLOGICAL(A2)>0)),SUMPRODUCT(--(ISNUMBER(A3:B3)+ISLOGICAL(A3:B3)>0))),0)";
+        Assert.Equal(first + operation + second, formula.Value);
+        Assert.Equal("b", cell.Attribute("t")?.Value);
+        Assert.Equal(cached ? "1" : "0", cell.Element(S + "v")?.Value);
+    }
+
+    [Theory]
+    [InlineData(false, "COUNT([.A2]~[.C4:.C5])>=COUNT([.F4]~[.H4:.H5])", "COUNT((A2,C4:C5))>=COUNT((F4,H4:H5))")]
+    [InlineData(true, "COUNT([.A2];[.C4:.C5])<=COUNT([.F4]~[.H4:.H5])", "COUNT(A2,C4:C5)<=COUNT((F4,H4:H5))")]
+    [InlineData(true, "COUNT([.A2]~[.C4:.C5])<>COUNT([.F:.F]~[.H4:.H5])", "COUNT((A2,C4:C5))<>COUNT((F:F,H4:H5))")]
+    [InlineData(true, "(COUNT([.A2]~[.C4:.C5]))<COUNT([.F4]~[.H4:.H5])", "(COUNT((A2,C4:C5)))<COUNT((F4,H4:H5))")]
+    public async Task WorksheetCountUnionComparisonKeepsAdjacentNativeScopes(bool calc, string source, string expected)
+    {
+        using var input = Input(Cell("of:=" + source, "boolean", "false"), "");
+        if (calc) { MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>"); }
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal(expected, Assert.Single(Cells(zip)).Element(S + "f")?.Value);
+    }
+
+    [Theory]
+    [InlineData("<", false)]
+    [InlineData("<=", true)]
+    public async Task WorksheetCountUnionComparisonBudgetsTheEntireOperator(string comparison, bool overlength)
+    {
+        var left = string.Join('~', Enumerable.Repeat("[.A2]", 57));
+        var right = string.Join('~', Enumerable.Repeat("[.$BB$2]", 78));
+        using var input = Input(Cell($"of:=COUNT({left}){comparison}COUNT({right})", "boolean", "true"), "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>");
+        if (!overlength)
+        {
+            using var output = await Convert(input);
+            using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+            Assert.Equal(8192, Assert.IsType<XElement>(Assert.Single(Cells(zip)).Element(S + "f")).Value.Length);
+            return;
+        }
+
+        using var partial = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            input, partial, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("8192-character bound", Assert.Single(strict.Diagnostics).Message, StringComparison.Ordinal);
+
+        input.Position = 0;
+        using var fallback = new MemoryStream();
+        var warnings = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, fallback, new(UnsupportedContentHandling.AllowLossy), budget, warnings, CancellationToken.None);
+        Assert.Contains("Lossy conversion retains native COUNT", Assert.Single(warnings.Diagnostics).Message);
+        using var fallbackZip = new ZipArchive(fallback, ZipArchiveMode.Read, true);
+        var expectedLeft = string.Join(',', Enumerable.Repeat("A2", 57));
+        var expectedRight = string.Join(',', Enumerable.Repeat("$BB$2", 78));
+        Assert.Equal($"COUNT(({expectedLeft}))<=COUNT(({expectedRight}))", Assert.Single(Cells(fallbackZip)).Element(S + "f")?.Value);
+    }
+
+    [Theory]
     [InlineData(true, "COUNT([.A2:.C4])>=2", "range>=2")]
     [InlineData(true, "(2<=COUNT([.A2:.C4];[.B2]))", "(2<=SUM(range,cell))")]
     [InlineData(true, "COUNT([.A2:.C4]~[.B2])<>2", "IF(IFERROR(AND(ISREF(A2:C4),ISREF(B2)),FALSE()),SUM(SUMPRODUCT(--(ISNUMBER(A2:C4)+ISLOGICAL(A2:C4)>0)),SUMPRODUCT(--(ISNUMBER(B2)+ISLOGICAL(B2)>0))),0)<>2")]

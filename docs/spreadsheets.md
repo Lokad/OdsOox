@@ -649,9 +649,9 @@ Deleting a complete member of that union makes the whole count zero.
 A whole-cell scalar expression can negate `COUNT` over one direct reference
 or union, or combine it with one numeric literal in a single addition,
 subtraction, multiplication or division. A whole cell can also combine two direct
-local `COUNT` unions in one of those operations. Each union returns zero if a complete
-member is deleted. Parentheses around the `COUNT` operands are allowed. A complete Boolean comparison can compare a direct COUNT form
-with a nonnegative integer literal up to 2^53 in either order.
+local `COUNT` unions in one of those operations. Parentheses can wrap the arithmetic
+operands. A complete Boolean comparison can compare two unwrapped direct local `COUNT`
+unions, or a direct `COUNT` form with a nonnegative integer literal up to 2^53 in either order.
 A whole-cell scalar `IF` can use the comparison over one direct reference or union.
 Its branches accept scalar literals, direct cells and literal error expressions and
 evaluate only when selected. Separate references qualify for text-literal and

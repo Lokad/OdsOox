@@ -115,6 +115,21 @@ internal sealed partial class OpenFormula
         return countFirst ? term + operation + threshold.Text : threshold.Text + operation + term;
     }
 
+    private string? CompileWorksheetCountUnionComparison(WorksheetCountPredicate left, WorksheetCountPredicate right)
+    {
+        if (frames.Count != 1 || tokens.Count != 3 || left.Shape != WorksheetCountShape.ReferenceUnion
+            || right.Shape != WorksheetCountShape.ReferenceUnion
+            || !ReferenceEquals(tokens[0].Text, left.Carrier) || !ReferenceEquals(tokens[2].Text, right.Carrier)
+            || !IsWorksheetCountComparison(tokens[1].Text))
+        { return null; }
+
+        var operation = tokens[1].Text;
+        if (left.Term is not { } first || right.Term is not { } second
+            || first.Length + operation.Length + second.Length > MaxFormulaLength)
+        { return OverlengthWorksheetCount(); }
+        return first + operation + second;
+    }
+
     private bool IsWorksheetCountStatusArm((int Start, int End) argument)
     {
         var (start, end) = Unwrap(argument);
