@@ -703,10 +703,12 @@ Pages keep dimensions, margins, orientation, vertical alignment and supported nu
 The explicit default layout supplies defaults. Initial layout and stories use the first-block
 master or Writer's last `Standard`. Nonempty `style:display-name` overrides `style:name`.
 Paragraph and table masters start pages, including repeats. Cell assignments are inactive.
-Restarts need page starts. Inherited `auto` clears breaks and restarts. Ordinary page breaks
-keep the section. Geometry changes, master assignments, numbering resets and table boundaries
-retain section controls. Later master-bound restarts use odd/even sections, parity pages,
-shared stories and authored margins.
+Restarts need page starts. Inherited `auto` clears breaks and restarts. Paired
+`fo:break-before="auto"` and `fo:break-after="auto"` on one paragraph property element clear
+both inherited breaks. Other same-element break pairs fail. Ordinary page breaks keep the section.
+Geometry changes, master assignments, numbering resets and table boundaries retain section
+controls. Later master-bound restarts use odd/even sections, parity pages, shared stories and
+authored margins.
 
 Editable horizontal grids need Word-compatible metrics, explicit base height and zero ruby
 height. Snap flags inherit and reset. Disabling the grid clears inheritance and omits validated

@@ -844,7 +844,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             IndentAttributes.EndAlign => ParagraphIndentDeclaration.EndAligned,
             _ => ParagraphIndentDeclaration.None
         };
-        if (before && after) { context.Invalid("Break-before and break-after cannot share one paragraph property element."); }
+        if (before && after && format is not { BreakBefore: "auto", BreakAfter: "auto" })
+        { context.Invalid("Break-before and break-after cannot share one paragraph property element."); }
         if (all == default && top == default && left == default && bottom == default && right == default && join is null && shadow is null) { return format; }
         return format with
         {

@@ -34,6 +34,64 @@ public sealed class PlainPageBreakTests
     }
 
     [Fact]
+    public async Task PairedAutomaticBreaksClearBothInheritedParagraphBoundaries()
+    {
+        const string styles = """
+            <office:styles>
+              <style:style style:name="Before" style:family="paragraph">
+                <style:paragraph-properties fo:break-before="page"/>
+              </style:style>
+              <style:style style:name="After" style:family="paragraph">
+                <style:paragraph-properties fo:break-after="page"/>
+              </style:style>
+              <style:style style:name="Both" style:family="paragraph" style:parent-style-name="Before">
+                <style:paragraph-properties fo:break-after="page"/>
+              </style:style>
+            </office:styles>
+            """;
+        const string automatic = """
+            <style:style style:name="Reset" style:family="paragraph" style:parent-style-name="Both">
+              <style:paragraph-properties fo:break-before="auto" fo:break-after="auto"/>
+            </style:style>
+            """;
+        const string body = """
+            <text:p>Lead</text:p>
+            <text:p text:style-name="Before">Before break</text:p>
+            <text:p text:style-name="Reset">Stays in flow</text:p>
+            <text:p>Stays after reset</text:p>
+            <text:p text:style-name="After">After break</text:p>
+            <text:p>After boundary</text:p>
+            """;
+        using var source = TextDocumentConversionTests.Package(body, automatic, styles);
+        await Inspect(await TextDocumentConversionTests.ConvertBytes(source), path =>
+        {
+            Assert.Single(DocumentSections.Read(path));
+            using var zip = ZipFile.OpenRead(path);
+            var paragraphs = TextDocumentConversionTests.Read(zip, "word/document.xml").Descendants(W + "p").ToArray();
+            Assert.Equal(6, paragraphs.Length);
+            Assert.Equal(new[] { "Before break", "After boundary" },
+                paragraphs.Where(p => p.Element(W + "pPr")?.Element(W + "pageBreakBefore") is not null)
+                    .SelectMany(p => p.Descendants(W + "t")).Select(t => t.Value));
+        });
+    }
+
+    [Theory]
+    [InlineData("page", "auto")]
+    [InlineData("auto", "page")]
+    [InlineData("page", "page")]
+    public async Task SameElementPairWithAnActiveBreakStillFails(string before, string after)
+    {
+        const string body = """<text:p>Lead</text:p><text:p text:style-name="Break">Break</text:p>""";
+        var style = $"""
+            <style:style style:name="Break" style:family="paragraph">
+              <style:paragraph-properties fo:break-before="{before}" fo:break-after="{after}"/>
+            </style:style>
+            """;
+        using var source = TextDocumentConversionTests.Package(body, style, "");
+        await TextDocumentTableEdgeTests.Reject(source, ConversionFailure.InvalidInput);
+    }
+
+    [Fact]
     public async Task APageNumberResetStillUsesASectionBoundary()
     {
         using var source = Source("before", "style:page-number=\"7\"", "");
