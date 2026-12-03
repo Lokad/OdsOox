@@ -342,7 +342,7 @@ public sealed class SpreadsheetNumberFormatTests
     [Fact]
     public async Task StandaloneFixedSixteenthsKeepBlankWholeSlots()
     {
-        await WithOutput("", StandaloneBlankWholeStyles(BlankWholeFixedFractionField), Table("""
+        await WithOutput("", StandaloneFractionStyles(BlankWholeFixedFractionField), Table("""
             <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-0.5"/>
             """), zip =>
         {
@@ -359,12 +359,48 @@ public sealed class SpreadsheetNumberFormatTests
     public async Task UnqualifiedFixedBlankWholeShapesStillRequireLossPermission(string before, string after)
     {
         var field = BlankWholeFixedFractionField.Replace(before, after, StringComparison.Ordinal);
-        using var source = SpreadsheetStyleTests.Package("", StandaloneBlankWholeStyles(field),
+        using var source = SpreadsheetStyleTests.Package("", StandaloneFractionStyles(field),
             Table("""<table:table-cell table:style-name="Cell" office:value-type="float" office:value="0.5"/>"""));
         await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
     }
 
-    private static string StandaloneBlankWholeStyles(string field) => $"""
+    [Theory]
+    [InlineData(2, 3, 1, "[$-409]# #?0/??")]
+    [InlineData(1, 2, 0, "[$-409]# #?/??")]
+    [InlineData(1, 30, 0, "[$-409]# #############################?/??")]
+    public async Task VariableFractionNumeratorsKeepOptionalAndZeroSlots(int minimum, int maximum, int zeros, string expected)
+    {
+        await WithOutput("", StandaloneFractionStyles(OptionalNumeratorField(minimum, maximum, zeros, VariableDenominator)),
+            Table("""<table:table-cell table:style-name="Cell" office:value-type="float" office:value="-3"/>"""), zip =>
+        {
+            var cell = Cell(zip);
+            Assert.Equal("-3", (string?)cell.Element(Main + "v"));
+            Assert.Equal(expected, Code(zip, cell));
+        });
+    }
+
+    [Theory]
+    [InlineData(2, 1, VariableDenominator)]
+    [InlineData(1, 31, VariableDenominator)]
+    [InlineData(2, 3, """number:denominator-value="16" """)]
+    [InlineData(2, 3, VariableDenominator + """loext:zeros-denominator-digits="1" """)]
+    public async Task UnqualifiedOptionalNumeratorsRetainTheirDiagnostic(int minimum, int maximum, string denominator)
+    {
+        var field = OptionalNumeratorField(minimum, maximum, 0, denominator);
+        using var source = SpreadsheetStyleTests.Package("", StandaloneFractionStyles(field),
+            Table("""<table:table-cell table:style-name="Cell" office:value-type="float" office:value="0.5"/>"""));
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+    }
+
+    private const string VariableDenominator = """number:min-denominator-digits="2" number:max-denominator-value="99" """;
+
+    private static string OptionalNumeratorField(int minimum, int maximum, int zeros, string denominator) => $"""
+        <number:fraction xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"
+            number:min-integer-digits="0" number:min-numerator-digits="{minimum}" loext:max-numerator-digits="{maximum}"
+            loext:zeros-numerator-digits="{zeros}" {denominator}/>
+        """;
+
+    private static string StandaloneFractionStyles(string field) => $"""
         <office:automatic-styles>
           <number:number-style style:name="Fixed" number:language="en" number:country="US">{field}</number:number-style>
           <style:style style:name="Cell" style:family="table-cell" style:data-style-name="Fixed"/>

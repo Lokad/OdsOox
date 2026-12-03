@@ -161,7 +161,8 @@ negatives can also mix caps of 99 for nonnegative values and 999 for negatives. 
 and blank-whole sign pairs require loss permission in differential formats.
 
 Calc's extended zero-filled numerators stay editable in worksheet pictures capped at 99 or
-999 with explicit minima. An explicit maximum numerator width must equal its minimum.
+999 with explicit minima. A wider maximum numerator retains leading optional slots up to
+30 total slots, including in pictures with a zero-filled numerator.
 Matching fully zero-filled sign sections support mixed and improper two- and three-digit
 pictures in en-US, en-GB and fr-FR, plus grouped pictures in en-US and en-GB. A literal
 ` ft` works in two-digit grouped English pictures and ungrouped mixed British and French
