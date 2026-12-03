@@ -141,7 +141,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         bool? hasDatabaseSyntax = null;
         bool? hasTypedDatabaseSyntax = null;
         var hasSavedReferenceError = source.Contains("#REF!", StringComparison.Ordinal);
-        WorksheetCountPredicate? worksheetCountCondition = null;
+        WorksheetCountPredicate? worksheetCountPredicate = null;
         var hasUnreducedArea = false;
         var absentWorksheetReferences = 0;
         var trackAbsentWorksheetChoices = source.Contains('[') && HasFunctionSyntax(source, "IFERROR(");
@@ -159,7 +159,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (operand && (tokens.Count != frame.Start || !frame.Function)) { Invalid(); }
                 if (!FinishReferenceTerm(ref frame, absentWorksheetReferences, source.AsSpan(position))) { return Unsupported(MissingWorksheetOperator); }
                 ReducePower(frame, ref callSequence, ref powerText);
-                ReduceScalarComparison(frame, IsWholeFormulaGroup(frame, source.AsSpan(position)));
+                ReduceScalarComparison(frame, IsWholeFormulaGroup(frame, source.AsSpan(position)), worksheetCountPredicate);
                 frame = CaptureFailedIndexArguments(frame);
                 FinishArgument(frame, position > lastErrorInspector, hasSavedReferenceError);
                 if (deferredPowerChoiceCharacters != 0 && frame.Opening == 0)
@@ -188,7 +188,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     pendingMappedSwitch = default;
                 }
                 var containsAbsence = absentWorksheetReferences > frame.AbsentAtOpen;
-                if (TryCompileWorksheetNumericFunction(frame, source.AsSpan(position + 1), worksheetCountCondition) is { } numericFunction)
+                if (TryCompileWorksheetNumericFunction(frame, source.AsSpan(position + 1), worksheetCountPredicate) is { } numericFunction)
                 {
                     ReplaceTail(frame.Opening, numericFunction, numeric: tokens[frame.Opening].Text == "COUNT(");
                     position++;
@@ -405,7 +405,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         && frames.Count != 0 && frames[^1].Mapped is { Name: "COUNTIF" or "SUMIF", Arguments.Count: 1 } criteria)
                     { criteria.LiveNumericCriterionArgument = call.Opening; }
                     if (ReadWorksheetCountPredicate(call, rendered) is { } countPredicate)
-                    { worksheetCountCondition = countPredicate; }
+                    { worksheetCountPredicate = countPredicate; }
                     ReplaceMapped(call, rendered);
                     if (liveUnionChoice is not null)
                     { tokens[^1] = tokens[^1] with { ConditionalSumChoice = liveUnionChoice with { End = tokens.Count } }; }
@@ -454,7 +454,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (!frame.Function || operand && tokens.Count != frame.Start) { Invalid(); }
                 if (!FinishReferenceTerm(ref frame, absentWorksheetReferences, source.AsSpan(position))) { return Unsupported(MissingWorksheetOperator); }
                 ReducePower(frame, ref callSequence, ref powerText);
-                ReduceScalarComparison(frame, wholeFormula: false);
+                ReduceScalarComparison(frame, wholeFormula: false, worksheetCount: null);
                 frame = CaptureFailedIndexArguments(frame);
                 FinishArgument(frame, position > lastErrorInspector, hasSavedReferenceError);
                 if (deferredPowerChoiceCharacters != 0 && frame.Opening == 0)
@@ -964,7 +964,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         { context.Unsupported("FILTER can return blank cells from its data or fallback. The live target formula represents these as empty text."); }
         if (hasSavedReferenceError) { RewriteSavedReferenceArgument(frames[0]); }
         ReducePower(frames[0], ref callSequence, ref powerText);
-        ReduceScalarComparison(frames[0], wholeFormula: true);
+        ReduceScalarComparison(frames[0], wholeFormula: true, worksheetCountPredicate);
         // Keep existing direct selection ahead of mapped IF, then mapped POWER.
         var switchSite = composedSwitch.Seen ? composedSwitch.Candidate : composedMappedSwitch.Candidate;
         if (unqualifiedCaseComparison)

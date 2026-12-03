@@ -1331,6 +1331,36 @@ public sealed class SpreadsheetFormulaTests
         Assert.Equal("6", cell.Element(S + "v")?.Value);
     }
 
+    [Theory]
+    [InlineData(true, "COUNT([.A2:.C4])>=2", "range>=2")]
+    [InlineData(true, "(2<=COUNT([.A2:.C4];[.B2]))", "(2<=SUM(range,cell))")]
+    [InlineData(true, "COUNT([.A2:.C4]~[.B2])<>2", "IF(IFERROR(AND(ISREF(A2:C4),ISREF(B2)),FALSE()),SUM(SUMPRODUCT(--(ISNUMBER(A2:C4)+ISLOGICAL(A2:C4)>0)),SUMPRODUCT(--(ISNUMBER(B2)+ISLOGICAL(B2)>0))),0)<>2")]
+    [InlineData(false, "COUNT([.A2:.C4])>=2", "COUNT(A2:C4)>=2")]
+    [InlineData(true, "COUNT([.A2:.C4])>=2.5", "COUNT(A2:C4)>=2.5")]
+    [InlineData(true, "COUNT([.A:.A])>=2", "COUNT(A:A)>=2")]
+    [InlineData(true, "COUNT([.A2:.C4];1)>=2", "COUNT(A2:C4,1)>=2")]
+    public async Task WorksheetCountComparisonKeepsBooleanResultAndReferenceScope(bool calc, string source, string expression)
+    {
+        using var input = Input(Cell("of:=" + source, "boolean", "true"), "");
+        if (calc) { MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>"); }
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal(expression.Replace("range", TypedCount("A2:C4"), StringComparison.Ordinal)
+            .Replace("cell", TypedCount("B2"), StringComparison.Ordinal), formula.Value);
+        Assert.Empty(formula.Attributes());
+        Assert.Equal("b", cell.Attribute("t")?.Value);
+        Assert.Equal("1", cell.Element(S + "v")?.Value);
+
+        static string TypedCount(string reference) =>
+            $"IF(IFERROR(ISREF({reference}),FALSE()),SUMPRODUCT(--(ISNUMBER({reference})+ISLOGICAL({reference})>0)),COUNT({reference}))";
+    }
+
+    [Fact]
+    public async Task OverlengthWorksheetCountComparisonUsesNativeCountOnlyWithLossPermission()
+        => await AssertOverlengthWorksheetCount("@>=1", "@>=1");
+
     [Fact]
     public async Task OverlengthWorksheetCountUsesNativeCountOnlyWithLossPermission()
         => await AssertOverlengthWorksheetCount("@", "@");

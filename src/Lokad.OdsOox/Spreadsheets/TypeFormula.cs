@@ -65,9 +65,13 @@ internal sealed partial class OpenFormula
 
     private WorksheetCountPredicate? ReadWorksheetCountPredicate(MappedCall call, string carrier)
     {
-        if (call.Name != "COUNT" || call.Opening is not (1 or 3) || call.Arguments.Count == 0
-            || frames.Count != 2 || frames[1] is not { Opening: 0, Separators: 0, ComparisonSelectionArguments: not null }
-            || tokens[0].Text != "IF(" || !IsCalcWorksheetFormula()) { return null; }
+        if (call.Name != "COUNT" || call.Arguments.Count == 0 || !IsCalcWorksheetFormula()) { return null; }
+        var ifCondition = call.Opening is 1 or 3 && frames.Count == 2
+            && frames[1] is { Opening: 0, Separators: 0, ComparisonSelectionArguments: not null }
+            && tokens[0].Text == "IF(";
+        var wholeComparison = call.Opening - (frames.Count - 1) is 0 or 2
+            && !frames.Exists(static frame => frame.Function);
+        if (!ifCondition && !wholeComparison) { return null; }
 
         var shape = call.Arguments.Count > 1 ? WorksheetCountShape.SeparateReferences : WorksheetCountShape.SingleReference;
         var term = CompileWorksheetCountArguments(call.Arguments, out var overlength);
@@ -82,6 +86,21 @@ internal sealed partial class OpenFormula
     private string? CompileWorksheetCountConditional((int Start, int End) condition,
         (int Start, int End) whenTrue, (int Start, int End) whenFalse, WorksheetCountPredicate count)
     {
+        // A partial deletion can leave a Boolean format over a selected number after Calc reopens the ODS.
+        if (count.Shape == WorksheetCountShape.SeparateReferences
+                ? !IsWorksheetCountStatusArm(whenTrue) || !IsWorksheetCountStatusArm(whenFalse)
+                : !IsQualifiedClassifierScalar(whenTrue) || !IsQualifiedClassifierScalar(whenFalse))
+        { return null; }
+
+        if (CompileWorksheetCountComparison(condition, count) is not { } comparison) { return null; }
+        var conditional = NativeCall("IF", [comparison, TokenText(whenTrue), TokenText(whenFalse)]);
+        if (count.Shape != WorksheetCountShape.SingleReference && conditional.Length > MaxFormulaLength) { return OverlengthWorksheetCount(); }
+        CheckNesting(conditional, "COUNT");
+        return conditional;
+    }
+
+    private string? CompileWorksheetCountComparison((int Start, int End) condition, WorksheetCountPredicate count)
+    {
         var (start, end) = condition;
         if (end != start + 3) { return null; }
         var countFirst = ReferenceEquals(tokens[start].Text, count.Carrier);
@@ -92,18 +111,8 @@ internal sealed partial class OpenFormula
             || value is < 0 or > (1L << 53))
         { return null; }
 
-        // A partial deletion can leave a Boolean format over a selected number after Calc reopens the ODS.
-        if (count.Shape == WorksheetCountShape.SeparateReferences
-                ? !IsWorksheetCountStatusArm(whenTrue) || !IsWorksheetCountStatusArm(whenFalse)
-                : !IsQualifiedClassifierScalar(whenTrue) || !IsQualifiedClassifierScalar(whenFalse))
-        { return null; }
-
         if (count.Term is not { } term) { return OverlengthWorksheetCount(); }
-        var comparison = countFirst ? term + operation + threshold.Text : threshold.Text + operation + term;
-        var conditional = NativeCall("IF", [comparison, TokenText(whenTrue), TokenText(whenFalse)]);
-        if (count.Shape != WorksheetCountShape.SingleReference && conditional.Length > MaxFormulaLength) { return OverlengthWorksheetCount(); }
-        CheckNesting(conditional, "COUNT");
-        return conditional;
+        return countFirst ? term + operation + threshold.Text : threshold.Text + operation + term;
     }
 
     private bool IsWorksheetCountStatusArm((int Start, int End) argument)

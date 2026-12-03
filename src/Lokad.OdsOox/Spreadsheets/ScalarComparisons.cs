@@ -10,13 +10,25 @@ internal sealed partial class OpenFormula
     private int deferredScalarComparisons;
     private bool unqualifiedCaseComparison;
 
-    private void ReduceScalarComparison(Frame frame, bool wholeFormula)
+    private void ReduceScalarComparison(Frame frame, bool wholeFormula, WorksheetCountPredicate? worksheetCount)
     {
         if (frame.Comparison == -1) { return; }
         if (frame.Comparison < 0) { unqualifiedCaseComparison |= CaseSensitive == true; return; }
         var supportedContext = !(frame.Union || namedDefinition && !InOffsetDefinition()
             || validationRange && !validationOffsetList || InArrayCalculation());
         if (!supportedContext && CaseSensitive != true) { return; }
+        if (supportedContext && wholeFormula && worksheetCount is { } count
+            && CompileWorksheetCountComparison((frame.Start, tokens.Count), count) is { } predicate)
+        {
+            // The whole-formula group leaves its opening and closing parentheses on the token stream.
+            if (predicate.Length + 2 * (frames.Count - 1) > MaxFormulaLength) { OverlengthWorksheetCount(); }
+            else
+            {
+                CheckNesting(predicate, "COUNT");
+                ReplaceTail(frame.Start, predicate, numeric: false);
+                return;
+            }
+        }
         var leftArgument = (frame.Start, frame.Comparison);
         var rightArgument = (frame.Comparison + 1, tokens.Count);
         var left = ReadOperand(leftArgument);
