@@ -139,67 +139,61 @@ seven fractional second digits, 255 characters per code and 200 distinct custom 
 workbook, Excel's lower cross-language limit.
 [Excel number formats](https://support.microsoft.com/en-us/excel/get-started/available-number-formats-in-excel)
 
-Fraction pictures support fixed denominators 1–32,768 and explicit all-nine maxima of one
-to 30 digits. Numerator and denominator alignment, integer padding and grouping stay
-independent. Missing `min-integer-digits` selects an improper fraction. Explicit zero keeps
-an optional whole part. Fraction fallbacks require loss permission.
+Fraction pictures support fixed denominators 1–32,768 and explicit all-nine maxima
+of 1–30 digits. Numerator and denominator alignment, integer padding and grouping are
+independent. Omitting `min-integer-digits` selects an improper fraction. Zero keeps an
+optional whole part. Fraction fallbacks require loss permission.
 
-Matching pictures and locales in both sign sections support these fraction formats.
+Matching sign sections use the same picture and locale.
 
-- In en-US, en-GB and fr-FR, `# ??/??`, `??/??`, `# ???/???`, `???/???`, `# ?/8`,
-  `# ?/16` and `# ??/32`. The two ungrouped mixed pictures `# ??/??` and `# ?/16`
-  also work in de-DE, it-IT, es-ES and nl-NL. Spain also supports `# ???/???`.
-- In en-GB and fr-FR, the suffix ` ft` in both `# ??/??` branches. In en-US and en-GB,
-  grouped `#,##0 ??/??` and `#,##0 ???/???` with that optional suffix in both branches,
-  plus fixed `#,##0 ?/8` and `#,##0 ???/100`.
-- En-US worksheets support blue negative parentheses on `# ??/??` with maximum denominator 99.
-  Matching named en-US `# ??/??` pictures support a map at `value()>=1`, with red
-  parentheses below 1. This threshold picture requires loss permission in differential formats.
+| Locale | Qualified sign pictures |
+| --- | --- |
+| en-US, en-GB, fr-FR | `# ??/??`, `??/??`, `# ???/???`, `???/???`, `# ?/8`, `# ?/16`, `# ??/32`. The two `# ??/??` branches can both use ` ft` in en-GB and fr-FR. |
+| de-DE, it-IT, es-ES, nl-NL | Ungrouped mixed `# ??/??` and `# ?/16`. The `# ???/???` picture also qualifies in es-ES. |
+| en-US, en-GB | Grouped `#,##0 ??/??` and `#,##0 ???/???`, optionally with ` ft` in both branches. Fixed grouped pictures include `#,##0 ?/8` and `#,##0 ???/100`. |
+| en-US | Worksheet `# ??/??` capped at 99 supports blue negative parentheses. Matching named `# ??/??` pictures support a map at `value()>=1` with red parentheses below 1. This threshold requires loss permission in differential formats. |
 
-With loss permission, matching it-IT improper `??/??` and de-DE grouped `#,##0 ??/??`
-worksheet pictures capped at 99 retain red parentheses for negatives. Excel can display
-zero for small nonzero values. Matching named fr-FR grouped fixed-sixteenth pictures
-also retain red negatives with loss permission, with possible midpoint rounding
-differences in Excel. Grouped captions use Excel's configured separator.
+En-US ungrouped fixed-sixteenth worksheet pictures keep two blank whole slots and two
+optional numerator slots, standalone or in matching sign pairs. A Calc maximum numerator
+width equal to its explicit minimum is redundant in a fixed worksheet fraction. En-US and
+nl-NL worksheet pairs can mix a cap of 99 for nonnegative values and 999 for red negatives.
+Unequal-cap and blank-whole sign pairs require loss permission in differential formats.
 
-Ungrouped en-US fixed-sixteenth worksheet pictures keep two blank whole slots and two optional
-numerator slots in standalone pictures and matching sign pairs. A Calc maximum numerator width equal to its
-explicit minimum is redundant on a fixed worksheet fraction. En-US and nl-NL worksheet pairs
-with red negatives can mix caps of 99 for nonnegative values and 999 for negatives. These unequal
-and blank-whole sign pairs require loss permission in differential formats.
-With loss permission, named en-US worksheet pairs retain fixed sixteenths for nonnegative
-values and red fixed thirty-seconds for negatives. Excel can round exact midpoints
-differently in either branch.
+With loss permission, worksheet pictures retain the following red negative sections.
 
-Calc's extended zero-filled numerators stay editable in worksheet pictures capped at 99 or
-999 with explicit minima. A wider maximum numerator retains leading optional slots up to
-30 total slots, including in pictures with a zero-filled numerator.
-Matching fully zero-filled sign sections support mixed and improper two- and three-digit
-pictures in en-US, en-GB and fr-FR, plus grouped pictures in en-US and en-GB. A literal
-` ft` works in two-digit grouped English pictures and ungrouped mixed British and French
-pictures. Excel can show one fewer zero in mixed pictures when the value rounds to zero.
-Loss permission retains the editable en-US worksheet picture `# ??/00` with a maximum
-denominator of 99. Excel hides the fractional part when it rounds to zero, while Calc displays
-`0/01`. Other extended zero-filled denominators, grouped sign pictures and suffixes require
-loss permission.
+- Matching it-IT improper `??/??` and de-DE grouped `#,##0 ??/??` capped at 99 keep parentheses.
+- Matching named fr-FR grouped fixed-sixteenth pictures.
+- Named en-US pairs use fixed sixteenths for nonnegative values and fixed thirty-seconds for negatives.
 
-- Explicit maxima through eight digits widen to the same-width all-nine bound when needed
-  and clip excess denominator padding. One warning covers both adjustments when applicable.
+Calc's extended zero-filled numerators stay editable with explicit minima and worksheet
+caps of 99 or 999. Wider numerator maxima keep leading optional slots up to 30 total
+slots, including zero-filled pictures. Matching fully zero-filled sign sections support
+mixed and improper two- and three-digit pictures in en-US, en-GB and fr-FR, and grouped
+pictures in en-US and en-GB. The suffix ` ft` works in two-digit grouped English pictures
+and ungrouped mixed British and French pictures. Excel can show one fewer zero in mixed
+pictures rounded to zero. Loss permission retains editable en-US worksheet `# ??/00` capped at 99.
+Excel hides its rounded-zero fraction, while Calc displays `0/01`. Other extended zero-filled
+denominators, grouped sign pictures and suffixes require loss permission.
+
+- Explicit maxima through eight digits widen to the same-width all-nine bound and clip
+  excess denominator padding as needed, with one warning for either or both adjustments.
 - Without a maximum, explicit numerator minima 0–30 and denominator minima 0–8 select a
   finite picture. A zero denominator minimum keeps one optional slot. The warning gives
-  the chosen all-nine maximum, from 9 to 99,999,999.
-- Other unspecified or unsupported maxima and excess padding outside these profiles use
-  General with a warning. Wider fixed-denominator padding is omitted with a warning.
+  the chosen maximum, from 9 to 99,999,999.
+- Other unspecified or unsupported maxima and excess padding use General with a warning.
+  Wider fixed-denominator padding is omitted with a warning.
 
-Fraction rounding changes only display. Numbers, formula caches and source units stay intact.
-Excel spacing and near-zero displays can differ from Calc. Excel normalizes typed negative zero
-to positive zero. The editors can round halfway values differently in fixed fractions. At one denominator
-digit, Excel suppresses the mixed picture at `±0.0625` and shows `0/1` for the improper picture.
-Calc displays `±1/9`. At eight digits Excel suppresses `±1/99999999`. Wider pictures can yield
-different nonzero approximations. Excel retains all-nine pictures at widths 8–30 with zero or full
-denominator padding. Columns need display room. Pinned Calc displays General at widths 9–18
-in both formats. At widths 19–30 it shows a one-digit fraction in ODS and General in XLSX.
-Other readers can ignore large maxima or source style scope.
+Fraction rounding affects display. Numbers, formula caches and source units stay intact.
+Excel uses its configured grouping separator and normalizes typed negative zero.
+Spacing and near-zero captions can differ. The capped it-IT and de-DE pairs can show zero
+for small nonzero values. Fixed-fraction midpoint differences include the fr-FR grouped
+picture and either branch of the en-US fixed pair. At one denominator digit,
+Excel suppresses mixed `±0.0625` and shows improper `0/1`. Calc shows `±1/9`.
+Excel also suppresses `±1/99999999` and can show different nonzero approximations in wider
+pictures. Excel retains all-nine widths 8–30 with zero or full denominator padding.
+Columns need display room. Pinned Calc uses General at widths 9–18 in ODS and XLSX.
+At 19–30 it shows a one-digit fraction in ODS and General in XLSX. Other readers can
+ignore large maxima or source style scope.
 
 Date, time, percentage and currency cells also retain exact source type, value and unit.
 The `extLst/ext` with URI `urn:lokad:odsoox:source-scalar:1` contains `scalar` in
