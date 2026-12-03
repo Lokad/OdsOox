@@ -999,6 +999,7 @@ internal sealed partial class OpenFormula
             operands[0] = Argument(call.Arguments[0]);
             operands[1] = Argument(call.Arguments[1]);
             var firstField = -1;
+            var rectangles = 0;
             for (var index = 2; index < operands.Length; index++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -1010,8 +1011,11 @@ internal sealed partial class OpenFormula
                 else if (end == start + 1)
                 {
                     var token = tokens[start];
-                    if (!singleCellArray && IsOrderedLocalRectangle(token))
-                    { singleCellArray = true; }
+                    if (IsOrderedLocalRectangle(token))
+                    {
+                        if (rectangles == 2) { return null; }
+                        rectangles++;
+                    }
                     else if (!(token is { ExplicitRange: false, Area.First.Sheet: null } && IsLiveAuthoredCell(argument)))
                     { return null; }
 
@@ -1033,6 +1037,7 @@ internal sealed partial class OpenFormula
                 var reference = operands[firstField];
                 operands[firstField] = multipleFields ? NormalizeLivePayload(reference) : NormalizePayload(reference);
             }
+            singleCellArray = rectangles != 0;
             return operands;
         }
 
