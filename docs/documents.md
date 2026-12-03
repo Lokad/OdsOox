@@ -216,11 +216,11 @@ overrides and resets. Word rounds strokes to eighth-points and distances to poin
 Insets above 31 pt, independent adjacent edges, differently resolved partial boxes and
 unbound vertical padding require loss permission.
 
-Explicit double-border inner stroke, gap and outer stroke widths set the paragraph inset
-and override the generic width. Equal and matching thin/thick presets stay editable.
-Other combinations use an equal double border of similar total width with loss permission.
-Components are inactive on other strokes. Pixels use the generic double-border width
-with a warning.
+Paragraph, table-cell and page double borders use explicit inner stroke, gap and outer
+stroke widths in place of the generic width. Equal and matching thin/thick presets stay
+editable. Loss permission covers unmatched components, which use equal components of
+similar total width, and pixel components, which use the generic width. Components are
+inactive on other strokes. Physical components also set the paragraph inset.
 
 Black, unblurred lower-right shadows stay editable when both offsets match all four
 single-line border widths. Other shadows are omitted with loss permission. Widths outside
@@ -515,10 +515,9 @@ Inherited or ineligible `tb-rl` is omitted. Writer can resave `tbRlV` as `tbRl`,
 orientation on Word reopen.
 
 Collapsed borders choose the wider exact-decimal edge before rounding. Side declarations
-override shorthand, and physical stroke order is independent of edge ownership. Explicit
-double-border components set total width and use Word presets. With loss permission, unmatched
-components use equal ones and pixel components use the generic width. Without explicit
-components, the generic width divides equally into two strokes and one gap (0.25–12 pt each).
+override shorthand, and physical stroke order is independent of edge ownership. Cells use
+the [shared double-border rules](#character-and-paragraph-formatting). Without explicit
+components, the generic width divides equally into two strokes and a gap (0.25–12 pt each).
 Excess comparison precision fails.
 
 Shared edges have one owner. Word can draw competing partial borders separately. Where merges
@@ -585,23 +584,22 @@ keep solid fills and strokes, opacity, line width, and supported shadows and tex
 insets. Empty or collapsed groups, independent child anchors, group style effects,
 transforms and other contours require loss permission.
 
-Grouped connectors keep saved coordinates for straight routes, orthogonal routes
-up to five segments, and one to four open cubic segments matching a DrawingML
-preset within 0.02 mm per control-point axis. Endpoints attach to side midpoints of
-ordinary sibling rectangles. Explicit sides allow two twips per axis of Writer
-rounding. Inferred sides need a unique match within 0.01 mm per axis. Word reroutes
-after edits. Writer DOCX imports can lose live attachments.
+Grouped connectors keep saved straight routes, orthogonal routes of up to five
+segments, and one to four open cubic segments matching a DrawingML preset within
+0.02 mm per control-point axis. Endpoints attach to ordinary sibling rectangles'
+side midpoints. Explicit sides allow two twips per axis of Writer rounding. Inferred
+sides need a unique match within 0.01 mm per axis. Word reroutes after edits.
+Writer DOCX imports can lose live attachments.
 
-With loss permission, routing distances or unresolved endpoints leave the saved
-route and qualified sites intact. Lossy conversion keeps standalone connectors
-as editable straight lines and single open paths as freeforms. Freeforms also
-keep single open cubic paths outside the presets. Both fallbacks lose routing
-and attachments. Inline Writer paths missing start coordinates use the saved
-baseline when end displacement agrees. Two standard rectangle sites in one
-paragraph can establish a common translation for free-floating paths with fixed
-paragraph offsets. On single-column pages with fixed margins, square-wrapped
-paths can overhang the native wrap box horizontally. Unsupported routes are
-omitted with a warning.
+Lossy conversion keeps the saved route and qualified sites when routing distances
+or endpoints lack a mapping. Standalone connectors become editable straight lines.
+Qualified single open paths, including cubic paths outside the presets, become
+freeforms. Both detached fallbacks lose routing and attachments. Inline Writer
+paths missing start coordinates use the saved baseline when end displacement agrees.
+Two standard rectangle sites in one paragraph can establish a common translation
+for free-floating paths with fixed paragraph offsets. On single-column pages with
+fixed margins, square-wrapped paths can overhang the native wrap box horizontally.
+Unsupported routes are omitted with a warning.
 
 Text frames keep fixed widths, fixed or content-sized heights, inline or floating
 placement, solid backgrounds, uniform borders and padding. Fixed frames can join
@@ -731,8 +729,9 @@ ODF's included gutter to preserve body area and columns. `style:margin-gutter` a
 side unless `GutterAtTop` applies. Nonnegative gutters must fit their binding margin. Geometry fits
 the 22-inch/twip limits. Negative margins warn and become zero. Unsupported flow needs loss permission.
 
-Body insets include full border widths and padding. Solid, dashed, dotted and supported double
-borders stay editable. Word uses one offset origin, with padding for text-relative distances or
+Body insets include full border widths and padding. Solid, dashed, dotted and
+[supported double borders](#character-and-paragraph-formatting) stay editable.
+Word uses one offset origin, with padding for text-relative distances or
 margins for page-relative distances. Incompatible offsets or unequal mirrored horizontal insets
 require loss permission. Body insets stay exact and border distances can change. Equal black
 lower-right shadows stay editable when offsets match each stroke within half a twip. Other
@@ -824,19 +823,19 @@ Main-story points and ranges, including spans across paragraphs and tables, stay
 Repeats get distinct bodies and IDs. Comment paragraphs and lists keep supported spans, links,
 bookmarks, fields and PNG/JPEG/SVG pictures. Native style edits leave resolved comment formatting fixed.
 
-In top-level body paragraphs with plain comment bodies, these Writer states stay editable.
+These Writer comment forms stay editable in top-level body paragraphs with plain comment bodies.
 
-| State | Anchor |
+| Form | Anchor |
 | --- | --- |
 | Resolved comment | Unique anchor. Absent or false resolution stays open. |
-| Open point thread | Named root immediately followed by one or two consecutive unnamed replies at the same point. |
-| Open range thread | One reply encloses the root's plain text range, with markers immediately outside the root's markers. |
-| Resolved point thread | A named root and one or two consecutive unnamed replies at the same point, all resolved. |
-| Resolved range thread | One resolved reply and resolved root share the range and marker order of an open range thread. |
+| Point thread | A named root immediately followed by one or two consecutive unnamed replies at the same point. |
+| Range thread | One reply encloses the named root's plain text range, with markers immediately outside the root's markers. |
 
-Resolved threads require qualified justified shrinking to select Word mode 15 before the thread.
-This profile requires ordinary layout without tables, drawings, positive paragraph hyphenation
-zones or deferred list tabs. Disabled external leading and enabled page-start spacing retain legacy layout.
+Replies reference the root's name. The root and all replies must be open or all resolved.
+Resolved threads require qualified justified shrinking to select Word mode 15 before the
+thread, in ordinary layout without tables, drawings, positive paragraph hyphenation zones
+or deferred list tabs. Disabled external leading and enabled page-start spacing retain
+legacy layout.
 
 Other replies and resolved comments require loss permission.
 
@@ -849,14 +848,15 @@ Across repeats, extra starts become points and extra ends are omitted with a war
 in notes, headers, footers, text frames or comments are omitted with loss permission, which is
 also required for unmapped blocks, box geometry, initially open boxes and date captions.
 
-These deletion profiles apply in ordinary body paragraphs.
+These profiles apply to plain inline deletions in ordinary body paragraphs. A Writer helper at
+a historical range start must have no live annotation or document reference.
 
 | Anchor | Supported deletion profile |
 | --- | --- |
-| Contained | One point or nonempty range strictly inside a plain inline deletion, or two distinct Writer points separated by text. |
-| Contained range and point | A complete historical range with an obsolete Writer bookmark from an earlier annotation name at its start qualifies if the bookmark has no live annotation or document reference. The same deletion can contain one separate point on either side, with text between them. |
-| Crossing | An unreferenced Writer helper starts a range in a once-used plain inline deletion, ending in the same live paragraph. Two ranges may share a surviving start and end at distinct positions. Two deletions can each hold one start if the first range ends before the second deletion and both helpers are unreferenced. |
-| Crossing with points | One crossing range and one or two distinct interior points separated by text share a plain inline deletion. |
+| Contained | One point or nonempty range strictly inside the deletion, or two distinct Writer points separated by text. |
+| Contained range and point | A complete historical range starts at an obsolete Writer bookmark from an earlier annotation name. One separate point can sit on either side, with text between them. |
+| Crossing | A Writer helper starts a range in a once-used deletion, ending in the same live paragraph. Two ranges may share a surviving start and end at distinct positions. Two deletions can each hold one start if the first range ends before the second deletion. |
+| Crossing with points | One crossing range and one or two distinct interior points separated by text share a deletion. |
 
 A crossing helper can sit between two direct text-only styled spans. The live start can be
 direct or in an annotation-only styled span, and surviving text can use a separate styled span
