@@ -626,11 +626,12 @@ Standalone Calc `COUNT` counts logicals in direct local cells and ordered
 local ranges. Separate arguments and the members of one explicit local
 reference union (`~`) each count independently, including repeats and overlaps.
 Deleting a complete member of that union makes the whole count zero.
-A whole-cell scalar expression can negate a single-argument `COUNT` or use
-it with one numeric literal in a single addition, subtraction, multiplication
-or division. Parentheses around the `COUNT` operand are allowed. A whole-cell
-scalar `IF` can compare a single-argument `COUNT` directly with a nonnegative
-integer literal up to 2^53 in either order. The branches accept scalar literals,
+A whole-cell scalar expression can negate `COUNT` over one direct reference
+or union, or combine it with one numeric literal in a single addition,
+subtraction, multiplication or division. Parentheses around the `COUNT`
+operand are allowed. A whole-cell scalar `IF` can compare the same count
+directly with a nonnegative integer literal up to 2^53 in either order.
+The branches accept scalar literals,
 direct cells and literal error expressions, and evaluate only when selected.
 Separate direct COUNT references also qualify in this predicate when both
 branches are text literals or `TRUE()`/`FALSE()`. With numeric or live-cell

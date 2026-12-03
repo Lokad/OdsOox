@@ -9,7 +9,7 @@ internal sealed partial class OpenFormula
     {
         if (IsWorksheetCountArithmetic(frame, remaining))
         {
-            var count = CompileWorksheetCount(frame, allowUnion: false);
+            var count = CompileWorksheetCount(frame);
             if (count is not null) { CheckNesting(count, "COUNT"); }
             return count;
         }
@@ -24,7 +24,7 @@ internal sealed partial class OpenFormula
 
         if (tokens[0].Text == "COUNT(")
         {
-            var count = CompileWorksheetCount(frame, allowUnion: true);
+            var count = CompileWorksheetCount(frame);
             if (count is not null) { CheckNesting(count, "COUNT"); }
             return count;
         }
@@ -59,7 +59,9 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private readonly record struct WorksheetCountPredicate(string Carrier, string? Term, bool HasSeparateArguments);
+    private enum WorksheetCountShape { SingleReference, SeparateReferences, ReferenceUnion }
+
+    private readonly record struct WorksheetCountPredicate(string Carrier, string? Term, WorksheetCountShape Shape);
 
     private WorksheetCountPredicate? ReadWorksheetCountPredicate(MappedCall call, string carrier)
     {
@@ -67,8 +69,14 @@ internal sealed partial class OpenFormula
             || frames.Count != 2 || frames[1] is not { Opening: 0, Separators: 0, ComparisonSelectionArguments: not null }
             || tokens[0].Text != "IF(" || !IsCalcWorksheetFormula()) { return null; }
 
+        var shape = call.Arguments.Count > 1 ? WorksheetCountShape.SeparateReferences : WorksheetCountShape.SingleReference;
         var term = CompileWorksheetCountArguments(call.Arguments, out var overlength);
-        return term is not null || overlength ? new(carrier, term, call.Arguments.Count > 1) : null;
+        if (term is null && shape == WorksheetCountShape.SingleReference)
+        {
+            term = CompileWorksheetCountUnion(call.Arguments[0], out overlength);
+            shape = WorksheetCountShape.ReferenceUnion;
+        }
+        return term is not null || overlength ? new(carrier, term, shape) : null;
     }
 
     private string? CompileWorksheetCountConditional((int Start, int End) condition,
@@ -85,7 +93,7 @@ internal sealed partial class OpenFormula
         { return null; }
 
         // A partial deletion can leave a Boolean format over a selected number after Calc reopens the ODS.
-        if (count.HasSeparateArguments
+        if (count.Shape == WorksheetCountShape.SeparateReferences
                 ? !IsWorksheetCountStatusArm(whenTrue) || !IsWorksheetCountStatusArm(whenFalse)
                 : !IsQualifiedClassifierScalar(whenTrue) || !IsQualifiedClassifierScalar(whenFalse))
         { return null; }
@@ -93,7 +101,7 @@ internal sealed partial class OpenFormula
         if (count.Term is not { } term) { return OverlengthWorksheetCount(); }
         var comparison = countFirst ? term + operation + threshold.Text : threshold.Text + operation + term;
         var conditional = NativeCall("IF", [comparison, TokenText(whenTrue), TokenText(whenFalse)]);
-        if (count.HasSeparateArguments && conditional.Length > MaxFormulaLength) { return OverlengthWorksheetCount(); }
+        if (count.Shape != WorksheetCountShape.SingleReference && conditional.Length > MaxFormulaLength) { return OverlengthWorksheetCount(); }
         CheckNesting(conditional, "COUNT");
         return conditional;
     }
@@ -110,6 +118,19 @@ internal sealed partial class OpenFormula
     private bool CanNormalizeWorksheetCount(Frame frame)
         => frame is { Opening: 0, Mapped: null } && tokens[0].Text == "COUNT("
             && (frame.Separators == 0 || frame.ComparisonSelectionArguments is not null) && IsCalcWorksheetFormula();
+
+    private bool RetainWorksheetCountReference(bool containsUnion)
+    {
+        if (frames.Count == 1) { return false; }
+        if (CanNormalizeWorksheetCount(frames[1])) { return true; }
+        var enclosing = frames.Count - 1;
+        if (containsUnion && !frames[enclosing].Function)
+        {
+            // A parenthesized union is parsed in a group inside its COUNT.
+            enclosing = frames.FindLastIndex(static frame => frame.Function);
+        }
+        return enclosing >= 1 && WorksheetCountArithmeticPrefix(frames[enclosing], enclosing) >= 0;
+    }
 
     // Retain reference geometry before the closing parenthesis confirms the entire arithmetic expression.
     private int WorksheetCountArithmeticPrefix(Frame frame, int enclosingFrameCount)
@@ -151,13 +172,14 @@ internal sealed partial class OpenFormula
     private bool IsCalcWorksheetFormula()
         => calcProducer && !namedDefinition && !validationScalar && !validationRange && !InArrayCalculation();
 
-    private string? CompileWorksheetCount(Frame frame, bool allowUnion)
+    private string? CompileWorksheetCount(Frame frame)
     {
         if (frame.Separators == 0)
         {
             var argument = (frame.Start, tokens.Count);
-            var term = CompileWorksheetCountTerm(argument);
-            return term ?? (allowUnion ? CompileWorksheetCountUnion(argument) : null);
+            if (CompileWorksheetCountTerm(argument) is { } term) { return term; }
+            var union = CompileWorksheetCountUnion(argument, out var unionOverlength);
+            return unionOverlength ? OverlengthWorksheetCount() : union;
         }
         if (frame.ComparisonSelectionArguments is not { Count: > 1 } arguments) { return null; }
         var expression = CompileWorksheetCountArguments(arguments, out var overlength);
@@ -184,8 +206,9 @@ internal sealed partial class OpenFormula
         return null;
     }
 
-    private string? CompileWorksheetCountUnion((int Start, int End) argument)
+    private string? CompileWorksheetCountUnion((int Start, int End) argument, out bool overlength)
     {
+        overlength = false;
         var (start, end) = Unwrap(argument);
         var length = end - start;
         if (length < 3 || length % 2 == 0 || !tokens[start + 1].UnionOperator) { return null; }
@@ -202,7 +225,8 @@ internal sealed partial class OpenFormula
         var tests = string.Join(',', references.Select(static reference => $"ISREF({reference})"));
         var masks = string.Join(',', references.Select(WorksheetCountMask));
         var expression = $"IF(IFERROR(AND({tests}),FALSE()),SUM({masks}),0)";
-        return expression.Length > MaxFormulaLength ? OverlengthWorksheetCount() : expression;
+        overlength = expression.Length > MaxFormulaLength;
+        return overlength ? null : expression;
     }
 
     private string? CompileWorksheetCountTerm((int Start, int End) argument)

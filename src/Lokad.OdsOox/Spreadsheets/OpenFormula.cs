@@ -697,8 +697,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 }
                 if (position == source.Length || quote) { Invalid(); }
                 if (position - start > 8192) { Limit("A reference exceeds the XLSX formula-length bound."); }
-                var worksheetCount = frames.Count > 1 && (CanNormalizeWorksheetCount(frames[1])
-                    || WorksheetCountArithmeticPrefix(frames[^1], frames.Count - 1) >= 0);
+                var worksheetCount = RetainWorksheetCountReference(trackConditionalUnions);
                 var reference = Reference(source[start..position++], hasSavedReferenceError || worksheetCount,
                     out var area, out var explicitRange, out var scalarCell, out var absentWorksheet);
                 if (reference is null) { return null; }

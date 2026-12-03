@@ -1283,7 +1283,6 @@ public sealed class SpreadsheetFormulaTests
     [InlineData(null, "COUNT([.A2:.C4]~[.B2])", "COUNT((A2:C4,B2))", false)]
     [InlineData("LibreOffice/26.8", "COUNT([.A:.A]~[.B2])", "COUNT((A:A,B2))", false)]
     [InlineData("LibreOffice/26.8", "COUNT([.A2:.C4]~[.B2];7)", "COUNT((A2:C4,B2),7)", false)]
-    [InlineData("LibreOffice/26.8", "COUNT([.A2:.C4]~[.B2])+1", "COUNT((A2:C4,B2))+1", false)]
     public async Task WorksheetCountKeepsDirectUnionMultiplicityAndScope(
         string? generator, string source, string expression, bool normalize)
     {
@@ -1301,6 +1300,32 @@ public sealed class SpreadsheetFormulaTests
             expression = $"IF(IFERROR(AND({tests}),FALSE()),SUM({masks}),0)";
         }
         Assert.Equal(expression, formula.Value);
+        Assert.Empty(formula.Attributes());
+        Assert.Equal("n", cell.Attribute("t")?.Value);
+        Assert.Equal("6", cell.Element(S + "v")?.Value);
+    }
+
+    [Theory]
+    [InlineData("COUNT([.A2:.C4]~[.B2])+1", "@+1")]
+    [InlineData("1/COUNT([.A2:.C4]~[.B2])", "1/@")]
+    [InlineData("2*(COUNT([.A2:.C4]~[.B2]))", "2*(@)")]
+    [InlineData("-COUNT(([.A2:.C4]~[.B2]))", "-@")]
+    [InlineData("""IF(COUNT([.A2:.C4]~[.B2])>=2;"Ready";"Missing")""", """IF(@>=2,"Ready","Missing")""")]
+    [InlineData("IF(2<=COUNT([.A2:.C4]~[.B2]);TRUE();FALSE())", "IF(2<=@,TRUE(),FALSE())")]
+    [InlineData("IF(COUNT([.A2:.C4]~[.B2])>=2;[.F9];[.G9])", "IF(@>=2,F9,G9)")]
+    [InlineData("IF(COUNT([.A2:.C4]~[.B2])=2;17;23)", "IF(@=2,17,23)")]
+    [InlineData("IF(COUNT([.A:.A]~[.B2])>=2;17;23)", "IF(COUNT((A:A,B2))>=2,17,23)")]
+    [InlineData("IF(COUNT([.A2:.C4]~[.B2])>=[.F9];17;23)", "IF(COUNT((A2:C4,B2))>=F9,17,23)")]
+    public async Task WorksheetCountUnionKeepsQualifiedScalarComposition(string source, string expression)
+    {
+        using var input = Input(Cell("of:=" + source, "float", "6"), "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        const string typed = "IF(IFERROR(AND(ISREF(A2:C4),ISREF(B2)),FALSE()),SUM(SUMPRODUCT(--(ISNUMBER(A2:C4)+ISLOGICAL(A2:C4)>0)),SUMPRODUCT(--(ISNUMBER(B2)+ISLOGICAL(B2)>0))),0)";
+        Assert.Equal(expression.Replace("@", typed, StringComparison.Ordinal), formula.Value);
         Assert.Empty(formula.Attributes());
         Assert.Equal("n", cell.Attribute("t")?.Value);
         Assert.Equal("6", cell.Element(S + "v")?.Value);
