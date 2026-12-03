@@ -1403,7 +1403,10 @@ authored worksheet. Plots include hidden cells by default and can exclude them. 
 their cells. Manifest-declared clustered columns, automatic unstacked and row-oriented stacked
 areas, automatic unstacked lines, and single-series clockwise pies or doughnuts can use one explicit
 chart-local table. Plain string categories, series names and numeric values stay editable as literals
-in General format. Local lines require straight opaque strokes without markers and the gap policy
+in General format. With loss permission, local line series retain rectangular dash patterns with
+one positive whole-percent length and gap. The XLSX strokes keep independent dash settings.
+Editing a shared named preset in Calc can change several series together.
+Local lines require straight opaque strokes without markers and the gap policy
 for empty cells. Their value axes support General and fixed unlinked formats such as `0.00`, with
 one required integer digit and mandatory decimal places. The fixed format can use the default locale
 or explicit en-US. Local areas use zero for empty cells. Both use a dot before each second

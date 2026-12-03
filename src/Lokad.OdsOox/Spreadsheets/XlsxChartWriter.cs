@@ -728,7 +728,16 @@ internal static class XlsxChartWriter
             else
             {
                 await DrawingShapeWriter.WriteSolidAsync(writer, stroke.Color ?? defaultColor, stroke.Opacity ?? 100000).ConfigureAwait(false);
-                if (stroke != default)
+                if (stroke.Dash != default)
+                {
+                    await writer.WriteStartElementAsync("a", "custDash", A).ConfigureAwait(false);
+                    await writer.WriteStartElementAsync("a", "ds", A).ConfigureAwait(false);
+                    await writer.WriteAttributeStringAsync(null, "d", null, Number(stroke.Dash.Length)).ConfigureAwait(false);
+                    await writer.WriteAttributeStringAsync(null, "sp", null, Number(stroke.Dash.Space)).ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                }
+                else if (stroke != default)
                 {
                     await writer.WriteStartElementAsync("a", "prstDash", A).ConfigureAwait(false);
                     await writer.WriteAttributeStringAsync(null, "val", null, "solid").ConfigureAwait(false);

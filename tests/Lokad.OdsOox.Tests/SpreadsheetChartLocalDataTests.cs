@@ -231,6 +231,167 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
+    [InlineData(false, "400%", "200%", "400000", "200000")]
+    [InlineData(true, "250%", "300%", "250000", "300000")]
+    public async Task LocalLineDashesKeepIndependentStrokesAndDiagnoseTheSharedPreset(bool shared,
+        string length, string space, string nativeLength, string nativeSpace)
+    {
+        const string message = "A named chart dash preset cannot retain shared editing in XLSX.";
+        using var source = await LocalLineDashAsync(length, space, shared ? 2 : 1, false, null);
+        using var target = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, target, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, target.Length);
+        Assert.Equal(0, budget.Current);
+        Assert.Contains(message, Assert.Single(strict.Diagnostics).Message);
+
+        source.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, target, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Contains(message, Assert.Single(lossy.Diagnostics).Message);
+        await SpreadsheetFormulaTests.Validate(target);
+        using var zip = new ZipArchive(target, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var series = Assert.Single(chart.Descendants(C + "lineChart")).Elements(C + "ser").ToArray();
+        Assert.Empty(chart.Descendants(C + "f"));
+        Assert.Equal(new[] { "10", "72.125", "15" }, Points(series[0], "numLit"));
+        Assert.Equal(new[] { "8", "13", "14" }, Points(series[1], "numLit"));
+        var lines = series.Select(item => Assert.Single(item.Descendants(A + "ln"))).ToArray();
+        Assert.Equal(new[] { "19800", "24480" }, lines.Select(line => (string?)line.Attribute("w")));
+        Assert.Equal(new[] { "285BC4", "BA582B" }, lines.Select(line => (string?)Assert.Single(line.Descendants(A + "srgbClr")).Attribute("val")));
+        Assert.All(lines.Take(shared ? 2 : 1), line =>
+        {
+            var stop = Assert.Single(line.Descendants(A + "ds"));
+            Assert.Equal(nativeLength, (string?)stop.Attribute("d"));
+            Assert.Equal(nativeSpace, (string?)stop.Attribute("sp"));
+        });
+        if (!shared) { Assert.Empty(lines[1].Descendants(A + "ds")); }
+    }
+
+    [Theory]
+    [InlineData("0.4cm", "200%", false)]
+    [InlineData("400%", "invalid", false)]
+    [InlineData("400%", "0%", false)]
+    [InlineData("400%", "200%", true)]
+    public async Task UnqualifiedLocalLineDashKeepsTheExistingOmission(string length, string space, bool duplicate)
+    {
+        using var source = await LocalLineDashAsync(length, space, 1, duplicate, null);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains(diagnostics.Diagnostics, diagnostic => diagnostic.Message.Contains("Dashed chart strokes use a solid line.", StringComparison.Ordinal));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.Null(zip.GetEntry("xl/charts/chart1.xml"));
+    }
+
+    [Fact]
+    public async Task EquivalentLocalLineDashSlotsProduceTheSameEditablePicture()
+    {
+        using var first = await LocalLineDashAsync("400%", "200%", 1, false, UseFirstDashSlot);
+        using var second = await LocalLineDashAsync("400%", "200%", 1, false, null);
+        using var firstOutput = new MemoryStream();
+        using var secondOutput = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var firstDiagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var secondDiagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(first, firstOutput, new(UnsupportedContentHandling.AllowLossy), budget, firstDiagnostics, CancellationToken.None);
+        await SpreadsheetConverter.ConvertAsync(second, secondOutput, new(UnsupportedContentHandling.AllowLossy), budget, secondDiagnostics, CancellationToken.None);
+        Assert.Equal(Assert.Single(secondDiagnostics.Diagnostics), Assert.Single(firstDiagnostics.Diagnostics));
+        Assert.Equal(secondOutput.ToArray(), firstOutput.ToArray());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LocalLineDashRejectsAnAdditionalSegmentOrDormantLength(bool active)
+    {
+        using var source = await LocalLineDashAsync("400%", "200%", 1, false, dash =>
+        {
+            if (active) { dash.SetAttributeValue(Draw + "dots1", "1"); }
+            dash.SetAttributeValue(Draw + "dots1-length", "300%");
+        });
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains(diagnostics.Diagnostics, diagnostic => diagnostic.Message.Contains("Dashed chart strokes use a solid line.", StringComparison.Ordinal));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.Null(zip.GetEntry("xl/charts/chart1.xml"));
+    }
+
+    [Fact]
+    public async Task UnusedFirstSlotDashDoesNotChangeThePlainLocalLine()
+    {
+        using var source = await LocalLineDashAsync("400%", "200%", 0, false, UseFirstDashSlot);
+        using var plain = await LocalChartAsync("Plan", "72.125", "line-unmarked");
+        using var plainOutput = await SpreadsheetFormulaTests.Convert(plain);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains("cannot retain shared editing", Assert.Single(diagnostics.Diagnostics).Message);
+        Assert.Equal(plainOutput.ToArray(), output.ToArray());
+    }
+
+    private static void UseFirstDashSlot(XElement dash)
+    {
+        var count = Assert.IsType<XAttribute>(dash.Attribute(Draw + "dots2"));
+        var length = Assert.IsType<XAttribute>(dash.Attribute(Draw + "dots2-length"));
+        dash.SetAttributeValue(Draw + "dots1", count.Value);
+        dash.SetAttributeValue(Draw + "dots1-length", length.Value);
+        count.Remove();
+        length.Remove();
+    }
+
+    private static async Task<MemoryStream> LocalLineDashAsync(string length, string space, int seriesCount, bool duplicate,
+        Action<XElement>? changeDash)
+    {
+        var source = await LocalChartAsync("Plan", "72.125", "line-unmarked");
+        try
+        {
+            using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
+            {
+                var document = SpreadsheetConversionTests.ReadXml(zip, Part);
+                foreach (var series in document.Descendants(OdfChart + "series").Take(seriesCount))
+                {
+                    var styleName = (string?)series.Attribute(OdfChart + "style-name");
+                    var style = Assert.Single(document.Descendants(Style + "style"),
+                        element => (string?)element.Attribute(Style + "name") == styleName);
+                    var graphic = Assert.Single(style.Elements(Style + "graphic-properties"));
+                    graphic.SetAttributeValue(Draw + "stroke", "dash");
+                    graphic.SetAttributeValue(Draw + "stroke-dash", "NamedDash");
+                }
+                SpreadsheetChartTests.Write(zip, Part, document);
+                var dash = new XElement(Draw + "stroke-dash", new XAttribute(Draw + "name", "NamedDash"),
+                    new XAttribute(Draw + "style", "rect"), new XAttribute(Draw + "dots2", "1"),
+                    new XAttribute(Draw + "dots2-length", length), new XAttribute(Draw + "distance", space));
+                changeDash?.Invoke(dash);
+                var styles = new XElement(Office + "styles", dash);
+                if (duplicate) { styles.Add(new XElement(dash)); }
+                const string companion = "Quarterly results/styles.xml";
+                SpreadsheetChartTests.Write(zip, companion,
+                    new XDocument(new XElement(Office + "document-styles", new XAttribute(Office + "version", "1.3"), styles)));
+                XNamespace manifest = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0";
+                var package = SpreadsheetConversionTests.ReadXml(zip, "META-INF/manifest.xml");
+                Assert.IsType<XElement>(package.Root).Add(new XElement(manifest + "file-entry",
+                    new XAttribute(manifest + "full-path", companion), new XAttribute(manifest + "media-type", "text/xml")));
+                SpreadsheetChartTests.Write(zip, "META-INF/manifest.xml", package);
+            }
+            source.Position = 0;
+            return source;
+        }
+        catch
+        {
+            await source.DisposeAsync();
+            throw;
+        }
+    }
+
+    [Theory]
     [InlineData("line-fixed-one-decimal", "0.0")]
     [InlineData("line-fixed-three-decimals", "0.000")]
     [InlineData("line-fixed-en-us", "[$-409]0.00")]

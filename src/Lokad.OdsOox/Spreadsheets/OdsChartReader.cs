@@ -74,7 +74,11 @@ internal readonly record struct ChartDataLabel(ChartLabelFields? Fields, string?
         { Formats = Formats.Inherit(parent.Formats), Text = Text ?? parent.Text, ManualOffset = ManualOffset };
 }
 internal readonly record struct ChartTicks(ChartTickMark Major, ChartTickMark Minor, double? MajorUnit, double? MinorUnit);
-internal readonly record struct ChartStroke(string? Color, long? Width, int? Opacity, bool? Visible);
+internal readonly record struct ChartStrokeDash(int Length, int Space);
+internal readonly record struct ChartStroke(string? Color, long? Width, int? Opacity, bool? Visible)
+{
+    public ChartStrokeDash Dash { get; init; }
+}
 internal readonly record struct ChartFill(string? Color, int? Opacity, bool? Visible);
 internal readonly record struct ChartGridlines(ChartStroke? Major, ChartStroke? Minor);
 internal readonly record struct ChartAxis(ChartGridlines Gridlines, bool Reversed, ChartLabelPosition LabelPosition, ChartAxisScale Scale,
@@ -131,7 +135,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
     private readonly record struct PlotRectangle(string? X, string? Y, string? Width, string? Height);
     private readonly record struct TickStyle(ChartTickMark? Major, ChartTickMark? Minor, bool? MarksAtLabels,
         double? MajorInterval, int? MinorDivisor);
-    private readonly record struct StrokeStyle(string? Kind, string? Color, string? Width, string? Opacity);
+    private readonly record struct StrokeStyle(string? Kind, string? Color, string? Width, string? Opacity)
+    {
+        public ChartStrokeDash Dash { get; init; }
+    }
     private readonly record struct FillStyle(string? Kind, string? Color, string? Opacity);
     private readonly record struct GraphicStyle(StrokeStyle Stroke, FillStyle Fill);
     private sealed class ChartAxisSource(string? name)
@@ -354,9 +361,16 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         + (stroke.Width?.Length ?? 0L) + (stroke.Opacity?.Length ?? 0L)
                         + (fill.Kind?.Length ?? 0L) + (fill.Color?.Length ?? 0L) + (fill.Opacity?.Length ?? 0L)) * 2);
                     context.Grow(scratch, estimate);
+                    if (stroke.Kind?.Trim() == "dash" && reader.GetAttribute("stroke-dash", Draw) is { } dashName)
+                    {
+                        stroke = stroke with { Dash = package.FindChartDash(context.Part, dashName) };
+                    }
                     graphic = new(stroke, fill);
-                    graphicOnly &= xml.CheckAttributes((Draw, "stroke"), (Svg, "stroke-color"), (Svg, "stroke-width"), (Svg, "stroke-opacity"),
-                        (Draw, "fill"), (Draw, "fill-color"), (Draw, "opacity"));
+                    graphicOnly &= stroke.Dash == default
+                        ? xml.CheckAttributes((Draw, "stroke"), (Svg, "stroke-color"), (Svg, "stroke-width"), (Svg, "stroke-opacity"),
+                            (Draw, "fill"), (Draw, "fill-color"), (Draw, "opacity"))
+                        : xml.CheckAttributes((Draw, "stroke"), (Svg, "stroke-color"), (Svg, "stroke-width"), (Svg, "stroke-opacity"),
+                            (Draw, "fill"), (Draw, "fill-color"), (Draw, "opacity"), (Draw, "stroke-dash"));
                     await ChildrenAsync(xml, () =>
                     {
                         graphicOnly = false;
@@ -1326,7 +1340,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             }
         }
 
-        ChartStroke ReadStroke(StrokeStyle style, bool? overrideVisibility)
+        ChartStroke ReadStroke(StrokeStyle style, bool? overrideVisibility, ChartStrokeDash dash)
         {
             bool? visible = null;
             switch (style.Kind?.Trim())
@@ -1335,7 +1349,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 case "none": visible = false; break;
                 case "solid": visible = true; break;
                 case "dash":
-                    xml.Unsupported("Dashed chart strokes use a solid line.");
+                    if (dash == default) { xml.Unsupported("Dashed chart strokes use a solid line."); }
                     visible = true;
                     break;
                 default: context.Invalid("A chart stroke requires none, solid or dash."); break;
@@ -1359,7 +1373,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var opacity = style.Opacity is { } sourceOpacity ? ReadStrokeOpacity(sourceOpacity) : (int?)null;
             if (visible == false && overrideVisibility != true && (color is not null || opacity.HasValue))
             { xml.Unsupported("A chart stroke with no fill cannot retain its color or opacity."); }
-            return new(color, width, opacity, overrideVisibility ?? visible);
+            return new ChartStroke(color, width, opacity, overrideVisibility ?? visible) { Dash = dash };
         }
 
         ChartFill ReadFill(FillStyle style)
@@ -1726,7 +1740,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         var grids = axis.Gridlines;
                         if ((minor ? grids.Minor : grids.Major).HasValue) { context.Invalid("A chart grid is duplicated on one axis."); }
                         var style = BindStyle(StyleUse.Grid, "chart gridline");
-                        var stroke = style is null ? default : style.NativeStroke ??= ReadStroke(style.Graphic.Stroke, null);
+                        var stroke = style is null ? default : style.NativeStroke ??= ReadStroke(style.Graphic.Stroke, null, default);
                         axis.Gridlines = minor ? grids with { Minor = stroke } : grids with { Major = stroke };
                         xml.CheckAttributes((Chart, "class"), (Chart, "style-name"));
                         await ChildrenAsync(xml, () => OmitAsync(xml, "Chart grid child content is unsupported.")).ConfigureAwait(false);
@@ -1770,9 +1784,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var dataLabel = BindDataLabel(seriesStyle).Inherit(plotLabel);
             // A series flag takes precedence over the legacy scatter plot default and graphic stroke visibility.
             var lineVisibility = connected || overlay ? seriesStyle?.Lines ?? (hideScatterLines ? false : null) : null;
+            var dash = localLine && grouping == ChartGrouping.Standard ? seriesStyle?.Graphic.Stroke.Dash ?? default : default;
             var stroke = seriesStyle is null ? new ChartStroke(null, null, null, lineVisibility)
-                : lineVisibility.HasValue ? ReadStroke(seriesStyle.Graphic.Stroke, lineVisibility)
-                : seriesStyle.NativeStroke ??= ReadStroke(seriesStyle.Graphic.Stroke, null);
+                : lineVisibility.HasValue || dash != default ? ReadStroke(seriesStyle.Graphic.Stroke, lineVisibility, dash)
+                : seriesStyle.NativeStroke ??= ReadStroke(seriesStyle.Graphic.Stroke, null, default);
             var fill = seriesStyle is null || overlay || !supportsSeriesFill ? default : seriesStyle.NativeFill ??= ReadFill(seriesStyle.Graphic.Fill);
             var supportsTrendlinesAndValueErrors = overlay || scatter || (line || bars) && grouping == ChartGrouping.Standard;
             var markerStyle = (seriesStyle?.Marker ?? default).Inherit(plotMarker);
@@ -1780,7 +1795,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var marker = seriesSupportsMarkers ? ResolveMarker(markerStyle, series.Count, stroke.Color) : default;
             if (localLine && (markerStyle.Kind != MarkerKind.None || stroke is not
                 { Color: not null, Width: > 0, Opacity: null, Visible: not false }
-                || seriesStyle?.Graphic.Stroke.Kind is not (null or "solid")))
+                || dash == default && seriesStyle?.Graphic.Stroke.Kind is not (null or "solid")))
             { valid = false; }
             var values = Range(reader.GetAttribute("values-cell-range-address", Chart), sheet, false, localArea || localLine);
             var labelText = reader.GetAttribute("label-cell-address", Chart);
@@ -1820,7 +1835,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     if (trendline is not { } native) { return; }
                     if (trendlines?.Count == 32000)
                     { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A chart series exceeds the native 32000-trendline limit."); }
-                    var line = style is null ? default : style.NativeStroke ??= ReadStroke(style.Graphic.Stroke, null);
+                    var line = style is null ? default : style.NativeStroke ??= ReadStroke(style.Graphic.Stroke, null, default);
                     if (style is { TrendlineNameRetained: false } && native.Name is { } name)
                     {
                         Admit(32 + name.Length * 2L);
@@ -1921,7 +1936,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
 
             ChartErrorBar? ErrorBar(ChartStyle? style, bool axisAllowed, int count)
             {
-                var line = style is null ? default : style.NativeStroke ??= ReadStroke(style.Graphic.Stroke, null);
+                var line = style is null ? default : style.NativeStroke ??= ReadStroke(style.Graphic.Stroke, null, default);
                 return ResolveErrorBar(xml, style, sheet, axisAllowed, count, line);
             }
 
@@ -1933,7 +1948,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     return;
                 }
                 var area = !circular || style is null ? default : style.NativeFill ??= ReadFill(style.Graphic.Fill);
-                var outline = !circular || style is null ? default : style.NativeStroke ??= ReadStroke(style.Graphic.Stroke, null);
+                var outline = !circular || style is null ? default : style.NativeStroke ??= ReadStroke(style.Graphic.Stroke, null, default);
                 var offset = circular ? style?.SliceOffset : null;
                 var pointMarker = seriesSupportsMarkers && style is not null ? ReadPointMarker(style) : null;
                 if (area == default && outline == default && offset is null && pointLabel == default && pointMarker is null) { return; }

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using System.Xml;
@@ -16,6 +17,7 @@ internal sealed class OdfPackage
     public const string Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
     public const string Text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
     public const string LibreOfficeExtension = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
+    private const string Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
     private const string Manifest = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0";
     private readonly Stream input;
     private readonly Dictionary<string, EntryIdentity> identities;
@@ -26,6 +28,9 @@ internal sealed class OdfPackage
     private int unreadEquations;
     // Companion references are covered by the admitted package index.
     private List<(string Part, bool Metadata)>? chartCompanions;
+    private Dictionary<string, Dictionary<string, ChartStrokeDash>>? chartDashes;
+    private IMemoryReservation? chartDashReservation;
+    private long chartDashBytes;
 
     private OdfPackage(Stream input, Dictionary<string, EntryIdentity> identities,
         string mime, ConversionContext context, IMemoryBudget budget)
@@ -143,14 +148,19 @@ internal sealed class OdfPackage
             await using var stream = await OpenPartAsync(part).ConfigureAwait(false);
             await using var xml = new XmlPart(stream, budget, context);
             if (metadata) { await DocumentProperties.CheckChartMetadataAsync(xml, workbookGenerator, context).ConfigureAwait(false); }
-            else { await CheckChartStylesAsync(xml).ConfigureAwait(false); }
+            else { await CheckChartStylesAsync(xml, part).ConfigureAwait(false); }
         }
     }
 
-    private async Task CheckChartStylesAsync(XmlPart xml)
+    public ChartStrokeDash FindChartDash(string part, string name)
+        => chartDashes is not null && chartDashes.TryGetValue(part, out var styles)
+            && styles.TryGetValue(name, out var dash) ? dash : default;
+
+    private async Task CheckChartStylesAsync(XmlPart xml, string part)
     {
         var root = false;
         var section = 0;
+        Dictionary<string, ChartStrokeDash>? dashes = null;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
@@ -173,7 +183,11 @@ internal sealed class OdfPackage
                 } : 0;
                 if (next == 0)
                 {
-                    xml.Unsupported("This embedded chart style content has no native mapping and is omitted.");
+                    if (section == 2 && reader.Depth == 2 && xml.Is(Draw, "stroke-dash"))
+                    {
+                        ReadChartDash();
+                    }
+                    else { xml.Unsupported("This embedded chart style content has no native mapping and is omitted."); }
                     await xml.SkipElementAsync().ConfigureAwait(false);
                     continue;
                 }
@@ -185,6 +199,62 @@ internal sealed class OdfPackage
             { context.Invalid("Unexpected text in the embedded chart styles part."); }
         }
         if (!root) { context.Invalid("The embedded chart styles root is missing."); }
+
+        void ReadChartDash()
+        {
+            var reader = xml.Reader;
+            var name = reader.GetAttribute("name", Draw);
+            var dash = ParseChartDash(xml);
+            if (dash != default)
+            {
+                xml.Unsupported("A named chart dash preset cannot retain shared editing in XLSX. Its dash pattern is retained on supported lines in lossy mode.");
+            }
+            else { xml.Unsupported("This embedded chart style content has no native mapping and is omitted."); }
+            if (string.IsNullOrWhiteSpace(name)) { return; }
+            if (dashes?.ContainsKey(name) == true)
+            {
+                // Inconsistent declarations cannot select a native dash by name.
+                dashes[name] = default;
+                return;
+            }
+            chartDashBytes = checked(chartDashBytes + 160 + name.Length * 2L + (dashes is null ? 384 + part.Length * 2L : 0));
+            if (chartDashReservation is null) { chartDashReservation = context.Reserve(budget, chartDashBytes); }
+            else { context.Grow(chartDashReservation, chartDashBytes); }
+            if (dashes is null)
+            {
+                dashes = new(StringComparer.Ordinal);
+                (chartDashes ??= new(StringComparer.Ordinal)).Add(part[..^"styles.xml".Length] + "content.xml", dashes);
+            }
+            dashes.Add(name, dash);
+        }
+    }
+
+    private static ChartStrokeDash ParseChartDash(XmlPart xml)
+    {
+        var reader = xml.Reader;
+        if (!reader.IsEmptyElement || string.IsNullOrWhiteSpace(reader.GetAttribute("name", Draw))
+            || reader.GetAttribute("style", Draw) != "rect") { return default; }
+        var segment = (reader.GetAttribute("dots1", Draw), reader.GetAttribute("dots2", Draw)) switch
+        {
+            ("1", null) when reader.GetAttribute("dots2-length", Draw) is null => reader.GetAttribute("dots1-length", Draw),
+            (null, "1") when reader.GetAttribute("dots1-length", Draw) is null => reader.GetAttribute("dots2-length", Draw),
+            _ => null
+        };
+        if (!ReadUnits(segment, out var length) || !ReadUnits(reader.GetAttribute("distance", Draw), out var space)
+            || xml.FirstUnsupportedAttribute((Draw, "name"), (Draw, "style"), (Draw, "dots1"), (Draw, "dots1-length"),
+                (Draw, "dots2"), (Draw, "dots2-length"), (Draw, "distance"), (Draw, "display-name")) is not null) { return default; }
+        return new(length, space);
+
+        static bool ReadUnits(string? text, out int encoded)
+        {
+            encoded = 0;
+            var number = text.AsSpan().Trim(" \t\r\n");
+            if (number.IsEmpty || number[^1] != '%'
+                || !int.TryParse(number[..^1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value)
+                || value <= 0 || value > int.MaxValue / 1000) { return false; }
+            encoded = value * 1000;
+            return true;
+        }
     }
 
     private async Task ValidateMimetypeAsync()
