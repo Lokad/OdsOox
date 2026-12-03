@@ -600,7 +600,7 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(true, "#0000ff", GroupedSixteenthField, false)]
     [InlineData(true, "#ff0000", FixedFractionSignField, false)]
     public Task FrenchGroupedSixteenthSignsRequireTheQualifiedNamedRedPair(bool named, string rgb, string positive, bool qualified)
-        => AssertGroupedFixedFractionSignPair(named, rgb, GroupedSixteenthField, positive, ("fr", "FR", "40C"),
+        => AssertGroupedFractionSignPair(named, rgb, GroupedSixteenthField, positive, ("fr", "FR", "40C"),
             ("#,##0 ?/16", GroupedSixteenthDisplayLoss, " ft"), qualified);
 
     [Theory]
@@ -610,7 +610,7 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(true, true, false, false)]
     public Task BritishGroupedSixteenthSignsRequireMatchingNamedRedPictures(
         bool named, bool negativeFeet, bool nonnegativeFeet, bool qualified)
-        => AssertGroupedFixedFractionSignPair(named, "#ff0000",
+        => AssertGroupedFractionSignPair(named, "#ff0000",
             GroupedSixteenthField + (negativeFeet ? FeetSignText : ""),
             GroupedSixteenthField + (nonnegativeFeet ? FeetSignText : ""), ("en", "GB", "809"),
             ("#,##0 ?/16", GroupedSixteenthDisplayLoss, " ft"), qualified);
@@ -625,7 +625,7 @@ public sealed class SpreadsheetNumberFormatTests
     public Task GermanGroupedSixteenthSignsRequireMatchingNamedMetrePictures(
         bool named, string rgb, string negativeUnit, string nonnegativeUnit, bool qualified)
     {
-        return AssertGroupedFixedFractionSignPair(named, rgb, Field(negativeUnit), Field(nonnegativeUnit), ("de", "DE", "407"),
+        return AssertGroupedFractionSignPair(named, rgb, Field(negativeUnit), Field(nonnegativeUnit), ("de", "DE", "407"),
             ("#,##0 ?/16", GroupedSixteenthDisplayLoss, negativeUnit), qualified);
 
         static string Field(string unit) => unit.Length == 0 ? GroupedSixteenthField : GroupedSixteenthField + $"<number:text>{unit}</number:text>";
@@ -645,7 +645,7 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(true, true, false, false)]
     public Task BritishGroupedThirtySecondSignsRequireMatchingNamedRedPictures(
         bool named, bool negativeFeet, bool nonnegativeFeet, bool qualified)
-        => AssertGroupedFixedFractionSignPair(named, "#ff0000",
+        => AssertGroupedFractionSignPair(named, "#ff0000",
             GroupedThirtySecondField + (negativeFeet ? FeetSignText : ""),
             GroupedThirtySecondField + (nonnegativeFeet ? FeetSignText : ""), ("en", "GB", "809"),
             ("#,##0 ??/32", GroupedThirtySecondDisplayLoss, " ft"), qualified);
@@ -657,7 +657,7 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(true, true, false, false)]
     public Task FrenchGroupedThirtySecondSignsRequireMatchingNamedRedPictures(
         bool named, bool negativeFeet, bool nonnegativeFeet, bool qualified)
-        => AssertGroupedFixedFractionSignPair(named, "#ff0000",
+        => AssertGroupedFractionSignPair(named, "#ff0000",
             GroupedThirtySecondField + (negativeFeet ? FeetSignText : ""),
             GroupedThirtySecondField + (nonnegativeFeet ? FeetSignText : ""), ("fr", "FR", "40C"),
             ("#,##0 ??/32", GroupedThirtySecondDisplayLoss, " ft"), qualified);
@@ -695,7 +695,7 @@ public sealed class SpreadsheetNumberFormatTests
         var picture = denominator == 16
             ? ("#,##0 ?/16", GroupedSixteenthDisplayLoss, negativeUnit)
             : ("#,##0 ??/32", GroupedThirtySecondDisplayLoss, negativeUnit);
-        return AssertGroupedFixedFractionSignPair(named, "#ff0000", Field(negativeUnit), Field(nonnegativeUnit), locale, picture, qualified);
+        return AssertGroupedFractionSignPair(named, "#ff0000", Field(negativeUnit), Field(nonnegativeUnit), locale, picture, qualified);
 
         string Field(string unit) => unit.Length == 0 ? field : field + $"<number:text>{unit}</number:text>";
     }
@@ -709,13 +709,36 @@ public sealed class SpreadsheetNumberFormatTests
     public Task GermanGroupedThirtySecondSignsRequireMatchingNamedMetrePictures(
         bool named, string negativeUnit, string nonnegativeUnit, bool qualified)
     {
-        return AssertGroupedFixedFractionSignPair(named, "#ff0000", Field(negativeUnit), Field(nonnegativeUnit), ("de", "DE", "407"),
+        return AssertGroupedFractionSignPair(named, "#ff0000", Field(negativeUnit), Field(nonnegativeUnit), ("de", "DE", "407"),
             ("#,##0 ??/32", GroupedThirtySecondDisplayLoss, negativeUnit), qualified);
 
         static string Field(string unit) => unit.Length == 0 ? GroupedThirtySecondField : GroupedThirtySecondField + $"<number:text>{unit}</number:text>";
     }
 
-    private static async Task AssertGroupedFixedFractionSignPair(bool named, string rgb, string negative, string positive,
+    [Theory]
+    [InlineData(99, true, "#ff0000", " m", " m", true)]
+    [InlineData(999, true, "#ff0000", " m", " m", true)]
+    [InlineData(99, false, "#ff0000", " m", " m", false)]
+    [InlineData(999, false, "#ff0000", " m", " m", false)]
+    [InlineData(99, true, "#ff0000", " m", "", false)]
+    [InlineData(999, true, "#ff0000", " m", " ft", false)]
+    [InlineData(999, true, "#0000ff", " m", " m", false)]
+    [InlineData(99, true, "#ff0000", " cm", " cm", false)]
+    public Task BritishGroupedVariableFractionSignsRequireMatchingNamedMetrePictures(
+        int denominatorCap, bool named, string rgb, string negativeUnit, string nonnegativeUnit, bool qualified)
+    {
+        const string displayLoss =
+            "Excel uses its configured grouping separator and can display zero for small nonzero values in this grouped fraction picture.";
+        var (field, mask) = denominatorCap == 99
+            ? (GroupedFractionSignField, "#,##0 ??/??")
+            : (ThreeDigitGroupedFractionSignField, "#,##0 ???/???");
+        return AssertGroupedFractionSignPair(named, rgb, Field(negativeUnit), Field(nonnegativeUnit), ("en", "GB", "809"),
+            (mask, displayLoss, negativeUnit), qualified);
+
+        string Field(string unit) => unit.Length == 0 ? field : field + $"<number:text>{unit}</number:text>";
+    }
+
+    private static async Task AssertGroupedFractionSignPair(bool named, string rgb, string negative, string positive,
         (string Language, string Country, string Code) locale, (string Mask, string DisplayLoss, string Unit) picture, bool qualified)
     {
         var styles = AsymmetricFractionStyles(negative, positive, rgb, locale.Language, locale.Country);
