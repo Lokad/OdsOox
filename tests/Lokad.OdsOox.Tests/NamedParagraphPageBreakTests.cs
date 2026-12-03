@@ -87,7 +87,7 @@ public sealed class NamedParagraphPageBreakTests
     }
 
     [Theory]
-    [InlineData("", "Owner", false)]
+    [InlineData("", "Owner", true)]
     [InlineData("<text:p/>", "Owner", true)]
     [InlineData("<text:p>lead</text:p>", "Reset", false)]
     public async Task SectionEntryNeedsAnActiveBreakAfterAnAuthoredBlock(string predecessor, string entryStyle, bool transfers)
@@ -113,6 +113,33 @@ public sealed class NamedParagraphPageBreakTests
         Assert.Equal(transfers ? null : "1", Value(Paragraph(document, "child"), "pageBreakBefore"));
         Assert.Null(Value(Paragraph(document, "reset"), "pageBreakBefore"));
         Assert.Single(document.Descendants(W + "sectPr"));
+    }
+
+    [Fact]
+    public async Task FirstSectionBreakWithoutAnActiveLaterUseRemainsDormant()
+    {
+        const string body = """
+            <text:section text:name="Leading">
+              <text:p text:style-name="Child">entry</text:p>
+              <text:p text:style-name="Reset">reset</text:p>
+              <text:p>tail</text:p>
+            </text:section>
+            <text:p text:style-name="Fixed">independent</text:p>
+            """;
+        const string fixedStyle = """
+            <style:style style:name="Fixed" style:family="paragraph">
+              <style:paragraph-properties fo:break-before="page"/>
+            </style:style>
+            """;
+        using var source = Package(body, "", Styles.Replace("</office:styles>", fixedStyle + "</office:styles>", StringComparison.Ordinal));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var (owner, child, reset, document) = Properties(zip);
+        Assert.All(new[] { owner, child, reset }, style => Assert.Null(Value(style, "pageBreakBefore")));
+        var entry = Paragraph(document, "entry");
+        Assert.Equal((string?)child.Attribute(W + "styleId"), Value(entry, "pStyle"));
+        Assert.Null(Value(entry, "pageBreakBefore"));
+        Assert.Null(Value(Paragraph(document, "reset"), "pageBreakBefore"));
+        Assert.Equal("1", Value(Paragraph(document, "independent"), "pageBreakBefore"));
     }
 
     [Theory]

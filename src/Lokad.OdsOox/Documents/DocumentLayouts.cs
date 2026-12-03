@@ -69,9 +69,9 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             {
                 var definition = styles.Find(true, r.GetAttribute("style-name", OdfPackage.Text));
                 var format = styles.ParagraphFormat(definition, WordStyleFormat.Empty);
-                // A section entry can follow the graph only if its break is active in body flow.
+                // A first-block page break can stay dormant while later uses establish the named graph.
                 if (parent.Depth != 2 && parent.Before == previous && definition?.NamedPageBreakOwner is not null)
-                { plainParagraphPageFlow &= hasBlock && format.Paragraph.BreakBefore == "page"; }
+                { plainParagraphPageFlow &= format.Paragraph.BreakBefore == "page"; }
                 Block(format, false, parent.Columns, parent.Protection, definition);
                 if (parent.Depth == 2 && connectors?.NeedsParagraph(xml.Position) == true)
                 { await connectors.PlanParagraphAsync(xml, page, current.Columns, format.Paragraph).ConfigureAwait(false); }
