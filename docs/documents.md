@@ -351,7 +351,7 @@ group and no paragraph default for the property.
 
 | Property | Additional requirements |
 | --- | --- |
-| Centered or physical-right alignment | Unindented LTR paragraphs and a plain child. An explicit LTR owner can also have positive left and right margins with an authored zero first-line indent. |
+| Centered or physical-right alignment | Unindented LTR paragraphs and a plain child. An explicit LTR owner can also have both side margins positive and an authored first-line or hanging indent within the body’s left edge. |
 | Physical-left reset | Unindented LTR paragraphs, a plain child and a qualified physical-right named ancestor. Any intervening named styles must be plain. |
 | Logical start or end alignment | Unindented paragraphs with an explicit LTR or RTL direction on the owner and a plain child. Both alignment and direction follow the owner. |
 | `fo:keep-with-next` | Active on the owner |
@@ -835,7 +835,7 @@ top-level body paragraphs.
 | Resolved comment | Unique anchor. Absent or false resolution stays open. |
 | Point thread | A named root immediately followed by consecutive unnamed replies at the same point. Up to three replies qualify in either an open or a resolved thread. |
 | Range thread | One reply encloses the named root's plain text range, with markers immediately outside the root's markers. |
-| Table-cell thread | A direct paragraph in an unmerged, nonrepeated cell of a top-level body table. Up to three open or resolved replies can share a named root's point. The first reply can be named. One open or resolved reply can share a nonempty text range with matching start and end marker order. With the reply start first, the range can begin with one text-only styled span. |
+| Table-cell thread | A direct paragraph in an unmerged, nonrepeated cell of a top-level body table. Up to three open or resolved replies can share a named root's point. The first reply can be named. One open or resolved reply can share a nonempty range of plain text and up to two direct text-only styled spans. Start and end marker order must match. |
 
 Replies reference the root's name. The root and all replies must be open or all resolved.
 Resolved threads require justified shrinking in Word mode 15. Drawings, positive paragraph

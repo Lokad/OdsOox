@@ -158,7 +158,7 @@ Sign pairs match by picture and locale unless specified.
 | en-US, nl-NL worksheets | Cap 99 for nonnegative values and 999 for red negatives. Loss permission in differential formats. |
 | Fully zero-filled numerators | Two or three digits in mixed and improper en-US, en-GB and fr-FR pictures, or grouped en-US and en-GB pictures. Matching ` ft` in two-digit grouped English or ungrouped mixed British and French pictures. |
 | Worksheet pairs with loss permission | Red parentheses in it-IT improper `??/??` and de-DE grouped `#,##0 ??/??` capped at 99. Named en-US pairs use fixed sixteenths for nonnegative values and red thirty-seconds for negatives. |
-| Named de-DE grouped worksheet pairs with loss permission | Red negatives in `#,##0 ???/???` capped at 999, `#,##0 ?/16` or `#,##0 ??/32`, with optional matching ` m`. Grouping and fixed-denominator midpoint captions can differ. |
+| Named de-DE grouped worksheet pairs with loss permission | Red negatives in cap-99, cap-999, fixed sixteenth or fixed thirty-second pictures can keep matching ` m`. Grouping, small-nonzero captions and fixed-denominator midpoints can differ. |
 | Named en-GB grouped worksheet pairs with loss permission | Red negatives in `#,##0 ?/16` or `#,##0 ??/32`, with optional matching ` ft` or ` m`. Cap-99 and cap-999 pairs also keep matching ` m`. Grouping, midpoint and small-nonzero captions can differ. |
 | Named fr-FR grouped worksheet pairs with loss permission | Red negatives in `#,##0 ??/??` (99), `#,##0 ???/???` (999) and `#,##0 ??/32` can keep matching ` ft`. Fixed `#,##0 ?/16` and `#,##0 ??/32` can keep matching ` m`. Zero-filled `#,##0 00/??` (99) and `#,##0 000/???` (999) also qualify. |
 
@@ -564,9 +564,11 @@ flag accepts literals, direct local cells and ordered local ranges. The single-c
 formula keeps ranges independently editable and preserves blanks, error order and Boolean
 `1` or `0`. Other rectangular fields use native Boolean coercion. Multiple-field translations
 over 8,192 characters require loss permission and keep the native formula.
-The same editable fields work in either result arm of a whole-cell `IF` whose selector is
-`ISBLANK`, `ISERROR` or `ISNA` on a direct local cell. Use text literals or eligible
-`TEXTJOIN` expressions for both arms. The 8,192-character limit covers the combined formula.
+The same editable fields work in both arms of a whole-cell `IF` that tests a direct
+local cell with `ISBLANK`, `ISERROR` or `ISNA`. Each arm accepts a text literal or eligible
+`TEXTJOIN`. Whole-cell `IFERROR` and `IFNA` accept an eligible `TEXTJOIN` and either
+a text literal or a second eligible `TEXTJOIN`. The 8,192-character limit covers the
+combined formula.
 `CONCAT` reads in row order, treats omissions as empty text and supports
 more than 253 arguments. The editor controls text coercion and result
 length. Generated `LET` formulas keep operand order for `CONCAT`, `TEXTJOIN`
@@ -1418,12 +1420,13 @@ name starts its row. XLSX retains the bindings and the editor chooses the displa
   Stacks require explicit zero handling and preserve sparse value positions. Percentage stacks
   need nonnegative data, an automatic value range, 20% ticks and an independent `0%` axis in the
   default or en-US locale.
-- **Local scatter charts** use automatic layout, unlinked General axes and a complete
-  numeric X and Y pair per series. Each series has its own X and Y literals and editable name.
-  Generated table headings and row numbers stay implicit. With loss permission, opaque
-  straight lines or marker-only series keep square, diamond and circle markers of equal
-  width and height in whole points or Calc's equivalent hundredth-millimeter sizes. Marker
-  paint can stay fixed after a series color edit.
+- **Local scatter charts** use automatic layout, unlinked General axes and at least one
+  numeric X and Y pair per series. Each series has independent X and Y literals and an
+  editable name. Missing numeric coordinates retain their indices with explicit gap or zero
+  handling, or span handling on connected series. Generated headings and row numbers stay
+  implicit. With loss permission, opaque straight lines or marker-only series keep square,
+  diamond and circle markers of equal width and height in whole points or Calc's
+  equivalent hundredth-millimeter sizes. Marker paint can stay fixed after a series color edit.
 - **Local lines** use opaque strokes. Unstacked blanks can leave gaps, span or plot as zero.
   Unmarked stacks require explicit zero handling. Percentage stacks also require nonnegative data,
   an automatic value range, 20% ticks and an independent `0%` axis in the default or en-US locale.
@@ -1587,7 +1590,8 @@ outlines, including the default solid stroke, require loss permission. Excel
 uses its default outline color. Authored stroke opacity has a separate diagnostic.
 Note text can align to the top, center or bottom of its box. Vertical justification
 retains the native setting with loss permission. A fixed-height note keeps its
-initial height with loss permission and may resize after text edits.
+saved height with loss permission. Automatic width also requires loss permission
+and keeps the saved width. Text edits may grow the note vertically.
 
 ## Validation and filters
 
@@ -1606,10 +1610,11 @@ and caches can retain invalid entries.
 | Live bounds | One cell, supported name or scalar expression. Date expressions and rolling times need the default epoch. Date expressions rebase local references in either bound order. Excel can store edited January/February 1900 dates as numbers. Readers differ on errors and name edits. Multi-cell, standalone text and array bounds need loss permission. |
 | Custom | Scalar `is-true-formula` treats zero as false and other numbers as true. Errors reject input. Editors coerce text. Expressions handle blanks and blank-only rules with `allowBlank` off. Pinned Calc can reject allowed blanks and some caller-sheet names. |
 
-In qualified 1904 workbooks, single-cell DATE rules keep the blank guard on the recipient after
-copies and row insertions. All six comparisons accept one explicit absolute cell. `between` and
-`notBetween` accept two explicit absolute cells on one or two sheets under either blank policy.
-With blanks denied, `notBetween` also accepts two numeric literals.
+In qualified 1904 workbooks, single-cell DATE rules keep the blank check on the recipient
+after copies and row insertions. All six comparisons accept one explicit, sheet-qualified
+absolute cell. `between` and `notBetween` accept two such cells or one such cell and one
+decimal literal at least 1, under either blank policy. Both intervals also accept two
+such literals when blanks are denied.
 Single-cell 1904 DATE `>=` rules with an explicit same-sheet relative or mixed cell bound
 require loss permission. A native editor can resolve the bound to a different cell after edits.
 
