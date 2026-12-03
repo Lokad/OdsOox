@@ -1609,6 +1609,9 @@ column and rejects numbers against text bounds. Greater-than-or-equal fixes the 
 column, uses the caller's row and treats `#N/A` bounds as zero. Other mixed offsets use
 native references.
 
+For direct absolute row and column sources, hidden dropdowns accept both the ODF
+spelling `none` and Calc's saved spelling `no` with its producer metadata.
+
 Rectangular lists flatten in row order on hidden sheets. Each list needs automatic
 calculation and `TOCOL` and must fit one XLSX column. Dropdowns display numbers in
 General. Direct caller-sheet lists follow cross-sheet copies where the destination has

@@ -20,7 +20,7 @@ internal sealed record ValidationRule(ValidationCondition? Condition, bool Allow
 
 // Definitions precede tables in ODF. Native references remain live; source cells
 // are not evaluated or snapshotted into replacement criteria or lists.
-internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formulas, SheetNames workbook, IMemoryBudget budget, ConversionContext context) : IDisposable
+internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formulas, SheetNames workbook, bool calcProducer, IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private const string Table = OdfPackage.Table;
     private const string Text = OdfPackage.Text;
@@ -74,6 +74,15 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var allowEmpty = Boolean(reader.GetAttribute("allow-empty-cell", Table), true);
         var condition = Compile(source, basis, reader, allowEmpty);
         var displayList = reader.GetAttribute("display-list", Table)?.Trim();
+        // Calc writes "no" for a hidden dropdown, including in its ODF 1.3 save.
+        if (displayList == "no" && calcProducer && condition is
+            {
+                Type: "list",
+                First: ReferencedValidationOperand { Source: ReferencedValidationSource { ListRange:
+                    { IsVector: true, HasRelativeAxes: false, Sheet: { } sourceSheet,
+                        First: { Row: > 0, Column: > 0 }, Last: { Row: > 0, Column: > 0 } } } }
+            } && formulas.ValidationSourceSheet(sourceSheet) is not null)
+        { displayList = "none"; }
         if (displayList is not (null or "none" or "unsorted" or "sort-ascending")) { context.Invalid("The validation list-display mode is invalid."); }
         if (condition?.Type == "list" && displayList == "sort-ascending"
             && condition.First is not ReferencedValidationOperand { Source: ReferencedValidationSource { IsDirectSingleCellList: true } })

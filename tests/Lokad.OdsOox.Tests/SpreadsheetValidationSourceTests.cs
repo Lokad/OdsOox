@@ -41,6 +41,40 @@ public sealed class SpreadsheetValidationSourceTests
         Assert.Equal("stored", sheet.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == "D1").Descendants(S + "t").Single().Value);
     }
 
+    [Theory]
+    [InlineData("[$Other.$A$1:.$A$3]", "no", "LibreOffice/26.8.2.2", true, "'Other'!$A$1:$A$3")]
+    [InlineData("[$Other.$A$1:.$C$1]", "no", "LibreOffice/26.8.2.2", false, "'Other'!$A$1:$C$1")]
+    [InlineData("[$Other.$A$1:.$A$3]", "none", "Independent", true, "'Other'!$A$1:$A$3")]
+    [InlineData("[$Other.$A$1:.$A$3]", "no", "Independent", true, null)]
+    [InlineData("[$Other.$A$1:.$B$3]", "no", "LibreOffice/26.8.2.2", true, null)]
+    [InlineData("[$Other.$A$1:.$A$3]", "invalid", "LibreOffice/26.8.2.2", false, null)]
+    public async Task HiddenFixedListUsesTheNativeLiveReference(string expression, string display, string producer,
+        bool allowBlank, string? expected)
+    {
+        var attributes = $"table:display-list=\"{display}\" table:allow-empty-cell=\"{(allowBlank ? "true" : "false")}\" table:base-cell-address=\"$Entry.$A$1\"";
+        var definition = SpreadsheetValidationTests.Rule($"of:cell-content-is-in-list({expression})", attributes, "");
+        using var input = SpreadsheetStyleTests.Package("", "", "<table:content-validations>" + definition
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table("<table:table-row>"
+                + SpreadsheetValidationTests.Cell + "</table:table-row>")
+            + "<table:table table:name=\"Other\"><table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table>");
+        MetadataTestPackages.WithMetadata(input, $"<meta:generator>{producer}</meta:generator>");
+        if (expected is null)
+        {
+            await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput);
+            return;
+        }
+
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        Assert.Equal(2, book.Descendants(S + "sheet").Count());
+        var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation"));
+        Assert.Equal("1", (string?)rule.Attribute("showDropDown"));
+        Assert.Equal(allowBlank ? "1" : "0", (string?)rule.Attribute("allowBlank"));
+        CheckSource(book, rule, expected, inline: true);
+    }
+
     [Fact]
     public async Task DefinedNameOperandsKeepIdentityAndLiteralEscapeText()
     {
