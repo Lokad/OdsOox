@@ -5,7 +5,7 @@ internal sealed partial class OpenFormula
     private static string CalcNumberPredicate(string cell) => $"(ISNUMBER({cell})+ISLOGICAL({cell})>0)";
 
     private string? TryCompileWorksheetNumericFunction(Frame frame, ReadOnlySpan<char> remaining,
-        (string Carrier, string Term)? worksheetCount)
+        WorksheetCountPredicate? worksheetCount)
     {
         if (IsWorksheetCountArithmetic(frame, remaining))
         {
@@ -33,13 +33,9 @@ internal sealed partial class OpenFormula
             || frame.ComparisonSelectionArguments is not [var condition, var whenTrue, var whenFalse])
         { return null; }
 
-        if (worksheetCount is { } countOperand && CompileWorksheetCountCondition(condition, countOperand) is { } countCondition
-            && IsQualifiedClassifierScalar(whenTrue) && IsQualifiedClassifierScalar(whenFalse))
-        {
-            var conditional = NativeCall("IF", [countCondition, TokenText(whenTrue), TokenText(whenFalse)]);
-            CheckNesting(conditional, "COUNT");
-            return conditional;
-        }
+        if (worksheetCount is { } countOperand
+            && CompileWorksheetCountConditional(condition, whenTrue, whenFalse, countOperand) is { } countConditional)
+        { return countConditional; }
 
         var (start, end) = Unwrap(condition);
         if (end < start + 3 || tokens[start].Text != "ISNUMBER(" || tokens[end - 1].Text != ")"
@@ -63,13 +59,20 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private string? WorksheetCountConditionTerm(MappedCall call)
-        => call is { Name: "COUNT", Opening: 1 or 3, Arguments: [var argument] }
-            && frames.Count == 2 && frames[1] is { Opening: 0, Separators: 0, ComparisonSelectionArguments: not null }
-            && tokens[0].Text == "IF(" && IsCalcWorksheetFormula()
-            ? CompileWorksheetCountTerm(argument) : null;
+    private readonly record struct WorksheetCountPredicate(string Carrier, string? Term, bool HasSeparateArguments);
 
-    private string? CompileWorksheetCountCondition((int Start, int End) condition, (string Carrier, string Term) count)
+    private WorksheetCountPredicate? ReadWorksheetCountPredicate(MappedCall call, string carrier)
+    {
+        if (call.Name != "COUNT" || call.Opening is not (1 or 3) || call.Arguments.Count == 0
+            || frames.Count != 2 || frames[1] is not { Opening: 0, Separators: 0, ComparisonSelectionArguments: not null }
+            || tokens[0].Text != "IF(" || !IsCalcWorksheetFormula()) { return null; }
+
+        var term = CompileWorksheetCountArguments(call.Arguments, out var overlength);
+        return term is not null || overlength ? new(carrier, term, call.Arguments.Count > 1) : null;
+    }
+
+    private string? CompileWorksheetCountConditional((int Start, int End) condition,
+        (int Start, int End) whenTrue, (int Start, int End) whenFalse, WorksheetCountPredicate count)
     {
         var (start, end) = condition;
         if (end != start + 3) { return null; }
@@ -80,7 +83,26 @@ internal sealed partial class OpenFormula
             || !threshold.TryNumericLiteral(out var value) || value != Math.Truncate(value)
             || value is < 0 or > (1L << 53))
         { return null; }
-        return countFirst ? count.Term + operation + threshold.Text : threshold.Text + operation + count.Term;
+
+        // A partial deletion can leave a Boolean format over a selected number after Calc reopens the ODS.
+        if (count.HasSeparateArguments
+                ? !IsWorksheetCountStatusArm(whenTrue) || !IsWorksheetCountStatusArm(whenFalse)
+                : !IsQualifiedClassifierScalar(whenTrue) || !IsQualifiedClassifierScalar(whenFalse))
+        { return null; }
+
+        if (count.Term is not { } term) { return OverlengthWorksheetCount(); }
+        var comparison = countFirst ? term + operation + threshold.Text : threshold.Text + operation + term;
+        var conditional = NativeCall("IF", [comparison, TokenText(whenTrue), TokenText(whenFalse)]);
+        if (count.HasSeparateArguments && conditional.Length > MaxFormulaLength) { return OverlengthWorksheetCount(); }
+        CheckNesting(conditional, "COUNT");
+        return conditional;
+    }
+
+    private bool IsWorksheetCountStatusArm((int Start, int End) argument)
+    {
+        var (start, end) = Unwrap(argument);
+        return end == start + 1 && (tokens[start].AuthoredLiteral ?? tokens[start].Text).StartsWith('"')
+            || NumericLogicalLiteral(start, end) is not null;
     }
 
     private static bool IsWorksheetCountComparison(string operation) => operation is "=" or "<>" or "<" or "<=" or ">" or ">=";
@@ -133,13 +155,26 @@ internal sealed partial class OpenFormula
     {
         if (frame.Separators == 0) { return CompileWorksheetCountTerm((frame.Start, tokens.Count)); }
         if (frame.ComparisonSelectionArguments is not { Count: > 1 } arguments) { return null; }
+        var expression = CompileWorksheetCountArguments(arguments, out var overlength);
+        return overlength ? OverlengthWorksheetCount() : expression;
+    }
+
+    private string? CompileWorksheetCountArguments(IReadOnlyList<(int Start, int End)> arguments, out bool overlength)
+    {
+        overlength = false;
+        if (arguments.Count == 1) { return CompileWorksheetCountTerm(arguments[0]); }
         var terms = new string[arguments.Count];
         for (var index = 0; index < terms.Length; index++)
         {
             if (CompileWorksheetCountTerm(arguments[index]) is not { } term) { return null; }
             terms[index] = term;
         }
-        if (4 + terms.Length + terms.Sum(term => term.Length) <= MaxFormulaLength) { return NativeCall("SUM", terms); }
+        overlength = 4 + terms.Length + terms.Sum(term => term.Length) > MaxFormulaLength;
+        return overlength ? null : NativeCall("SUM", terms);
+    }
+
+    private string? OverlengthWorksheetCount()
+    {
         context.Unsupported("Preserving Calc COUNT logical inputs exceeds the XLSX 8192-character bound. Lossy conversion retains native COUNT.");
         return null;
     }

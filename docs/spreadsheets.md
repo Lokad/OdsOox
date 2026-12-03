@@ -634,8 +634,12 @@ A whole-cell scalar expression can negate a single-argument `COUNT` or use
 it with one numeric literal in a single addition, subtraction, multiplication
 or division. Parentheses around the `COUNT` operand are allowed. A whole-cell
 scalar `IF` can compare a single-argument `COUNT` directly with a nonnegative
-integer literal up to 2^53 in either order. The branches accept scalar literals, direct cells
-and literal error expressions, and evaluate only when selected. COUNT skips
+integer literal up to 2^53 in either order. The branches accept scalar literals,
+direct cells and literal error expressions, and evaluate only when selected.
+Separate direct COUNT references also qualify in this predicate when both
+branches are text literals or `TRUE()`/`FALSE()`. With numeric or live-cell
+branches, Calc can show a selected number as logical after deleting a COUNT
+argument and reopening. COUNT skips
 blanks, text and cell errors. A translated formula beyond the
 XLSX length limit uses native `COUNT` with loss permission. After an editor
 deletes a complete argument, Excel drops its contribution immediately.
