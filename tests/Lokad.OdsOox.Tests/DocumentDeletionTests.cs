@@ -113,15 +113,21 @@ public sealed class DocumentDeletionTests
     [InlineData("footnote", "1")]
     [InlineData("endnote", "i")]
     public Task EarlierInsertionInAStyledNoteDeletionKeepsItsRunAndBothAuthors(string kind, string citation)
-        => AssertStyledNoteDeletionAsync(kind, citation, false);
+        => AssertStyledDeletionAsync(kind, citation, false);
 
     [Theory]
     [InlineData("footnote", "1")]
     [InlineData("endnote", "i")]
     public Task EarlierInsertionInATwoSpanNoteDeletionKeepsDistinctPaintAndBothAuthors(string kind, string citation)
-        => AssertStyledNoteDeletionAsync(kind, citation, true);
+        => AssertStyledDeletionAsync(kind, citation, true);
 
-    private static async Task AssertStyledNoteDeletionAsync(string kind, string citation, bool split)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task EarlierInsertionInAStyledBodyDeletionKeepsBothAuthorsAndRunFormatting(bool split)
+        => AssertStyledDeletionAsync("document", "", split);
+
+    private static async Task AssertStyledDeletionAsync(string kind, string citation, bool split)
     {
         const string styles = """
             <style:style style:name="Historical" style:family="text">
@@ -137,17 +143,24 @@ public sealed class DocumentDeletionTests
         const string date = "2026-11-16T12:00:00Z";
         var definitions = StackedDeletion(historical) + Definition("a", "Alice", date)
             + Definition("b", "Alice", date) + Definition("i", "Main Reviewer", date);
-        var noteBody = "<text:p>Before " + Start("a") + "Added " + End("a") + "<text:change text:change-id='d'/>"
+        var paragraph = "<text:p>Before " + Start("a") + "Added " + End("a") + "<text:change text:change-id='d'/>"
             + Start("b") + "Last " + End("b") + "After.</text:p>";
-        var note = TextDocumentNoteTests.Note(kind, citation, noteBody, "");
-        var other = TextDocumentNoteTests.Note(kind == "footnote" ? "endnote" : "footnote", kind == "footnote" ? "i" : "1",
-            "<text:p>Peer note</text:p>", "");
-        var current = "<text:p>Call" + note + " and peer" + other + Start("i") + "Independent" + End("i") + " tail.</text:p>";
+        var inBody = kind == "document";
+        var independentText = Start("i") + "Independent" + End("i") + " tail.</text:p>";
+        var current = paragraph + "<text:p>" + independentText;
+        if (!inBody)
+        {
+            var note = TextDocumentNoteTests.Note(kind, citation, paragraph, "");
+            var other = TextDocumentNoteTests.Note(kind == "footnote" ? "endnote" : "footnote", kind == "footnote" ? "i" : "1",
+                "<text:p>Peer note</text:p>", "");
+            current = "<text:p>Call" + note + " and peer" + other + independentText;
+        }
         using var input = Package(Content(current, definitions, null), styles, "");
         await DocumentOutputAssertions.Inspect(await ConvertBytes(input), path =>
         {
             using var zip = ZipFile.OpenRead(path);
-            var active = Read(zip, "word/" + kind + "s.xml");
+            var main = Read(zip, "word/document.xml");
+            var active = inBody ? main : Read(zip, "word/" + kind + "s.xml");
             var child = Assert.Single(active.Descendants(W + "del"));
             Assert.Equal("Zoë 🧮", child.Attribute(W + "author")?.Value);
             Assert.Equal(W + "ins", child.Parent?.Name);
@@ -158,16 +171,21 @@ public sealed class DocumentDeletionTests
             Assert.Equal(split ? new[] { "284AB0", "8B254A" } : ["284AB0"],
                 runs.Select(run => run.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val")?.Value));
             Assert.Equal("1", runs[0].Element(W + "rPr")?.Element(W + "b")?.Attribute(W + "val")?.Value);
-            Assert.Empty(Read(zip, kind == "footnote" ? "word/endnotes.xml" : "word/footnotes.xml").Descendants(W + "del"));
-            var main = Read(zip, "word/document.xml");
-            Assert.Equal("Main Reviewer", Assert.Single(main.Descendants(W + "ins")).Attribute(W + "author")?.Value);
-            Assert.Empty(main.Descendants(W + "del"));
+            if (!inBody)
+            {
+                Assert.Empty(main.Descendants(W + "del"));
+                Assert.Empty(Read(zip, kind == "footnote" ? "word/endnotes.xml" : "word/footnotes.xml").Descendants(W + "del"));
+            }
+            var independent = Assert.Single(main.Descendants(W + "ins"), insertion => insertion.Attribute(W + "author")?.Value == "Main Reviewer");
+            Assert.Equal("Independent", Assert.Single(independent.Descendants(W + "t")).Value);
+            Assert.NotEqual(independent.Attribute(W + "id")?.Value, child.Parent?.Attribute(W + "id")?.Value);
         });
     }
 
     [Theory]
     [InlineData("nonplain")]
-    [InlineData("styled-main")]
+    [InlineData("styled-wrapped-main")]
+    [InlineData("styled-section")]
     [InlineData("secondary")]
     [InlineData("wrapped-note")]
     [InlineData("styled-wrapped-note")]
@@ -191,6 +209,8 @@ public sealed class DocumentDeletionTests
                 + "</table:table-cell></table:table-row></table:table>",
             "wrapped-note" or "styled-wrapped-note" => "<text:p>call" + TextDocumentNoteTests.Note("footnote", "1",
                 "<text:p>before<text:span>" + point + "</text:span>after</text:p>", "") + "</text:p>",
+            "styled-wrapped-main" => "<text:p>before<text:span>" + point + "</text:span>after</text:p>",
+            "styled-section" => "<text:section text:name='Section'>" + paragraph + "</text:section>",
             "reused" => paragraph + paragraph,
             _ when note => "<text:p>call" + TextDocumentNoteTests.Note("footnote", "1", paragraph, "") + "</text:p>",
             _ => paragraph,
@@ -198,7 +218,7 @@ public sealed class DocumentDeletionTests
         var historical = boundary switch
         {
             "nonplain" => "<text:span>old</text:span>",
-            "styled-main" or "styled-wrapped-note" => "<text:span text:style-name='Historical'>old</text:span>",
+            "styled-wrapped-main" or "styled-section" or "styled-wrapped-note" => "<text:span text:style-name='Historical'>old</text:span>",
             "three-styled-spans-note" => "<text:span text:style-name='Historical'>old</text:span>"
                 + "<text:span text:style-name='Other'> tail</text:span><text:span text:style-name='Historical'> end</text:span>",
             "styled-spans-with-gap-note" => "<text:span text:style-name='Historical'>old</text:span> "

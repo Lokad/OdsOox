@@ -855,16 +855,12 @@ Changed paragraph marks preserve joins and restored breaks across paragraphs
 and repeated cells. Deleted content keeps supported spans, links, fields and
 PNG/JPEG/SVG pictures. Editors can add a caret paragraph to an empty story.
 
-A once-used inline deletion in a plain body paragraph keeps earlier insertion
-history when Writer records both attributions in the same changed region and
-the deletion contains one plain paragraph. In Writer, rejecting the deletion
-restores the text within the earlier insertion. Other attachments or deleted content need
-loss permission to keep the later deletion where supported and omit the earlier history.
-
-A once-used deletion in a direct paragraph of a surviving footnote or endnote can keep
-the same earlier insertion history. The deleted text can be plain or use one styled
-text-only span or two adjacent styled text-only spans with text in each. Any independent
-main-story insertion keeps its own review decision.
+A once-used inline deletion can keep earlier insertion history when Writer records both
+attributions in the same change region. Plain deleted text keeps its history. A direct
+paragraph in the main body or a surviving note can also keep one styled text-only span
+or two adjacent spans with a non-whitespace character in each. Rejecting the deletion
+restores the earlier insertion as a separate review action. Other attachments or deleted
+content require loss permission to omit earlier history where the later deletion is supported.
 
 A qualified Writer formatting range with a saved previous text style can keep an earlier
 insertion in the same change record. Both decisions remain editable. A stack missing the

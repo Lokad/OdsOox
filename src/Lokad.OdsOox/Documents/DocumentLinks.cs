@@ -386,11 +386,12 @@ internal sealed class DocumentLinks : IDisposable
                 if (!story)
                 {
                     if (sourceStory != frames[^1].Story) { revisions.ObserveFormattingBoundary(frames[^1].Story); }
-                    var directNoteParagraph = parent == Grammar.Block && frames.Count >= 2 && frames[^2].Kind == Grammar.Note
-                        && kind == Grammar.Paragraph && xml.Is(OdfPackage.Text, "p");
+                    var styledDeletionParagraph = parent == Grammar.Block && kind == Grammar.Paragraph
+                        && xml.Is(OdfPackage.Text, "p") && (reader.Depth == depth + 2
+                            || frames.Count >= 2 && frames[^2].Kind == Grammar.Note);
                     revisions.Observe(xml, sourceStory, xml.Is(OdfPackage.Text, "tracked-changes") && reader.Depth == depth + 2,
                         kind == Grammar.Paragraph, parent is Grammar.Paragraph or Grammar.Inline or Grammar.Block or Grammar.Cell,
-                        directNoteParagraph);
+                        styledDeletionParagraph);
                     if (xml.Is(OdfPackage.Table, "table") || xml.Is(OdfPackage.Text, "section")) { revisions.ObserveStructure(sourceStory); }
                 }
                 DocumentBookmark? section = null;
