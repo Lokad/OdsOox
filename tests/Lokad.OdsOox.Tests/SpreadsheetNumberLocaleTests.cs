@@ -177,6 +177,83 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     }
 
     [Theory]
+    [InlineData("time", """
+        <number:hours number:style="long"/><number:text>:</number:text>
+        <number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long"/>
+        """, """[$-1D000411]hh":"mm":"ss""")]
+    [InlineData("date", """
+        <number:year number:style="long"/><number:text>-</number:text>
+        <number:month number:style="long"/><number:text>-</number:text><number:day number:style="long"/>
+        """, """[$-1D000411]yyyy"-"mm"-"dd""")]
+    [InlineData("date", """
+        <number:era number:calendar="gengou" number:style="long"/><number:year number:calendar="gengou"/>
+        <number:text>/</number:text><number:month number:calendar="gengou" number:style="long"/>
+        <number:text>/</number:text><number:day number:calendar="gengou" number:style="long"/>
+        """, """[$-1D030411]ggge"/"mm"/"dd""")]
+    public async Task JapaneseDateAndClockPicturesKeepFullwidthDigits(string family, string fields, string formatCode)
+    {
+        using var source = JapaneseFullwidthPicture(family, fields);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.Equal(formatCode, (string?)Assert.Single(
+            SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml").Descendants(S + "numFmt")).Attribute("formatCode"));
+        Assert.Equal("1234.5678", Assert.Single(
+            SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml").Descendants(S + "v")).Value);
+    }
+
+    [Theory]
+    [InlineData("number", """
+        <number:number number:min-integer-digits="1" number:decimal-places="2" number:grouping="true"/>
+        """, "[$-411]#,##0.00")]
+    [InlineData("date", """
+        <number:era number:calendar="gengou" number:style="long"/><number:year number:calendar="gengou"/>
+        <number:text>/</number:text><number:month number:style="long"/>
+        <number:text>/</number:text><number:day number:style="long"/>
+        """, """[$-411]ggge"/"mm"/"dd""")]
+    public async Task OtherJapaneseFullwidthPicturesRequireDiagnosedLoss(string family, string fields, string fallback)
+    {
+        await VerifyFallback(family, fields, fallback);
+        if (family == "date")
+        {
+            await VerifyFallback("date", """
+                <number:year number:style="long"/><number:text>-</number:text>
+                <number:month number:calendar="gengou" number:style="long"/><number:text>-</number:text>
+                <number:day number:calendar="gengou" number:style="long"/>
+                """, """[$-411]yyyy"-"mm"-"dd""");
+        }
+
+        static async Task VerifyFallback(string family, string fields, string fallback)
+        {
+            using var input = JapaneseFullwidthPicture(family, fields);
+            using var output = new MemoryStream();
+            using var budget = new TrackingBudget(16 * 1024 * 1024);
+            var sink = new SpreadsheetConversionTests.DiagnosticSink();
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output,
+                new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Equal(0, output.Length);
+            Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+
+            input.Position = 0;
+            sink.Diagnostics.Clear();
+            await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+            using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+            Assert.Equal(fallback, (string?)Assert.Single(
+                SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml").Descendants(S + "numFmt")).Attribute("formatCode"));
+            Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+            Assert.Equal(0, budget.Current);
+        }
+    }
+
+    private static MemoryStream JapaneseFullwidthPicture(string family, string fields) => WithNumberDefinition($"""
+        <number:{family}-style style:name="N" number:language="ja" number:country="JP"
+          number:transliteration-format="１" number:transliteration-language="ja"
+          number:transliteration-country="JP" number:transliteration-style="short">
+          {fields}
+        </number:{family}-style>
+        """);
+
+    [Theory]
     [InlineData("""number:rfc-language-tag="FR-dz" number:language="en" number:country="US" """, "fr-DZ", "40C")]
     [InlineData("""number:language="fr" number:country="DZ" """, "fr-DZ", "40C")]
     [InlineData("""number:language="sw" number:country="TZ" """, "sw-TZ", "441")]

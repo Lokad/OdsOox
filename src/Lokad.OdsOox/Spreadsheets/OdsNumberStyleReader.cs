@@ -140,6 +140,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var hijriWeekdayField = false;
         var otherSaudiDateField = false;
         var usesMinguoEra = false;
+        var japaneseGengouOnly = true;
+        var japaneseGregorianOnly = true;
         var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
         {
@@ -357,6 +359,11 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         var calendar = xml.Reader.GetAttribute("calendar", Number);
                         var dateField = element is "year" or "month" or "day" or "day-of-week";
                         var japaneseEra = calendar == "gengou" && locale == JapaneseLocale && kind == NumberFormatKind.Date;
+                        if (digits == DigitSystem.JapaneseFullwidth && (dateField || element == "era"))
+                        {
+                            japaneseGengouOnly &= japaneseEra;
+                            japaneseGregorianOnly &= !japaneseEra;
+                        }
                         var minguo = calendar == "ROC" && locale == TaiwaneseLocale && kind == NumberFormatKind.Date
                             && (dateField || element == "era");
                         var buddhist = calendar == "buddhist" && thaiDate && dateField;
@@ -602,6 +609,19 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 locale = (digits == DigitSystem.Devanagari ? "4000" : "5000") + locale;
                 if (kind == NumberFormatKind.Time) { mainCode = "hh:mm:ss"; }
             }
+            else { Unsupported(UnsupportedDigitSystem); }
+        }
+        if (digits == DigitSystem.JapaneseFullwidth)
+        {
+            var japaneseLocale = (kind, mainCode) switch
+            {
+                (NumberFormatKind.Time, "hh\":\"mm\":\"ss") => "1D000411",
+                (NumberFormatKind.Date, "yyyy\"-\"mm\"-\"dd") when japaneseGregorianOnly => "1D000411",
+                (NumberFormatKind.Date, "ggge\"/\"mm\"/\"dd") when japaneseGengouOnly => "1D030411",
+                _ => null
+            };
+            if (japaneseLocale is not null && !omittedFields && context.WarningsReported == initialWarnings)
+            { locale = japaneseLocale; }
             else { Unsupported(UnsupportedDigitSystem); }
         }
         var standardPrefix = locale is not null && tokens.Count != 0 ? $"[$-{locale}]" : "";
@@ -902,7 +922,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         return 0;
     }
 
-    private enum DigitSystem { Western, Thai, ArabicIndic, Persian, Burmese, Devanagari, Bengali }
+    private enum DigitSystem { Western, Thai, ArabicIndic, Persian, Burmese, Devanagari, Bengali, JapaneseFullwidth }
 
     private static string? IndicCurrencySymbol(string? locale) => locale switch
     {
@@ -941,6 +961,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         && (country is null || string.Equals(country, "MM", StringComparison.OrdinalIgnoreCase))))
             { return format == "\u1041" ? DigitSystem.Burmese : DigitSystem.Western; }
         }
+        if (!chart && locale == JapaneseLocale && kind is (NumberFormatKind.Date or NumberFormatKind.Time)
+            && format == "\uff11" && style == "short" && Matches("ja", "JP"))
+        { return DigitSystem.JapaneseFullwidth; }
         if (!chart && style == "short" && (kind is NumberFormatKind.Number or NumberFormatKind.Percentage or NumberFormatKind.Time
             || kind == NumberFormatKind.Currency && IndicCurrencySymbol(locale) is not null))
         {

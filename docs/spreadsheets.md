@@ -122,7 +122,7 @@ fallbacks are fr-DZ → fr-FR, sw-TZ → sw-KE, gsw-CH → de-CH, en-KE → en-G
 
 | Profile | Supported fields and editor limits |
 | --- | --- |
-| ja-JP, zh-TW | Explicit `gengou` supports short and long era names, padded era years and mixed Gregorian years. Explicit `ROC` supports Minguo years, era names and mixed Gregorian years. Minguo year or era fields before 1912 require loss permission. |
+| ja-JP, zh-TW | Explicit `gengou` supports short and long era names, padded era years and mixed Gregorian years. Explicit `ROC` supports Minguo years, era names and mixed Gregorian years. Minguo year or era fields before 1912 require loss permission. Explicit short ja-JP fullwidth digits cover HH:MM:SS, Gregorian YYYY-MM-DD and long era name plus year/MM/DD with all date fields in `gengou`. |
 | Thai | Gregorian or Buddhist fields with Western or Thai digits. Mixed years require diagnosed Gregorian fallback. Short Thai transliteration also covers worksheet decimals, percentages, mixed `# ??/??` fractions and amounts with an explicit baht prefix. Calc can drop the separate Thai locale tag after a baht format changes to Western digits. |
 | fa-IR | Persian dates require `persian` on all calendar fields. Mixed calendars require loss permission. Short Persian transliteration applies to dates and numbers. Calc shows Gregorian dates and Western digits in scientific notation. |
 | Arabic and Hebrew | Gregorian dates. Saudi Arabic Hijri weekday fields with Western digits keep their names alone or beside Gregorian date fields. Short Arabic-Indic transliteration applies to Arabic Gregorian dates and numbers. |
