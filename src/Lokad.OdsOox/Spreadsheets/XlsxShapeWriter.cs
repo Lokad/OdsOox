@@ -56,7 +56,7 @@ internal static class XlsxShapeWriter
                 }).ConfigureAwait(false);
                 await Attr("rtlCol", mode == OdfWritingMode.RightToLeft ? "1" : "0").ConfigureAwait(false);
             }
-            if (shape.TextBox) { await Start(A, "noAutofit").ConfigureAwait(false); await End().ConfigureAwait(false); }
+            if (shape.TextBox) { await Start(A, shape.AutoGrowHeight ? "spAutoFit" : "noAutofit").ConfigureAwait(false); await End().ConfigureAwait(false); }
             await End().ConfigureAwait(false); await Start(A, "lstStyle").ConfigureAwait(false); await Start(A, "defPPr").ConfigureAwait(false);
             if (shape.DefaultRightToLeft is { } defaults) { await Attr("rtl", defaults ? "1" : "0").ConfigureAwait(false); }
             if (shape.DefaultAlignment is { } alignment) { await Attr("algn", Alignment(alignment, shape.DefaultRightToLeft == true)).ConfigureAwait(false); }

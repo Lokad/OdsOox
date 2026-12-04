@@ -208,6 +208,8 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         var paragraphStyle = r.GetAttribute("text-style-name", Draw);
         var endText = r.GetAttribute("end-cell-address", OdfPackage.Table);
         var transformText = r.GetAttribute("transform", Draw);
+        var relativeSize = !shape && (r.GetAttribute("rel-width", OdsStyleReader.Style) is not null
+            || r.GetAttribute("rel-height", OdsStyleReader.Style) is not null);
         var canConnect = source == "rect" && !grouped && column == 0 && transformText is null;
         var shapeId = canConnect ? OdfConnector.ShapeId(r, context) : null;
         long owned = checked(name.Length * 8L + (endText?.Length ?? 0) * 16L + (transformText?.Length ?? 0) * 8L);
@@ -303,7 +305,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         {
             RejectTransform();
             using var scratch = new RowBuffer(budget, context);
-            if (await ReadShapeAsync(scratch, false).ConfigureAwait(false) is { } content) { AddShape(content); }
+            if (await ReadShapeAsync(scratch, false, false).ConfigureAwait(false) is { } content) { AddShape(content); }
             return;
         }
         var representations = new ImageRepresentations();
@@ -380,9 +382,9 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                 {
                     RejectTransform();
                     if (imagePayload || objectSeen) { context.Invalid("A drawing frame cannot combine a text box with images or objects."); }
-                    xml.CheckAttributes();
+                    var explicitBoxSizing = !xml.CheckAttributes();
                     using var scratch = new RowBuffer(budget, context);
-                    var content = await ReadShapeAsync(scratch, true).ConfigureAwait(false);
+                    var content = await ReadShapeAsync(scratch, true, explicitBoxSizing).ConfigureAwait(false);
                     // Keep borrowed paragraph storage admitted until late frame metadata has
                     // been read and the complete drawing is transferred to its sheet owner.
                     while (await xml.ReadAsync().ConfigureAwait(false))
@@ -501,7 +503,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         void AddShape(SpreadsheetShapeContent content) => add(new(content, name, title, description, start, end, x, y,
             width ?? 0, height ?? 0, order, shape && flipHorizontal, shape && flipVertical)
         { SourceId = shapeId, HiddenFromScreenAndPrint = hiddenFromScreenAndPrint });
-        async Task<SpreadsheetShapeContent?> ReadShapeAsync(RowBuffer scratch, bool textBox)
+        async Task<SpreadsheetShapeContent?> ReadShapeAsync(RowBuffer scratch, bool textBox, bool explicitBoxSizing)
         {
             if (style.ImageCrop is { IsEmpty: false }) { xml.Unsupported("Cropping a sheet shape has no qualified native mapping and is omitted."); }
             List<DrawingParagraph> paragraphs = [];
@@ -581,7 +583,18 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             if (end is null && (width is null || height is null))
             { context.Unsupported("A drawing shape requires explicit dimensions or cell endpoints; the shape is omitted."); return null; }
             var format = style.Shape;
-            if (textBox && (format.GrowHeight == true || format.GrowWidth == true))
+            var autoGrowHeight = textBox && !grouped && column == 0 && end is null && width is > 0 && height is > 0
+                && !relativeSize && transformText is null && !explicitBoxSizing && !style.HasUnsupportedTextBoxSizing
+                && format is { GrowHeight: true, GrowWidth: false, Wrap: true, Vertical: null or "top" }
+                && (style.Direction is null or OdfWritingMode.LeftToRight
+                    || style.Direction == OdfWritingMode.ContainingLayout && anchorDirection == OdfWritingMode.LeftToRight)
+                && defaultDirection is null or OdfWritingMode.LeftToRight
+                && automaticDirection != true && !automaticDirectionReported
+                && paragraphs.Count == 1 && paragraphs[0].Text.Length > 0
+                && paragraphs[0].Direction is null or OdfWritingMode.LeftToRight;
+            if (autoGrowHeight)
+            { context.Unsupported("Automatic text-box height is retained at the fixed width, but the native box can shrink below the source's saved minimum height after editing."); }
+            else if (textBox && (format.GrowHeight == true || format.GrowWidth == true))
             { context.Unsupported("Automatic text-box growth axes have no qualified native mapping; fixed frame geometry and all text are retained."); }
             if (textBox && !grouped && column == 0 && width is > 0 && height is > 0
                 && format.GrowHeight != true && format.GrowWidth != true
@@ -626,7 +639,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             var insertion = styles.ShapeFonts(FontSet.Initial, style.Font with { Languages = languages, Kerning = kerning });
             return new SpreadsheetShapeContent(preset, cornerRadius, format, insertion, paragraphs)
                 {
-                    Shadow = shadow, Path = path, Arc = arc, TextBox = textBox, Decorative = style.Decorative == true,
+                    Shadow = shadow, Path = path, Arc = arc, TextBox = textBox, AutoGrowHeight = autoGrowHeight, Decorative = style.Decorative == true,
                     Direction = direction, DefaultRightToLeft = defaultRightToLeft,
                     DefaultHangingPunctuation = hangingPunctuation,
                     InsertionTabStops = tabStops,

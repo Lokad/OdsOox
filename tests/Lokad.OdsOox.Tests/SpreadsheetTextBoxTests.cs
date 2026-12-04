@@ -70,6 +70,51 @@ public sealed class SpreadsheetTextBoxTests
         }
     }
 
+    [Theory]
+    [InlineData("wrap", "", "", true)]
+    [InlineData("wrap", " fo:min-height=\"0in\"", "", true)]
+    [InlineData("wrap", " fo:min-height=\"1cm\"", "", false)]
+    [InlineData("wrap", " fo:max-height=\"2cm\"", "", false)]
+    [InlineData("wrap", " draw:fit-to-size=\"true\"", "", false)]
+    [InlineData("wrap", "", " fo:min-height=\"1cm\"", false)]
+    [InlineData("no-wrap", "", "", false)]
+    public async Task FixedWidthWrappingGrowthRequiresLossPermission(string wrap, string bounds, string boxAttributes, bool native)
+    {
+        const string Growth = "Automatic text-box height is retained at the fixed width, but the native box can shrink below the source's saved minimum height after editing.";
+        const string Fixed = "Automatic text-box growth axes have no qualified native mapping; fixed frame geometry and all text are retained.";
+        var style = Style("Policy", "auto-grow-height=\"true\" draw:auto-grow-width=\"false\" fo:wrap-option=\"" + wrap + "\"" + bounds);
+        var frame = "<draw:frame draw:style-name=\"Policy\" svg:width=\"2cm\" svg:height=\"1cm\"><draw:text-box xmlns:probe=\"urn:odsoox:test\"" + boxAttributes
+            + "><text:p>Editable text</text:p></draw:text-box></draw:frame>";
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            using var input = SpreadsheetShapeConversionTests.Source(frame, style, false);
+            using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+            var sink = new SpreadsheetConversionTests.DiagnosticSink();
+            var operation = SpreadsheetConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None);
+            if (policy == UnsupportedContentHandling.Strict)
+            {
+                var exception = await Assert.ThrowsAsync<ConversionException>(() => operation);
+                Assert.Equal(ConversionFailure.UnsupportedContent, exception.Failure);
+                if (bounds.Length == 0 && boxAttributes.Length == 0) { Assert.Equal(native ? Growth : Fixed, Assert.Single(sink.Diagnostics).Message); }
+            }
+            else
+            {
+                await operation;
+                Assert.Equal(native ? Growth : Fixed, Assert.Single(sink.Diagnostics, d => d.Message.StartsWith("Automatic text-box", StringComparison.Ordinal)).Message);
+                Assert.Equal(bounds.Length == 0 && boxAttributes.Length == 0 ? 1 : 2, sink.Diagnostics.Count);
+                await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path =>
+                {
+                    using var zip = ZipFile.OpenRead(path); var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
+                    var a = SpreadsheetImageTests.A; var body = Assert.Single(drawing.Descendants(a + "bodyPr"));
+                    Assert.Equal(wrap == "wrap" ? "square" : "none", (string?)body.Attribute("wrap"));
+                    Assert.Equal(a + (native ? "spAutoFit" : "noAutofit"), Assert.Single(body.Elements()).Name);
+                    Assert.Equal("Editable text", Assert.Single(drawing.Descendants(a + "t")).Value);
+                });
+            }
+            Assert.Equal(0, budget.Current);
+        }
+    }
+
     [Fact]
     public async Task BooleanAliasesAndXmlWhitespaceKeepFixedTextBoxBytes()
     {

@@ -57,6 +57,7 @@ internal sealed record StylePatch
     public DrawingShapeFormat Shape { get; init; } = DrawingShapeFormat.Empty;
     public bool? FullyTransparentStroke { get; init; }
     public bool? Decorative { get; init; }
+    public bool HasUnsupportedTextBoxSizing { get; init; }
     public double? FixedRowHeight => Optimal == true ? null : Height;
 
     public StylePatch Overlay(StylePatch child) => new()
@@ -79,7 +80,8 @@ internal sealed record StylePatch
         PictureFlipHorizontal = child.PictureFlipHorizontal ?? PictureFlipHorizontal, PictureFlipVertical = child.PictureFlipVertical ?? PictureFlipVertical,
         PictureOpacity = child.PictureOpacity ?? PictureOpacity, ImageCrop = child.ImageCrop ?? ImageCrop, Shape = Shape.Overlay(child.Shape),
         FullyTransparentStroke = child.FullyTransparentStroke ?? FullyTransparentStroke,
-        Decorative = child.Decorative ?? Decorative
+        Decorative = child.Decorative ?? Decorative,
+        HasUnsupportedTextBoxSizing = HasUnsupportedTextBoxSizing || child.HasUnsupportedTextBoxSizing
     };
 }
 

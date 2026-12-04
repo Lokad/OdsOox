@@ -1338,8 +1338,12 @@ the type. Other untyped overrides of inherited double lines can require
 loss permission.
 
 Text boxes share shape text, anchors, paint and shadows. They need fixed
-dimensions or cell endpoints. Auto-growth uses fixed geometry with a warning.
-Linked boxes, nested lists or tables, and size constraints need loss permission.
+dimensions or cell endpoints. Lossy conversion can retain automatic height for an
+ungrouped, sheet-anchored, fixed-width text box with one wrapping LTR paragraph
+and no explicit size bounds. The native box can shrink below the source’s saved
+minimum after edits. Other auto-growth settings keep the saved dimensions and
+require loss permission, as do linked boxes, nested lists or tables, and size
+constraints.
 Calc can drop text-box flags and empty insertion defaults on save.
 The decorative flag on an ordinary fixed worksheet text box uses native
 accessibility metadata when its automatic graphic style is exclusive to such

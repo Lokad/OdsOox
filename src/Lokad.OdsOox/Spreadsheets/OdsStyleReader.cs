@@ -166,6 +166,14 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
             && (exponent < 0 || OdfLexical.TryDouble(text, out var scalar) && scalar == 0);
     }
 
+    private static bool IsZeroAbsoluteLength(string value, CancellationToken cancellationToken)
+    {
+        var text = value.AsSpan().Trim(" \t\r\n");
+        return OdfLexical.LengthUnit(text) != OdfLengthUnit.Unknown
+            && OdfLexical.SignedDecimal(text[..^2], cancellationToken) == DecimalSyntax.Valid
+            && text[..^2].IndexOfAnyExcept("0.-+") < 0;
+    }
+
     private static PrintTextPosition? PrintPosition(string value)
     {
         var text = value.AsSpan().Trim(" \t\r\n");
@@ -302,6 +310,13 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                     {
                         var grow = Boolean(value.AsSpan().Trim(" \t\r\n"));
                         patch = patch with { Shape = name == "auto-grow-height" ? patch.Shape with { GrowHeight = grow } : patch.Shape with { GrowWidth = grow } };
+                    }
+                    else if (ns == Fo && name is "min-height" or "min-width" or "max-height" or "max-width"
+                        || ns == Draw && name is "fit-to-size" or "fit-to-contour" || ns == Style && name == "overflow-behavior")
+                    {
+                        UnsupportedProperty();
+                        if (ns != Fo || name != "min-height" || !IsZeroAbsoluteLength(value, context.CancellationToken))
+                        { patch = patch with { HasUnsupportedTextBoxSizing = true }; }
                     }
                     else if (ns == Style && name == "writing-mode")
                     {
