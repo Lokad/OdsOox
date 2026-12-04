@@ -1345,6 +1345,12 @@ boxes. Ordinary false keeps alternative titles and descriptions. Decorative
 true with alternative metadata requires loss permission. Excel clears that
 metadata when a native shape is marked decorative after opening.
 
+An ungrouped fixed worksheet rectangle with Calc’s `drawooo:display="none"` stays
+hidden and nonprinting in the XLSX with loss permission. Strict conversion
+still reports the unsupported display policy. Calc can lose the independent
+print restriction after a visibility-only edit and resave. Screen-only and
+printer-only shapes still need loss permission.
+
 Connectors keep straight lines, orthogonal routes of two to five segments and
 open routes of one to four cubics that fit a DrawingML preset. Bends match within
 0.01 mm and cubic control points within 0.02 mm per axis. Attachments use matching

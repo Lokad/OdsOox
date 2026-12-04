@@ -8,6 +8,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
     IMemoryBudget budget, ConversionContext context, OdfWritingMode anchorDirection)
 {
     public const string Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+    private const string DrawOoo = "http://openoffice.org/2010/draw";
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
     private const string Xlink = "http://www.w3.org/1999/xlink";
 
@@ -286,6 +287,9 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         if (canConnect) { attributes.AddRange([(OdfConnector.XmlNamespace, "id"), (Draw, "id")]); }
         if (source == "regular-polygon") { attributes.AddRange([(Draw, "corners"), (Draw, "concave"), (Draw, "sharpness")]); }
         else if (path is not null) { attributes.Add((Svg, "viewBox")); attributes.Add(source == "path" ? (Svg, "d") : (Draw, "points")); }
+        // Keep diagnosing the independent display policy. Preserve the current hidden state in the lossy rectangle.
+        var hiddenFromScreenAndPrint = canConnect && radius is null && r.GetAttribute("display", DrawOoo) == "none"
+            && r.GetAttribute("display", Draw) is null;
         xml.CheckAttributes(attributes.ToArray());
         string? title = null, description = null;
         if (shape)
@@ -488,7 +492,8 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             return Measure(raw, true) ?? 0;
         }
         void AddShape(SpreadsheetShapeContent content) => add(new(content, name, title, description, start, end, x, y,
-            width ?? 0, height ?? 0, order, shape && flipHorizontal, shape && flipVertical) { SourceId = shapeId });
+            width ?? 0, height ?? 0, order, shape && flipHorizontal, shape && flipVertical)
+        { SourceId = shapeId, HiddenFromScreenAndPrint = hiddenFromScreenAndPrint });
         async Task<SpreadsheetShapeContent?> ReadShapeAsync(RowBuffer scratch, bool textBox)
         {
             if (style.ImageCrop is { IsEmpty: false }) { xml.Unsupported("Cropping a sheet shape has no qualified native mapping and is omitted."); }

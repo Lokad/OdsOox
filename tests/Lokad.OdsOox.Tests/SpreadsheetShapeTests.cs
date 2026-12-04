@@ -109,6 +109,38 @@ public sealed class SpreadsheetShapeConversionTests
     }
     internal static string Rectangle(string text) => "<draw:rect draw:style-name=\"G\" svg:width=\"2cm\" svg:height=\"1cm\"><text:p>" + text + "</text:p></draw:rect>";
 
+    [Theory]
+    [InlineData("none", false, true)]
+    [InlineData("screen", false, false)]
+    [InlineData("printer", false, false)]
+    [InlineData("none", true, false)]
+    public async Task LossyFixedRectanglesKeepOnlyQualifiedHiddenState(string display, bool inCell, bool hidden)
+    {
+        var rectangle = Rectangle("Editable").Replace("<draw:rect ", $"<draw:rect xmlns:drawooo=\"http://openoffice.org/2010/draw\" drawooo:display=\"{display}\" ", StringComparison.Ordinal);
+        using var input = Source(rectangle, "", inCell);
+        using var strict = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConversionTests.Convert(input, strict, budget, strictSink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("}display on element", Assert.Single(strictSink.Diagnostics).Message, StringComparison.Ordinal);
+
+        input.Position = 0;
+        using var lossy = new MemoryStream();
+        var lossySink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, lossy, new(UnsupportedContentHandling.AllowLossy), budget, lossySink, CancellationToken.None);
+        Assert.All(lossySink.Diagnostics, warning => Assert.Equal(strictSink.Diagnostics[0].Message, warning.Message));
+        Assert.NotEmpty(lossySink.Diagnostics);
+        await SpreadsheetFormulaTests.Validate(lossy);
+        using var zip = new ZipArchive(lossy, ZipArchiveMode.Read, true);
+        var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
+        var x = SpreadsheetImageTests.D;
+        Assert.All(drawing.Descendants(x + "cNvPr"), identity => Assert.Equal(hidden ? "1" : null, (string?)identity.Attribute("hidden")));
+        Assert.All(drawing.Descendants(x + "clientData"), anchor => Assert.Equal(hidden ? "0" : null, (string?)anchor.Attribute("fPrintsWithSheet")));
+        Assert.All(drawing.Descendants(x + "sp"), shape => Assert.Equal("Editable", Assert.Single(shape.Descendants(SpreadsheetImageTests.A + "t")).Value));
+    }
+
     [Fact]
     public async Task CellParagraphShapesRepeatIndependentlyFromTheirSurroundingText()
     {

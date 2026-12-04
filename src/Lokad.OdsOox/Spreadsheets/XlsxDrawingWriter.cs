@@ -37,7 +37,9 @@ internal static class XlsxDrawingWriter
             }
             while (openGroups > 0) { await End().ConfigureAwait(false); openGroups--; }
         }
-        await Start("clientData").ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
+        await Start("clientData").ConfigureAwait(false);
+        if (picture.HiddenFromScreenAndPrint) { await Attr("fPrintsWithSheet", "0").ConfigureAwait(false); }
+        await End().ConfigureAwait(false); await End().ConfigureAwait(false);
 
         async Task WriteObjectAsync(DrawingPlacement item, bool grouped)
         {
@@ -148,6 +150,7 @@ internal static class XlsxDrawingWriter
         await writer.WriteStartElementAsync("xdr", "cNvPr", Xdr).ConfigureAwait(false);
         await writer.WriteAttributeStringAsync(null, "id", null, placement.Id.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
         await writer.WriteAttributeStringAsync(null, "name", null, drawing.Name).ConfigureAwait(false);
+        if (drawing.HiddenFromScreenAndPrint) { await writer.WriteAttributeStringAsync(null, "hidden", null, "1").ConfigureAwait(false); }
         if (drawing.Title is { } title) { await writer.WriteAttributeStringAsync(null, "title", null, title).ConfigureAwait(false); }
         if (drawing.Description is { } description) { await writer.WriteAttributeStringAsync(null, "descr", null, description).ConfigureAwait(false); }
         if (drawing.Content is SpreadsheetShapeContent { Decorative: true })

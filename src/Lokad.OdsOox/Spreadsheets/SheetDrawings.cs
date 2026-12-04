@@ -20,6 +20,7 @@ internal sealed record SpreadsheetDrawing(SpreadsheetDrawingContent Content, str
     DrawingMarker? Start, DrawingMarker? End, long X, long Y, long Width, long Height, uint ZOrder, bool FlipHorizontal, bool FlipVertical)
 {
     public string? SourceId { get; init; }
+    public bool HiddenFromScreenAndPrint { get; init; }
 
     public long RetainedMemory()
     {
