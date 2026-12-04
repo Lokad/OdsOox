@@ -96,7 +96,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
                 && FitsFixedProjection(ListAxis.Columns(rectangle).At(1).Length, ListAxis.Rows(rectangle).At(1).Length)
                 && (!allowEmpty || CanSeparateForeignEmptySlots(rectangle.Sheet))
                 || allowEmpty && reference.FixedNamedRectangle is { Cells: <= FixedProjectionReserve } named
-                    && CanSeparateForeignEmptySlots(named.DirectWorkbookSource);
+                    && CanSeparateForeignEmptySlots(named.DirectSource);
             if (requiresFixedProjection || reference.HiddenCallerBand is not null
                 || reference.ListRange is { IsVector: true, HasRelativeAxes: false, Sheet: { } sourceSheet,
                     First: { Row: > 0, Column: > 0 }, Last: { Row: > 0, Column: > 0 } }

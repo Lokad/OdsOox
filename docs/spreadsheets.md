@@ -1721,10 +1721,11 @@ Relative sheet displacement and multi-sheet areas require loss permission.
 
 A Calc-hidden direct rectangle can allow blanks when its declared base and
 its fixed source are on different worksheets and calculation uses A1-compatible
-references. An unshadowed workbook name directly bound to that rectangle
-also qualifies and remains editable. True blanks are accepted. Formula-produced
-empty text qualifies when the source contains an empty slot. Editors can
-still differ on errors and Boolean coercion.
+references. An unshadowed workbook name or a worksheet-local name directly
+bound to that rectangle remains editable. Copies keep the authored name's
+scope. True blanks are accepted. Formula-produced empty text qualifies when
+the source contains an empty slot. Editors can differ on errors and Boolean
+coercion.
 
 Excel resizes rectangular spills to the worksheet row limit. When a tracked
 rectangle grows beyond 256 cells, Calc rejects nonempty entries and applies

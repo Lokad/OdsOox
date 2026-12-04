@@ -1411,6 +1411,61 @@ public sealed class SpreadsheetValidationSourceTests
     }
 
     [Fact]
+    public async Task HiddenCalcLocalRectanglesKeepBothScopesAndBlankPolicies()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="AllowEntry" table:display-list="no" table:allow-empty-cell="true"
+                table:base-cell-address="$Entry.$A$1" table:condition="of:cell-content-is-in-list(Choices)"/>
+              <table:content-validation table:name="DenyEntry" table:display-list="no" table:allow-empty-cell="false"
+                table:base-cell-address="$Entry.$B$1" table:condition="of:cell-content-is-in-list(Choices)"/>
+              <table:content-validation table:name="AllowPeer" table:display-list="no" table:allow-empty-cell="true"
+                table:base-cell-address="$Peer.$A$1" table:condition="of:cell-content-is-in-list(Choices)"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:content-validation-name="AllowEntry"/>
+              <table:table-cell table:content-validation-name="DenyEntry"/>
+            </table:table-row><table:named-expressions>
+              <table:named-range table:name="Choices" table:cell-range-address="$Data.$A$1:.$B$2"/>
+            </table:named-expressions></table:table>
+            <table:table table:name="Data"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:table table:name="Peer"><table:table-row><table:table-cell table:content-validation-name="AllowPeer"/>
+            </table:table-row><table:named-expressions>
+              <table:named-range table:name="Choices" table:cell-range-address="$Data.$C$1:.$D$2"/>
+            </table:named-expressions></table:table>
+            <table:named-expressions>
+              <table:named-range table:name="Choices" table:cell-range-address="$Data.$E$1:.$F$2"/>
+            </table:named-expressions>
+            """);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(3, sink.Diagnostics.Count);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName")
+            .ToDictionary(n => ((string?)n.Attribute("localSheetId"), (string?)n.Attribute("name")), n => n.Value);
+        Assert.Equal("'Data'!$A$1:$B$2", names[("0", "Choices")]);
+        Assert.Equal("'Data'!$C$1:$D$2", names[("2", "Choices")]);
+        Assert.Equal("'Data'!$E$1:$F$2", names[(null, "Choices")]);
+        Assert.Equal("'Entry'!Choices", names[(null, "_OdsOox.ValidationFixed1.Box")]);
+        Assert.Equal("'Entry'!Choices", names[(null, "_OdsOox.ValidationFixed2.Box")]);
+        Assert.Equal("'Peer'!Choices", names[(null, "_OdsOox.ValidationFixed3.Box")]);
+        var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(X14 + "dataValidation")
+            .Concat(SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet3.xml").Descendants(X14 + "dataValidation")).ToArray();
+        Assert.Equal(["1", "0", "1"], rules.Select(rule => (string?)rule.Attribute("allowBlank")));
+        Assert.All(rules, rule => Assert.Equal("1", (string?)rule.Attribute("showDropDown")));
+        var formulas = rules.Select(rule => rule.Element(X14 + "formula1")?.Element(Xm + "f")?.Value).ToArray();
+        Assert.Contains("INDIRECT(ADDRESS(ROW(),COLUMN(),4))", formulas[0]);
+        Assert.DoesNotContain("INDIRECT", formulas[1]);
+        Assert.Contains("INDIRECT(ADDRESS(ROW(),COLUMN(),4))", formulas[2]);
+    }
+
+    [Fact]
     public async Task HiddenCalcRectanglesKeepWorksheetNameAndAliasScope()
     {
         using var input = SpreadsheetStyleTests.Package("", "", """
