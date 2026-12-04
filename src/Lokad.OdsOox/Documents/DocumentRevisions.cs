@@ -806,21 +806,28 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         var reader = xml.Reader;
         if (reader.IsEmptyElement) { return false; }
         var depth = reader.Depth;
-        // A note accepts one historical span. Earlier formatting also accepts a nested span.
-        var maximumSpans = allowPlainText ? 1 : 2;
+        // The note profile allows adjacent spans. Earlier formatting still requires nesting.
         var spans = 0;
         var text = false;
+        var hasNonWhitespace = false;
         var eligible = true;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { break; }
             if (reader.NodeType == XmlNodeType.Element)
             {
-                if (eligible && !text && spans < maximumSpans && reader.Depth == depth + spans + 1
+                var spanDepth = allowPlainText ? depth + 1 : depth + spans + 1;
+                var followsText = allowPlainText && spans != 0 ? hasNonWhitespace : !text;
+                if (eligible && followsText && spans < 2 && reader.Depth == spanDepth
                     && xml.Is(OdfPackage.Text, "span") && !reader.IsEmptyElement
                     && reader.GetAttribute("style-name", OdfPackage.Text) is { Length: > 0 }
                     && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null)
-                { spans++; continue; }
+                {
+                    spans++;
+                    text = false;
+                    hasNonWhitespace = false;
+                    continue;
+                }
                 if (!allowPlainText) { return false; }
                 eligible = false;
                 await xml.SkipElementAsync().ConfigureAwait(false);
@@ -829,12 +836,22 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             {
                 if (spans == 0 && allowPlainText)
                 { return await ReadPlainDeletedParagraphBodyAsync(xml, depth).ConfigureAwait(false); }
-                if (spans != 0 && reader.Depth == depth + spans + 1) { text = true; }
+                var textDepth = depth + (allowPlainText ? 2 : spans + 1);
+                if (spans != 0 && reader.Depth == textDepth)
+                {
+                    text = true;
+                    if (allowPlainText && reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+                    {
+                        int count;
+                        while (!hasNonWhitespace && (count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
+                        { hasNonWhitespace = xml.TextChunk(count).IndexOfAnyExcept(" \t\r\n") >= 0; }
+                    }
+                }
                 else if (allowPlainText) { eligible = false; }
                 else { return false; }
             }
         }
-        return eligible && text;
+        return eligible && text && (!allowPlainText || spans != 2 || hasNonWhitespace);
     }
 
     private static async Task<DeletedNumberedItem?> ReadNumberedItemAsync(XmlPart xml)

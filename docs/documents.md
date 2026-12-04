@@ -862,8 +862,9 @@ restores the text within the earlier insertion. Other attachments or deleted con
 loss permission to keep the later deletion where supported and omit the earlier history.
 
 A once-used deletion in a direct paragraph of a surviving footnote or endnote can keep
-the same earlier insertion history. The deleted text can be plain or enclosed in one
-styled, text-only span. Any independent main-story insertion keeps its own review decision.
+the same earlier insertion history. The deleted text can be plain or use one styled
+text-only span or two adjacent styled text-only spans with text in each. Any independent
+main-story insertion keeps its own review decision.
 
 A qualified Writer formatting range with a saved previous text style can keep an earlier
 insertion in the same change record. Both decisions remain editable. A stack missing the

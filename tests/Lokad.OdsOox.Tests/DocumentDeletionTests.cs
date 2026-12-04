@@ -112,14 +112,28 @@ public sealed class DocumentDeletionTests
     [Theory]
     [InlineData("footnote", "1")]
     [InlineData("endnote", "i")]
-    public async Task EarlierInsertionInAStyledNoteDeletionKeepsItsRunAndBothAuthors(string kind, string citation)
+    public Task EarlierInsertionInAStyledNoteDeletionKeepsItsRunAndBothAuthors(string kind, string citation)
+        => AssertStyledNoteDeletionAsync(kind, citation, false);
+
+    [Theory]
+    [InlineData("footnote", "1")]
+    [InlineData("endnote", "i")]
+    public Task EarlierInsertionInATwoSpanNoteDeletionKeepsDistinctPaintAndBothAuthors(string kind, string citation)
+        => AssertStyledNoteDeletionAsync(kind, citation, true);
+
+    private static async Task AssertStyledNoteDeletionAsync(string kind, string citation, bool split)
     {
         const string styles = """
             <style:style style:name="Historical" style:family="text">
               <style:text-properties fo:color="#284ab0" fo:font-weight="bold"/>
             </style:style>
+            <style:style style:name="Other" style:family="text">
+              <style:text-properties fo:color="#8b254a" fo:font-weight="normal"/>
+            </style:style>
             """;
-        const string historical = "<text:p><text:span text:style-name='Historical'>Middle </text:span></text:p>";
+        var historical = "<text:p><text:span text:style-name='Historical'>"
+            + (split ? "Mid</text:span><text:span text:style-name='Other'>dle " : "Middle ")
+            + "</text:span></text:p>";
         const string date = "2026-11-16T12:00:00Z";
         var definitions = StackedDeletion(historical) + Definition("a", "Alice", date)
             + Definition("b", "Alice", date) + Definition("i", "Main Reviewer", date);
@@ -138,11 +152,12 @@ public sealed class DocumentDeletionTests
             Assert.Equal("Zoë 🧮", child.Attribute(W + "author")?.Value);
             Assert.Equal(W + "ins", child.Parent?.Name);
             Assert.Equal("Alice", child.Parent?.Attribute(W + "author")?.Value);
-            var run = Assert.Single(child.Descendants(W + "r"));
-            Assert.Equal("Middle ", run.Element(W + "delText")?.Value);
-            var properties = run.Element(W + "rPr");
-            Assert.Equal("284AB0", properties?.Element(W + "color")?.Attribute(W + "val")?.Value);
-            Assert.Equal("1", properties?.Element(W + "b")?.Attribute(W + "val")?.Value);
+            var runs = child.Elements(W + "r").ToArray();
+            Assert.Equal(split ? new[] { "Mid", "dle " } : ["Middle "],
+                runs.Select(run => run.Element(W + "delText")?.Value));
+            Assert.Equal(split ? new[] { "284AB0", "8B254A" } : ["284AB0"],
+                runs.Select(run => run.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val")?.Value));
+            Assert.Equal("1", runs[0].Element(W + "rPr")?.Element(W + "b")?.Attribute(W + "val")?.Value);
             Assert.Empty(Read(zip, kind == "footnote" ? "word/endnotes.xml" : "word/footnotes.xml").Descendants(W + "del"));
             var main = Read(zip, "word/document.xml");
             Assert.Equal("Main Reviewer", Assert.Single(main.Descendants(W + "ins")).Attribute(W + "author")?.Value);
@@ -156,7 +171,10 @@ public sealed class DocumentDeletionTests
     [InlineData("secondary")]
     [InlineData("wrapped-note")]
     [InlineData("styled-wrapped-note")]
-    [InlineData("styled-spans-note")]
+    [InlineData("three-styled-spans-note")]
+    [InlineData("styled-spans-with-gap-note")]
+    [InlineData("nested-styled-spans-note")]
+    [InlineData("whitespace-styled-span-note")]
     [InlineData("styled-note-leading-whitespace")]
     [InlineData("styled-note-trailing-whitespace")]
     [InlineData("reused")]
@@ -164,7 +182,8 @@ public sealed class DocumentDeletionTests
     {
         const string point = "<text:change text:change-id='d'/>";
         var paragraph = "<text:p>before" + point + "after</text:p>";
-        var note = boundary is "wrapped-note" or "styled-wrapped-note" or "styled-spans-note"
+        var note = boundary is "wrapped-note" or "styled-wrapped-note" or "three-styled-spans-note"
+            or "styled-spans-with-gap-note" or "nested-styled-spans-note" or "whitespace-styled-span-note"
             or "styled-note-leading-whitespace" or "styled-note-trailing-whitespace";
         var body = boundary switch
         {
@@ -180,7 +199,14 @@ public sealed class DocumentDeletionTests
         {
             "nonplain" => "<text:span>old</text:span>",
             "styled-main" or "styled-wrapped-note" => "<text:span text:style-name='Historical'>old</text:span>",
-            "styled-spans-note" => "<text:span text:style-name='Historical'>old</text:span><text:span text:style-name='Other'> tail</text:span>",
+            "three-styled-spans-note" => "<text:span text:style-name='Historical'>old</text:span>"
+                + "<text:span text:style-name='Other'> tail</text:span><text:span text:style-name='Historical'> end</text:span>",
+            "styled-spans-with-gap-note" => "<text:span text:style-name='Historical'>old</text:span> "
+                + "<text:span text:style-name='Other'>tail</text:span>",
+            "nested-styled-spans-note" => "<text:span text:style-name='Historical'>"
+                + "<text:span text:style-name='Other'>old</text:span></text:span>",
+            "whitespace-styled-span-note" => "<text:span text:style-name='Historical'>old</text:span>"
+                + "<text:span text:style-name='Other'> </text:span>",
             "styled-note-leading-whitespace" => " <text:span text:style-name='Historical'>old</text:span>",
             "styled-note-trailing-whitespace" => "<text:span text:style-name='Historical'>old</text:span> ",
             _ => "old",
@@ -205,7 +231,9 @@ public sealed class DocumentDeletionTests
             Assert.Empty(history.Errors);
             var deletedText = boundary switch
             {
-                "styled-spans-note" => "old tail",
+                "three-styled-spans-note" => "old tail end",
+                "styled-spans-with-gap-note" => "old tail",
+                "whitespace-styled-span-note" => "old ",
                 "styled-note-leading-whitespace" => " old",
                 "styled-note-trailing-whitespace" => "old ",
                 _ => null,
