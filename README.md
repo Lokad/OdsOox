@@ -14,8 +14,14 @@ Both conversions support [document properties and theme colors](docs/properties.
 
 ## Use the library
 
-Supply `IMemoryBudget`, `IConversionDiagnosticSink` and a cancellation token. See the
-[stream and memory contract](docs/memory.md) for host adapter requirements.
+Build the package as shown below, then add it from the checkout's local NuGet feed in your project.
+
+```powershell
+dotnet add package Lokad.OdsOox --version 0.1.0-dev --source "<checkout>/artifacts/nuget"
+```
+
+Both converters borrow your `IMemoryBudget` and `IConversionDiagnosticSink` and accept a
+cancellation token. See the [stream and memory contract](docs/memory.md) for adapter requirements.
 
 ```csharp
 using Lokad.OdsOox;
