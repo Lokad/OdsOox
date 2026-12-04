@@ -857,6 +857,10 @@ deleted content need loss permission. Accept removes contained comments and
 keeps surviving crossing ranges. Reject restores contained anchors with deleted
 text and crossing starts by name.
 
+A single interior Writer point in a styled text deletion can stay anchored with loss
+permission. Word keeps the deletion in one review action. Writer can split it and leave
+the point and some text pending after accepting one action.
+
 ## Tracked changes
 
 Main-story and note insertions and paragraph-based deletions stay editable.

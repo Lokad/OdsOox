@@ -1590,7 +1590,14 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         var getters = Variables.HasHistoricalGetters(xml.ParagraphPosition, out var needsBookmarks, out var needsComment);
                         var bookmarks = links.HasDeletedBookmarks(xml.ParagraphPosition, out var needsGetters) && source.PointUses == 1;
                         var needsGetter = false;
-                        var comment = source.PointUses == 1 && Comments.HasHistoricalAnchor(xml.ParagraphPosition, out needsGetter);
+                        var styledPoint = false;
+                        var comment = source.PointUses == 1 && Comments.HasHistoricalAnchor(xml.ParagraphPosition, out needsGetter, out styledPoint);
+                        if (styledPoint)
+                        {
+                            context.Unsupported("Writer can split a styled deletion containing a point comment into separate review actions. "
+                                + "Accepting one action in Writer can leave the comment and some text pending. "
+                                + "Lossy conversion retains the point and the styled text in one native deletion.");
+                        }
                         var pointWithGetter = comment && needsGetter && getters && needsComment;
                         if (pointWithGetter)
                         {

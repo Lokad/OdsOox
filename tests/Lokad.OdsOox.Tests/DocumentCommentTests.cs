@@ -1960,6 +1960,81 @@ public sealed class DocumentCommentTests
     }
 
     [Theory]
+    [InlineData("wrapped")]
+    [InlineData("direct")]
+    [InlineData("boundary")]
+    [InlineData("range")]
+    [InlineData("second-point")]
+    public async Task StyledHistoricalPointKeepsOneNativeDeletionWithExplicitLossPermission(string variant)
+    {
+        const string reviewWarning = "Writer can split a styled deletion containing a point comment into separate review actions. "
+            + "Accepting one action in Writer can leave the comment and some text pending. "
+            + "Lossy conversion retains the point and the styled text in one native deletion.";
+        const string omission = "This annotation in deleted content has no qualified native comment anchor and is omitted.";
+        const string name = "__Annotation__642_2029090819";
+        var first = Annotation(name, "<dc:creator>Point Reviewer</dc:creator><dc:date>2026-12-02T10:30:00</dc:date>", "<text:p>historical point</text:p>");
+        var left = Span("Blue", "DeletedLeft ");
+        var right = Span("Red", "DeletedRight");
+        var fragment = variant switch
+        {
+            "wrapped" => left + Span("Blue", first) + right,
+            "direct" => left + first + right,
+            "boundary" => first + left + right,
+            "range" => left + first + right + "<office:annotation-end office:name='" + name + "'/>",
+            _ => left + first + Span("Red", "Deleted") + Annotation("__Annotation__649_2029090819", "", "<text:p>second point</text:p>")
+                + Span("Red", "Right")
+        };
+        var body = "<text:tracked-changes>" + DocumentDeletionTests.Deletion("<text:p>" + fragment + "</text:p>")
+            + "</text:tracked-changes><text:p>Before <text:change text:change-id='d'/><text:s/>after <office:annotation>"
+            + "<text:p>outside point</text:p></office:annotation>.</text:p>";
+        const string styles = """
+            <style:style style:name="Blue" style:family="text"><style:text-properties fo:color="#284AB0" fo:font-weight="bold"/></style:style>
+            <style:style style:name="Red" style:family="text"><style:text-properties fo:color="#8B254A" fo:font-weight="bold"/></style:style>
+            """;
+        using var input = TextDocumentConversionTests.Package(body, styles, "");
+        MetadataTestPackages.WithMetadata(input, WriterGenerator);
+        var supported = variant is "wrapped" or "direct";
+        var strict = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, UnsupportedContentHandling.Strict,
+            new SpreadsheetConversionTests.DiagnosticSink()));
+        Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
+        Assert.Equal(supported ? reviewWarning : omission, strict.Diagnostic.Message);
+
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        await DocumentOutputAssertions.Inspect(output, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+            var comments = TextDocumentConversionTests.Read(zip, "word/comments.xml").Descendants(W + "comment").ToArray();
+            Assert.Equal(supported ? 2 : 1, comments.Length);
+            var publicPoint = Assert.Single(comments, c => TextDocumentConversionTests.Text(c) == "outside point");
+            Assert.Empty(Reference(publicPoint).Ancestors(W + "del"));
+            Assert.Equal("DeletedLeft DeletedRight", string.Concat(document.Descendants(W + "delText").Select(e => e.Value)));
+            if (!supported) { return; }
+            var inside = Assert.Single(comments, c => TextDocumentConversionTests.Text(c) == "historical point");
+            Assert.Equal("Point Reviewer", (string?)inside.Attribute(W + "author"));
+            var reference = Reference(inside);
+            var deletion = Assert.Single(document.Descendants(W + "del"));
+            Assert.Same(deletion, Assert.Single(reference.Ancestors(W + "del")));
+            Assert.Empty(document.Descendants(W + "commentRangeStart"));
+            Assert.Empty(document.Descendants(W + "commentRangeEnd"));
+            Assert.Equal("DeletedLeft ", string.Concat(deletion.Descendants(W + "delText")
+                .Where(e => XNode.CompareDocumentOrder(e, reference) < 0).Select(e => e.Value)));
+            var colors = deletion.Descendants(W + "r").Where(run => run.Element(W + "delText") is not null)
+                .Select(run => (string?)run.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val"));
+            Assert.Equal(["284AB0", "8B254A"], colors);
+
+            XElement Reference(XElement comment) => Assert.Single(document.Descendants(W + "commentReference"),
+                x => (string?)x.Attribute(W + "id") == (string?)comment.Attribute(W + "id"));
+        });
+        if (supported) { Assert.Equal(reviewWarning, Assert.Single(sink.Diagnostics).Message); }
+        else { Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message == omission); }
+
+        static string Span(string style, string content) => $"<text:span text:style-name='{style}'>{content}</text:span>";
+    }
+
+    [Theory]
     [InlineData("two-points")]
     [InlineData("later-second-point-end")]
     [InlineData("same-point-name")]
