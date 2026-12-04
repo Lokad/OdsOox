@@ -220,7 +220,7 @@ internal sealed partial class OdsChartReader
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var cell = data.SeriesCell(point, 1);
-            if (cell.Numeric || !IsGeneratedIndex(cell.Text, point - 1)) { return false; }
+            if (cell.Numeric || !IsGeneratedLocalIndex(cell.Text, point - 1)) { return false; }
         }
         var allowMissingPoints = explicitBlankMode.HasValue;
         for (var i = 0; i < series.Count; i++)
@@ -234,7 +234,7 @@ internal sealed partial class OdsChartReader
                 || value.Label is not { } label || !data.MatchesRange(label, yIndex, 1, 1)
                 || data.SeriesCell(1, yIndex) is not { Text: not null, Numeric: false }
                 || data.SeriesCell(1, xIndex) is not { Text: { } heading, Numeric: false }
-                || !heading.StartsWith("Series", StringComparison.Ordinal) || !IsGeneratedIndex(heading.AsSpan(6), xIndex - 1)
+                || !heading.StartsWith("Series", StringComparison.Ordinal) || !IsGeneratedLocalIndex(heading.AsSpan(6), xIndex - 1)
                 || value.DataLabel.HasCaptionSettings
                 || value.Points?.Any(point => !point.MarkerInheritsSeriesPaint) == true
                 || value.XErrorBar is not null || value.YErrorBar is not null || value.Trendlines is not null)
@@ -252,8 +252,51 @@ internal sealed partial class OdsChartReader
             if (!hasCompletePoint) { return false; }
         }
         return true;
-
-        static bool IsGeneratedIndex(ReadOnlySpan<char> text, int expected) => text.Length <= 7 && !text.IsEmpty && text[0] != '0'
-            && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var actual) && actual == expected;
     }
+
+    private bool MatchesLocalBubbleData(ChartLocalData data, ChartRange? categories, IReadOnlyList<ChartSeries> series)
+    {
+        var lastPoint = data.PointCount + 1;
+        if (data.SeriesByRows || data.SeriesCount != 3 * series.Count || data.SeriesCell(1, 1) != default
+            || categories is { } labels && !data.MatchesRange(labels, 1, 2, lastPoint)) { return false; }
+        // Calc generates the row numbers and separate X and Y headings. The size column supplies the series title.
+        for (var point = 2; point <= lastPoint; point++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var cell = data.SeriesCell(point, 1);
+            if (cell.Numeric || !IsGeneratedLocalIndex(cell.Text, point - 1)) { return false; }
+        }
+        for (var i = 0; i < series.Count; i++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var value = series[i];
+            var xIndex = 3 * i + 2;
+            var yIndex = xIndex + 1;
+            var sizeIndex = xIndex + 2;
+            if (value.XCoordinates is not { } x || !data.MatchesRange(x, xIndex, 2, lastPoint)
+                || !data.MatchesRange(value.Values, yIndex, 2, lastPoint)
+                || value.BubbleSizes is not { } size || !data.MatchesRange(size, sizeIndex, 2, lastPoint)
+                || value.Label is not { } label || !data.MatchesRange(label, sizeIndex, 1, 1)
+                || data.SeriesCell(1, sizeIndex) is not { Text: not null, Numeric: false }
+                || !IsGeneratedHeading(data.SeriesCell(1, xIndex), xIndex - 1)
+                || !IsGeneratedHeading(data.SeriesCell(1, yIndex), yIndex - 1))
+            { return false; }
+            for (var point = 2; point <= lastPoint; point++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (data.SeriesCell(point, xIndex) is not { Numeric: true, Text: not null }
+                    || data.SeriesCell(point, yIndex) is not { Numeric: true, Text: not null }
+                    || data.SeriesCell(point, sizeIndex) is not { Numeric: true, Text: { } number }
+                    || !double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var area) || area <= 0)
+                { return false; }
+            }
+        }
+        return true;
+
+        static bool IsGeneratedHeading(ChartLocalCell cell, int index) => cell is { Numeric: false, Text: { } text }
+            && text.StartsWith("Series", StringComparison.Ordinal) && IsGeneratedLocalIndex(text.AsSpan(6), index);
+    }
+
+    private static bool IsGeneratedLocalIndex(ReadOnlySpan<char> text, int expected) => text.Length <= 7 && !text.IsEmpty && text[0] != '0'
+        && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var actual) && actual == expected;
 }

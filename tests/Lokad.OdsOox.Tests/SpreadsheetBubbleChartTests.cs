@@ -102,6 +102,102 @@ public sealed class SpreadsheetBubbleChartTests(SpreadsheetBubbleChartFixture fi
         AssertOriginalPlotAndBindings(zip, target);
     }
 
+    [Fact]
+    public async Task LocalBubbleKeepsIndependentTypedCoordinatesSizesAndSizeColumnTitles()
+    {
+        using var source = await LocalBubbleAsync("complete");
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var target = SpreadsheetConversionTests.ReadXml(zip, XlsxChart);
+        var plot = Assert.Single(target.Descendants(C + "bubbleChart"));
+        var series = plot.Elements(C + "ser").ToArray();
+        Assert.Equal(new[] { "Portfolio A", "Portfolio B" }, series.Select(item => item.Element(C + "tx")?.Element(C + "v")?.Value));
+        Assert.Equal(new[] { "12", "31" }, ReadValues(series[0], "xVal"));
+        Assert.Equal(new[] { "20", "39" }, ReadValues(series[0], "yVal"));
+        Assert.Equal(new[] { "9", "16" }, ReadValues(series[0], "bubbleSize"));
+        Assert.Equal(new[] { "18", "33" }, ReadValues(series[1], "xVal"));
+        Assert.Equal(new[] { "57", "63" }, ReadValues(series[1], "yVal"));
+        Assert.Equal(new[] { "16", "25" }, ReadValues(series[1], "bubbleSize"));
+        Assert.Empty(plot.Descendants(C + "numRef"));
+        Assert.Empty(plot.Descendants(C + "strRef"));
+        Assert.Equal("area", (string?)plot.Element(C + "sizeRepresents")?.Attribute("val"));
+        Assert.Equal("0", (string?)plot.Element(C + "showNegBubbles")?.Attribute("val"));
+
+        static IEnumerable<string> ReadValues(XElement item, string role)
+        {
+            var vector = Assert.Single(Assert.Single(item.Elements(C + role)).Elements(C + "numLit"));
+            Assert.Equal("General", vector.Element(C + "formatCode")?.Value);
+            Assert.Equal("2", (string?)vector.Element(C + "ptCount")?.Attribute("val"));
+            var values = vector.Elements(C + "pt").ToArray();
+            Assert.Equal(new[] { "0", "1" }, values.Select(point => (string?)point.Attribute("idx")));
+            return values.Select(point => Assert.Single(point.Elements(C + "v")).Value);
+        }
+    }
+
+    [Theory]
+    [InlineData("shared-x")]
+    [InlineData("y-title")]
+    [InlineData("zero-size")]
+    [InlineData("custom-categories")]
+    public async Task UnqualifiedLocalBubbleOmissionDoesNotInventIndependentRoleBindings(string profile)
+    {
+        using var source = await LocalBubbleAsync(profile);
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(source));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("independent complete X, Y and positive size ranges", failure.Diagnostic.Message, StringComparison.Ordinal);
+
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(failure.Diagnostic.Message, Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Null(zip.GetEntry(XlsxChart));
+        Assert.NotNull(zip.GetEntry("xl/worksheets/sheet1.xml"));
+    }
+
+    private static Task<MemoryStream> LocalBubbleAsync(string profile) => AlterChartAsync(chart =>
+    {
+        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+        XNamespace text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+        XNamespace link = "http://www.w3.org/1999/xlink";
+        var root = Assert.Single(chart.Descendants(Chart + "chart"));
+        root.SetAttributeValue(link + "href", ".");
+        var plot = Assert.Single(root.Elements(Chart + "plot-area"));
+        var xAxis = Assert.Single(plot.Elements(Chart + "axis"), item => (string?)item.Attribute(Chart + "dimension") == "x");
+        xAxis.Add(new XElement(Chart + "categories", new XAttribute(Table + "cell-range-address",
+            profile == "custom-categories" ? "local-table.B2:.B3" : "local-table.A2:.A3")));
+        var series = plot.Elements(Chart + "series").ToArray();
+        foreach (var extra in series.Skip(2)) { extra.Remove(); }
+        var styles = Assert.Single(chart.Descendants(office + "automatic-styles"));
+        styles.Elements(style + "style").Where(item => (string?)item.Attribute(style + "name") is "Other" or "Zero").Remove();
+        string[] x = ["B", profile == "shared-x" ? "B" : "E"];
+        string[] y = ["C", "F"];
+        string[] sizes = ["D", "G"];
+        for (var index = 0; index < 2; index++)
+        {
+            var item = series[index];
+            item.SetAttributeValue(Chart + "values-cell-range-address", $"local-table.{sizes[index]}2:.{sizes[index]}3");
+            item.SetAttributeValue(Chart + "label-cell-address", $"local-table.{(profile == "y-title" ? y[index] : sizes[index])}1");
+            item.Elements(Chart + "domain").Remove();
+            item.Add(new XElement(Chart + "domain", new XAttribute(Table + "cell-range-address", $"local-table.{y[index]}2:.{y[index]}3")),
+                new XElement(Chart + "domain", new XAttribute(Table + "cell-range-address", $"local-table.{x[index]}2:.{x[index]}3")));
+        }
+        root.Add(new XElement(Table + "table", new XAttribute(Table + "name", "local-table"),
+            Row(false, "", "Series1", "Series2", "Portfolio A", "Series4", "Series5", "Portfolio B"),
+            Row(true, "1", "12", "20", profile == "zero-size" ? "0" : "9", "18", "57", "16"),
+            Row(true, "2", "31", "39", "16", "33", "63", "25")));
+
+        XElement Row(bool numeric, params string[] values) => new(Table + "table-row",
+            values.Select((value, index) => new XElement(Table + "table-cell",
+                value.Length == 0 ? null : new XAttribute(office + "value-type", numeric && index > 0 ? "float" : "string"),
+                numeric && index > 0 ? new XAttribute(office + "value", value) : null,
+                value.Length == 0 ? null : new XElement(text + "p", value))));
+    });
+
     private void AssertOriginalPlotAndBindings(ZipArchive output, XDocument target)
     {
         using var baseline = new ZipArchive(new MemoryStream(fixture.CopyOutput()), ZipArchiveMode.Read);

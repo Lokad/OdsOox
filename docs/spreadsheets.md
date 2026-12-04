@@ -1391,7 +1391,7 @@ require loss permission.
 Inline and manifest-declared charts remain editable. Values and series names can bind to any
 authored worksheet. Plots include hidden cells by default and can exclude them. Errors stay in their cells.
 
-Manifest-declared bars, columns, automatic lines, areas, scatter and radar charts, and single-series
+Manifest-declared bars, columns, automatic lines, areas, scatter, bubble and radar charts, and single-series
 clockwise pies or doughnuts can use an editable chart-local table. Categories and series names use text literals.
 Values use General numeric literals. Qualified ranges use dotted endpoints such as
 `local-table.A2:.A4`. In a row-oriented table, categories occupy the top row and each series
@@ -1480,6 +1480,9 @@ empty style sections and preserve the generator as a workbook application proper
 - **2-D bubbles** require equally sized X, Y and size ranges, and later series can reuse the first
   domains. Bubbles need both coordinates and a positive size. Solid fills and outlines survive.
   Separate categories, labels, point paint and alternate blank policies require loss permission.
+  An automatic plot can use a complete column-oriented chart-local table with independent
+  X, Y and positive size triples. Each series title comes from the size column and the
+  coordinates, relative areas and titles remain editable inside the chart.
 - **Pies and doughnuts** use optional categories, gaps for blanks and one value range per pie or
   ring, including Calc's `chart:circle` series in `chart:ring` plots. Automatic styles set holes
   from 10 to 90 whole percent. The default is one band's width rounded to a whole percent.

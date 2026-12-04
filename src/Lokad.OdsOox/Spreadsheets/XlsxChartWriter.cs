@@ -216,7 +216,7 @@ internal static class XlsxChartWriter
                 var index = Number(i);
                 await Value("idx", index).ConfigureAwait(false);
                 await Value("order", index).ConfigureAwait(false);
-                var localSeriesIndex = scatter ? 2 * i + 3 : i + 2;
+                var localSeriesIndex = bubble ? 3 * i + 4 : scatter ? 2 * i + 3 : i + 2;
                 if (localData is not null)
                 {
                     await Start("tx").ConfigureAwait(false);
@@ -260,10 +260,12 @@ internal static class XlsxChartWriter
                 }
                 if (series.YErrorBar is { } yErrors) { await ErrorBarsAsync(yErrors, "y").ConfigureAwait(false); }
                 if (series.XErrorBar is { } xErrors) { await ErrorBarsAsync(xErrors, "x").ConfigureAwait(false); }
-                if (scatter && localData is not null)
+                if ((scatter || bubble) && localData is not null)
                 {
-                    await LiteralsAsync("xVal", localData, localSeriesIndex - 1, true).ConfigureAwait(false);
-                    await LiteralsAsync("yVal", localData, localSeriesIndex, true).ConfigureAwait(false);
+                    var yIndex = bubble ? localSeriesIndex - 1 : localSeriesIndex;
+                    await LiteralsAsync("xVal", localData, yIndex - 1, true).ConfigureAwait(false);
+                    await LiteralsAsync("yVal", localData, yIndex, true).ConfigureAwait(false);
+                    if (bubble) { await LiteralsAsync("bubbleSize", localData, localSeriesIndex, true).ConfigureAwait(false); }
                 }
                 else if (series.XCoordinates is { } xCoordinates)
                 {

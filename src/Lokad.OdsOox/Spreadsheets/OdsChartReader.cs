@@ -1034,7 +1034,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     (Xlink, "type"), (Chart, "style-name")) is not null)
             || chartLocal && (!embedded || kind is not (SpreadsheetChartKind.Bar or SpreadsheetChartKind.Area
                 or SpreadsheetChartKind.Line or SpreadsheetChartKind.Pie or SpreadsheetChartKind.Doughnut
-                or SpreadsheetChartKind.Scatter or SpreadsheetChartKind.Radar or SpreadsheetChartKind.FilledRadar)
+                or SpreadsheetChartKind.Scatter or SpreadsheetChartKind.Bubble or SpreadsheetChartKind.Radar or SpreadsheetChartKind.FilledRadar)
                 || rootStyleName is not null && chartSpace is null
                 || xml.FirstUnsupportedAttribute((Chart, "class"), (Svg, "width"), (Svg, "height"), (Xlink, "href"),
                     (Xlink, "type"), (Chart, "style-name")) is not null)
@@ -1088,9 +1088,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var localArea = chartLocal && area;
         var localLine = chartLocal && line;
         var localScatter = chartLocal && scatter;
+        var localBubble = chartLocal && bubble;
         var localRadar = chartLocal && radar;
-        var supportsLocalOrientation = localBars || localArea || localLine || localScatter || localRadar;
-        var requireDottedLocalRanges = localArea || localLine || localScatter || localRadar;
+        var supportsLocalOrientation = localBars || localArea || localLine || localScatter || localBubble || localRadar;
+        var requireDottedLocalRanges = localArea || localLine || localScatter || localBubble || localRadar;
         ChartStyle? rowSeriesStyle = null;
         var supportsGrouping = bars || area || line;
         var circular = pie || doughnut;
@@ -1116,6 +1117,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var qualifiedLocalAreaPlot = false;
         var qualifiedLocalLinePlot = false;
         var qualifiedLocalScatterPlot = false;
+        var qualifiedLocalBubblePlot = false;
         var qualifiedLocalRadarPlot = false;
         ChartBlankMode? localScatterBlankMode = null;
         var stackedLocalAreaByRows = false;
@@ -1250,6 +1252,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     && !manualPosition && !manualSize && (!groupedLine || stackedLocalLine);
                 qualifiedLocalScatterPlot = localScatter && !unknownLocalOrientation
                     && style?.HasThreeDimensionalProperty != true && !manualPosition && !manualSize && !smooth;
+                qualifiedLocalBubblePlot = localBubble && !unknownLocalOrientation && rowSeriesStyle is null
+                    && style?.HasThreeDimensionalProperty != true && !plotVertical && !manualPosition && !manualSize
+                    && style?.BlankMode is (null or ChartBlankMode.Gap);
                 qualifiedLocalRadarPlot = localRadar && !unknownLocalOrientation && rowSeriesStyle is null
                     && plainLegendPlot && style?.HasThreeDimensionalProperty != true && !manualPosition && !manualSize;
                 localScatterBlankMode = style?.BlankMode;
@@ -1349,9 +1354,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                             ? "A chart-local line chart requires automatic layout, qualified opaque strokes, markers and value-axis format, and typed local categories, series labels and values. The chart is omitted."
                             : localScatter
                                 ? "A chart-local scatter chart requires automatic layout and independent typed local X and Y pairs. The chart is omitted."
-                                : localRadar
-                                    ? "A chart-local radar chart requires automatic layout, qualified unmarked series, and complete typed local categories, labels and values. The chart is omitted."
-                                    : "A chart-local table requires a qualified bar or column layout and typed local categories, series labels and values. The chart is omitted.");
+                                : localBubble
+                                    ? "A chart-local bubble chart requires automatic layout and independent complete X, Y and positive size ranges in one typed local table. The chart is omitted."
+                                    : localRadar
+                                        ? "A chart-local radar chart requires automatic layout, qualified unmarked series, and complete typed local categories, labels and values. The chart is omitted."
+                                        : "A chart-local table requires a qualified bar or column layout and typed local categories, series labels and values. The chart is omitted.");
                 return null;
             }
             if (localLine && series.Exists(item => item.Marker.Symbol is not null))
@@ -1392,7 +1399,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         if (bubble && xAxis?.CategoriesSeen == true)
         {
             // Calc can repeat the first numeric domain as the category range of a bubble chart.
-            if (categories is not { } categoryRange || series[0].XCoordinates is not { } firstX || !categoryRange.RefersToSameCells(firstX))
+            if (!localBubble && (categories is not { } categoryRange || series[0].XCoordinates is not { } firstX
+                || !categoryRange.RefersToSameCells(firstX)))
             { context.Unsupported("A bubble chart's separate category labels are omitted. The chart uses its numeric X ranges."); }
             categories = null;
         }
@@ -1549,13 +1557,19 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 : secondaryXAxis is null && secondaryYAxis is null)
             && title?.Source is null && xAxis?.Title?.Source is null && yAxis?.Title?.Source is null
             && (localScatter ? qualifiedLocalScatterPlot && HasLocalScatterAxis(xAxis) && HasLocalScatterAxis(yAxis)
+                : localBubble ? qualifiedLocalBubblePlot && HasLocalBubbleAxis(xAxis) && HasLocalBubbleAxis(yAxis)
                 : localLine ? HasSupportedLocalNumericAxisFormat(yAxis?.Style, allowOptionalAndRegionalPictures: true,
                     allowGroupedDecimals: grouping == ChartGrouping.Standard, out localLineAxisDisplayLoss) : yAxis?.Style?.LinkNumberFormat != true)
             && (grouping != ChartGrouping.PercentStacked || HasQualifiedLocalPercentAxis())
             && (localScatter ? MatchesLocalScatterData(localData, categories, series, localScatterBlankMode)
+                : localBubble ? (xAxis?.CategoriesSeen != true || categories is not null) && MatchesLocalBubbleData(localData, categories, series)
                 : MatchesLocalData(localData, categories, series, nonnegativeValues: grouping == ChartGrouping.PercentStacked,
                     allowMissingValues: localLine || sparseClusteredLocalBarPlot
                         || qualifiedLocalBarPlot && grouping != ChartGrouping.Standard));
+
+        bool HasLocalBubbleAxis(ChartAxisSource? axis) => axis is not null && (axis.Style?.DataStyle is not { } name
+            || numberFormats?.FindDefinition(new(false, name)) is
+                { Kind: NumberFormatKind.Number, Picture: { StandardCode: "General", ExtendedCode: null } });
 
         bool HasLocalScatterAxis(ChartAxisSource? axis) => axis?.Style is { LinkNumberFormat: false } style
             && HasSupportedLocalNumericAxisFormat(style, allowOptionalAndRegionalPictures: false, allowGroupedDecimals: true, out _);
@@ -2384,7 +2398,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 if (xml.Is(Chart, "domain") && numericX)
                 {
                     if (++domainCount > (bubble ? 2 : 1)) { context.Invalid("A chart element occurs more than once in its parent."); }
-                    var source = Range(reader.GetAttribute("cell-range-address", Table), sheet, false, localScatter);
+                    var source = Range(reader.GetAttribute("cell-range-address", Table), sheet, false, localScatter || localBubble);
                     // ODF puts the bubble Y domain before X and stores the sizes as series values.
                     if (bubble && domainCount == 1) { bubbleY = source; }
                     else { domain = source; }
