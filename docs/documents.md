@@ -874,6 +874,11 @@ A qualified Writer formatting range with a saved previous text style can keep an
 insertion in the same change record. Both decisions remain editable. A stack missing the
 saved previous style still fails conversion.
 
+A once-used inline deletion can keep earlier formatting when one styled text fragment
+sits between adjacent review ranges with the same prior style, author and date. In
+Writer, rejecting that deletion restores the text with its formatting review still
+pending. Other formatting attachments need loss permission.
+
 A once-used leading deletion of two plain body paragraphs keeps both under one review decision.
 The first and empty join use the survivor's style. The second can keep a named style differing
 only in alignment, left indent and spacing before.

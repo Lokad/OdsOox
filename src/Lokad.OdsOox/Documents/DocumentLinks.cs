@@ -120,7 +120,12 @@ internal sealed class DocumentLinks : IDisposable
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
-            if (!story && reader.NodeType != XmlNodeType.Element) { replyScan.Observe(xml, comments); }
+            if (!story)
+            {
+                if (reader.NodeType != XmlNodeType.Element) { replyScan.Observe(xml, comments); }
+                revisions.ObserveAdjacentFormatting(xml, reader.Depth == depth + 3 && frames[^1].Kind == Grammar.Paragraph
+                    && frames.Count == 3 && frames[^1].Story == rootStory);
+            }
             if (rows is not null) { await rows.ObserveAsync(xml).ConfigureAwait(false); }
             if (!story)
             {

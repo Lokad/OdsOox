@@ -1426,6 +1426,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 else if (paragraph is null)
                 {
                     if (source.PriorInsertion is not null) { OmitPriorInsertion(); }
+                    if (source.PriorFormatting is not null) { OmitPriorFormatting(); }
                     await WriteDeletedBlocksAsync(source, body, writer, CurrentRevisions.TerminalAt(xml.Position)).ConfigureAwait(false);
                 }
                 else if (continuation is { } current)
@@ -1451,8 +1452,14 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         OmitPriorInsertion();
                         priorInsertion = null;
                     }
+                    var priorFormatting = source.PriorFormatting;
+                    if (priorFormatting is not null && (!plainHistoricalFragment || CurrentRevisions.ActiveCount != 0 || current.Format.ControlsLayout))
+                    {
+                        OmitPriorFormatting();
+                        priorFormatting = null;
+                    }
                     await paragraph.DeletedAsync(source, history => WriteDeletedInlineAsync(source, body, writer, history, current, position,
-                        plainHistoricalFragment, crossing, interior, priorInsertion)).ConfigureAwait(false);
+                        plainHistoricalFragment, crossing, interior, priorInsertion, priorFormatting)).ConfigureAwait(false);
                 }
             }
             else if ((source.Kind == "insertion" || source.PreviousFormatting is not null) && paragraph is not null)
@@ -1469,6 +1476,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private void OmitPriorInsertion() =>
         context.Unsupported("Earlier insertion history on this deletion has no qualified native attachment and is omitted.");
+
+    private void OmitPriorFormatting() =>
+        context.Unsupported("Earlier formatting on this deletion has no qualified native attachment and is omitted.");
 
     private async Task WriteDeletedNumberedItemAsync(RevisionSource source, WordListParagraph list, XmlWriter writer)
     {
@@ -1545,7 +1555,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private async Task WriteDeletedInlineAsync(RevisionSource source, DeletedParagraphs body, XmlWriter writer, WordParagraph history,
         ParagraphContinuation current, XmlSourcePosition position, bool plainHistoricalFragment, CrossingCommentStarts? crossingComments,
-        ParagraphContinuation? interior, RevisionAttribution? priorInsertion)
+        ParagraphContinuation? interior, RevisionAttribution? priorInsertion, RevisionSource? priorFormatting)
     {
         var previous = deletionBody; deletionBody = source;
         try
@@ -1570,8 +1580,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     }
                     xml.CheckAttributes((OdfPackage.Text, "style-name"), (OdfPackage.Text, "outline-level"), (OdfPackage.Text, "restart-numbering"), (OdfPackage.Text, "start-value"), (OdfPackage.Text, "is-list-header"));
                     var leading = properties.Format.Paragraph.LeadingIndent(properties.List, true, context);
-                    if (priorInsertion is not null)
-                    { await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, null).ConfigureAwait(false); }
+                    if (priorInsertion is not null || priorFormatting is not null)
+                    {
+                        await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, null).ConfigureAwait(false);
+                        if (priorFormatting is not null) { await history.RevisionAsync(priorFormatting, false).ConfigureAwait(false); }
+                    }
                     else if (plainHistoricalFragment)
                     {
                         var getters = Variables.HasHistoricalGetters(xml.ParagraphPosition, out var needsBookmarks, out var needsComment);

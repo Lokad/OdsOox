@@ -21,7 +21,7 @@ public sealed class DocumentFormattingHistoryTests
     public async Task HistoricalRunKeepsItsFullPropertiesAndExactTextBoundary()
     {
         using var input = Package("<text:p>Before " + Start("f") + "<text:bookmark text:name=\"kept\"/>"
-            + Marked + End("f") + " after</text:p>", Definition(), Prior);
+            + Marked + End("f") + " after</text:p>", Definition("f", "Ada"), Prior);
         var xml = Document(await Read(input, UnsupportedContentHandling.Strict));
         Assert.Equal("Before tracked after", string.Concat(xml.Descendants(W + "t").Select(node => node.Value)));
         var change = Assert.Single(xml.Descendants(W + "rPrChange"));
@@ -42,7 +42,7 @@ public sealed class DocumentFormattingHistoryTests
     {
         var prior = Prior.Replace("000090", priorColor, StringComparison.Ordinal);
         using var input = Package("<text:p>Before " + Start("f") + Marked + End("f") + " after</text:p>",
-            WithEarlierInsertion(Definition()), prior);
+            WithEarlierInsertion(Definition("f", "Ada")), prior);
         using var zip = new ZipArchive(new MemoryStream(await Read(input, UnsupportedContentHandling.Strict)));
         var xml = TextDocumentConversionTests.Read(zip, "word/document.xml");
         var change = Assert.Single(xml.Descendants(W + "rPrChange"));
@@ -66,9 +66,78 @@ public sealed class DocumentFormattingHistoryTests
     }
 
     [Fact]
+    public async Task DeletingTheInteriorOfAFormattingReviewKeepsItsEarlierStyleAcrossAllThreeFragments()
+    {
+        const string point = """<text:change text:change-id="d"/>""";
+        var changes = Definition("left", "Ada") + WithLaterDeletion(Definition("d", "Ada")) + Definition("right", "Ada")
+            + Definition("separate", "Ben");
+        var paragraph = "<text:p>Before " + Formatted("left", "Left ") + point + Formatted("right", "Right")
+            + " and " + Formatted("separate", "Independent") + "</text:p>";
+        using var input = Package(paragraph, changes, Prior);
+        using var zip = new ZipArchive(new MemoryStream(await Read(input, UnsupportedContentHandling.Strict)));
+        var xml = TextDocumentConversionTests.Read(zip, "word/document.xml");
+        var reviews = xml.Descendants(W + "rPrChange").ToArray();
+        Assert.Equal(["Left ", "Middle ", "Right", "Independent"], reviews.Select(
+            review => review.Parent?.Parent?.Elements().Last().Value));
+        var deletion = Assert.Single(xml.Descendants(W + "del"));
+        Assert.Same(deletion, reviews[1].Parent?.Parent?.Parent);
+        Assert.Equal("Carol", (string?)deletion.Attribute(W + "author"));
+        Assert.Equal("2026-11-16T13:00:00Z", (string?)deletion.Attribute(W + "date"));
+        Assert.Equal("Middle ", deletion.Element(W + "r")?.Element(W + "delText")?.Value);
+        Assert.Empty(xml.Descendants(W + "ins"));
+        Assert.Equal(5, reviews.Append(deletion).Select(review => (string?)review.Attribute(W + "id")).Distinct().Count());
+        var styles = TextDocumentConversionTests.Read(zip, "word/styles.xml");
+        foreach (var review in reviews[..3])
+        {
+            Assert.Equal("Ada", (string?)review.Attribute(W + "author"));
+            Assert.Equal("A00040", Color(review.Parent));
+            var binding = Assert.Single(Assert.IsType<XElement>(review.Element(W + "rPr")).Elements());
+            Assert.Equal(W + "rStyle", binding.Name);
+            var prior = Assert.Single(styles.Descendants(W + "style"),
+                style => (string?)style.Attribute(W + "styleId") == (string?)binding.Attribute(W + "val"));
+            Assert.Equal("000090", Color(prior.Element(W + "rPr")));
+            Assert.Equal("1", Bold(prior.Element(W + "rPr")));
+        }
+        Assert.Equal("Ben", (string?)reviews[3].Attribute(W + "author"));
+        Assert.Equal("000090", Color(reviews[3].Element(W + "rPr")));
+    }
+
+    [Theory]
+    [InlineData("gap")]
+    [InlineData("other-author")]
+    [InlineData("reused-range")]
+    public async Task AnUnboundPriorFormattingReviewKeepsTheDeletionWithALossDiagnostic(string boundary)
+    {
+        const string point = """<text:change text:change-id="d"/>""";
+        var changes = Definition("left", "Ada") + WithLaterDeletion(Definition("d", "Ada"))
+            + Definition("right", boundary == "other-author" ? "Ben" : "Ada");
+        var gap = boundary == "gap" ? " ordinary text " : "";
+        var repeated = boundary == "reused-range" ? " separate " + Formatted("left", "Repeated") : "";
+        using var input = Package("<text:p>" + Formatted("left", "Left ") + gap + point
+            + Formatted("right", "Right") + repeated + "</text:p>", changes, Prior);
+        var strict = await Assert.ThrowsAsync<ConversionException>(() => Read(input, UnsupportedContentHandling.Strict));
+        Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
+        Assert.Equal("Earlier formatting on this deletion has no qualified adjacent review ranges and is omitted.", strict.Diagnostic.Message);
+        input.Position = 0;
+        var xml = Document(await Read(input, UnsupportedContentHandling.AllowLossy));
+        var deletion = Assert.Single(xml.Descendants(W + "del"));
+        Assert.Equal("Middle ", Assert.Single(deletion.Descendants(W + "delText")).Value);
+        Assert.Empty(deletion.Descendants(W + "rPrChange"));
+        Assert.All(xml.Descendants(W + "rPrChange"), review => Assert.Equal("000090", Color(review.Element(W + "rPr"))));
+    }
+
+    private static string Formatted(string id, string text)
+        => Start(id) + $"""<text:span text:style-name="Current">{text}</text:span>""" + End(id);
+
+    private static string WithLaterDeletion(string changes) => changes.Replace("</text:changed-region>",
+        """
+        <text:deletion><office:change-info xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>Carol</dc:creator><dc:date>2026-11-16T13:00:00Z</dc:date></office:change-info><text:p><text:span text:style-name="Current">Middle </text:span></text:p></text:deletion></text:changed-region>
+        """, StringComparison.Ordinal);
+
+    [Fact]
     public async Task AFormatInsertionStackWithoutEarlierPropertiesRetainsItsRefusal()
     {
-        var changes = Definition().Replace(" loext:style-name=\"Prior\"", "", StringComparison.Ordinal);
+        var changes = Definition("f", "Ada").Replace(" loext:style-name=\"Prior\"", "", StringComparison.Ordinal);
         using var input = Package("<text:p>" + Start("f") + Marked + End("f") + "</text:p>",
             WithEarlierInsertion(changes), Prior);
         var strict = await Assert.ThrowsAsync<ConversionException>(() => Read(input, UnsupportedContentHandling.Strict));
@@ -88,7 +157,7 @@ public sealed class DocumentFormattingHistoryTests
     public async Task AuthoredTabAndBreakCanCarryPriorCharacterProperties()
     {
         using var input = Package("<text:p>" + Start("f") + "a<text:tab/>b<text:line-break/>c" + End("f") + "</text:p>",
-            Definition(), Prior);
+            Definition("f", "Ada"), Prior);
         var xml = Document(await Read(input, UnsupportedContentHandling.Strict));
         foreach (var token in new[] { "tab", "br" })
         {
@@ -102,7 +171,7 @@ public sealed class DocumentFormattingHistoryTests
     public async Task AHistoricalAsianOverrideSplitsTheRunWithoutChangingCurrentWeight()
     {
         var prior = Prior.Replace("fo:font-weight=\"bold\"", "fo:font-weight=\"normal\" style:font-weight-asian=\"bold\"", StringComparison.Ordinal);
-        using var input = Package("<text:p>" + Start("f") + "a東z" + End("f") + "</text:p>", Definition(), prior);
+        using var input = Package("<text:p>" + Start("f") + "a東z" + End("f") + "</text:p>", Definition("f", "Ada"), prior);
         var xml = Document(await Read(input, UnsupportedContentHandling.Strict));
         var runs = xml.Descendants(W + "r").Where(run => run.Element(W + "t") is not null).ToArray();
         Assert.Equal(["a", "東", "z"], runs.Select(run => run.Element(W + "t")?.Value));
@@ -115,7 +184,7 @@ public sealed class DocumentFormattingHistoryTests
     {
         var row = "<table:table-row table:number-rows-repeated=\"2\"><table:table-cell><text:p>"
             + Start("f") + Marked + End("f") + "</text:p></table:table-cell></table:table-row>";
-        using var input = Package("<table:table><table:table-column/>" + row + "</table:table>", Definition(), Prior);
+        using var input = Package("<table:table><table:table-column/>" + row + "</table:table>", Definition("f", "Ada"), Prior);
         var xml = Document(await Read(input, UnsupportedContentHandling.Strict));
         var changes = xml.Descendants(W + "rPrChange").ToArray();
         Assert.Equal(2, changes.Length);
@@ -133,7 +202,7 @@ public sealed class DocumentFormattingHistoryTests
         var before = Start("f");
         var inside = Marked;
         var after = End("f");
-        var definition = Definition();
+        var definition = Definition("f", "Ada");
         switch (boundary)
         {
             case "point": before = "<text:change text:change-id=\"f\"/>"; after = ""; break;
@@ -157,14 +226,14 @@ public sealed class DocumentFormattingHistoryTests
     [Fact]
     public async Task AReferencedPriorCharacterStyleMustExist()
     {
-        using var input = Package("<text:p>" + Start("f") + Marked + End("f") + "</text:p>", Definition(), "");
+        using var input = Package("<text:p>" + Start("f") + Marked + End("f") + "</text:p>", Definition("f", "Ada"), "");
         var error = await Assert.ThrowsAsync<ConversionException>(() => Read(input, UnsupportedContentHandling.AllowLossy));
         Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
         Assert.Equal("content.xml", error.Diagnostic.Part);
     }
 
-    private static string Definition()
-        => DocumentInsertionTests.Definition("f", "Ada", "2026-11-16T12:00:00Z")
+    private static string Definition(string id, string author)
+        => DocumentInsertionTests.Definition(id, author, "2026-11-16T12:00:00Z")
             .Replace("<text:insertion>", "<text:format-change xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\" loext:style-name=\"Prior\">", StringComparison.Ordinal)
             .Replace("</text:insertion>", "</text:format-change>", StringComparison.Ordinal);
 

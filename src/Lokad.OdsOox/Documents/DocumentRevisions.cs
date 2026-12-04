@@ -16,6 +16,8 @@ internal sealed class RevisionSource(string name, string kind, RevisionAttributi
     public RevisionAttribution? Attribution { get; } = attribution;
     public DeletedParagraphs? Deletion { get; set; }
     public RevisionAttribution? PriorInsertion { get; set; }
+    public RevisionSource? PriorFormatting { get; set; }
+    public bool StyleOnlyHistory { get; set; }
     public int PointUses { get; set; }
     public XmlSourcePosition? NumberedAnchor { get; set; }
     public (WordRunFormat Font, string Style)? PreviousFormatting { get; init; }
@@ -94,7 +96,11 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
     private readonly Dictionary<RevisionSource, LinkedListNode<RevisionSource>> activeNodes = [];
     private int activeCapacity;
     private readonly HashSet<string> structural = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, bool> inlineFormatting = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (bool Eligible, int Uses)> inlineFormatting = new(StringComparer.Ordinal);
+    private readonly HashSet<string> formattingBeforeDeletion = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string Left, string Right)> adjacentFormatting = new(StringComparer.Ordinal);
+    private string? precedingFormat;
+    private (string Deletion, string Left)? pendingFormattedDeletion;
     private long bytes;
     private int nextId;
     private bool observed;
@@ -344,7 +350,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             && xml.Is(OdfPackage.Text, "format-change") && reader.GetAttribute("style-name", WriterExtension) is not null)
         {
             Admit(256);
-            inlineFormatting.TryAdd(region, true);
+            inlineFormatting.TryAdd(region, (true, 0));
         }
         if (paragraph)
         {
@@ -356,6 +362,13 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         if (inDeclarations && reader.Depth == declarationDepth + 4 && indexedRegion is { } moveRegion
             && xml.Is(WriterExtension, "move-id"))
         { ObserveMoveMetadata(moveRegion); }
+        if (inDeclarations && reader.Depth == declarationDepth + 2 && indexedRegion is { } deletionRegion
+            && xml.Is(OdfPackage.Text, "deletion") && inlineFormatting.ContainsKey(deletionRegion)
+            && !formattingBeforeDeletion.Contains(deletionRegion))
+        {
+            Admit(256);
+            formattingBeforeDeletion.Add(deletionRegion);
+        }
         if (!marker) { return; }
         if (reader.NamespaceURI != OdfPackage.Text || reader.LocalName is not ("change" or "change-start" or "change-end"))
         {
@@ -368,7 +381,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         if (reader.LocalName == "change")
         {
             EndFormattingScope(current);
-            if (inlineFormatting.ContainsKey(id)) { inlineFormatting[id] = false; }
+            if (inlineFormatting.TryGetValue(id, out var format) && !formattingBeforeDeletion.Contains(id))
+            { inlineFormatting[id] = (false, format.Uses); }
             if (current.Active.Count != 0) { Admit(2048); mixedDeletions.Add(xml.Position, id); }
             if (current.Depth >= 0)
             {
@@ -390,10 +404,11 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         {
             if (current.Open.ContainsKey(id)) { context.Invalid("A change range starts while the same source change is already open."); }
             EndFormattingScope(current);
-            if (inlineFormatting.TryGetValue(id, out var eligible) && eligible)
+            if (inlineFormatting.TryGetValue(id, out var format) && format.Eligible)
             {
-                if (current.Depth < 0 || current.Active.Count != 0) { inlineFormatting[id] = false; }
-                else { current.Formatting = id; }
+                var eligible = current.Depth >= 0 && current.Active.Count == 0;
+                inlineFormatting[id] = (eligible, checked(format.Uses + 1));
+                if (eligible) { current.Formatting = id; }
             }
             if (current.Active.Count == current.Capacity)
             {
@@ -408,6 +423,38 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             if (current.Formatting == id) { current.Formatting = null; }
         }
         else { context.Invalid("A change range end has no start in its text story."); }
+    }
+
+    public void ObserveAdjacentFormatting(XmlPart xml, bool directBodyChild)
+    {
+        if (formattingBeforeDeletion.Count == 0) { return; }
+        var left = precedingFormat;
+        var pending = pendingFormattedDeletion;
+        precedingFormat = null;
+        pendingFormattedDeletion = null;
+        if (!directBodyChild || xml.Reader.NodeType != XmlNodeType.Element || !xml.Reader.IsEmptyElement
+            || xml.Reader.NamespaceURI != OdfPackage.Text) { return; }
+
+        switch (xml.Reader.LocalName)
+        {
+            case "change-end":
+                var end = ResolveName(xml.Reader.GetAttribute("change-id", OdfPackage.Text));
+                if (inlineFormatting.TryGetValue(end, out var format) && format.Eligible) { precedingFormat = end; }
+                break;
+            case "change" when left is not null:
+                var point = ResolveName(xml.Reader.GetAttribute("change-id", OdfPackage.Text));
+                if (formattingBeforeDeletion.Contains(point)) { pendingFormattedDeletion = (point, left); }
+                break;
+            case "change-start" when pending is { } stack:
+                var start = ResolveName(xml.Reader.GetAttribute("change-id", OdfPackage.Text));
+                if (inlineFormatting.TryGetValue(start, out var following) && following.Eligible
+                    && !adjacentFormatting.ContainsKey(stack.Deletion))
+                {
+                    Admit(256);
+                    adjacentFormatting.Add(stack.Deletion, (stack.Left, start));
+                }
+                break;
+        }
     }
 
     public void EndParagraph(int story, int depth)
@@ -447,7 +494,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
     private void EndFormattingScope(SourceStory state)
     {
         if (state.Formatting is not { } range) { return; }
-        inlineFormatting[range] = false;
+        inlineFormatting[range] = (false, inlineFormatting[range].Uses);
         state.Formatting = null;
     }
 
@@ -499,6 +546,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             }
             if (next is not null) { Admit(2048); deletionMarks.Add(position, next); }
         }
+        BindPriorFormatting();
         foreach (var name in mixedDeletions.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -542,6 +590,36 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         }
     }
 
+    private void BindPriorFormatting()
+    {
+        if (formattingBeforeDeletion.Count == 0) { return; }
+        foreach (var (name, source) in definitions)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (source.PriorFormatting is not { } prior) { continue; }
+            if (source.PointUses == 1 && adjacentFormatting.TryGetValue(name, out var pair)
+                && inlineFormatting[pair.Left].Uses == 1 && inlineFormatting[pair.Right].Uses == 1
+                && definitions.TryGetValue(pair.Left, out var left) && Matches(left, prior)
+                && definitions.TryGetValue(pair.Right, out var right) && Matches(right, prior))
+            {
+                // Writer joins the three reviews through a common style reference.
+                // A full property snapshot on either neighbor changes pending color on resave.
+                left.StyleOnlyHistory = true;
+                prior.StyleOnlyHistory = true;
+                right.StyleOnlyHistory = true;
+            }
+            else
+            {
+                source.PriorFormatting = null;
+                context.Unsupported("Earlier formatting on this deletion has no qualified adjacent review ranges and is omitted.");
+            }
+        }
+
+        static bool Matches(RevisionSource range, RevisionSource prior)
+            => range.Attribution == prior.Attribution && range.PriorInsertion is null
+                && range.PreviousFormatting is { } style && style.Style == prior.PreviousFormatting?.Style;
+    }
+
     private async Task RegionAsync(XmlPart xml, TextStyles styles)
     {
         var name = ResolveName(xml.Reader.GetAttribute("id", Xml) ?? xml.Reader.GetAttribute("id", OdfPackage.Text));
@@ -558,6 +636,17 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                     var kind = xml.Reader.NamespaceURI == OdfPackage.Text ? xml.Reader.LocalName : "unknown";
                     if (source is not null)
                     {
+                        if (!stacked && kind == "deletion" && source.PreviousFormatting is not null && !IsMoved(name))
+                        {
+                            stacked = true;
+                            var earlier = source;
+                            source = await DeletionAsync(xml, name, styles).ConfigureAwait(false);
+                            if (source.Deletion is { Count: 1, NumberedItem: null } styled
+                                && await IsPlainStackedDeletionAsync(styled, true).ConfigureAwait(false))
+                            { source.PriorFormatting = earlier; }
+                            else { context.Unsupported("Earlier formatting on a deletion with nonplain or block content is omitted."); }
+                            continue;
+                        }
                         var formattedInsertion = source.PreviousFormatting is not null;
                         if (stacked || kind != "insertion" || !formattedInsertion && source is not { Kind: "deletion", Moved: false })
                         { context.Invalid("A changed region has multiple change definitions."); }
@@ -567,7 +656,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         xml.CheckAttributes();
                         var insertion = await InlineAttributionAsync(xml, false, false).ConfigureAwait(false);
                         if (formattedInsertion || source.Deletion is { Count: 1, NumberedItem: null } body
-                            && await IsPlainStackedDeletionAsync(body).ConfigureAwait(false))
+                            && await IsPlainStackedDeletionAsync(body, false).ConfigureAwait(false))
                         { source.PriorInsertion = insertion; }
                         else { context.Unsupported("Earlier insertion history on a nonplain or block deletion is omitted."); }
                         continue;
@@ -578,9 +667,9 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         source = new(name, kind, await InlineAttributionAsync(xml, false, IsMoved(name)).ConfigureAwait(false)) { Moved = IsMoved(name) };
                     }
                     else if (kind == "deletion") { source = await DeletionAsync(xml, name, styles).ConfigureAwait(false); }
-                    else if (kind == "format-change" && inlineFormatting.TryGetValue(name, out var eligible))
+                    else if (kind == "format-change" && inlineFormatting.TryGetValue(name, out var format))
                     {
-                        if (eligible && xml.Reader.GetAttribute("style-name", WriterExtension) is { } previous
+                        if (format.Eligible && xml.Reader.GetAttribute("style-name", WriterExtension) is { } previous
                             && styles.FindRevisionStyle(previous) is { } style)
                         {
                             xml.CheckAttributes((WriterExtension, "style-name"));
@@ -589,7 +678,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         }
                         else
                         {
-                            if (!eligible) { context.Unsupported("Formatting history outside a single ordinary text range has no qualified native mapping and is omitted."); }
+                            if (!format.Eligible) { context.Unsupported("Formatting history outside a single ordinary text range has no qualified native mapping and is omitted."); }
                             source = new(name, kind, null);
                             await xml.SkipElementAsync().ConfigureAwait(false);
                         }
@@ -685,7 +774,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         }
     }
 
-    private async Task<bool> IsPlainStackedDeletionAsync(DeletedParagraphs body)
+    private async Task<bool> IsPlainStackedDeletionAsync(DeletedParagraphs body, bool styled)
     {
         await using var replay = new XmlPart(body.Source.Open(), budget, context, body.Source.Positions);
         await replay.ReadAsync().ConfigureAwait(false);
@@ -694,9 +783,37 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             if (replay.Reader.NodeType != XmlNodeType.Element) { continue; }
             return replay.Is(OdfPackage.Text, "p")
                 && replay.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null
-                && await ReadPlainDeletedParagraphAsync(replay).ConfigureAwait(false);
+                && (styled ? await ReadStyledDeletedParagraphAsync(replay).ConfigureAwait(false)
+                    : await ReadPlainDeletedParagraphAsync(replay).ConfigureAwait(false));
         }
         return false;
+    }
+
+    private static async Task<bool> ReadStyledDeletedParagraphAsync(XmlPart xml)
+    {
+        var reader = xml.Reader;
+        if (reader.IsEmptyElement) { return false; }
+        var depth = reader.Depth;
+        // The Writer fragment contains one automatic span, optionally inside a named span.
+        var spans = 0;
+        var text = false;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { break; }
+            if (reader.NodeType == XmlNodeType.Element)
+            {
+                if (text || ++spans > 2 || reader.Depth != depth + spans || !xml.Is(OdfPackage.Text, "span")
+                    || reader.IsEmptyElement || reader.GetAttribute("style-name", OdfPackage.Text) is not { Length: > 0 }
+                    || xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is not null)
+                { return false; }
+            }
+            else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+            {
+                if (spans == 0 || reader.Depth != depth + spans + 1) { return false; }
+                text = true;
+            }
+        }
+        return text;
     }
 
     private static async Task<DeletedNumberedItem?> ReadNumberedItemAsync(XmlPart xml)

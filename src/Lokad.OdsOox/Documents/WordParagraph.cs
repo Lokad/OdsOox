@@ -1071,7 +1071,7 @@ internal sealed partial class WordParagraph : IDisposable
         if (previous is not { } prior || formatting is not { } source) { return null; }
         prior.Font.ValidateLanguages(context);
         return new((revisions ?? throw new InvalidOperationException("Formatting history requires its owner.")).Next(source),
-            prior.Font, prior.Style, complexScript) { StyleOnly = source.PriorInsertion is not null };
+            prior.Font, prior.Style, complexScript) { StyleOnly = source.StyleOnlyHistory || source.PriorInsertion is not null };
     }
 
     private WordRunFormat EffectiveFont => (style is null ? paragraphDefault : textDefault).Overlay(font);
