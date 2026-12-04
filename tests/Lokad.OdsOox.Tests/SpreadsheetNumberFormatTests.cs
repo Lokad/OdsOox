@@ -800,14 +800,68 @@ public sealed class SpreadsheetNumberFormatTests
         string language, string country, string locale, int denominator, bool named, string negativeUnit, string nonnegativeUnit, bool qualified)
         => AssertGroupedFixedFractionUnitPair(denominator, named, negativeUnit, nonnegativeUnit, (language, country, locale), qualified);
 
+    [Theory]
+    [InlineData("de", "DE", "407", 8, true, "", "", true)]
+    [InlineData("de", "DE", "407", 8, true, " m", " m", true)]
+    [InlineData("de", "DE", "407", 8, true, " ft", " ft", true)]
+    [InlineData("de", "DE", "407", 64, true, "", "", true)]
+    [InlineData("de", "DE", "407", 64, true, " m", " m", true)]
+    [InlineData("de", "DE", "407", 64, true, " ft", " ft", true)]
+    [InlineData("es", "ES", "C0A", 8, true, "", "", true)]
+    [InlineData("es", "ES", "C0A", 8, true, " m", " m", true)]
+    [InlineData("es", "ES", "C0A", 8, true, " ft", " ft", true)]
+    [InlineData("es", "ES", "C0A", 64, true, "", "", true)]
+    [InlineData("es", "ES", "C0A", 64, true, " m", " m", true)]
+    [InlineData("es", "ES", "C0A", 64, true, " ft", " ft", true)]
+    [InlineData("fr", "FR", "40C", 8, true, "", "", true)]
+    [InlineData("fr", "FR", "40C", 8, true, " m", " m", true)]
+    [InlineData("fr", "FR", "40C", 8, true, " ft", " ft", true)]
+    [InlineData("fr", "FR", "40C", 64, true, "", "", true)]
+    [InlineData("fr", "FR", "40C", 64, true, " m", " m", true)]
+    [InlineData("fr", "FR", "40C", 64, true, " ft", " ft", true)]
+    [InlineData("it", "IT", "410", 8, true, "", "", true)]
+    [InlineData("it", "IT", "410", 8, true, " m", " m", true)]
+    [InlineData("it", "IT", "410", 8, true, " ft", " ft", true)]
+    [InlineData("it", "IT", "410", 64, true, "", "", true)]
+    [InlineData("it", "IT", "410", 64, true, " m", " m", true)]
+    [InlineData("it", "IT", "410", 64, true, " ft", " ft", true)]
+    [InlineData("nl", "NL", "413", 8, true, "", "", true)]
+    [InlineData("nl", "NL", "413", 8, true, " m", " m", true)]
+    [InlineData("nl", "NL", "413", 8, true, " ft", " ft", true)]
+    [InlineData("nl", "NL", "413", 64, true, "", "", true)]
+    [InlineData("nl", "NL", "413", 64, true, " m", " m", true)]
+    [InlineData("nl", "NL", "413", 64, true, " ft", " ft", true)]
+    [InlineData("en", "GB", "809", 64, true, "", "", true)]
+    [InlineData("en", "GB", "809", 64, true, " m", " m", true)]
+    [InlineData("en", "GB", "809", 64, true, " ft", " ft", true)]
+    [InlineData("fr", "FR", "40C", 8, false, " ft", " ft", false)]
+    [InlineData("en", "GB", "809", 64, false, " m", " m", false)]
+    [InlineData("nl", "NL", "413", 64, true, " m", " ft", false)]
+    [InlineData("it", "IT", "410", 8, true, " cm", " cm", false)]
+    public Task RegionalGroupedEighthAndSixtyFourthSignsRequireMatchingNamedRedSections(
+        string language, string country, string locale, int denominator, bool named, string negativeUnit, string nonnegativeUnit, bool qualified)
+        => AssertGroupedFixedFractionUnitPair(denominator, named, negativeUnit, nonnegativeUnit, (language, country, locale), qualified);
+
+    [Fact]
+    public Task BritishGroupedEighthSignsKeepUnpaintedAutomaticSections() =>
+        AssertEditableSignSections("number", "", FixedSignField(true, 1, 8), "", ClosingSignText, "en", "GB", false,
+            "[$-809]#,##0 ?/8;\\(#,##0 ?/8\\)");
+
     private static Task AssertGroupedFixedFractionUnitPair(
         int denominator, bool named, string negativeUnit, string nonnegativeUnit, (string Language, string Country, string Code) locale, bool qualified)
     {
-        var field = denominator == 16 ? GroupedSixteenthField : GroupedThirtySecondField;
-        var picture = denominator == 16
-            ? ("#,##0 ?/16", GroupedSixteenthDisplayLoss, negativeUnit)
-            : ("#,##0 ??/32", GroupedThirtySecondDisplayLoss, negativeUnit);
-        return AssertGroupedFractionSignPair(named, "#ff0000", Field(negativeUnit), Field(nonnegativeUnit), locale, picture, qualified);
+        var (field, mask, displayLoss) = denominator switch
+        {
+            8 => (FixedSignField(true, 1, 8), "#,##0 ?/8",
+                "Excel uses its configured grouping separator and can round fixed-eighth midpoint captions differently in this grouped fraction picture."),
+            16 => (GroupedSixteenthField, "#,##0 ?/16", GroupedSixteenthDisplayLoss),
+            32 => (GroupedThirtySecondField, "#,##0 ??/32", GroupedThirtySecondDisplayLoss),
+            64 => (FixedSignField(true, 2, 64), "#,##0 ??/64",
+                "Excel uses its configured grouping separator and can round fixed-sixty-fourth midpoint captions differently in this grouped fraction picture."),
+            _ => throw new ArgumentOutOfRangeException(nameof(denominator))
+        };
+        return AssertGroupedFractionSignPair(named, "#ff0000", Field(negativeUnit), Field(nonnegativeUnit), locale,
+            (mask, displayLoss, negativeUnit), qualified);
 
         string Field(string unit) => unit.Length == 0 ? field : field + $"<number:text>{unit}</number:text>";
     }

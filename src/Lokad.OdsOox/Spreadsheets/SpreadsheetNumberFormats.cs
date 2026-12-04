@@ -55,10 +55,15 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             or OdsNumberStyleReader.SpanishLocale or OdsNumberStyleReader.ItalianLocale or OdsNumberStyleReader.NetherlandsDutchLocale)) { return null; }
         return mask switch
         {
+            // British grouped eighths already have a separate sign-section profile.
+            "#,##0 ?/8" or "#,##0 ?/8\" m\"" or "#,##0 ?/8\" ft\"" when locale != OdsNumberStyleReader.BritishEnglishLocale =>
+                "Excel uses its configured grouping separator and can round fixed-eighth midpoint captions differently in this grouped fraction picture.",
             "#,##0 ?/16" or "#,##0 ?/16\" m\"" or "#,##0 ?/16\" ft\"" =>
                 "Excel uses its configured grouping separator and can round fixed-sixteenth midpoint captions differently in this grouped fraction picture.",
             "#,##0 ??/32" or "#,##0 ??/32\" m\"" or "#,##0 ??/32\" ft\"" =>
                 "Excel uses its configured grouping separator and can round fixed-thirty-second midpoint captions differently in this grouped fraction picture.",
+            "#,##0 ??/64" or "#,##0 ??/64\" m\"" or "#,##0 ??/64\" ft\"" =>
+                "Excel uses its configured grouping separator and can round fixed-sixty-fourth midpoint captions differently in this grouped fraction picture.",
             _ => null
         };
     }
