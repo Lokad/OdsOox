@@ -141,6 +141,12 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 || partner.Kind != definition.Kind || nonnegative.LocaleId != sign.LocaleId) { continue; }
             var differentMasks = nonnegative.Mask != sign.Mask;
             var displayLoss = FractionSignDisplayLoss(sign.LocaleId, sign.Mask);
+            if (definition.Kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
+                && OdsNumberStyleReader.IsRegionalDecimalSignLocale(sign.LocaleId)
+                && sign.Mask.AsSpan().IndexOfAnyExcept("0#,.") < 0)
+            {
+                displayLoss = "Excel uses its configured decimal and grouping separators in this regional sign picture.";
+            }
             if (displayLoss is not null && (differentMasks || sign.Color != NumberSectionColor.Red
                 || nonnegative is not { Color: NumberSectionColor.None, VolatileDiagnostic: not null })) { continue; }
             if (sign.ThresholdAtOne && (differentMasks

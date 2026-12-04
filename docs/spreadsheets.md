@@ -99,6 +99,10 @@ an explicit zero picture. The zero picture supports literal text and an optional
 decimal field. It can keep a fixed-decimal percentage field when both sign sections use
 percentages. US decimal sign branches accept a literal dollar prefix.
 
+Named de-DE, es-ES, fr-FR, it-IT and nl-NL fixed-precision decimal and percentage pairs
+keep a matching nonnegative section and red parenthesized negatives with loss permission.
+Excel uses its configured decimal and grouping separators.
+
 Qualified en-US and en-GB decimal and percentage sections keep black, blue, cyan, green,
 magenta, red, white and yellow. The cell font stays independently editable. The native palette and
 percentage zero pictures require loss permission in differential formats. A fourth section

@@ -979,10 +979,57 @@ public sealed class SpreadsheetNumberFormatTests
             : GroupedFractionSignField + $"<number:text>{unit}</number:text>";
     }
 
-    private static async Task AssertGroupedFractionSignPair(bool named, string rgb, string negative, string positive,
-        (string Language, string Country, string Code) locale, (string Mask, string DisplayLoss, string Unit) picture, bool qualified)
+    [Theory]
+    [InlineData("de", "DE", "407", 2, false, false, true, "#ff0000", true)]
+    [InlineData("de", "DE", "407", 3, true, false, true, "#ff0000", true)]
+    [InlineData("de", "DE", "407", 1, false, true, true, "#ff0000", true)]
+    [InlineData("de", "DE", "407", 2, true, true, true, "#ff0000", true)]
+    [InlineData("es", "ES", "C0A", 2, false, false, true, "#ff0000", true)]
+    [InlineData("es", "ES", "C0A", 3, true, false, true, "#ff0000", true)]
+    [InlineData("es", "ES", "C0A", 1, false, true, true, "#ff0000", true)]
+    [InlineData("es", "ES", "C0A", 2, true, true, true, "#ff0000", true)]
+    [InlineData("fr", "FR", "40C", 2, false, false, true, "#ff0000", true)]
+    [InlineData("fr", "FR", "40C", 3, true, false, true, "#ff0000", true)]
+    [InlineData("fr", "FR", "40C", 1, false, true, true, "#ff0000", true)]
+    [InlineData("fr", "FR", "40C", 2, true, true, true, "#ff0000", true)]
+    [InlineData("it", "IT", "410", 2, false, false, true, "#ff0000", true)]
+    [InlineData("it", "IT", "410", 3, true, false, true, "#ff0000", true)]
+    [InlineData("it", "IT", "410", 1, false, true, true, "#ff0000", true)]
+    [InlineData("it", "IT", "410", 2, true, true, true, "#ff0000", true)]
+    [InlineData("nl", "NL", "413", 2, false, false, true, "#ff0000", true)]
+    [InlineData("nl", "NL", "413", 3, true, false, true, "#ff0000", true)]
+    [InlineData("nl", "NL", "413", 1, false, true, true, "#ff0000", true)]
+    [InlineData("nl", "NL", "413", 2, true, true, true, "#ff0000", true)]
+    [InlineData("fr", "FR", "40C", 2, true, false, false, "#ff0000", false)]
+    [InlineData("de", "DE", "407", 2, true, true, false, "#ff0000", false)]
+    [InlineData("it", "IT", "410", 2, true, false, true, "#0000ff", false)]
+    [InlineData("es", "ES", "C0A", 2, true, true, true, "#0000ff", false)]
+    public Task RegionalDecimalAndPercentPairsRequireNamedMatchingRedSections(string language, string country, string locale,
+        int decimals, bool grouped, bool percent, bool named, string rgb, bool qualified)
     {
-        var styles = AsymmetricFractionStyles(negative, positive, rgb, locale.Language, locale.Country);
+        const string displayLoss = "Excel uses its configured decimal and grouping separators in this regional sign picture.";
+        var grouping = grouped ? "true" : "false";
+        var field = $"<number:number number:min-integer-digits=\"1\" number:grouping=\"{grouping}\" "
+            + $"number:decimal-places=\"{decimals}\" number:min-decimal-places=\"{decimals}\"/>";
+        var mask = (grouped ? "#,##0." : "0.") + new string('0', decimals);
+        if (percent)
+        {
+            field += "<number:text>%</number:text>";
+            mask += "%";
+        }
+        return AssertNamedSignPair(named, rgb, field, field, (language, country, locale), (mask, displayLoss, ""), qualified,
+            percent ? "percentage" : "number");
+    }
+
+    private static Task AssertGroupedFractionSignPair(bool named, string rgb, string negative, string positive,
+        (string Language, string Country, string Code) locale, (string Mask, string DisplayLoss, string Unit) picture, bool qualified)
+        => AssertNamedSignPair(named, rgb, negative, positive, locale, picture, qualified, "number");
+
+    private static async Task AssertNamedSignPair(bool named, string rgb, string negative, string positive,
+        (string Language, string Country, string Code) locale, (string Mask, string DisplayLoss, string Unit) picture, bool qualified, string family)
+    {
+        var styles = AsymmetricFractionStyles(negative, positive, rgb, locale.Language, locale.Country)
+            .Replace("number:number-style", $"number:{family}-style", StringComparison.Ordinal);
         var content = Table("""
             <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-1234567.75"/>
             <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>

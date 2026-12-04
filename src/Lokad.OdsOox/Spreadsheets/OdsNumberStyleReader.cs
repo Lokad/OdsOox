@@ -42,6 +42,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
 
     private readonly record struct FormatLocale(string? FixedId, string? Name);
 
+    internal static bool IsRegionalDecimalSignLocale(string? locale) =>
+        locale is FrenchLocale or GermanLocale or SpanishLocale or ItalianLocale or NetherlandsDutchLocale;
+
     public async Task ReadAsync(XmlPart xml, StyleScope scope)
     {
         var kind = xml.Reader.LocalName switch
@@ -73,10 +76,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var formatSource = xml.Reader.GetAttribute("format-source", Number);
         if (formatSource is not (null or "fixed")) { context.Unsupported("Language-selected short/long date and time fields are not implemented."); }
         var englishSignLocale = locale is UsEnglishLocale or BritishEnglishLocale;
-        var regionalMixedFractionLocale = locale is GermanLocale or ItalianLocale or SpanishLocale or NetherlandsDutchLocale;
+        var regionalSignLocale = IsRegionalDecimalSignLocale(locale);
+        var regionalMixedFractionLocale = regionalSignLocale && locale != FrenchLocale;
+        var regionalDecimalSignProfile = regionalSignLocale && scope == StyleScope.Named
+            && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage);
         var signProfile = !chart && (englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
             || locale == UsEnglishLocale && kind == NumberFormatKind.Currency
-            || (locale == FrenchLocale || regionalMixedFractionLocale) && kind == NumberFormatKind.Number)
+            || regionalSignLocale && kind == NumberFormatKind.Number || regionalDecimalSignProfile)
             && selection.Name is null && digits == DigitSystem.Western;
         var textSectionsProfile = !chart && englishSignLocale && kind == NumberFormatKind.Text
             && selection.Name is null && digits == DigitSystem.Western;
@@ -311,7 +317,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             CheckFieldAttributes((Number, "decimal-places"), (Number, "min-decimal-places"), (Number, "min-integer-digits"), (Number, "grouping"), (Number, "display-factor"), (Number, "decimal-replacement"));
                             var ordinary = code;
                             code = await ReadEmbeddedTextAsync(xml, code, decimals, minimumIntegers, grouping).ConfigureAwait(false);
-                            if (signProfile && englishSignLocale && decimals >= 0 && minimumDecimals == decimals && minimumIntegers > 0
+                            if (signProfile && (englishSignLocale || regionalDecimalSignProfile)
+                                && decimals >= 0 && minimumDecimals == decimals && minimumIntegers > 0
                                 && replacement is null && displayScale is null && code == ordinary)
                             {
                                 signMask = code;
@@ -633,7 +640,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             if ((locale == NetherlandsDutchLocale && signMask == "# ???/???"
                 || signMask == SpreadsheetNumberFormats.FixedThirtySecondSignMask)
                 && (signMaps != 1 || sectionColor != NumberSectionColor.Red)) { return null; }
-            if (fractionDisplayLoss && signMaps == 0 && volatileDiagnostic is null) { return null; }
+            if ((fractionDisplayLoss || regionalDecimalSignProfile && decimalSignMask)
+                && signMaps == 0 && volatileDiagnostic is null) { return null; }
             var body = kind switch
             {
                 NumberFormatKind.Currency when usdSymbols == 1 => "\"$\"" + signMask,
