@@ -890,21 +890,19 @@ expressions, validation rules and authored arrays require loss permission.
 
 ### Statistical formulas
 
-`FREQUENCY` uses `LET` and dynamic arrays for live worksheet or array inputs.
-Results keep fixed rectangles, inclusive column bins in authored order and an
-overflow count. The first duplicate bin gets the boundary count. Empty bins
-return one count. Referenced blanks and text are skipped, logicals count as 1/0
-and bin errors take precedence over data errors.
+`FREQUENCY` uses `LET` and dynamic arrays for live worksheet and array inputs.
+It keeps fixed rectangles, counts inclusive column bins in authored order and
+puts overflow in one count. The first duplicate bin gets the boundary count.
+Empty bins return one count. Referenced blanks and text are skipped, logicals
+count as 1/0 and bin errors take precedence over data errors. Both arguments
+accept bracketed lists with repeats and cross-sheet areas. Lists exceeding one
+XLSX column, standalone horizontal bins, 3-D areas, computed list members,
+defined expressions and validation rules need loss permission.
 
-Both arguments accept bracketed reference lists in source order, including
-repeats and cross-sheet areas. Lists exceeding one XLSX column, standalone
-horizontal bins, 3-D areas, computed list members, defined expressions and
-validation rules require loss permission.
-
-Excel numeric aggregates usually skip referenced blanks, text and logicals,
-coerce direct logicals and numeric text, and propagate errors. A-function samples
-skip blanks and count referenced or literal text as zero and logicals as 1/0.
-Direct areas and unions in scalar selectors require loss permission.
+Excel numeric aggregates generally skip referenced blanks, text and logicals.
+They coerce direct logicals and numeric text and propagate errors. A-functions
+skip blanks and count text as zero and logicals as 1/0. Scalar selectors need
+loss permission for direct areas and unions.
 
 Chi-square, Student’s t and F distributions and quantiles floor degrees of freedom
 using Calc’s approximation. Chi-square and F quantiles accept [0, 1) on the left
@@ -943,13 +941,13 @@ default to cumulative. An empty flag selects density or mass in the first four.
 | `CONFIDENCE`, `COM.MICROSOFT.CONFIDENCE.NORM`, `COM.MICROSOFT.CONFIDENCE.T` | Normal and Student’s t margins. Alpha in (0, 1), positive deviation and sample size at least one after Calc’s approximate floor. Student’s t at size one gives `#DIV/0!`. Retains small probabilities and wide finite margins. |
 
 Poisson, binomial mass and quantile, negative binomial and hypergeometric counts
-use Calc’s approximate floor. Excel can differ at large counts or give `#NUM!`.
+use Calc’s approximate floor. Excel can differ or give `#NUM!` at large counts.
 Hypergeometric arrays use `MAP`, which can give `#NAME?` in pinned Calc.
 
 Percentile, quartile, rank, percent rank, geometric, harmonic and trimmed means,
-and A-functions accept ranges, rectangular constants and unions of separate
-sample areas. `MODE`, `PERCENTRANK`, `GEOMEAN` and `HARMEAN` require loss
-permission for 3-D samples and embedded unions.
+and A-functions accept ranges, rectangular constants and separate sample areas
+in unions. `MODE`, `PERCENTRANK`, `GEOMEAN` and `HARMEAN` need loss permission
+for 3-D samples and embedded unions.
 
 | Formulas | Sample and selector rules |
 | --- | --- |
@@ -966,18 +964,18 @@ permission for 3-D samples and embedded unions.
 | `STDEVA`, `STDEVPA`, `VARA`, `VARPA`, `AVERAGEA`, `MINA`, `MAXA` | Use the A-function text and logical rules above. |
 | `SKEW`, `SKEWP`, `KURT` | Sample and population skewness need three or more numbers, adjusted excess kurtosis four or more. `SKEWP` maps to `SKEW.P`. Excel gives `#DIV/0!` for inadequate counts or zero spread. |
 
-Conversion retains saved caches. Calc can include referenced logicals, reject
-direct numeric text, return zero for empty deviations, give `#VALUE!` for invalid
-`SMALL` or `LARGE` ranks and lose precision on nearby large values. Excel can
-round large midpoints or overflow finite results. Editors can also differ on
-empty samples and zero spread.
+Saved caches survive conversion. On recalculation, Calc can include referenced
+logicals, reject direct numeric text, return zero for empty deviations or give
+`#VALUE!` for invalid `SMALL` and `LARGE` ranks. Calc can lose precision for nearby
+large values. Excel can round large midpoints or overflow finite results. Empty
+samples and zero spread can differ by editor.
 
-Paired statistics and t, F and chi-square tests require loss permission for explicit
-unions and sheet spans. Paired regression and correlation normally give `#N/A` on
-a shape mismatch. Depreciation slices and `SUMX` give `#VALUE!` instead. Rectangular
-constants are supported by `SUMX`. Blank or text pairs are skipped and logicals count
-as 1/0 in depreciation slices, `SUMX2MY2` and `SUMX2PY2`. `SUMXMY2` uses editor
-numeric-text coercion before squaring differences.
+Paired statistics and t, F and chi-square tests need loss permission for explicit
+unions and sheet spans. Shape mismatches usually give `#N/A` in regression and
+correlation and `#VALUE!` in depreciation slices and `SUMX`. `SUMX` accepts
+rectangular constants. Depreciation slices, `SUMX2MY2` and `SUMX2PY2` skip blank
+or text pairs and count logicals as 1/0. `SUMXMY2` coerces numeric text before
+squaring differences, using the editor’s rules.
 
 | Functions | Sample and error rules |
 | --- | --- |
@@ -990,10 +988,10 @@ numeric-text coercion before squaring differences.
 | `ZTEST`, `COM.MICROSOFT.Z.TEST` | One-sided upper tail. At least two numbers, including every union occurrence. Omitted population deviation uses the positive sample estimate. Empty or nonpositive supplied deviation gives `#VALUE!`. Direct and absolute named spans follow sheet insertion and removal. Excel needs three-dimensional `HSTACK`. |
 
 T, F and Z tests skip text and blanks and count logicals as 1/0. Z-test scaling
-protects mean and variance from overflow and underflow. Direct upper-tail evaluation retains small probabilities.
-With a small supplied deviation, exact signed accumulation retains cancellation remainders.
-Packed array and formula limits can force scaled summation. Calc uses ranked retrieval.
-Excel rounds subnormal worksheet values to zero.
+protects the mean and variance, and direct upper-tail evaluation retains small
+probabilities. Exact signed accumulation keeps cancellation remainders with a
+small supplied deviation. Array and formula limits can force scaled summation.
+Calc uses ranked retrieval. Excel rounds subnormal worksheet values to zero.
 
 ### Calendar and duration formulas
 
