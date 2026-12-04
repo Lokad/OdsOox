@@ -432,75 +432,55 @@ for Calc-specific cache errors.
 
 #### Scalar cash flow and depreciation
 
-Under default calendar settings, scalar finance functions accept `INDEX` over
-one worksheet range. Row, column and area results intersect the caller.
-Multi-area selections require loss permission.
+With default calendar settings, scalar finance functions accept `INDEX` over
+one worksheet range and intersect row, column and area results at the caller.
+Multi-area selections need loss permission.
 
 | Functions | Inputs, defaults and error behavior |
 | --- | --- |
-| `FV`, `PV`, `PMT` | Scalar rates, periods, amounts and timing. Omitted balance and timing use zero. Nonzero timing pays at period start. `PMT` needs positive periods. Undefined powers or out-of-range results give `#NUM!`. Direct areas with multiple cells and reference operators require loss permission. |
-| `IPMT`, `PPMT` | Same cash flow and timing rules. Fractional payment periods are allowed from 1 through the final payment. Other periods give `#VALUE!`. |
-| `ISPMT` | Equal-principal interest. Allows signed and fractional periods. Period zero uses the full principal. Zero total periods give `#NUM!`. |
-| `SLN`, `SYD` | Signed and fractional lives and periods. Zero life gives `#DIV/0!` in `SLN`. Lives 0 and −1 give `#NUM!` in `SYD`. |
-| `DB`, `DDB` | `DB` rounds the rate to three decimals, caps life at 1,200 and defaults to 12 months in year one. `DDB` defaults to factor 2, accepts fractional periods within the life and respects salvage. Empty optional arguments give `#VALUE!`. |
+| `FV`, `PV`, `PMT` | Scalar rate, periods, amounts and timing. Balance and timing default to zero. Nonzero timing pays at period start. `PMT` needs positive periods. Undefined powers and out-of-range results give `#NUM!`. Direct multi-cell areas and reference operators need loss permission. |
+| `IPMT`, `PPMT` | Same cash flow and timing, with payment periods from 1 through the final payment, including fractions. Other periods give `#VALUE!`. |
+| `ISPMT` | Equal-principal interest with signed or fractional periods. Period zero uses full principal. Zero total periods give `#NUM!`. |
+| `SLN`, `SYD` | Signed and fractional lives and periods. `SLN` gives `#DIV/0!` at zero life. `SYD` gives `#NUM!` at 0 and −1. |
+| `DB`, `DDB` | `DB` rounds the rate to three decimals, caps life at 1,200 and defaults to 12 months in year one. `DDB` defaults to factor 2, allows fractional periods within life and respects salvage. Empty options give `#VALUE!`. |
 | `VDB` | Fractional lives and interval boundaries, including negative salvage. Defaults to factor 2 and enabled straight-line switching. |
 | `CUMIPMT`, `CUMPRINC` | Inclusive payment bounds use Calc's approximate floor. Rate and present value must be positive. Timing is 0 or 1. Blank cells supply zero and empty arguments give `#VALUE!`. |
-| `EFFECT`, `NOMINAL` | At least one period before approximate flooring. `EFFECT` accepts a zero rate. `NOMINAL` requires a positive rate and gives `#VALUE!` at zero. |
+| `EFFECT`, `NOMINAL` | At least one period before approximate flooring. Zero rate qualifies for `EFFECT` and gives `#VALUE!` in `NOMINAL`, which needs a positive rate. |
 | `RRI`, `PDURATION` | `RRI` requires positive periods and a nonzero starting value. Zero ending value yields −100%. Opposite-sign balances need a whole reciprocal period count. `PDURATION` requires positive inputs and can return negative durations. |
-| `NPER` | Same scalar timing and cash flow rules as `PMT`. Equal and opposite balances give zero periods. Undefined real growth ratios give `#NUM!`. |
-| `RATE` | Same cash flow and timing rules. The guess selects the root. An omitted guess starts at 10% with retries. Empty arguments and blank cells start at zero. Nonpositive periods give `#VALUE!`. Undefined rates or non-convergence give `#NUM!`. General `LET` composition needs loss permission. |
+| `NPER` | `PMT` cash flow and timing. Equal and opposite balances give zero periods. Undefined real growth ratios give `#NUM!`. |
+| `RATE` | Same cash flow and timing. The guess selects the root. Omission starts at 10% with retries. Empty arguments and blank cells start at zero. Nonpositive periods give `#VALUE!`. Undefined rates or non-convergence give `#NUM!`. General `LET` composition needs loss permission. |
 
-A whole-cell Calc `FV` can take `IRR` as its entire rate argument. `IRR` needs a
-local vertical range and a live local guess. The remaining `FV` operands can be
-local cells, numeric literals or permitted omissions.
-It can also take a `RATE` with six explicit operands, including the guess.
-`RATE` and the remaining `FV` operands accept local cells or numeric literals.
-Optional `FV` operands may be omitted.
+A whole-cell Calc `FV` can take `IRR` with a local vertical range and live local
+guess, or six-operand `RATE`, as its entire rate. `RATE` and the remaining `FV`
+operands accept local cells or numeric literals. Optional `FV` operands can be omitted.
 
-`SLN` and `SYD` intersect rows, columns and foreign-sheet rectangles at the
-caller's coordinates, including whole axes. A miss gives `#VALUE!` before
-coercion. `SUMPRODUCT` and paired statistics accept rectangles and live `INDEX`
-slices, including under `IFERROR` and `ISERROR`. Reduced arguments must match
-shapes. Depreciation broadcasts singleton axes and returns `#VALUE!` beyond
-shorter non-singleton operands. Arithmetic (`+`, `-`, `*`, `/`, `%`) crops
-unequal non-singleton axes and also accepts cells and numeric or error literals.
-Other array consumers require loss permission. Excel can reject numeric text
-such as `1E308`.
+`SLN` and `SYD` intersect rows, columns, whole axes and foreign-sheet rectangles
+at the caller's coordinates. A miss gives `#VALUE!` before coercion. `SUMPRODUCT`
+and paired statistics take rectangles and live `INDEX` slices, including under
+`IFERROR` and `ISERROR`, with matching reduced shapes. Depreciation broadcasts
+singleton axes and gives `#VALUE!` beyond shorter non-singleton operands.
+Arithmetic (`+`, `-`, `*`, `/`, `%`) crops unequal non-singleton axes and also
+takes cells and numeric or error literals. Other array consumers need loss
+permission. Excel can reject numeric text such as `1E308`.
 
 #### Schedules and returns
 
-- `FVSCHEDULE` accepts scalar rates, constant arrays, areas, intersections and
-  `INDEX`. Ranges and arrays skip text, coerce logicals and turn errors into
-  `#VALUE!`. Scalars coerce numerically and propagate errors. Bare names,
-  unreduced computed areas and unions require loss permission.
-- `IRR` and `MIRR` read payments by column. `IRR` skips blanks and text and
-  accepts areas, named sequences and `INDEX` through 1,048,576 cells. A one-cell
-  name gives `#VALUE!`. The guess selects the root, with up to 20 Newton steps.
-  Non-convergence gives `#NUM!`. Mapping saved `Err:523` to `#NUM!` requires
-  loss permission.
-- `MIRR` accepts arithmetic on literal arrays. Zero and logicals each count as
-  one period. Errors propagate. A missing sign gives `#VALUE!`,
-  and undefined discounts or fractional powers of negative ratios give `#NUM!`.
-  Conditional or computed worksheet areas require loss permission.
-- `NPV` discounts from period one. Worksheet areas read by row and skip blanks
-  and text. Constant arrays read by column and require numbers or logicals, each
-  taking one period, including zero and false. Missing scalars count as zero and
-  scalar text gives `#VALUE!`. Named areas and `INDEX` over explicit areas allow
-  1,048,576 cells. Larger explicit areas and computed-area intersections require
-  loss permission.
-- `XNPV` and `XIRR` pair schedules by row and use truncated dates, the first
-  date and a 365-day year. `XNPV` needs at least two pairs and equal counts.
-  Text and blanks count as zero and logicals as 0/1. Rate errors propagate.
-  Invalid schedules or discounts give `#VALUE!`. `XIRR` needs both payment
-  signs. An omitted or empty-text guess uses 10%, a blank cell zero. Invalid
-  schedules and non-convergence give `#VALUE!`. Nested `XIRR` requires loss permission.
+| Function | Inputs and evaluation |
+| --- | --- |
+| `FVSCHEDULE` | Scalar rates, constant arrays, areas, intersections and `INDEX`. Ranges and arrays skip text, coerce logicals and give `#VALUE!` for errors. Scalars coerce numerically and propagate errors. Bare names, unreduced computed areas and unions need loss permission. |
+| `IRR` | Skips blanks and text. Areas, named sequences and `INDEX` allow up to 1,048,576 cells. A one-cell name gives `#VALUE!`. The guess selects the root in up to 20 Newton steps. Non-convergence gives `#NUM!`. Mapping saved `Err:523` to `#NUM!` needs loss permission. |
+| `MIRR` | Accepts arithmetic on literal arrays and counts zero and logicals as periods. Errors propagate. A missing sign gives `#VALUE!`. Undefined discounts or fractional powers of negative ratios give `#NUM!`. Conditional or computed worksheet areas need loss permission. |
+| `NPV` | Discounts from period one. Areas read by row and skip blanks and text. Constant arrays read by column and require numbers or logicals, each taking one period, including zero and false. Missing scalars count as zero and scalar text gives `#VALUE!`. Named areas and `INDEX` over explicit areas allow 1,048,576 cells. Larger explicit areas and computed-area intersections need loss permission. |
+| `XNPV` | Needs equal schedule lengths and at least two pairs. Text and blanks count as zero and logicals as 0/1. Rate errors propagate. Invalid schedules or discounts give `#VALUE!`. |
+| `XIRR` | Needs both payment signs. Omitted or empty-text guesses use 10%, and blank cells use zero. Invalid schedules and non-convergence give `#VALUE!`. Nested calls need loss permission. |
+
+`IRR` and `MIRR` read by column. `XNPV` and `XIRR` pair by row and use truncated
+dates, the first date and a 365-day year. Multi-sheet areas and unions need loss
+permission in `IRR`, `NPV`, `XNPV` and `XIRR`.
 
 Recalculation uses `LET`, `SEQUENCE` and `FILTER` for `IRR` and `NPV`, also
 `HSTACK` for `NPV`, and `LET` and `SEQUENCE` for `XNPV`. Excel uses `REDUCE`
 and `LAMBDA` for `RATE` and the `XIRR` retry grid. Pinned Calc uses native iteration.
-
-Multi-sheet areas and unions require loss permission in `IRR`, `NPV`,
-`XNPV` and `XIRR`.
 
 ### Scalar and text functions
 
