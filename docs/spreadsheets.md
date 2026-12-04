@@ -1765,12 +1765,12 @@ Each selector list, inline `OFFSET` position or size, and computed projected
 inline `LET` require loss permission. Selected out-of-grid rectangles give
 `#REF!`. Other out-of-grid bindings may require loss permission.
 
-Lossy inline `FILTER` needs automatic calculation and two absolute columns of
-2–256 rows with equal lengths and starting rows, on one or two sheets. An optional
-literal text fallback can be explicitly empty when blanks are disallowed,
+Lossy inline `FILTER` needs automatic calculation and two absolute vectors of
+2–256 cells on one or two sheets. Both ranges must use the same orientation, length
+and starting row or column. An optional literal text fallback can be empty when blanks are disallowed,
 accepting formula-produced empty text at zero matches. Zero matches without
 fallback, mask errors, unequal edited lengths, overflow beyond the result
-reserve or growth past one extra source row reject nonblank entries. Named
+reserve or growth past one extra source cell reject nonblank entries. Named
 `FILTER` expressions are unsupported.
 
 Sorting leaves a direct one-cell dropdown live. Other sorted dropdowns keep authored

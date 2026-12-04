@@ -2,11 +2,11 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal readonly record struct FilteredValidationInput(string Values, string Masks, int Rows, string? Fallback);
+internal readonly record struct FilteredValidationInput(string Values, string Masks, int Entries, bool Horizontal, string? Fallback);
 
 internal sealed record FilteredValidationList(FilteredValidationInput Input) : ValidationOperand
 {
-    public int Rows => Input.Rows;
+    public int Entries => Input.Entries;
 }
 
 internal sealed partial class SpreadsheetValidations
@@ -21,9 +21,13 @@ internal sealed partial class SpreadsheetValidations
         var source = body[prefix.Length..^1].TrimStart();
         if (!ReadRange(ref source, out var valueRange, out var sheet) || !Take(ref source, ";")
             || !ReadRange(ref source, out var maskRange, out var maskSheet)
-            || valueRange is not { Columns: 1, Rows: > 1 } values || maskRange is not { Columns: 1 } mask
-            || values.Top != mask.Top || values.Rows != mask.Rows
+            || valueRange is not { } values || maskRange is not { } mask
             || sheet is null || maskSheet is null || formulas.ValidationSourceSheet(sheet) is not { } originalSheet)
+        { return null; }
+        var horizontal = values.Rows == 1;
+        if (horizontal
+            ? values.Columns <= 1 || mask.Rows != 1 || values.Columns != mask.Columns || values.Left != mask.Left
+            : values.Columns != 1 || mask.Columns != 1 || values.Rows != mask.Rows || values.Top != mask.Top)
         { return null; }
         var sameSheet = string.Equals(sheet, maskSheet, StringComparison.OrdinalIgnoreCase);
         var originalMaskSheet = sameSheet ? originalSheet : formulas.ValidationSourceSheet(maskSheet);
@@ -39,13 +43,14 @@ internal sealed partial class SpreadsheetValidations
         var valueReference = SourceRange(values, qualifier);
         var maskReference = SourceRange(mask, sameSheet ? qualifier : OpenFormula.QuoteSheet(originalMaskSheet));
         Retain(128 + (long)length + valueReference.Length + maskReference.Length);
-        return new(new(valueReference, maskReference, values.Rows,
+        return new(new(valueReference, maskReference, horizontal ? values.Columns : values.Rows, horizontal,
             hasFallback ? literal.ToString().Replace("\"\"", "\"", StringComparison.Ordinal) : null));
 
         static string SourceRange(LookupRangeBounds area, string qualifier)
         {
-            var column = XlsxWriter.ColumnName(area.Left);
-            return $"{qualifier}!${column}${Invariant(area.Top)}:${column}${Invariant(area.Top + area.Rows - 1)}";
+            var left = XlsxWriter.ColumnName(area.Left);
+            var right = area.Columns == 1 ? left : XlsxWriter.ColumnName(area.Left + area.Columns - 1);
+            return $"{qualifier}!${left}${Invariant(area.Top)}:${right}${Invariant(area.Top + area.Rows - 1)}";
         }
 
         static bool ReadRange(ref ReadOnlySpan<char> rest, out LookupRangeBounds? bounds, out string? owner)
@@ -64,7 +69,7 @@ internal sealed partial class SpreadsheetValidations
     public BoundValidation? BindFilteredValidationList(ValidationRange binding, FilteredValidationList filter, bool automaticCalculation)
     {
         context.Cell = XlsxWriter.Address(binding.FirstColumn, binding.FirstRow);
-        if (!automaticCalculation || filter.Rows > FixedProjectionReserve)
+        if (!automaticCalculation || filter.Entries > FixedProjectionReserve)
         {
             var reason = !automaticCalculation ? "requires automatic calculation" : $"exceeds the {FixedProjectionReserve}-entry admission limit";
             context.Unsupported($"This FILTER validation list {reason}; its binding is omitted.");
@@ -72,7 +77,8 @@ internal sealed partial class SpreadsheetValidations
         }
         if (filteredProjections is null || !filteredProjections.TryGetValue(filter.Input, out var projection))
         {
-            context.Unsupported($"This FILTER validation list reserves {filter.Rows} results and {filter.Rows + 1} source rows. "
+            var axis = filter.Input.Horizontal ? "columns" : "rows";
+            context.Unsupported($"This FILTER validation list reserves {filter.Entries} results and {filter.Entries + 1} source {axis}. "
                 + "If edits exceed either reserve, nonempty entries are treated as invalid.");
             projection = RegisterFixedProjection("", localBox: false, filter);
             (filteredProjections ??= []).Add(filter.Input, projection);
@@ -89,7 +95,7 @@ internal sealed partial class SpreadsheetValidations
         var value = XlsxWriter.ColumnName(firstColumn + 2);
         var scalar = XlsxWriter.ColumnName(firstColumn + 3);
         var number = Invariant(row);
-        var reserve = filter.Rows;
+        var reserve = filter.Entries;
         var lastSource = Invariant(reserve + 1);
         var fallbackRow = Invariant(reserve + 2);
         var flags = $"${mask}$1:${mask}${lastSource}";
@@ -106,19 +112,21 @@ internal sealed partial class SpreadsheetValidations
         {
             var masks = filter.Input.Masks;
             var values = filter.Input.Values;
-            var bit = $"INDEX({masks},{number})";
-            var item = $"INDEX({values},{number})";
+            var count = filter.Input.Horizontal ? "COLUMNS" : "ROWS";
+            var position = filter.Input.Horizontal ? "1," + number : number;
+            var bit = $"INDEX({masks},{position})";
+            var item = $"INDEX({values},{position})";
             var selector = OpenFormula.FilterMaskAsLogical(bit, "NA()");
-            await WriteFixedProjectionFormulaAsync(writer, mask + number, $"IF({number}>ROWS({masks}),FALSE(),{selector})")
+            await WriteFixedProjectionFormulaAsync(writer, mask + number, $"IF({number}>{count}({masks}),FALSE(),{selector})")
                 .ConfigureAwait(false);
             await WriteFixedProjectionFormulaAsync(writer, value + number,
-                $"IF({number}>ROWS({values}),\"\",IF(ISBLANK({item}),\"\",{item}))").ConfigureAwait(false);
+                $"IF({number}>{count}({values}),\"\",IF(ISBLANK({item}),\"\",{item}))").ConfigureAwait(false);
             if (row == 1)
             {
                 // An omitted fallback makes a zero-match source empty. Use the same
                 // physical error slot that already rejects nonempty entries on overflow.
                 var noMatches = filter.Input.Fallback is null ? $",{matches}=0" : "";
-                var invalid = $"OR(ROWS({masks})>{lastSource},ROWS({masks})<>ROWS({values}),{matches}>{Invariant(reserve)},SUMPRODUCT(--ISERROR({flags}))>0{noMatches})";
+                var invalid = $"OR({count}({masks})>{lastSource},{count}({masks})<>{count}({values}),{matches}>{Invariant(reserve)},SUMPRODUCT(--ISERROR({flags}))>0{noMatches})";
                 await WriteFixedProjectionFormulaAsync(writer, scalar + "1", invalid).ConfigureAwait(false);
             }
             else if (row == 2) { await WriteProjectionErrorCellAsync(writer, scalar + "2").ConfigureAwait(false); }

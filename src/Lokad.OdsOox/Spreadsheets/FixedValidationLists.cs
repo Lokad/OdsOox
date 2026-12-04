@@ -119,7 +119,7 @@ internal sealed partial class SpreadsheetValidations
         for (var index = source.FirstList; index <= source.LastList; index++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (fixedProjections[index].Filter is { } filter) { lastRow = Math.Max(lastRow, filter.Rows + 2); }
+            if (fixedProjections[index].Filter is { } filter) { lastRow = Math.Max(lastRow, filter.Entries + 2); }
         }
         for (var row = 1; row <= lastRow; row++)
         {
@@ -132,7 +132,7 @@ internal sealed partial class SpreadsheetValidations
                 var projection = fixedProjections[index];
                 if (projection.Filter is { } filter)
                 {
-                    if (row <= filter.Rows + 2)
+                    if (row <= filter.Entries + 2)
                     { await WriteFilteredValidationRowAsync(writer, projection.Column, row, filter).ConfigureAwait(false); }
                     continue;
                 }

@@ -217,9 +217,20 @@ public sealed class FilteredValidationTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task FilterWithLiteralFallbackKeepsSeparateValueAndMaskOwners(bool allowEmpty)
+    public Task FilterWithLiteralFallbackKeepsSeparateValueAndMaskOwners(bool allowEmpty)
+        => CheckFilterOwners(allowEmpty, horizontal: false);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task HorizontalFilterKeepsSeparateValueAndMaskOwners(bool allowEmpty)
+        => CheckFilterOwners(allowEmpty, horizontal: true);
+
+    private static async Task CheckFilterOwners(bool allowEmpty, bool horizontal)
     {
-        const string expression = "COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Entry.$B$1:.$B$4];\"fallback\")";
+        var sourceValues = horizontal ? "[$Other.$A$1:.$D$1]" : "[$Other.$A$1:.$A$4]";
+        var sourceMask = horizontal ? "[$Entry.$A$2:.$D$2]" : "[$Entry.$B$1:.$B$4]";
+        var expression = $"COM.MICROSOFT.FILTER({sourceValues};{sourceMask};\"fallback\")";
         using var input = SpreadsheetValidationSourceTests.Source(expression, allowEmpty);
         await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
         input.Position = 0;
@@ -231,7 +242,8 @@ public sealed class FilteredValidationTests
 
         var warning = Assert.Single(sink.Diagnostics);
         Assert.Equal("D1", warning.Cell);
-        Assert.Contains("reserves 4 results and 5 source rows", warning.Message, StringComparison.Ordinal);
+        Assert.Contains(horizontal ? "reserves 4 results and 5 source columns" : "reserves 4 results and 5 source rows",
+            warning.Message, StringComparison.Ordinal);
         Assert.Equal(0, budget.Current);
         using var zip = new ZipArchive(result, ZipArchiveMode.Read, true);
         var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(X14 + "dataValidation"));
@@ -239,9 +251,13 @@ public sealed class FilteredValidationTests
         Assert.Equal("D1", rule.Element(Xm + "sqref")?.Value);
         var helper = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet3.xml");
         string Cell(string address) => Assert.Single(helper.Descendants(S + "c"), cell => (string?)cell.Attribute("r") == address).Value;
-        Assert.Contains("INDEX('Entry'!$B$1:$B$4,1)", Cell("E1"), StringComparison.Ordinal);
-        Assert.Contains("INDEX('Other'!$A$1:$A$4,1)", Cell("F1"), StringComparison.Ordinal);
-        Assert.Contains("ROWS('Entry'!$B$1:$B$4)<>ROWS('Other'!$A$1:$A$4)", Cell("G1"), StringComparison.Ordinal);
+        var values = horizontal ? "'Other'!$A$1:$D$1" : "'Other'!$A$1:$A$4";
+        var masks = horizontal ? "'Entry'!$A$2:$D$2" : "'Entry'!$B$1:$B$4";
+        var dimension = horizontal ? "COLUMNS" : "ROWS";
+        var index = horizontal ? "1,5" : "5";
+        Assert.Contains($"INDEX({masks},{index})", Cell("E5"), StringComparison.Ordinal);
+        Assert.Contains($"INDEX({values},{index})", Cell("F5"), StringComparison.Ordinal);
+        Assert.Contains($"{dimension}({masks})<>{dimension}({values})", Cell("G1"), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -254,6 +270,8 @@ public sealed class FilteredValidationTests
     [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Entry.$B$1:.$B$3])", true, "operand has no mapping")]
     [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$4];)", true, "operand has no mapping")]
     [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$5])", true, "operand has no mapping")]
+    [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$D$1];[$Other.$B$2:.$E$2])", true, "operand has no mapping")]
+    [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$D$1];[$Other.$A$2:.$A$5])", true, "operand has no mapping")]
     public async Task UnavailableFiltersAreDiagnosedAndOmitted(string expression, bool automatic, string expected)
     {
         using var input = SpreadsheetValidationSourceTests.Source(expression, allowEmpty: expression is SameSheetEmptyFallback or CrossSheetEmptyFallback);
