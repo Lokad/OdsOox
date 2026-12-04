@@ -16,13 +16,31 @@ if (-not (Test-Path -LiteralPath $packagePath)) { throw "Pack Release first: $pa
 if (-not (Test-Path -LiteralPath (Join-Path $feed "Lokad.OdsOox.$packageVersion.snupkg"))) { throw 'Missing symbol package.' }
 
 $packageHash = (Get-FileHash -LiteralPath $packagePath -Algorithm SHA256).Hash
+$documentation = @('README.md') + @(
+    Get-ChildItem -LiteralPath (Join-Path $repoRoot 'docs') -File -Filter '*.md' |
+        ForEach-Object { 'docs/' + $_.Name })
 $archive = [System.IO.Compression.ZipFile]::OpenRead($packagePath)
 try {
-    foreach ($name in @('README.md', 'LICENSE.txt', 'icon.png', 'docs/memory.md', 'docs/spreadsheets.md', 'docs/documents.md', 'docs/benchmarks.md', 'docs/qualification.md',
-        'docs/csharp.md', 'docs/conversion-baseline.md', 'docs/properties.md',
+    foreach ($name in @('LICENSE.txt', 'icon.png',
         'lib/net10.0/Lokad.OdsOox.dll', 'lib/net11.0/Lokad.OdsOox.dll',
         'lib/net10.0/Lokad.OdsOox.xml', 'lib/net11.0/Lokad.OdsOox.xml')) {
         if ($null -eq $archive.GetEntry($name)) { throw "Missing package entry: $name" }
+    }
+    $packagedDocumentation = @($archive.Entries | Where-Object {
+        $_.FullName -ceq 'README.md' -or $_.FullName -cmatch '^docs/[^/]+\.md$'
+    })
+    if ($packagedDocumentation.Count -ne $documentation.Count) {
+        throw 'Packaged documentation inventory differs from the checkout.'
+    }
+    foreach ($name in $documentation) {
+        $entry = $archive.GetEntry($name)
+        if ($null -eq $entry) { throw "Missing package entry: $name" }
+        $expectedHash = (Get-FileHash -LiteralPath (Join-Path $repoRoot $name) -Algorithm SHA256).Hash
+        $stream = $entry.Open()
+        try {
+            $actualHash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash
+        } finally { $stream.Dispose() }
+        if ($actualHash -ne $expectedHash) { throw "Packaged documentation differs from the checkout: $name" }
     }
     $nuspecEntry = @($archive.Entries | Where-Object FullName -Like '*.nuspec')
     if ($nuspecEntry.Count -ne 1) { throw 'Expected one package manifest.' }

@@ -8,8 +8,10 @@ Use the [build and verification commands](../README.md#build-and-verify) on Wind
 for .NET 10 and .NET 11. Record source, SDK, runtime, binary, documentation and package/symbol
 identities. Keep failed and interrupted runs separate.
 
-The consumer installs the exact package in a fresh directory and cache outside the checkout.
-On both frameworks, `tools/PackageConsumer/fixtures.json` defines inputs, outputs and intents.
+Package verification compares the README and Markdown guides byte for byte with the checkout
+and checks their links. The consumer installs the same package in a fresh directory and cache
+outside the checkout. `tools/PackageConsumer/fixtures.json` defines inputs, outputs and intents
+for both frameworks.
 Each fixture checks borrowed ownership in seekable and buffered modes. Equal sizes and hashes
 let both modes share schema and semantic checks. Loss fixtures verify strict refusal and exact
 warnings. Successful runs retain inputs, outputs and receipts in `artifacts/package-consumers/`
