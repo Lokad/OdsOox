@@ -997,12 +997,23 @@ public sealed class TemporalValidationTests
     [Theory]
     [InlineData(".B5", "Other", true, true, true, "between", false, true)]
     [InlineData(".N5", "Other", true, true, true, "not-between", false, false)]
-    [InlineData(".C5", "Other", true, true, false, "between", false, true)]
     [InlineData(".B5", "Entry", true, true, false, "between", false, true)]
     [InlineData(".B5", "Other", false, true, false, "not-between", false, true)]
     [InlineData(".B5", "Other", true, false, false, "not-between", false, false)]
     [InlineData(".B5", "Other", true, true, false, "between", true, true)]
     public Task DefaultDateGroupSortsWiderBlankDeniedForeignBound(string relativeRef, string fixedOwner,
+        bool grouped, bool calcProducer, bool tracked, string operation, bool allowBlank, bool relativeFirst)
+        => VerifyForeignDateInterval(relativeRef, fixedOwner, grouped, calcProducer, tracked,
+            operation, allowBlank, relativeFirst, false);
+
+    [Theory]
+    [InlineData(".C5", "Other", true, true, true, "between", false, true)]
+    [InlineData(".E5", "Other", true, true, true, "not-between", false, false)]
+    [InlineData(".C5", "Entry", true, true, false, "between", false, true)]
+    [InlineData(".C5", "Other", false, true, false, "not-between", false, true)]
+    [InlineData(".E5", "Other", true, false, false, "not-between", false, false)]
+    [InlineData(".E5", "Other", true, true, false, "between", true, false)]
+    public Task DefaultDateGroupSortsAdjacentBlankDeniedForeignBound(string relativeRef, string fixedOwner,
         bool grouped, bool calcProducer, bool tracked, string operation, bool allowBlank, bool relativeFirst)
         => VerifyForeignDateInterval(relativeRef, fixedOwner, grouped, calcProducer, tracked,
             operation, allowBlank, relativeFirst, false);
@@ -1035,27 +1046,28 @@ public sealed class TemporalValidationTests
             Assert.Equal(date1904 ? "1" : "0", (string?)book.Descendants(ns + "workbookPr").Single().Attribute("date1904"));
             var names = book.Descendants(ns + "definedName").ToDictionary(element => (string?)element.Attribute("name") ?? "", element => element.Value);
             var firstFormula = Assert.Single(target.Elements(ns + "formula1")).Value;
+            var prefix = !date1904 && (relativeRef is ".C5" or ".E5") ? "_OO.V" : "_OO.W";
             if (!tracked)
             {
                 Assert.StartsWith(allowBlank
                     ? operation == "between" ? "IF(ISBLANK(D5),0," : "IF(ISBLANK(D5),1,"
                     : "IF(ISBLANK(D5),NA(),", firstFormula);
-                Assert.DoesNotContain(names.Keys, name => name.StartsWith("_OO.W", StringComparison.Ordinal));
+                Assert.DoesNotContain(names.Keys, name => name.StartsWith(prefix, StringComparison.Ordinal));
                 return;
             }
 
             Assert.Equal(allowBlank ? "1" : "0", (string?)target.Attribute("allowBlank"));
             Assert.Equal(operation == "between" ? "between" : "notBetween", (string?)target.Attribute("operator"));
             var secondFormula = Assert.Single(target.Elements(ns + "formula2")).Value;
-            Assert.Contains("ISTEXT(INDIRECT(_OO.WA1,0))+ISTEXT(_OO.WF1)", firstFormula);
-            Assert.Contains("MIN(IFERROR(0+INDIRECT(_OO.WA1,0),0),IFERROR(0+_OO.WF1,0))", firstFormula);
-            Assert.Contains("MAX(IFERROR(0+INDIRECT(_OO.WA1,0),0),IFERROR(0+_OO.WF1,0))", secondFormula);
+            Assert.Contains($"ISTEXT(INDIRECT({prefix}A1,0))+ISTEXT({prefix}F1)", firstFormula);
+            Assert.Contains($"MIN(IFERROR(0+INDIRECT({prefix}A1,0),0),IFERROR(0+{prefix}F1,0))", firstFormula);
+            Assert.Contains($"MAX(IFERROR(0+INDIRECT({prefix}A1,0),0),IFERROR(0+{prefix}F1,0))", secondFormula);
             Assert.True(firstFormula.Length < 255);
             Assert.True(secondFormula.Length < 255);
-            Assert.Equal($"'Entry'!${relativeRef[1]}$5", names["_OO.WB1"]);
-            Assert.Contains("COLUMN(_OO.WB1)", names["_OO.WDC1"]);
-            Assert.Equal("\"R[\"&_OO.WDR1&\"]C[\"&_OO.WDC1&\"]\"", names["_OO.WA1"]);
-            Assert.Equal("_OdsOox.ValidationRange1", names["_OO.WF1"]);
+            Assert.Equal($"'Entry'!${relativeRef[1]}$5", names[prefix + "B1"]);
+            Assert.Contains($"COLUMN({prefix}B1)", names[prefix + "DC1"]);
+            Assert.Equal($"\"R[\"&{prefix}DR1&\"]C[\"&{prefix}DC1&\"]\"", names[prefix + "A1"]);
+            Assert.Equal("_OdsOox.ValidationRange1", names[prefix + "F1"]);
             Assert.Equal("'Other'!$B$1", names["_OdsOox.ValidationRange1"]);
         });
     }

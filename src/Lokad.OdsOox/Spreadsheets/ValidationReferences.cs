@@ -108,6 +108,7 @@ internal sealed partial class SpreadsheetValidations
     private List<ValidationGeometryName>? recipientDateNames;
     private int groupedRecipientDateCount;
     private int wideRecipientDateCount;
+    private int defaultAdjacentRecipientDateCount;
     private int singletonRecipientDateCount;
     public bool UsesNumberCodePoints => references.Any(reference => reference.Used && reference.UsesNumberCodePoints);
     public WorksheetFormulaFeatures WorksheetFeatures
@@ -391,7 +392,7 @@ internal sealed partial class SpreadsheetValidations
     public (string Relative, (string Lower, string Upper)? SortedBounds)? RecipientDateOperand(
         ValidationCondition condition, ValidationRange binding, string sheet, string blankBound)
     {
-        var supportedCalendar = formulas.Date1904 ? condition.UseRecipientDate1904 : condition.UseDefaultWideRecipientDate;
+        var supportedCalendar = formulas.Date1904 ? condition.UseRecipientDate1904 : condition.UseDefaultForeignRecipientDate;
         if (!supportedCalendar || condition.Type != "date" || formulas.UsesR1C1StringReferences
             || condition.GroupedTemporalOrigin is not { Row: > 1, Column: > 1 } origin
             || binding.FirstColumn != binding.LastColumn
@@ -405,17 +406,19 @@ internal sealed partial class SpreadsheetValidations
 
         var grouped = binding.FirstRow != binding.LastRow;
         var adjacent = local.Offset.Column is -1 or 1;
-        if (!formulas.Date1904 && (!grouped || adjacent)) { return null; }
+        var nativeNeighbor = adjacent && formulas.Date1904;
+        if (!formulas.Date1904 && !grouped) { return null; }
         // Calc can rebase an earlier-row interval differently after a copy
         // when live singleton rules are added to the same workbook.
         if (!grouped && (hasUntrackedDateIntervalRowOffset || !adjacent)
             || !adjacent && binding.Rule.AllowEmpty) { return null; }
 
-        // Wide groups have separate names so existing adjacent and singleton rules retain their formulas.
+        // Keep separate name sequences so adding a new shape preserves existing validation formulas.
         ref var count = ref (!adjacent ? ref wideRecipientDateCount
-            : ref (grouped ? ref groupedRecipientDateCount : ref singletonRecipientDateCount));
+            : ref (!nativeNeighbor ? ref defaultAdjacentRecipientDateCount
+                : ref (grouped ? ref groupedRecipientDateCount : ref singletonRecipientDateCount)));
         var id = (count + 1).ToString(CultureInfo.InvariantCulture);
-        var names = !adjacent ? "_OO.W" : grouped ? "_OO.M" : "_OO.S";
+        var names = !adjacent ? "_OO.W" : !nativeNeighbor ? "_OO.V" : grouped ? "_OO.M" : "_OO.S";
         var target = names + "B" + id;
         var rowDelta = names + "DR" + id;
         var columnDelta = names + "DC" + id;
@@ -423,10 +426,10 @@ internal sealed partial class SpreadsheetValidations
             + (grouped ? "IF(ISBLANK(INDEX(,1,1)),,)".Length : "IF(ISBLANK(),,)".Length);
         var sheetPrefix = OpenFormula.QuoteSheet(origin.Sheet) + "!";
         var destination = sheetPrefix + "$" + XlsxWriter.ColumnName(boundColumn) + "$" + origin.Row.ToString(CultureInfo.InvariantCulture);
-        var anchors = new List<ValidationGeometryName>(adjacent ? 7 : 9) { new(target, destination) };
+        var anchors = new List<ValidationGeometryName>(nativeNeighbor ? 7 : 9) { new(target, destination) };
         string relative;
         (string Lower, string Upper)? sorted = null;
-        if (adjacent)
+        if (nativeNeighbor)
         {
             relative = $"IF(ISREF({target}),INDEX(INDIRECT(ADDRESS(ROW()+{rowDelta},COLUMN()+{columnDelta},4)),1,1),#REF!)";
             if (relative.Length + guardLength > 255) { return null; }

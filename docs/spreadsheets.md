@@ -1668,10 +1668,12 @@ mixed bound at the declared singleton base through independent sheet edits.
 A singleton `>=` with an explicit relative bound outside this profile needs
 loss permission.
 
-The wider foreign-bound group also qualifies in the default 1900 calendar.
-Raw serials, including 0, 59, 60 and 61, stay numeric. Live DATE formulas
-use the editor's calendar, and editors can make different decisions for
-error-valued inputs.
+In the default 1900 calendar, a single-column DATE group that denies blanks
+can use an adjacent or farther fully relative same-row bound with a fixed
+cell on another sheet. Both interval operators keep the bounds live through
+copies, independent axis insertions and sheet renames. Raw serials, including
+0, 59, 60 and 61, stay numeric. Live DATE formulas use the editor's calendar,
+and editors can make different decisions for error-valued inputs.
 
 Single-cell date or time comparisons with a fully absolute local bound use
 the native allow-blank flag. These relative rules follow copies within and
