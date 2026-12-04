@@ -1338,9 +1338,19 @@ them on XLSX import. Physical letter spacing and `normal` resets stay editable
 in direct spans and plain label paragraphs of ungrouped sheet-anchored text
 boxes with explicit dimensions. The automatic style must be exclusive to
 these labels. Spacing on the drawing or its insertion style still needs loss
-permission. Automatic spacing
-between scripts and tracking outside this scope need loss permission. Editable shape labels retain fixed underline colors
-for single and double solid lines, including a local return to the text color.
+permission. Automatic spacing between scripts and tracking outside this scope
+need loss permission.
+
+Direct automatic paragraph styles exclusive to fixed, ungrouped worksheet
+text boxes retain a physical left margin in horizontal left-to-right labels.
+Each paragraph can also carry a first-line or hanging indent when its left
+margin is positive and the first line starts within the text body. Paragraph
+margins are separate from the text-box insets.
+Positive right margins and first-line indents at zero left margin need loss
+permission. Pinned Calc can apply them on XLSX import but drops them on resave.
+
+Editable shape labels retain fixed underline colors for single and double
+solid lines, including a local return to the text color.
 A bold single line also stays editable when it comes from a direct automatic
 span style with its own color selector used only in ungrouped worksheet text boxes.
 An ordinary fixed-size text box with matching automatic graphic and insertion

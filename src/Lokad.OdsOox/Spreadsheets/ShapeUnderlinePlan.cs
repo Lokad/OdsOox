@@ -12,7 +12,8 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
     private const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
     private readonly NamedShapeUnderlines named = new(budget, context);
-    private Dictionary<string, StyleUse>? spans, spacingParagraphs;
+    private Dictionary<string, StyleUse>? spans;
+    private Dictionary<string, ParagraphUse>? paragraphs;
     private Dictionary<(StyleFamily Family, string Name), StyleUse>? frameStyles;
     private IMemoryReservation? memory;
     private bool automaticStyles;
@@ -23,10 +24,11 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
     private StyleUse? enclosingSpan;
     private StyleUse? frameGraphic, frameDefault, frameParagraph, frameNamed;
     private bool textBox, paragraph, hasText, unsupportedFrame;
-    private StyleUse? trackingParagraph;
-    private bool waitingForUnderlineText, waitingForTrackingText;
+    private ParagraphUse? labelParagraph;
+    private bool waitingForUnderlineText, labelParagraphHasText, labelParagraphHasChildren, unsupportedLabelChildren;
+    private int labelTextDepth;
 
-    public bool WaitingForFrameText => waitingForUnderlineText || waitingForTrackingText;
+    public bool WaitingForFrameText => waitingForUnderlineText || labelTextDepth != 0;
 
     public bool Observe(XmlReader reader)
     {
@@ -38,7 +40,7 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
             {
                 automaticStyles = (ns, local) == (Office, "automatic-styles");
                 body = (ns, local) == (Office, "body");
-                if (body && spans is null && spacingParagraphs is null && frameStyles is null && !named.HasAliases) { return true; }
+                if (body && spans is null && paragraphs is null && frameStyles is null && !named.HasAliases) { return true; }
             }
             else if (automaticStyles && depth == 2)
             {
@@ -61,14 +63,15 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
                     ? reader.GetAttribute("text-underline-color", Style) : null;
                 var spacing = family is StyleFamily.Text or StyleFamily.Paragraph
                     && reader.GetAttribute("letter-spacing", Fo) is not null;
-                if (spacing && family == StyleFamily.Paragraph && SpacingParagraph(name) is null)
-                {
-                    ReserveStyle(name, 0);
-                    (spacingParagraphs ??= new(StringComparer.Ordinal)).Add(name, new());
-                }
+                if (spacing && family == StyleFamily.Paragraph) { TrackParagraph(name); }
                 if (underline is not null || spacing && family == StyleFamily.Text)
                 { Track(family, name, underline, spacing); }
             }
+            else if (automaticStyles && depth == 3 && styleFamily == StyleFamily.Paragraph && styleName is { } paragraphName
+                && (ns, local) == (Style, "paragraph-properties")
+                && (reader.GetAttribute("margin-left", Fo) is not null || reader.GetAttribute("margin-right", Fo) is not null
+                    || reader.GetAttribute("text-indent", Fo) is not null))
+            { TrackParagraph(paragraphName); }
             if (!body) { return false; }
         }
 
@@ -85,8 +88,8 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
         { shapePath = depth; }
 
         if (frameStyles is not null || named.HasAliases) { ObserveFrame(reader, ns, local, depth); }
-        waitingForTrackingText = false;
-        if (spacingParagraphs is not null) { ObserveSpacingParagraph(reader, ns, local, depth); }
+        labelTextDepth = 0;
+        if (paragraphs is not null) { ObserveLabelParagraph(reader, ns, local, depth); }
         if (spans is null) { return false; }
         if (depth <= 8) { enclosingSpan = null; }
         if (ns != Text) { return false; }
@@ -105,7 +108,9 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
 
     public bool IsDirectShapeSpacingSpan(string name) => DirectShapeSpan(name)?.Spacing == true;
 
-    public bool IsDirectShapeSpacingParagraph(string name) => SpacingParagraph(name) is { Used: true, Shared: false };
+    public bool IsDirectShapeSpacingParagraph(string name) => LabelStyle(name) is { Used: true, Shared: false, HasChildren: false };
+
+    public bool IsDirectShapeMarginParagraph(string name) => LabelStyle(name) is { Used: true, Shared: false, UnsupportedChildren: false };
 
     private StyleUse? DirectShapeSpan(string name) => spans is not null && spans.TryGetValue(name, out var style)
         && style is { Used: true, Shared: false } ? style : null;
@@ -120,6 +125,7 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
     public void CompleteContentPlan()
     {
         FinishFrame();
+        FinishLabelParagraph();
         named.CompleteContent();
     }
 
@@ -162,31 +168,53 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
 
     public void RecordFrameText(XmlReader reader)
     {
-        if (reader.Depth == 8)
-        {
-            if (waitingForUnderlineText) { hasText = true; }
-            if (waitingForTrackingText && trackingParagraph is { } tracking) { tracking.Used = true; }
-        }
-        waitingForUnderlineText = waitingForTrackingText = false;
+        if (waitingForUnderlineText && reader.Depth == 8) { hasText = true; }
+        if (reader.Depth == labelTextDepth) { labelParagraphHasText = true; }
+        waitingForUnderlineText = false;
+        labelTextDepth = 0;
     }
 
-    private void ObserveSpacingParagraph(XmlReader reader, string ns, string local, int depth)
+    private void ObserveLabelParagraph(XmlReader reader, string ns, string local, int depth)
     {
-        if (depth <= 7) { trackingParagraph = null; }
-        else if (trackingParagraph is { } owner) { owner.Shared = true; }
+        if (depth <= 7) { FinishLabelParagraph(); }
+        else if (labelParagraph is not null)
+        {
+            labelParagraphHasChildren = true;
+            if (depth == 8 && (ns, local) == (Text, "span") && !reader.IsEmptyElement)
+            { labelTextDepth = 9; }
+            else { unsupportedLabelChildren = true; }
+        }
 
         if ((ns == Draw || (ns, local) == (Office, "annotation"))
-            && SpacingParagraph(reader.GetAttribute("text-style-name", Draw)) is { } insertion)
+            && LabelStyle(reader.GetAttribute("text-style-name", Draw)) is { } insertion)
         { insertion.Shared = true; }
         if (ns != Text || local is not ("p" or "h")
-            || SpacingParagraph(reader.GetAttribute("style-name", Text)) is not { } style) { return; }
+            || LabelStyle(reader.GetAttribute("style-name", Text)) is not { } style) { return; }
         if (local == "p" && shapePath == 7 && depth == 7 && !reader.IsEmptyElement)
-        { trackingParagraph = style; waitingForTrackingText = true; }
+        { labelParagraph = style; labelTextDepth = 8; }
         else { style.Shared = true; }
     }
 
-    private StyleUse? SpacingParagraph(string? name) =>
-        name is not null && spacingParagraphs is not null && spacingParagraphs.TryGetValue(name, out var style) ? style : null;
+    private void FinishLabelParagraph()
+    {
+        if (labelParagraph is not { } style) { return; }
+        style.Shared |= !labelParagraphHasText;
+        style.Used |= labelParagraphHasText;
+        style.HasChildren |= labelParagraphHasChildren;
+        style.UnsupportedChildren |= unsupportedLabelChildren;
+        labelParagraph = null;
+        labelParagraphHasText = labelParagraphHasChildren = unsupportedLabelChildren = false;
+    }
+
+    private ParagraphUse? LabelStyle(string? name) =>
+        name is not null && paragraphs is not null && paragraphs.TryGetValue(name, out var style) ? style : null;
+
+    private void TrackParagraph(string name)
+    {
+        if (LabelStyle(name) is not null) { return; }
+        ReserveStyle(name, 0);
+        (paragraphs ??= new(StringComparer.Ordinal)).Add(name, new());
+    }
 
     private void FinishFrame()
     {
@@ -236,6 +264,14 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
     }
 
     public void Dispose() { named.Dispose(); memory?.Dispose(); }
+
+    private sealed class ParagraphUse
+    {
+        public bool Used { get; set; }
+        public bool Shared { get; set; }
+        public bool HasChildren { get; set; }
+        public bool UnsupportedChildren { get; set; }
+    }
 
     private sealed class StyleUse
     {

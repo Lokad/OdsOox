@@ -107,6 +107,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
             StyleFamily.Paragraph => styles.ShapeUnderlines.IsDirectShapeSpacingParagraph(name),
             _ => false
         });
+        var shapeMargins = localTabStyle is not null && parent is null && styles.ShapeUnderlines.IsDirectShapeMarginParagraph(name);
         var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
         {
@@ -137,7 +138,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                     if (!seen.Add(property)) { context.Invalid("A style property group is duplicated."); }
                     var next = ReadProperties(xml, property, document, family.Value, isDefault,
                         localTabStyle, scope == StyleScope.ContentAutomatic && !isDefault && family == StyleFamily.Graphic ? name : null,
-                        printStyle, shapeBold, shapeSpacing, deferWatermark, ref watermarkSource, ref activeRasterColor);
+                        printStyle, shapeBold, shapeSpacing, shapeMargins, deferWatermark, ref watermarkSource, ref activeRasterColor);
                     if (family == StyleFamily.Graphic && patch.Direction is { } priorMode && next.Direction is { } nextMode && priorMode != nextMode)
                     { context.Invalid("Graphic and paragraph writing modes in one graphic style must agree."); }
                     var admitsTabStops = property == "paragraph-properties" && family is StyleFamily.Graphic or StyleFamily.Paragraph;
@@ -193,7 +194,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
     }
 
     private StylePatch ReadProperties(XmlPart xml, string property, bool document, StyleFamily family, bool isDefault,
-        string? localTabStyle, string? localGraphicStyle, bool printStyle, bool shapeBold, bool shapeSpacing, bool deferWatermark,
+        string? localTabStyle, string? localGraphicStyle, bool printStyle, bool shapeBold, bool shapeSpacing, bool shapeMargins, bool deferWatermark,
         ref string? watermarkSource, ref bool activeRasterColor)
     {
         var patch = new StylePatch();
@@ -208,6 +209,11 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
         string? legacyTabColor = null;
         var breakSeen = false;
         var hasLanguages = false;
+        var shapeParagraphMargins = shapeMargins && property == "paragraph-properties"
+            && xml.Reader.GetAttribute("writing-mode", Style) is null or "lr-tb" or "lr"
+            && xml.Reader.GetAttribute("writing-mode-automatic", Style) is null or "false" or "0";
+        var leftMargin = shapeParagraphMargins && xml.Reader.GetAttribute("margin-left", Fo) is { } left
+            ? ShapeParagraphLength(left, signed: false) : null;
         if (xml.Reader.MoveToFirstAttribute())
         {
             do
@@ -386,6 +392,24 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                 {
                     if (Boolean(value.AsSpan().Trim(" \t\r\n")))
                     { xml.Unsupported("Font-independent shape line spacing has no native mapping. The line height uses font metrics."); }
+                }
+                else if (shapeParagraphMargins && ns == Fo && name is "margin-left" or "margin-right" or "text-indent")
+                {
+                    switch (name)
+                    {
+                        case "margin-left" when leftMargin is not null:
+                            patch = patch with { LabelLeftMargin = leftMargin };
+                            break;
+                        case "margin-right" when ShapeParagraphLength(value, signed: false) == 0:
+                            break;
+                        case "text-indent" when ShapeParagraphLength(value, signed: true) is { } indent
+                            && (indent == 0 || leftMargin is > 0 && indent >= -leftMargin.Value):
+                            patch = patch with { LabelFirstLineIndent = indent };
+                            break;
+                        default:
+                            UnsupportedProperty();
+                            break;
+                    }
                 }
                 else if (property == "paragraph-properties" && ns == Fo && name == "text-align")
                 {
@@ -701,6 +725,14 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
     {
         if (!OdfLexical.TryRgbColor(value, out var rgb)) { context.Invalid("An RGB style color is invalid."); }
         return "FF" + rgb;
+    }
+
+    private int? ShapeParagraphLength(string value, bool signed)
+    {
+        const int max = 51_206_400; // DrawingML ST_TextMargin and ST_TextIndent.
+        if (!OdfDrawingLength.TryReadValue(value, context, out var length, "A shape label paragraph length")
+            || length < (signed ? -max : 0) || length > max) { return null; }
+        return (int)decimal.Round(length, 0, MidpointRounding.AwayFromZero);
     }
 
     private int? ShapeLetterSpacing(string value)

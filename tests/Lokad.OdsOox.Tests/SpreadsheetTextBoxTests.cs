@@ -214,6 +214,62 @@ public sealed class SpreadsheetTextBoxTests
         return SpreadsheetStyleTests.Package(styles, automatic, table);
     }
 
+    [Theory]
+    [InlineData("-0.4cm", "-144000")]
+    [InlineData("0.3cm", "108000")]
+    [InlineData("0in", null)]
+    public async Task DirectHorizontalParagraphRetainsMarginAndFirstLineIndent(string indent, string? nativeIndent)
+    {
+        var properties = $"""fo:margin-left="0.8cm" fo:margin-right="0in" fo:text-indent="{indent}" """;
+        using var source = ParagraphMarginSource(properties, "", "", "");
+        await SpreadsheetCommentTests.Check(source, zip =>
+        {
+            var a = SpreadsheetImageTests.A;
+            var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
+            var body = drawing.Descendants(a + "bodyPr").Single();
+            Assert.Equal("72000", (string?)body.Attribute("lIns"));
+            var layouts = drawing.Descendants(a + "p").Select(x => x.Element(a + "pPr")).ToArray();
+            Assert.Equal(new[] { "288000", null }, layouts.Select(x => (string?)x?.Attribute("marL")));
+            Assert.Equal(new[] { nativeIndent, null }, layouts.Select(x => (string?)x?.Attribute("indent")));
+            Assert.Empty(drawing.Descendants(a + "pPr").Attributes("marR"));
+            Assert.Empty(drawing.Descendants(a + "defPPr").Attributes("marL"));
+            Assert.Equal(new[] { "Styled label", "Unindented" }, drawing.Descendants(a + "t").Select(x => x.Value));
+        });
+    }
+
+    [Theory]
+    [InlineData("""fo:margin-left="0in" fo:text-indent="0.2cm" """, "", "", "", "}text-indent on element")]
+    [InlineData("""fo:margin-left="0.8cm" fo:text-indent="-1cm" """, "", "", "", "}text-indent on element")]
+    [InlineData("""fo:margin-right="0.4cm" """, "", "", "", "}margin-right on element")]
+    [InlineData("""fo:margin-left="50%" """, "", "", "", "}margin-left on element")]
+    [InlineData("""fo:margin-left="300cm" """, "", "", "", "}margin-left on element")]
+    [InlineData("""fo:margin-left="0.8cm" """, """ style:parent-style-name="Parent" """, "", "", "}margin-left on element")]
+    [InlineData("""fo:margin-left="0.8cm" """, "", """ draw:text-style-name="Label" """, "", "}margin-left on element")]
+    [InlineData("""fo:margin-left="0.8cm" """, "", "", """<text:p text:style-name="Label">Shared cell</text:p>""", "}margin-left on element")]
+    [InlineData("""fo:margin-left="0.8cm" """, "", "", """<office:annotation><text:p text:style-name="Label">Shared note</text:p></office:annotation>""", "}margin-left on element")]
+    [InlineData("""fo:margin-left="0.8cm" style:writing-mode="rl-tb" """, "", "", "", "}margin-left on element")]
+    public async Task UnqualifiedLabelMarginsKeepStrictRefusal(string properties, string parent, string frame, string cell, string diagnostic)
+    {
+        using var source = ParagraphMarginSource(properties, parent, frame, cell);
+        using var budget = new TrackingBudget(8 * 1024 * 1024); using var output = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains(diagnostic, Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Equal(0, output.Length);
+        Assert.Equal(0, budget.Current);
+    }
+
+    private static MemoryStream ParagraphMarginSource(string properties, string parent, string frameAttributes, string cell)
+    {
+        const string ns = """ xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" """;
+        var styles = $"""<office:styles{ns}><style:style style:name="Box" style:family="graphic"><style:graphic-properties draw:fill="none" draw:stroke="none" fo:padding-left="0.2cm"/></style:style><style:style style:name="Parent" style:family="paragraph"/></office:styles>""";
+        var automatic = $"""<office:automatic-styles><style:style style:name="Label" style:family="paragraph"{parent}><style:paragraph-properties {properties}/></style:style></office:automatic-styles>""";
+        var table = $"<table:table{ns}" + $"""table:name="Frames"><table:shapes><draw:frame draw:style-name="Box"{frameAttributes} svg:width="7cm" svg:height="2cm"><draw:text-box><text:p text:style-name="Label"><text:span>Styled label</text:span></text:p><text:p>Unindented</text:p></draw:text-box></draw:frame></table:shapes><table:table-column/><table:table-row><table:table-cell office:value-type="string">{cell}<text:p>Body</text:p></table:table-cell></table:table-row></table:table>""";
+        return SpreadsheetStyleTests.Package(styles, automatic, table);
+    }
+
     [Fact]
     public async Task BooleanAliasesAndXmlWhitespaceKeepFixedTextBoxBytes()
     {

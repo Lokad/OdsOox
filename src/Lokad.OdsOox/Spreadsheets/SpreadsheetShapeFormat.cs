@@ -19,6 +19,8 @@ internal sealed record DrawingParagraph(string Text, string Alignment, FontSet F
     public OdfWritingMode? Direction { get; init; }
     public bool? HangingPunctuation { get; init; }
     public IReadOnlyList<DrawingTabStop>? TabStops { get; init; }
+    public int? LabelLeftMargin { get; init; }
+    public int? LabelFirstLineIndent { get; init; }
     public int? DefaultTabInterval { get; init; }
 }
 

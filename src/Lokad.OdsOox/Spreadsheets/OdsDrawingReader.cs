@@ -572,7 +572,9 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                         {
                             Direction = localStyle.Direction ?? defaultDirection,
                             HangingPunctuation = localStyle.HangingPunctuation ?? hangingPunctuation,
-                            TabStops = localStyle.TabStops ?? tabStops
+                            TabStops = localStyle.TabStops ?? tabStops,
+                            LabelLeftMargin = localStyle.LabelLeftMargin,
+                            LabelFirstLineIndent = localStyle.LabelFirstLineIndent
                         });
                     }
                     else if (r.NodeType == XmlNodeType.Element)
@@ -635,7 +637,19 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             var defaultRightToLeft = defaultDirection is null ? (bool?)null : defaultDirection == OdfWritingMode.RightToLeft
                 || defaultDirection == OdfWritingMode.ContainingLayout && direction == OdfWritingMode.RightToLeft;
             for (var index = 0; index < paragraphs.Count; index++)
-            { if (paragraphs[index].Direction == OdfWritingMode.ContainingLayout) { paragraphs[index] = paragraphs[index] with { Direction = direction ?? OdfWritingMode.LeftToRight }; } }
+            {
+                var paragraph = paragraphs[index];
+                if (paragraph.Direction == OdfWritingMode.ContainingLayout)
+                { paragraph = paragraph with { Direction = direction ?? OdfWritingMode.LeftToRight }; }
+                if ((paragraph.LabelLeftMargin is > 0 || paragraph.LabelFirstLineIndent is not (null or 0))
+                    && (direction is not (null or OdfWritingMode.LeftToRight)
+                        || paragraph.Direction is not (null or OdfWritingMode.LeftToRight)))
+                {
+                    context.Unsupported("Label paragraph margins and first-line indentation have no qualified mapping outside horizontal left-to-right text.");
+                    paragraph = paragraph with { LabelLeftMargin = null, LabelFirstLineIndent = null };
+                }
+                paragraphs[index] = paragraph;
+            }
             var insertion = styles.ShapeFonts(FontSet.Initial, style.Font with { Languages = languages, Kerning = kerning });
             return new SpreadsheetShapeContent(preset, cornerRadius, format, insertion, paragraphs)
                 {
