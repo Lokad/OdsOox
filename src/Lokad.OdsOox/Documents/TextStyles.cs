@@ -1181,10 +1181,10 @@ internal sealed class TextStyles : IDisposable
         var local = definition.Patch.Paragraph;
         var parent = FindNamed(true, definition.Parent);
         // Word inherits omitted w:ind attributes independently. This keeps the leading indent
-        // live when the tab owner sets one trailing or first-line indent, including explicit zero.
+        // live when the tab owner sets trailing or first-line indents, including explicit zeros.
         if (parent is { Parent: not null, Patch.Paragraph: { Left: > 0, Right: > 0, FirstLine: > 0 } ancestor }
-            && ancestor.Left == format.Paragraph.Left
-            && local is { Left: null, Right: >= 0, FirstLine: null } or { Left: null, Right: null, FirstLine: >= 0 })
+            && ancestor.Left == format.Paragraph.Left && local.Left is null
+            && local is { Right: >= 0, FirstLine: null or >= 0 } or { Right: null, FirstLine: >= 0 })
         { return true; }
 
         var indent = local is { Left: null, Right: null, FirstLine: null } && parent is { Parent: not null }

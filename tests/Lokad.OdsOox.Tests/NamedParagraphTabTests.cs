@@ -418,6 +418,10 @@ public sealed class NamedParagraphTabTests
     [InlineData("reset-right", 9, true)]
     [InlineData("partial-right", 9, true)]
     [InlineData("partial-first", 9, true)]
+    [InlineData("partial-both", 9, true)]
+    [InlineData("right-zero-with-first", 9, true)]
+    [InlineData("first-zero-with-right", 9, true)]
+    [InlineData("both-zero", 9, true)]
     [InlineData("ancestor", -9, false)]
     [InlineData("ancestor", null, false)]
     [InlineData("relative", 9, false)]
@@ -426,15 +430,21 @@ public sealed class NamedParagraphTabTests
         var firstLineProperty = firstLine is { } first ? $"""fo:text-indent="{first}pt" """ : "";
         var completeGroup = $"""fo:margin-left="36pt" fo:margin-right="18pt" {firstLineProperty}""";
         var parentGroup = ownership == "direct" ? """fo:margin-left="36pt" """ : completeGroup;
-        var localGroup = ownership switch
+        int? localRight = ownership switch
         {
-            "direct" => completeGroup,
-            "partial" => """fo:text-indent="0pt" """,
-            "reset-right" => """fo:margin-right="0pt" """,
-            "partial-right" => """fo:margin-right="25pt" """,
-            "partial-first" => """fo:text-indent="13pt" """,
-            _ => ""
+            "partial-right" or "partial-both" or "first-zero-with-right" => 25,
+            "reset-right" or "right-zero-with-first" or "both-zero" => 0,
+            _ => null
         };
+        int? localFirst = ownership switch
+        {
+            "partial-first" or "partial-both" or "right-zero-with-first" => 13,
+            "partial" or "first-zero-with-right" or "both-zero" => 0,
+            _ => null
+        };
+        var rightProperty = localRight is { } right ? $"""fo:margin-right="{right}pt" """ : "";
+        var firstProperty = localFirst is { } indent ? $"""fo:text-indent="{indent}pt" """ : "";
+        var localGroup = ownership == "direct" ? completeGroup : rightProperty + firstProperty;
         var named = $"""
             <style:style style:name="Standard" style:family="paragraph"/>
             <style:style style:name="IndentOwner" style:family="paragraph" style:parent-style-name="Standard">
@@ -471,17 +481,13 @@ public sealed class NamedParagraphTabTests
         Assert.Equal(Id(leaf), Binding(Paragraph(doc, "leaf")));
         Assert.Equal(Id(leaf), Binding(Paragraph(doc, "cell")));
         AssertStops(owner);
-        if (ownership is "partial-right" or "reset-right")
+        if (localRight is not null || localFirst is not null)
         {
-            var attribute = Assert.Single(Assert.IsType<XElement>(Indent(owner)).Attributes());
-            Assert.Equal(W + "right", attribute.Name);
-            Assert.Equal(ownership == "reset-right" ? "0" : "500", attribute.Value);
-        }
-        else if (ownership is "partial-first" or "partial")
-        {
-            var attribute = Assert.Single(Assert.IsType<XElement>(Indent(owner)).Attributes());
-            Assert.Equal(W + "firstLine", attribute.Name);
-            Assert.Equal(ownership == "partial" ? "0" : "260", attribute.Value);
+            var element = Assert.IsType<XElement>(Indent(owner));
+            Assert.Equal(Twips(localRight), (string?)element.Attribute(W + "right"));
+            Assert.Equal(Twips(localFirst), (string?)element.Attribute(W + "firstLine"));
+            Assert.Null(element.Attribute(W + "left"));
+            Assert.Null(element.Attribute(W + "hanging"));
         }
         else if (inherits && ownership != "direct") { Assert.Null(Indent(owner)); }
         else { AssertIndent(owner); }
@@ -512,14 +518,13 @@ public sealed class NamedParagraphTabTests
         {
             var element = Indent(node);
             Assert.Equal("720", (string?)element?.Attribute(W + "left"));
-            Assert.Equal(ownership switch { "reset-right" => "0", "partial-right" => "500", _ => "360" },
-                (string?)element?.Attribute(W + "right"));
-            var expected = ownership switch { "partial" => 0, "partial-first" => 13, _ => firstLine };
+            Assert.Equal(Twips(localRight ?? 18), (string?)element?.Attribute(W + "right"));
+            var expected = localFirst ?? firstLine;
             Assert.Equal(expected is < 0 ? "180" : null, (string?)element?.Attribute(W + "hanging"));
-            Assert.Equal(expected is >= 0 ? (20 * expected.Value).ToString(System.Globalization.CultureInfo.InvariantCulture) : null,
-                (string?)element?.Attribute(W + "firstLine"));
+            Assert.Equal(expected is >= 0 ? Twips(expected) : null, (string?)element?.Attribute(W + "firstLine"));
         }
 
+        static string? Twips(int? points) => (points * 20)?.ToString(System.Globalization.CultureInfo.InvariantCulture);
         static XElement? Indent(XElement node) => node.Element(W + "pPr")?.Element(W + "ind");
     }
 
