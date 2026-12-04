@@ -843,14 +843,14 @@ the table-cell row applies.
 | Same-point thread | Named root immediately followed by up to three consecutive unnamed replies. All open or all resolved. |
 | Enclosing reply | One reply can enclose the named root's plain text range. |
 | Shared edge | One open named root and one open named reply can share either edge. Direct plain text extends one range at the other edge. |
-| Separate replies inside one root | Up to eight open named replies strictly inside one open named root. Direct plain text separates replies and fills both root-only edges. |
+| Separate replies inside one root | Up to eight open named replies strictly inside one open named root, or two named replies with exactly one resolved in Word mode 15. Direct plain text separates replies and fills both root-only edges. |
 | Shared range | Two to eight replies. The root starts first or last. End markers follow opening order or its reverse. Plain text for three or more replies. Two replies can include up to two direct text-only styled spans or one direct tab between plain text. |
 | Table-cell thread | Direct paragraph in an unmerged, nonrepeated cell of a top-level body table. Up to three same-point replies, of which the first can be named. Up to three shared-range replies with the marker order above and up to two direct text-only styled spans. Two replies allow up to two direct tabs, three replies allow one. Each tab needs text on both sides, with plain text between tabs. |
 
-Replies reference the root's name and share its resolution state. Four replies
-over a plain body range can carry independent states. Resolved body threads
-need a table-free layout. Any resolved comment normally needs Word mode 15
-with justified shrinking. A plain four-reply body range with mixed states
+Replies reference the root's name. They share its resolution state except in
+the two-reply profile above and when four replies share a plain body range.
+Resolved body threads need a table-free layout. Any resolved comment normally
+needs Word mode 15 with justified shrinking. A plain four-reply body range with mixed states
 can also use mode 14 with external leading and justified shrinking explicitly
 off. This mode excludes lists, regions, explicit page sequences and page-wide
 footnotes. Drawings, positive paragraph hyphenation zones, deferred list tabs

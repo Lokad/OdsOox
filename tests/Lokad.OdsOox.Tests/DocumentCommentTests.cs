@@ -215,39 +215,89 @@ public sealed class DocumentCommentTests
         });
     }
 
-    [Fact]
-    public async Task TwoSeparatedRepliesInsideTheirRootKeepIndependentRanges()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("First")]
+    [InlineData("Second")]
+    public async Task TwoSeparatedRepliesInsideTheirRootKeepIndependentRanges(string? resolved)
     {
-        var root = Annotation("root", "<dc:creator>Root</dc:creator>", "<text:p>Root body.</text:p>");
-        var first = Reply("first", "First");
-        var second = Reply("second", "Second");
-        const string firstEnd = """<office:annotation-end office:name="first"/>""";
-        const string secondEnd = """<office:annotation-end office:name="second"/>""";
-        const string rootEnd = """<office:annotation-end office:name="root"/>""";
-        using var source = Source("<text:p>" + root + "Lead " + first + "one" + firstEnd
-            + " gap " + second + "two" + secondEnd + " tail" + rootEnd + "</text:p>");
+        using var source = SeparatedReplyThread(resolved is null ? [] : [resolved],
+            modern: resolved is not null, adjacent: false, third: false);
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
             var annotations = DocumentAnnotations.Read(path);
             Assert.Empty(annotations.Errors);
+            var paragraph = resolved is null ? 0 : 1;
             AssertRange("Root", 0, 21);
             AssertRange("First", 5, 8);
             AssertRange("Second", 13, 16);
             using var zip = ZipFile.OpenRead(path);
-            AssertOpenThreadLinks(zip, ["First", "Second"]);
+            AssertThreadLinks(zip, ["First", "Second"], resolved is null ? [] : [resolved]);
+            if (resolved is not null)
+            {
+                var settings = TextDocumentConversionTests.Read(zip, "word/settings.xml");
+                var mode = Assert.Single(settings.Descendants(W + "compatSetting"),
+                    item => item.Attribute(W + "name")?.Value == "compatibilityMode");
+                Assert.Equal("15", mode.Attribute(W + "val")?.Value);
+            }
 
             void AssertRange(string author, int start, int end)
             {
                 var comment = Assert.Single(annotations.Annotations, candidate => candidate.Author == author);
-                Assert.Equal(new DocumentPosition(0, start), comment.Start);
-                Assert.Equal(new DocumentPosition(0, end), comment.End);
+                Assert.Equal(new DocumentPosition(paragraph, start), comment.Start);
+                Assert.Equal(new DocumentPosition(paragraph, end), comment.End);
             }
         });
+    }
 
-        static string Reply(string name, string author) =>
-            Annotation(name, $"<dc:creator>{author}</dc:creator>", "<text:p>Reply body.</text:p>")
-                .Replace("<office:annotation", """<office:annotation xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" loext:parent-name="root" """,
-                    StringComparison.Ordinal);
+    [Theory]
+    [InlineData("legacy")]
+    [InlineData("both-resolved")]
+    [InlineData("resolved-root")]
+    [InlineData("adjacent")]
+    [InlineData("three-first-resolved")]
+    [InlineData("three-last-resolved")]
+    public async Task MixedSeparatedRepliesOutsideTheQualifiedProfileReportParentLoss(string boundary)
+    {
+        string[] resolved = boundary switch
+        {
+            "both-resolved" => ["First", "Second"],
+            "resolved-root" => ["Root", "First"],
+            "three-last-resolved" => ["Third"],
+            _ => ["First"],
+        };
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var source = SeparatedReplyThread(resolved, boundary != "legacy", boundary == "adjacent",
+            boundary.StartsWith("three-", StringComparison.Ordinal));
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("parent-name", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    private static MemoryStream SeparatedReplyThread(string[] resolved, bool modern, bool adjacent, bool third)
+    {
+        var root = Member("Root");
+        var first = Member("First");
+        var second = Member("Second");
+        var gap = adjacent ? "" : " gap ";
+        var extra = third ? " gap " + Member("Third") + "three" + End("Third") : "";
+        var body = "<text:p>" + root + "Lead " + first + "one" + End("First")
+            + gap + second + "two" + End("Second") + extra + " tail" + End("Root") + "</text:p>";
+        if (!modern) { return Source(body); }
+        const string styles = """<style:style style:name="J" style:family="paragraph"><style:paragraph-properties fo:text-align="justify"/></style:style>""";
+        var package = TextDocumentConversionTests.Package("<text:p text:style-name='J'>Justified lead.</text:p>" + body, styles, "");
+        var policy = DocumentSettingsTests.Item("JustifyLinesWithShrinking", "boolean", "true");
+        DocumentSettingsTests.AddSettings(package, DocumentSettingsTests.Group("configuration-settings", policy));
+        return package;
+
+        string Member(string author)
+        {
+            var state = resolved.Contains(author) ? "true" : "false";
+            var annotation = ResolvedAnnotation(author, state, $"<dc:creator>{author}</dc:creator><text:p>{author} body.</text:p>");
+            return author == "Root" ? annotation
+                : annotation.Replace("loext:resolved=", "loext:parent-name='Root' loext:resolved=", StringComparison.Ordinal);
+        }
+        static string End(string name) => $"""<office:annotation-end office:name="{name}"/>""";
     }
 
     [Theory]

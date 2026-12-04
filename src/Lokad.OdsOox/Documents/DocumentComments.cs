@@ -322,6 +322,11 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                         {
                             pendingRangeEnd = closesRoot ? reply : parent;
                         }
+                        else if (mixedRangeResolution && splitRangeStarts && rangeStartsWithRoot && CanUseContainedEdges
+                            && Closes(xml, comments, reply))
+                        {
+                            pendingRangeEnd = parent;
+                        }
                         else if (!(cellThread && !rangeStartsWithRoot ? Closes(xml, comments, reply) : closesRoot)) { break; }
                         stage = ReplyStage.FindSecondEnd;
                         return;
@@ -335,7 +340,8 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                         if (disjointRangeReplies) { break; }
                         if (splitRangeStarts)
                         {
-                            if (Closes(xml, comments, pendingRangeEnd)) { PlanRangeReplies(comments, UniformThreadLayout); }
+                            if (!mixedRangeResolution && Closes(xml, comments, pendingRangeEnd))
+                            { PlanRangeReplies(comments, UniformThreadLayout); }
                             break;
                         }
                         if (!mixedRangeResolution && (cellThread || !rangeStartsWithRoot)
@@ -344,7 +350,12 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                         break;
                     case ReplyStage.FindEndAfterUnsharedText:
                         if (reader.NodeType == XmlNodeType.Text) { return; }
-                        if (Closes(xml, comments, pendingRangeEnd)) { PlanRangeReplies(comments, UniformThreadLayout); }
+                        if (Closes(xml, comments, pendingRangeEnd))
+                        {
+                            if (!mixedRangeResolution) { PlanRangeReplies(comments, UniformThreadLayout); }
+                            else if (disjointRangeReplies && earlierRangeReplyCount == 1)
+                            { PlanRangeReplies(comments, ThreadLayout.MixedContainedRange); }
+                        }
                         else if (TryStartContainedSibling(xml, comments)) { return; }
                         break;
                     case ReplyStage.FindRangeEnd:
@@ -367,8 +378,10 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
             }
         }
 
-        private bool CanUseUnsharedEdges => !cellThread && !threadResolved && !mixedRangeResolution
+        private bool CanUseContainedEdges => !cellThread && !threadResolved
             && (earlierRangeReplyCount == 0 || disjointRangeReplies);
+
+        private bool CanUseUnsharedEdges => !mixedRangeResolution && CanUseContainedEdges;
 
         private bool ReadUnsharedPrefix(XmlPart xml)
         {
@@ -384,7 +397,9 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                 || !xml.Is(OdfPackage.Office, "annotation")
                 || comments.sources[xml.AnnotationPosition] is not { Name.Length: > 0, ParentName.Length: > 0 } sibling
                 || sibling.ParentName != first.ParentName || !TryAnnotation(xml, reply: true, out var resolved)
-                || resolved) { return false; }
+                || (mixedRangeResolution || resolved) && (earlierRangeReplyCount != 0 || mixedRangeResolution && resolved))
+            { return false; }
+            mixedRangeResolution |= resolved;
             disjointRangeReplies = true;
             earlierRangeReplies[earlierRangeReplyCount++] = new(first, terminal);
             reply = sibling;
@@ -853,7 +868,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         public Source? HelperOwner => First.WriterHelper is not null ? First : Second;
     }
 
-    private enum ThreadLayout { Open, Resolved, MixedRange }
+    private enum ThreadLayout { Open, Resolved, MixedRange, MixedContainedRange }
 
     private sealed class Source(XmlSourcePosition position, int story, bool eligible, string? name)
     {
