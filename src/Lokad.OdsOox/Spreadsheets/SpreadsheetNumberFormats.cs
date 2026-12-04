@@ -35,6 +35,7 @@ internal sealed record NumberSignStyle(string Mask, string LocaleId, string? Non
 
 internal sealed class SpreadsheetNumberFormats : IDisposable
 {
+    private const string FrenchEuroUnit = "\\ [$€-40C]";
     public const string UnsupportedFormatProperty = "Conditional, colored or extended number-format properties are not implemented.";
     public const string ThresholdFractionMask = "# ??/??";
     internal const string FixedThirtySecondSignMask = "# ?/32";
@@ -170,7 +171,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             var (unit, trailingUnit) = (definition.Kind, sign.LocaleId) switch
             {
                 (NumberFormatKind.Currency, OdsNumberStyleReader.BritishEnglishLocale) => ("[$£-809]", ""),
-                (NumberFormatKind.Currency, OdsNumberStyleReader.FrenchLocale) => ("", "\\ [$€-40C]"),
+                (NumberFormatKind.Currency, OdsNumberStyleReader.FrenchLocale) => ("", FrenchEuroUnit),
                 (NumberFormatKind.Currency, _) => ("[$$-409]", ""),
                 _ => ("", "")
             };
@@ -234,12 +235,23 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         }
         var positivePicture = positive.Picture.StandardCode.AsSpan(prefix.Length);
         var negativePicture = negative.Picture.StandardCode.AsSpan(prefix.Length);
+        var frenchEuroZero = sign.LocaleId == OdsNumberStyleReader.FrenchLocale;
+        if (frenchEuroZero)
+        {
+            if (positive.Kind != NumberFormatKind.Currency || positiveSign.Mask != "0" || negativeSign.Mask != "0"
+                || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red
+                || sections.Zero is not null || standalone != "\"–\"") { return; }
+            prefix = "";
+            positivePicture = "0" + FrenchEuroUnit;
+            negativePicture = "\\(0" + FrenchEuroUnit + "\\)";
+            zero = "\\–";
+        }
         var zeroColor = (zeroSign?.Color ?? NumberSectionColor.None).Token();
         var composite = $"{positiveSign.Color.Token()}{prefix}{positivePicture};{negativeSign.Color.Token()}{negativePicture};{zeroColor}{zero}{text}";
         if (composite.Length > 255) { return; }
         Admit(composite.Length);
         sign.Composite = composite;
-        sign.WorksheetOnlyComposite = positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
+        sign.WorksheetOnlyComposite = frenchEuroZero || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
             || zeroColor.Length != 0 || percentageZero;
         sign.CompositeKind = positive.Kind;
         HasCompositeTextSections |= sign.TextAffixes is not null;

@@ -434,6 +434,75 @@ public sealed class SpreadsheetNumberFormatTests
         else { Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message == unsupported); }
     }
 
+    [Theory]
+    [InlineData("–", "FR", true, true)]
+    [InlineData("-", "FR", true, false)]
+    [InlineData("–", "DE", true, false)]
+    [InlineData("–", "FR", false, false)]
+    public async Task NamedFrenchEuroSignBranchesKeepTheExactZeroDash(string zeroText, string negativeCountry,
+        bool red, bool qualified)
+    {
+        const string expected = "0\\ [$€-40C];[RED]\\(0\\ [$€-40C]\\);\\–";
+        const string amount = """<number:number number:decimal-places="0"/><number:text> </number:text>""";
+        var paint = red ? """<style:text-properties fo:color="#ff0000"/>""" : "";
+        var named = $"""
+            <office:styles>
+              <number:currency-style style:name="Positive" style:volatile="true" number:language="fr" number:country="FR">
+                {amount}<number:currency-symbol number:language="fr" number:country="FR">€</number:currency-symbol>
+              </number:currency-style>
+              <number:currency-style style:name="Negative" style:volatile="true" number:language="fr" number:country="FR">
+                {paint}<number:text>(</number:text>
+                {amount}<number:currency-symbol number:language="{(negativeCountry == "FR" ? "fr" : "de")}" number:country="{negativeCountry}">€</number:currency-symbol>
+                <number:text>)</number:text>
+              </number:currency-style>
+              <number:number-style style:name="Zero" number:language="fr" number:country="FR">
+                <number:text>{zeroText}</number:text>
+                <style:map style:condition="value()&gt;0" style:apply-style-name="Positive"/>
+                <style:map style:condition="value()&lt;0" style:apply-style-name="Negative"/>
+              </number:number-style>
+            </office:styles>
+            """;
+        const string automatic = """
+            <office:automatic-styles>
+              <style:style style:name="Euros" style:family="table-cell" style:data-style-name="Zero"/>
+            </office:automatic-styles>
+            """;
+        using var source = SpreadsheetStyleTests.Package(named, automatic, Table("""
+            <table:table-cell table:style-name="Euros" office:value-type="currency" office:currency="EUR" office:value="0.125"/>
+            <table:table-cell table:style-name="Euros" office:value-type="currency" office:currency="EUR" office:value="-0.125" table:formula="of:=-[.A1]"/>
+            <table:table-cell table:style-name="Euros" office:value-type="currency" office:currency="EUR" office:value="0" table:formula="of:=[.A1]+[.B1]"/>
+            """));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (!qualified)
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(
+                source, output, budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Equal(0, output.Length);
+            Assert.NotEmpty(sink.Diagnostics);
+            source.Position = 0;
+            sink.Diagnostics.Clear();
+        }
+        await SpreadsheetConverter.ConvertAsync(source, output, new(qualified ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy),
+            budget, sink, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        Assert.Equal(new[] { "0.125", "-0.125", "0" }, cells.Select(c => (string?)c.Element(Main + "v")));
+        Assert.Equal("A1+B1", (string?)cells[2].Element(Main + "f"));
+        Assert.All(cells, cell =>
+        {
+            Assert.Equal("n", (string?)cell.Attribute("t"));
+            Assert.Equal("EUR", (string?)cell.Descendants(SourceData + "scalar").Single().Attribute(Office + "currency"));
+            if (qualified) { Assert.Equal(expected, Code(zip, cell)); }
+            else { Assert.DoesNotContain(';', Code(zip, cell)); }
+        });
+        if (qualified) { Assert.Empty(sink.Diagnostics); }
+        else { Assert.NotEmpty(sink.Diagnostics); }
+    }
+
     [Fact]
     public Task BritishGroupedPercentageSignSectionsKeepGroupingAndScale() =>
         AssertEditableSignSections("percentage", "", "<number:number number:decimal-places=\"3\" number:grouping=\"true\"/>",

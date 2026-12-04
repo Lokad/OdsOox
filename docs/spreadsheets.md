@@ -98,7 +98,8 @@ currency codes. Omitted decimal precision uses native General and can display di
   percentage sign sections. US decimal sign branches accept a literal dollar prefix.
   Named currency pairs with red parenthesized negatives support ungrouped whole units
   when both sections use the same explicit symbol. en-GB places the pound sign first.
-  fr-FR places an ordinary space and the euro sign after the number. These pairs require
+  fr-FR places an ordinary space and the euro sign after the number. The same French
+  sign branches support an en dash for exact numeric zero. These currency formats require
   loss permission in differential formats.
 - With loss permission, named de-DE, es-ES, fr-FR, it-IT and nl-NL fixed-precision decimal and
   percentage pairs keep a matching nonnegative picture and red parenthesized negatives.
