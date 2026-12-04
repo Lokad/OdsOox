@@ -1006,18 +1006,56 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData("es", "ES", "C0A", 2, true, true, true, "#0000ff", false)]
     public Task RegionalDecimalAndPercentPairsRequireNamedMatchingRedSections(string language, string country, string locale,
         int decimals, bool grouped, bool percent, bool named, string rgb, bool qualified)
+        => AssertRegionalDecimalSignPair((language, country, locale), decimals, decimals, percent, grouped, named, rgb, null, qualified);
+
+    [Theory]
+    [InlineData("de", "DE", "407", 2, 1, false, true, true, null, true)]
+    [InlineData("de", "DE", "407", 4, 2, false, true, true, null, true)]
+    [InlineData("de", "DE", "407", 2, 1, true, true, true, null, true)]
+    [InlineData("de", "DE", "407", 4, 2, true, true, true, null, true)]
+    [InlineData("es", "ES", "C0A", 2, 1, false, true, true, null, true)]
+    [InlineData("es", "ES", "C0A", 4, 2, false, true, true, null, true)]
+    [InlineData("es", "ES", "C0A", 2, 1, true, true, true, null, true)]
+    [InlineData("es", "ES", "C0A", 4, 2, true, true, true, null, true)]
+    [InlineData("fr", "FR", "40C", 2, 1, false, true, true, null, true)]
+    [InlineData("fr", "FR", "40C", 4, 2, false, true, true, null, true)]
+    [InlineData("fr", "FR", "40C", 2, 1, true, true, true, null, true)]
+    [InlineData("fr", "FR", "40C", 4, 2, true, true, true, "", true)]
+    [InlineData("it", "IT", "410", 2, 1, false, true, true, null, true)]
+    [InlineData("it", "IT", "410", 4, 2, false, true, true, null, true)]
+    [InlineData("it", "IT", "410", 2, 1, true, true, true, null, true)]
+    [InlineData("it", "IT", "410", 4, 2, true, true, true, null, true)]
+    [InlineData("nl", "NL", "413", 2, 1, false, true, true, null, true)]
+    [InlineData("nl", "NL", "413", 4, 2, false, true, true, null, true)]
+    [InlineData("nl", "NL", "413", 2, 1, true, true, true, null, true)]
+    [InlineData("nl", "NL", "413", 4, 2, true, true, true, null, true)]
+    [InlineData("fr", "FR", "40C", 2, 1, false, true, false, null, false)]
+    [InlineData("de", "DE", "407", 2, 1, true, true, false, null, false)]
+    [InlineData("it", "IT", "410", 2, 1, true, false, true, null, false)]
+    [InlineData("es", "ES", "C0A", 2, 0, false, true, true, null, false)]
+    [InlineData("nl", "NL", "413", 4, 2, true, true, true, " ", false)]
+    public Task RegionalGroupedVariableDecimalAndPercentPairsRequireNamedMatchingRequiredAndOptionalDigits(
+        string language, string country, string locale, int decimals, int minimumDecimals, bool percent,
+        bool grouped, bool named, string? replacement, bool qualified)
+        => AssertRegionalDecimalSignPair((language, country, locale), decimals, minimumDecimals, percent,
+            grouped, named, "#ff0000", replacement, qualified);
+
+    private static Task AssertRegionalDecimalSignPair((string Language, string Country, string Code) locale, int decimals, int minimumDecimals,
+        bool percent, bool grouped, bool named, string rgb, string? replacement, bool qualified)
     {
         const string displayLoss = "Excel uses its configured decimal and grouping separators in this regional sign picture.";
         var grouping = grouped ? "true" : "false";
+        var replacementAttribute = replacement is null ? "" : $" number:decimal-replacement=\"{replacement}\"";
         var field = $"<number:number number:min-integer-digits=\"1\" number:grouping=\"{grouping}\" "
-            + $"number:decimal-places=\"{decimals}\" number:min-decimal-places=\"{decimals}\"/>";
-        var mask = (grouped ? "#,##0." : "0.") + new string('0', decimals);
+            + $"number:decimal-places=\"{decimals}\" number:min-decimal-places=\"{minimumDecimals}\"{replacementAttribute}/>";
+        var mask = (grouped ? "#,##0." : "0.") + new string('0', minimumDecimals)
+            + new string(replacement == " " ? '?' : '#', decimals - minimumDecimals);
         if (percent)
         {
             field += "<number:text>%</number:text>";
             mask += "%";
         }
-        return AssertNamedSignPair(named, rgb, field, field, (language, country, locale), (mask, displayLoss, ""), qualified,
+        return AssertNamedSignPair(named, rgb, field, field, locale, (mask, displayLoss, ""), qualified,
             percent ? "percentage" : "number");
     }
 

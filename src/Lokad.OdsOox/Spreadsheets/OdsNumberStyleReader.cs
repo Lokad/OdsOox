@@ -317,9 +317,11 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             CheckFieldAttributes((Number, "decimal-places"), (Number, "min-decimal-places"), (Number, "min-integer-digits"), (Number, "grouping"), (Number, "display-factor"), (Number, "decimal-replacement"));
                             var ordinary = code;
                             code = await ReadEmbeddedTextAsync(xml, code, decimals, minimumIntegers, grouping).ConfigureAwait(false);
-                            if (signProfile && (englishSignLocale || regionalDecimalSignProfile)
-                                && decimals >= 0 && minimumDecimals == decimals && minimumIntegers > 0
-                                && replacement is null && displayScale is null && code == ordinary)
+                            var fixedPrecision = decimals >= 0 && minimumDecimals == decimals && replacement is null;
+                            var groupedOptionalPrecision = regionalDecimalSignProfile && grouping && minimumIntegers == 1
+                                && minimumDecimals > 0 && minimumDecimals < decimals && replacement is (null or "");
+                            if (signProfile && (englishSignLocale || regionalDecimalSignProfile) && minimumIntegers > 0
+                                && (fixedPrecision || groupedOptionalPrecision) && displayScale is null && code == ordinary)
                             {
                                 signMask = code;
                                 decimalSignMask = true;

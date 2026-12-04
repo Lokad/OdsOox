@@ -101,7 +101,8 @@ percentages. US decimal sign branches accept a literal dollar prefix.
 
 Named de-DE, es-ES, fr-FR, it-IT and nl-NL fixed-precision decimal and percentage pairs
 keep a matching nonnegative section and red parenthesized negatives with loss permission.
-Excel uses its configured decimal and grouping separators.
+Grouped pictures with one required whole digit can add optional fractional digits after at
+least one required fractional digit. Excel uses its configured decimal and grouping separators.
 
 Qualified en-US and en-GB decimal and percentage sections keep black, blue, cyan, green,
 magenta, red, white and yellow. The cell font stays independently editable. The native palette and
