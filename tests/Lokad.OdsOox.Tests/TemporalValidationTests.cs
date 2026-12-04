@@ -837,6 +837,51 @@ public sealed class TemporalValidationTests
         Assert.Equal(allowBlank ? guard + second + ")" : second, native.Element(ns + "formula2")?.Value);
     }
 
+    [Theory]
+    [InlineData("false", "0", 255, 201)]
+    [InlineData("true", "1", 252, 252)]
+    public async Task Native1904OpposedDateGroupKeepsTheEpochAndFractionalBounds(string allow, string nativeBlank,
+        int lowerLength, int upperLength)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        var interval = Rule("Interval", "date", "-is-between([.B6],[.H6])", allow, "Entry.D6");
+        const string rows = """
+            <table:table-row table:number-rows-repeated="5"/>
+            <table:table-row>
+              <table:table-cell/>
+              <table:table-cell office:value-type="float" office:value="0.75"/>
+              <table:table-cell/>
+              <table:table-cell table:number-columns-repeated="2" table:content-validation-name="Interval"/>
+              <table:table-cell table:number-columns-repeated="2"/>
+              <table:table-cell office:value-type="date" office:date-value="1904-01-02T06:00:00"/>
+            </table:table-row>
+            """;
+        using var source = SpreadsheetStyleTests.Package("", "", epoch + $"<table:content-validations>{interval}</table:content-validations>"
+            + SpreadsheetValidationTests.Table(rows));
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        await SpreadsheetCommentTests.Check(source, zip =>
+        {
+            var ns = SpreadsheetPrintTests.S;
+            var book = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            Assert.Equal("1", (string?)book.Descendants(ns + "workbookPr").Single().Attribute("date1904"));
+            var sheet = SpreadsheetPrintTests.Sheet(zip);
+            Assert.Equal(["0.75", "1.25"], sheet.Descendants(ns + "v").Select(value => value.Value));
+            var target = Assert.Single(sheet.Descendants(ns + "dataValidation"));
+            Assert.Equal("D6:E6", (string?)target.Attribute("sqref"));
+            Assert.Equal("date", (string?)target.Attribute("type"));
+            Assert.Equal("between", (string?)target.Attribute("operator"));
+            Assert.Equal(nativeBlank, (string?)target.Attribute("allowBlank"));
+            Assert.Equal([lowerLength, upperLength], target.Elements().Select(f => f.Value.Length + 1));
+            Assert.All(target.Elements(), f =>
+            {
+                Assert.Contains("INDIRECT(_OdsOox.T00001,0)", f.Value);
+                Assert.Contains("INDIRECT(_OdsOox.T00002,0)", f.Value);
+            });
+            var helpers = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml").Descendants(ns + "v");
+            Assert.Equal(["R[0]C[-2]", "R[0]C[4]"], helpers.Select(q => q.Value));
+        });
+    }
+
     [Fact]
     public async Task Native1904WorkbookKeepsGroupedTimeBoundsOnTheirExistingTracker()
     {

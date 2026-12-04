@@ -269,7 +269,10 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             hasUntrackedDateIntervalRowOffset = true;
         }
         var trackTemporal = type == "time" || type == "date" && formulas.DateCalendarSupported;
-        var groupedOrigin = (recipientDate || trackTemporal
+        var opposedDate1904 = date1904 && calcProducer && !formulas.UsesR1C1StringReferences
+            && lower is LocalValidationOperand left && upper is LocalValidationOperand right
+            && IsOpposedSameRowTemporalInterval(left.Offset, right.Offset, op);
+        var groupedOrigin = (recipientDate || opposedDate1904 || trackTemporal
             && IsGroupedTemporalTracker(lower, upper, op, allowEmpty, type == "time" || defaultDate))
             && localOrigin is { } location && formulas.ValidationSourceSheet(location.Sheet) is { } owner
             ? location with { Sheet = owner } : (OpenFormula.LocalValidationBase?)null;

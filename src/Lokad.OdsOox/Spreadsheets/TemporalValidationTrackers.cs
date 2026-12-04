@@ -75,8 +75,7 @@ internal sealed partial class SpreadsheetValidations
             || second is not LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false } upper }) { return false; }
         if (lower.Row == 0)
         {
-            return operation == "between" && (allowEmpty || allowBlankDeniedSameRow)
-                && lower.Column < 0 && upper is { Row: 0, Column: > 0 };
+            return (allowEmpty || allowBlankDeniedSameRow) && IsOpposedSameRowTemporalInterval(lower, upper, operation);
         }
         if (lower.Row > 0) { return false; }
         if (lower.Column == 0 && upper.Column == 0)
@@ -86,11 +85,19 @@ internal sealed partial class SpreadsheetValidations
         return lower.Column < 0 && upper is { Row: > 0, Column: > 0 } && (operation == "between" || allowEmpty);
     }
 
+    private static bool IsOpposedSameRowTemporalInterval(OpenFormula.LocalValidationOffset lower,
+        OpenFormula.LocalValidationOffset upper, string operation)
+        => operation == "between"
+            && lower is { FixedRow: false, FixedColumn: false, Row: 0, Column: < 0 }
+            && upper is { FixedRow: false, FixedColumn: false, Row: 0, Column: > 0 };
+
     public (string Lower, string Upper)? GroupedTemporalBounds(ValidationCondition condition, ValidationRange binding,
         string sheet, string blankBound)
     {
         if (condition is not { GroupedTemporalOrigin: { } origin, First: LocalValidationOperand first, Second: LocalValidationOperand second }
             || condition.Type == "date" && !formulas.DateCalendarSupported
+                && (!formulas.Date1904 || formulas.UsesR1C1StringReferences
+                    || !IsOpposedSameRowTemporalInterval(first.Offset, second.Offset, condition.Operator))
             || !FitsGroupedTemporalRange(condition.Type, first, binding) || origin.Row != binding.FirstRow || origin.Column != binding.FirstColumn
             || !origin.Sheet.Equals(sheet, StringComparison.OrdinalIgnoreCase)
             || origin.Row + first.Offset.Row < 1 || origin.Column + first.Offset.Column < 1
