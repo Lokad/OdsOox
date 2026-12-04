@@ -1313,11 +1313,12 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
-    [InlineData("[.H2];[.H3];[.H4];[.H5]")]
-    [InlineData("[.H2];;[.$H$4];")]
-    public async Task FutureValueComposesACompleteCalcRateWithALiveGuess(string outer)
+    [InlineData("[.A2];[.B2];[.C2];[.D2];[.E2];[.F2]", "[.H2];[.H3];[.H4];[.H5]", "A2,B2,C2,D2,E2,F2", "H2,H3,H4,H5")]
+    [InlineData("[.A2];[.B2];[.C2];[.D2];[.E2];[.F2]", "[.H2];;[.$H$4];", "A2,B2,C2,D2,E2,F2", "H2,,$H$4,")]
+    [InlineData("[.A2];[.B2];[.C2];[.D2];0;0.25", "3;-5;[.H4];1", "A2,B2,C2,D2,0,0.25", "3,-5,H4,1")]
+    public async Task FutureValueComposesACompleteCalcRate(string rate, string outer, string nativeRate, string nativeOuter)
     {
-        var formula = $"of:=FV(RATE([.A2];[.B2];[.C2];[.D2];[.E2];[.F2]);{outer})";
+        var formula = $"of:=FV(RATE({rate});{outer})";
         using var input = Input(Cell(formula, "float", "149.65"), "");
         MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8</meta:generator>");
         using var output = await Convert(input);
@@ -1327,7 +1328,7 @@ public sealed class SpreadsheetFormulaTests
         Assert.Equal("array", (string?)stored.Attribute("t"));
         Assert.Equal("A1", (string?)stored.Attribute("ref"));
         Assert.StartsWith("IF(IFERROR(_xlfn.ORG.LIBREOFFICE.REGEX", stored.Value);
-        Assert.Contains("_xlpm.odsRate,RATE(A2,B2,C2,D2,E2,F2),_xlpm.odsValue,FV(_xlpm.odsRate,H2,", stored.Value);
+        Assert.Contains($"_xlpm.odsRate,RATE({nativeRate}),_xlpm.odsValue,FV(_xlpm.odsRate,{nativeOuter})", stored.Value);
         Assert.Contains("IF(ISERROR(_xlpm.odsRate),IF(IFERROR(ERROR.TYPE(_xlpm.odsRate)=5", stored.Value);
         Assert.Contains("_xlfn.REDUCE(", stored.Value);
         Assert.True(stored.Value.Length <= 8192);
@@ -1337,7 +1338,8 @@ public sealed class SpreadsheetFormulaTests
 
     [Theory]
     [InlineData("FV(RATE([.A2];[.B2];[.C2];[.D2];[.E2]);[.H2];[.H3])", true)]
-    [InlineData("FV(RATE([.A2];[.B2];[.C2];[.D2];[.E2];0.25);[.H2];[.H3])", true)]
+    [InlineData("FV(RATE([.A2];[.B2];[.C2];[.D2];[.E2];0.125+0.125);[.H2];[.H3])", true)]
+    [InlineData("FV(RATE([.A2];[.B2];[.C2];[.D2];[.E2];0.25);[.H2]+1;[.H3])", true)]
     [InlineData("FV(RATE([.A2];[.B2];[.C2];[.D2];[.E2];[.F2])+1%;[.H2];[.H3])", true)]
     [InlineData("FV(RATE([.A2];[.B2];[.C2];[.D2];[.E2];[.F2]);[.H2];[.H3])+1", true)]
     [InlineData("FV(RATE([.A2];[.B2];[.C2];[.D2];[.E2];[.F2]);[.H2];[.H3])", false)]

@@ -485,9 +485,9 @@ Multi-area selections require loss permission.
 A whole-cell Calc `FV` can take `IRR` as its entire rate argument. `IRR` needs a
 local vertical range and a live local guess. The remaining `FV` operands can be
 local cells, numeric literals or permitted omissions.
-It can also take a `RATE` with six direct local cell arguments, including a live
-guess. This profile needs a local period cell and accepts other local cells or
-permitted omissions for the remaining `FV` operands.
+It can also take a `RATE` with six explicit operands, including the guess.
+`RATE` and the remaining `FV` operands accept local cells or numeric literals.
+Optional `FV` operands may be omitted.
 
 `SLN` and `SYD` intersect rows, columns and foreign-sheet rectangles at the
 caller's coordinates, including whole axes. A miss gives `#VALUE!` before

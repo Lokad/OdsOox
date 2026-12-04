@@ -38,8 +38,8 @@ internal sealed partial class OpenFormula
         var futureValueRate = call.FutureValueRateOperands;
         if (futureValueRate is not null
             && (!remaining.TrimStart().IsEmpty || GeneratedLetOperand(call.Arguments[0]) is null
-                || !IsDirectLocalFinanceCell(call.Arguments[1])
-                || call.Arguments.Skip(2).Any(argument => argument.Start != argument.End && !IsDirectLocalFinanceCell(argument))))
+                || !IsFutureValueRateArgument(call.Arguments[1])
+                || call.Arguments.Skip(2).Any(argument => argument.Start != argument.End && !IsFutureValueRateArgument(argument))))
         { return UnsupportedNestedRate(); }
         if (call.HasFutureValueIrr
             && (!remaining.TrimStart().IsEmpty || GeneratedLetOperand(call.Arguments[0]) is null

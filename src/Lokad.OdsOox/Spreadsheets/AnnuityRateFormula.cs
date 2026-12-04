@@ -8,7 +8,10 @@ internal sealed partial class OpenFormula
     private MappedCall? DirectFutureValueRateParent(MappedCall call)
         => call.Opening == 1 && call.Arguments.Count == 6 && frames.Count == 2 && IsCalcWorksheetFormula()
             && frames[1] is { Mapped: { Name: "FV", Opening: 0, Arguments.Count: 0 } parent, Start: 1 }
-            && call.Arguments.All(IsDirectLocalFinanceCell) ? parent : null;
+            && call.Arguments.All(IsFutureValueRateArgument) ? parent : null;
+
+    private bool IsFutureValueRateArgument((int Start, int End) argument)
+        => IsDirectLocalFinanceCell(argument) || TrySignedNumericLiteral(argument, out _);
 
     private static string RenderFutureValueRate(string solver, string[] rate, string[] futureValue)
     {
