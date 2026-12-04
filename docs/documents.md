@@ -696,148 +696,136 @@ formatting require loss permission. Other object settings and display behavior a
 
 #### Page starts and grids
 
-Pages keep dimensions, margins, orientation, vertical alignment and supported number formats.
-The explicit default layout supplies defaults. Initial layout and stories use the first-block
-master or Writer's last `Standard`. Nonempty `style:display-name` overrides `style:name`.
-Paragraph and table masters start pages, including repeats. Cell assignments are inactive.
-Restarts need page starts. Inherited `auto` clears breaks and restarts. Paired
-`fo:break-before="auto"` and `fo:break-after="auto"` on one paragraph property element clear
-both inherited breaks. Other same-element break pairs fail. Ordinary page breaks keep the section.
-Geometry changes, master assignments, numbering resets and table boundaries retain section
-controls. Later master-bound restarts use odd/even sections, parity pages, shared stories and
-authored margins.
+Pages keep dimensions, margins, orientation, vertical alignment and supported numbering.
+An explicit default layout takes precedence. Initial pages and stories use the first-block master
+or Writer's last `Standard`. Nonempty `style:display-name` supersedes `style:name`. Paragraph
+and table masters start pages, including repeats. Cell assignments are inactive.
 
-A named Page Before break can stay editable on its owner and plain immediate child in
-single-column body flow without a line grid. An explicit `auto` on an immediate named child
-keeps the break off. Visible, unprotected sections with shared body geometry support one
-chain of up to three levels or independent two-level chains. Two chains sharing an owner and
-layouts with three or more chains need an active break in each chain. A break at the first body
-paragraph can stay dormant when a later chain has an active break from the same owner.
-Named regions become bookmarks. Other nesting, incompatible descendants,
-other stories, tables, headings, section-entry controls, active break-after or column breaks,
-and page masters or restarts use direct breaks and sections.
+Restarts need page starts. Inherited `auto` clears breaks and restarts. On one paragraph-property
+element, `fo:break-before="auto"` with `fo:break-after="auto"` clears both breaks. Other pairs
+fail. Geometry changes, masters, numbering resets and table boundaries keep section controls.
+Ordinary page breaks keep the section. Later master-bound restarts use odd/even sections,
+parity pages, shared stories and authored margins.
 
-Editable horizontal grids need Word-compatible metrics, explicit base height and zero ruby
-height. Snap flags inherit and reset. Disabling the grid clears inheritance and omits validated
-cached options. Loss permission covers centering, ruby baselines, visible or printed rules and
-snapped body paragraphs with exact, non-100% proportional or above-pitch minimum spacing.
-Margins, spacing and representable pitch survive. `MsWordCompGridMetrics=false` also affects
-non-grid CJK metrics.
+Named Page Before stays editable through a plain immediate child in grid-free, single-column
+body flow. The child can reset it with `auto`. Visible, unprotected sections with shared
+geometry support one chain up to three levels or independent two-level chains. Two chains sharing
+an owner, or three or more chains, require an active break in each. A later active break from the
+same owner can keep a first-paragraph break dormant. Named regions become bookmarks. Incompatible
+descendants, other nesting or stories, tables, headings, section-entry controls, active
+break-after, column breaks, masters and restarts use direct breaks or sections.
 
-`TreatSingleColumnBreakAsPageBreak=true` preserves qualified later column breaks before body
-paragraphs. They start pages in one column and advance columns after widening. Loss permission
-covers leading single-column breaks, single-column break-after at body boundaries and breaks
-before tables. With `false` or omission, single-column breaks stay dormant and preserve flow.
-Loss permission covers explicit `false` or omission at affected body boundaries. Supported
-multicolumn breaks stay native.
-
-`text:page-sequence` retains blank pages, masters, ordered page-anchored
-drawings and named-frame links. Flowing body blocks are incompatible.
-Unsupported drawings and anchors require loss permission.
+- Horizontal grids need compatible metrics, explicit base height and zero ruby height. Snap
+  flags inherit and reset. Disabling clears inherited and cached options. Centering, ruby
+  baselines, visible or printed rules, and snapped exact, non-100% proportional or above-pitch
+  minimum spacing need loss permission. Margins, spacing and representable pitch survive.
+  `MsWordCompGridMetrics=false` also affects non-grid CJK metrics.
+- `TreatSingleColumnBreakAsPageBreak=true` keeps qualified later paragraph breaks, which start
+  pages in one column and advance columns after widening. Leading breaks, body-boundary
+  break-after and breaks before tables need loss permission. With `false` or omission, these
+  single-column breaks stay dormant and affected body boundaries need loss permission.
+  Supported multicolumn breaks stay native.
+- `text:page-sequence` retains blank pages, masters, ordered page-anchored drawings and
+  named-frame links. Flowing body blocks are incompatible. Unsupported anchors and drawings
+  need loss permission.
 
 #### Margins, gutters and borders
 
 Mirroring swaps side margins and gutters on even pages. Mixed policies warn and keep the first.
-Mirrored top gutters warn and fold into the top margin, preserving insets. Native margins subtract
-ODF's included gutter to preserve body area and columns. `style:margin-gutter` and
-`loext:margin-gutter` inherit through page defaults and reset at zero. Writing direction sets the
-side unless `GutterAtTop` applies. Nonnegative gutters must fit their binding margin. Geometry fits
-the 22-inch/twip limits. Negative margins warn and become zero. Unsupported flow needs loss permission.
+Mirrored top gutters fold into the top margin with a warning and preserve insets. Subtracting
+the ODF gutter from DOCX margins preserves body area and columns. `style:margin-gutter` and
+`loext:margin-gutter` inherit through page defaults and reset at zero. Writing direction sets
+the binding side unless `GutterAtTop` applies. Nonnegative gutters must fit the binding margin.
+Geometry fits the 22-inch/twip limits. Negative margins warn and become zero. Unsupported flow
+needs loss permission.
 
-Body insets include full border widths and padding. Solid, dashed, dotted and
-[supported double borders](#character-and-paragraph-formatting) stay editable.
-Word uses one offset origin, with padding for text-relative distances or
-margins for page-relative distances. Incompatible offsets or unequal mirrored horizontal insets
-require loss permission. Body insets stay exact and border distances can change. Equal black
-lower-right shadows stay editable when offsets match each stroke within half a twip. Other
-shadows require loss permission. Omitting a single unblurred physical shadow keeps its insets.
+Body insets include border widths and padding. Solid, dashed, dotted and
+[supported double borders](#character-and-paragraph-formatting) stay editable. Word uses one
+origin, with padding for text offsets or margins for page offsets. Incompatible offsets or
+unequal mirrored horizontal insets need loss permission and keep the body insets exact.
+Equal black lower-right shadows stay editable when offsets match each stroke within half a
+twip. Other shadows need loss permission. Omitting a single unblurred shadow preserves its insets.
 
 #### Columns, sections and protection
 
-Named sections keep bookmarks and region links. Equal columns/gaps and positive weighted columns
-with adjacent indents become sequential native sections. Unstyled nested sections use one column
-and restore enclosing columns. Native sections flatten nesting with the saved layout. Continuous
-and page boundaries attach to paragraphs or a one-twip carrier after a table. Final columns can
-restore directly. Native sections allow 32,767 columns and Word's editor supports 45. Unequal
-columns store an explicit count and fixed widths. Later margin or gutter edits can resize weighted
-columns differently.
+Named sections keep bookmarks and region links. DOCX sections flatten equal columns and gaps
+or positive weighted columns with adjacent indents. Unstyled nested sections use one column
+then restore enclosing columns. Continuous and page boundaries attach to paragraphs or a
+one-twip carrier after a table. Final columns can restore directly. OOXML allows 32,767 columns
+and Word's editor supports 45. Unequal columns store count and fixed widths. Later margin or
+gutter edits can resize weighted columns differently.
 [Word's explicit count requirement](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/ef7027d4-e05d-473b-8777-dcc2aee91935).
 
-Active separators require loss permission. Word centers solid black rules between occupied
-columns. Width, pattern, position and extent can differ, especially with asymmetric indents or
-layouts. Disabled and zero-size separators stay off. Column breaks override separator-only changes.
+Active separators need loss permission and become centered black rules between occupied columns.
+Width, pattern, position and extent can differ, especially in asymmetric layouts. Disabled or
+zero-size separators stay off. Column breaks override separator changes.
 
-Password-free protection keeps locked and editable body regions across text, lists, tables and
-supported column boundaries. Regional policies include defaults, nested exceptions and adjacent
-or terminal locks. Word can split nested ranges into independently unlocked fragments. Password
-keys, empty ranges and cell, secondary-story or history protection require loss permission.
+Password-free protection keeps body regions across text, lists, tables and supported column
+boundaries, including defaults, nested exceptions and adjacent or terminal locks. Word can
+split nested ranges into editable fragments. Password keys, empty ranges and cell,
+secondary-story or history protection need loss permission.
 
 Different automatic masters, side-only pages, outer indents, unbalanced columns, conditional,
-hidden or linked sections, cell column/page changes and incompatible boundaries require loss
-permission. Cached section text survives without fetching links. Invalid, cyclic or missing
+hidden or linked sections, cell column/page changes and incompatible boundaries need loss
+permission. Cached section text survives and links stay unopened. Invalid, cyclic or missing
 references and unrepresentable geometry fail.
 
 #### Page backgrounds
 
-One opaque full-page background becomes editable page color. Master-linked automatic drawing-page
-fills override local fills and warn on color conflicts. `transparent`, drawing `none`, zero
-opacity and empty background images without local fills clear the page. LibreOffice documents and
-those declaring `PrintPageBackground` can use default paragraph shading as fallback paint.
-Lossy conversion blends a qualified translucent full-page solid drawing fill against white.
-The fill needs an explicit color and no competing background. Other translucent fills use a
-solid-color fallback. Mixed colors, border-clipped fills, unqualified
-linked styles and nonempty background images require loss permission. `PrintPageBackground` is
-inactive without paint. With paint, it requires loss permission and Word uses its own preference.
+An opaque full-page background becomes editable page color. Master-linked automatic drawing-page
+fills override local fills and warn on conflict. `transparent`, drawing `none`, zero opacity
+and empty background images without local fills clear the page. LibreOffice inputs or
+`PrintPageBackground` declarations can use default paragraph shading as fallback.
+
+With loss permission, a translucent full-page solid drawing fill with explicit color and no
+competing background blends against white. Other translucency uses a solid-color fallback.
+Mixed colors, border-clipped fills, unqualified linked styles and nonempty images need loss
+permission. `PrintPageBackground` is inactive without paint. Otherwise it needs loss permission
+and Word's preference applies.
 
 ### Headers and footers
 
-Headers and footers keep ordinary, left and first variants with local links and images.
-Missing variants use the ordinary story. Absent and disabled stories clear inheritance.
-Unused parts retain disabled content. Master changes control first-page activation.
-Continuous column sections inherit prior stories. Paragraphs, lists, tables, pictures,
-headings and navigation keep declaring-part styles and separate heading counters.
+Ordinary, left and first stories keep links and images. Missing variants use the ordinary story.
+Absent and disabled stories clear inheritance. Unused parts keep disabled content. Master changes
+control first-page activation. Continuous column sections inherit stories. Paragraphs, lists,
+tables, pictures, headings and navigation keep part-local styles and separate heading counters.
 
-Native margins, borderless tables and one-twip carriers preserve fixed and minimum heights,
-body gaps, indents and dynamic spacing. Story and body content need positive height.
-Nonzero outer margins, borders, backgrounds, padding, page or column controls, notes and
-variable updates require loss permission. Automatic next-master changes to different stories
-are unsupported.
+Margins, borderless tables and one-twip carriers preserve fixed and minimum heights, body gaps,
+indents and dynamic spacing. The story and body need positive height. Nonzero outer margins,
+borders, backgrounds, padding, page or column controls, notes and variable updates need loss
+permission. Automatic next masters with different stories are unsupported.
 
 ### Footnotes and endnotes
 
-Body notes keep editable references, cross-story links, separate parts, custom marks,
-supported number formats and starts, continuous numbering and footnote page restarts.
-Defaults count from one, with decimal footnotes at the page bottom and lower-Roman endnotes
-at the document end. Each repeat gets its own ID and body. Custom marks leave counters unchanged.
+Body notes keep editable references, cross-story links, separate parts, custom marks, supported
+numbering and starts, continuous counts and footnote page restarts. Defaults start at one,
+with decimal footnotes at the page bottom and lower-Roman endnotes at the document end.
+Repeats get distinct IDs and bodies. Custom marks leave counters unchanged. A LibreOffice
+`meta:generator` selects a zero-based offset. Other inputs use the declared first number.
+Page restarts start at one.
 
-`text:citation-body-style-name` styles the body reference and `text:citation-style-name` styles
-the note mark. Existing paragraphs keep their styles. Qualifying named `text:default-style-name`
-styles supply new note paragraphs through the native Footnote Text or Endnote Text style.
-With loss permission, newly inserted notes inherit contextual spacing. Writer can keep direct spacing
-on previously inserted notes after a later edit to the named style.
-Conflicting style names or incompatible parent layout leave the editor's native insertion behavior.
-When Writer opens DOCX, citation size and endnote pagination can differ from ODT.
-A LibreOffice `meta:generator` selects a zero-based start offset. Other inputs use the
-declared first number. Page restarts begin at one.
+`text:citation-body-style-name` styles body references and `text:citation-style-name` styles note
+marks. Existing paragraphs keep their styles. Qualifying named `text:default-style-name` supplies
+new paragraphs through Footnote Text or Endnote Text. Contextual spacing on new notes needs
+loss permission. Writer can keep direct spacing after a named-style edit. Style-name conflicts
+or incompatible parent layout leave native insertion behavior. DOCX citation size and endnote
+pagination can differ in Writer.
 
-`NoGapAfterNoteNumber=true` uses native spacing. Lossy conversion omits a visible automatic
-hanging number gap and keeps the note, indent and authored whitespace. `FootnoteInColumnToPageEnd`
-uses Word mode 15 and one note column per section on single-column pages with multicolumn
-sections. Multicolumn pages, positive hyphenation zones, disabled external leading and enabled
-page-start spacing need loss permission with this policy.
-
-Section/chapter configurations, note masters, affixes, synchronized letters, continuation
-notices, nested notes and notes in headers and footers require loss permission. Inline pictures
-survive. Floating pictures become inline with loss permission. Unlabeled fixed-size opaque
-solid rectangles at the inline baseline retain paint and size as SVG pictures when stroke,
-shadow and transform are absent. Other shapes, groups and text frames keep ordinary label
-text with loss permission.
-
-Complete page-layout separators preserve solid or disabled paint, RGB, thickness, alignment,
-spacing and 0–100% body-relative width in 0.1% steps. The first selected body layout supplies
-the rule for ordinary and continued notes, including documents with no notes yet. Conflicting
-layouts, patterns, incomplete declarations and unsupported percentages require loss permission.
-Zero maximum footnote-area height means unbounded. Finite caps are unsupported.
+- `NoGapAfterNoteNumber=true` keeps native spacing. Lossy conversion can drop the automatic
+  gap and preserve the note, indent and authored whitespace. `FootnoteInColumnToPageEnd` uses
+  mode 15 and one note column per section on single-column pages with multicolumn sections.
+  Multicolumn pages, positive hyphenation zones, disabled external leading and enabled page-start
+  spacing need loss permission.
+- Section or chapter options, note masters, affixes, synchronized letters, continuation notices,
+  nested notes and notes in headers or footers need loss permission. Inline pictures survive.
+  Floating pictures become inline with loss permission. An unlabeled fixed opaque solid rectangle at
+  the inline baseline can retain size and paint as SVG in the absence of stroke, shadow and
+  transform. Other shapes, groups and frames keep ordinary label text with loss permission.
+- Complete page separators keep solid or disabled paint, RGB, thickness, alignment, spacing
+  and 0–100% body-relative width in 0.1% steps. The first selected body layout supplies ordinary
+  and continued separators, including for possible future notes. Conflicting layouts, patterns,
+  incomplete declarations and unsupported percentages need loss permission. Zero maximum note
+  area is unbounded. Finite caps are unsupported.
 
 ## Comments
 
