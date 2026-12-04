@@ -29,6 +29,7 @@ internal sealed class RevisionSource(string name, string kind, RevisionAttributi
 internal sealed record DeletedParagraphs(OdtSourceSnapshot Source, int Count, bool PlainTableCell, DeletedNumberedItem? NumberedItem)
 {
     public StyledDeletionInterior? StyledInterior { get; init; }
+    public XmlSourcePosition? HistoricalNote { get; init; }
 }
 
 internal readonly record struct StyledDeletionInterior(TextStyleDefinition Paragraph, TextStyleDefinition Join);
@@ -716,9 +717,15 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         if (parsed.Supported && parsed.Count == 0) { context.Unsupported("This deletion contains no reconstructible paragraph history and is omitted."); }
         var retain = parsed.Supported && parsed.Count != 0;
         if (!retain) { deletedBodies.RemoveAt(deletedBodies.Count - 1); snapshot.Dispose(); }
+        var historicalNote = retain && document is null && parsed.Count == 1 && snapshot.Positions.Notes.Count == 1
+            ? await ReadHistoricalNoteAsync(snapshot).ConfigureAwait(false) : null;
         return new(name, "deletion", attribution)
         {
-            Deletion = retain ? new(snapshot, parsed.Count, parsed.PlainTableCell, parsed.NumberedItem) { StyledInterior = parsed.StyledInterior } : null,
+            Deletion = retain ? new(snapshot, parsed.Count, parsed.PlainTableCell, parsed.NumberedItem)
+            {
+                StyledInterior = parsed.StyledInterior,
+                HistoricalNote = historicalNote
+            } : null,
             Moved = IsMoved(name)
         };
 
@@ -782,6 +789,26 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             return (numbered is null ? count : 1, supported, numbered is null && plain && count == 1, numbered,
                 styled && count == 3 && inner is not null && join is not null ? new(inner, join) : null);
         }
+    }
+
+    private async Task<XmlSourcePosition?> ReadHistoricalNoteAsync(OdtSourceSnapshot snapshot)
+    {
+        await using var xml = new XmlPart(snapshot.Open(), budget, context, snapshot.Positions);
+        if (!await xml.ReadAsync().ConfigureAwait(false)) { return null; }
+        while (await xml.ReadAsync().ConfigureAwait(false) && xml.Reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) { }
+        if (!xml.Is(OdfPackage.Text, "p") || xml.Reader.IsEmptyElement) { return null; }
+        var depth = xml.Reader.Depth;
+        XmlSourcePosition? note = null;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return note; }
+            if (xml.Reader.NodeType != XmlNodeType.Element) { continue; }
+            if (xml.Is(OdfPackage.Text, "s") && xml.Reader.IsEmptyElement) { continue; }
+            if (!xml.Is(OdfPackage.Text, "note") || note.HasValue) { return null; }
+            note = xml.NotePosition;
+            if (!await DocumentNotes.HasSimpleAutomaticHistoryAsync(xml).ConfigureAwait(false)) { return null; }
+        }
+        return null;
     }
 
     private enum StackedDeletionBody { Plain, PlainOrStyled, StyledFormatting }

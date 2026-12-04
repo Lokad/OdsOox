@@ -32,6 +32,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool useMarkFontForTerminalLine;
     private bool hiddenMarkPerLineProperties;
     private bool noGapAfterNoteNumber;
+    private bool footnotesAtPageEnd;
+    private bool separateEndnotePages;
     private bool keepPageStorySpacing;
     private bool expandTextFramesForMultipleParagraphs;
     private bool checkDrawingLayoutForJustification;
@@ -119,6 +121,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     public async Task ReadStylesAsync(DocumentSettings settings)
     {
         revisionProtectionEnablesTracking = settings.ProtectionEnablesTracking;
+        footnotesAtPageEnd = settings.FootnotesAtPageEnd;
+        separateEndnotePages = settings.SeparateEndnotePages;
         styles.AutomaticIndentIgnoresLineSpacing = settings.AutomaticIndentIgnoresLineSpacing;
         styles.InvertParagraphBorderSpacing = settings.InvertBorderSpacing == true;
         formModeDeclared = settings.HasFormProtectionMode;
@@ -162,8 +166,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         Comments.PrepareHistoricalAnchors(links);
         Comments.PrepareReplies();
         styleReader.CheckDefaultHyphenationLimits();
-        if (settings.SeparateEndnotePages && Notes.HasBodies(true))
-        { UnsupportedSetting("ContinuousEndnotes=false starts endnotes on a separate page in Writer. Lossy conversion keeps editable notes at the end of the document in Word's native flow."); }
+        if (separateEndnotePages && Notes.HasBodies(true)) { ReportSeparateEndnotePages(); }
         if (settings.PrintHiddenText && (styleReader.HasHiddenText || contentNeeds.HasHiddenText || storyNeeds.HasHiddenText))
         { UnsupportedSetting("PrintHiddenText=true can print hidden content and has no per-document Word mapping. Lossy conversion retains supported hidden content and uses Word's print preference."); }
         if (settings.HasAnnotationPrintPolicy && Comments.HasSourceAnnotations)
@@ -1476,8 +1479,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         OmitPriorFormatting();
                         priorFormatting = null;
                     }
+                    var historicalNote = plainHistoricalFragment && source.PointUses == 1 && !source.Moved
+                        && source.PriorInsertion is null && source.PriorFormatting is null && CurrentRevisions.ActiveCount == 0
+                        && !current.Format.ControlsLayout && body.HistoricalNote.HasValue;
                     await paragraph.DeletedAsync(source, history => WriteDeletedInlineAsync(source, body, writer, history, current, position,
-                        plainHistoricalFragment, crossing, interior, priorInsertion, priorFormatting)).ConfigureAwait(false);
+                        plainHistoricalFragment, crossing, interior, priorInsertion, priorFormatting, historicalNote)).ConfigureAwait(false);
                 }
             }
             else if ((source.Kind == "insertion" || source.PreviousFormatting is not null) && paragraph is not null)
@@ -1573,7 +1579,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private async Task WriteDeletedInlineAsync(RevisionSource source, DeletedParagraphs body, XmlWriter writer, WordParagraph history,
         ParagraphContinuation current, XmlSourcePosition position, bool plainHistoricalFragment, CrossingCommentStarts? crossingComments,
-        ParagraphContinuation? interior, RevisionAttribution? priorInsertion, RevisionSource? priorFormatting)
+        ParagraphContinuation? interior, RevisionAttribution? priorInsertion, RevisionSource? priorFormatting, bool historicalNote)
     {
         var previous = deletionBody; deletionBody = source;
         try
@@ -1602,6 +1608,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     {
                         await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, null, false).ConfigureAwait(false);
                         if (priorFormatting is not null) { await history.RevisionAsync(priorFormatting, false).ConfigureAwait(false); }
+                    }
+                    else if (historicalNote)
+                    {
+                        context.Unsupported("Word can count a pending deleted note when numbering later notes. Lossy conversion retains the note and its body in the deletion.");
+                        await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, null, false).ConfigureAwait(false);
                     }
                     else if (plainHistoricalFragment)
                     {
@@ -1709,20 +1720,43 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private async Task WriteParagraphNoteAsync(XmlPart xml, WordParagraph paragraph)
     {
-        if (deletionBody is not null || stylesDocument || noteBody is not null || commentBody)
+        var historical = deletionBody is not null && paragraph.GroupedDeletionParagraph.HasValue
+            && deletionBody.Deletion?.HistoricalNote == xml.NotePosition;
+        if (deletionBody is not null && !historical || stylesDocument || noteBody is not null || commentBody)
         {
             context.Unsupported("Notes inside headers/footers, comments or other notes have no qualified mapping and are omitted.");
             await xml.SkipElementAsync().ConfigureAwait(false);
         }
         else
         {
-            var target = links.NoteBookmark(xml, suppressIdentities);
+            if (historical)
+            {
+                var endnote = xml.Reader.GetAttribute("note-class", OdfPackage.Text) == "endnote";
+                if (!Notes.HasBodies(endnote))
+                {
+                    if (endnote && separateEndnotePages) { ReportSeparateEndnotePages(); }
+                    if (!endnote && footnotesAtPageEnd && layouts.HasLocalColumns)
+                    {
+                        var part = context.Part; context.Part = "settings.xml";
+                        try { context.Unsupported("FootnoteInColumnToPageEnd has no qualified page-wide mapping when the only footnotes are in deletion history. Lossy conversion keeps the notes in native text columns."); }
+                        finally { context.Part = part; }
+                    }
+                }
+            }
+            var target = historical ? null : links.NoteBookmark(xml, suppressIdentities);
             var note = await Notes.ReadAsync(xml, suppressIdentities).ConfigureAwait(false);
             var reference = styles.FindNamed(false, Notes.Settings(note.Endnote).ReferenceStyle);
             if (target is not null) { await paragraph.BookmarkAsync(target, false).ConfigureAwait(false); }
             await paragraph.NoteAsync(note, reference is null ? new() : styles.Format(reference).Run, reference?.Id, false).ConfigureAwait(false);
             if (target is not null) { await paragraph.BookmarkAsync(target, true).ConfigureAwait(false); }
         }
+    }
+
+    private void ReportSeparateEndnotePages()
+    {
+        var part = context.Part; context.Part = "settings.xml";
+        try { context.Unsupported("ContinuousEndnotes=false starts endnotes on a separate page in Writer. Lossy conversion keeps editable notes at the end of the document in Word's native flow."); }
+        finally { context.Part = part; }
     }
 
     private long SpaceCount(string value)

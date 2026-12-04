@@ -297,6 +297,83 @@ public sealed class DocumentDeletionTests
         """, StringComparison.Ordinal);
 
     [Theory]
+    [InlineData("footnote")]
+    [InlineData("endnote")]
+    public async Task ADeletedNoteKeepsItsOwnBodyBetweenTwoLiveNotes(string kind)
+    {
+        string Note(string text) => TextDocumentNoteTests.Note(kind, "1", $"<text:p>{text}</text:p>", "");
+        var body = $"<text:p>First{Note("Alpha")}</text:p><text:p>Before <text:change text:change-id='d'/>After</text:p>"
+            + $"<text:p>Last{Note("Gamma")}</text:p>";
+        using var input = Source(body, Deletion($"<text:p>Removed {Note("Beta")}<text:s/>together </text:p>"), null);
+        var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+            DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.Strict, strictSink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("numbering later notes", Assert.Single(strictSink.Diagnostics).Message, StringComparison.Ordinal);
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            var noteReference = W + (kind + "Reference");
+            var references = document.Descendants(noteReference).ToArray();
+            Assert.Equal(new[] { "1", "2", "3" }, references.Select(reference => (string?)reference.Attribute(W + "id")));
+            var revision = Assert.Single(document.Descendants(W + "del"));
+            Assert.Same(references[1], Assert.Single(revision.Descendants(noteReference)));
+            Assert.Equal("Removed  together ", string.Concat(revision.Descendants(W + "delText").Select(run => run.Value)));
+            var notes = Read(zip, $"word/{kind}s.xml");
+            Assert.Equal("Alpha", Text("1"));
+            Assert.Equal("Beta", Text("2"));
+            Assert.Equal("Gamma", Text("3"));
+
+            string Text(string id) => string.Concat(Assert.Single(notes.Descendants(W + kind),
+                note => (string?)note.Attribute(W + "id") == id).Descendants(W + "t").Select(run => run.Value));
+        });
+        Assert.Contains("numbering later notes", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AHistoricalNoteCreatesTheNotePartWithoutAnyLiveReferences()
+    {
+        var note = TextDocumentNoteTests.Note("footnote", "1", "<text:p>Only note body</text:p>", "");
+        using var input = Source("<text:p>Before<text:change text:change-id='d'/>After</text:p>",
+            Deletion($"<text:p>{note}</text:p>"), null);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            var reference = Assert.Single(document.Descendants(W + "footnoteReference"));
+            Assert.Contains(reference, Assert.Single(document.Descendants(W + "del")).Descendants(W + "footnoteReference"));
+            var notes = Read(zip, "word/footnotes.xml");
+            var historical = Assert.Single(notes.Descendants(W + "footnote"), n => (string?)n.Attribute(W + "id") == (string?)reference.Attribute(W + "id"));
+            Assert.Equal("Only note body", Assert.Single(historical.Descendants(W + "t")).Value);
+            Assert.Single(document.Descendants(W + "footnotePr"));
+        });
+        Assert.Contains("numbering later notes", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("*", "<text:p>Custom citation body</text:p>")]
+    [InlineData("1", "<text:p>First block</text:p><text:p>Second block</text:p>")]
+    public async Task UnqualifiedHistoricalNoteKeepsTheSurroundingDeletion(string citation, string historyBody)
+    {
+        var note = TextDocumentNoteTests.Note("footnote", citation, historyBody, "");
+        using var input = Source("<text:p>Before <text:change text:change-id='d'/>After</text:p>",
+            Deletion($"<text:p>Removed {note}<text:s/>together </text:p>"), null);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            Assert.Empty(document.Descendants(W + "footnoteReference"));
+            Assert.Contains("Removed", string.Concat(document.Descendants(W + "delText").Select(run => run.Value)), StringComparison.Ordinal);
+        });
+        Assert.Contains("have no qualified mapping and are omitted", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task AWhollyDeletedBookmarkPreservesItsGeometryInOneRevision(bool range)

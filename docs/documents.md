@@ -925,8 +925,13 @@ getters with plain text and named spans. A direct named span can also format a g
 Plain fragments can bind wholly contained bookmark points and ranges in the same revision.
 Nested and overlapping ranges keep separate endpoints. Word can retain a boundary point
 bookmark on acceptance. Bookmarked deletions need one source use and every getter and
-bookmark must qualify. Dangling references, crossing markers, deleted notes and other
-variable bindings need loss permission.
+bookmark must qualify. Dangling references, crossing markers and other variable
+bindings need loss permission.
+
+A once-used plain deletion in the main story can retain an automatic footnote or
+endnote with a simple body as one review action. It needs loss permission because
+Word can count the pending note when numbering later notes. Other deleted notes
+retain the diagnosed fallback.
 
 With loss permission, a once-used plain inline deletion can keep one interior
 point comment and one static string getter in either order. Word can retain the

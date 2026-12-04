@@ -131,6 +131,52 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
         }
     }
 
+    public static async Task<bool> HasSimpleAutomaticHistoryAsync(XmlPart xml)
+    {
+        var reader = xml.Reader;
+        if (reader.IsEmptyElement || reader.GetAttribute("note-class", OdfPackage.Text) is not ("footnote" or "endnote")
+            || xml.FirstUnsupportedAttribute((OdfPackage.Text, "note-class"), (OdfPackage.Text, "id")) is not null)
+        { return false; }
+        var depth = reader.Depth;
+        var citation = false;
+        var body = false;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { return citation && body; }
+            if (reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) { continue; }
+            if (!citation && xml.Is(OdfPackage.Text, "note-citation") && xml.FirstUnsupportedAttribute() is null)
+            {
+                citation = await ReadPlainAsync().ConfigureAwait(false);
+                if (!citation) { return false; }
+            }
+            else if (citation && !body && xml.Is(OdfPackage.Text, "note-body") && !reader.IsEmptyElement
+                && xml.FirstUnsupportedAttribute() is null)
+            {
+                var bodyDepth = reader.Depth;
+                while (await xml.ReadAsync().ConfigureAwait(false) && reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) { }
+                if (!xml.Is(OdfPackage.Text, "p") || xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is not null
+                    || !await ReadPlainAsync().ConfigureAwait(false)) { return false; }
+                while (await xml.ReadAsync().ConfigureAwait(false) && reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) { }
+                if (reader.NodeType != XmlNodeType.EndElement || reader.Depth != bodyDepth) { return false; }
+                body = true;
+            }
+            else { return false; }
+        }
+        return false;
+
+        async Task<bool> ReadPlainAsync()
+        {
+            if (reader.IsEmptyElement) { return true; }
+            var textDepth = reader.Depth;
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == textDepth) { return true; }
+                if (reader.NodeType == XmlNodeType.Element) { return false; }
+            }
+            return false;
+        }
+    }
+
     public async Task<DocumentNote> ReadAsync(XmlPart xml, bool suppress)
     {
         var r = xml.Reader; var position = xml.NotePosition;
