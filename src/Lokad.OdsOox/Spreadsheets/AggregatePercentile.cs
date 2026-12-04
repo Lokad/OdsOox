@@ -84,7 +84,7 @@ internal sealed partial class OpenFormula
         var invalid = $"OR({percentile}<{boundary}0,SIGN(STANDARDIZE({percentile},1,1))>{boundary}0)";
         if (reference is null)
         {
-            var checkedOrdinal = $"IF({invalid},#VALUE!,{AggregateReferenceError})";
+            var checkedOrdinal = $"IF({invalid},#VALUE!,{MissingAreaReferenceError})";
             return RenderSavedAggregateQuantile(code, selector, selectorCell, operand, percentile, checkedOrdinal, exclusive);
         }
 
@@ -134,7 +134,7 @@ internal sealed partial class OpenFormula
         var invalid = exclusive ? $"OR({quartile}<1,{quartile}>3)" : $"OR(SIGN({value})<0,{quartile}>4)";
         if (reference is null)
         {
-            var checkedOrdinal = FinishAggregateScope(rounded, $"IF({invalid},#VALUE!,{AggregateReferenceError})");
+            var checkedOrdinal = FinishAggregateScope(rounded, $"IF({invalid},#VALUE!,{MissingAreaReferenceError})");
             return RenderSavedAggregateQuantile(code, selector, selectorCell, operand, value, checkedOrdinal, exclusive);
         }
 
@@ -169,7 +169,7 @@ internal sealed partial class OpenFormula
         var result = FinishAggregateScope(extent,
             $"IF({size}>{Dimension(SheetGeometry.MaxRows)},#VALUE!,IF({size}=1,{singleton},{counted}))");
         // This reference error survives Calc's XLSX serialization of a deleted area.
-        var missing = exclusive ? "#REF!" : AggregateReferenceError;
+        var missing = exclusive ? "#REF!" : MissingAreaReferenceError;
         var selection = FinishAggregateScope(rounded, $"IF({invalid},#VALUE!,IF(NOT(ISREF({reference})),{missing},{result}))");
         var excel = FinishAggregateScope(operand, $"IF(ISERROR({value}),{value},{selection})");
         return RenderLiveAggregateQuantile(code, reference, selector, excel, selectorCell);
@@ -190,8 +190,8 @@ internal sealed partial class OpenFormula
     {
         // A numeric ordinal can still be invalid. An exclusive function also
         // propagates selector errors before the permanently broken sample.
-        var calc = $"_xlfn.AGGREGATE({code},6,{AggregateReferenceError},{selector})";
-        var selectorError = exclusive ? value : AggregateReferenceError;
+        var calc = $"_xlfn.AGGREGATE({code},6,{MissingAreaReferenceError},{selector})";
+        var selectorError = exclusive ? value : MissingAreaReferenceError;
         var excel = FinishAggregateScope(operand, $"IF(ISERROR({value}),{selectorError},{checkedOrdinal})");
         return RenderAggregateArray(calc, excel, selectorCell);
     }
@@ -202,13 +202,13 @@ internal sealed partial class OpenFormula
         // The stable error carrier for a qualified cell selector needs an explicit
         // selector-error check before entering the native reduction.
         var failed = selectorCell is not null
-            ? $"IF(ISERROR({selector}),{selector},_xlfn.AGGREGATE({code},6,{AggregateReferenceError},{selector}))"
+            ? $"IF(ISERROR({selector}),{selector},_xlfn.AGGREGATE({code},6,{MissingAreaReferenceError},{selector}))"
             : $"_xlfn.AGGREGATE({code},6,{reference},{selector})";
         var calc = $"IF(ISREF({reference}),_xlfn.AGGREGATE({code},6,{AggregateCalcArea(reference)},{selector}),{failed})";
         if (selectorCell is not null)
         {
-            calc = $"IF(ISREF({selectorCell}),{calc},{AggregateReferenceError})";
-            excel = $"IF(ISREF({selectorCell}),{excel},{AggregateReferenceError})";
+            calc = $"IF(ISREF({selectorCell}),{calc},{MissingAreaReferenceError})";
+            excel = $"IF(ISREF({selectorCell}),{excel},{MissingAreaReferenceError})";
         }
         return RenderAggregateArray(calc, excel);
     }

@@ -29,8 +29,8 @@ internal sealed partial class OpenFormula
         var result = scope.Finish($"IF({divisor}<1,#DIV/0!,IFERROR(IF({small},{tiny},{ordinary}),#NUM!))",
             logical: false, out _);
 
-        var calc = $"IF(ISREF({reference}),_xlfn.AGGREGATE({code},6,{AggregateCalcArea(reference)}),{AggregateReferenceError})";
-        var excel = $"IF(ISREF({reference}),{result},{AggregateReferenceError})";
+        var calc = $"IF(ISREF({reference}),_xlfn.AGGREGATE({code},6,{AggregateCalcArea(reference)}),{MissingAreaReferenceError})";
+        var excel = $"IF(ISREF({reference}),{result},{MissingAreaReferenceError})";
         return RenderAggregateArray(calc, excel);
     }
 }

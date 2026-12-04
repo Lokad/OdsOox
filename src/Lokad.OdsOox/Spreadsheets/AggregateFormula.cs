@@ -76,7 +76,7 @@ internal sealed partial class OpenFormula
         {
             if (function == 17)
             {
-                if (inclusiveQuartileCell is not { } savedSelectorCell) { return AggregateReferenceError; }
+                if (inclusiveQuartileCell is not { } savedSelectorCell) { return MissingAreaReferenceError; }
                 var selector = selectorAddZeroCell is null ? savedSelectorCell : savedSelectorCell + "+0";
                 return CompileAggregateLiveQuartile("17", exclusive: false, reference: null, selector, selectorAddZeroCell, selectorCell: null);
             }
@@ -220,15 +220,15 @@ internal sealed partial class OpenFormula
 
     // An independent out-of-range INDEX keeps #REF! after Calc saves and
     // reopens a deleted area, where the stored reference can parse as a name.
-    private const string AggregateReferenceError = "INDEX({0},2,1)";
+    private const string MissingAreaReferenceError = "INDEX({0},2,1)";
 
     private string CompileAggregateMode(string code, string reference)
     {
-        var calc = $"IF(ISREF({reference}),_xlfn.AGGREGATE({code},6,{AggregateCalcArea(reference)}),{AggregateReferenceError})";
+        var calc = $"IF(ISREF({reference}),_xlfn.AGGREGATE({code},6,{AggregateCalcArea(reference)}),{MissingAreaReferenceError})";
         var data = AggregateNumericValues(reference, "\"\"");
         var mode = $"IFERROR(MIN(_xlfn.MODE.MULT({data})),#VALUE!)";
         var extent = $"ROWS({reference})*COLUMNS({reference})";
-        var excel = $"IF(ISREF({reference}),IF({extent}>{Dimension(SheetGeometry.MaxRows)},#VALUE!,{mode}),{AggregateReferenceError})";
+        var excel = $"IF(ISREF({reference}),IF({extent}>{Dimension(SheetGeometry.MaxRows)},#VALUE!,{mode}),{MissingAreaReferenceError})";
         return RenderAggregateArray(calc, excel);
     }
 
@@ -270,7 +270,7 @@ internal sealed partial class OpenFormula
     {
         var expression = $"IF({NativeBaseSupportsWideValues},{calc},{excel})";
         if (savedSelectorCell is not null)
-        { expression = $"IF(ISREF({savedSelectorCell}),{expression},{AggregateReferenceError})"; }
+        { expression = $"IF(ISREF({savedSelectorCell}),{expression},{MissingAreaReferenceError})"; }
         // Excel otherwise implicitly intersects the projected data argument.
         requiresSingleCellArray = true;
         CheckNesting(expression, "AGGREGATE");

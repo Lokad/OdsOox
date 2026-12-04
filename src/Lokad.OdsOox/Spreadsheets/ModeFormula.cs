@@ -1,9 +1,54 @@
 using System.Globalization;
+using System.Text;
 
 namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
+    private string? CompileModeVector(MappedCall call, ReadOnlySpan<char> remaining)
+    {
+        if (call.Opening != 0 || !remaining.IsEmpty || !calcProducer || namedDefinition || validationScalar || validationRange
+            || authoredMatrix is not { Columns: 1, Rows: > 1 } matrix)
+        { return UnsupportedReference("MODE.MULT requires a complete Calc formula in an authored vertical array."); }
+        if (call.Arguments.Count != 1
+            || SingleSheetFormulaColumn(call.Arguments[0]) is not { First.Sheet: null, Last.Sheet: null })
+        { return UnsupportedReference("MODE.MULT requires one explicit local sample column."); }
+
+        var sample = Argument(call.Arguments[0]);
+        const string tooLong = "MODE.MULT requires an authored array whose ordinal projection fits the XLSX formula-size bound.";
+        // Excel uses these legacy ordinals in two branches. SEQUENCE makes
+        // Calc resave the result as a dynamic array and can detach error-valued followers.
+        var positionArray = new StringBuilder("{");
+        for (var row = 1; row <= matrix.Rows; row++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (row > 1) { positionArray.Append(';'); }
+            positionArray.Append(Dimension(row));
+            if (positionArray.Length + 1 > MaxFormulaLength / 2) { return UnsupportedReference(tooLong); }
+        }
+        var positions = positionArray.Append('}').ToString();
+        var scope = new LetScope("_xlpm.mode.", nested: false);
+        var data = scope.Bind("data", sample);
+        var ordinal = scope.Bind("pos", positions);
+        var firstError = scope.Bind("first", $"_xlfn.IFNA(MATCH(TRUE,ISERROR({data}),0),0)");
+        var values = scope.Bind("values", $"IF({AggregateNumericEligibility(data)},--{data},\"\")");
+        var modes = scope.Bind("modes", $"_xlfn.IFNA(_xlfn.MODE.MULT({values}),#VALUE!)");
+        var error = scope.Bind("error", $"INDEX({data},MAX(1,{firstError}),1)");
+        // Several modes keep their first-appearance order and pad with #N/A.
+        // One mode or a sample error fills the entire authored vertical block.
+        var multiple = $"IF(ROWS({modes})=1,INDEX({modes},1,1)+0*{ordinal},IFERROR(INDEX({modes},{ordinal},1),NA()))";
+        var projected = scope.Finish($"IF({firstError}>0,{error}+0*{ordinal},{multiple})", logical: false, out _);
+        var singleton = $"IF({positions}>0,IF(ISERROR({sample}),{sample},#VALUE!),NA())";
+        var excel = $"IF(ROWS({sample})=1,{singleton},{projected})";
+        // Calc can save a shrunken column as a scalar reference. Its native
+        // formula keeps the scalar array result and error semantics on reopen.
+        var calc = $"_xlfn.MODE.MULT({sample})";
+        var result = $"IF(IFERROR(ISREF({sample}),FALSE()),IF({NativeBaseSupportsWideValues},{calc},{excel}),{MissingAreaReferenceError})";
+        if (result.Length > MaxFormulaLength) { return UnsupportedReference(tooLong); }
+        CheckNesting(result, "MODE.MULT");
+        return result;
+    }
+
     private string? CompileMode(MappedCall call)
     {
         if (call.Arguments.Count == 1 && call.Arguments[0].Start == call.Arguments[0].End) { Invalid(); }

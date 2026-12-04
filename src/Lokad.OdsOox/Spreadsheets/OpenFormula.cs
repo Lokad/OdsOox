@@ -342,6 +342,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "SUBTOTAL" => CompileSubtotal(call),
                         AuthoredAggregate => CompileAuthoredAggregate(call, source.AsSpan(position + 1).TrimStart(), aggregateQuantileBlankChoice),
                         "PROB" => CompileProbability(call, source.AsSpan(position + 1).TrimStart()),
+                        "COM.MICROSOFT.MODE.MULT" => CompileModeVector(call, source.AsSpan(position + 1).TrimStart()),
                         _ when IsAggregate(call.Name) => CompileAggregate(call),
                         "SUM" when call.HasOrdinaryIndex => CompileWorksheetSum(call),
                         "SUM" when authoredArray && call.Arguments.Any(IsCompleteOffset) => CompileOffsetArraySum(call),
@@ -844,7 +845,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && (!mappedIndex || IsArrayDepreciation(parent.Name) && InAuthoredArrayCalculation());
                 var mappedNative = function is AuthoredLet or "MOD" or "POWER" or "IFNA" or "UNICODE" or "ERROR.TYPE" or "TYPE" or "N" or "T" or "ISFORMULA" or "ISREF" or "OFFSET" or "CELL"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL" or "GCD" or "LCM"
-                    or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" or "MUNIT" or Sequence or LibreOfficeRegex or "FIND" or "TREND" or "GROWTH" or "LINEST" or "LOGEST" or AuthoredAggregate or "PROB"
+                    or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" or "MUNIT" or Sequence or LibreOfficeRegex or "FIND" or "TREND" or "GROWTH" or "LINEST" or "LOGEST" or AuthoredAggregate or "PROB" or "COM.MICROSOFT.MODE.MULT"
                     || HasMatrixOperands(function) || mappedIndex || financeIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function)
                     || IsDistributionFunction(function) || IsSampleTest(function) || IsZTest(function)
                     || IsNumeralFunction(function) || IsReferenceQuery(function)
