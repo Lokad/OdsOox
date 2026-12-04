@@ -1470,10 +1470,11 @@ empty style sections and preserve the generator as a workbook application proper
   lines and scatter allow gaps, connections or zeros for blanks, defaulting to gaps and connections
   respectively. Automatic worksheet-linked unstacked lines can use two independent value
   axes. Primary series precede secondary series, and both groups use one equally sized category
-  range through a hidden category mirror. Date axes and independently visible category axes
-  require loss permission in this profile. Stacked and percentage lines require
-  `chart:treat-empty-cells="use-zero"`. With loss permission, other stack policies use zero and
-  rotated lines keep horizontal categories.
+  range through a hidden category mirror. A source-linked date range can use automatic spacing
+  or whole-day intervals when the source leaves the hidden category mirror implicit. Other
+  dual-scale date settings and independently visible category axes require loss permission.
+  Stacked and percentage lines require `chart:treat-empty-cells="use-zero"`. With loss permission,
+  other stack policies use zero and rotated lines keep horizontal categories.
 - **Column and line combinations** keep ranges, paint and markers for clustered or stacked columns
   followed by ordinary lines. Series can name the primary value axis. Secondary lines have their
   own scaling, ticks, title and format, and share the primary categories and direction through a
@@ -1532,8 +1533,9 @@ multi-ring offsets on the outer ring.
   unstacked worksheet-linked lines keep Calc date axes and source-linked formats with equal
   ranges, straight series and no trendlines. Calc can detach the format link when saving
   XLSX and retain the date format and ranges. Automatic clustered worksheet-linked columns
-  also keep a source-linked date axis with equal ranges. On either qualified axis, major and
-  minor spacing can independently be automatic or fixed in positive whole days, months or years.
+  also keep a source-linked date axis with equal ranges. On qualified single-scale lines and
+  clustered columns, major and minor spacing can independently be automatic or fixed in
+  positive whole days, months or years.
   A yearly interval keeps its authored unit. Fixed date bounds and other interval units use
   text categories with loss permission.
   Other category and temporal formats require loss permission, as does replacing an

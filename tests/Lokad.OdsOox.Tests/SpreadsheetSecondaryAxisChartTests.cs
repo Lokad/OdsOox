@@ -229,6 +229,104 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
         Assert.Equal(0, budget.Current);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DualLineScalesKeepOneEditableCalendarAndANativeHiddenMirror(bool fixedDays)
+    {
+        using var source = await WithDualCalendarAsync(fixedDays ? "days" : "automatic");
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var plot = Assert.Single(chart.Descendants(NativeChart + "plotArea"));
+        var date = Assert.Single(plot.Elements(NativeChart + "dateAx"));
+        Assert.Equal("1", Value(date, "axId"));
+        Assert.Equal("2", Value(date, "crossAx"));
+        Assert.Equal("1", (string?)date.Element(NativeChart + "numFmt")?.Attribute("sourceLinked"));
+        Assert.Equal(fixedDays ? "3" : null, Value(date, "majorUnit"));
+        Assert.Equal(fixedDays ? "days" : null, Value(date, "majorTimeUnit"));
+        Assert.Equal(fixedDays ? "1" : null, Value(date, "minorUnit"));
+        Assert.Equal(fixedDays ? "days" : null, Value(date, "minorTimeUnit"));
+        var mirror = Assert.Single(plot.Elements(NativeChart + "catAx"));
+        Assert.Equal("3", Value(mirror, "axId"));
+        Assert.Equal("4", Value(mirror, "crossAx"));
+        Assert.Equal("1", Value(mirror, "delete"));
+        var lines = plot.Elements(NativeChart + "lineChart").ToArray();
+        Assert.Equal(2, lines.Length);
+        Assert.Equal(new[] { "1", "2" }, lines[0].Elements(NativeChart + "axId").Select(axis => (string?)axis.Attribute("val")));
+        Assert.Equal(new[] { "3", "4" }, lines[1].Elements(NativeChart + "axId").Select(axis => (string?)axis.Attribute("val")));
+        Assert.Equal(new[] { "5", "250" }, plot.Elements(NativeChart + "valAx").Select(axis => Value(axis, "majorUnit")));
+        var series = lines.SelectMany(group => group.Elements(NativeChart + "ser")).ToArray();
+        Assert.All(series, item => Assert.Equal("'Chart data'!$A$2:$A$4",
+            item.Element(NativeChart + "cat")?.Element(NativeChart + "numRef")?.Element(NativeChart + "f")?.Value));
+        Assert.Equal(new[] { "'Chart data'!$B$2:$B$4", "'Chart data'!$D$2:$D$4", "'Chart data'!$C$2:$C$4" },
+            series.Select(item => item.Element(NativeChart + "val")?.Element(NativeChart + "numRef")?.Element(NativeChart + "f")?.Value));
+
+        static string? Value(XElement node, string key) => (string?)node.Element(NativeChart + key)?.Attribute("val");
+    }
+
+    [Theory]
+    [InlineData("months")]
+    [InlineData("authored mirror")]
+    [InlineData("detached format")]
+    public async Task UnqualifiedDualCalendarsKeepTheChartOmissionDiagnostic(string profile)
+    {
+        using var source = await WithDualCalendarAsync(profile);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(source));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("A dual-scale line date axis requires", error.Diagnostic.Message, StringComparison.Ordinal);
+
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Part == "Chart1/content.xml"
+            && diagnostic.Message.Contains("A dual-scale line date axis requires", StringComparison.Ordinal));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.DoesNotContain(zip.Entries, entry => entry.FullName.StartsWith("xl/charts/", StringComparison.Ordinal));
+    }
+
+    private static Task<MemoryStream> WithDualCalendarAsync(string profile) => SpreadsheetChartTests.AlterAsync(zip =>
+    {
+        const string part = "Chart1/content.xml";
+        XNamespace calc = "http://openoffice.org/2010/chart";
+        XNamespace number = "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0";
+        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        var chart = SpreadsheetConversionTests.ReadXml(zip, part);
+        MakeOrdinaryLines(chart);
+        var category = chart.Descendants(Chart + "axis").First();
+        category.SetAttributeValue(calc + "axis-type", "date");
+        if (profile is "days" or "months")
+        {
+            category.AddFirst(new XElement(calc + "date-scale", new XAttribute(Chart + "major-interval-unit", profile),
+                new XAttribute(Chart + "major-interval-value", "3"), new XAttribute(Chart + "minor-interval-unit", "days"),
+                new XAttribute(Chart + "minor-interval-value", "1")));
+        }
+        if (profile == "authored mirror") { AddCategoryMirror(chart, false).Attribute(calc + "axis-type")?.Remove(); }
+        var style = chart.Descendants(Style + "style").Single(item => (string?)item.Attribute(Style + "name") == "Axis");
+        style.SetAttributeValue(Style + "data-style-name", "Calendar");
+        Assert.Single(style.Elements(Style + "chart-properties"))
+            .SetAttributeValue(Chart + "link-data-style-to-source", profile != "detached format");
+        style.AddBeforeSelf(new XElement(number + "date-style", new XAttribute(Style + "name", "Calendar"),
+            new XElement(number + "year", new XAttribute(number + "style", "long")), new XElement(number + "text", "-"),
+            new XElement(number + "month", new XAttribute(number + "style", "long")), new XElement(number + "text", "-"),
+            new XElement(number + "day", new XAttribute(number + "style", "long"))));
+        SpreadsheetChartTests.Write(zip, part, chart);
+
+        var sheet = SpreadsheetConversionTests.ReadXml(zip, "content.xml");
+        var source = sheet.Descendants(Table + "table").Single(item => (string?)item.Attribute(Table + "name") == "Chart data");
+        foreach (var (row, date) in source.Elements(Table + "table-row").Skip(1).Zip(new[] { "2025-01-01", "2025-01-03", "2025-01-08" }))
+        {
+            var cell = row.Elements(Table + "table-cell").First();
+            cell.SetAttributeValue(office + "string-value", null);
+            cell.SetAttributeValue(office + "value-type", "date");
+            cell.SetAttributeValue(office + "date-value", date);
+        }
+        SpreadsheetChartTests.Write(zip, "content.xml", sheet);
+    }, Source);
+
     private static void MakeOrdinaryLines(XDocument document)
     {
         Assert.Single(document.Descendants(Chart + "chart")).SetAttributeValue(Chart + "class", "chart:line");

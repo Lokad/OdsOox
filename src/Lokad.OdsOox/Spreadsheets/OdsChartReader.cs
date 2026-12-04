@@ -1232,7 +1232,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         Vertical: null, Grouping: null }
                     && style.DataLabel == default && style.Graphic == default;
                 worksheetSecondaryLine &= !manualPosition && !manualSize;
-                qualifiedDateLinePlot = worksheetSecondaryLine && secondaryXAxis is null && secondaryYAxis is null
+                qualifiedDateLinePlot = worksheetSecondaryLine && secondaryXAxis is null
+                    && (secondaryYAxis is null || dateIntervals?.Major?.Unit is (null or ChartDateIntervalUnit.Days)
+                        && dateIntervals?.Minor?.Unit is (null or ChartDateIntervalUnit.Days))
                     && !smooth && blankMode == ChartBlankMode.Gap;
                 qualifiedDateColumnPlot = worksheetDateColumn && qualifiedPlotAttributes && !plotVertical
                     && grouping == ChartGrouping.Standard && !manualPosition && !manualSize
@@ -1349,7 +1351,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         if ((worksheetLine || worksheetDateColumn) && dateCategory && dateCategoryFormat is null && valid)
         {
             context.Unsupported(worksheetLine
-                ? "A line date axis requires an automatic unstacked plot, straight series without trendlines, automatic spacing or intervals in whole days, months or years, and equal worksheet ranges with a linked date format. Text categories are used."
+                ? secondarySeriesStart is not null
+                    ? "A dual-scale line date axis requires a shared source-linked calendar range, automatic spacing or whole-day intervals, straight series without trendlines, and an implicit hidden category mirror. The chart is omitted."
+                    : "A line date axis requires an automatic unstacked plot, straight series without trendlines, automatic spacing or intervals in whole days, months or years, and equal worksheet ranges with a linked date format. Text categories are used."
                 : "A column date axis requires an automatic clustered column plot, automatic spacing or intervals in whole days, months or years, and equal worksheet ranges with a linked date format. Text categories are used.");
         }
         CheckStyleUses();
@@ -1443,12 +1447,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             return null;
         }
         if (line && secondarySeriesStart is not null
-            && (!worksheetSecondaryLine || dateCategory || categories is not { IsRectangle: false } sharedCategories
+            && (!worksheetSecondaryLine || categories is not { IsRectangle: false } sharedCategories
                 || series.Exists(item => item.Values.Count != sharedCategories.Count)))
         {
             context.Unsupported("A secondary line axis requires an automatic unstacked worksheet plot with one shared category range and equally sized series. The chart is omitted.");
             return null;
         }
+        if (line && secondarySeriesStart is not null && dateCategory && dateCategoryFormat is null) { return null; }
         if (secondarySeriesStart is null && (secondaryYAxis is not null || secondaryXAxis is not null))
         {
             context.Unsupported(worksheetSecondaryLine
