@@ -251,16 +251,18 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             ? definitions.RecipientDateOperand(condition, range, sheet, blankBound) : null;
         var groupedTemporal = recipientDate is null && automaticCalculation && condition.GroupedTemporalOrigin is not null
             ? definitions.GroupedTemporalBounds(condition, range, sheet, blankBound) : null;
-        // Qualified 1904 DATE bounds check the blank policy at the recipient.
-        var callerDate1904BlankGuard = recipientDate is not null
+        // Qualified DATE bounds check the blank policy at the recipient.
+        var callerDateBlankGuard = recipientDate is not null
+            || automaticCalculation && condition.UseDefaultDateAbsolutePairBlankGuard
+                && definitions.CanUseDefaultDateAbsolutePairBlankGuard
             || condition.UseCallerDate1904BlankGuard
                 && (singleCell || condition.UseGroupedDate1904BlankGuard
                     || condition is { First: InlineValidationOperand, Second: null })
             || singleCell && relativeDate1904 is not null;
         var operandCaller = callerRelativeTimeBound ? null : cell;
-        var destination = callerRelativeTimeBound || callerDate1904BlankGuard || temporal is not null || groupedTemporal is not null
+        var destination = callerRelativeTimeBound || callerDateBlankGuard || temporal is not null || groupedTemporal is not null
             ? definitions.CurrentValidationCell : cell;
-        if (!singleCell && callerDate1904BlankGuard
+        if (!singleCell && callerDateBlankGuard
             && (recipientDate is not null
                 || condition is { First: ReferencedValidationOperand, Second: ReferencedValidationOperand }))
         {
@@ -272,7 +274,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             Type: "date" or "time", Second: null,
             First: LocalValidationOperand { Offset: { FixedRow: true, FixedColumn: true } }
         };
-        var allowNativeBlank = rule.AllowEmpty && (callerRelativeTimeBound || callerDate1904BlankGuard
+        var allowNativeBlank = rule.AllowEmpty && (callerRelativeTimeBound || callerDateBlankGuard
             || absoluteTemporalComparison || temporal is not null || groupedTemporal is not null || !explicitBlank && type != "custom");
         await writer.WriteStartElementAsync(prefix, "dataValidation", ns).ConfigureAwait(false);
         await Attribute("type", type).ConfigureAwait(false);

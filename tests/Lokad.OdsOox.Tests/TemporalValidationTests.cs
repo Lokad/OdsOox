@@ -860,6 +860,57 @@ public sealed class TemporalValidationTests
     }
 
     [Theory]
+    [InlineData("-is-between([$Entry.$A$1],[$Other.$B$1])", "between", true, false, "0")]
+    [InlineData("-is-between([$Other.$B$1],[$Entry.$A$1])", "between", false, true, "NA()")]
+    [InlineData("-is-not-between([$Entry.$A$1],[$Other.$B$1])", "notBetween", false, false, "NA()")]
+    [InlineData("-is-not-between([$Other.$B$1],[$Entry.$A$1])", "notBetween", true, true, "1")]
+    public async Task DefaultDateAbsolutePairChecksBlanksAtTheRecipient(string source, string operation,
+        bool allowBlank, bool grouped, string blankValue)
+    {
+        const string other = """<table:table table:name="Other"><table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table>""";
+        var rule = Rule("Pair", "date", source, allowBlank ? "true" : "false", "Entry.D1");
+        var rows = BoundCell("Pair", false) + (grouped ? BoundCell("Pair", false) : "");
+        using var input = SpreadsheetStyleTests.Package("", "", "<table:content-validations>" + rule
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows) + other);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var native = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+        Assert.Equal(grouped ? "D1:D2" : "D1", (string?)native.Attribute("sqref"));
+        Assert.Equal(operation, (string?)native.Attribute("operator"));
+        Assert.Equal(allowBlank ? "1" : "0", (string?)native.Attribute("allowBlank"));
+        const string destination = "INDIRECT(ADDRESS(ROW(),COLUMN(),4))";
+        var caller = grouped ? "INDEX(" + destination + ",1,1)" : destination;
+        var guard = $"IF(ISBLANK({caller}),{blankValue},";
+        Assert.Equal(guard + "_OdsOox.ValidationRange1)", native.Element(ns + "formula1")?.Value);
+        Assert.Equal(allowBlank ? guard + "_OdsOox.ValidationRange2)" : "_OdsOox.ValidationRange2",
+            native.Element(ns + "formula2")?.Value);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DefaultDateAbsolutePairPreservesPriorMappingWhenARelativeIntervalIsDeclared(bool bindRelative)
+    {
+        const string other = """<table:table table:name="Other"><table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table>""";
+        var pair = Rule("Pair", "date", "-is-between([$Entry.$A$1],[$Other.$B$1])", "true", "Entry.D1");
+        var relative = Rule("Relative", "date", "-is-between([.C2],[.E2])", "true", "Entry.D2");
+        var rows = BoundCell("Pair", false) + (bindRelative ? BoundCell("Relative", false) : "");
+        using var input = SpreadsheetStyleTests.Package("", "", "<table:content-validations>" + pair + relative
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows) + other);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var native = SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation").First();
+        Assert.Equal("D1", (string?)native.Attribute("sqref"));
+        Assert.Equal("0", (string?)native.Attribute("allowBlank"));
+        Assert.Equal("IF(ISBLANK(D1),0,_OdsOox.ValidationRange1)", native.Element(ns + "formula1")?.Value);
+        Assert.Equal("IF(ISBLANK(D1),0,_OdsOox.ValidationRange2)", native.Element(ns + "formula2")?.Value);
+    }
+
+    [Theory]
     [InlineData("-is-between([$Entry.$A$1],[$Other.$B$1])", "between", true, "'Entry'!$A$1", "'Other'!$B$1", "0")]
     [InlineData("-is-between([$Other.$B$1],[$Entry.$A$1])", "between", false, "'Other'!$B$1", "'Entry'!$A$1", "NA()")]
     [InlineData("-is-not-between([$Entry.$A$2],[$Entry.$A$1])", "notBetween", true, "'Entry'!$A$2", "'Entry'!$A$1", "1")]

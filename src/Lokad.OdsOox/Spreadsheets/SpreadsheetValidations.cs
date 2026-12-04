@@ -17,6 +17,7 @@ internal sealed record ValidationCondition(string Type, string Operator, Validat
     public bool UseCallerDate1904BlankGuard { get; init; }
     public bool UseGroupedDate1904BlankGuard { get; init; }
     public bool UseRecipientDate1904 { get; init; }
+    public bool UseDefaultDateAbsolutePairBlankGuard { get; init; }
     public bool WarnOnRelativeDate1904Fallback { get; init; }
 }
 internal sealed record ValidationMessage(bool Display, string Title, string Text, string Style);
@@ -35,6 +36,9 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
     private IMemoryReservation? reservation;
     private long characters;
     private bool hasUntrackedDateIntervalRowOffset;
+    private bool hasUnfixedDefaultDateInterval;
+
+    public bool CanUseDefaultDateAbsolutePairBlankGuard => !hasUnfixedDefaultDateInterval;
 
     public ValidationRule Resolve(string name)
     {
@@ -253,9 +257,11 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         }
         var lower = Operand(first); if (lower is null) { return null; }
         var upper = Operand(second); if (upper is null) { return null; }
-        var absoluteLower = date1904 && IsAbsoluteDateCell(first, lower);
-        var absoluteUpper = date1904 && IsAbsoluteDateCell(second, upper);
-        var relativeDateBound = absoluteLower ? upper : absoluteUpper ? lower : null;
+        var defaultDate = type == "date" && calcProducer && formulas.DateCalendarSupported
+            && !formulas.UsesR1C1StringReferences;
+        var absoluteLower = (date1904 || defaultDate) && IsAbsoluteDateCell(first, lower);
+        var absoluteUpper = (date1904 || defaultDate) && IsAbsoluteDateCell(second, upper);
+        var relativeDateBound = !date1904 ? null : absoluteLower ? upper : absoluteUpper ? lower : null;
         var recipientDate = calcProducer && IsSameRowDateNeighbor(relativeDateBound);
         if (calcProducer && relativeDateBound is LocalValidationOperand
             { Offset: { FixedRow: false, FixedColumn: false, Row: not 0 } })
@@ -266,12 +272,20 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var groupedOrigin = (recipientDate || trackTemporal && IsGroupedTemporalTracker(lower, upper, op, allowEmpty, type == "time"))
             && localOrigin is { } location && formulas.ValidationSourceSheet(location.Sheet) is { } owner
             ? location with { Sheet = owner } : (OpenFormula.LocalValidationBase?)null;
-        var groupedCallerGuard = absoluteLower && (absoluteUpper || FitsDateLiteral(second, upper, allowEmpty))
-            || absoluteUpper && FitsDateLiteral(first, lower, true);
+        var groupedCallerGuard = date1904 && (absoluteLower && (absoluteUpper || FitsDateLiteral(second, upper, allowEmpty))
+            || absoluteUpper && FitsDateLiteral(first, lower, true));
+        // Calc can rebase another DATE interval after saving an edited copy.
+        // Keep the existing mapping when either bound can depend on the caller.
+        if (defaultDate && (!absoluteLower && !FitsDateLiteral(first, lower, false)
+            || !absoluteUpper && !FitsDateLiteral(second, upper, false)))
+        {
+            hasUnfixedDefaultDateInterval = true;
+        }
         return new(type, op, lower, upper)
         {
             GroupedTemporalOrigin = groupedOrigin,
             UseRecipientDate1904 = recipientDate,
+            UseDefaultDateAbsolutePairBlankGuard = defaultDate && absoluteLower && absoluteUpper,
             UseGroupedDate1904BlankGuard = groupedCallerGuard,
             UseCallerDate1904BlankGuard = groupedCallerGuard || date1904 && !allowEmpty
                 && FitsDateLiteral(second, upper, false) && FitsDateLiteral(first, lower, true)

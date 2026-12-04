@@ -1663,6 +1663,11 @@ and caches can retain invalid entries.
 | Live bounds | One cell, supported name or scalar expression. Date expressions and rolling times need the default epoch. Date expressions rebase local references in either bound order. Excel can store edited January/February 1900 dates as numbers. Readers differ on errors and name edits. Multi-cell, standalone text and array bounds need loss permission. |
 | Custom | Scalar `is-true-formula` treats zero as false and other numbers as true. Errors reject input. Editors coerce text. Expressions handle blanks and blank-only rules with `allowBlank` off. Pinned Calc can reject allowed blanks and some caller-sheet names. |
 
+In default-calendar Calc workbooks with automatic A1-compatible calculation, DATE
+intervals with two explicit sheet-qualified absolute cell bounds apply the blank policy
+at each recipient through copies and reopening. The workbook's mapped DATE interval
+declarations must use fixed sheet-qualified cells or numeric literals as bounds.
+
 In qualified 1904 workbooks, numeric DATE comparisons keep the denied-blank check on each
 recipient, including in groups. All six comparisons accept one explicit, sheet-qualified
 absolute cell. Grouped and single-cell intervals keep the blank check on each recipient,
