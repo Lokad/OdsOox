@@ -135,17 +135,46 @@ public sealed class SpreadsheetBubbleChartTests(SpreadsheetBubbleChartFixture fi
         }
     }
 
+    [Fact]
+    public async Task LocalBubblePreservesMissingRoleIndicesAndSignedSizes()
+    {
+        using var source = await LocalBubbleAsync("gaps-and-signed-sizes");
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var target = SpreadsheetConversionTests.ReadXml(zip, XlsxChart);
+        var plot = Assert.Single(target.Descendants(C + "bubbleChart"));
+        var series = plot.Elements(C + "ser").ToArray();
+        Assert.Equal(new[] { (1, "31") }, Points(series[0], "xVal"));
+        Assert.Equal(new[] { (0, "20") }, Points(series[0], "yVal"));
+        Assert.Equal(new[] { (0, "0"), (1, "-16") }, Points(series[0], "bubbleSize"));
+        Assert.Equal(new[] { (0, "16") }, Points(series[1], "bubbleSize"));
+        Assert.Equal("gap", (string?)Assert.Single(target.Descendants(C + "dispBlanksAs")).Attribute("val"));
+        Assert.Equal("0", (string?)plot.Element(C + "showNegBubbles")?.Attribute("val"));
+        Assert.All(series, item => Assert.Equal("0", (string?)item.Element(C + "invertIfNegative")?.Attribute("val")));
+
+        static IEnumerable<(int Index, string Value)> Points(XElement item, string role)
+        {
+            var vector = Assert.Single(Assert.Single(item.Elements(C + role)).Elements(C + "numLit"));
+            Assert.Equal(2, (int?)vector.Element(C + "ptCount")?.Attribute("val"));
+            return vector.Elements(C + "pt").Select(point => ((int)point.Attribute("idx")!, Assert.Single(point.Elements(C + "v")).Value));
+        }
+    }
+
     [Theory]
     [InlineData("shared-x")]
     [InlineData("y-title")]
-    [InlineData("zero-size")]
+    [InlineData("text-size")]
+    [InlineData("empty-x")]
+    [InlineData("empty-y")]
+    [InlineData("empty-size")]
     [InlineData("custom-categories")]
     public async Task UnqualifiedLocalBubbleOmissionDoesNotInventIndependentRoleBindings(string profile)
     {
         using var source = await LocalBubbleAsync(profile);
         var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(source));
         Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
-        Assert.Contains("independent complete X, Y and positive size ranges", failure.Diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains("independent typed X, Y and size ranges", failure.Diagnostic.Message, StringComparison.Ordinal);
 
         source.Position = 0;
         using var output = new MemoryStream();
@@ -186,16 +215,25 @@ public sealed class SpreadsheetBubbleChartTests(SpreadsheetBubbleChartFixture fi
             item.Add(new XElement(Chart + "domain", new XAttribute(Table + "cell-range-address", $"local-table.{y[index]}2:.{y[index]}3")),
                 new XElement(Chart + "domain", new XAttribute(Table + "cell-range-address", $"local-table.{x[index]}2:.{x[index]}3")));
         }
+        var sparse = profile == "gaps-and-signed-sizes";
+        var firstSize = profile == "text-size" ? "unknown" : sparse ? "0" : "9";
         root.Add(new XElement(Table + "table", new XAttribute(Table + "name", "local-table"),
             Row(false, "", "Series1", "Series2", "Portfolio A", "Series4", "Series5", "Portfolio B"),
-            Row(true, "1", "12", "20", profile == "zero-size" ? "0" : "9", "18", "57", "16"),
-            Row(true, "2", "31", "39", "16", "33", "63", "25")));
+            Row(true, "1", Cell("x", sparse ? "NaN" : "12"), Cell("y", "20"), Cell("size", firstSize), "18", "57", "16"),
+            Row(true, "2", Cell("x", "31"), Cell("y", sparse ? "NaN" : "39"), Cell("size", sparse ? "-16" : "16"),
+                "33", "63", sparse ? "NaN" : "25")));
+
+        string Cell(string role, string value) => profile == "empty-" + role ? "NaN" : value;
 
         XElement Row(bool numeric, params string[] values) => new(Table + "table-row",
-            values.Select((value, index) => new XElement(Table + "table-cell",
-                value.Length == 0 ? null : new XAttribute(office + "value-type", numeric && index > 0 ? "float" : "string"),
-                numeric && index > 0 ? new XAttribute(office + "value", value) : null,
-                value.Length == 0 ? null : new XElement(text + "p", value))));
+            values.Select((value, index) =>
+            {
+                var number = numeric && index > 0 && value != "unknown";
+                return new XElement(Table + "table-cell",
+                    value.Length == 0 ? null : new XAttribute(office + "value-type", number ? "float" : "string"),
+                    number ? new XAttribute(office + "value", value) : null,
+                    value.Length == 0 ? null : new XElement(text + "p", value));
+            }));
     });
 
     private void AssertOriginalPlotAndBindings(ZipArchive output, XDocument target)

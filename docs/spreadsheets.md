@@ -1471,9 +1471,10 @@ empty style sections and preserve the generator as a workbook application proper
 - **2-D bubbles** require equally sized X, Y and size ranges, and later series can reuse the first
   domains. Bubbles need both coordinates and a positive size. Solid fills and outlines survive.
   Separate categories, labels, point paint and alternate blank policies require loss permission.
-  An automatic plot can use a complete column-oriented chart-local table with independent
-  X, Y and positive size triples. Each series title comes from the size column and the
-  coordinates, relative areas and titles remain editable inside the chart.
+  An automatic plot can use a column-oriented chart-local table with independent X, Y and
+  size ranges, each containing at least one number. Numeric blanks keep their positions and
+  zero and negative sizes remain editable. Those points stay unplotted. Each series title
+  comes from its size column.
 - **Pies and doughnuts** use optional categories, gaps for blanks and one value range per pie or
   ring, including Calc's `chart:circle` series in `chart:ring` plots. Automatic styles set holes
   from 10 to 90 whole percent. The default is one band's width rounded to a whole percent.

@@ -281,15 +281,22 @@ internal sealed partial class OdsChartReader
                 || !IsGeneratedHeading(data.SeriesCell(1, xIndex), xIndex - 1)
                 || !IsGeneratedHeading(data.SeriesCell(1, yIndex), yIndex - 1))
             { return false; }
+            var hasX = false;
+            var hasY = false;
+            var hasSize = false;
             for (var point = 2; point <= lastPoint; point++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                if (data.SeriesCell(point, xIndex) is not { Numeric: true, Text: not null }
-                    || data.SeriesCell(point, yIndex) is not { Numeric: true, Text: not null }
-                    || data.SeriesCell(point, sizeIndex) is not { Numeric: true, Text: { } number }
-                    || !double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var area) || area <= 0)
-                { return false; }
+                var xCell = data.SeriesCell(point, xIndex);
+                var yCell = data.SeriesCell(point, yIndex);
+                var sizeCell = data.SeriesCell(point, sizeIndex);
+                if (!xCell.Numeric || !yCell.Numeric || !sizeCell.Numeric) { return false; }
+                hasX |= xCell.Text is not null;
+                hasY |= yCell.Text is not null;
+                hasSize |= sizeCell.Text is not null;
             }
+            // A wholly empty vector can lose its editable role on XLSX reopen.
+            if (!hasX || !hasY || !hasSize) { return false; }
         }
         return true;
 

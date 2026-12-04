@@ -1355,7 +1355,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                             : localScatter
                                 ? "A chart-local scatter chart requires automatic layout and independent typed local X and Y pairs. The chart is omitted."
                                 : localBubble
-                                    ? "A chart-local bubble chart requires automatic layout and independent complete X, Y and positive size ranges in one typed local table. The chart is omitted."
+                                    ? "A chart-local bubble chart requires automatic layout and independent typed X, Y and size ranges with a number in each role. The chart is omitted."
                                     : localRadar
                                         ? "A chart-local radar chart requires automatic layout, qualified unmarked series, and complete typed local categories, labels and values. The chart is omitted."
                                         : "A chart-local table requires a qualified bar or column layout and typed local categories, series labels and values. The chart is omitted.");
