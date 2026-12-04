@@ -852,11 +852,12 @@ and repeated cells. Deleted content keeps supported spans, links, fields and
 PNG/JPEG/SVG pictures. Editors can add a caret paragraph to an empty story.
 
 A once-used inline deletion can keep earlier insertion history when Writer records both
-attributions in the same change region. Plain deleted text keeps its history. A direct
-paragraph in the main body or a surviving note can also keep one styled text-only span
-or two adjacent spans with a non-whitespace character in each. Rejecting the deletion
-restores the earlier insertion as a separate review action. Other attachments or deleted
-content require loss permission to omit earlier history where the later deletion is supported.
+attributions in the same change region. Plain deleted text keeps its history. Direct
+paragraphs in the main body or a surviving note also keep plain text mixed with named
+text-only spans, including spaces between spans. Each span in a mixed sequence needs a
+non-whitespace character. Rejecting the deletion restores the earlier insertion as a
+separate review action. Other attachments or deleted content require loss permission to
+omit earlier history where the later deletion is supported.
 
 A qualified Writer formatting range with a saved previous text style can keep an earlier
 insertion in the same change record. Both decisions remain editable. A stack missing the

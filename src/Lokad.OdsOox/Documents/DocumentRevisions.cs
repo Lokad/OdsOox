@@ -795,63 +795,102 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             if (replay.Reader.NodeType != XmlNodeType.Element) { continue; }
             return replay.Is(OdfPackage.Text, "p")
                 && replay.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null
-                && (kind == StackedDeletionBody.Plain ? await ReadPlainDeletedParagraphAsync(replay).ConfigureAwait(false)
-                    : await ReadStackedDeletedParagraphAsync(replay, kind == StackedDeletionBody.PlainOrStyled).ConfigureAwait(false));
+                && (kind switch
+                {
+                    StackedDeletionBody.Plain => await ReadPlainDeletedParagraphAsync(replay).ConfigureAwait(false),
+                    StackedDeletionBody.PlainOrStyled => await ReadStyledInsertionHistoryAsync(replay).ConfigureAwait(false),
+                    _ => await ReadFormattingHistoryAsync(replay).ConfigureAwait(false),
+                });
         }
         return false;
     }
 
-    private static async Task<bool> ReadStackedDeletedParagraphAsync(XmlPart xml, bool allowPlainText)
+    private static async Task<bool> ReadStyledInsertionHistoryAsync(XmlPart xml)
     {
         var reader = xml.Reader;
         if (reader.IsEmptyElement) { return false; }
         var depth = reader.Depth;
-        // Earlier insertion history allows adjacent spans. Earlier formatting uses nesting.
         var spans = 0;
-        var text = false;
-        var hasNonWhitespace = false;
-        var eligible = true;
+        var plainText = false;
+        var plainContent = false;
+        var whitespaceSpan = false;
+        var spanText = false;
+        var spanContent = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
-            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { break; }
+            if (reader.NodeType == XmlNodeType.EndElement)
+            {
+                if (reader.Depth == depth)
+                {
+                    // Retain the single whitespace-only span previously admitted on its own.
+                    return whitespaceSpan ? spans == 1 && !plainText : spans != 0 || plainContent;
+                }
+                if (!spanText) { return false; }
+                whitespaceSpan |= !spanContent;
+                continue;
+            }
             if (reader.NodeType == XmlNodeType.Element)
             {
-                var spanDepth = allowPlainText ? depth + 1 : depth + spans + 1;
-                var followsText = allowPlainText && spans != 0 ? hasNonWhitespace : !text;
-                if (eligible && followsText && spans < 2 && reader.Depth == spanDepth
-                    && xml.Is(OdfPackage.Text, "span") && !reader.IsEmptyElement
-                    && reader.GetAttribute("style-name", OdfPackage.Text) is { Length: > 0 }
-                    && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null)
-                {
-                    spans++;
-                    text = false;
-                    hasNonWhitespace = false;
-                    continue;
-                }
-                if (!allowPlainText) { return false; }
-                eligible = false;
-                await xml.SkipElementAsync().ConfigureAwait(false);
+                if (reader.Depth != depth + 1 || !IsNamedTextSpan(xml)) { return false; }
+                spans++;
+                spanText = false;
+                spanContent = false;
             }
-            else if (eligible && reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+            else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
             {
-                if (spans == 0 && allowPlainText)
-                { return await ReadPlainDeletedParagraphBodyAsync(xml, depth).ConfigureAwait(false); }
-                var textDepth = depth + (allowPlainText ? 2 : spans + 1);
-                if (spans != 0 && reader.Depth == textDepth)
+                if (reader.Depth == depth + 1)
                 {
-                    text = true;
-                    if (allowPlainText && reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
-                    {
-                        int count;
-                        while (!hasNonWhitespace && (count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
-                        { hasNonWhitespace = xml.TextChunk(count).IndexOfAnyExcept(" \t\r\n") >= 0; }
-                    }
+                    plainText = true;
+                    if (!plainContent) { plainContent = await ReadNonWhitespaceAsync(xml).ConfigureAwait(false); }
                 }
-                else if (allowPlainText) { eligible = false; }
-                else { return false; }
+                else
+                {
+                    spanText = true;
+                    if (!spanContent) { spanContent = await ReadNonWhitespaceAsync(xml).ConfigureAwait(false); }
+                }
             }
         }
-        return eligible && text && (!allowPlainText || spans != 2 || hasNonWhitespace);
+        return false;
+    }
+
+    private static async Task<bool> ReadFormattingHistoryAsync(XmlPart xml)
+    {
+        var reader = xml.Reader;
+        if (reader.IsEmptyElement) { return false; }
+        var depth = reader.Depth;
+        var spans = 0;
+        var text = false;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { return text; }
+            if (reader.NodeType == XmlNodeType.Element)
+            {
+                if (text || spans == 2 || reader.Depth != depth + spans + 1 || !IsNamedTextSpan(xml)) { return false; }
+                spans++;
+            }
+            else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+            {
+                if (spans == 0 || reader.Depth != depth + spans + 1) { return false; }
+                text = true;
+            }
+        }
+        return false;
+    }
+
+    private static bool IsNamedTextSpan(XmlPart xml)
+        => xml.Is(OdfPackage.Text, "span") && !xml.Reader.IsEmptyElement
+            && xml.Reader.GetAttribute("style-name", OdfPackage.Text) is { Length: > 0 }
+            && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null;
+
+    private static async Task<bool> ReadNonWhitespaceAsync(XmlPart xml)
+    {
+        if (xml.Reader.NodeType is not (XmlNodeType.Text or XmlNodeType.CDATA)) { return false; }
+        int count;
+        while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
+        {
+            if (xml.TextChunk(count).IndexOfAnyExcept(" \t\r\n") >= 0) { return true; }
+        }
+        return false;
     }
 
     private static async Task<DeletedNumberedItem?> ReadNumberedItemAsync(XmlPart xml)
@@ -943,12 +982,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         {
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { break; }
             if (reader.NodeType == XmlNodeType.Element) { plain = false; await xml.SkipElementAsync().ConfigureAwait(false); }
-            else if (plain && reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
-            {
-                int count;
-                while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
-                { hasText |= xml.TextChunk(count).IndexOfAnyExcept(" \t\r\n") >= 0; }
-            }
+            else if (plain && !hasText) { hasText = await ReadNonWhitespaceAsync(xml).ConfigureAwait(false); }
         } while (await xml.ReadAsync().ConfigureAwait(false));
         return plain && hasText;
     }
