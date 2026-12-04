@@ -9,6 +9,7 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
     private const string Text = OdfPackage.Text;
     private const string Table = OdfPackage.Table;
     private const string Draw = OdsDrawingReader.Draw;
+    private const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
     private readonly NamedShapeUnderlines named = new(budget, context);
     private Dictionary<string, StyleUse>? spans;
@@ -49,13 +50,14 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
                 styleName = styleFamily is null ? null : reader.GetAttribute("name", Style);
             }
             else if (automaticStyles && depth == 3 && styleFamily is { } family && styleName is { } name
-                && (ns, local) == (Style, "text-properties")
-                && reader.GetAttribute("text-underline-width", Style) == "bold"
-                && reader.GetAttribute("text-underline-style", Style) == "solid"
-                && reader.GetAttribute("text-underline-type", Style) is null or "single"
-                && reader.GetAttribute("text-underline-color", Style) is { } color)
+                && (ns, local) == (Style, "text-properties"))
             {
-                Track(family, name, color);
+                var underline = reader.GetAttribute("text-underline-width", Style) == "bold"
+                    && reader.GetAttribute("text-underline-style", Style) == "solid"
+                    && reader.GetAttribute("text-underline-type", Style) is null or "single"
+                    ? reader.GetAttribute("text-underline-color", Style) : null;
+                var spacing = family == StyleFamily.Text && reader.GetAttribute("letter-spacing", Fo) is not null;
+                if (underline is not null || spacing) { Track(family, name, underline, spacing); }
             }
             if (!body) { return false; }
         }
@@ -87,8 +89,12 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
         return false;
     }
 
-    public bool IsDirectShapeSpan(string name) =>
-        spans is not null && spans.TryGetValue(name, out var style) && style is { Used: true, Shared: false };
+    public bool IsDirectShapeUnderlineSpan(string name) => DirectShapeSpan(name)?.Underline == true;
+
+    public bool IsDirectShapeSpacingSpan(string name) => DirectShapeSpan(name)?.Spacing == true;
+
+    private StyleUse? DirectShapeSpan(string name) => spans is not null && spans.TryGetValue(name, out var style)
+        && style is { Used: true, Shared: false } ? style : null;
 
     public bool IsFrameTextStyle(StyleFamily family, string name) =>
         FrameStyle(family, name) is { Used: true, Shared: false };
@@ -165,17 +171,18 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
     private StyleUse? FrameStyle(StyleFamily family, string? name) =>
         name is not null && frameStyles is not null && frameStyles.TryGetValue((family, name), out var style) ? style : null;
 
-    private void Track(StyleFamily family, string name, string color)
+    private void Track(StyleFamily family, string name, string? color, bool spacing)
     {
         if (family == StyleFamily.Text)
         {
             if (spans?.ContainsKey(name) == true) { return; }
         }
-        else if (FrameStyle(family, name) is not null || !IsUnderlineColor(color)) { return; }
-        var bytes = checked((memory?.Bytes ?? 0) + 512 + (name.Length + (family == StyleFamily.Text ? 0 : color.Length)) * 4L);
+        else if (FrameStyle(family, name) is not null || color is null || !IsUnderlineColor(color)) { return; }
+        var bytes = checked((memory?.Bytes ?? 0) + 512 + (name.Length + (family == StyleFamily.Text ? 0 : color?.Length ?? 0)) * 4L);
         if (memory is null) { memory = context.Reserve(budget, bytes); }
         else { context.Grow(memory, bytes); }
-        if (family == StyleFamily.Text) { (spans ??= new(StringComparer.Ordinal)).Add(name, new()); }
+        if (family == StyleFamily.Text)
+        { (spans ??= new(StringComparer.Ordinal)).Add(name, new() { Underline = color is not null, Spacing = spacing }); }
         else { (frameStyles ??= []).Add((family, name), new() { Color = color }); }
     }
 
@@ -192,6 +199,8 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
     private sealed class StyleUse
     {
         public string? Color { get; init; }
+        public bool Underline { get; init; }
+        public bool Spacing { get; init; }
         public bool Used { get; set; }
         public bool Shared { get; set; }
         public bool Candidate { get; set; }

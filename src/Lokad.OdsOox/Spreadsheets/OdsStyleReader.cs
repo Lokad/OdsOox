@@ -97,10 +97,12 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
             && styles.ShapeUnderlines.IsNamedGraphicStyle(name);
         var shapeBold = namedShapeBold || scope == StyleScope.ContentAutomatic && !isDefault && (family switch
         {
-            StyleFamily.Text => styles.ShapeUnderlines.IsDirectShapeSpan(name),
+            StyleFamily.Text => styles.ShapeUnderlines.IsDirectShapeUnderlineSpan(name),
             StyleFamily.Graphic or StyleFamily.Paragraph => styles.ShapeUnderlines.IsFrameTextStyle(family.Value, name),
             _ => false
         });
+        var shapeSpacing = scope == StyleScope.ContentAutomatic && family == StyleFamily.Text && parent is null
+            && styles.ShapeUnderlines.IsDirectShapeSpacingSpan(name);
         var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
         {
@@ -131,7 +133,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                     if (!seen.Add(property)) { context.Invalid("A style property group is duplicated."); }
                     var next = ReadProperties(xml, property, document, family.Value, isDefault,
                         localTabStyle, scope == StyleScope.ContentAutomatic && !isDefault && family == StyleFamily.Graphic ? name : null,
-                        printStyle, shapeBold, deferWatermark, ref watermarkSource, ref activeRasterColor);
+                        printStyle, shapeBold, shapeSpacing, deferWatermark, ref watermarkSource, ref activeRasterColor);
                     if (family == StyleFamily.Graphic && patch.Direction is { } priorMode && next.Direction is { } nextMode && priorMode != nextMode)
                     { context.Invalid("Graphic and paragraph writing modes in one graphic style must agree."); }
                     var admitsTabStops = property == "paragraph-properties" && family is StyleFamily.Graphic or StyleFamily.Paragraph;
@@ -187,7 +189,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
     }
 
     private StylePatch ReadProperties(XmlPart xml, string property, bool document, StyleFamily family, bool isDefault,
-        string? localTabStyle, string? localGraphicStyle, bool printStyle, bool shapeBold, bool deferWatermark,
+        string? localTabStyle, string? localGraphicStyle, bool printStyle, bool shapeBold, bool shapeSpacing, bool deferWatermark,
         ref string? watermarkSource, ref bool activeRasterColor)
     {
         var patch = new StylePatch();
@@ -217,6 +219,8 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                     else if (family != StyleFamily.Cell && TextLanguage.IsAttribute(ns, name)) { hasLanguages = true; }
                     else if (family != StyleFamily.Cell && ns == Style && name == "letter-kerning")
                     { font = font with { Kerning = Boolean(value.AsSpan().Trim(" \t\r\n")) }; }
+                    else if (shapeSpacing && ns == Fo && name == "letter-spacing" && ShapeLetterSpacing(value) is { } spacing)
+                    { font = font with { LetterSpacing = spacing }; }
                     else if (ns == Fo && name == "color") { font = font with { Color = Color(value) }; }
                     else if (ns == Style && name == "use-window-font-color") { }
                     else if (printStyle && ns == Style && name == "text-position" && PrintPosition(value) is { } position)
@@ -693,6 +697,23 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
     {
         if (!OdfLexical.TryRgbColor(value, out var rgb)) { context.Invalid("An RGB style color is invalid."); }
         return "FF" + rgb;
+    }
+
+    private int? ShapeLetterSpacing(string value)
+    {
+        var text = value.AsSpan().Trim(" \t\r\n");
+        if (text is "normal") { return 0; }
+        var (numerator, denominator) = OdfLexical.LengthUnit(text) switch
+        {
+            OdfLengthUnit.Inch => (7200m, 1m), OdfLengthUnit.Centimeter => (360000m, 127m),
+            OdfLengthUnit.Millimeter => (36000m, 127m), OdfLengthUnit.Point => (100m, 1m),
+            OdfLengthUnit.Pica => (1200m, 1m), _ => (0m, 1m)
+        };
+        if (numerator == 0 || OdfLexical.SignedDecimal(text[..^2], context.CancellationToken) != DecimalSyntax.Valid
+            || !decimal.TryParse(text[..^2], NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out var number)
+            || Math.Abs(number) > 400000m * denominator / numerator) { return null; }
+        return (int)decimal.Round(number * numerator / denominator, 0, MidpointRounding.AwayFromZero);
     }
 
     // ODF absolute lengths are converted to points without ambient DPI or culture.

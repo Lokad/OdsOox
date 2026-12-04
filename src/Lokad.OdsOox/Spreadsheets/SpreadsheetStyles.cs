@@ -575,6 +575,7 @@ internal sealed class SpreadsheetStyles : IDisposable
             Family = face.Family, AutomaticColor = patch.AutomaticColor ?? original.Latin.AutomaticColor,
             PrintPosition = patch.PrintPosition ?? original.Latin.PrintPosition,
             Kerning = patch.Kerning ?? original.Latin.Kerning,
+            LetterSpacing = shapeText ? patch.LetterSpacing ?? original.Latin.LetterSpacing : null,
             UnderlineColor = patch.UnderlineColor ?? original.Latin.UnderlineColor,
             BoldShapeUnderline = shapeText && patch.ShapeUnderlineWeight(original.Latin.BoldShapeUnderline) == true,
             ImplicitShapeUnderlineType = shapeText && underlineType == "double"

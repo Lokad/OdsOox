@@ -9,6 +9,7 @@ internal sealed record FontSpec(string Name, double Size, bool Bold, bool Italic
     public bool? AutomaticColor { get; init; }
     public PrintTextPosition PrintPosition { get; init; }
     public bool? Kerning { get; init; }
+    public int? LetterSpacing { get; init; }
     public string? UnderlineColor { get; init; }
     public bool ImplicitShapeUnderlineType { get; init; }
     public string Underline => UnderlineStyle == "none" || UnderlineType == "none" ? "none" : UnderlineType;
@@ -54,6 +55,7 @@ internal sealed record FontPatch
     public bool? AutomaticColor { get; init; }
     public PrintTextPosition? PrintPosition { get; init; }
     public bool? Kerning { get; init; }
+    public int? LetterSpacing { get; init; }
     public SpreadsheetTextLanguages? Languages { get; init; }
     public int Characters => checked(Latin.Characters + Asian.Characters + Complex.Characters + (int)(Languages?.Characters ?? 0));
     public bool HasScriptProfiles => Asian != FontProfile.Empty || Complex != FontProfile.Empty;
@@ -92,7 +94,7 @@ internal sealed record FontPatch
         Strike = child.Strike ?? Strike, Color = child.Color ?? Color,
         AutomaticColor = child.AutomaticColor ?? AutomaticColor,
         PrintPosition = child.PrintPosition ?? PrintPosition,
-        Kerning = child.Kerning ?? Kerning,
+        Kerning = child.Kerning ?? Kerning, LetterSpacing = child.LetterSpacing ?? LetterSpacing,
         Languages = Languages?.Overlay(child.Languages) ?? child.Languages
     };
 

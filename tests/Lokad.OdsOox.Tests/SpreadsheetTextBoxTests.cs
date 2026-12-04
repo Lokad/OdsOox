@@ -115,6 +115,54 @@ public sealed class SpreadsheetTextBoxTests
         }
     }
 
+    [Theory]
+    [InlineData("0.0472in", "340")]
+    [InlineData("-0.0236in", "-170")]
+    [InlineData("normal", "0")]
+    public async Task DirectShapeSpansKeepEditableLetterSpacing(string value, string native)
+    {
+        using var source = TrackingSource(value, "", "");
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var a = SpreadsheetImageTests.A;
+            var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
+            var runs = drawing.Descendants(a + "r").ToArray();
+            Assert.Equal(new[] { "Before ", "tracked", " after" }, runs.Select(r => r.Element(a + "t")?.Value));
+            Assert.Equal(new[] { null, native, null }, runs.Select(r => (string?)r.Element(a + "rPr")?.Attribute("spc")));
+        });
+    }
+
+    [Theory]
+    [InlineData("0.0472in", "", "<text:span text:style-name=\"Tracking\">cell</text:span>")]
+    [InlineData("0.0472in", " style:parent-style-name=\"Untracked\"", "")]
+    [InlineData("2px", "", "")]
+    [InlineData("5000pt", "", "")]
+    public async Task SharedInheritedAndUnrepresentableTrackingKeepTheirDiagnostic(string value, string parent, string cell)
+    {
+        using var source = TrackingSource(value, parent, cell);
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        using var output = new MemoryStream(); var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains("}letter-spacing on element", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var a = SpreadsheetImageTests.A;
+        var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
+        Assert.Equal("Before tracked after", string.Concat(drawing.Descendants(a + "t").Select(t => t.Value)));
+        Assert.Empty(drawing.Descendants(a + "rPr").Attributes("spc"));
+    }
+
+    private static MemoryStream TrackingSource(string value, string parent, string cell)
+    {
+        const string styles = "<office:styles><style:style style:name=\"G\" style:family=\"graphic\"><style:graphic-properties draw:fill=\"none\" draw:stroke=\"none\"/></style:style><style:style style:name=\"Untracked\" style:family=\"text\"/></office:styles>";
+        const string ns = " xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
+        var automatic = $"<office:automatic-styles><style:style style:name=\"Tracking\" style:family=\"text\"{parent}><style:text-properties fo:letter-spacing=\"{value}\"/></style:style></office:automatic-styles>";
+        var table = "<table:table" + ns + " table:name=\"Frames\"><table:shapes><draw:frame draw:style-name=\"G\" svg:width=\"2cm\" svg:height=\"1cm\"><draw:text-box><text:p>Before <text:span text:style-name=\"Tracking\">tracked</text:span> after</text:p></draw:text-box></draw:frame></table:shapes><table:table-column/><table:table-row><table:table-cell office:value-type=\"string\"><text:p>Body " + cell + "</text:p></table:table-cell></table:table-row></table:table>";
+        return SpreadsheetStyleTests.Package(styles.Replace("<office:styles>", "<office:styles" + ns + ">", StringComparison.Ordinal), automatic, table);
+    }
+
     [Fact]
     public async Task BooleanAliasesAndXmlWhitespaceKeepFixedTextBoxBytes()
     {

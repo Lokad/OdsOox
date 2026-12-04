@@ -245,6 +245,7 @@ internal static class XlsxShapeWriter
             if (language is not null) { await Attr("lang", language).ConfigureAwait(false); }
             // The enabled threshold covers the supported 1–409 pt sizes. Excel treats zero as off.
             if (font.Kerning is { } kerning) { await Attr("kern", kerning ? "100" : "400000").ConfigureAwait(false); }
+            if (font.LetterSpacing is { } spacing) { await Number("spc", spacing).ConfigureAwait(false); }
             await Number("sz", (long)Math.Round(font.Size * 100, MidpointRounding.AwayFromZero)).ConfigureAwait(false);
             await Attr("b", font.Bold ? "1" : "0").ConfigureAwait(false); await Attr("i", font.Italic ? "1" : "0").ConfigureAwait(false);
             await Attr("u", font.Underline switch
