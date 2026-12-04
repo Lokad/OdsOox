@@ -27,6 +27,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private const string SaudiArabicLocale = "401";
     private const string TaiwaneseLocale = "404";
     private const string ThaiLocale = "41E";
+    private const string ThaiNumeralLocale = "D00041E";
     private const string ThaiBahtPicture = "[$฿-41E]";
     private const string UnsupportedDigitSystem = "This numeral transliteration has no qualified mapping; Western digits are used.";
     private const string NonzeroSection = "[<>0]";
@@ -75,7 +76,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var persianDate = kind == NumberFormatKind.Date && locale == PersianLocale;
         var arabic = IsArabicLocale(locale);
         var digits = ReadDigits(xml.Reader, locale, kind.Value);
-        var thaiNumeric = digits == DigitSystem.Thai && !thaiDate;
+        var thaiTime = digits == DigitSystem.Thai && kind == NumberFormatKind.Time;
+        var thaiNumeric = digits == DigitSystem.Thai && !thaiDate && !thaiTime;
         var indicCurrencySymbol = kind == NumberFormatKind.Currency && digits is DigitSystem.Devanagari or DigitSystem.Bengali
             ? IndicCurrencySymbol(locale) : null;
         var explicitIndicCurrencySymbol = false;
@@ -567,12 +569,12 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             };
             if (display && numericFields == 1 && fill is null && !omittedFields && context.WarningsReported == initialWarnings)
             {
-                locale = "D00041E";
+                locale = ThaiNumeralLocale;
                 if (kind == NumberFormatKind.Currency) { tokens[0] = (ThaiBahtPicture, '\0'); }
             }
             else { Unsupported(UnsupportedDigitSystem); }
         }
-        else if (digits == DigitSystem.Thai) { Unsupported("Thai numerals in a style without date fields have no qualified mapping; Western digits are used."); }
+        else if (digits == DigitSystem.Thai && !thaiTime) { Unsupported("Thai numerals in a style without date fields have no qualified mapping; Western digits are used."); }
         else if (digits == DigitSystem.Burmese) { locale = "10010455"; } // Burmese numerals, Gregorian calendar, Myanmar locale.
         else if (locale is not null && (digits == DigitSystem.ArabicIndic || hasDateField && (arabic || locale == HebrewLocale)))
         {
@@ -609,7 +611,17 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             if (token.Field != '\0') { previous = token.Field; }
         }
         var mainCode = result.ToString();
-        if (digits is DigitSystem.Devanagari or DigitSystem.Bengali)
+        if (thaiTime)
+        {
+            if (mainCode is ("hh\":\"mm\":\"ss" or "[hh]\":\"mm\":\"ss" or "[hh]\":\"mm\":\"ss.000")
+                && fill is null && !omittedFields && context.WarningsReported == initialWarnings)
+            {
+                mainCode = mainCode.Replace("\":\"", @"\:", StringComparison.Ordinal);
+                locale = ThaiNumeralLocale;
+            }
+            else { Unsupported(UnsupportedDigitSystem); }
+        }
+        else if (digits is DigitSystem.Devanagari or DigitSystem.Bengali)
         {
             var literalCurrency = $"\"{indicCurrencySymbol}\"";
             var qualifiedCurrency = explicitIndicCurrencySymbol
@@ -994,7 +1006,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         if (style is null or "short")
         {
             if (locale == ThaiLocale && (kind == NumberFormatKind.Date && format is ("1" or "\u0e51")
-                || !chart && format == "\u0e51" && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage or NumberFormatKind.Currency))
+                || !chart && format == "\u0e51" && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage or NumberFormatKind.Currency or NumberFormatKind.Time))
                 && (language is null && country is null
                 || string.Equals(language, "th", StringComparison.OrdinalIgnoreCase) && string.Equals(country, "TH", StringComparison.OrdinalIgnoreCase)))
             { return format == "\u0e51" ? DigitSystem.Thai : DigitSystem.Western; }

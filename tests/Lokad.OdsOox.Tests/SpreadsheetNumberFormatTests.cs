@@ -124,6 +124,60 @@ public sealed class SpreadsheetNumberFormatTests
         Assert.Equal(expected, Code(zip, cell));
     }
 
+    [Theory]
+    [InlineData(true, "long", "0", "TH", "short", """[$-D00041E]hh\:mm\:ss""", true)]
+    [InlineData(false, "long", "0", "TH", "short", """[$-D00041E][hh]\:mm\:ss""", true)]
+    [InlineData(false, "long", "3", "TH", "short", """[$-D00041E][hh]\:mm\:ss.000""", true)]
+    [InlineData(false, "long", "2", "TH", "short", """[$-41E][hh]":"mm":"ss.00""", false)]
+    [InlineData(false, "short", "0", "TH", "short", """[$-41E][h]":"mm":"ss""", false)]
+    [InlineData(false, "long", "0", "GB", "short", """[$-41E][hh]":"mm":"ss""", false)]
+    [InlineData(false, "long", "0", "TH", "long", """[$-41E][hh]":"mm":"ss""", false)]
+    public async Task ThaiTimePicturesRetainQualifiedClockAndElapsedDigits(bool truncate, string hourWidth, string precision,
+        string transliterationCountry, string transliterationStyle, string expected, bool qualified)
+    {
+        const string unsupported = "This numeral transliteration has no qualified mapping; Western digits are used.";
+        var styles = $"""
+            <office:automatic-styles>
+              <number:time-style style:name="N" number:language="th" number:country="TH"
+                  number:truncate-on-overflow="{(truncate ? "true" : "false")}" number:transliteration-format="๑"
+                  number:transliteration-language="th" number:transliteration-country="{transliterationCountry}"
+                  number:transliteration-style="{transliterationStyle}">
+                <number:hours number:style="{hourWidth}"/><number:text>:</number:text>
+                <number:minutes number:style="long"/><number:text>:</number:text>
+                <number:seconds number:style="long" number:decimal-places="{precision}"/>
+              </number:time-style>
+              <style:style style:name="ThaiTime" style:family="table-cell" style:data-style-name="N"/>
+            </office:automatic-styles>
+            """;
+        const string time = """
+            <table:table-cell table:style-name="ThaiTime" office:value-type="time" office:time-value="PT108H00M00S"/>
+            """;
+        using var source = SpreadsheetStyleTests.Package("", styles, Table(time));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (!qualified)
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(source, output,
+                new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Equal(0, output.Length);
+            Assert.Equal(unsupported, Assert.Single(sink.Diagnostics).Message);
+            source.Position = 0;
+            sink.Diagnostics.Clear();
+        }
+        await SpreadsheetConverter.ConvertAsync(source, output,
+            new(qualified ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cell = Cell(zip);
+        Assert.Equal("n", cell.Attribute("t")?.Value);
+        Assert.Equal("4.5", cell.Element(Main + "v")?.Value);
+        Assert.Equal(expected, Code(zip, cell));
+        if (qualified) { Assert.Empty(sink.Diagnostics); }
+        else { Assert.Equal(unsupported, Assert.Single(sink.Diagnostics).Message); }
+        Assert.Equal(0, budget.Current);
+    }
+
     [Fact]
     public async Task NativeThaiBahtTokenKeepsTheMixedScriptFontDiagnostic()
     {
