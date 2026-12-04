@@ -845,39 +845,133 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         static async Task<string?> ReadLegendOwnerAsync(XmlPart xml)
         {
             var reader = xml.Reader;
-            var chartDepth = -1;
-            var plotDepth = -1;
-            string? legend = null;
-            var columns = false;
-            var lines = false;
-            while (await xml.ReadAsync().ConfigureAwait(false))
+            while (await xml.ReadAsync().ConfigureAwait(false) && reader.NodeType != XmlNodeType.Element) { }
+            if (!xml.Is(Office, "document-content") || reader.IsEmptyElement) { return null; }
+
+            var possibleStyle = false;
+            while (await ReadChildAsync(xml, 0).ConfigureAwait(false))
             {
-                if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == chartDepth) { break; }
-                if (reader.NodeType != XmlNodeType.Element) { continue; }
-                if (chartDepth < 0 && xml.Is(Chart, "chart"))
+                if (xml.Is(Office, "automatic-styles"))
                 {
-                    if (reader.GetAttribute("href", Xlink) != "."
-                        || Kind(reader, reader.GetAttribute("class", Chart)) != SpreadsheetChartKind.Bar) { return null; }
-                    chartDepth = reader.Depth;
+                    possibleStyle = await HasPossibleLegendStyleAsync(xml).ConfigureAwait(false);
+                    if (!possibleStyle) { return null; }
+                    continue;
                 }
-                else if (reader.Depth == chartDepth + 1 && xml.Is(Chart, "legend")
-                    && reader.GetAttribute("legend-position", Chart) is "end" or "bottom")
+                if (!xml.Is(Office, "body"))
                 {
-                    legend = reader.GetAttribute("style-name", Chart);
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                    continue;
                 }
-                else if (reader.Depth == chartDepth + 1 && xml.Is(Chart, "plot-area"))
-                {
-                    plotDepth = reader.Depth;
-                }
-                else if (plotDepth >= 0 && reader.Depth == plotDepth + 1 && xml.Is(Chart, "series"))
-                {
-                    var seriesClass = reader.GetAttribute("class", Chart);
-                    columns |= seriesClass is null || Kind(reader, seriesClass) == SpreadsheetChartKind.Bar;
-                    lines |= Kind(reader, seriesClass) == SpreadsheetChartKind.Line;
-                }
-                if (legend is not null && columns && lines) { return legend; }
+                if (!possibleStyle || !await EnterChildAsync(xml, Office, "chart").ConfigureAwait(false)
+                    || !await EnterChildAsync(xml, Chart, "chart").ConfigureAwait(false)
+                    || reader.GetAttribute("href", Xlink) != "."
+                    || Kind(reader, reader.GetAttribute("class", Chart)) != SpreadsheetChartKind.Bar)
+                { return null; }
+                return await ReadCombinationAsync(xml).ConfigureAwait(false);
             }
             return null;
+        }
+
+        static async Task<bool> HasPossibleLegendStyleAsync(XmlPart xml)
+        {
+            var reader = xml.Reader;
+            if (reader.IsEmptyElement) { return false; }
+            var containers = reader.Depth;
+            while (await ReadChildAsync(xml, containers).ConfigureAwait(false))
+            {
+                if (!xml.Is(Style, "style") || reader.GetAttribute("family", Style) != "chart" || reader.IsEmptyElement)
+                {
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                    continue;
+                }
+                var position = false;
+                var paint = false;
+                var font = false;
+                var depth = reader.Depth;
+                while (await ReadChildAsync(xml, depth).ConfigureAwait(false))
+                {
+                    position |= xml.Is(Style, "chart-properties") && reader.GetAttribute("auto-position", Chart) is "true" or "1";
+                    paint |= xml.Is(Style, "graphic-properties") && reader.GetAttribute("fill", Draw) == "solid"
+                        && reader.GetAttribute("stroke-color", Svg) is not null;
+                    font |= xml.Is(Style, "text-properties") && ReadLegendFontSize(xml).HasValue;
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                    if (position && paint && font) { return true; }
+                }
+            }
+            return false;
+        }
+
+        static async Task<string?> ReadCombinationAsync(XmlPart xml)
+        {
+            var reader = xml.Reader;
+            if (reader.IsEmptyElement) { return null; }
+            var depth = reader.Depth;
+            string? legend = null;
+            var combination = false;
+            while (await ReadChildAsync(xml, depth).ConfigureAwait(false))
+            {
+                if (xml.Is(Chart, "legend"))
+                {
+                    if (reader.GetAttribute("legend-position", Chart) is not ("end" or "bottom")
+                        || reader.GetAttribute("style-name", Chart) is not { } style)
+                    { return null; }
+                    legend = style;
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                }
+                else if (xml.Is(Chart, "plot-area"))
+                {
+                    if (!await HasCombinationSeriesAsync(xml).ConfigureAwait(false)) { return null; }
+                    combination = true;
+                }
+                else { await xml.SkipElementAsync().ConfigureAwait(false); }
+
+                if (legend is not null && combination) { return legend; }
+            }
+            return null;
+        }
+
+        static async Task<bool> HasCombinationSeriesAsync(XmlPart xml)
+        {
+            var reader = xml.Reader;
+            if (reader.IsEmptyElement) { return false; }
+            var depth = reader.Depth;
+            var columns = false;
+            var lines = false;
+            while (await ReadChildAsync(xml, depth).ConfigureAwait(false))
+            {
+                if (xml.Is(Chart, "series"))
+                {
+                    var value = reader.GetAttribute("class", Chart);
+                    var kind = value is null ? SpreadsheetChartKind.Bar : Kind(reader, value);
+                    if (kind == SpreadsheetChartKind.Bar && !lines) { columns = true; }
+                    else if (kind == SpreadsheetChartKind.Line && columns) { lines = true; }
+                    else { return false; }
+                }
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
+            return lines;
+        }
+
+        static async Task<bool> EnterChildAsync(XmlPart xml, string ns, string name)
+        {
+            if (xml.Reader.IsEmptyElement) { return false; }
+            var depth = xml.Reader.Depth;
+            while (await ReadChildAsync(xml, depth).ConfigureAwait(false))
+            {
+                if (xml.Is(ns, name)) { return true; }
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
+            return false;
+        }
+
+        static async Task<bool> ReadChildAsync(XmlPart xml, int depth)
+        {
+            var reader = xml.Reader;
+            while (await xml.ReadAsync().ConfigureAwait(false) && reader.Depth > depth)
+            {
+                if (reader.NodeType == XmlNodeType.Element && reader.Depth == depth + 1) { return true; }
+            }
+            return false;
         }
     }
 

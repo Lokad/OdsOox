@@ -915,25 +915,7 @@ public sealed class SpreadsheetChartLocalDataTests
     public async Task CalcAutomaticCombinationLegendMapsUniformFontAndDiagnosesOtherLayouts(
         string dock, string expansion, string automatic, string asianSize, bool retained, string? warning)
     {
-        using var source = await LocalLegendAsync("outline-wall", chart =>
-        {
-            XNamespace svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
-            XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
-            var legend = Assert.Single(chart.Elements(OdfChart + "legend"));
-            legend.SetAttributeValue(OdfChart + "legend-position", dock);
-            legend.SetAttributeValue(Style + "legend-expansion", expansion);
-            legend.SetAttributeValue(svg + "x", "1cm");
-            legend.SetAttributeValue(svg + "y", "2cm");
-            var document = Assert.IsType<XDocument>(chart.Document);
-            var legendStyle = Assert.Single(document.Descendants(Style + "style"),
-                e => (string?)e.Attribute(Style + "name") == "LegendPaint");
-            Assert.Single(legendStyle.Elements(Style + "graphic-properties")).Attribute(Draw + "stroke")?.Remove();
-            legendStyle.AddFirst(new XElement(Style + "chart-properties", new XAttribute(OdfChart + "auto-position", automatic)));
-            legendStyle.Add(new XElement(Style + "text-properties", new XAttribute(fo + "font-size", "16pt"),
-                new XAttribute(Style + "font-size-asian", asianSize), new XAttribute(Style + "font-size-complex", "16pt")));
-            var plot = Assert.Single(chart.Elements(OdfChart + "plot-area"));
-            plot.Elements(OdfChart + "series").Last().SetAttributeValue(OdfChart + "class", "chart:line");
-        });
+        using var source = await CalcAutomaticLegendAsync(dock, expansion, automatic, asianSize, null);
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(32 * 1024 * 1024);
         var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
@@ -972,6 +954,72 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.Single(chart.Descendants(C + "lineChart"));
         Assert.Empty(chart.Descendants(C + "f"));
     }
+
+    [Theory]
+    [InlineData("masked-owner", true)]
+    [InlineData("sibling-series", false)]
+    public async Task AutomaticCombinationLegendRequiresDirectChartAndPlotOwnership(string mutation, bool retained)
+    {
+        using var source = await CalcAutomaticLegendAsync("end", "high", "true", "16pt", chart =>
+        {
+            if (mutation == "masked-owner")
+            {
+                var document = Assert.IsType<XDocument>(chart.Document);
+                var automatic = Assert.Single(document.Descendants(Office + "automatic-styles"));
+                automatic.AddFirst(new XElement(Style + "style", new XAttribute(Style + "name", "MaskedChart"),
+                    new XAttribute(Style + "family", "paragraph"),
+                    new XElement(OdfChart + "chart", new XAttribute(OdfChart + "class", "chart:line"))));
+            }
+            else
+            {
+                var plot = Assert.Single(chart.Elements(OdfChart + "plot-area"));
+                var line = plot.Elements(OdfChart + "series").Last();
+                line.Remove();
+                plot.AddAfterSelf(new XElement(OdfChart + "footer", line));
+            }
+        });
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        if (retained)
+        {
+            var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+            Assert.Single(chart.Descendants(C + "lineChart"));
+            Assert.Equal("1600", (string?)Assert.Single(chart.Descendants(C + "legend").Descendants(A + "defRPr")).Attribute("sz"));
+        }
+        else
+        {
+            Assert.Null(zip.GetEntry("xl/charts/chart1.xml"));
+            Assert.Contains(diagnostics.Diagnostics, row => row.Message.Contains("text-properties", StringComparison.Ordinal));
+            Assert.Contains(diagnostics.Diagnostics, row => row.Message.Contains("}y on element", StringComparison.Ordinal));
+            Assert.Contains(diagnostics.Diagnostics, row => row.Message.Contains("}legend-expansion on element", StringComparison.Ordinal));
+        }
+    }
+
+    private static Task<MemoryStream> CalcAutomaticLegendAsync(string dock, string expansion, string automatic, string asianSize,
+        Action<XElement>? change)
+        => LocalLegendAsync("outline-wall", chart =>
+        {
+            XNamespace svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+            XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+            var legend = Assert.Single(chart.Elements(OdfChart + "legend"));
+            legend.SetAttributeValue(OdfChart + "legend-position", dock);
+            legend.SetAttributeValue(Style + "legend-expansion", expansion);
+            legend.SetAttributeValue(svg + "x", "1cm");
+            legend.SetAttributeValue(svg + "y", "2cm");
+            var document = Assert.IsType<XDocument>(chart.Document);
+            var legendStyle = Assert.Single(document.Descendants(Style + "style"),
+                e => (string?)e.Attribute(Style + "name") == "LegendPaint");
+            Assert.Single(legendStyle.Elements(Style + "graphic-properties")).Attribute(Draw + "stroke")?.Remove();
+            legendStyle.AddFirst(new XElement(Style + "chart-properties", new XAttribute(OdfChart + "auto-position", automatic)));
+            legendStyle.Add(new XElement(Style + "text-properties", new XAttribute(fo + "font-size", "16pt"),
+                new XAttribute(Style + "font-size-asian", asianSize), new XAttribute(Style + "font-size-complex", "16pt")));
+            var plot = Assert.Single(chart.Elements(OdfChart + "plot-area"));
+            plot.Elements(OdfChart + "series").Last().SetAttributeValue(OdfChart + "class", "chart:line");
+            change?.Invoke(chart);
+        });
 
     [Theory]
     [InlineData("manual-overlay", "style-name")]
