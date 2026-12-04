@@ -632,12 +632,15 @@ internal sealed partial class OpenFormula
     private string? CompileRegression(MappedCall call, bool wholeCell)
     {
         var coefficients = call.Name is "LINEST" or "LOGEST";
+        var predictionVector = !coefficients && authoredMatrix is not null;
+        var count = call.Arguments.Count;
         var unsupported = $"Unsupported formula function: {call.Name}.";
         if (!wholeCell || namedDefinition || validationScalar || validationRange
-            || call.Arguments.Count < (coefficients ? 1 : 3) || call.Arguments.Count > 4)
+            || count < (coefficients || predictionVector ? 1 : 3) || count > 4)
         { return UnsupportedReference(unsupported); }
 
-        var implicitPredictor = coefficients && (call.Arguments.Count == 1 || call.Arguments[1].Start == call.Arguments[1].End);
+        var implicitPredictor = count < 2 || IsEmpty(1);
+        var implicitPrediction = predictionVector && (count < 3 || IsEmpty(2));
         var pointTest = "";
         if (coefficients)
         {
@@ -655,8 +658,9 @@ internal sealed partial class OpenFormula
         }
         else if (authoredMatrix is { } output)
         {
-            if (!MatchesPredictionVector(output)) { return UnsupportedReference(unsupported); }
-            pointTest = $",ISREF({TokenText(call.Arguments[2])})";
+            // The qualified forms omit trailing operands or leave an empty slot before an authored operand.
+            if (IsEmpty(count - 1) || !MatchesPredictionVector(output)) { return UnsupportedReference(unsupported); }
+            if (!implicitPrediction) { pointTest = $",ISREF({TokenText(call.Arguments[2])})"; }
         }
         else
         {
@@ -673,14 +677,17 @@ internal sealed partial class OpenFormula
         var knownY = TokenText(call.Arguments[0]);
         var native = NativeCall(call.Name, call.Arguments.Select((argument, index)
             => coefficients && index == 2 && argument.Start == argument.End ? "TRUE()" : TokenText(argument)));
-        var liveRanges = implicitPredictor ? $"ISREF({knownY})"
-            : $"AND(ISREF({knownY}),ISREF({TokenText(call.Arguments[1])}){pointTest})";
+        var predictorTest = implicitPredictor ? "" : $",ISREF({TokenText(call.Arguments[1])})";
+        var liveRanges = implicitPredictor && pointTest.Length == 0 ? $"ISREF({knownY})"
+            : $"AND(ISREF({knownY}){predictorTest}{pointTest})";
         var expression = $"IF(IFERROR({liveRanges},FALSE()),{native},{ReferenceErrorFormula})";
         CheckNesting(expression, call.Name);
-        var deletion = implicitPredictor ? "A deleted response range can reopen with a different error in XLSX and ODS."
-            : !coefficients && authoredMatrix is not null
-                ? "A deleted training range can retain #REF! where Calc reopens the ODS with Err:502 or Err:504. A deleted prediction range retains #REF! through reopening."
-                : "A deleted training range can retain #REF! where Calc reopens the ODS with Err:502.";
+        var deletion = predictionVector
+            ? "A deleted training range can retain #REF! where Calc reopens the ODS with Err:502 or Err:504."
+            : implicitPredictor ? "A deleted response range can reopen with a different error in XLSX and ODS."
+            : "A deleted training range can retain #REF! where Calc reopens the ODS with Err:502.";
+        if (predictionVector && !implicitPrediction)
+        { deletion += " A deleted prediction range retains #REF! through reopening."; }
         context.Unsupported($"{call.Name} retains the native fit, whose results can differ between editors for singular or nonnumeric data. {deletion}");
         return expression;
 
@@ -703,13 +710,15 @@ internal sealed partial class OpenFormula
         bool MatchesPredictionVector(MatrixExtent output)
         {
             if (LocalExtent(call.Arguments[0]) is not { } response
-                || LocalExtent(call.Arguments[1]) != response
-                || LocalExtent(call.Arguments[2]) is not { } prediction
-                || prediction != (output.Rows, output.Columns))
+                || !implicitPredictor && LocalExtent(call.Arguments[1]) != response)
             { return false; }
-            return response is { Rows: > 1, Columns: 1 } && prediction is { Rows: > 1, Columns: 1 }
-                || response is { Rows: 1, Columns: > 1 } && prediction is { Rows: 1, Columns: > 1 };
+            var prediction = implicitPrediction ? response : LocalExtent(call.Arguments[2]);
+            return prediction == (output.Rows, output.Columns)
+                && (response is { Rows: > 1, Columns: 1 } && prediction is { Rows: > 1, Columns: 1 }
+                    || response is { Rows: 1, Columns: > 1 } && prediction is { Rows: 1, Columns: > 1 });
         }
+
+        bool IsEmpty(int index) => call.Arguments[index].Start == call.Arguments[index].End;
 
         (int Rows, int Columns)? LocalExtent((int Start, int End) argument)
         {

@@ -104,6 +104,42 @@ public sealed class SpreadsheetTrendTests
     }
 
     [Theory]
+    [InlineData("TREND([.A1:.A4];;[.C1:.C2])", 1, 2, "AND(ISREF(A1:A4),ISREF(C1:C2))", "TREND(A1:A4,,C1:C2)")]
+    [InlineData("GROWTH([.A1:.D1];[.A2:.D2])", 4, 1, "AND(ISREF(A1:D1),ISREF(A2:D2))", "GROWTH(A1:D1,A2:D2)")]
+    [InlineData("TREND([.A1:.A4])", 1, 4, "ISREF(A1:A4)", "TREND(A1:A4)")]
+    [InlineData("GROWTH([.A1:.D1];;;FALSE())", 4, 1, "ISREF(A1:D1)", "GROWTH(A1:D1,,,FALSE())")]
+    [InlineData("TREND([.A1:.A4];[.B1:.B4];;TRUE())", 1, 4, "AND(ISREF(A1:A4),ISREF(B1:B4))", "TREND(A1:A4,B1:B4,,TRUE())")]
+    [InlineData("TREND([.A1:.A4];;[.C1:.C2];)", 1, 2, null, null)]
+    [InlineData("TREND([.A1:.A4];[.B1:.B4])", 1, 2, null, null)]
+    [InlineData("GROWTH([.A1:.D1];[.A2:.D2];)", 4, 1, null, null)]
+    public async Task PredictionVectorUsesGuardsForAuthoredOptionalOperands(string source, int columns, int rows,
+        string? guard, string? native)
+    {
+        var savedValues = Enumerable.Range(2, columns * rows).Select(value => value.ToString(CultureInfo.InvariantCulture)).ToArray();
+        using var input = MatrixResultInput(source, columns, rows, savedValues);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains(native is null ? "Unsupported formula function:" : "A deleted training range", Assert.Single(sink.Diagnostics).Message);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cells = SpreadsheetFormulaTests.Cells(zip).ToArray();
+        Assert.Equal(savedValues, cells.Select(cell => cell.Element(S + "v")?.Value));
+        var formula = cells[0].Element(S + "f");
+        if (native is null) { Assert.Null(formula); }
+        else
+        {
+            Assert.NotNull(formula);
+            Assert.Equal("array", (string?)formula.Attribute("t"));
+            Assert.Equal($"A10:{(string?)cells[^1].Attribute("r")}", (string?)formula.Attribute("ref"));
+            Assert.Equal($"IF(IFERROR({guard},FALSE()),{native},INDEX(0,2,1))", formula.Value);
+        }
+        Assert.All(cells.Skip(1), cell => Assert.Null(cell.Element(S + "f")));
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("LINEST", "", 2, "LINEST(A1:A5,B1:B5)")]
     [InlineData("LOGEST", ";FALSE();FALSE()", 2, "LOGEST(A1:A5,B1:B5,FALSE(),FALSE())")]
     [InlineData("LINEST", ";TRUE();TRUE()", 2, null)]
