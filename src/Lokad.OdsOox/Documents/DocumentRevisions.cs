@@ -877,7 +877,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         return false;
     }
 
-    private static bool IsNamedTextSpan(XmlPart xml)
+    public static bool IsNamedTextSpan(XmlPart xml)
         => xml.Is(OdfPackage.Text, "span") && !xml.Reader.IsEmptyElement
             && xml.Reader.GetAttribute("style-name", OdfPackage.Text) is { Length: > 0 }
             && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null;

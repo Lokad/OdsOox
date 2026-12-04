@@ -340,6 +340,46 @@ public sealed class TextDocumentVariableTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task AStyledDeletionKeepsBothEditableStaticGettersAndTheirFormatting(bool styleFirstGetter)
+    {
+        const string styles = """
+            <style:style style:name="Red" style:family="text"><style:text-properties fo:color="#9e2133"/></style:style>
+            <style:style style:name="Blue" style:family="text"><style:text-properties fo:color="#284ab0" fo:font-style="italic"/></style:style>
+            """;
+        var first = StaticGetter("HistoricalLabel", "FirstCache");
+        var leading = "<text:span text:style-name='Red'>Prefix</text:span> ";
+        var fragment = leading + (styleFirstGetter ? "<text:span text:style-name='Blue'>" + first + "</text:span>" : first)
+            + "<text:s/>" + StaticGetter("SecondLabel", "SecondCache");
+        var declarations = DeclareSecondHistoricalLabel("string", "string-value", "SecondValue");
+        using var source = Package(DeletedGetter(fragment) + declarations + HistoricalMark
+            + "<text:p>" + StaticGetter("HistoricalLabel", "LiveFirst") + " " + StaticGetter("SecondLabel", "LiveSecond") + "</text:p>",
+            styles, "");
+        await Inspect(await ConvertBytes(source), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            var deleted = Assert.Single(document.Descendants(W + "del"));
+            Assert.Equal("History Author", (string?)deleted.Attribute(W + "author"));
+            var historical = deleted.Descendants(W + "delInstrText").Select(node => node.Value).ToArray();
+            Assert.Equal(document.Descendants(W + "instrText").Select(node => node.Value), historical);
+            Assert.Equal(new[] { """DOCVARIABLE "HistoricalLabel" \* MERGEFORMAT""", """DOCVARIABLE "SecondLabel" \* MERGEFORMAT""" },
+                historical.Select(value => value.Trim()));
+            Assert.Equal("DeletedLeft Prefix FirstCache SecondCache DeletedRight",
+                string.Concat(deleted.Descendants(W + "delText").Select(node => node.Value)));
+            var firstResult = Assert.Single(deleted.Elements(W + "r"), run => run.Element(W + "delText")?.Value == "FirstCache");
+            if (styleFirstGetter)
+            {
+                Assert.Equal("284AB0", (string?)firstResult.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val"));
+                Assert.Equal("1", (string?)firstResult.Element(W + "rPr")?.Element(W + "i")?.Attribute(W + "val"));
+            }
+            var styledText = Assert.Single(deleted.Elements(W + "r"), run => run.Element(W + "delText")?.Value == "Prefix");
+            Assert.Equal("9E2133", (string?)styledText.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val"));
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task PairedDeletedStaticGettersShareOneNativeRevision(bool distinct)
     {
         var second = distinct ? "SecondLabel" : "HistoricalLabel";

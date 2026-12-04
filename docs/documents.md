@@ -917,12 +917,13 @@ attribution, empty deletions, unattached changes, unsupported formatting history
 tracking in comments or other page-story content, other mixed, overlapping or
 structural histories, and anchors outside the [supported comment profiles](#comments).
 
-One plain inline deletion in an ordinary main-story paragraph can keep static
-string user getters and wholly contained bookmark points and ranges in one revision.
-Nested and overlapping ranges keep separate endpoints. Word can retain a
-boundary point bookmark on acceptance. Bookmarked deletions need one source
-use and every getter and bookmark must qualify. Dangling references, crossing
-markers, deleted notes and other variable bindings need loss permission.
+One inline deletion in an ordinary main-story paragraph can keep static string user
+getters with plain text and named spans. A direct named span can also format a getter.
+Plain fragments can bind wholly contained bookmark points and ranges in the same revision.
+Nested and overlapping ranges keep separate endpoints. Word can retain a boundary point
+bookmark on acceptance. Bookmarked deletions need one source use and every getter and
+bookmark must qualify. Dangling references, crossing markers, deleted notes and other
+variable bindings need loss permission.
 
 With loss permission, a once-used plain inline deletion can keep one interior
 point comment and one static string getter in either order. Word can retain the

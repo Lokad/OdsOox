@@ -1326,7 +1326,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 }
                 else if (DocumentVariables.IsField(xml))
                 {
-                    if (deletionBody is not null && !(paragraph.GroupedDeletion && reader.Depth == depth + 1 && DocumentVariables.IsOrdinaryUserGetter(xml)))
+                    if (deletionBody is not null && !(paragraph.GroupedDeletion && DocumentVariables.IsOrdinaryUserGetter(xml)
+                        && (reader.Depth == depth + 1 || paragraph.GroupedDeletionAllowsStyledGetters && reader.Depth == depth + 2)))
                     { context.Unsupported("Deleted variable bindings have no qualified history mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
                     else { await new OdtVariableFieldReader(Variables, links, budget, context).WriteAsync(xml, paragraph, stylesDocument || noteBody is not null || commentBody, suppressIdentities, retainFieldCaches).ConfigureAwait(false); }
                 }
@@ -1593,7 +1594,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     var leading = properties.Format.Paragraph.LeadingIndent(properties.List, true, context);
                     if (priorInsertion is not null || priorFormatting is not null)
                     {
-                        await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, null).ConfigureAwait(false);
+                        await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, null, false).ConfigureAwait(false);
                         if (priorFormatting is not null) { await history.RevisionAsync(priorFormatting, false).ConfigureAwait(false); }
                     }
                     else if (plainHistoricalFragment)
@@ -1622,9 +1623,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                             context.Unsupported("Word can keep a deleted field's cached value after a variable edit and rejection. "
                                 + "Writer can split the native deletion into separate review actions. Lossy conversion retains the point comment and shared field binding.");
                         }
+                        var standaloneGetters = getters && !needsBookmarks && !needsComment;
                         if (crossingComments.HasValue || pointWithGetter || comment && !needsGetter
-                            || getters && !needsBookmarks && !needsComment || bookmarks && (!needsGetters || getters))
-                        { await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, crossingComments).ConfigureAwait(false); }
+                            || standaloneGetters || bookmarks && (!needsGetters || getters))
+                        { await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, crossingComments, standaloneGetters).ConfigureAwait(false); }
                     }
                     await WriteParagraphContentAsync(xml, writer, history, properties.Format.Paragraph, leading, null, false).ConfigureAwait(false);
                     index++;

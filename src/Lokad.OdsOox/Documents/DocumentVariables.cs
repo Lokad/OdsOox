@@ -42,7 +42,8 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
         long pendingBytes = 0;
         long deletedGetterBytes = 0;
         XmlSourcePosition deletedParagraphPosition = default;
-        var plainDeletedParagraph = false;
+        var eligibleDeletedParagraph = false;
+        var styledDeletedParagraph = false;
         var hasDeletedBookmarks = false;
         var hasDeletedComment = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
@@ -52,7 +53,8 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
             {
                 if (r.Depth == rootDepth) { break; }
                 if (frames[^1].Depth != r.Depth) { continue; }
-                if (frames[^1].Kind == Kind.DeletedParagraph && plainDeletedParagraph && deletedGetters is { Count: > 0 })
+                if (frames[^1].Kind == Kind.DeletedParagraph && eligibleDeletedParagraph && deletedGetters is { Count: > 0 }
+                    && (!styledDeletedParagraph || !hasDeletedBookmarks && !hasDeletedComment))
                 {
                     var size = 256 + deletedGetters.Count * 8L;
                     foreach (var name in deletedGetters)
@@ -81,15 +83,18 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
                     if (r.Depth != rootDepth + 1) { context.Invalid("Variable declarations must precede story content at its root."); }
                     await ReadDeclarationsAsync(xml).ConfigureAwait(false); continue;
                 }
-                var kind = history ? Kind.TrackedChanges : Child(parent, r.NamespaceURI, r.LocalName);
+                var namedDeletedSpan = parent == Kind.DeletedParagraph && DocumentRevisions.IsNamedTextSpan(xml);
+                var kind = history ? Kind.TrackedChanges : namedDeletedSpan ? Kind.DeletedSpan : Child(parent, r.NamespaceURI, r.LocalName);
                 if (kind == Kind.DeletedParagraph)
                 {
-                    plainDeletedParagraph = true;
+                    eligibleDeletedParagraph = true;
+                    styledDeletedParagraph = false;
                     hasDeletedBookmarks = hasDeletedComment = false;
                     deletedGetters?.Clear();
                     deletedParagraphPosition = xml.ParagraphPosition;
                 }
-                var ordinaryDeletedGetter = parent == Kind.DeletedParagraph && IsOrdinaryUserGetter(xml);
+                var deletedText = parent is Kind.DeletedParagraph or Kind.DeletedSpan;
+                var ordinaryDeletedGetter = deletedText && IsOrdinaryUserGetter(xml);
                 if (ordinaryDeletedGetter)
                 {
                     var name = r.GetAttribute("name", OdfPackage.Text);
@@ -103,7 +108,7 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
                         (pendingHistoricalNames ??= new(StringComparer.Ordinal)).Add(name);
                         canonicalName = name;
                     }
-                    if (plainDeletedParagraph && (deletedGetters is null || !deletedGetters.Contains(canonicalName)))
+                    if (eligibleDeletedParagraph && (deletedGetters is null || !deletedGetters.Contains(canonicalName)))
                     {
                         var required = 128 + 64L * ((deletedGetters?.Count ?? 0) + 1L);
                         if (required > deletedGetterBytes)
@@ -136,13 +141,14 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
                         if (!targets.TryAdd(reference, (definition, !story && parent is Kind.Paragraph or Kind.Inline, null))) { context.Invalid("A sequence reference name is duplicated."); }
                     }
                 }
-                if (parent == Kind.DeletedParagraph && !ordinaryDeletedGetter && !xml.Is(OdfPackage.Text, "s"))
+                if (deletedText && !ordinaryDeletedGetter && !xml.Is(OdfPackage.Text, "s"))
                 {
-                    if (DocumentLinks.IsBookmarkToken(xml)) { hasDeletedBookmarks = true; }
-                    else if (xml.Is(OdfPackage.Office, "annotation")
+                    if (namedDeletedSpan) { styledDeletedParagraph = true; }
+                    else if (parent == Kind.DeletedParagraph && DocumentLinks.IsBookmarkToken(xml)) { hasDeletedBookmarks = true; }
+                    else if (parent == Kind.DeletedParagraph && xml.Is(OdfPackage.Office, "annotation")
                         && comments?.IsHistoricalPointWithGetter(deletedParagraphPosition, xml.AnnotationPosition) == true)
                     { hasDeletedComment = true; }
-                    else { plainDeletedParagraph = false; }
+                    else { eligibleDeletedParagraph = false; }
                 }
                 if (!r.IsEmptyElement)
                 {
@@ -285,7 +291,7 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
     private void Admit(long characters) => AdmitBytes(checked(8192 + characters * 8));
     private void AdmitBytes(long amount) { bytes = checked(bytes + amount); context.Grow(retained, Math.Max(65536, bytes)); }
     public void Dispose() => retained.Dispose();
-    private enum Kind { Block, Index, Paragraph, Inline, List, Item, Table, Row, Cell, Note, TrackedChanges, ChangedRegion, Deletion, DeletedParagraph, Omitted }
+    private enum Kind { Block, Index, Paragraph, Inline, List, Item, Table, Row, Cell, Note, TrackedChanges, ChangedRegion, Deletion, DeletedParagraph, DeletedSpan, Omitted }
     private static Kind Child(Kind parent, string ns, string name) => parent switch
     {
         Kind.TrackedChanges when ns == OdfPackage.Text && name == "changed-region" => Kind.ChangedRegion,
