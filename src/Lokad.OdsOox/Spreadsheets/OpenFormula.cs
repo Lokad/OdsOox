@@ -449,6 +449,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     if (call.Name == "N" && call.Arguments is [var numeric] && IsLiveAuthoredCell(numeric)
                         && frames.Count != 0 && frames[^1].Mapped is { Name: "COUNTIF" or "SUMIF", Arguments.Count: 1 } criteria)
                     { criteria.LiveNumericCriterionArgument = call.Opening; }
+                    if (countLogicalCondition is { } liveCondition && ReadWorksheetCountLogicalNumber(call, rendered) is { } liveNumber)
+                    { countLogicalCondition = liveCondition with { LiveNumber = liveNumber }; }
                     var countPredicate = ReadWorksheetCountPredicate(call, rendered);
                     if (countPredicate is not null) { worksheetCountPredicate = countPredicate; }
                     if (worksheetCountUnions.Second is null

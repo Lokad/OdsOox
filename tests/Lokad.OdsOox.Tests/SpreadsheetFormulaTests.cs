@@ -1703,6 +1703,41 @@ public sealed class SpreadsheetFormulaTests
     private static string Mask(string reference) => $"SUMPRODUCT(--(ISNUMBER({reference})+ISLOGICAL({reference})>0))";
 
     [Theory]
+    [InlineData("IF(AND(left>right;otherRight<=otherLeft);N([.X9]);-12.5)",
+        "IF(AND(@>%,&<=^),IF(IFERROR(ISREF(X9),FALSE()),N(X9),INDEX(0,2,1)),-12.5)", "-12.5")]
+    [InlineData("IF(OR(otherLeft>otherRight;left>right);0;N([.$X$9]))",
+        "IF(OR(^>&,@>%),0,IF(IFERROR(ISREF($X$9),FALSE()),N($X$9),INDEX(0,2,1)))", "0")]
+    public async Task WorksheetCountLogicalConditionKeepsLiveNumericArmWithinSelection(string source, string expected, string cached)
+    {
+        using var input = LogicalCountPairInput(source, "float", cached, calc: true);
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        Assert.Equal(expected.Replace("@", Count("A2", "C4:C5"), StringComparison.Ordinal)
+            .Replace("%", Count("F4", "H4:H5"), StringComparison.Ordinal)
+            .Replace("^", Count("P2", "Q4:Q5"), StringComparison.Ordinal)
+            .Replace("&", Count("R4", "T4:T5"), StringComparison.Ordinal), cell.Element(S + "f")?.Value);
+        Assert.Equal("n", cell.Attribute("t")?.Value);
+        Assert.Equal(cached, cell.Element(S + "v")?.Value);
+    }
+
+    [Theory]
+    [InlineData("[.X9];0", "X9,0")]
+    [InlineData("T([.X9]);\"missing\"", "T(X9),\"missing\"")]
+    [InlineData("N([.X9]);\"missing\"", "N(X9),\"missing\"")]
+    [InlineData("N([.X9])+1;0", "N(X9)+1,0")]
+    [InlineData("N([.X9]);N([.Y9])", "N(X9),N(Y9)")]
+    [InlineData("NA();N([.X9])", "NA(),N(X9)")]
+    public async Task WorksheetCountLogicalConditionLeavesOtherLiveArmsNative(string source, string expected)
+    {
+        using var input = LogicalCountPairInput("IF(AND(left>right;otherLeft>otherRight);" + source + ")", "float", "0", calc: true);
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal("IF(AND(COUNT((A2,C4:C5))>COUNT((F4,H4:H5)),COUNT((P2,Q4:Q5))>COUNT((R4,T4:T5))),"
+            + expected + ")", Assert.Single(Cells(zip)).Element(S + "f")?.Value);
+    }
+
+    [Theory]
     [InlineData(true, "AND(left>right;NA())", "AND(@>%,NA())")]
     [InlineData(true, "OR(left>right;otherLeft>otherRight;TRUE())", "OR(@>%,^>&,TRUE())")]
     [InlineData(true, "N(AND(left>right;otherLeft>otherRight))", "N(AND(@>%,^>&))")]

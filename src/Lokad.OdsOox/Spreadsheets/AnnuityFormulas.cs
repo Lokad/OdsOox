@@ -191,7 +191,7 @@ internal sealed partial class OpenFormula
             if (call.HasFutureValueIrr && IsDirectLocalFinanceCell(argument))
             {
                 var reference = Argument(argument);
-                raw = scope.Bind(stem + "raw", PreserveFinanceReference(reference, reference));
+                raw = scope.Bind(stem + "raw", PreserveScalarReference(reference, reference));
             }
             else { raw = BindFinanceOperand(scope, stem, argument, out selectionFailure); }
             var number = BindCalcNumberWithBlankCells(scope, stem, raw, directReference);

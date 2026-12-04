@@ -52,11 +52,11 @@ internal sealed partial class OpenFormula
         { return null; }
 
         if (countLogicalCondition is { } logicalCondition && MatchesWorksheetCountLogicalCondition(condition, logicalCondition)
-            && HasQualifiedWorksheetCountLogicalArms(whenTrue, whenFalse))
+            && CompileWorksheetCountLogicalArms(whenTrue, whenFalse, logicalCondition.LiveNumber) is { } arms)
         {
             if (logicalCondition.Expression is not { } expression) { return OverlengthWorksheetCount(); }
             var argument = ParenthesizeWorksheetCount(expression, logicalCondition.Start - condition.Start);
-            var conditional = NativeCall("IF", [argument, TokenText(whenTrue), TokenText(whenFalse)]);
+            var conditional = NativeCall("IF", [argument, arms.True, arms.False]);
             if (conditional.Length > MaxFormulaLength) { return OverlengthWorksheetCount(); }
             CheckNesting(conditional, "COUNT");
             return conditional;
@@ -128,7 +128,37 @@ internal sealed partial class OpenFormula
     private bool IsWorksheetCountLogical(Frame frame)
         => frame.Opening == 0 && tokens[0].Text is "AND(" or "OR(";
 
-    private readonly record struct WorksheetCountLogicalCondition(int Start, int End, string? Expression);
+    private readonly record struct WorksheetCountLogicalCondition(int Start, int End, string? Expression,
+        WorksheetCountLogicalNumber? LiveNumber);
+
+    private readonly record struct WorksheetCountLogicalNumber(string Carrier, string Reference);
+
+    private WorksheetCountLogicalNumber? ReadWorksheetCountLogicalNumber(MappedCall call, string carrier)
+    {
+        if (call.Name != "N" || frames.Count != 2 || frames[1] is not { Opening: 0, Separators: 1 or 2 } owner
+            || tokens[0].Text != "IF(" || call.Opening != owner.Start || call.Arguments is not [var argument]
+            || argument.End != argument.Start + 1 || !IsLiveAuthoredCell(argument)
+            || ReadWorksheetCountReference(argument) is not { } reference)
+        { return null; }
+        return new(carrier, reference);
+    }
+
+    private (string True, string False)? CompileWorksheetCountLogicalArms((int Start, int End) whenTrue,
+        (int Start, int End) whenFalse, WorksheetCountLogicalNumber? liveNumber)
+    {
+        if (HasQualifiedWorksheetCountLogicalArms(whenTrue, whenFalse))
+        { return (TokenText(whenTrue), TokenText(whenFalse)); }
+        if (liveNumber is not { } number) { return null; }
+
+        if (IsCompleteNumber(whenTrue, number) && TrySignedNumericLiteral(whenFalse, out _))
+        { return (PreserveScalarReference(number.Reference, number.Carrier), TokenText(whenFalse)); }
+        if (IsCompleteNumber(whenFalse, number) && TrySignedNumericLiteral(whenTrue, out _))
+        { return (TokenText(whenTrue), PreserveScalarReference(number.Reference, number.Carrier)); }
+        return null;
+
+        bool IsCompleteNumber((int Start, int End) arm, WorksheetCountLogicalNumber candidate)
+            => arm.End == arm.Start + 1 && ReferenceEquals(tokens[arm.Start].Text, candidate.Carrier);
+    }
 
     private bool IsWorksheetCountLogicalCondition(Frame frame, int frameIndex)
     {
@@ -151,7 +181,7 @@ internal sealed partial class OpenFormula
         var expression = TryCompileWorksheetCountLogical(frame, first, second, out var overlength);
         if (expression is null && !overlength) { return null; }
         var end = frame.Mapped is null ? tokens.Count + 1 : frame.Opening + 1;
-        return new(frame.Opening, end, expression);
+        return new(frame.Opening, end, expression, null);
     }
 
     private bool MatchesWorksheetCountLogicalCondition((int Start, int End) argument, WorksheetCountLogicalCondition condition)

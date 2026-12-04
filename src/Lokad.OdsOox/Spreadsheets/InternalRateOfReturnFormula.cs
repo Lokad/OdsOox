@@ -22,7 +22,7 @@ internal sealed partial class OpenFormula
             { AuthoredReference: true, ScalarCell: true, ContainsAbsentWorksheet: false, Area.First.Sheet: null, Area.Last.Sheet: null }
             && !tokens[argument.Start].Text.Contains('!');
 
-    private static string PreserveFinanceReference(string reference, string value)
+    private static string PreserveScalarReference(string reference, string value)
         => $"IF(IFERROR(ISREF({reference}),FALSE()),{value},{ReferenceErrorFormula})";
 
     private string? CompileIrr(MappedCall call)
@@ -83,7 +83,7 @@ internal sealed partial class OpenFormula
         {
             // Calc retains its native non-convergence and broken-range errors.
             var guessReference = Argument(call.Arguments[1]);
-            var native = PreserveFinanceReference(guessReference, NativeCall("IRR", [input.Expression, guessReference]));
+            var native = PreserveScalarReference(guessReference, NativeCall("IRR", [input.Expression, guessReference]));
             evaluated = $"IF({CalcRegexAvailable},{native},{evaluated})";
         }
         return FinishCashFlowFormula(call, scope, evaluated);
