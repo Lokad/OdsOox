@@ -989,10 +989,30 @@ public sealed class TemporalValidationTests
     [InlineData(".B5", "Other", true, false, false, "between", false, true)]
     [InlineData(".B5", "Other", true, true, false, "between", true, true)]
     [InlineData(".N5", "Other", true, true, false, "not-between", true, false)]
-    public async Task Foreign1904DateGroupSortsWiderBlankDeniedBound(string relativeRef, string fixedOwner,
+    public Task Foreign1904DateGroupSortsWiderBlankDeniedBound(string relativeRef, string fixedOwner,
         bool grouped, bool calcProducer, bool tracked, string operation, bool allowBlank, bool relativeFirst)
+        => VerifyForeignDateInterval(relativeRef, fixedOwner, grouped, calcProducer, tracked,
+            operation, allowBlank, relativeFirst, true);
+
+    [Theory]
+    [InlineData(".B5", "Other", true, true, true, "between", false, true)]
+    [InlineData(".N5", "Other", true, true, true, "not-between", false, false)]
+    [InlineData(".C5", "Other", true, true, false, "between", false, true)]
+    [InlineData(".B5", "Entry", true, true, false, "between", false, true)]
+    [InlineData(".B5", "Other", false, true, false, "not-between", false, true)]
+    [InlineData(".B5", "Other", true, false, false, "not-between", false, false)]
+    [InlineData(".B5", "Other", true, true, false, "between", true, true)]
+    public Task DefaultDateGroupSortsWiderBlankDeniedForeignBound(string relativeRef, string fixedOwner,
+        bool grouped, bool calcProducer, bool tracked, string operation, bool allowBlank, bool relativeFirst)
+        => VerifyForeignDateInterval(relativeRef, fixedOwner, grouped, calcProducer, tracked,
+            operation, allowBlank, relativeFirst, false);
+
+    private static async Task VerifyForeignDateInterval(string relativeRef, string fixedOwner, bool grouped,
+        bool calcProducer, bool tracked, string operation, bool allowBlank, bool relativeFirst, bool date1904)
     {
-        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        var epoch = date1904
+            ? """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>"""
+            : "";
         const string other = """<table:table table:name="Other"><table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table>""";
         var local = $"[{relativeRef}]";
         var foreign = $"[${fixedOwner}.$B$1]";
@@ -1012,7 +1032,7 @@ public sealed class TemporalValidationTests
             var target = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
             Assert.Equal(grouped ? "D5:D6" : "D5", (string?)target.Attribute("sqref"));
             var book = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
-            Assert.Equal("1", (string?)book.Descendants(ns + "workbookPr").Single().Attribute("date1904"));
+            Assert.Equal(date1904 ? "1" : "0", (string?)book.Descendants(ns + "workbookPr").Single().Attribute("date1904"));
             var names = book.Descendants(ns + "definedName").ToDictionary(element => (string?)element.Attribute("name") ?? "", element => element.Value);
             var firstFormula = Assert.Single(target.Elements(ns + "formula1")).Value;
             if (!tracked)

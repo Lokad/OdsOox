@@ -391,8 +391,8 @@ internal sealed partial class SpreadsheetValidations
     public (string Relative, (string Lower, string Upper)? SortedBounds)? RecipientDateOperand(
         ValidationCondition condition, ValidationRange binding, string sheet, string blankBound)
     {
-        if (!condition.UseRecipientDate1904 || condition.Type != "date"
-            || !formulas.Date1904 || formulas.UsesR1C1StringReferences
+        var supportedCalendar = formulas.Date1904 ? condition.UseRecipientDate1904 : condition.UseDefaultWideRecipientDate;
+        if (!supportedCalendar || condition.Type != "date" || formulas.UsesR1C1StringReferences
             || condition.GroupedTemporalOrigin is not { Row: > 1, Column: > 1 } origin
             || binding.FirstColumn != binding.LastColumn
             || origin.Row != binding.FirstRow || origin.Column != binding.FirstColumn
@@ -405,6 +405,7 @@ internal sealed partial class SpreadsheetValidations
 
         var grouped = binding.FirstRow != binding.LastRow;
         var adjacent = local.Offset.Column is -1 or 1;
+        if (!formulas.Date1904 && (!grouped || adjacent)) { return null; }
         // Calc can rebase an earlier-row interval differently after a copy
         // when live singleton rules are added to the same workbook.
         if (!grouped && (hasUntrackedDateIntervalRowOffset || !adjacent)
