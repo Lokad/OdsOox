@@ -250,6 +250,42 @@ public sealed class DocumentCommentTests
                     StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(3)]
+    [InlineData(8)]
+    public async Task MultipleSeparatedRepliesKeepTheirActualAnchorsAndParent(int count)
+    {
+        const string rootEnd = """<office:annotation-end office:name="root"/>""";
+        var root = Annotation("root", "<dc:creator>Root</dc:creator>", "<text:p>Root body.</text:p>");
+        var authors = Enumerable.Range(1, count).Select(i => "Reply" + i).ToArray();
+        var segments = authors.Select(author => ContainedReply(author) + "tag" + End(author));
+        using var source = Source("<text:p>" + root + "lead " + string.Join(" gap ", segments) + " tail" + rootEnd + "</text:p>");
+        await DocumentOutputAssertions.Inspect(await Convert(source), path =>
+        {
+            var annotations = DocumentAnnotations.Read(path);
+            Assert.Empty(annotations.Errors);
+            Assert.Equal(count + 1, annotations.Annotations.Count);
+            var rootAnnotation = Assert.Single(annotations.Annotations, annotation => annotation.Author == "Root");
+            Assert.Equal(new DocumentPosition(0, 0), rootAnnotation.Start);
+            Assert.Equal(new DocumentPosition(0, 8 * count + 5), rootAnnotation.End);
+            for (var index = 0; index < count; index++)
+            {
+                var author = authors[index];
+                var child = Assert.Single(annotations.Annotations, annotation => annotation.Author == author);
+                Assert.Equal(new DocumentPosition(0, 5 + 8 * index), child.Start);
+                Assert.Equal(new DocumentPosition(0, 8 + 8 * index), child.End);
+            }
+            using var zip = ZipFile.OpenRead(path);
+            AssertOpenThreadLinks(zip, authors);
+        });
+
+        static string ContainedReply(string author) =>
+            Annotation(author, $"<dc:creator>{author}</dc:creator>", "<text:p>Reply body.</text:p>")
+                .Replace("<office:annotation", """<office:annotation xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" loext:parent-name="root" """,
+                    StringComparison.Ordinal);
+        static string End(string name) => $"""<office:annotation-end office:name="{name}"/>""";
+    }
+
     [Fact]
     public async Task ASharedPointReplyKeepsBothReferencesAndTheExactRootIdentity()
     {
