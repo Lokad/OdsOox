@@ -54,7 +54,6 @@ public sealed class SpreadsheetTrendTests
     [Theory]
     [InlineData("TREND([.A1:.A5];[.B1:.B5];[.C1:.C2])", 1, 2, "TREND", "A1:A5", "B1:B5", "C1:C2", "")]
     [InlineData("GROWTH([.$A$1:.$E$1];[.A2:.E2];[.A3:.C3];FALSE())", 3, 1, "GROWTH", "$A$1:$E$1", "A2:E2", "A3:C3", ",FALSE()")]
-    [InlineData("TREND([.A1:.A5];[.B1:.B5];[.A6:.B6])", 2, 1, "TREND", null, null, null, "")]
     [InlineData("GROWTH([.A1:.A5];[.B1:.F1];[.C1:.C2])", 1, 2, "GROWTH", null, null, null, "")]
     [InlineData("TREND([.A1:.A5];[.B1:.B4];[.C1:.C2])", 1, 2, "TREND", null, null, null, "")]
     [InlineData("GROWTH([.A1:.A5];[.B1:.C5];[.D1:.D2])", 1, 2, "GROWTH", null, null, null, "")]
@@ -113,6 +112,12 @@ public sealed class SpreadsheetTrendTests
     [InlineData("GROWTH([.A1:.A70];[.B1:.BN70];[.B80:.BN81])", 1, 2, null, null, "64-predictor limit")]
     [InlineData("TREND([.A1:.A5];[.B1:.C5];[.B6:.D7])", 1, 2, null, null, "Unsupported formula function")]
     [InlineData("GROWTH([.A1:.A5];[.B1:.C5])", 1, 5, null, null, "Unsupported formula function")]
+    [InlineData("TREND([.A1:.A5];[.B1:.B5];[.A6:.B6])", 2, 1,
+        "TREND(A1:A5,B1:B5,A6:B6)", "AND(ISREF(A1:A5),ISREF(B1:B5),ISREF(A6:B6))", "reopens the ODS with Err:502.")]
+    [InlineData("GROWTH([.A1:.E1];[.A2:.E2];[.F1:.F3];FALSE())", 1, 3,
+        "GROWTH(A1:E1,A2:E2,F1:F3,FALSE())", "AND(ISREF(A1:E1),ISREF(A2:E2),ISREF(F1:F3))", "reopens the ODS with Err:502.")]
+    [InlineData("TREND([.A1:.A5];;[.D1:.F1])", 3, 1, null, null, "Unsupported formula function")]
+    [InlineData("GROWTH([.A1:.A5];[.B1:.C5];[.D1:.F2])", 3, 1, null, null, "Unsupported formula function")]
     public async Task PredictionMatricesMatchTrainingAndPredictionAxes(string source, int columns, int rows,
         string? native, string? guard, string diagnostic)
     {

@@ -643,6 +643,7 @@ internal sealed partial class OpenFormula
         var implicitPrediction = predictionVector && (count < 3 || IsEmpty(2));
         var pointTest = "";
         var multiplePredictors = false;
+        var crossAxis = false;
         if (coefficients)
         {
             var intercept = call.Arguments.Count >= 3 ? TokenText(Unwrap(call.Arguments[2])) : "";
@@ -660,8 +661,10 @@ internal sealed partial class OpenFormula
         else if (authoredMatrix is { } output)
         {
             // The qualified forms omit trailing operands or leave an empty slot before an authored operand.
-            if (IsEmpty(count - 1) || PredictionPredictors(output) is not { } predictors)
+            if (IsEmpty(count - 1) || PredictionPredictors(output) is not { } prediction)
             { return UnsupportedReference(unsupported); }
+            var (predictors, oppositeAxis) = prediction;
+            crossAxis = oppositeAxis;
             if (predictors > 64)
             { return UnsupportedReference($"{call.Name} exceeds Excel's 64-predictor limit."); }
             multiplePredictors = predictors > 1;
@@ -693,9 +696,10 @@ internal sealed partial class OpenFormula
             : "A deleted training range can retain #REF! where Calc reopens the ODS with Err:502.";
         if (predictionVector && !implicitPrediction)
         {
-            deletion += multiplePredictors
-                ? " A deleted prediction range can retain #REF! where Calc reopens the ODS with Err:502. Excel limits the fit to 64 predictors."
+            deletion += multiplePredictors || crossAxis
+                ? " A deleted prediction range can retain #REF! where Calc reopens the ODS with Err:502."
                 : " A deleted prediction range retains #REF! through reopening.";
+            if (multiplePredictors) { deletion += " Excel limits the fit to 64 predictors."; }
         }
         context.Unsupported($"{call.Name} retains the native fit, whose results can differ between editors for singular or nonnumeric data. {deletion}");
         return expression;
@@ -714,17 +718,19 @@ internal sealed partial class OpenFormula
             return predictorCount;
         }
 
-        int? PredictionPredictors(MatrixExtent output)
+        (int Predictors, bool CrossAxis)? PredictionPredictors(MatrixExtent output)
         {
             if (LocalExtent(call.Arguments[0]) is not { } response) { return null; }
             var training = implicitPredictor ? response : LocalExtent(call.Arguments[1]);
             var points = implicitPrediction ? response : LocalExtent(call.Arguments[2]);
             if (training is not { } known || points is not { } prediction
                 || PredictorCount(response, known) is not { } predictorCount
-                || (response.Rows == 1) != (output.Rows == 1)
                 || PredictorCount((output.Rows, output.Columns), prediction) != predictorCount)
             { return null; }
-            return predictorCount;
+            var oppositeAxis = (response.Rows == 1) != (output.Rows == 1);
+            if (oppositeAxis && (predictorCount != 1 || implicitPredictor || implicitPrediction))
+            { return null; }
+            return (predictorCount, oppositeAxis);
         }
 
         static int? PredictorCount((int Rows, int Columns) response, (int Rows, int Columns) predictors)
