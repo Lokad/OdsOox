@@ -171,6 +171,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         private bool threadResolved;
         private bool mixedRangeResolution;
         private bool rangeStartsWithRoot;
+        private bool splitRangeStarts;
         private bool reversedRangeEnds;
         private int tabCount;
         private int styledSpans;
@@ -180,6 +181,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         private EarlierRangeReplies earlierRangeReplies;
         private int earlierRangeReplyCount;
         private Source? parent;
+        private Source? pendingRangeEnd;
         private XmlSourcePosition? terminal;
         private XmlSourcePosition? firstTerminal;
 
@@ -243,7 +245,13 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                             && comments.sources[xml.AnnotationPosition] is { Name.Length: > 0, ParentName: null } root
                             && root.Name == reply?.ParentName && TryThreadMember(xml, reply: false, range: true))
                         { parent = root; stage = ReplyStage.ParentBody; return; }
-                        if (TryStartRangeSibling(xml, comments)) { return; }
+                        if (ReadUnsharedPrefix(xml) || TryStartRangeSibling(xml, comments)) { return; }
+                        if (splitRangeStarts)
+                        {
+                            Reset();
+                            StartAnnotation(xml, comments);
+                            return;
+                        }
                         break;
                     case ReplyStage.ParentBody:
                         if (reader.NodeType == XmlNodeType.EndElement && terminal.HasValue)
@@ -255,7 +263,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                     case ReplyStage.FindReply:
                         if (xml.Is(OdfPackage.Office, "annotation")
                             && comments.sources[xml.AnnotationPosition] is { ParentName.Length: > 0 } child
-                            && (child.Name is null || child.Name is { Length: > 0 } && parent is { PlannedReplyCount: 0 })
+                            && (child.Name is null && !splitRangeStarts || child.Name is { Length: > 0 } && parent is { PlannedReplyCount: 0 })
                             && child.ParentName == parent?.Name && TryThreadMember(xml, reply: true, range: child.Name is not null))
                         {
                             rangeStartsWithRoot = child.Name is not null;
@@ -263,6 +271,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                             stage = ReplyStage.ReplyBody;
                             return;
                         }
+                        if (parent is { PlannedReplyCount: 0 } && ReadUnsharedPrefix(xml)) { return; }
                         Reset();
                         StartAnnotation(xml, comments);
                         return;
@@ -306,17 +315,32 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                             stage = ReplyStage.FindRangeEnd;
                             return;
                         }
-                        if (!Closes(xml, comments, cellThread && !rangeStartsWithRoot ? reply : parent)) { break; }
+                        var closesRoot = Closes(xml, comments, parent);
+                        if (CanUseOneUnsharedEdge && (closesRoot || Closes(xml, comments, reply)))
+                        {
+                            pendingRangeEnd = closesRoot ? reply : parent;
+                        }
+                        else if (!(cellThread && !rangeStartsWithRoot ? Closes(xml, comments, reply) : closesRoot)) { break; }
                         stage = ReplyStage.FindSecondEnd;
                         return;
                     case ReplyStage.FindSecondEnd:
-                        if (!mixedRangeResolution && (cellThread || !rangeStartsWithRoot) && reply is not null && parent is not null
-                            && Closes(xml, comments, cellThread && !rangeStartsWithRoot ? parent : reply))
+                        if (splitRangeStarts)
                         {
-                            parent.RangeThreadStartsWithRoot = rangeStartsWithRoot;
-                            comments.PlanReply(reply, parent, rangeStartsWithRoot ? terminal : firstTerminal,
-                                rangeStartsWithRoot ? firstTerminal : terminal, UniformThreadLayout);
+                            if (Closes(xml, comments, pendingRangeEnd)) { PlanSingleRangeReply(comments); }
+                            break;
                         }
+                        if (pendingRangeEnd is not null && reader.NodeType == XmlNodeType.Text)
+                        {
+                            stage = ReplyStage.FindEndAfterUnsharedText;
+                            return;
+                        }
+                        if (!mixedRangeResolution && (cellThread || !rangeStartsWithRoot)
+                            && Closes(xml, comments, cellThread && !rangeStartsWithRoot ? parent : reply))
+                        { PlanSingleRangeReply(comments); }
+                        break;
+                    case ReplyStage.FindEndAfterUnsharedText:
+                        if (reader.NodeType == XmlNodeType.Text) { return; }
+                        if (Closes(xml, comments, pendingRangeEnd)) { PlanSingleRangeReply(comments); }
                         break;
                     case ReplyStage.FindRangeEnd:
                         var lastIndex = earlierRangeReplyCount + 1;
@@ -349,6 +373,23 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
             }
         }
 
+        private bool CanUseOneUnsharedEdge => !cellThread && !threadResolved && !mixedRangeResolution && earlierRangeReplyCount == 0;
+
+        private bool ReadUnsharedPrefix(XmlPart xml)
+        {
+            if (!CanUseOneUnsharedEdge || xml.Reader.NodeType != XmlNodeType.Text) { return false; }
+            splitRangeStarts = true;
+            return true;
+        }
+
+        private void PlanSingleRangeReply(DocumentComments comments)
+        {
+            if (reply is null || parent is null) { return; }
+            parent.RangeThreadStartsWithRoot = rangeStartsWithRoot;
+            comments.PlanReply(reply, parent, rangeStartsWithRoot ? terminal : firstTerminal,
+                rangeStartsWithRoot ? firstTerminal : terminal, UniformThreadLayout);
+        }
+
         private Source? RangeOpeningAt(int index)
         {
             if (rangeStartsWithRoot)
@@ -363,7 +404,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         private bool TryStartRangeSibling(XmlPart xml, DocumentComments comments)
         {
             var maximum = cellThread ? MaximumCellRangeReplies : MaximumBodyRangeReplies;
-            if (earlierRangeReplyCount == maximum - 1 || reply is not { } previous
+            if (splitRangeStarts || earlierRangeReplyCount == maximum - 1 || reply is not { } previous
                 || !xml.Is(OdfPackage.Office, "annotation")
                 || comments.sources[xml.AnnotationPosition] is not { Name.Length: > 0, ParentName.Length: > 0 } sibling
                 || sibling.ParentName != previous.ParentName || !TryThreadMember(xml, reply: true, range: true)) { return false; }
@@ -416,11 +457,11 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         private void Reset()
         {
             stage = ReplyStage.FindAnnotation;
-            threadResolved = mixedRangeResolution = rangeStartsWithRoot = reversedRangeEnds = false;
+            threadResolved = mixedRangeResolution = rangeStartsWithRoot = reversedRangeEnds = splitRangeStarts = false;
             tabCount = 0;
             styledSpans = 0;
             rangeEndsRead = 0;
-            parent = reply = null;
+            parent = reply = pendingRangeEnd = null;
             terminal = firstTerminal = null;
             while (earlierRangeReplyCount > 0) { earlierRangeReplies[--earlierRangeReplyCount] = default; }
         }
@@ -436,7 +477,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         private enum ReplyStage
         {
             FindAnnotation, ReplyBody, FindParent, ParentBody, FindReply, FindText, FindTextAfterTab,
-            FindSpanText, FindSpanEnd, FindFirstEnd, FindSecondEnd, FindRangeEnd
+            FindSpanText, FindSpanEnd, FindFirstEnd, FindSecondEnd, FindEndAfterUnsharedText, FindRangeEnd
         }
     }
 

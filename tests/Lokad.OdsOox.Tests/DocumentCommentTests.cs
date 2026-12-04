@@ -147,8 +147,6 @@ public sealed class DocumentCommentTests
 
     [Theory]
     [InlineData("point")]
-    [InlineData("nonadjacent-start")]
-    [InlineData("nonadjacent-end")]
     [InlineData("nested")]
     [InlineData("wrong-parent")]
     [InlineData("styled-body")]
@@ -172,6 +170,30 @@ public sealed class DocumentCommentTests
             Assert.Null(zip.GetEntry("word/commentsExtended.xml"));
         });
         Assert.Contains(lossySink.Diagnostics, item => item.Message.Contains("parent-name", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("nonadjacent-start", 7, 23)]
+    [InlineData("nonadjacent-end", 0, 16)]
+    public async Task AReplyWithOneUnsharedEdgeKeepsItsOwnRangeAndParent(string boundary, int rootStart, int rootEnd)
+    {
+        using var source = Source(CoextensiveReply(boundary));
+        await DocumentOutputAssertions.Inspect(await Convert(source), path =>
+        {
+            var annotations = DocumentAnnotations.Read(path);
+            Assert.Empty(annotations.Errors);
+            var root = Assert.Single(annotations.Annotations, comment => comment.Author == "Root");
+            var reply = Assert.Single(annotations.Annotations, comment => comment.Author == "Reply");
+            var neighbor = Assert.Single(annotations.Annotations, comment => comment.Author == "Independent");
+            Assert.Equal(new DocumentPosition(0, rootStart), root.Start);
+            Assert.Equal(new DocumentPosition(0, rootEnd), root.End);
+            Assert.Equal(new DocumentPosition(0, 0), reply.Start);
+            Assert.Equal(new DocumentPosition(0, 23), reply.End);
+            Assert.Equal(new DocumentPosition(0, 24), neighbor.Start);
+            Assert.Null(neighbor.End);
+            using var zip = ZipFile.OpenRead(path);
+            AssertOpenThreadLinks(zip, ["Reply"]);
+        });
     }
 
     [Fact]
@@ -886,6 +908,56 @@ public sealed class DocumentCommentTests
     }
 
     private enum RangeReplyLayout { Default, Modern, LegacyConflict, Legacy }
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    public async Task BodyRangeReplyPreservesOneUnsharedEdge(bool sameStart, bool rootStartsFirst, bool rootEndsFirst)
+    {
+        using var source = UnequalRangeReply(sameStart, rootStartsFirst, rootEndsFirst, splitBoth: false);
+        await DocumentOutputAssertions.Inspect(await Convert(source), path =>
+        {
+            var annotations = DocumentAnnotations.Read(path);
+            Assert.Empty(annotations.Errors);
+            Assert.Equal(2, annotations.Annotations.Count);
+            var root = Assert.Single(annotations.Annotations, note => note.Author == "Root");
+            var reply = Assert.Single(annotations.Annotations, note => note.Author == "Reply");
+            Assert.Equal(new DocumentPosition(0, sameStart || rootStartsFirst ? 0 : 7), root.Start);
+            Assert.Equal(new DocumentPosition(0, sameStart || !rootStartsFirst ? 0 : 7), reply.Start);
+            Assert.Equal(new DocumentPosition(0, sameStart ? rootEndsFirst ? 6 : 13 : 13), root.End);
+            Assert.Equal(new DocumentPosition(0, sameStart ? rootEndsFirst ? 13 : 6 : 13), reply.End);
+            using var zip = ZipFile.OpenRead(path);
+            AssertOpenThreadLinks(zip, ["Reply"]);
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TwoUnsharedEdgesRetainParentLossDiagnostic(bool rootStartsFirst)
+    {
+        using var source = UnequalRangeReply(sameStart: false, rootStartsFirst, rootEndsFirst: true, splitBoth: true);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("parent-name", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    private static MemoryStream UnequalRangeReply(bool sameStart, bool rootStartsFirst, bool rootEndsFirst, bool splitBoth)
+    {
+        const string rootName = "__Annotation__1_5";
+        const string replyName = "__Annotation__2_5";
+        var root = ResolvedAnnotation(rootName, "false", "<dc:creator>Root</dc:creator><text:p>Root body.</text:p>");
+        var reply = ResolvedAnnotation(replyName, "false", "<dc:creator>Reply</dc:creator><text:p>Reply body.</text:p>")
+            .Replace("loext:resolved=", $"loext:parent-name='{rootName}' loext:resolved=", StringComparison.Ordinal);
+        var rootEnd = $"<office:annotation-end office:name='{rootName}'/>";
+        var replyEnd = $"<office:annotation-end office:name='{replyName}'/>";
+        var starts = (rootStartsFirst ? root : reply) + (sameStart ? "" : "Before ") + (rootStartsFirst ? reply : root);
+        var ends = (rootEndsFirst ? rootEnd : replyEnd) + (sameStart || splitBoth ? " behind" : "") + (rootEndsFirst ? replyEnd : rootEnd);
+        return TextDocumentConversionTests.Package("<text:p>" + starts + "shared" + ends + "</text:p>", "", "");
+    }
 
     private static void AssertOpenThreadLinks(ZipArchive zip, string[] replyAuthors)
         => AssertThreadLinks(zip, replyAuthors, []);
