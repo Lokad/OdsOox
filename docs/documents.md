@@ -858,6 +858,12 @@ A single interior Writer point in a styled text deletion can stay anchored with 
 permission. Word keeps the deletion in one review action. Writer can split it and leave
 the point and some text pending after accepting one action.
 
+A range strictly inside a singly used Writer deletion can span up to four named
+text-only spans, including a span containing only its start. The Writer helper
+must be unused. If change recording is enabled, the range needs loss permission.
+Removing the pending comment and reopening can recreate a point and split the
+deletion in Writer.
+
 ## Tracked changes
 
 Main-story and note insertions and paragraph-based deletions stay editable.

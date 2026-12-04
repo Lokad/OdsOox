@@ -109,7 +109,7 @@ internal sealed class DocumentLinks : IDisposable
         var deletedText = false;
         var textAfterDeletedAnnotation = false;
         var deletedRangeText = false;
-        var styledDeletedPoint = default(StyledDeletedPointScan);
+        var styledDeletedComment = default(StyledDeletedCommentScan);
         var formattedCrossingElements = -1;
         var formattedSpanDepth = -1;
         var formattedSpanHasText = false;
@@ -121,7 +121,7 @@ internal sealed class DocumentLinks : IDisposable
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
-            if (styledDeletedPoint.Active) { styledDeletedPoint.Observe(xml); }
+            if (styledDeletedComment.Active) { styledDeletedComment.Observe(xml); }
             if (!story)
             {
                 if (reader.NodeType != XmlNodeType.Element) { replyScan.Observe(xml, comments); }
@@ -212,8 +212,14 @@ internal sealed class DocumentLinks : IDisposable
                     }
                     if (frames[^1].Kind == Grammar.DeletedParagraph)
                     {
-                        if (styledDeletedPoint.Point is { } styledPoint) { comments.PlanStyledHistoricalPoint(deletedParagraph, styledPoint); }
-                        styledDeletedPoint = default;
+                        if (styledDeletedComment.Range is { } styledRange)
+                        {
+                            comments.PlanHistoricalAnchor(deletedParagraph, styledRange.Start, styledRange.End,
+                                null, styledRange.Helper, styledRange.Start, false, DocumentComments.HistoricalStyle.StyledRange);
+                        }
+                        else if (styledDeletedComment.Point is { } styledPoint)
+                        { comments.PlanStyledHistoricalPoint(deletedParagraph, styledPoint); }
+                        styledDeletedComment = default;
                     }
                     if (frames[^1].Kind == Grammar.DeletedParagraph && textAfterDeletedAnnotation && deletedAnnotation is { } annotation)
                     {
@@ -221,7 +227,7 @@ internal sealed class DocumentLinks : IDisposable
                             || deletedAnnotationEnd is null && secondDeletedAnchor is null && deletedAnnotationHelper is null))
                         {
                             comments.PlanHistoricalAnchor(deletedParagraph, annotation, deletedAnnotationEnd,
-                                secondDeletedAnchor, deletedAnnotationHelper, helperOwner, hasDeletedGetters);
+                                secondDeletedAnchor, deletedAnnotationHelper, helperOwner, hasDeletedGetters, DocumentComments.HistoricalStyle.Plain);
                         }
                         else if (plainMixedCrossing && deletedAnnotationHelper is { } crossingHelper)
                         {
@@ -352,7 +358,7 @@ internal sealed class DocumentLinks : IDisposable
                         deletedText = false;
                         textAfterDeletedAnnotation = false;
                         deletedRangeText = false;
-                        styledDeletedPoint = writer && !reader.IsEmptyElement ? new(reader.Depth) : default;
+                        styledDeletedComment = writer && !reader.IsEmptyElement ? new(reader.Depth) : default;
                         formattedCrossingElements = writer ? 0 : -1;
                         formattedCrossingHelper = null;
                     }
@@ -577,20 +583,26 @@ internal sealed class DocumentLinks : IDisposable
         { if (!ordered[i].Closed) { context.Invalid("A bookmark range crosses its body/header/footer story boundary or has no end."); } }
     }
 
-    private struct StyledDeletedPointScan(int paragraphDepth)
+    private struct StyledDeletedCommentScan(int paragraphDepth)
     {
         private bool valid = true;
         private int annotationDepth = -1;
-        private enum SpanContent { Outside, Empty, Text, Point }
+        private enum SpanContent { Outside, Empty, Text, Annotation }
         private SpanContent span;
         private int spanCount;
         private bool styledText;
         private bool textBefore;
-        private bool textAfter;
-        private XmlSourcePosition? point;
+        private bool textAfterStart;
+        private bool textAfterEnd;
+        private XmlSourcePosition? start;
+        private XmlSourcePosition? end;
+        private string? helper;
 
         public readonly bool Active => valid;
-        public readonly XmlSourcePosition? Point => valid && styledText && textAfter ? point : null;
+        public readonly XmlSourcePosition? Point => valid && styledText && textAfterStart && helper is null ? start : null;
+        public readonly (XmlSourcePosition Start, XmlSourcePosition End, string Helper)? Range
+            => valid && styledText && textAfterEnd && start is { } first && end is { } last && helper is not null
+                ? (first, last, helper) : null;
 
         public void Observe(XmlPart xml)
         {
@@ -614,13 +626,18 @@ internal sealed class DocumentLinks : IDisposable
                     spanCount++;
                     span = SpanContent.Empty;
                 }
-                else if (textBefore && point is null && xml.Is(OdfPackage.Office, "annotation")
+                else if (textBefore && start is null && xml.Is(OdfPackage.Office, "annotation")
                     && (direct ? span == SpanContent.Outside : reader.Depth == paragraphDepth + 2 && span == SpanContent.Empty))
                 {
-                    point = xml.AnnotationPosition;
-                    if (!direct) { span = SpanContent.Point; }
+                    start = xml.AnnotationPosition;
+                    if (!direct) { span = SpanContent.Annotation; }
                     if (!reader.IsEmptyElement) { annotationDepth = reader.Depth; }
                 }
+                else if (direct && textBefore && start is null && helper is null && ReadWriterHelper(xml) is { } bookmark)
+                { helper = bookmark; }
+                else if (direct && textAfterStart && helper is not null && end is null && reader.IsEmptyElement
+                    && xml.Is(OdfPackage.Office, "annotation-end"))
+                { end = xml.AnnotationPosition; }
                 else { valid = false; }
             }
             else if (reader.NodeType == XmlNodeType.EndElement && direct && span != SpanContent.Outside)
@@ -630,14 +647,16 @@ internal sealed class DocumentLinks : IDisposable
             }
             else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
             {
-                if (span == SpanContent.Point) { valid = false; return; }
+                if (span == SpanContent.Annotation || helper is not null && start is null)
+                { valid = false; return; }
                 if (!direct)
                 {
                     span = SpanContent.Text;
                     styledText = true;
                 }
-                if (point is null) { textBefore = true; }
-                else { textAfter = true; }
+                if (start is null) { textBefore = true; }
+                else if (end is null) { textAfterStart = true; }
+                else { textAfterEnd = true; }
             }
         }
     }

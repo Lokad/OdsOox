@@ -517,7 +517,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     }
 
     public void PlanHistoricalAnchor(XmlSourcePosition paragraph, XmlSourcePosition start, XmlSourcePosition? end,
-        XmlSourcePosition? secondStart, string? writerHelper, XmlSourcePosition? helperOwner, bool needsGetter)
+        XmlSourcePosition? secondStart, string? writerHelper, XmlSourcePosition? helperOwner, bool needsGetter, HistoricalStyle style)
     {
         var first = sources[start];
         Source? second = null;
@@ -540,14 +540,14 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
             range.HistoricalRange = true;
             range.WriterHelper = writerHelper;
         }
-        (historicalAnchors ??= []).Add(paragraph, new(first, second, needsGetter));
+        (historicalAnchors ??= []).Add(paragraph, new(first, second, needsGetter, style));
     }
 
     public void PlanStyledHistoricalPoint(XmlSourcePosition paragraph, XmlSourcePosition annotation)
     {
         if (FindWriterPoint(annotation) is not { } point) { return; }
         Admit(256);
-        (historicalAnchors ??= []).Add(paragraph, new(point, null, false) { StyledPoint = true });
+        (historicalAnchors ??= []).Add(paragraph, new(point, null, false, HistoricalStyle.StyledPoint));
     }
 
     public static bool IsWriterHelperName(ReadOnlySpan<char> name)
@@ -653,11 +653,11 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         => historicalAnchors is not null && historicalAnchors.TryGetValue(paragraph, out var anchor)
             && anchor.First.HistoricalAnchorQualified && anchor.Second is not { HistoricalAnchorQualified: false } ? anchor : null;
 
-    public bool HasHistoricalAnchor(XmlSourcePosition paragraph, out bool needsGetter, out bool styledPoint)
+    public bool HasHistoricalAnchor(XmlSourcePosition paragraph, out bool needsGetter, out HistoricalStyle style)
     {
         var anchor = HistoricalAnchor(paragraph);
         needsGetter = anchor is { NeedsGetter: true };
-        styledPoint = anchor is { StyledPoint: true };
+        style = anchor?.Style ?? HistoricalStyle.Plain;
         return anchor.HasValue;
     }
 
@@ -871,9 +871,10 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     private void Admit(long amount) { var next = checked(bytes + amount); context.Grow(memory, next); bytes = next; }
     public void Dispose() => memory.Dispose();
 
-    private readonly record struct HistoricalAnchors(Source First, Source? Second, bool NeedsGetter)
+    public enum HistoricalStyle { Plain, StyledPoint, StyledRange }
+
+    private readonly record struct HistoricalAnchors(Source First, Source? Second, bool NeedsGetter, HistoricalStyle Style)
     {
-        public bool StyledPoint { get; init; }
         public Source? HelperOwner => First.WriterHelper is not null ? First : Second;
     }
 

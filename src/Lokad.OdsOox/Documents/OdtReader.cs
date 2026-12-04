@@ -1590,13 +1590,20 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         var getters = Variables.HasHistoricalGetters(xml.ParagraphPosition, out var needsBookmarks, out var needsComment);
                         var bookmarks = links.HasDeletedBookmarks(xml.ParagraphPosition, out var needsGetters) && source.PointUses == 1;
                         var needsGetter = false;
-                        var styledPoint = false;
-                        var comment = source.PointUses == 1 && Comments.HasHistoricalAnchor(xml.ParagraphPosition, out needsGetter, out styledPoint);
-                        if (styledPoint)
+                        var historicalStyle = DocumentComments.HistoricalStyle.Plain;
+                        var comment = source.PointUses == 1 && Comments.HasHistoricalAnchor(xml.ParagraphPosition, out needsGetter, out historicalStyle);
+                        if (historicalStyle == DocumentComments.HistoricalStyle.StyledPoint)
                         {
                             context.Unsupported("Writer can split a styled deletion containing a point comment into separate review actions. "
                                 + "Accepting one action in Writer can leave the comment and some text pending. "
                                 + "Lossy conversion retains the point and the styled text in one native deletion.");
+                        }
+                        if (historicalStyle == DocumentComments.HistoricalStyle.StyledRange
+                            && (revisionProtectionEnablesTracking || CurrentRevisions.TrackChanges == true))
+                        {
+                            context.Unsupported("With change recording enabled, removing a pending styled range comment can recreate it as a point "
+                                + "on Writer save and reopen. Writer can then split the converted deletion into separate review actions. "
+                                + "Lossy conversion retains the full comment range and styled deletion.");
                         }
                         var pointWithGetter = comment && needsGetter && getters && needsComment;
                         if (pointWithGetter)

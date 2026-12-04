@@ -2035,6 +2035,100 @@ public sealed class DocumentCommentTests
     }
 
     [Theory]
+    [InlineData("wrapped")]
+    [InlineData("direct")]
+    [InlineData("referenced-helper")]
+    [InlineData("without-helper")]
+    [InlineData("deletion-edge")]
+    [InlineData("independent-insertion")]
+    [InlineData("recording-on")]
+    public async Task StyledHistoricalRangeKeepsItsSelectedTextAndUsesOnlyAStaleWriterHelper(string variant)
+    {
+        const string rangeName = "__Annotation__25_3335181310";
+        const string helper = "__Annotation__16_449662880____ Copy 1";
+        const string styles = """
+            <style:style style:name="Blue" style:family="text"><style:text-properties fo:color="#284AB0" fo:font-weight="bold"/></style:style>
+            <style:style style:name="Red" style:family="text"><style:text-properties fo:color="#8B254A" fo:font-weight="normal"/></style:style>
+            """;
+        var start = Annotation(rangeName, "<dc:creator>Range Reviewer</dc:creator><dc:date>2026-12-02T09:30:00</dc:date>", "<text:p>range body</text:p>");
+        if (variant == "wrapped") { start = Span("Blue", start); }
+        var end = "<office:annotation-end office:name='" + rangeName + "'/>";
+        var history = Span("Blue", "DeletedLeft ") + (variant == "without-helper" ? "" : "<text:bookmark text:name='" + helper + "'/>")
+            + start + Span("Blue", variant == "wrapped" ? "Annotated words" : "Annotated ");
+        if (variant != "wrapped") { history += Span("Red", "words"); }
+        var suffix = Span("Blue", " DeletedRight");
+        history += variant == "deletion-edge" ? suffix + end : end + suffix;
+        var independent = variant == "independent-insertion";
+        var recording = variant == "recording-on";
+        var changes = DocumentDeletionTests.Deletion("<text:p>" + history + "</text:p>");
+        var trailingText = "after.";
+        if (independent)
+        {
+            changes += DocumentInsertionTests.Definition("i", "Another Reviewer", "2026-12-02T13:30:00");
+            trailingText += DocumentInsertionTests.Start("i") + " independent" + DocumentInsertionTests.End("i");
+        }
+        var body = (recording ? "<text:tracked-changes>" : "<text:tracked-changes text:track-changes='false'>")
+            + changes + "</text:tracked-changes><text:p>Before "
+            + "<text:change text:change-id='d'/><text:s/>" + trailingText + "</text:p>";
+        if (variant == "referenced-helper")
+        { body += "<text:p><text:bookmark-ref text:ref-name='" + helper + "' text:reference-format='text'>cached</text:bookmark-ref></text:p>"; }
+        using var input = TextDocumentConversionTests.Package(body, styles, "");
+        MetadataTestPackages.WithMetadata(input, WriterGenerator);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        const string splitWarning = "With change recording enabled, removing a pending styled range comment can recreate it as a point "
+            + "on Writer save and reopen. Writer can then split the converted deletion into separate review actions. "
+            + "Lossy conversion retains the full comment range and styled deletion.";
+        var supported = independent || recording || variant is "wrapped" or "direct";
+        if (recording)
+        {
+            var strict = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, UnsupportedContentHandling.Strict,
+                new SpreadsheetConversionTests.DiagnosticSink()));
+            Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
+            Assert.Equal(splitWarning, strict.Diagnostic.Message);
+            input.Position = 0;
+        }
+        var output = await Convert(input, supported && !recording ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy, sink);
+        await DocumentOutputAssertions.Inspect(output, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+            Assert.Equal("DeletedLeft Annotated words DeletedRight", string.Concat(document.Descendants(W + "delText").Select(e => e.Value)));
+            if (!supported)
+            {
+                Assert.Null(zip.GetEntry("word/comments.xml"));
+                return;
+            }
+
+            var deletion = Assert.Single(document.Descendants(W + "del"));
+            if (independent)
+            {
+                var insertion = Assert.Single(document.Descendants(W + "ins"));
+                Assert.Empty(insertion.Ancestors(W + "del"));
+                Assert.Equal(" independent", TextDocumentConversionTests.Text(insertion));
+            }
+            var comment = Assert.Single(TextDocumentConversionTests.Read(zip, "word/comments.xml").Descendants(W + "comment"));
+            Assert.Equal("Range Reviewer", (string?)comment.Attribute(W + "author"));
+            var first = Marker("commentRangeStart");
+            var last = Marker("commentRangeEnd");
+            Marker("commentReference");
+            Assert.Empty(deletion.Descendants(W + "bookmarkStart"));
+            var span = deletion.Descendants(W + "delText")
+                .Where(e => XNode.CompareDocumentOrder(first, e) < 0 && XNode.CompareDocumentOrder(e, last) < 0).ToArray();
+            Assert.Equal("Annotated words", string.Concat(span.Select(e => e.Value)));
+            Assert.Equal(variant == "wrapped" ? ["284AB0"] : new[] { "284AB0", "8B254A" }, span.Select(
+                e => (string?)e.Parent?.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val")));
+
+            XElement Marker(string name) => Assert.Single(deletion.Descendants(W + name),
+                e => (string?)e.Attribute(W + "id") == (string?)comment.Attribute(W + "id"));
+        });
+        if (recording) { Assert.Equal(splitWarning, Assert.Single(sink.Diagnostics).Message); }
+        else if (supported) { Assert.Empty(sink.Diagnostics); }
+        else { Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("annotation in deleted content", StringComparison.Ordinal)); }
+
+        static string Span(string style, string content) => $"<text:span text:style-name='{style}'>{content}</text:span>";
+    }
+
+    [Theory]
     [InlineData("two-points")]
     [InlineData("later-second-point-end")]
     [InlineData("same-point-name")]
