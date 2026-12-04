@@ -249,7 +249,7 @@ internal sealed class DocumentLinks : IDisposable
                         {
                             history = new DocumentRevisions(budget, context, revisions);
                             pageStory.Revisions = history;
-                            history.Observe(xml, rootStory, true, false, false);
+                            history.Observe(xml, rootStory, true, false, false, false);
                             declarationsDepth = reader.Depth;
                         }
                         else { plainPage = false; }
@@ -257,16 +257,16 @@ internal sealed class DocumentLinks : IDisposable
                     else if (declarationsDepth >= 0)
                     {
                         if (IsOrdinaryPageDefinition(xml, reader.Depth - declarationsDepth))
-                        { history.Observe(xml, rootStory, false, false, false); }
+                        { history.Observe(xml, rootStory, false, false, false, false); }
                         else { DropPageHistory(); }
                     }
                     else if (reader.Depth == depth + 1 && xml.Is(OdfPackage.Text, "p"))
-                    { history.Observe(xml, rootStory, false, true, false); }
+                    { history.Observe(xml, rootStory, false, true, false, false); }
                     else if (reader.Depth == depth + 2 && reader.NamespaceURI == OdfPackage.Text
                         && reader.LocalName is "change" or "change-start" or "change-end" or "s" or "tab" or "line-break")
                     {
                         pageMarker |= reader.LocalName is "change" or "change-start" or "change-end";
-                        history.Observe(xml, rootStory, false, false, true);
+                        history.Observe(xml, rootStory, false, false, true, false);
                     }
                     else { DropPageHistory(); }
                 }
@@ -386,8 +386,11 @@ internal sealed class DocumentLinks : IDisposable
                 if (!story)
                 {
                     if (sourceStory != frames[^1].Story) { revisions.ObserveFormattingBoundary(frames[^1].Story); }
+                    var directNoteParagraph = parent == Grammar.Block && frames.Count >= 2 && frames[^2].Kind == Grammar.Note
+                        && kind == Grammar.Paragraph && xml.Is(OdfPackage.Text, "p");
                     revisions.Observe(xml, sourceStory, xml.Is(OdfPackage.Text, "tracked-changes") && reader.Depth == depth + 2,
-                        kind == Grammar.Paragraph, parent is Grammar.Paragraph or Grammar.Inline or Grammar.Block or Grammar.Cell);
+                        kind == Grammar.Paragraph, parent is Grammar.Paragraph or Grammar.Inline or Grammar.Block or Grammar.Cell,
+                        directNoteParagraph);
                     if (xml.Is(OdfPackage.Table, "table") || xml.Is(OdfPackage.Text, "section")) { revisions.ObserveStructure(sourceStory); }
                 }
                 DocumentBookmark? section = null;

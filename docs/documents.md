@@ -859,9 +859,9 @@ the deletion contains one plain paragraph. In Writer, rejecting the deletion
 restores the text within the earlier insertion. Other attachments or deleted content need
 loss permission to keep the later deletion where supported and omit the earlier history.
 
-A once-used deletion in a direct plain paragraph of a surviving footnote or endnote
-can keep the same earlier insertion history. Any independent main-story insertion
-keeps its own review decision.
+A once-used deletion in a direct paragraph of a surviving footnote or endnote can keep
+the same earlier insertion history. The deleted text can be plain or enclosed in one
+styled, text-only span. Any independent main-story insertion keeps its own review decision.
 
 A qualified Writer formatting range with a saved previous text style can keep an earlier
 insertion in the same change record. Both decisions remain editable. A stack missing the

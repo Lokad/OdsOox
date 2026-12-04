@@ -55,7 +55,7 @@ internal sealed partial class DocumentRevisions
                         {
                             if (reader.Depth == 5 && xml.Is(OdfPackage.Text, "insertion"))
                             {
-                                independentInsertion = !foundIndependentInsertion && authored is not null ? aliases.GetValueOrDefault(authored) : null;
+                                independentInsertion = !foundIndependentInsertion && authored is not null ? aliases.GetValueOrDefault(authored).Name : null;
                                 foundIndependentInsertion = true;
                             }
                             while (reader.Depth > 4 && await xml.ReadAsync().ConfigureAwait(false)) { }
@@ -144,7 +144,7 @@ internal sealed partial class DocumentRevisions
         string? MarkerName()
         {
             var id = reader.GetAttribute("change-id", OdfPackage.Text);
-            return id is null ? null : aliases.GetValueOrDefault(id);
+            return id is null ? null : aliases.GetValueOrDefault(id).Name;
         }
 
         bool IsMoveMarker(string kind, string name) => xml.Is(OdfPackage.Text, kind) && reader.IsEmptyElement

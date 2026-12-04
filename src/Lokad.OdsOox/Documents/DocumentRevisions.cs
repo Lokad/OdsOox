@@ -73,7 +73,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
     private const string Xml = "http://www.w3.org/XML/1998/namespace";
     private const string WriterExtension = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
     private readonly IMemoryReservation memory = context.Reserve(budget, 0);
-    private readonly Dictionary<string, string> aliases = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string Name, PointScope PointScope)> aliases = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RevisionSource> definitions = new(StringComparer.Ordinal);
     private readonly Dictionary<int, SourceStory> sourceStories = [];
     private readonly Dictionary<XmlSourcePosition, string[]> paragraphMarks = [];
@@ -327,7 +327,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         public bool HistoricalContinuation { get; init; }
     }
 
-    public void Observe(XmlPart xml, int story, bool declarations, bool paragraph, bool marker)
+    public void Observe(XmlPart xml, int story, bool declarations, bool paragraph, bool marker, bool directNoteParagraph)
     {
         var reader = xml.Reader;
         if (declarations)
@@ -342,8 +342,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             var modern = reader.GetAttribute("id", Xml); var legacy = reader.GetAttribute("id", OdfPackage.Text);
             var name = Identity(modern ?? legacy);
             Admit(4096 + (name.Length + (long)(legacy?.Length ?? 0)) * 8);
-            if (!aliases.TryAdd(name, name)) { context.Invalid("A changed-region identity is duplicated."); }
-            if (legacy is not null && legacy != name && !aliases.TryAdd(Identity(legacy), name)) { context.Invalid("A legacy change identity is ambiguous."); }
+            if (!aliases.TryAdd(name, (name, PointScope.None))) { context.Invalid("A changed-region identity is duplicated."); }
+            if (legacy is not null && legacy != name && !aliases.TryAdd(Identity(legacy), (name, PointScope.None))) { context.Invalid("A legacy change identity is ambiguous."); }
             indexedRegion = name;
         }
         else if (reader.Depth == declarationDepth + 2 && indexedRegion is { } region
@@ -357,6 +357,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             // A following paragraph supplies the natural join for preceding deleted blocks.
             var state = Story(story); state.PendingBlocks.Clear();
             state.Paragraph = xml.ParagraphPosition; state.Depth = reader.Depth;
+            state.DirectNoteParagraph = directNoteParagraph;
             if (reader.IsEmptyElement) { EndParagraph(story, reader.Depth); }
         }
         if (inDeclarations && reader.Depth == declarationDepth + 4 && indexedRegion is { } moveRegion
@@ -380,6 +381,14 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         var id = ResolveName(reader.GetAttribute("change-id", OdfPackage.Text)); var current = Story(story);
         if (reader.LocalName == "change")
         {
+            // Track marker scope on the canonical entry, even when the point uses a legacy alias.
+            var scope = aliases[id].PointScope;
+            if (scope != PointScope.Other)
+            {
+                var direct = scope == PointScope.None && current.DirectNoteParagraph && current.Depth >= 0
+                    && reader.Depth == current.Depth + 1 && current.Active.Count == 0;
+                aliases[id] = (id, direct ? PointScope.DirectNote : PointScope.Other);
+            }
             EndFormattingScope(current);
             if (inlineFormatting.TryGetValue(id, out var format) && !formattingBeforeDeletion.Contains(id))
             { inlineFormatting[id] = (false, format.Uses); }
@@ -642,7 +651,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                             var earlier = source;
                             source = await DeletionAsync(xml, name, styles).ConfigureAwait(false);
                             if (source.Deletion is { Count: 1, NumberedItem: null } styled
-                                && await IsPlainStackedDeletionAsync(styled, true).ConfigureAwait(false))
+                                && await SupportsStackedDeletionAsync(styled, 2).ConfigureAwait(false))
                             { source.PriorFormatting = earlier; }
                             else { context.Unsupported("Earlier formatting on a deletion with nonplain or block content is omitted."); }
                             continue;
@@ -656,7 +665,9 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         xml.CheckAttributes();
                         var insertion = await InlineAttributionAsync(xml, false, false).ConfigureAwait(false);
                         if (formattedInsertion || source.Deletion is { Count: 1, NumberedItem: null } body
-                            && await IsPlainStackedDeletionAsync(body, false).ConfigureAwait(false))
+                            && (await SupportsStackedDeletionAsync(body, 0).ConfigureAwait(false)
+                                || aliases[name].PointScope == PointScope.DirectNote
+                                && await SupportsStackedDeletionAsync(body, 1).ConfigureAwait(false)))
                         { source.PriorInsertion = insertion; }
                         else { context.Unsupported("Earlier insertion history on a nonplain or block deletion is omitted."); }
                         continue;
@@ -774,7 +785,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         }
     }
 
-    private async Task<bool> IsPlainStackedDeletionAsync(DeletedParagraphs body, bool styled)
+    private async Task<bool> SupportsStackedDeletionAsync(DeletedParagraphs body, int maximumSpans)
     {
         await using var replay = new XmlPart(body.Source.Open(), budget, context, body.Source.Positions);
         await replay.ReadAsync().ConfigureAwait(false);
@@ -783,13 +794,13 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             if (replay.Reader.NodeType != XmlNodeType.Element) { continue; }
             return replay.Is(OdfPackage.Text, "p")
                 && replay.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null
-                && (styled ? await ReadStyledDeletedParagraphAsync(replay).ConfigureAwait(false)
-                    : await ReadPlainDeletedParagraphAsync(replay).ConfigureAwait(false));
+                && (maximumSpans == 0 ? await ReadPlainDeletedParagraphAsync(replay).ConfigureAwait(false)
+                    : await ReadStyledDeletedParagraphAsync(replay, maximumSpans).ConfigureAwait(false));
         }
         return false;
     }
 
-    private static async Task<bool> ReadStyledDeletedParagraphAsync(XmlPart xml)
+    private static async Task<bool> ReadStyledDeletedParagraphAsync(XmlPart xml, int maximumSpans)
     {
         var reader = xml.Reader;
         if (reader.IsEmptyElement) { return false; }
@@ -802,7 +813,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { break; }
             if (reader.NodeType == XmlNodeType.Element)
             {
-                if (text || ++spans > 2 || reader.Depth != depth + spans || !xml.Is(OdfPackage.Text, "span")
+                if (text || ++spans > maximumSpans || reader.Depth != depth + spans || !xml.Is(OdfPackage.Text, "span")
                     || reader.IsEmptyElement || reader.GetAttribute("style-name", OdfPackage.Text) is not { Length: > 0 }
                     || xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is not null)
                 { return false; }
@@ -1088,7 +1099,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
     {
         if (name is null) { context.Invalid("A change identity is missing."); }
         if (!aliases.TryGetValue(name, out var value)) { context.Invalid("A change marker references an undeclared region identity."); }
-        return value;
+        return value.Name;
     }
     private string Identity(string? value)
     {
@@ -1107,6 +1118,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
     }
     private void Admit(long amount) { var next = checked(bytes + amount); context.Grow(memory, next); bytes = next; }
     public void Dispose() { foreach (var body in deletedBodies) { body.Dispose(); } memory.Dispose(); }
+    private enum PointScope { None, DirectNote, Other }
+
     private sealed class SourceStory
     {
         public LinkedList<string> Active { get; } = [];
@@ -1114,6 +1127,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         public int Capacity { get; set; }
         public XmlSourcePosition Paragraph { get; set; }
         public int Depth { get; set; } = -1;
+        public bool DirectNoteParagraph { get; set; }
         public XmlSourcePosition? Previous { get; set; }
         public string? Formatting { get; set; }
         public List<(XmlSourcePosition Position, string Name)> PendingBlocks { get; } = [];

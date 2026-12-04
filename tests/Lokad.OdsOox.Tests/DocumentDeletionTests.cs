@@ -110,9 +110,53 @@ public sealed class DocumentDeletionTests
     }
 
     [Theory]
+    [InlineData("footnote", "1")]
+    [InlineData("endnote", "i")]
+    public async Task EarlierInsertionInAStyledNoteDeletionKeepsItsRunAndBothAuthors(string kind, string citation)
+    {
+        const string styles = """
+            <style:style style:name="Historical" style:family="text">
+              <style:text-properties fo:color="#284ab0" fo:font-weight="bold"/>
+            </style:style>
+            """;
+        const string historical = "<text:p><text:span text:style-name='Historical'>Middle </text:span></text:p>";
+        const string date = "2026-11-16T12:00:00Z";
+        var definitions = StackedDeletion(historical) + Definition("a", "Alice", date)
+            + Definition("b", "Alice", date) + Definition("i", "Main Reviewer", date);
+        var noteBody = "<text:p>Before " + Start("a") + "Added " + End("a") + "<text:change text:change-id='d'/>"
+            + Start("b") + "Last " + End("b") + "After.</text:p>";
+        var note = TextDocumentNoteTests.Note(kind, citation, noteBody, "");
+        var other = TextDocumentNoteTests.Note(kind == "footnote" ? "endnote" : "footnote", kind == "footnote" ? "i" : "1",
+            "<text:p>Peer note</text:p>", "");
+        var current = "<text:p>Call" + note + " and peer" + other + Start("i") + "Independent" + End("i") + " tail.</text:p>";
+        using var input = Package(Content(current, definitions, null), styles, "");
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(input), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var active = Read(zip, "word/" + kind + "s.xml");
+            var child = Assert.Single(active.Descendants(W + "del"));
+            Assert.Equal("Zoë 🧮", child.Attribute(W + "author")?.Value);
+            Assert.Equal(W + "ins", child.Parent?.Name);
+            Assert.Equal("Alice", child.Parent?.Attribute(W + "author")?.Value);
+            var run = Assert.Single(child.Descendants(W + "r"));
+            Assert.Equal("Middle ", run.Element(W + "delText")?.Value);
+            var properties = run.Element(W + "rPr");
+            Assert.Equal("284AB0", properties?.Element(W + "color")?.Attribute(W + "val")?.Value);
+            Assert.Equal("1", properties?.Element(W + "b")?.Attribute(W + "val")?.Value);
+            Assert.Empty(Read(zip, kind == "footnote" ? "word/endnotes.xml" : "word/footnotes.xml").Descendants(W + "del"));
+            var main = Read(zip, "word/document.xml");
+            Assert.Equal("Main Reviewer", Assert.Single(main.Descendants(W + "ins")).Attribute(W + "author")?.Value);
+            Assert.Empty(main.Descendants(W + "del"));
+        });
+    }
+
+    [Theory]
     [InlineData("nonplain")]
+    [InlineData("styled-main")]
     [InlineData("secondary")]
     [InlineData("wrapped-note")]
+    [InlineData("styled-wrapped-note")]
+    [InlineData("styled-spans-note")]
     [InlineData("reused")]
     public async Task UnqualifiedEarlierInsertionKeepsTheLaterDeletionWithLossPermission(string boundary)
     {
@@ -122,26 +166,45 @@ public sealed class DocumentDeletionTests
         {
             "secondary" => "<table:table><table:table-column/><table:table-row><table:table-cell>" + paragraph
                 + "</table:table-cell></table:table-row></table:table>",
-            "wrapped-note" => "<text:p>call" + TextDocumentNoteTests.Note("footnote", "1",
+            "wrapped-note" or "styled-wrapped-note" => "<text:p>call" + TextDocumentNoteTests.Note("footnote", "1",
                 "<text:p>before<text:span>" + point + "</text:span>after</text:p>", "") + "</text:p>",
+            "styled-spans-note" => "<text:p>call" + TextDocumentNoteTests.Note("footnote", "1", paragraph, "") + "</text:p>",
             "reused" => paragraph + paragraph,
             _ => paragraph,
         };
-        var definitions = StackedDeletion(boundary == "nonplain" ? "<text:p><text:span>old</text:span></text:p>" : "<text:p>old</text:p>");
-        using var strict = Source(body, definitions, null);
+        var historical = boundary switch
+        {
+            "nonplain" => "<text:span>old</text:span>",
+            "styled-main" or "styled-wrapped-note" => "<text:span text:style-name='Historical'>old</text:span>",
+            "styled-spans-note" => "<text:span text:style-name='Historical'>old</text:span><text:span text:style-name='Other'> tail</text:span>",
+            _ => "old",
+        };
+        const string styles = """
+            <style:style style:name="Historical" style:family="text"><style:text-properties fo:color="#284ab0"/></style:style>
+            <style:style style:name="Other" style:family="text"><style:text-properties fo:color="#246145"/></style:style>
+            """;
+        var definitions = StackedDeletion("<text:p>" + historical + "</text:p>");
+        using var strict = Package(Content(body, definitions, null), styles, "");
         var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
         var error = await Assert.ThrowsAsync<ConversionException>(() =>
             DocumentInsertionBoundaryTests.Convert(strict, UnsupportedContentHandling.Strict, strictSink));
         Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
         Assert.Contains("Earlier insertion history", Assert.Single(strictSink.Diagnostics).Message, StringComparison.Ordinal);
 
-        using var lossy = Source(body, definitions, null);
+        using var lossy = Package(Content(body, definitions, null), styles, "");
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(lossy, UnsupportedContentHandling.AllowLossy, sink), path =>
         {
-            var history = boundary == "wrapped-note" ? DocumentRevisionHistory.Read(path, "word/footnotes.xml")
-                : DocumentRevisionHistory.Read(path);
+            var note = boundary is "wrapped-note" or "styled-wrapped-note" or "styled-spans-note";
+            var history = note ? DocumentRevisionHistory.Read(path, "word/footnotes.xml") : DocumentRevisionHistory.Read(path);
             Assert.Empty(history.Errors);
+            if (boundary == "styled-spans-note")
+            {
+                var removed = history.Atoms.Where(atom => atom.Changes.Count != 0).ToArray();
+                Assert.Equal("old tail", string.Concat(removed.Select(atom => atom.Text)));
+                Assert.All(removed, atom => Assert.Equal("del", Assert.Single(atom.Changes).Kind));
+                return;
+            }
             Assert.All(history.Atoms.Where(atom => atom.Text == "old"), atom => Assert.Equal("del", Assert.Single(atom.Changes).Kind));
             Assert.Equal(boundary == "reused" ? 2 : 1, history.Atoms.Count(atom => atom.Text == "old"));
         });
