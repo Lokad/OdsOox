@@ -652,6 +652,18 @@ internal sealed class TextStyles : IDisposable
         }
     }
 
+    public bool UseNamedNoteLine(TextStyleDefinition? definition, WordStyleFormat format)
+    {
+        if (definition is not { Key.Scope: TextStyleScope.Named, HasNamedFixedLineChain: true }
+            || format.Paragraph.LineSpacing is not { Rule: WordLineSpacingRule.Exact, HasCompetingLeading: false } line)
+        { return false; }
+        var owner = definition is { InheritsNamedLine: true, PlainNamedLineChild: true } && definition.Patch == WordStyleFormat.Empty
+            ? FindNamed(true, definition.Parent) : definition;
+        return owner is { AuthorsInheritableLineHeight: true }
+            && FindNamed(true, owner.Parent) is not { HasNamedFixedLineChain: true }
+            && owner.Patch == WordStyleFormat.Empty with { Paragraph = new() { LineSpacing = line } };
+    }
+
     public bool UseNamedKeepNext(TextStyleDefinition? definition, WordStyleFormat format)
     {
         if (definition is not { Key.Scope: TextStyleScope.Named, NamedKeepOwner: { HasNamedKeepOverride: false } owner }

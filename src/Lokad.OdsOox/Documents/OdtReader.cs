@@ -827,6 +827,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var ordinaryTextBox = ordinaryParagraph && noteBody is null && cellDepth == 0 && xml.Reader.Depth == namedLineTextBox?.Depth;
         var ordinaryPageStory = ordinaryStory && !textBoxStory && cellDepth == 1
             && xml.Reader.Depth == namedMinimumStoryDepth && !CurrentRevisions.HasDeclarations;
+        var ordinaryNoteContinuation = ordinaryParagraph && noteBody is not null && !noteMarkerPending
+            && !textBoxStory && cellDepth == 1 && xml.Reader.Depth + 1 == noteChangeMarkerDepth
+            && inherited == WordStyleFormat.Empty && layouts.SingleSection && deletionBody is null;
         var inheritsNamedMinimum = (ordinaryBody || ordinaryPageStory)
             && format.Paragraph.LineSpacing is { Rule: WordLineSpacingRule.AtLeast, HasCompetingLeading: false } minimum
             && definition is { Key.Scope: TextStyleScope.Named }
@@ -835,6 +838,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && markFont is null && layouts.SingleSection && layouts.Final?.Page.LinePitch is null
             && TextStyles.SupportsNamedLineGeometry(format);
         var inheritsNamedLine = inheritsNamedMinimum
+            || ordinaryNoteContinuation && !pages.HasUnmappedPageWritingMode && markFont is null && layouts.Final?.Page.LinePitch is null
+                && nativeBase.LineSpacing == format.Paragraph.LineSpacing && styles.UseNamedNoteLine(definition, format)
             || (ordinaryBody || ordinaryTextBox) && format.Paragraph.LineSpacing is { } namedLine
             && (ordinaryBody || namedLine.Rule == WordLineSpacingRule.Exact)
             && (definition is { AuthorsInheritableLineHeight: true } && definition.Patch.Paragraph.LineSpacing == namedLine
@@ -854,9 +859,6 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             ? styles.UseNamedAlignment(definition, format)
             : NamedAlignmentUse.None;
         var inheritsAlignmentIndents = namedAlignment is NamedAlignmentUse.AlignmentAndIndents or NamedAlignmentUse.AlignmentIndentsAndDirection;
-        var ordinaryNoteContinuation = ordinaryParagraph && noteBody is not null && !noteMarkerPending
-            && !textBoxStory && cellDepth == 1 && xml.Reader.Depth + 1 == noteChangeMarkerDepth
-            && inherited == WordStyleFormat.Empty && layouts.SingleSection && deletionBody is null;
         var usesNamedTabs = !pages.HasUnmappedPageWritingMode
             && (ordinaryBody && format.Paragraph.Tabs is { Count: > 0 } && styles.UseNamedTabs(definition, format)
                 || ordinaryNoteContinuation && styles.UseNamedNoteTabs(definition, format));

@@ -759,6 +759,9 @@ Text, alongside distinct existing Writer Footnote or Endnote paragraph styles. N
 or incompatible parent layout leave native insertion behavior. Contextual spacing for new notes
 needs loss permission. Writer can retain direct spacing after a named-style edit and can differ
 in DOCX citation size and endnote pagination.
+A named style that adds only an exact line height keeps that height editable in direct note
+continuation paragraphs, including one plain named child. The first, numbered paragraph keeps
+its direct line spacing.
 
 - `NoGapAfterNoteNumber=true` keeps native spacing. Lossy conversion can drop the automatic
   gap and preserve the note, indent and authored whitespace. `FootnoteInColumnToPageEnd` uses
