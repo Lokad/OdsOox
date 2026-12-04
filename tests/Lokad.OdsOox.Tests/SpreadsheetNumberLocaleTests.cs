@@ -254,6 +254,47 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
         """);
 
     [Theory]
+    [InlineData("gregorian", "TW", true)]
+    [InlineData("ROC", "TW", false)]
+    [InlineData("gregorian", "CN", false)]
+    public async Task TaiwaneseFullwidthGregorianDatesRequireMatchingCalendarAndDigits(string monthCalendar,
+        string transliterationCountry, bool qualified)
+    {
+        using var source = WithNumberDefinition($"""
+            <number:date-style style:name="N" number:language="zh" number:country="TW"
+              number:transliteration-format="１" number:transliteration-language="zh"
+              number:transliteration-country="{transliterationCountry}" number:transliteration-style="short">
+              <number:year number:calendar="gregorian" number:style="long"/><number:text>-</number:text>
+              <number:month number:calendar="{monthCalendar}" number:style="long"/><number:text>-</number:text>
+              <number:day number:calendar="gregorian" number:style="long"/>
+            </number:date-style>
+            """);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (!qualified)
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(source, output,
+                new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Equal(0, output.Length);
+            Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+            source.Position = 0;
+            sink.Diagnostics.Clear();
+        }
+        await SpreadsheetConverter.ConvertAsync(source, output, new(qualified ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy),
+            budget, sink, CancellationToken.None);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        const string native = """[$-23000404]yyyy\-mm\-dd""";
+        const string fallback = """[$-404]yyyy"-"mm"-"dd""";
+        Assert.Equal(qualified ? native : fallback, (string?)Assert.Single(SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml").Descendants(S + "numFmt")).Attribute("formatCode"));
+        Assert.Equal("1234.5678", Assert.Single(SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml").Descendants(S + "v")).Value);
+        if (qualified) { Assert.Empty(sink.Diagnostics); }
+        else { Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal); }
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("""number:rfc-language-tag="FR-dz" number:language="en" number:country="US" """, "fr-DZ", "40C")]
     [InlineData("""number:language="fr" number:country="DZ" """, "fr-DZ", "40C")]
     [InlineData("""number:language="sw" number:country="TZ" """, "sw-TZ", "441")]
