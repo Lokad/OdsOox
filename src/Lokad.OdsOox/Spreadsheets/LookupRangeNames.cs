@@ -9,7 +9,8 @@ internal readonly record struct LookupRangeDefinition(LookupRangeBounds? Bounds,
     public bool ScalarDatabaseResult { get; init; }
     public bool ComputedReference { get; init; }
 }
-internal readonly record struct NamedValidationRectangle(string Name, long Cells, bool LocalProjectionBox, string? Scope);
+internal readonly record struct NamedValidationRectangle(string Name, long Cells, bool LocalProjectionBox, string? Scope,
+    string? DirectWorkbookSource);
 internal readonly record struct WorkbookRangeAlias(string Worksheet, string Name, string Target);
 
 internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext context) : IDisposable
@@ -278,10 +279,11 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
     private NamedValidationRectangle? ValidationRectangle(NameEntry binding, NameEntry source, string? scope)
     {
         // Keep the authored binding so edits to independent names remain independent.
-        return source.FixedRangeSheet is { } sheet && ContainsWorksheet(sheet)
-            && source.Range.Bounds is { Rows: > 1, Columns: > 1 } bounds
-            ? new(binding.Name, (long)bounds.Rows * bounds.Columns, scope is null && HasLocalName(binding.Name), scope)
-            : null;
+        if (source.FixedRangeSheet is not { } sheet || !ContainsWorksheet(sheet)
+            || source.Range.Bounds is not { Rows: > 1, Columns: > 1 } bounds) { return null; }
+        var localProjectionBox = scope is null && HasLocalName(binding.Name);
+        var directWorkbookSource = scope is null && !localProjectionBox && binding.Order == source.Order ? sheet : null;
+        return new(binding.Name, (long)bounds.Rows * bounds.Columns, localProjectionBox, scope, directWorkbookSource);
     }
 
     private bool HasLocalName(string target)

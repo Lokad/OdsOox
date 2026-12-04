@@ -12,7 +12,7 @@ internal sealed partial class SpreadsheetValidations
     private readonly Dictionary<string, Dictionary<(Span Columns, Span Rows, bool MatchEmpty), FixedProjection>> fixedProjectionSources
         = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<FixedProjection> fixedProjections = [];
-    private Dictionary<(string? Scope, string Name), FixedProjection>? namedFixedProjections;
+    private Dictionary<(string? Scope, string Name, bool MatchEmpty), FixedProjection>? namedFixedProjections;
 
     private BoundValidation BindFixedProjection(ValidationRange binding, string sheet, Span columns, Span rows)
     {
@@ -52,13 +52,15 @@ internal sealed partial class SpreadsheetValidations
             return null;
         }
         // The case-insensitive name resolver supplies the authored spelling of both key parts.
-        var key = (rectangle.Scope, rectangle.Name);
+        var matchEmpty = binding.Rule.RequiresFixedProjection && binding.Rule.AllowEmpty;
+        var key = (rectangle.Scope, rectangle.Name, matchEmpty);
         if (namedFixedProjections is null || !namedFixedProjections.TryGetValue(key, out var projection))
         {
             context.Cell = XlsxWriter.Address(binding.FirstColumn, binding.FirstRow);
             context.Unsupported($"The named rectangular validation list '{DisplayName()}' requires a {FixedProjectionReserve}-entry Calc reserve for native membership. If the source grows beyond the reserve, Calc treats nonempty entries as invalid.");
             var box = rectangle.Scope is { } owner ? $"{OpenFormula.QuoteSheet(owner)}!{rectangle.Name}" : rectangle.Name;
-            projection = RegisterFixedProjection(box, rectangle.LocalProjectionBox, filter: null, emptyRecipient: null);
+            projection = RegisterFixedProjection(box, rectangle.LocalProjectionBox, filter: null,
+                emptyRecipient: matchEmpty ? CurrentValidationCell : null);
             formulas.UseFixedValidationAlias(rectangle);
             (namedFixedProjections ??= []).Add(key, projection);
         }

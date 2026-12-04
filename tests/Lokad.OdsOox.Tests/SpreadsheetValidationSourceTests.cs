@@ -1365,6 +1365,52 @@ public sealed class SpreadsheetValidationSourceTests
     }
 
     [Fact]
+    public async Task HiddenCalcNamedRectangleKeepsTheWorkbookNameAndSeparateBlankPolicies()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="Allow" table:display-list="no" table:allow-empty-cell="true"
+                table:base-cell-address="$Entry.$A$1" table:condition="of:cell-content-is-in-list(Choices)"/>
+              <table:content-validation table:name="Deny" table:display-list="no" table:allow-empty-cell="false"
+                table:base-cell-address="$Entry.$B$1" table:condition="of:cell-content-is-in-list(Choices)"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:content-validation-name="Allow"/>
+              <table:table-cell table:content-validation-name="Deny"/>
+              <table:table-cell table:formula="of:=INDEX(Choices;1;1)" office:value-type="float" office:value="2"/>
+            </table:table-row></table:table>
+            <table:table table:name="Other"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:named-expressions>
+              <table:named-range table:name="Choices" table:cell-range-address="$Other.$A$1:.$B$2"/>
+            </table:named-expressions>
+            """);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(["A1", "B1"], sink.Diagnostics.Select(diagnostic => diagnostic.Cell));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        var names = book.Descendants(S + "definedName").ToDictionary(n => (string)n.Attribute("name")!, n => n.Value);
+        Assert.Equal("'Other'!$A$1:$B$2", names["Choices"]);
+        Assert.Equal("Choices", names["_OdsOox.ValidationFixed1.Box"]);
+        Assert.Equal("Choices", names["_OdsOox.ValidationFixed2.Box"]);
+        var sheet = SpreadsheetPrintTests.Sheet(zip);
+        Assert.Contains("INDEX(Choices,1,1)", Assert.Single(sheet.Descendants(S + "f")).Value);
+        var rules = sheet.Descendants(X14 + "dataValidation").ToArray();
+        Assert.Equal(["1", "0"], rules.Select(rule => (string?)rule.Attribute("allowBlank")));
+        Assert.All(rules, rule => Assert.Equal("1", (string?)rule.Attribute("showDropDown")));
+        var formulas = rules.Select(rule => rule.Element(X14 + "formula1")?.Element(Xm + "f")?.Value).ToArray();
+        Assert.Contains("INDIRECT(ADDRESS(ROW(),COLUMN(),4))", formulas[0]);
+        Assert.Contains("_OdsOox.ValidationFixed2.Slots", formulas[1]);
+        Assert.DoesNotContain("INDIRECT", formulas[1]);
+    }
+
+    [Fact]
     public async Task HiddenCalcRectanglesKeepWorksheetNameAndAliasScope()
     {
         using var input = SpreadsheetStyleTests.Package("", "", """

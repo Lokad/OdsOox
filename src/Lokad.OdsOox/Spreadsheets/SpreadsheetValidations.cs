@@ -94,10 +94,9 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         {
             requiresFixedProjection = reference is { FixedRectangularList: true, RectangularList: { } rectangle }
                 && FitsFixedProjection(ListAxis.Columns(rectangle).At(1).Length, ListAxis.Rows(rectangle).At(1).Length)
-                && (!allowEmpty || !formulas.UsesR1C1StringReferences
-                    && rectangle.Sheet is { } owner
-                    && basis is not null && OpenFormula.ReadNameAliasBasis(basis) is { } recipient
-                    && !string.Equals(owner, recipient, StringComparison.OrdinalIgnoreCase));
+                && (!allowEmpty || CanSeparateForeignEmptySlots(rectangle.Sheet))
+                || allowEmpty && reference.FixedNamedRectangle is { Cells: <= FixedProjectionReserve } named
+                    && CanSeparateForeignEmptySlots(named.DirectWorkbookSource);
             if (requiresFixedProjection || reference.HiddenCallerBand is not null
                 || reference.ListRange is { IsVector: true, HasRelativeAxes: false, Sheet: { } sourceSheet,
                     First: { Row: > 0, Column: > 0 }, Last: { Row: > 0, Column: > 0 } }
@@ -136,6 +135,11 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         Retain(name.Length + (long)OperandLength(condition?.First) + OperandLength(condition?.Second));
         rules.Add(name, new(condition, allowEmpty, help, error, displayList != "none")
         { RequiresFixedProjection = requiresFixedProjection });
+
+        bool CanSeparateForeignEmptySlots(string? sourceSheet)
+            => sourceSheet is not null && !formulas.UsesR1C1StringReferences
+                && basis is not null && OpenFormula.ReadNameAliasBasis(basis) is { } recipient
+                && !string.Equals(sourceSheet, recipient, StringComparison.OrdinalIgnoreCase);
 
         static int OperandLength(ValidationOperand? operand) => operand switch
         {
