@@ -87,6 +87,13 @@ internal static class XlsxShapeWriter
                 await Attr("algn", Alignment(paragraph.Alignment, paragraph.Direction == OdfWritingMode.RightToLeft)).ConfigureAwait(false);
                 if (paragraph.Direction is { } paragraphMode) { await Attr("rtl", paragraphMode == OdfWritingMode.RightToLeft ? "1" : "0").ConfigureAwait(false); }
                 await Punctuation(paragraph.HangingPunctuation).ConfigureAwait(false);
+                if (paragraph.LabelLineSpacing is { } spacing)
+                {
+                    await Start(A, "lnSpc").ConfigureAwait(false);
+                    await Start(A, spacing.IsProportional ? "spcPct" : "spcPts").ConfigureAwait(false);
+                    await Number("val", spacing.Value).ConfigureAwait(false);
+                    await End().ConfigureAwait(false); await End().ConfigureAwait(false);
+                }
                 await TabStops(paragraph.TabStops).ConfigureAwait(false);
                 // A paragraph-wide tag would also apply to runs with no authored language.
                 var emptyLanguage = paragraph.Text.Length == 0 ? InsertionLanguage(paragraph.Font.Languages) : null;

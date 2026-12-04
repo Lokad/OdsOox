@@ -270,6 +270,59 @@ public sealed class SpreadsheetTextBoxTests
         return SpreadsheetStyleTests.Package(styles, automatic, table);
     }
 
+    [Theory]
+    [InlineData("150%", "spcPct", "150000")]
+    [InlineData("82%", "spcPct", "82000")]
+    [InlineData("1%", "spcPct", "1000")]
+    [InlineData("13200%", "spcPct", "13200000")]
+    [InlineData("normal", "spcPct", "100000")]
+    [InlineData("0.3335in", "spcPts", "2401")]
+    [InlineData("0.0004in", "spcPts", "3")]
+    [InlineData("12.9004in", "spcPts", "92883")]
+    public async Task DirectHorizontalParagraphKeepsEditableLineSpacing(string value, string native, string number)
+    {
+        using var source = ParagraphMarginSource($"""fo:line-height="{value}" """, "", "", "");
+        await SpreadsheetCommentTests.Check(source, zip =>
+        {
+            var a = SpreadsheetImageTests.A;
+            var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
+            var paragraphs = drawing.Descendants(a + "p").ToArray();
+            Assert.Equal(2, paragraphs.Length);
+            var spacing = Assert.Single(paragraphs[0].Descendants(a + "lnSpc").Elements());
+            Assert.Equal(a + native, spacing.Name);
+            Assert.Equal(number, (string?)spacing.Attribute("val"));
+            Assert.Empty(paragraphs[1].Descendants(a + "lnSpc"));
+            Assert.Empty(drawing.Descendants(a + "defPPr").Elements(a + "lnSpc"));
+            Assert.Equal(new[] { "Styled label", "Unindented" }, drawing.Descendants(a + "t").Select(x => x.Value));
+        });
+    }
+
+    [Theory]
+    [InlineData("""fo:line-height="150.5%" """, "", "", "", "}line-height on element")]
+    [InlineData("""fo:line-height="0%" """, "", "", "", "}line-height on element")]
+    [InlineData("""fo:line-height="13201%" """, "", "", "", "}line-height on element")]
+    [InlineData("""fo:line-height="1500pt" """, "", "", "", "}line-height on element")]
+    [InlineData("""style:line-height-at-least="24pt" """, "", "", "", "}line-height-at-least on element")]
+    [InlineData("""style:line-spacing="6pt" """, "", "", "", "}line-spacing on element")]
+    [InlineData("""fo:line-height="150%" style:font-independent-line-spacing="true" """, "", "", "", "}line-height on element")]
+    [InlineData("""fo:line-height="150%" style:writing-mode="tb-rl" """, "", "", "", "}line-height on element")]
+    [InlineData("""fo:line-height="150%" """, """ style:parent-style-name="Parent" """, "", "", "}line-height on element")]
+    [InlineData("""fo:line-height="150%" """, "", """ draw:text-style-name="Label" """, "", "}line-height on element")]
+    [InlineData("""fo:line-height="150%" """, "", "", """<text:p text:style-name="Label">Shared cell</text:p>""", "}line-height on element")]
+    [InlineData("""fo:line-height="150%" """, "", "", """<office:annotation><text:p text:style-name="Label">Shared note</text:p></office:annotation>""", "}line-height on element")]
+    public async Task UnqualifiedLabelLineSpacingKeepsStrictRefusal(string properties, string parent, string frame, string cell, string diagnostic)
+    {
+        using var source = ParagraphMarginSource(properties, parent, frame, cell);
+        using var budget = new TrackingBudget(8 * 1024 * 1024); using var output = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains(diagnostic, Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Equal(0, output.Length);
+        Assert.Equal(0, budget.Current);
+    }
+
     [Fact]
     public async Task BooleanAliasesAndXmlWhitespaceKeepFixedTextBoxBytes()
     {

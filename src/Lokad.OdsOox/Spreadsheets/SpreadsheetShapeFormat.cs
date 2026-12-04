@@ -21,8 +21,11 @@ internal sealed record DrawingParagraph(string Text, string Alignment, FontSet F
     public IReadOnlyList<DrawingTabStop>? TabStops { get; init; }
     public int? LabelLeftMargin { get; init; }
     public int? LabelFirstLineIndent { get; init; }
+    public DrawingLineSpacing? LabelLineSpacing { get; init; }
     public int? DefaultTabInterval { get; init; }
 }
+
+internal readonly record struct DrawingLineSpacing(int Value, bool IsProportional);
 
 internal enum DrawingTabAlignment { Left, Center, Right, Decimal }
 internal readonly record struct DrawingTabStop(int Position, DrawingTabAlignment Alignment);

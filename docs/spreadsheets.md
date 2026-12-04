@@ -1333,8 +1333,11 @@ permission. Editors can differ beyond the explicit stops. Latin,
 East Asian and complex-script run languages inherit and accept span overrides.
 Empty insertion keeps one language. Conflicting insertion languages and
 language settings in cells, notes or print stories require loss permission.
-Automatic line height uses font metrics. Font-independent spacing needs loss
-permission. Excel applies explicit pair kerning and resets. Calc can ignore
+Automatic line height uses font metrics. Qualified horizontal left-to-right
+labels preserve direct fixed line spacing and whole percentages in worksheet
+text boxes, including a return to normal spacing. Fixed spacing rounds to
+hundredths of a point. Minimum, additive and font-independent spacing need
+loss permission. Excel applies explicit pair kerning and resets. Calc can ignore
 them on XLSX import. Physical letter spacing and `normal` resets stay editable
 in direct spans and plain label paragraphs of ungrouped sheet-anchored text
 boxes with explicit dimensions. The automatic style must be exclusive to

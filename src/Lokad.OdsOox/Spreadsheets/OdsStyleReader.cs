@@ -107,7 +107,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
             StyleFamily.Paragraph => styles.ShapeUnderlines.IsDirectShapeSpacingParagraph(name),
             _ => false
         });
-        var shapeMargins = localTabStyle is not null && parent is null && styles.ShapeUnderlines.IsDirectShapeMarginParagraph(name);
+        var shapeLayout = localTabStyle is not null && parent is null && styles.ShapeUnderlines.IsDirectShapeLayoutParagraph(name);
         var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
         {
@@ -138,7 +138,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                     if (!seen.Add(property)) { context.Invalid("A style property group is duplicated."); }
                     var next = ReadProperties(xml, property, document, family.Value, isDefault,
                         localTabStyle, scope == StyleScope.ContentAutomatic && !isDefault && family == StyleFamily.Graphic ? name : null,
-                        printStyle, shapeBold, shapeSpacing, shapeMargins, deferWatermark, ref watermarkSource, ref activeRasterColor);
+                        printStyle, shapeBold, shapeSpacing, shapeLayout, deferWatermark, ref watermarkSource, ref activeRasterColor);
                     if (family == StyleFamily.Graphic && patch.Direction is { } priorMode && next.Direction is { } nextMode && priorMode != nextMode)
                     { context.Invalid("Graphic and paragraph writing modes in one graphic style must agree."); }
                     var admitsTabStops = property == "paragraph-properties" && family is StyleFamily.Graphic or StyleFamily.Paragraph;
@@ -194,7 +194,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
     }
 
     private StylePatch ReadProperties(XmlPart xml, string property, bool document, StyleFamily family, bool isDefault,
-        string? localTabStyle, string? localGraphicStyle, bool printStyle, bool shapeBold, bool shapeSpacing, bool shapeMargins, bool deferWatermark,
+        string? localTabStyle, string? localGraphicStyle, bool printStyle, bool shapeBold, bool shapeSpacing, bool shapeLayout, bool deferWatermark,
         ref string? watermarkSource, ref bool activeRasterColor)
     {
         var patch = new StylePatch();
@@ -209,11 +209,14 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
         string? legacyTabColor = null;
         var breakSeen = false;
         var hasLanguages = false;
-        var shapeParagraphMargins = shapeMargins && property == "paragraph-properties"
+        var shapeParagraphLayout = shapeLayout && property == "paragraph-properties"
             && xml.Reader.GetAttribute("writing-mode", Style) is null or "lr-tb" or "lr"
             && xml.Reader.GetAttribute("writing-mode-automatic", Style) is null or "false" or "0";
-        var leftMargin = shapeParagraphMargins && xml.Reader.GetAttribute("margin-left", Fo) is { } left
+        var leftMargin = shapeParagraphLayout && xml.Reader.GetAttribute("margin-left", Fo) is { } left
             ? ShapeParagraphLength(left, signed: false) : null;
+        var shapeLineSpacing = shapeParagraphLayout && xml.Reader.GetAttribute("line-height-at-least", Style) is null
+            && xml.Reader.GetAttribute("line-spacing", Style) is null
+            && xml.Reader.GetAttribute("font-independent-line-spacing", Style) is null or "false" or "0";
         if (xml.Reader.MoveToFirstAttribute())
         {
             do
@@ -393,7 +396,9 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                     if (Boolean(value.AsSpan().Trim(" \t\r\n")))
                     { xml.Unsupported("Font-independent shape line spacing has no native mapping. The line height uses font metrics."); }
                 }
-                else if (shapeParagraphMargins && ns == Fo && name is "margin-left" or "margin-right" or "text-indent")
+                else if (shapeLineSpacing && ns == Fo && name == "line-height" && ShapeLineSpacing(value) is { } lineSpacing)
+                { patch = patch with { LabelLineSpacing = lineSpacing }; }
+                else if (shapeParagraphLayout && ns == Fo && name is "margin-left" or "margin-right" or "text-indent")
                 {
                     switch (name)
                     {
@@ -725,6 +730,29 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
     {
         if (!OdfLexical.TryRgbColor(value, out var rgb)) { context.Invalid("An RGB style color is invalid."); }
         return "FF" + rgb;
+    }
+
+    private DrawingLineSpacing? ShapeLineSpacing(string value)
+    {
+        const int maxPercent = 13_200;
+        // Calc stores fixed spacing in signed hundredths of a millimeter.
+        // Its smallest and largest positive values round to these DrawingML values.
+        const int minFixed = 3;
+        const int maxFixed = 92_883;
+        const int emusPerHundredthPoint = 127;
+        var text = value.AsSpan().Trim(" \t\r\n");
+        if (text is "normal") { return new(100_000, IsProportional: true); }
+        if (text.EndsWith("%", StringComparison.Ordinal))
+        {
+            if (OdfLexical.SignedDecimal(text[..^1], context.CancellationToken) != DecimalSyntax.Valid
+                || !decimal.TryParse(text[..^1], NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture, out var percent)
+                || percent is < 1 or > maxPercent || percent != decimal.Truncate(percent)) { return null; }
+            return new((int)percent * 1000, IsProportional: true);
+        }
+        if (!OdfDrawingLength.TryReadValue(text, context, out var length, "A shape label line height")) { return null; }
+        var fixedSpacing = decimal.Round(length / emusPerHundredthPoint, 0, MidpointRounding.AwayFromZero);
+        return fixedSpacing is >= minFixed and <= maxFixed ? new((int)fixedSpacing, IsProportional: false) : null;
     }
 
     private int? ShapeParagraphLength(string value, bool signed)

@@ -49,6 +49,7 @@ internal sealed record StylePatch
     public IReadOnlyList<DrawingTabStop>? TabStops { get; init; }
     public int? LabelLeftMargin { get; init; }
     public int? LabelFirstLineIndent { get; init; }
+    public DrawingLineSpacing? LabelLineSpacing { get; init; }
     public NumberStyleReference? DataStyle { get; init; }
     public string? MasterPage { get; init; }
     public PrintStart? PrintStart { get; init; }
@@ -79,6 +80,7 @@ internal sealed record StylePatch
         TabStops = child.TabStops ?? TabStops,
         LabelLeftMargin = child.LabelLeftMargin ?? LabelLeftMargin,
         LabelFirstLineIndent = child.LabelFirstLineIndent ?? LabelFirstLineIndent,
+        LabelLineSpacing = child.LabelLineSpacing ?? LabelLineSpacing,
         TableVisible = child.TableVisible ?? TableVisible, TabColor = child.TabColor ?? TabColor,
         DataStyle = child.DataStyle ?? DataStyle, MasterPage = child.MasterPage ?? MasterPage, PrintStart = child.PrintStart ?? PrintStart,
         PictureFlipHorizontal = child.PictureFlipHorizontal ?? PictureFlipHorizontal, PictureFlipVertical = child.PictureFlipVertical ?? PictureFlipVertical,

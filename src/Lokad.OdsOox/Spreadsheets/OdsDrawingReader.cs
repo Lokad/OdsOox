@@ -574,7 +574,8 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                             HangingPunctuation = localStyle.HangingPunctuation ?? hangingPunctuation,
                             TabStops = localStyle.TabStops ?? tabStops,
                             LabelLeftMargin = localStyle.LabelLeftMargin,
-                            LabelFirstLineIndent = localStyle.LabelFirstLineIndent
+                            LabelFirstLineIndent = localStyle.LabelFirstLineIndent,
+                            LabelLineSpacing = localStyle.LabelLineSpacing
                         });
                     }
                     else if (r.NodeType == XmlNodeType.Element)
@@ -641,12 +642,19 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                 var paragraph = paragraphs[index];
                 if (paragraph.Direction == OdfWritingMode.ContainingLayout)
                 { paragraph = paragraph with { Direction = direction ?? OdfWritingMode.LeftToRight }; }
-                if ((paragraph.LabelLeftMargin is > 0 || paragraph.LabelFirstLineIndent is not (null or 0))
-                    && (direction is not (null or OdfWritingMode.LeftToRight)
-                        || paragraph.Direction is not (null or OdfWritingMode.LeftToRight)))
+                if (direction is not (null or OdfWritingMode.LeftToRight)
+                    || paragraph.Direction is not (null or OdfWritingMode.LeftToRight))
                 {
-                    context.Unsupported("Label paragraph margins and first-line indentation have no qualified mapping outside horizontal left-to-right text.");
-                    paragraph = paragraph with { LabelLeftMargin = null, LabelFirstLineIndent = null };
+                    if (paragraph.LabelLeftMargin is > 0 || paragraph.LabelFirstLineIndent is not (null or 0))
+                    {
+                        context.Unsupported("Label paragraph margins and first-line indentation have no qualified mapping outside horizontal left-to-right text.");
+                        paragraph = paragraph with { LabelLeftMargin = null, LabelFirstLineIndent = null };
+                    }
+                    if (paragraph.LabelLineSpacing is not null)
+                    {
+                        context.Unsupported("Label paragraph line spacing has no qualified mapping outside horizontal left-to-right text.");
+                        paragraph = paragraph with { LabelLineSpacing = null };
+                    }
                 }
                 paragraphs[index] = paragraph;
             }

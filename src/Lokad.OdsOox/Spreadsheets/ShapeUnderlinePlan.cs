@@ -70,7 +70,7 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
             else if (automaticStyles && depth == 3 && styleFamily == StyleFamily.Paragraph && styleName is { } paragraphName
                 && (ns, local) == (Style, "paragraph-properties")
                 && (reader.GetAttribute("margin-left", Fo) is not null || reader.GetAttribute("margin-right", Fo) is not null
-                    || reader.GetAttribute("text-indent", Fo) is not null))
+                    || reader.GetAttribute("text-indent", Fo) is not null || reader.GetAttribute("line-height", Fo) is not null))
             { TrackParagraph(paragraphName); }
             if (!body) { return false; }
         }
@@ -110,7 +110,7 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
 
     public bool IsDirectShapeSpacingParagraph(string name) => LabelStyle(name) is { Used: true, Shared: false, HasChildren: false };
 
-    public bool IsDirectShapeMarginParagraph(string name) => LabelStyle(name) is { Used: true, Shared: false, UnsupportedChildren: false };
+    public bool IsDirectShapeLayoutParagraph(string name) => LabelStyle(name) is { Used: true, Shared: false, UnsupportedChildren: false };
 
     private StyleUse? DirectShapeSpan(string name) => spans is not null && spans.TryGetValue(name, out var style)
         && style is { Used: true, Shared: false } ? style : null;
