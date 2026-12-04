@@ -864,10 +864,26 @@ public sealed class SpreadsheetChartLocalDataTests
     [Theory]
     [InlineData("end", "r")]
     [InlineData("bottom", "b")]
-    public async Task PairedLocalLegendPaintKeepsLiteralDataAndIndependentWall(string side, string nativeSide)
+    public Task PairedLocalLegendPaintKeepsLiteralDataAndIndependentWall(string side, string nativeSide)
+        => CheckPairedLocalLegendPaint(side, nativeSide, combination: false);
+
+    [Theory]
+    [InlineData("end", "r")]
+    [InlineData("bottom", "b")]
+    public Task PairedLocalCombinationLegendKeepsLiteralDataAndIndependentWall(string side, string nativeSide)
+        => CheckPairedLocalLegendPaint(side, nativeSide, combination: true);
+
+    private static async Task CheckPairedLocalLegendPaint(string side, string nativeSide, bool combination)
     {
         using var source = await LocalLegendAsync("outline-wall", chart =>
-            Assert.Single(chart.Elements(OdfChart + "legend")).SetAttributeValue(OdfChart + "legend-position", side));
+        {
+            Assert.Single(chart.Elements(OdfChart + "legend")).SetAttributeValue(OdfChart + "legend-position", side);
+            if (combination)
+            {
+                var area = Assert.Single(chart.Elements(OdfChart + "plot-area"));
+                area.Elements(OdfChart + "series").Last().SetAttributeValue(OdfChart + "class", "chart:line");
+            }
+        });
         using var output = await SpreadsheetFormulaTests.Convert(source);
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read);
@@ -883,10 +899,15 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.Equal("ECAD87", (string?)plot.Element(C + "spPr")?.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
         Assert.Empty(plot.Descendants(C + "f"));
         Assert.Equal(new[] { "10", "72", "15" }, Points(plot.Descendants(C + "ser").First(), "numLit"));
+        if (combination)
+        {
+            var overlay = Assert.Single(plot.Elements(C + "lineChart"));
+            Assert.Equal(new[] { "8", "13", "14" }, Points(Assert.Single(overlay.Elements(C + "ser")), "numLit"));
+        }
     }
 
     [Theory]
-    [InlineData("overlay", "style-name")]
+    [InlineData("manual-overlay", "style-name")]
     [InlineData("overlay-with-plot-attribute", "data-source-has-labels")]
     [InlineData("incomplete", "style-name")]
     public async Task UnqualifiedLocalLegendKeepsTheChartOmissionAndDiagnosesBothFeatures(string mutation, string first)
@@ -900,6 +921,14 @@ public sealed class SpreadsheetChartLocalDataTests
             }
             var plot = chart.Element(OdfChart + "plot-area")!;
             if (mutation == "overlay-with-plot-attribute") { plot.SetAttributeValue(OdfChart + "data-source-has-labels", "both"); }
+            if (mutation == "manual-overlay")
+            {
+                XNamespace svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+                plot.SetAttributeValue(svg + "x", "1cm");
+                plot.SetAttributeValue(svg + "y", "1cm");
+                plot.SetAttributeValue(svg + "width", "6cm");
+                plot.SetAttributeValue(svg + "height", "3cm");
+            }
             plot.Elements(OdfChart + "series").Last().SetAttributeValue(OdfChart + "class", "chart:line");
         });
         using var output = new MemoryStream();

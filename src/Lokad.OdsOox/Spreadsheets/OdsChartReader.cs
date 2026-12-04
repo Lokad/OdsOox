@@ -965,7 +965,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         else { xml.Unsupported("This plot has no qualified mapping for the chart treat-empty-cells policy. Blank cells use gaps."); }
                     }
                 }
-                xml.CheckAttributes((Chart, "style-name"), (Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height"));
+                var qualifiedPlotAttributes = xml.CheckAttributes((Chart, "style-name"), (Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height"));
                 admitWall = (localBars && (!automaticLocalBarLayout || nativeLocalBars)
                         || localLine && (grouping == ChartGrouping.Standard || stackedLocalLine) || localScatter)
                     && style?.HasThreeDimensionalProperty != true;
@@ -989,6 +989,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 qualifiedLocalColumnLinePlot = qualifiedLocalBarPlot && !unknownLocalOrientation && rowSeriesStyle is null
                     && !plotVertical && grouping == ChartGrouping.Standard && style?.HasThreeDimensionalProperty != true
                     && !manualPosition && !manualSize;
+                if (localBars && lineSeriesStart.HasValue) { plainLegendPlot &= qualifiedPlotAttributes; }
                 sparseClusteredLocalBarPlot = qualifiedLocalBarPlot && grouping == ChartGrouping.Standard && rowSeriesStyle is null
                     && !unknownLocalOrientation && style is { BlankMode: ChartBlankMode.Gap, HasThreeDimensionalProperty: false }
                     && !manualPosition && !manualSize;
@@ -1228,7 +1229,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 ? item.Points is null || item.Points.All(point => point.MarkerInheritsSeriesPaint)
                 : item.Points is null && item.Marker.Symbol is null))
             && (lineSeriesStart.HasValue
-                ? qualifiedLocalColumnLinePlot && !styledLegend
+                ? qualifiedLocalColumnLinePlot && (!styledLegend || plainLegendPlot && legendPaint is not null)
                     && secondaryYAxis?.Style?.LinkNumberFormat != true && secondaryYAxis?.Title?.Source is null
                     && series.All(item => item.Marker.Symbol is null && item.Points is null)
                 : secondaryXAxis is null && secondaryYAxis is null)
@@ -1873,7 +1874,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var seriesClass = reader.GetAttribute("class", Chart);
             var seriesKind = seriesClass is null ? kind : Kind(reader, seriesClass);
             var overlay = bars && seriesKind == SpreadsheetChartKind.Line;
-            if (bars && seriesKind != kind)
+            if (bars && seriesKind != kind && !(overlay && localBars))
             {
                 plainLegendPlot = false;
                 CompleteLegendPaint(false);
