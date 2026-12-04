@@ -278,10 +278,11 @@ as column keeping and moves the line by default.
 Custom sets replace inherited stops, even when empty. Stops default to the leading indent.
 Eligible unindented LTR body paragraphs keep left, center and right stops
 with no leaders or native dot leaders editable through a named owner, an immediate
-named child, or a continuous chain of plain named descendants. With an explicit
-outer-margin origin, a positive leading indent can also stay inherited. The tab
-owner must be a non-root named style that either sets this indent or inherits
-the entire indent group from its immediate non-root named parent. The initial
+named child, or a continuous chain of plain named descendants. An explicit
+outer-margin origin also supports editable hyphen, underscore and middle-dot
+leaders. With that origin, a positive leading indent can stay inherited when
+the non-root tab owner sets it or inherits the entire indent group from its
+immediate non-root named parent. The initial
 right and first-line indents must be zero. A descendant's replacement set,
 including an empty set, keeps the owner's tab formatting direct. Other style
 and story profiles retain their direct formatting.

@@ -335,6 +335,82 @@ public sealed class NamedParagraphTabTests
         static string? Left(XElement node) => (string?)node.Element(W + "pPr")?.Element(W + "ind")?.Attribute(W + "left");
     }
 
+    [Theory]
+    [InlineData("-", "hyphen", false)]
+    [InlineData("_", "underscore", false)]
+    [InlineData("·", "middleDot", false)]
+    [InlineData("-", "hyphen", true)]
+    [InlineData("_", "underscore", true)]
+    [InlineData("·", "middleDot", true)]
+    public async Task NativeLeadersFollowTheNamedAbsoluteTabOwnerWhileCellFormattingStaysDirect(
+        string fill, string leader, bool relativeToIndent)
+    {
+        var named = $"""
+            <style:style style:name="Standard" style:family="paragraph"/>
+            <style:style style:name="IndentOwner" style:family="paragraph" style:parent-style-name="Standard">
+              <style:paragraph-properties fo:margin-left="36pt"/>
+            </style:style>
+            <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="IndentOwner">
+              <style:paragraph-properties><style:tab-stops>
+                <style:tab-stop style:position="144pt" style:type="center" style:leader-text="{fill}"/>
+                <style:tab-stop style:position="288pt" style:type="right" style:leader-text="{fill}"/>
+              </style:tab-stops></style:paragraph-properties>
+            </style:style>
+            <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner"/>
+            <style:style style:name="Leaf" style:family="paragraph" style:parent-style-name="Child"/>
+            """;
+        const string body = """
+            <text:p text:style-name="Leaf">body<text:tab/>right</text:p>
+            <table:table><table:table-column/><table:table-row><table:table-cell>
+                <text:p text:style-name="Leaf">cell<text:tab/>right</text:p>
+            </table:table-cell></table:table-row></table:table>
+            """;
+        using var source = Package(body, "", Named(named));
+        var origin = relativeToIndent ? "true" : "false";
+        DocumentSettingsTests.AddSettings(source, $"""
+            <c:config-item-set c:name="app:configuration-settings">
+              <c:config-item c:name="TabsRelativeToIndent" c:type="boolean">{origin}</c:config-item>
+            </c:config-item-set>
+            """);
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var doc = Read(zip, "word/document.xml");
+        var owner = Style(styles, "Owner");
+        var child = Style(styles, "Child");
+        var leaf = Style(styles, "Leaf");
+        Assert.Equal(Id(Style(styles, "IndentOwner")), Val(owner.Element(W + "basedOn")));
+        Assert.Equal(Id(owner), Val(child.Element(W + "basedOn")));
+        Assert.Equal(Id(child), Val(leaf.Element(W + "basedOn")));
+        Assert.Equal(Id(leaf), Binding(Paragraph(doc, "body")));
+        Assert.Equal(Id(leaf), Binding(Paragraph(doc, "cell")));
+        AssertNativeStops(owner);
+        AssertNativeStops(Paragraph(doc, "cell"));
+        Assert.Equal("720", Left(Paragraph(doc, "cell")));
+        foreach (var node in new[] { owner, child, leaf, Paragraph(doc, "body") })
+        {
+            if (relativeToIndent)
+            {
+                AssertNativeStops(node);
+                Assert.Equal("720", Left(node));
+            }
+            else
+            {
+                if (node != owner) { Assert.Empty(TabStops(node)); }
+                Assert.Null(node.Element(W + "pPr")?.Element(W + "ind"));
+            }
+        }
+
+        void AssertNativeStops(XElement node)
+        {
+            string[] stops = relativeToIndent ? ["center:3600", "right:6480"] : ["center:2880", "right:5760"];
+            Assert.Equal(stops, TabStops(node));
+            var tabs = node.Element(W + "pPr")?.Element(W + "tabs")?.Elements(W + "tab") ?? [];
+            Assert.All(tabs, tab => Assert.Equal(leader, (string?)tab.Attribute(W + "leader")));
+        }
+
+        static string? Left(XElement node) => (string?)node.Element(W + "pPr")?.Element(W + "ind")?.Attribute(W + "left");
+    }
+
     private static string Named(string content) => "<office:styles>" + content + "</office:styles><office:master-styles/>";
 
     private static XElement Style(XDocument styles, string name) =>
