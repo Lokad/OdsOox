@@ -272,7 +272,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                         if (reader.NodeType == XmlNodeType.Text) { stage = ReplyStage.FindFirstEnd; return; }
                         if (stage == ReplyStage.FindFirstEnd && earlierRangeReply is not null
                             && tabCount < (cellThread && firstOfThree is null ? 2 : 1)
-                            && (cellThread || styledSpans == 0)
+                            && (cellThread || firstOfThree is null && styledSpans == 0)
                             && xml.Is(OdfPackage.Text, "tab") && reader.IsEmptyElement
                             && xml.FirstUnsupportedAttribute() is null)
                         {
@@ -281,7 +281,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                             return;
                         }
                         // Writer can include two direct styled text spans in a shared selection.
-                        if ((cellThread || tabCount == 0 && earlierRangeReply is not null) && styledSpans < 2
+                        if ((cellThread || firstOfThree is null && tabCount == 0 && earlierRangeReply is not null) && styledSpans < 2
                             && xml.Is(OdfPackage.Text, "span") && !reader.IsEmptyElement
                             && reader.GetAttribute("style-name", OdfPackage.Text) is { Length: > 0 }
                             && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null)
@@ -365,7 +365,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
 
         private bool TryStartRangeSibling(XmlPart xml, DocumentComments comments)
         {
-            if (firstOfThree is not null || !cellThread && earlierRangeReply is not null
+            if (firstOfThree is not null
                 || !xml.Is(OdfPackage.Office, "annotation")
                 || comments.sources[xml.AnnotationPosition] is not { Name.Length: > 0, ParentName.Length: > 0 } sibling
                 || sibling.ParentName != reply?.ParentName || !TryAnnotation(xml, true, out var resolved)
