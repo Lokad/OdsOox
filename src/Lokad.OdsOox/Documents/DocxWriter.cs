@@ -388,7 +388,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     { await Start(writer, kind).ConfigureAwait(false); await Attribute(writer, "id", id).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false); }
                     await writer.WriteEndElementAsync().ConfigureAwait(false);
                 }
-                await settings.WriteCompatibilityAsync(writer, styles.HasTextOpacity || hasNativeTextCombinations, boundaryHyphenation, modernLayout,
+                await settings.WriteCompatibilityAsync(writer, styles.HasTextOpacity || hasNativeTextCombinations || comments.UsesLegacyMixedThreadLayout,
+                    boundaryHyphenation, modernLayout,
                     numbering.UsesExplicitListTabs && !modernLayout, alignFloatingCellsAtTop).ConfigureAwait(false);
                 await variables.WriteSettingsAsync(writer).ConfigureAwait(false);
                 await settings.WriteRevisionSessionsAsync(writer).ConfigureAwait(false);

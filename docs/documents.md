@@ -859,9 +859,11 @@ top-level body paragraphs.
 
 Replies reference the root's name. The root and replies have the same resolution state,
 except that four replies over a plain body range can carry independent completion states.
-Threads with any resolved comment require justified shrinking in Word mode 15. Drawings, positive paragraph
-hyphenation zones, deferred list tabs, disabled external leading and enabled page-start spacing
-exclude the mapping. A resolved body thread also requires table-free body layout.
+Threads with any resolved comment normally require justified shrinking in Word mode 15.
+A plain body range with four replies and mixed completion can also use mode 14 when
+external leading and justified shrinking are explicitly disabled. The mode-14 profile
+excludes lists, regions, explicit page sequences and page-wide footnotes. Drawings, positive paragraph
+hyphenation zones, deferred list tabs and enabled page-start spacing exclude the mapping. A resolved body thread also requires table-free body layout.
 
 Other replies and resolved comments require loss permission.
 

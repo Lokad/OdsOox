@@ -760,7 +760,13 @@ public sealed class DocumentCommentTests
     [InlineData(true, true, "Root", "Second")]
     [InlineData(false, false, "Reply 4", "Third", "Second", "Reply")]
     public Task OrdinaryBodyRangeRepliesPreserveIndividualResolution(bool rootFirst, bool reverseEnds, params string[] resolved)
-        => CheckRangeReplyBindings(4, cell: false, rootFirst, reverseEnds, tab: false, plain: true, resolved, modern: true);
+        => CheckRangeReplyBindings(4, cell: false, rootFirst, reverseEnds, tab: false, plain: true, resolved, RangeReplyLayout.Modern);
+
+    [Theory]
+    [InlineData(true, false, "Reply 4", "Second")]
+    [InlineData(false, true, "Root", "Second")]
+    public Task OrdinaryBodyRangeRepliesPreserveIndividualResolutionInMode14(bool rootFirst, bool reverseEnds, params string[] resolved)
+        => CheckRangeReplyBindings(4, cell: false, rootFirst, reverseEnds, tab: false, plain: true, resolved, RangeReplyLayout.Legacy);
 
     [Theory]
     [InlineData(4, false, false)]
@@ -770,7 +776,7 @@ public sealed class DocumentCommentTests
     public async Task MixedRangeRepliesOutsideQualifiedBodyProfileKeepLossDiagnostic(int count, bool cell, bool modern)
     {
         using var source = RangeReplyPackage(RangeReplyAuthors(count), cell, rootFirst: true, reverseEnds: false,
-            splitEnds: false, tabMarkup: "", plain: true, ["Root", "Second"], modern);
+            splitEnds: false, tabMarkup: "", plain: true, ["Root", "Second"], modern ? RangeReplyLayout.Modern : RangeReplyLayout.LegacyConflict);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
         Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
@@ -778,14 +784,14 @@ public sealed class DocumentCommentTests
     }
 
     private static Task CheckRangeReplyBindings(int count, bool cell, bool rootFirst, bool reverseEnds, bool tab, bool plain)
-        => CheckRangeReplyBindings(count, cell, rootFirst, reverseEnds, tab, plain, [], modern: null);
+        => CheckRangeReplyBindings(count, cell, rootFirst, reverseEnds, tab, plain, [], RangeReplyLayout.Default);
 
     private static async Task CheckRangeReplyBindings(int count, bool cell, bool rootFirst, bool reverseEnds, bool tab, bool plain,
-        string[] resolved, bool? modern)
+        string[] resolved, RangeReplyLayout layout)
     {
         var authors = RangeReplyAuthors(count);
         using var source = RangeReplyPackage(authors, cell, rootFirst, reverseEnds, splitEnds: false,
-            tabMarkup: tab ? "<text:tab/>" : "", plain, resolved, modern);
+            tabMarkup: tab ? "<text:tab/>" : "", plain, resolved, layout);
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
             var annotations = DocumentAnnotations.Read(path);
@@ -798,6 +804,14 @@ public sealed class DocumentCommentTests
             });
             using var zip = ZipFile.OpenRead(path);
             AssertThreadLinks(zip, authors, resolved);
+            if (layout == RangeReplyLayout.Legacy)
+            {
+                var settings = TextDocumentConversionTests.Read(zip, "word/settings.xml");
+                Assert.Equal("1", settings.Descendants(W + "noLeading").Single().Attribute(W + "val")?.Value);
+                var mode = Assert.Single(settings.Descendants(W + "compatSetting"),
+                    item => item.Attribute(W + "name")?.Value == "compatibilityMode");
+                Assert.Equal("14", mode.Attribute(W + "val")?.Value);
+            }
             var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
             Assert.Equal(tab ? 1 : 0, document.Descendants(W + "r").Elements(W + "tab").Count());
         });
@@ -817,12 +831,12 @@ public sealed class DocumentCommentTests
     private static async Task CheckRangeReplyFallback(int count, bool cell, bool splitEnds, string tabMarkup, bool plain)
     {
         var authors = RangeReplyAuthors(count);
-        using var source = RangeReplyPackage(authors, cell, rootFirst: true, reverseEnds: false, splitEnds, tabMarkup, plain, [], modern: null);
+        using var source = RangeReplyPackage(authors, cell, rootFirst: true, reverseEnds: false, splitEnds, tabMarkup, plain, [], RangeReplyLayout.Default);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
         Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
         Assert.Contains("parent-name", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
-        using var fallback = RangeReplyPackage(authors, cell, rootFirst: true, reverseEnds: false, splitEnds, tabMarkup, plain, [], modern: null);
+        using var fallback = RangeReplyPackage(authors, cell, rootFirst: true, reverseEnds: false, splitEnds, tabMarkup, plain, [], RangeReplyLayout.Default);
         await DocumentOutputAssertions.Inspect(await Convert(fallback, UnsupportedContentHandling.AllowLossy, new SpreadsheetConversionTests.DiagnosticSink()), path =>
         {
             using var zip = ZipFile.OpenRead(path);
@@ -834,7 +848,7 @@ public sealed class DocumentCommentTests
         => [.. Enumerable.Range(4, count - 3).Reverse().Select(index => $"Reply {index}"), "Third", "Second", "Reply"];
 
     private static MemoryStream RangeReplyPackage(string[] authors, bool cell, bool rootFirst, bool reverseEnds, bool splitEnds,
-        string tabMarkup, bool plain, string[] resolved, bool? modern)
+        string tabMarkup, bool plain, string[] resolved, RangeReplyLayout layout)
     {
         var starts = rootFirst ? authors.Prepend("Root").ToArray() : authors.Append("Root").ToArray();
         var markers = reverseEnds ? starts.Reverse().ToArray() : starts.ToArray();
@@ -842,7 +856,8 @@ public sealed class DocumentCommentTests
         var selection = plain ? "North ra" + tabMarkup + "nge text"
             : "<text:span text:style-name='Strong'>North</text:span> ra" + tabMarkup
                 + "nge <text:span text:style-name='Emphasis'>text</text:span>";
-                var firstTag = modern.HasValue && !cell ? "<text:p text:style-name='J'>" : "<text:p>";
+        var hasLayout = layout != RangeReplyLayout.Default;
+        var firstTag = hasLayout && !cell ? "<text:p text:style-name='J'>" : "<text:p>";
         var paragraph = firstTag + string.Concat(starts.Select(Annotation)) + selection
             + string.Concat(markers.Select(name => $"<office:annotation-end office:name='{name}'/>")) + "</text:p>";
         const string styles = """
@@ -851,12 +866,12 @@ public sealed class DocumentCommentTests
             """;
         const string justified = """<style:style style:name="J" style:family="paragraph"><style:paragraph-properties fo:text-align="justify"/></style:style>""";
         var body = cell ? CellCommentThread(paragraph, "") : paragraph;
-        if (cell && modern.HasValue) { body = "<text:p text:style-name='J'>Justified lead.</text:p>" + body; }
-        var input = TextDocumentConversionTests.Package(body, modern.HasValue ? styles + justified : styles, "");
-        if (modern is { } mode)
+        if (cell && hasLayout) { body = "<text:p text:style-name='J'>Justified lead.</text:p>" + body; }
+        var input = TextDocumentConversionTests.Package(body, hasLayout ? styles + justified : styles, "");
+        if (hasLayout)
         {
-            var policy = DocumentSettingsTests.Item("JustifyLinesWithShrinking", "boolean", "true");
-            if (!mode) { policy += DocumentSettingsTests.Item("AddExternalLeading", "boolean", "false"); }
+            var policy = DocumentSettingsTests.Item("JustifyLinesWithShrinking", "boolean", layout == RangeReplyLayout.Legacy ? "false" : "true");
+            if (layout is RangeReplyLayout.Legacy or RangeReplyLayout.LegacyConflict) { policy += DocumentSettingsTests.Item("AddExternalLeading", "boolean", "false"); }
             DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings", policy));
         }
         return input;
@@ -869,6 +884,8 @@ public sealed class DocumentCommentTests
                 : annotation.Replace("loext:resolved=", "loext:parent-name='Root' loext:resolved=", StringComparison.Ordinal);
         }
     }
+
+    private enum RangeReplyLayout { Default, Modern, LegacyConflict, Legacy }
 
     private static void AssertOpenThreadLinks(ZipArchive zip, string[] replyAuthors)
         => AssertThreadLinks(zip, replyAuthors, []);

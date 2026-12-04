@@ -56,6 +56,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     private bool plannedReplies;
     public bool Any => count != 0;
     public bool AnyExtensions { get; private set; }
+    public bool UsesLegacyMixedThreadLayout { get; private set; }
     public IEnumerable<DocumentComment> Extended => occurrences.Values.SelectMany(comments => comments)
         .Where(comment => comment.Metadata.Resolved || comment.ReplyParentId.HasValue);
     public bool HasSourceAnnotations => sources.Count != 0;
@@ -95,10 +96,10 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         }
     }
 
-    private void PlanReply(Source reply, Source parent, XmlSourcePosition? replyTerminal, XmlSourcePosition? parentTerminal, bool requiresResolvedLayout)
+    private void PlanReply(Source reply, Source parent, XmlSourcePosition? replyTerminal, XmlSourcePosition? parentTerminal, ThreadLayout layout)
     {
         reply.ThreadParent = parent;
-        reply.RequiresResolvedThreadLayout = parent.RequiresResolvedThreadLayout = requiresResolvedLayout;
+        reply.Layout = parent.Layout = layout;
         reply.ThreadParagraph = replyTerminal;
         parent.ThreadReply ??= reply;
         parent.PlannedReplyCount++;
@@ -229,7 +230,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                             if (parent is not null && reply is not null)
                             {
                                 if (rangeStartsWithRoot) { stage = ReplyStage.FindText; return; }
-                                comments.PlanReply(reply, parent, lastReply, firstTerminal, threadResolved);
+                                comments.PlanReply(reply, parent, lastReply, firstTerminal, UniformThreadLayout);
                                 var maximum = threadResolved ? MaximumResolvedPointReplies : MaximumOpenPointReplies;
                                 if (parent.PlannedReplyCount == maximum) { break; }
                                 reply = null; terminal = null; stage = ReplyStage.FindReply; return;
@@ -314,7 +315,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                         {
                             parent.RangeThreadStartsWithRoot = rangeStartsWithRoot;
                             comments.PlanReply(reply, parent, rangeStartsWithRoot ? terminal : firstTerminal,
-                                rangeStartsWithRoot ? firstTerminal : terminal, threadResolved);
+                                rangeStartsWithRoot ? firstTerminal : terminal, UniformThreadLayout);
                         }
                         break;
                     case ReplyStage.FindRangeEnd:
@@ -325,15 +326,15 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                         if (reply is not null && parent is not null && (!mixedRangeResolution || lastIndex == MixedBodyRangeReplies))
                         {
                             var parentTerminal = rangeStartsWithRoot ? firstTerminal : terminal;
-                            var requiresResolvedLayout = threadResolved || mixedRangeResolution;
+                            var layout = mixedRangeResolution ? ThreadLayout.MixedRange : UniformThreadLayout;
                             parent.RangeThreadStartsWithRoot = rangeStartsWithRoot;
                             for (var i = 0; i < earlierRangeReplyCount; i++)
                             {
                                 var earlier = earlierRangeReplies[i];
-                                comments.PlanReply(earlier.Reply, parent, earlier.Terminal, parentTerminal, requiresResolvedLayout);
+                                comments.PlanReply(earlier.Reply, parent, earlier.Terminal, parentTerminal, layout);
                                 earlier.Reply.NextRangeReply = i + 1 < earlierRangeReplyCount ? earlierRangeReplies[i + 1].Reply : reply;
                             }
-                            comments.PlanReply(reply, parent, rangeStartsWithRoot ? terminal : firstTerminal, parentTerminal, requiresResolvedLayout);
+                            comments.PlanReply(reply, parent, rangeStartsWithRoot ? terminal : firstTerminal, parentTerminal, layout);
                         }
                         break;
                 }
@@ -372,6 +373,8 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
             stage = ReplyStage.ReplyBody;
             return true;
         }
+
+        private ThreadLayout UniformThreadLayout => threadResolved ? ThreadLayout.Resolved : ThreadLayout.Open;
 
         private bool TryThreadMember(XmlPart xml, bool reply, bool range)
         {
@@ -584,7 +587,8 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     public bool IsStaleWriterHelper(XmlSourcePosition paragraph, string? name)
         => HistoricalAnchor(paragraph)?.HelperOwner is { IgnoreWriterHelper: true, WriterHelper: { } helper } && name == helper;
 
-    public async Task<DocumentComment?> ReadAsync(XmlPart xml, bool suppress, bool historicalStart, bool allowResolved, bool allowThread, bool allowResolvedThread)
+    public async Task<DocumentComment?> ReadAsync(XmlPart xml, bool suppress, bool historicalStart, bool allowResolved,
+        bool allowThread, bool allowResolvedThread, bool allowLegacyMixedThread)
     {
         if (!sources.TryGetValue(xml.AnnotationPosition, out var source)) { context.Invalid("A source annotation identity was not indexed."); }
         if (!source.Eligible && !historicalStart)
@@ -594,7 +598,8 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
             return null;
         }
         DocumentComment? parent = null;
-        var thread = allowThread && (!source.RequiresResolvedThreadLayout || allowResolvedThread) && (source.Range
+        var legacyThread = allowLegacyMixedThread && source.Layout == ThreadLayout.MixedRange;
+        var thread = allowThread && (source.Layout == ThreadLayout.Open || allowResolvedThread || legacyThread) && (source.Range
             ? CanReadRangeThread()
             : open.Count == 0 && (source.ThreadReply is not null || source.ThreadParent is { } owner
                 && occurrences.TryGetValue(owner.Position, out var roots) && roots.Count == 1
@@ -602,7 +607,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         var metadata = source.Metadata;
         if (metadata is null)
         {
-            metadata = await ReadMetadataAsync(xml, source, allowResolved || thread && source.RequiresResolvedThreadLayout, thread)
+            metadata = await ReadMetadataAsync(xml, source, allowResolved || thread && source.Layout != ThreadLayout.Open, thread)
                 .ConfigureAwait(false);
             source.Metadata = metadata;
         }
@@ -620,6 +625,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         var comment = new DocumentComment(id, source.Position, metadata, range, suppress, crossing.HasValue);
         if (thread)
         {
+            UsesLegacyMixedThreadLayout |= legacyThread;
             if (parent is not null) { LinkReply(comment, parent); }
             else if (range && !source.RangeThreadStartsWithRoot)
             {
@@ -785,6 +791,8 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         public Source? HelperOwner => First.WriterHelper is not null ? First : Second;
     }
 
+    private enum ThreadLayout { Open, Resolved, MixedRange }
+
     private sealed class Source(XmlSourcePosition position, int story, bool eligible, string? name)
     {
         public XmlSourcePosition Position { get; } = position;
@@ -795,7 +803,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         public Source? ThreadReply { get; set; }
         public Source? NextRangeReply { get; set; }
         public int PlannedReplyCount { get; set; }
-        public bool RequiresResolvedThreadLayout { get; set; }
+        public ThreadLayout Layout { get; set; }
         public bool RangeThreadStartsWithRoot { get; set; }
         public XmlSourcePosition? ThreadParagraph { get; set; }
         public int ReplyClaims { get; set; }

@@ -111,6 +111,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private TextFrameBindings? frameBindings;
     private bool noteMarkerPending;
     private bool canKeepResolvedCommentThread;
+    private bool canKeepLegacyMixedRange;
     private bool hasInlineEquation;
     private RevisionSource? deletionBody;
     private ParagraphContinuation? previousParagraph;
@@ -202,12 +203,15 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         numbering.Prepare(settings.ShowsEmptyListSuffix, settings.UseOldNumbering,
             settings.ListLabelAlignmentIgnoresDirection(properties.Generator), settings.TabAtListIndent,
             settings.UnbreakableNumberings == false);
-        // Certify the existing mode-15 shrinking decision before admitting a comment reply.
-        // A body table alone does not impose legacy drawing layout.
-        canKeepResolvedCommentThread = settings.ShrinkJustifiedLines == true && !settings.RequiresLegacyLeading
-            && !settings.KeepsPageStartSpacing && !styles.HasPositiveHyphenationZoneDeclaration
+        // Certify the layout before writing the comment anchors.
+        // A body table alone does not require legacy drawing layout for the mode-15 profile.
+        var canKeepThreadLayout = !settings.KeepsPageStartSpacing && !styles.HasPositiveHyphenationZoneDeclaration
             && (settings.TabAtListIndent || !numbering.UsesExplicitListTabs)
             && !contentNeeds.HasDrawing && !storyNeeds.HasTableOrDrawing;
+        canKeepResolvedCommentThread = canKeepThreadLayout && settings.ShrinkJustifiedLines == true && !settings.RequiresLegacyLeading;
+        canKeepLegacyMixedRange = canKeepThreadLayout && settings.ShrinkJustifiedLines == false && settings.RequiresLegacyLeading
+            && !(settings.FootnotesAtPageEnd && Notes.HasBodies(false)) && !contentNeeds.HasTableOrDrawing && !contentNeeds.Lists
+            && !contentNeeds.Regions && !contentNeeds.PageSequence;
         tables.Prepare();
         graphics.Prepare();
         unqualifiedDrawingPolicies = drawingPolicies?.ApplicablePolicies() ?? DrawingPolicies.None;
@@ -1302,8 +1306,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         var allowThread = allowResolved || liveDirectAnchor && cellDepth == 1;
                         var allowResolvedThread = canKeepResolvedCommentThread && styles.HasJustifiedParagraphs
                             && (cellDepth == 1 || !contentNeeds.HasTableOrDrawing);
+                        var allowLegacyMixedThread = canKeepLegacyMixedRange && cellDepth == 0 && styles.HasJustifiedParagraphs;
                         var comment = await Comments.ReadAsync(xml, suppressIdentities, historicalStart, allowResolved, allowThread,
-                            allowResolvedThread).ConfigureAwait(false);
+                            allowResolvedThread, allowLegacyMixedThread).ConfigureAwait(false);
                         if (comment is { StartsInDeletion: false }) { await paragraph.CommentAsync(comment, false).ConfigureAwait(false); }
                     }
                 }
