@@ -511,7 +511,7 @@ Other bindings, nested `LET` and array contexts require loss permission.
 
 #### Text conversion
 
-Excel uses Microsoft 365 regex functions for these parsers.
+These parsers use Microsoft 365 regex functions in Excel.
 
 | Function | Live inputs and limits |
 | --- | --- |
@@ -519,57 +519,46 @@ Excel uses Microsoft 365 regex functions for these parsers.
 | `NUMBERVALUE` | Editable text and separators, with Calc rules for omitted separators, grouping before the decimal point, XML whitespace and trailing percentages. Excel also uses text functions and can round subnormals to zero, return `#VALUE!` or round large values to 15 significant digits. |
 | `DATEVALUE`, `TIMEVALUE` | Scalar dates, clocks and date-times. `DATEVALUE` requires the default epoch and applies the two-digit year window to short numeric and month-name dates. `TIMEVALUE` requires default date settings. Local spellings can vary by editor. |
 
-`FIXED` optionally groups digits. `DOLLAR` adds locale-specific currency with a
-leading minus in en-US. Both format editable scalars, use editor separators,
-floor precision, accept −15 through 15 and default to two places. An explicit
-empty `DOLLAR` precision gives zero places. Excel can give `#NUM!` on scaling
-overflow and `#VALUE!` for extreme finite currency amounts.
+`FIXED` can group digits. `DOLLAR` uses local currency and an en-US leading
+minus. Both use editor separators for editable scalars, floor precision within
+−15 to 15 and default to two places. Explicit empty `DOLLAR` precision gives
+zero places. Excel can return `#NUM!` on scaling overflow and `#VALUE!` for
+extreme finite currency amounts.
 
-`TEXT` formats an editable worksheet scalar using a literal picture of up to
-128 characters. `IF`, `IFERROR`, `IFNA` and `CHOOSE` can select among supported
-pictures. Arbitrary format text and other codes require loss permission.
+`TEXT` formats editable worksheet scalars with literal pictures up to 128
+characters. `IF`, `IFERROR`, `IFNA` and `CHOOSE` can select eligible pictures.
+Arbitrary format text and other codes require loss permission.
 
-- Number pictures cover decimals, grouping, scaling, percentages, scientific
-  notation, quoted affixes, sign and zero sections, and two-section negative
-  thresholds.
-- Calendar pictures use the default epoch and the Julian-to-Gregorian cutover.
-  They cover `yyyy-mm-dd`, `yyyy/mm/dd`, `dd.mm.yyyy`, both slash orders with
-  two- or four-digit years, `yy`, `yyyy`, `mmm`, `mmmm`, `ddd`, `dddd` and
-  `NNNN`. Excel uses Microsoft 365 regex functions to parse date text. Calendar
-  names and separators follow the editor locale.
-- Clock pictures allow hours, minutes, seconds, AM/PM and up to nine fractional
-  second digits. Standalone brackets such as `[hh]:mm:ss` display signed elapsed
-  time, with `#FMT` text above 4,294,967,295 seconds. A full date can prefix a
-  clock with a space or a quoted or escaped `T`. Brackets stay visible in a
-  combined date-time picture. A date prefix or an operand that may be nonnumeric
-  requires the default epoch and a qualified two-digit year window.
-- Mixed fractions such as `# ?/?` use one to three `?` positions on each side.
-  Fixed denominators such as `# ?/16` accept integers 1–9999 without leading
-  zeros. Both preserve Calc's padding, rounding and `#FMT` text at magnitudes
-  of 2³² or above. Editable fraction inputs require the same date-system
-  settings for date-text coercion. Excel uses Microsoft 365 array functions
-  for variable denominators.
+| Picture | Supported forms |
+| --- | --- |
+| Number | Decimals, grouping, scaling, percentages, scientific notation, quoted affixes, sign and zero sections, and two-section negative thresholds. |
+| Calendar | Default epoch with the Julian-to-Gregorian cutover. Supports `yyyy-mm-dd`, `yyyy/mm/dd`, `dd.mm.yyyy`, both slash orders with two- or four-digit years, `yy`, `yyyy`, `mmm`, `mmmm`, `ddd`, `dddd` and `NNNN`. Names and separators follow the editor locale. Excel parses date text with Microsoft 365 regex functions. |
+| Clock and elapsed time | Hours, minutes, seconds, AM/PM and up to nine fractional second digits. Standalone `[hh]:mm:ss` and similar pictures show signed elapsed time and give `#FMT` above 4,294,967,295 seconds. A full date and a space or quoted or escaped `T` can prefix the clock. In a combined picture, brackets stay visible. A date prefix or potentially nonnumeric operand requires the default epoch and qualified two-digit year window. |
+| Mixed fractions | One to three `?` positions on each side in `# ?/?`. A fixed denominator such as `# ?/16` accepts 1–9999 without leading zeros. Both keep Calc padding, rounding and `#FMT` at magnitudes of 2³² or greater. Editable inputs require the same date-system settings for date-text coercion. Excel uses Microsoft 365 array functions for variable denominators. |
 
-`COM.MICROSOFT.TEXTJOIN` and `COM.MICROSOFT.CONCAT` accept scalars and
-rectangles. Unions and 3-D ranges require loss permission. `TEXTJOIN` allows a
-rectangular delimiter, a scalar skip-empty flag and 252 text arguments.
-Whole-cell Calc `TEXTJOIN` with a literal text delimiter and `TRUE()` or `FALSE()` skip-empty
-flag accepts literals, direct local cells and ordered local ranges. The single-cell array
-formula keeps ranges independently editable and preserves blanks, error order and Boolean
-`1` or `0`. Other rectangular fields use native Boolean coercion. Multiple-field translations
-over 8,192 characters require loss permission and keep the native formula.
-The same editable fields work in both arms of a whole-cell `IF` that tests a direct
-local cell with `ISBLANK`, `ISERROR` or `ISNA`. Each arm accepts a text literal or eligible
-`TEXTJOIN`. Whole-cell `IFERROR` and `IFNA` accept an eligible `TEXTJOIN` and either
-a text literal or a second eligible `TEXTJOIN`. The 8,192-character limit covers the
-combined formula. A direct local-cell fallback requires loss permission because its
-result type can change after deletion and reopening.
-`CONCAT` reads in row order, treats omissions as empty text and supports
-more than 253 arguments. The editor controls text coercion and result
-length. Generated `LET` formulas keep operand order for `CONCAT`, `TEXTJOIN`
-and `CONCATENATE`. Live conditional character offsets, concatenation and
-reductions such as `SUM(LEN(...), LEN(...))` can share a scope. `EXACT` returns
-a live logical in both editors.
+`COM.MICROSOFT.TEXTJOIN` and `COM.MICROSOFT.CONCAT` accept scalars and rectangles.
+Unions and 3-D ranges require loss permission. `TEXTJOIN` allows a rectangular
+delimiter, a scalar skip-empty flag and 252 text arguments.
+
+Whole-cell Calc `TEXTJOIN` with a literal text delimiter and `TRUE()` or `FALSE()`
+flag accepts literals, direct local cells and ordered local ranges. Its
+single-cell array keeps each range editable and preserves blanks, error order
+and Boolean `1` or `0`. Other rectangular fields use native Boolean coercion.
+Multiple-field translations over 8,192 characters keep the native formula
+with loss permission.
+
+The same fields work in whole-cell `IF`, `IFERROR` and `IFNA` within the
+8,192-character combined limit. `IF` tests a direct local cell with `ISBLANK`,
+`ISERROR` or `ISNA`, with eligible `TEXTJOIN` or literal text in either arm.
+`IFERROR` and `IFNA` take an eligible `TEXTJOIN` first and either eligible
+`TEXTJOIN` or literal text as fallback. A direct local-cell fallback needs
+loss permission because deletion and reopening can change its type.
+
+`CONCAT` reads in row order, treats omissions as empty text and supports more
+than 253 arguments. Editors control text coercion and length. Generated
+`LET` keeps operand order for `CONCAT`, `TEXTJOIN` and `CONCATENATE`. Conditional
+character offsets, concatenation and reductions such as
+`SUM(LEN(...), LEN(...))` can share a scope. `EXACT` returns a live logical.
 
 `ORG.LIBREOFFICE.REGEX` supports live worksheet text and match positions.
 General patterns require Microsoft 365 regex functions in Excel. Patterns cover case-sensitive
