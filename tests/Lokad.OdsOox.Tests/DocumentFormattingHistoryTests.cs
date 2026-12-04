@@ -35,6 +35,55 @@ public sealed class DocumentFormattingHistoryTests
         Assert.Single(xml.Descendants(W + "bookmarkStart"));
     }
 
+    [Theory]
+    [InlineData("000090")]
+    [InlineData("246145")]
+    public async Task AnEarlierInsertionRetainsTheLaterFormattingReviewAndPriorColor(string priorColor)
+    {
+        var prior = Prior.Replace("000090", priorColor, StringComparison.Ordinal);
+        using var input = Package("<text:p>Before " + Start("f") + Marked + End("f") + " after</text:p>",
+            WithEarlierInsertion(Definition()), prior);
+        using var zip = new ZipArchive(new MemoryStream(await Read(input, UnsupportedContentHandling.Strict)));
+        var xml = TextDocumentConversionTests.Read(zip, "word/document.xml");
+        var change = Assert.Single(xml.Descendants(W + "rPrChange"));
+        var insertion = Assert.Single(xml.Descendants(W + "ins"));
+        Assert.Same(insertion, change.Parent?.Parent?.Parent);
+        Assert.Equal("tracked", insertion.Element(W + "r")?.Element(W + "t")?.Value);
+        Assert.Equal("Fin", (string?)insertion.Attribute(W + "author"));
+        Assert.Equal("2026-11-16T11:00:00Z", (string?)insertion.Attribute(W + "date"));
+        Assert.Equal("Ada", (string?)change.Attribute(W + "author"));
+        Assert.Equal("2026-11-16T12:00:00Z", (string?)change.Attribute(W + "date"));
+        Assert.NotEqual((string?)insertion.Attribute(W + "id"), (string?)change.Attribute(W + "id"));
+        Assert.Equal("A00040", Color(change.Parent));
+        var snapshot = Assert.IsType<XElement>(change.Element(W + "rPr"));
+        var binding = Assert.Single(snapshot.Elements());
+        Assert.Equal(W + "rStyle", binding.Name);
+        var styles = TextDocumentConversionTests.Read(zip, "word/styles.xml");
+        var style = Assert.Single(styles.Descendants(W + "style"),
+            item => (string?)item.Attribute(W + "styleId") == (string?)binding.Attribute(W + "val"));
+        Assert.Equal(priorColor, Color(style.Element(W + "rPr")));
+        Assert.Equal("1", Bold(style.Element(W + "rPr")));
+    }
+
+    [Fact]
+    public async Task AFormatInsertionStackWithoutEarlierPropertiesRetainsItsRefusal()
+    {
+        var changes = Definition().Replace(" loext:style-name=\"Prior\"", "", StringComparison.Ordinal);
+        using var input = Package("<text:p>" + Start("f") + Marked + End("f") + "</text:p>",
+            WithEarlierInsertion(changes), Prior);
+        var strict = await Assert.ThrowsAsync<ConversionException>(() => Read(input, UnsupportedContentHandling.Strict));
+        Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
+        input.Position = 0;
+        var lossy = await Assert.ThrowsAsync<ConversionException>(() => Read(input, UnsupportedContentHandling.AllowLossy));
+        Assert.Equal(ConversionFailure.InvalidInput, lossy.Failure);
+        Assert.Equal("A changed region has multiple change definitions.", lossy.Diagnostic.Message);
+    }
+
+    private static string WithEarlierInsertion(string changes) => changes.Replace("</text:changed-region>",
+        """
+        <text:insertion><office:change-info xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>Fin</dc:creator><dc:date>2026-11-16T11:00:00Z</dc:date></office:change-info></text:insertion></text:changed-region>
+        """, StringComparison.Ordinal);
+
     [Fact]
     public async Task AuthoredTabAndBreakCanCarryPriorCharacterProperties()
     {

@@ -909,7 +909,15 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         if (history is { } prior)
         {
             await prior.Revision.StartAsync(writer, "rPrChange").ConfigureAwait(false);
-            await WriteRunPropertiesAsync(writer, prior.Font, prior.Style, 0, false, null, prior.ComplexScript, context).ConfigureAwait(false);
+            if (prior.StyleOnly)
+            {
+                // Writer can copy direct properties from an inserted run's snapshot into
+                // the live run on save. Keep the prior properties in their named style.
+                await Start(writer, "rPr").ConfigureAwait(false);
+                await Value(writer, "rStyle", prior.Style).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            else { await WriteRunPropertiesAsync(writer, prior.Font, prior.Style, 0, false, null, prior.ComplexScript, context).ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);

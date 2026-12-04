@@ -5,7 +5,10 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal sealed record RevisionAttribution(string Author, string Date);
-internal readonly record struct WordRunHistory(WordRevision Revision, WordRunFormat Font, string Style, bool ComplexScript);
+internal readonly record struct WordRunHistory(WordRevision Revision, WordRunFormat Font, string Style, bool ComplexScript)
+{
+    public bool StyleOnly { get; init; }
+}
 internal sealed class RevisionSource(string name, string kind, RevisionAttribution? attribution)
 {
     public string Name { get; } = name;
@@ -555,14 +558,16 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                     var kind = xml.Reader.NamespaceURI == OdfPackage.Text ? xml.Reader.LocalName : "unknown";
                     if (source is not null)
                     {
-                        if (stacked || source is not { Kind: "deletion", Moved: false } || kind != "insertion")
+                        var formattedInsertion = source.PreviousFormatting is not null;
+                        if (stacked || kind != "insertion" || !formattedInsertion && source is not { Kind: "deletion", Moved: false })
                         { context.Invalid("A changed region has multiple change definitions."); }
-                        // Writer records the current deletion, followed by the earlier insertion
-                        // attribution for the same text. The point marker still belongs to the deletion.
+                        // Writer serializes the later change first, then the earlier insertion
+                        // attribution. The original marker still belongs to the later change.
                         stacked = true;
                         xml.CheckAttributes();
                         var insertion = await InlineAttributionAsync(xml, false, false).ConfigureAwait(false);
-                        if (source.Deletion is { Count: 1, NumberedItem: null } body && await IsPlainStackedDeletionAsync(body).ConfigureAwait(false))
+                        if (formattedInsertion || source.Deletion is { Count: 1, NumberedItem: null } body
+                            && await IsPlainStackedDeletionAsync(body).ConfigureAwait(false))
                         { source.PriorInsertion = insertion; }
                         else { context.Unsupported("Earlier insertion history on a nonplain or block deletion is omitted."); }
                         continue;
@@ -599,7 +604,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             }
         }
         if (source is null || !definitions.TryAdd(name, source)) { context.Invalid("A changed region is empty or duplicated."); }
-        HasInsertions |= source.Kind == "insertion";
+        HasInsertions |= source.Kind == "insertion" || source.PreviousFormatting is not null && source.PriorInsertion is not null;
     }
 
     private async Task<RevisionSource> DeletionAsync(XmlPart xml, string name, TextStyles styles)
@@ -848,8 +853,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             }
             return source.Deletion is null ? null : source;
         }
-        if (source.PreviousFormatting is not null) { source.Used = true; return source; }
-        if (source.Kind != "insertion") { return null; }
+        if (source.PreviousFormatting is not null && source.PriorInsertion is null) { source.Used = true; return source; }
+        if (source.Kind != "insertion" && source.PreviousFormatting is null) { return null; }
         source.Used = true;
         if (kind == "change-start")
         {
@@ -879,6 +884,9 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
     }
 
     public WordRevision NextInsertion(RevisionAttribution attribution) => new(NextId(), false, attribution);
+
+    public WordRevision NextRunInsertion(RevisionSource source)
+        => source.PriorInsertion is { } attribution ? NextInsertion(attribution) : Next(source);
 
     private int NextId()
     {

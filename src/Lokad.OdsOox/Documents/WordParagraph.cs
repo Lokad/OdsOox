@@ -923,18 +923,23 @@ internal sealed partial class WordParagraph : IDisposable
 
     private async Task WriteMarkerAsync(DocumentBookmark? bookmark, bool end, WordHyperlink? hyperlink, (int Id, bool Range)? comment, RevisionSource? revision)
     {
-        if (revision?.PreviousFormatting is not null)
+        if (revision is not null)
         {
-            if (end)
+            if (revision.PreviousFormatting is not null)
             {
-                if (ReferenceEquals(formatting, revision)) { formatting = null; }
-                else { context.Unsupported("An expanded formatting range end has no matching start and is omitted."); }
+                if (end && !ReferenceEquals(formatting, revision))
+                {
+                    context.Unsupported("An expanded formatting range end has no matching start and is omitted.");
+                    return;
+                }
+                if (!end && formatting is not null)
+                {
+                    context.Unsupported("Overlapping expanded formatting ranges have no qualified native mapping; the outer history is retained.");
+                    return;
+                }
+                formatting = end ? null : revision;
+                if (revision.PriorInsertion is null) { return; }
             }
-            else if (formatting is null) { formatting = revision; }
-            else { context.Unsupported("Overlapping expanded formatting ranges have no qualified native mapping; the outer history is retained."); }
-        }
-        else if (revision is not null)
-        {
             if (end)
             {
                 var membership = revisionMembership ?? throw new InvalidOperationException("Revision membership requires its owner.");
@@ -1009,7 +1014,7 @@ internal sealed partial class WordParagraph : IDisposable
         if (deletion is not null && !GroupedDeletion) { await (revisions ?? throw new InvalidOperationException("Deletion history requires its owner.")).Next(deletion).StartAsync(writer).ConfigureAwait(false); }
         if (revisionMembership is null) { return; }
         foreach (var source in revisionMembership.Active)
-        { await (revisions ?? throw new InvalidOperationException("Revision membership requires its owner.")).Next(source).StartAsync(writer).ConfigureAwait(false); }
+        { await (revisions ?? throw new InvalidOperationException("Revision membership requires its owner.")).NextRunInsertion(source).StartAsync(writer).ConfigureAwait(false); }
     }
     private async Task EndRevisionScopeAsync()
     { for (var i = 0; i < (revisionMembership?.Active.Count ?? 0) + (deletion is null || GroupedDeletion ? 0 : 1); i++) { await writer.WriteEndElementAsync().ConfigureAwait(false); } }
@@ -1066,7 +1071,7 @@ internal sealed partial class WordParagraph : IDisposable
         if (previous is not { } prior || formatting is not { } source) { return null; }
         prior.Font.ValidateLanguages(context);
         return new((revisions ?? throw new InvalidOperationException("Formatting history requires its owner.")).Next(source),
-            prior.Font, prior.Style, complexScript);
+            prior.Font, prior.Style, complexScript) { StyleOnly = source.PriorInsertion is not null };
     }
 
     private WordRunFormat EffectiveFont => (style is null ? paragraphDefault : textDefault).Overlay(font);
