@@ -833,6 +833,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var plot = false;
         var titleSeen = false;
         var legendSeen = false;
+        var styledLegend = false;
         ChartAxisSource? xAxis = null, yAxis = null, secondaryXAxis = null, secondaryYAxis = null;
         var valid = true;
         var scatter = kind == SpreadsheetChartKind.Scatter;
@@ -874,6 +875,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var grouping = ChartGrouping.Standard;
         var plainLegendPlot = false;
         var qualifiedLocalBarPlot = false;
+        var qualifiedLocalColumnLinePlot = false;
         var sparseClusteredLocalBarPlot = false;
         var qualifiedLocalAreaPlot = false;
         var qualifiedLocalLinePlot = false;
@@ -984,6 +986,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     CompleteLegendPaint(plainLegendPlot);
                 }
                 qualifiedLocalBarPlot = localBars && (!automaticLocalBarLayout || nativeLocalBars && !manualPosition && !manualSize);
+                qualifiedLocalColumnLinePlot = qualifiedLocalBarPlot && !unknownLocalOrientation && rowSeriesStyle is null
+                    && !plotVertical && grouping == ChartGrouping.Standard && style?.HasThreeDimensionalProperty != true
+                    && !manualPosition && !manualSize;
                 sparseClusteredLocalBarPlot = qualifiedLocalBarPlot && grouping == ChartGrouping.Standard && rowSeriesStyle is null
                     && !unknownLocalOrientation && style is { BlankMode: ChartBlankMode.Gap, HasThreeDimensionalProperty: false }
                     && !manualPosition && !manualSize;
@@ -1009,6 +1014,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 Once(ref legendSeen);
                 var location = reader.GetAttribute("legend-position", Chart);
                 var name = reader.GetAttribute("style-name", Chart);
+                styledLegend = name is not null;
                 if (supportsLegendPaint && location is "bottom" or "end"
                     && name is not null && styles is not null
                     && styles.TryGetValue(name, out var candidate) && candidate.IsLegendPaintOnly
@@ -1221,7 +1227,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (!localLine || qualifiedLocalLinePlot && series.TrueForAll(item => grouping == ChartGrouping.Standard
                 ? item.Points is null || item.Points.All(point => point.MarkerInheritsSeriesPaint)
                 : item.Points is null && item.Marker.Symbol is null))
-            && !lineSeriesStart.HasValue && secondaryXAxis is null && secondaryYAxis is null
+            && (lineSeriesStart.HasValue
+                ? qualifiedLocalColumnLinePlot && !styledLegend
+                    && secondaryYAxis?.Style?.LinkNumberFormat != true && secondaryYAxis?.Title?.Source is null
+                    && series.All(item => item.Marker.Symbol is null && item.Points is null)
+                : secondaryXAxis is null && secondaryYAxis is null)
             && title?.Source is null && xAxis?.Title?.Source is null && yAxis?.Title?.Source is null
             && (localScatter ? qualifiedLocalScatterPlot && HasLocalScatterAxis(xAxis) && HasLocalScatterAxis(yAxis)
                 : localLine ? HasSupportedLocalNumericAxisFormat(yAxis?.Style, allowOptionalAndRegionalPictures: true,

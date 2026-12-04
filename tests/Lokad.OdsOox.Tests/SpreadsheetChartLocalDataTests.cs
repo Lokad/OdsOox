@@ -48,6 +48,78 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ChartLocalCombinationKeepsSeparatePlotsAndQualifiedValueAxes(bool secondary, bool linkedAxis)
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", "complete");
+        using (var editable = new ZipArchive(source, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            var document = SpreadsheetConversionTests.ReadXml(editable, Part);
+            var plot = Assert.Single(document.Descendants(OdfChart + "plot-area"));
+            var layout = SpreadsheetChartTests.StyleProperties(document, plot, "ComboPlot");
+            layout.SetAttributeValue(OdfChart + "auto-position", "true");
+            layout.SetAttributeValue(OdfChart + "auto-size", "true");
+            var primaryAxis = Assert.Single(plot.Elements(OdfChart + "axis"),
+                axis => (string?)axis.Attribute(OdfChart + "dimension") == "y");
+            primaryAxis.SetAttributeValue(OdfChart + "name", "primary-y");
+            var line = plot.Elements(OdfChart + "series").Last();
+            line.SetAttributeValue(OdfChart + "class", "chart:line");
+            if (secondary)
+            {
+                var alternate = new XElement(OdfChart + "axis", new XAttribute(OdfChart + "dimension", "y"),
+                    new XAttribute(OdfChart + "name", "secondary-y"));
+                primaryAxis.AddAfterSelf(alternate);
+                line.SetAttributeValue(OdfChart + "attached-axis", "secondary-y");
+                var scale = SpreadsheetChartTests.StyleProperties(document, alternate, "LineAxis");
+                scale.SetAttributeValue(OdfChart + "maximum", "150");
+                scale.SetAttributeValue(OdfChart + "interval-major", "30");
+                scale.SetAttributeValue(OdfChart + "link-data-style-to-source", linkedAxis ? "true" : "false");
+            }
+            SpreadsheetChartTests.Write(editable, Part, document);
+        }
+        source.Position = 0;
+        if (linkedAxis)
+        {
+            using var refused = new MemoryStream();
+            using var budget = new TrackingBudget(32 * 1024 * 1024);
+            var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+            var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+                SpreadsheetConversionTests.Convert(source, refused, budget, diagnostics, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+            Assert.Contains("typed local categories", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+            source.Position = 0;
+            using var lossy = new MemoryStream();
+            await SpreadsheetConverter.ConvertAsync(source, lossy, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+            using var fallback = new ZipArchive(lossy, ZipArchiveMode.Read);
+            Assert.Null(fallback.GetEntry("xl/charts/chart1.xml"));
+            return;
+        }
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        Assert.Empty(chart.Descendants(C + "f"));
+        var columns = Assert.Single(chart.Descendants(C + "barChart"));
+        var lines = Assert.Single(chart.Descendants(C + "lineChart"));
+        var columnSeries = Assert.Single(columns.Elements(C + "ser"));
+        var lineSeries = Assert.Single(lines.Elements(C + "ser"));
+        Assert.Equal("Plan", columnSeries.Element(C + "tx")?.Element(C + "v")?.Value);
+        Assert.Equal("Actual", lineSeries.Element(C + "tx")?.Element(C + "v")?.Value);
+        Assert.Equal(new[] { "10", "72.125", "15" }, Points(columnSeries, "numLit"));
+        Assert.Equal(new[] { "8", "13", "14" }, Points(lineSeries, "numLit"));
+        var labels = new[] { "Q1", "Edited quarter", "Q3" };
+        Assert.Equal(labels, Points(columnSeries, "strLit"));
+        Assert.Equal(labels, Points(lineSeries, "strLit"));
+        var axis = chart.Descendants(C + "valAx").Single(item =>
+            (string?)item.Element(C + "axId")?.Attribute("val") == (string?)lines.Elements(C + "axId").Last().Attribute("val"));
+        Assert.Equal(secondary ? "150" : null, (string?)axis.Element(C + "scaling")?.Element(C + "max")?.Attribute("val"));
+        Assert.Equal(secondary ? "30" : null, (string?)axis.Element(C + "majorUnit")?.Attribute("val"));
+        Assert.Equal(secondary ? 2 : 1, chart.Descendants(C + "valAx").Count());
+    }
+
+    [Theory]
     [InlineData("foreign-series")]
     [InlineData("surplus-row")]
     [InlineData("repeated-series")]
