@@ -869,6 +869,10 @@ the deletion contains one plain paragraph. In Writer, rejecting the deletion
 restores the text within the earlier insertion. Other attachments or deleted content need
 loss permission to keep the later deletion where supported and omit the earlier history.
 
+A qualified Writer formatting range with a saved previous text style can keep an earlier
+insertion in the same change record. Both decisions remain editable. A stack missing the
+saved previous style still fails conversion.
+
 A once-used leading deletion of two plain body paragraphs keeps both under one review decision.
 The first and empty join use the survivor's style. The second can keep a named style differing
 only in alignment, left indent and spacing before.
