@@ -137,6 +137,8 @@ and drop named tags on save. Excel can save a locale placeholder instead of the 
 - Arabic and Hebrew dates use the Gregorian calendar. Saudi Arabic Hijri weekdays with Western
   digits retain their calendar in weekday-only pictures and the same names beside Gregorian
   date fields. Arabic Gregorian dates and numbers support short Arabic-Indic transliteration.
+- Explicit short Devanagari (hi-IN, mr-IN, ne-NP) and Bengali (bn-IN, bn-BD) transliteration
+  preserves worksheet digits in two-decimal numbers, two-decimal percentages and HH:MM:SS clocks.
 - Myanmar (`my-MM`) date, currency and number styles support explicit short Burmese
   transliteration and use Western digits when omitted. On XLSX import Calc can change the
   digits or currency or fraction display.

@@ -576,6 +576,19 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             else { result.Append(token.Code); }
             if (token.Field != '\0') { previous = token.Field; }
         }
+        var mainCode = result.ToString();
+        if (digits is DigitSystem.Devanagari or DigitSystem.Bengali)
+        {
+            var qualified = (kind, mainCode) is (NumberFormatKind.Number, "0.00")
+                or (NumberFormatKind.Percentage, "0.00%")
+                or (NumberFormatKind.Time, """hh":"mm":"ss""");
+            if (qualified && !omittedFields && context.WarningsReported == initialWarnings)
+            {
+                locale = (digits == DigitSystem.Devanagari ? "4000" : "5000") + locale;
+                if (kind == NumberFormatKind.Time) { mainCode = "hh:mm:ss"; }
+            }
+            else { Unsupported(UnsupportedDigitSystem); }
+        }
         var standardPrefix = locale is not null && tokens.Count != 0 ? $"[$-{locale}]" : "";
         var extendedPrefix = selection.Name is not null && tokens.Count != 0 ? $"[$-{selection.Name}]" : null;
         var localeLength = Math.Max(standardPrefix.Length, extendedPrefix?.Length ?? 0);
@@ -594,7 +607,6 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             }
             else { zeroCode = zeroPicture.ToString(); }
         }
-        var mainCode = result.ToString();
         var signStyle = SignStyle();
         if (signStyle is null)
         {
@@ -875,7 +887,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         return 0;
     }
 
-    private enum DigitSystem { Western, Thai, ArabicIndic, Persian, Burmese }
+    private enum DigitSystem { Western, Thai, ArabicIndic, Persian, Burmese, Devanagari, Bengali }
 
     // The fixed Arabic locale IDs have primary language ID 0x01.
     private static bool IsArabicLocale(string? locale) => locale?.EndsWith("01", StringComparison.Ordinal) == true;
@@ -907,8 +919,19 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         && (country is null || string.Equals(country, "MM", StringComparison.OrdinalIgnoreCase))))
             { return format == "\u1041" ? DigitSystem.Burmese : DigitSystem.Western; }
         }
+        if (!chart && style == "short" && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage or NumberFormatKind.Time))
+        {
+            if (format == "\u0967" && (locale == "439" && Matches("hi", "IN") || locale == "44E" && Matches("mr", "IN")
+                || locale == "461" && Matches("ne", "NP"))) { return DigitSystem.Devanagari; }
+            if (format == "\u09e7" && (locale == "445" && Matches("bn", "IN") || locale == "845" && Matches("bn", "BD")))
+            { return DigitSystem.Bengali; }
+        }
         context.Unsupported(UnsupportedDigitSystem);
         return DigitSystem.Western;
+
+        bool Matches(string expectedLanguage, string expectedCountry) =>
+            string.Equals(language, expectedLanguage, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(country, expectedCountry, StringComparison.OrdinalIgnoreCase);
 
         static bool ArabicTransliterationLocale(string? language, string? country)
         {

@@ -148,6 +148,71 @@ public sealed class SpreadsheetNumberFormatTests
         Assert.Equal(0, budget.Current);
     }
 
+    [Theory]
+    [InlineData("hi", "IN", "१", "4000439")]
+    [InlineData("mr", "IN", "१", "400044E")]
+    [InlineData("ne", "NP", "१", "4000461")]
+    [InlineData("bn", "IN", "১", "5000445")]
+    [InlineData("bn", "BD", "১", "5000845")]
+    public async Task IndicDigitsPreserveNumericDecimalPercentageAndClockCells(string language, string country, string digit, string lcid)
+    {
+        const string number = """<number:number number:decimal-places="2"/>""";
+        const string clock = """
+            <number:hours number:style="long"/><number:text>:</number:text>
+            <number:minutes number:style="long"/><number:text>:</number:text>
+            <number:seconds number:style="long"/>
+            """;
+        var styles = "<office:automatic-styles>"
+            + IndicStyle("N", "number", number, language, country, digit, "short")
+            + IndicStyle("P", "percentage", number + "<number:text>%</number:text>", language, country, digit, "short")
+            + IndicStyle("T", "time", clock, language, country, digit, "short")
+            + "</office:automatic-styles>";
+        await WithOutput("", styles, Table("""
+            <table:table-cell table:style-name="CellN" office:value-type="float" office:value="-269.75"/>
+            <table:table-cell table:style-name="CellP" office:value-type="percentage" office:value="0.8125"/>
+            <table:table-cell table:style-name="CellT" office:value-type="time" office:time-value="PT21H45M35S"/>
+            """), zip =>
+        {
+            var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+            Assert.Equal(new[] { $"[$-{lcid}]0.00", $"[$-{lcid}]0.00%", $"[$-{lcid}]hh:mm:ss" }, cells.Select(c => Code(zip, c)));
+            Assert.All(cells, cell => Assert.Equal("n", cell.Attribute("t")?.Value));
+            Assert.Equal("-269.75", cells[0].Element(Main + "v")?.Value);
+            Assert.Equal("0.8125", cells[1].Element(Main + "v")?.Value);
+            Assert.Equal(78335d / 86400, double.Parse(Assert.IsType<XElement>(cells[2].Element(Main + "v")).Value, CultureInfo.InvariantCulture), 12);
+        });
+    }
+
+    [Theory]
+    [InlineData("number", "<number:scientific-number number:decimal-places=\"2\"/>", "hi", "IN", "१", "short")]
+    [InlineData("number", "<number:number number:decimal-places=\"2\" number:grouping=\"true\"/>", "ne", "NP", "१", "short")]
+    [InlineData("number", "<number:number number:decimal-places=\"2\"/>", "bn", "BD", "१", "short")]
+    [InlineData("number", "<number:number number:decimal-places=\"2\"/>", "mr", "IN", "१", "long")]
+    [InlineData("time", "<number:hours number:style=\"long\"/>", "bn", "IN", "১", "short")]
+    public async Task IndicDigitsRetainUnsupportedPictureAndSelectorDiagnostics(string family, string fields,
+        string language, string country, string digit, string style)
+    {
+        var styles = "<office:automatic-styles>" + IndicStyle("N", family, fields, language, country, digit, style)
+            + "</office:automatic-styles>";
+        using var source = SpreadsheetStyleTests.Package("", styles, Table("""
+            <table:table-cell table:style-name="CellN" office:value-type="float" office:value="123.45"/>
+            """));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(
+            source, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("This numeral transliteration has no qualified mapping; Western digits are used.", error.Diagnostic.Message);
+        Assert.Equal(0, output.Length);
+    }
+
+    private static string IndicStyle(string name, string family, string fields, string language, string country, string digit,
+        string style) => $"""
+        <number:{family}-style style:name="{name}" number:language="{language}" number:country="{country}"
+          number:transliteration-format="{digit}" number:transliteration-language="{language}"
+          number:transliteration-country="{country}" number:transliteration-style="{style}">{fields}</number:{family}-style>
+        <style:style style:name="Cell{name}" style:family="table-cell" style:data-style-name="{name}"/>
+        """;
+
     private const string ThaiNumericCell = """
         <table:table-cell table:style-name="S" office:value-type="float" office:value="-1234.125"/>
         """;
