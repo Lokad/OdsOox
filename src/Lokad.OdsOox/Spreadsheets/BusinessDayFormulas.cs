@@ -105,10 +105,12 @@ internal sealed partial class OpenFormula
         var offsetArgument = call.Arguments[1];
         scope.Bind("rawOffset", Argument(offsetArgument), GeneratedLetArithmetic(offsetArgument) ?? GeneratedLetOperand(offsetArgument));
         scope.Bind("offset", RoundCalendarInteger(prefix + "rawOffset", rounding));
-        var useHolidayArray = intl && complete && call.Opening == 0 && call.Arguments.Count == 4 && IsCalcWorksheetFormula()
+        var completeHolidayColumn = intl && complete && call.Opening == 0 && call.Arguments.Count == 4 && IsCalcWorksheetFormula()
             && IsDirectLocalFormulaCell(startArgument) && IsDirectLocalFormulaCell(offsetArgument)
-            && IsDirectLocalFormulaCell(call.Arguments[2]) && IsLiveHolidayColumn(call.Arguments[3]);
-        var calendar = BindBusinessCalendar(call, scope, truncateHolidays: !intl, holidayName: null, validateWorkdayMask: useHolidayArray);
+            && IsDirectLocalFormulaCell(call.Arguments[2]);
+        var holidayName = completeHolidayColumn ? ReadWorkbookHolidayColumn(call.Arguments[3]) : null;
+        var useHolidayArray = completeHolidayColumn && (holidayName is not null || IsLiveHolidayColumn(call.Arguments[3]));
+        var calendar = BindBusinessCalendar(call, scope, truncateHolidays: !intl, holidayName, validateWorkdayMask: useHolidayArray);
         if (calendar is null) { return null; }
 
         var allowed = prefix + "allowed";
@@ -151,11 +153,13 @@ internal sealed partial class OpenFormula
         {
             // Calc inspects holidays, the weekend, the offset and then the start date.
             var holidayError = BindBusinessDayHolidayError(scope, holidays);
-            requiresSingleCellArray = true;
             result = $"IF(ISERROR({holidayError}),{holidayError},IF(ISERROR({mask}),{mask},"
                 + $"IF(ISERROR({offset}),{offset},IF(ISERROR({start}),{start},{result}))))";
         }
         result = scope.Finish(call, result);
+        if (holidayName is not null && result.Length > MaxFormulaLength)
+        { return UnsupportedReference(HolidayReferenceDiagnostic(call.Name)); }
+        requiresSingleCellArray |= useHolidayArray;
         CheckNesting(result, call.Name);
         return result;
     }

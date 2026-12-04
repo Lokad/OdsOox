@@ -1044,8 +1044,9 @@ workbook name. Ranges skip blanks and text, though Calc can count
 numeric text in ODS `WORKDAY`. The `COM.MICROSOFT.NETWORKDAYS.INTL` and `COM.MICROSOFT.WORKDAY.INTL`
 aliases take a live weekend code or Monday-first mask before holidays.
 `WORKDAY.INTL` floors starts, offsets and holidays. Complete Calc formulas with
-local start, offset and weekend cells use a single-cell array for an explicit
-multi-cell holiday column. Alias holiday arrays also accept numeric text,
+local start, offset and weekend cells use a single-cell array for a multi-cell
+holiday column. An explicit range or a fixed range referenced by an unshadowed
+workbook name supplies the column. Alias holiday arrays also accept numeric text,
 ISO dates and timestamps, and empty strings.
 Locale-dependent date text in holiday arrays needs loss permission.
 

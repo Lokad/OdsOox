@@ -58,6 +58,64 @@ public sealed class SpreadsheetBusinessDayIntlTests
     }
 
     [Fact]
+    public async Task CalcWorkdayOffsetKeepsAnEditableWorkbookHolidayName()
+    {
+        using var source = NamedWorkdayInput("Holidays", nested: false, shadowed: false);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(output);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        var f = Assert.Single(cell.Elements(SpreadsheetPrintTests.S + "f"));
+        Assert.Equal("array", f.Attribute("t")?.Value);
+        Assert.Equal(cell.Attribute("r")?.Value, f.Attribute("ref")?.Value);
+        Assert.Contains("SUMPRODUCT(IF(ISERROR(Holidays),Holidays,0))", f.Value);
+        Assert.Contains("WORKDAY.INTL(_xlpm.o.origin,_xlpm.o.remaining,_xlpm.o.week,", f.Value);
+        Assert.Equal("45359", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
+        var workbook = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        var name = Assert.Single(workbook.Descendants(SpreadsheetPrintTests.S + "definedName"));
+        Assert.Null(name.Attribute("localSheetId"));
+        Assert.Equal("'Dates'!$A$2:$A$8", name.Value);
+    }
+
+    [Theory]
+    [InlineData(true, false, 8)]
+    [InlineData(false, true, 8)]
+    [InlineData(false, false, 205)]
+    public async Task UnqualifiedWorkdayNamesKeepTheirDiagnosticAndCache(bool nested, bool shadowed, int nameLength)
+    {
+        using var source = NamedWorkdayInput(new string('H', nameLength), nested, shadowed);
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        using var output = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains("WORKDAY.INTL holidays require a numeric scalar, constant array or one worksheet range", Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Null(cell.Element(SpreadsheetPrintTests.S + "f"));
+        Assert.Equal("45359", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
+    }
+
+    private static MemoryStream NamedWorkdayInput(string name, bool nested, bool shadowed)
+    {
+        var definition = $"""
+            <table:named-range table:name="{name}" table:cell-range-address="$Dates.$A$2:.$A$8"/>
+            """;
+        var shadow = shadowed ? $"<table:named-expressions>{definition}</table:named-expressions>" : "";
+        var formula = $"COM.MICROSOFT.WORKDAY.INTL([.D2];[.E2];[.F2];{name})";
+        var source = SpreadsheetStyleTests.Package("", "", $"""
+            <table:table table:name="Scores">
+              <table:table-row>
+                <table:table-cell table:formula="of:={(nested ? "1+" : "")}{formula}" office:value-type="float" office:value="45359"/>
+              </table:table-row>
+              {shadow}
+            </table:table>
+            <table:table table:name="Dates"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:named-expressions>{definition}</table:named-expressions>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8</meta:generator>");
+        return source;
+    }
+
+    [Fact]
     public async Task RefusalAndCancellationRefundStorageForComposedAliases()
     {
         using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(
