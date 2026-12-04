@@ -1,0 +1,65 @@
+using System.IO.Compression;
+using System.Security;
+using System.Xml.Linq;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class SpreadsheetTrendTests
+{
+    private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+    [Theory]
+    [InlineData("TREND([.A1:.A5];[.B1:.B5];[.C1])", "TREND(A1:A5,B1:B5,C1)", ",ISREF(C1)")]
+    [InlineData("TREND([.A1:.A5];[.B1:.B5];[.C1];FALSE())", "TREND(A1:A5,B1:B5,C1,FALSE())", ",ISREF(C1)")]
+    [InlineData("TREND([.A1:.A5];[.B1:.B5];2;TRUE())", "TREND(A1:A5,B1:B5,2,TRUE())", "")]
+    public async Task SinglePredictionRetainsNativeFitAndReferencesWithLossPermission(string source, string native, string point)
+    {
+        using var input = Input(source);
+        using var strict = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            input, strict, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("Err:502", Assert.Single(sink.Diagnostics).Message);
+        using var output = await ConvertLossy(source, "Err:502");
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal($"IF(IFERROR(AND(ISREF(A1:A5),ISREF(B1:B5){point}),FALSE()),{native},INDEX(0,2,1))", cell.Element(S + "f")?.Value);
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData("TREND([.A1:.A5];[.B1:.B4];[.C1])")]
+    [InlineData("TREND([.A1:.A5];[.B1:.B5];[.C1:.C2])")]
+    [InlineData("TREND([.A1:.A5];[.B1:.C5];[.D1])")]
+    [InlineData("TREND([.A1:.A5];[.B1:.B5];[.C1];[.D1])")]
+    [InlineData("1+TREND([.A1:.A5];[.B1:.B5];[.C1])")]
+    public async Task OtherTrendUsesRetainOnlyTheSavedValue(string source)
+    {
+        using var output = await ConvertLossy(source, "Unsupported formula function: TREND.");
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Null(cell.Element(S + "f"));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+    }
+
+    private static MemoryStream Input(string source)
+        => SpreadsheetStyleTests.Package("", "", "<table:table table:name=\"Fit\"><table:table-row table:number-rows-repeated=\"9\"/><table:table-row><table:table-cell"
+            + " table:formula=\"of:=" + SecurityElement.Escape(source) + "\" office:value-type=\"float\" office:value=\"999\"/>"
+            + "</table:table-row></table:table>");
+
+    private static async Task<MemoryStream> ConvertLossy(string source, string diagnostic)
+    {
+        using var input = Input(source);
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains(diagnostic, Assert.Single(sink.Diagnostics).Message);
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(output);
+        return output;
+    }
+}

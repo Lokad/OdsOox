@@ -386,6 +386,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         Sequence => CompileSequence(call),
                         "TRANSPOSE" => CompileTranspose(call, source.AsSpan(position + 1)),
                         "FREQUENCY" => CompileFrequency(call),
+                        "TREND" => CompileTrend(call, frame.Opening == 0 && source.AsSpan(position + 1).TrimStart().IsEmpty),
                         Filter => CompileFilter(call, source.AsSpan(position + 1)),
                         Take or Drop => CompileSlice(call, frame.Opening == 0 && source.AsSpan(position + 1).TrimStart().IsEmpty),
                         Expand => CompileExpand(call),
@@ -841,7 +842,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && (!mappedIndex || IsArrayDepreciation(parent.Name) && InAuthoredArrayCalculation());
                 var mappedNative = function is AuthoredLet or "MOD" or "POWER" or "IFNA" or "UNICODE" or "ERROR.TYPE" or "TYPE" or "N" or "T" or "ISFORMULA" or "ISREF" or "OFFSET" or "CELL"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL" or "GCD" or "LCM"
-                    or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" or "MUNIT" or Sequence or LibreOfficeRegex or "FIND" or AuthoredAggregate
+                    or "IRR" or "MIRR" or "XIRR" or "NPV" or "XNPV" or "FVSCHEDULE" or "MUNIT" or Sequence or LibreOfficeRegex or "FIND" or "TREND" or AuthoredAggregate
                     || HasMatrixOperands(function) || mappedIndex || financeIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function)
                     || IsDistributionFunction(function) || IsSampleTest(function) || IsZTest(function)
                     || IsNumeralFunction(function) || IsReferenceQuery(function)

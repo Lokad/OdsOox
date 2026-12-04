@@ -629,6 +629,31 @@ internal sealed partial class OpenFormula
         return "SUBTOTAL(" + code.ToString(CultureInfo.InvariantCulture) + "," + string.Join(',', call.Arguments.Skip(1).Select(TokenText)) + ")";
     }
 
+    private string? CompileTrend(MappedCall call, bool wholeCell)
+    {
+        const string unsupported = "Unsupported formula function: TREND.";
+        if (!wholeCell || namedDefinition || validationScalar || validationRange || InArrayCalculation()
+            || call.Arguments.Count is < 3 or > 4
+            || !IsLocalCriteriaVector(call.Arguments[0], out var height)
+            || !IsLocalCriteriaVector(call.Arguments[1], out var predictorHeight) || height != predictorHeight)
+        { return UnsupportedReference(unsupported); }
+        if (call.Arguments.Count == 4 && TokenText(Unwrap(call.Arguments[3])) is not ("TRUE()" or "FALSE()"))
+        { return UnsupportedReference(unsupported); }
+
+        var point = Unwrap(call.Arguments[2]);
+        var livePoint = IsLiveAuthoredCell(point) && tokens[point.Start].Area is { First.Sheet: null };
+        if (!livePoint && !TryNumericLiteral(point, out _)) { return UnsupportedReference(unsupported); }
+
+        var knownY = TokenText(call.Arguments[0]);
+        var knownX = TokenText(call.Arguments[1]);
+        var pointTest = livePoint ? $",ISREF({TokenText(point)})" : "";
+        var native = NativeCall(call.Name, call.Arguments.Select(TokenText));
+        var expression = $"IF(IFERROR(AND(ISREF({knownY}),ISREF({knownX}){pointTest}),FALSE()),{native},{ReferenceErrorFormula})";
+        CheckNesting(expression, call.Name);
+        context.Unsupported("TREND retains the native fit, whose results can differ between editors for singular or nonnumeric data. A deleted training range can retain #REF! where Calc reopens the ODS with Err:502.");
+        return expression;
+    }
+
     private string CompilePairedStatistic(MappedCall call)
     {
         var forecast = call.Name == "FORECAST";
