@@ -826,42 +826,37 @@ selecting a cell, row, column or full range. Recalculation uses `VSTACK`,
 
 #### Product sums and subtotals
 
-`SUMPRODUCT` evaluates each computed argument once and sums corresponding
-products. Mismatched rows or columns yield `#VALUE!`. Logicals use 1/0, blanks
-and text use zero, and errors propagate even beside a zero factor. With a live
-depreciation slice in an operand, text skips the entire position, including cell errors there.
-Within each argument, arithmetic and comparisons retain array evaluation and
-scalar broadcasting. Rectangular constant arrays are supported. Up to 255
-arguments fit within the formula limit. Wide calls keep literals and references
-direct and split computed operands across `LET` scopes as needed. Pinned Calc
-can reject nested native `LET` scopes in compound formulas. With a numeric
-literal as the other argument, the outer `SUMPRODUCT` keeps a wide nested
-call live through literal addition or the true arm of a scalar `IF` with a
-numeric literal or qualified error as its alternate result.
+`SUMPRODUCT` evaluates computed operands once and sums products at matching positions.
+Mismatched dimensions give `#VALUE!`. Logicals count as 1/0, blanks and text
+as zero, and errors propagate beside a zero factor. A live depreciation slice
+skips the entire position when it contains text, including any error there.
+Arithmetic and comparisons retain array evaluation and scalar broadcasting.
+Rectangular constants fit within the 255-argument and formula limits. Wide
+calls keep literals and references direct and split computed operands across
+`LET` scopes, which pinned Calc can reject in compound formulas. With a numeric
+literal as its other argument, an outer `SUMPRODUCT` keeps a wide call live in
+literal addition or the true arm of a scalar `IF` with a numeric literal or
+qualified error as the alternate result.
 
-`SUBTOTAL` takes literal codes 1–11 or 101–111 and explicit same-sheet references
-per argument. Both groups exclude mapped filter-hidden rows and nested subtotals.
-Codes 101–111 also exclude manually hidden rows. With codes 1–11, manually hidden
-rows within an AutoFilter or filter-hidden rows outside the mapped range require
-loss permission. XLSX's single row-hidden flag can lose the distinction on import.
-Lossy conversion omits the affected formula and keeps its saved value.
+`SUBTOTAL` takes literal codes 1–11 or 101–111 and explicit same-sheet references.
+Both groups skip mapped filter-hidden rows and nested subtotals. Codes 101–111
+also skip manually hidden rows. With codes 1–11, XLSX's shared hidden flag can
+lose the distinction. Manually hidden rows inside a mapped AutoFilter or
+filter-hidden rows outside it require loss permission and keep the saved value.
 
-`COM.MICROSOFT.AGGREGATE` supports literal COUNT (2), COUNTA (3), and SUM (9)
-with literal integer options 0–7 and one ordered cell rectangle on the formula
-worksheet. Use explicit range notation, including `A2:A2` for a single cell.
-Excel projects one position per cell in column order and counts logicals as 1/0
-in numeric reductions. Single-cell INDEX ranges retain native row visibility
-and nested-aggregate exclusions. Calc retains explicit range identity through
-save and reopen, including after a range shrinks to one cell. An upstream
-`SUBTOTAL` can already differ in Excel when a later manual hide overlaps a live
-filter.
+`COM.MICROSOFT.AGGREGATE` accepts literal COUNT (2), COUNTA (3) and SUM (9),
+literal options 0–7, and one ordered rectangle on the formula sheet. Use
+explicit range syntax such as `A2:A2`. Excel counts logicals as 1/0 in numeric
+reductions and reads cells in column order. Single-cell INDEX ranges preserve
+visibility and nested exclusions. Calc retains explicit range identity even
+after a shrink and reopen. A later manual hide overlapping a live filter can
+change upstream `SUBTOTAL` results in Excel.
 
-Option-6 reductions map complete scalar worksheet formulas to single-cell XLSX
-arrays. One explicit ordered rectangle on the formula sheet must fit in one
-XLSX column (1,048,576 positions). The sample includes logicals as 1/0 and
-hidden and nested numbers, and skips data errors. Excel can zero subnormal
-inputs and outputs. Range growth past the limit gives `#VALUE!` in Excel
-for all but the variance and deviation functions below.
+Option 6 maps complete scalar formulas over one ordered local rectangle to a
+single-cell XLSX array. The rectangle must fit in 1,048,576 positions. The
+sample counts logicals as 1/0, includes hidden and nested numbers, and skips
+errors. Excel can round subnormal values to zero. Growth past the limit gives
+`#VALUE!` in Excel, except for variance and deviation functions below.
 
 | Function code | Result and arguments |
 | --- | --- |
@@ -875,18 +870,16 @@ for all but the variance and deviation functions below.
 | QUARTILE.EXC (19) | Accepts live literals, direct cells, `cell+0` and `IF(ISBLANK(cell), number, cell)`. Calc's approximate floor applies before checking 1–3. Selector errors precede a deleted sample range. |
 | PERCENTILE.INC (16), PERCENTILE.EXC (18) | Accept live scalar selectors, including literals, direct cells, arithmetic and `IF(ISBLANK(cell), number, cell)`. Selector errors precede range reads. INC includes 0 and 1. EXC requires an interior percentile whose rank lies inside the sample, such as `0.5` for one value. |
 
-Quartile 2 uses the median rule in both quartile functions. Quartiles 1 and 3
-and both percentile functions interpolate between neighbors within their rank
-ranges.
+Both quartile functions use the median for quartile 2. Other quartiles and
+percentiles interpolate between neighboring ranks.
 
-For a QUARTILE.INC sample saved as `[#REF!]`, invalid numeric quartiles report an
-invalid argument. Other selector values and errors report the broken reference.
-After live deletion, a failing selector can stay visible in XLSX while Calc's ODS
-reopen reports the deleted reference. PERCENTILE.INC, PERCENTILE.EXC and
-QUARTILE.EXC accept a saved `[#REF!]` sample with a direct local cell, numeric
-literal or `NA()` selector. QUARTILE.EXC also accepts a local cell plus zero.
-Invalid numeric selectors report an invalid argument. The exclusive functions
-propagate selector errors.
+With a saved `[#REF!]` sample, QUARTILE.INC reports an invalid argument for
+invalid numeric selectors and the broken reference otherwise. PERCENTILE.INC,
+PERCENTILE.EXC and QUARTILE.EXC accept a direct local cell, numeric literal or
+`NA()` selector. QUARTILE.EXC also accepts a local cell plus zero. Invalid
+numeric selectors report an invalid argument. The exclusive functions
+propagate selector errors. After live deletion, XLSX can retain a selector
+error while reopened ODS reports the deleted reference.
 
 Other function codes, bare data cells, computed ranges, multiple areas, defined
 expressions, validation rules and authored arrays require loss permission.
