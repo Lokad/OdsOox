@@ -302,6 +302,73 @@ public sealed class SpreadsheetNumberFormatTests
     public Task BritishDecimalSignSectionsKeepFixedPrecisionAndFont() =>
         AssertEditableSignSections("number", "", DecimalSignField, "", ClosingSignText, "en", "GB", false, "[$-809]0.00;\\(0.00\\)");
 
+    [Theory]
+    [InlineData("0", false, "GB", "£", "GB", "£", true, true)]
+    [InlineData("2", false, "GB", "£", "GB", "£", true, false)]
+    [InlineData("0", true, "GB", "£", "GB", "£", true, false)]
+    [InlineData("0", false, "GB", "£", "US", "$", true, false)]
+    [InlineData("0", false, "US", "$", "US", "$", true, false)]
+    [InlineData("0", false, "GB", "£", "GB", "£", false, false)]
+    public async Task NamedBritishPoundSignPairRequiresMatchingWholeUnitsAndRedNegatives(string precision, bool grouped,
+        string positiveCountry, string positiveSymbol, string negativeCountry, string negativeSymbol, bool red, bool qualified)
+    {
+        const string unsupported = "Conditional, colored or extended number-format properties are not implemented.";
+        const string expected = "[$£-809]0;[RED]\\([$£-809]0\\)";
+        var number = $"""<number:number number:decimal-places="{precision}" number:grouping="{(grouped ? "true" : "false")}"/>""";
+        var paint = red ? """<style:text-properties fo:color="#ff0000"/>""" : "";
+        var named = $"""
+            <office:styles>
+              <number:currency-style style:name="Nonnegative" style:volatile="true" number:language="en" number:country="GB">
+                <number:currency-symbol number:language="en" number:country="{positiveCountry}">{positiveSymbol}</number:currency-symbol>{number}
+              </number:currency-style>
+              <number:currency-style style:name="Negative" number:language="en" number:country="GB">
+                {paint}<number:text>(</number:text>
+                <number:currency-symbol number:language="en" number:country="{negativeCountry}">{negativeSymbol}</number:currency-symbol>{number}
+                <number:text>)</number:text>
+                <style:map style:condition="value()&gt;=0" style:apply-style-name="Nonnegative"/>
+              </number:currency-style>
+            </office:styles>
+            """;
+        const string automatic = """
+            <office:automatic-styles>
+              <style:style style:name="Sterling" style:family="table-cell" style:data-style-name="Negative"/>
+            </office:automatic-styles>
+            """;
+        using var source = SpreadsheetStyleTests.Package(named, automatic, Table("""
+            <table:table-cell table:style-name="Sterling" office:value-type="currency" office:currency="GBP" office:value="0.5"/>
+            <table:table-cell table:style-name="Sterling" office:value-type="currency" office:currency="GBP" office:value="-0.5" table:formula="of:=-[.A1]"/>
+            """));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (!qualified)
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(
+                source, output, budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Equal(0, output.Length);
+            Assert.NotEmpty(sink.Diagnostics);
+            source.Position = 0;
+            sink.Diagnostics.Clear();
+        }
+        await SpreadsheetConverter.ConvertAsync(source, output, new(qualified ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy),
+            budget, sink, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        Assert.Equal(new[] { "0.5", "-0.5" }, cells.Select(c => (string?)c.Element(Main + "v")));
+        Assert.Equal("-A1", (string?)cells[1].Element(Main + "f"));
+        Assert.All(cells, cell =>
+        {
+            Assert.Equal("n", (string?)cell.Attribute("t"));
+            Assert.Equal("GBP", (string?)cell.Descendants(SourceData + "scalar").Single().Attribute(Office + "currency"));
+            if (qualified) { Assert.Equal(expected, Code(zip, cell)); }
+            else { Assert.DoesNotContain(';', Code(zip, cell)); }
+        });
+        if (qualified) { Assert.Empty(sink.Diagnostics); }
+        else { Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message == unsupported); }
+    }
+
     [Fact]
     public Task BritishGroupedPercentageSignSectionsKeepGroupingAndScale() =>
         AssertEditableSignSections("percentage", "", "<number:number number:decimal-places=\"3\" number:grouping=\"true\"/>",

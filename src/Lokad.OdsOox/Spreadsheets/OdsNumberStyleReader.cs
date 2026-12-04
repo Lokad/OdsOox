@@ -86,8 +86,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var regionalMixedFractionLocale = regionalSignLocale && locale != FrenchLocale;
         var regionalDecimalSignProfile = regionalSignLocale && scope == StyleScope.Named
             && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage);
+        var sterlingSignProfile = locale == BritishEnglishLocale && kind == NumberFormatKind.Currency && scope == StyleScope.Named;
         var signProfile = !chart && (englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
-            || locale == UsEnglishLocale && kind == NumberFormatKind.Currency
+            || kind == NumberFormatKind.Currency && (locale == UsEnglishLocale || sterlingSignProfile)
             || regionalSignLocale && kind == NumberFormatKind.Number || regionalDecimalSignProfile)
             && selection.Name is null && digits == DigitSystem.Western;
         var textSectionsProfile = !chart && englishSignLocale && kind == NumberFormatKind.Text
@@ -118,6 +119,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var sectionColor = NumberSectionColor.None;
         var palettePicture = signProfile && englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage);
         var usdSymbols = 0;
+        var sterlingSymbols = 0;
         var thaiBahtPrefix = false;
         var thaiDecimalIndex = -1;
         var thaiMixedFraction = false;
@@ -175,11 +177,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         {
                             ExcludeExtendedPalette();
                             currency = ReadLocale(xml.Reader);
-                            if (signProfile && currency is { FixedId: UsEnglishLocale, Name: null }) { usdSymbols++; }
+                            if (signProfile && locale == UsEnglishLocale && currency is { FixedId: UsEnglishLocale, Name: null }) { usdSymbols++; }
                             CheckFieldAttributes((Number, "language"), (Number, "country"), (Number, "script"), (Number, "rfc-language-tag"));
                         }
                         else { CheckFieldAttributes(); }
                         var text = await ReadTextAsync(xml).ConfigureAwait(false);
+                        if (sterlingSignProfile && currency is { FixedId: BritishEnglishLocale, Name: null } && text == "£")
+                        { sterlingSymbols++; }
                         if (textSectionsProfile && element == "text")
                         {
                             if (textFields == 0) { textPrefix += text; }
@@ -724,11 +728,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var body = kind switch
             {
                 NumberFormatKind.Currency when usdSymbols == 1 => "\"$\"" + signMask,
+                NumberFormatKind.Currency when sterlingSignProfile && sterlingSymbols == 1 && signMask == "0" => "\"£\"0",
                 NumberFormatKind.Percentage => signMask + "%",
                 NumberFormatKind.Number => signMask,
                 _ => null
             };
-            if (body is null) { return null; }
+            if (body is null || sterlingSignProfile && (signMaps == 0 ? volatileDiagnostic is null : sectionColor != NumberSectionColor.Red))
+            { return null; }
             if (decimalSignMask && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
                 && signMaps == 0 && signColors <= 1 && volatileDiagnostic is not null)
             {
@@ -771,7 +777,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             if (signMaps == 1 && signColors <= 1 && volatileDiagnostic is null && (mainCode == "\"(\"" + body + "\")\"" || suffix))
             {
                 return new(mask, locale, nonnegativeStyle, sectionColor, context.Part, null, suffix ? signMask + "\"" + unit + ")\"" : null)
-                    { WorksheetOnlyComposite = blankWholeFraction, ThresholdAtOne = thresholdAtOne };
+                    { WorksheetOnlyComposite = blankWholeFraction || sterlingSignProfile, ThresholdAtOne = thresholdAtOne };
             }
             return ReadStandaloneZeroSection();
 

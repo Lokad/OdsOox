@@ -167,7 +167,12 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 else if (sign is not { Mask: "# ???/???", LocaleId: "409" or OdsNumberStyleReader.NetherlandsDutchLocale }
                     || nonnegative.Mask != "# ??/??") { continue; }
             }
-            var unit = definition.Kind == NumberFormatKind.Currency ? "[$$-409]" : "";
+            var unit = (definition.Kind, sign.LocaleId) switch
+            {
+                (NumberFormatKind.Currency, OdsNumberStyleReader.BritishEnglishLocale) => "[$£-809]",
+                (NumberFormatKind.Currency, _) => "[$$-409]",
+                _ => ""
+            };
             var locale = unit.Length != 0 ? unit : $"[$-{sign.LocaleId}]";
             var body = definition.Kind == NumberFormatKind.Percentage ? sign.Mask + "%" : sign.Mask;
             var positiveBody = differentMasks ? nonnegative.Mask : body;
