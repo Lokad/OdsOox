@@ -257,6 +257,58 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("""AVERAGEIFS([.C1:.C3];[.A1:.A3];">="&N([.D1]);[.B1:.B3];0)""", """AVERAGEIFS(C1:C3,A1:A3,">="&N(D1),B1:B3,0)""")]
+    [InlineData("""AVERAGEIFS([.C1:.C3];[.B1:.B3];1;[.A1:.A3];"<"&N([.D1]))""", """AVERAGEIFS(C1:C3,B1:B3,1,A1:A3,"<"&N(D1))""")]
+    public async Task OrderedAverageIfsKeepsCompensatedSelectedSamples(string source, string native)
+    {
+        using var input = Input(source);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Contains("AVERAGEIFS formula retains #REF!", Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.Contains(native, formula.Value);
+        Assert.Contains("""IF(ISBLANK(C1:C3),"",C1:C3),"")""", formula.Value);
+        Assert.Contains("--ISERROR(_xlpm.c.0.samples)", formula.Value);
+        Assert.Contains("_xlfn.REDUCE(", formula.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
+    public async Task OrderedAverageIfsBeyondTheFormulaLimitKeepsTheSavedCache()
+    {
+        const string expression = """AVERAGEIFS([.$XFB$1048569:.$XFB$1048576];[.$XFA$1048569:.$XFA$1048576];">="&N([.$XFD$1048576]);[.$XFC$1048569:.$XFC$1048576];1)""";
+        using var input = Input(expression);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        using var refused = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, refused,
+            new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("dynamic criteria are omitted", Assert.Single(strict.Diagnostics).Message);
+
+        input.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Equal(Assert.Single(strict.Diagnostics).Message, Assert.Single(lossy.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Null(cell.Element(S + "f"));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("COUNTIF()")]
     [InlineData("COUNTIF([.A1])")]
     [InlineData("COUNTIF([.A1];1;[.B1])")]

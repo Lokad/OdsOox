@@ -96,7 +96,7 @@ internal sealed partial class OpenFormula
     {
         "COUNTIF" or "SUMIF" => call.Arguments.Count == 1,
         "COUNTIFS" => call.Arguments.Count is 1 or 3,
-        "SUMIFS" or MinIfs or MaxIfs => call.Arguments.Count is 2 or 4,
+        "SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs => call.Arguments.Count is 2 or 4,
         _ => false
     };
 
@@ -114,7 +114,8 @@ internal sealed partial class OpenFormula
     private string CompileLiveOrderedCriteriaResult(
         MappedCall call, string range, string values, string comparison, string input, string? fixedPredicate)
     {
-        var scope = new LetScope(CalendarPrefix(call, "_xlpm.criteria.", nested: true), nested: true);
+        var prefix = call.Name == "AVERAGEIFS" ? "_xlpm.c." : "_xlpm.criteria.";
+        var scope = new LetScope(CalendarPrefix(call, prefix, nested: true), nested: true);
         var raw = scope.Bind("raw", input);
         var rendered = scope.Bind("t.text", BindCalcNumberText(scope, "t.", raw, pointwise: false, out var integral));
 
@@ -126,7 +127,19 @@ internal sealed partial class OpenFormula
         var compare = $"IF({available},{difference}{comparison}0,SIGN({key}){comparison}SIGN({threshold}))";
         var mask = $"IF({valid},--({compare}),0)";
         if (fixedPredicate is not null) { mask = $"({mask})*({fixedPredicate})"; }
-        return scope.Finish(call, CompileCriteriaResult(call.Name, mask, values, nesting: 1));
+        var result = call.Name == "AVERAGEIFS"
+            ? CompileLiveOrderedAverage(scope, mask, values)
+            : CompileCriteriaResult(call.Name, mask, values, nesting: 1);
+        return scope.Finish(call, result);
+    }
+
+    private static string CompileLiveOrderedAverage(LetScope scope, string mask, string values)
+    {
+        // Calc counts selected logicals as 1/0, and returns the first selected
+        // cell error before reducing its compensated sum.
+        var data = scope.Bind("samples", $$"""IF({{mask}},IF(ISBLANK({{values}}),"",{{values}}),"")""");
+        var firstError = scope.Bind("error", $"MATCH(1,--ISERROR({data}),0)");
+        return $"IF(ISNA({firstError}),{AggregateAverageExcel(data, "_xlpm.a")},INDEX({data},{firstError},1))";
     }
 
     private bool VectorLength((int Start, int End) argument, out int length)
@@ -166,8 +179,8 @@ internal sealed partial class OpenFormula
     private string? TryCompileCombinedOrderedCriteria(MappedCall call, int first, string values)
     {
         if (namedDefinition || validationScalar || validationRange || InArrayCalculation()
-            || call.Name is not ("COUNTIFS" or "SUMIFS" or MinIfs or MaxIfs) || call.Arguments.Count != first + 4
-            || call.LiveNumericCriterion is null)
+            || call.Name is not ("COUNTIFS" or "SUMIFS" or MinIfs or MaxIfs or "AVERAGEIFS") || call.Arguments.Count != first + 4
+            || call.LiveNumericCriterion is null || call.Name == "AVERAGEIFS" && !calcProducer)
         { return null; }
 
         var live = ReadLiveOrderedCriterion(call, first + 1);
@@ -209,8 +222,17 @@ internal sealed partial class OpenFormula
         var input = criterion.Input;
         var expression = GuardCriteriaReference($"ISREF({criterion.Reference})",
             $"IF(ISERROR({input}),{input},IF({CalcRegexAvailable},{native},{excel}))");
-        CheckNesting(expression, call.Name);
-        context.Unsupported(call.Name is MinIfs or MaxIfs
+        if (call.Name == "AVERAGEIFS")
+        {
+            // The compensated branch can exceed the bound at long grid coordinates.
+            // Retain the established cache-only path before changing formula state.
+            if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
+            arrayFormula = true;
+        }
+        else { CheckNesting(expression, call.Name); }
+        context.Unsupported(call.Name == "AVERAGEIFS"
+            ? "The XLSX AVERAGEIFS formula retains #REF! for a deleted criteria range. Calc can reopen the ODS with Err:504 for that range. Lossy conversion retains the live criteria."
+            : call.Name is MinIfs or MaxIfs
             ? "The XLSX MINIFS or MAXIFS formula retains #REF! for a deleted criteria range. Calc can reopen the ODS with Err:504 for that range. Lossy conversion retains the live criteria."
             : "The XLSX COUNTIFS or SUMIFS formula retains #REF! for a deleted criteria range. Calc can reopen the ODS with Err:504 for that range. Lossy conversion retains the live criteria.");
         return expression;

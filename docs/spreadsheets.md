@@ -1086,7 +1086,7 @@ and retains `#REF!` after full deletion if the guard fits the XLSX formula limit
 | Functions | Range and result rules |
 | --- | --- |
 | `COUNTIFS`, `SUMIFS`, `AVERAGEIFS`, `COM.MICROSOFT.MINIFS`, `COM.MICROSOFT.MAXIFS` | AND up to 127 pairs over equal-shaped ranges. |
-| Conditional averages | Skip blanks, text and logicals (Calc can count logicals). Selected errors propagate. No numbers gives `#DIV/0!`. `LET` shares the match mask. |
+| Literal conditional averages | Skip blanks, text and logicals (Calc can count logicals). Selected errors propagate. No numbers gives `#DIV/0!`. `LET` shares the match mask. |
 | `MINIFS`, `MAXIFS` | Skip blanks and text, count logicals as 1/0 and propagate selected errors. Return zero when no number or logical matches. |
 
 An ordered live criterion joins `"<"`, `"<="`, `">"` or `">="` with `N(cell)`.
@@ -1099,6 +1099,7 @@ below 2^53. Excel can flush subnormal inputs to zero.
 | Ordered `COUNTIF`, `SUMIF` | Direct column vectors. `SUMIF` needs an explicit value vector of equal height. |
 | Wildcard `COUNTIF`, `SUMIF` | With loss permission, one editable local criterion cell in whole-cell wildcard mode. Criteria and explicit sum areas are bounded and local, with matching shapes. Native matching and coercion follow the editor. |
 | Ordered `COUNTIFS`, `SUMIFS`, Calc extrema aliases | With loss permission, one ordered live criterion and one numeric literal over equal-height direct local column ranges. |
+| Ordered Calc `AVERAGEIFS` | With loss permission, one ordered live criterion and one numeric literal in either order over equal-height direct local column ranges. The live formula must fit the XLSX formula limits. The average excludes blank and text values, counts logicals as 1/0, and returns the first selected error. It uses compensated summation and returns `#DIV/0!` when no numeric or logical value matches. |
 
 The wildcard profile gives `#REF!` for removed references. The two-criterion profile
 retains `#REF!` in XLSX for deleted criteria ranges. Calc can reopen the ODS with

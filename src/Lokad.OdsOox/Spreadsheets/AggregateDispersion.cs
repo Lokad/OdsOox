@@ -8,7 +8,7 @@ internal sealed partial class OpenFormula
         var mask = scope.Bind("mask", $"({AggregateNumericEligibility(reference)})>0");
         var sample = scope.Bind("nums", $"IF({mask},{reference}*1,0)");
         var count = scope.Bind("count", $"SUMPRODUCT(--{mask})");
-        var mean = scope.Bind("mean", AggregateAverageExcel(reference));
+        var mean = scope.Bind("mean", AggregateAverageExcel(reference, AggregateAveragePrefix));
         var difference = BindCalcApproximateDifference(scope, sample, mean, approximate: null);
         var residual = scope.Bind("residual", $"IF({mask},{difference},0)");
         var divisor = scope.Bind("divisor", population ? count : $"{count}-1");
