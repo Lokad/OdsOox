@@ -100,9 +100,8 @@ currency codes. Omitted decimal precision uses native General and can display di
   ungrouped two-decimal amounts with a leading Canadian dollar sign. ja-JP supports
   grouped or ungrouped whole yen with a leading fullwidth yen sign (U+FFE5) and Western
   digits. fr-FR supports ungrouped whole euros with an ordinary space before the trailing
-  euro sign and can
-  display an en dash for exact zero. These currency formats require loss permission in
-  differential formats.
+  euro sign. Both locales can display an en dash at exact zero. These currency formats
+  require loss permission in differential formats.
 - With loss permission, named de-DE, es-ES, fr-FR, it-IT and nl-NL fixed-precision decimal and
   percentage pairs keep a matching nonnegative picture and red parenthesized negatives.
   Grouped pictures with one required whole digit allow optional fractional digits after at least
