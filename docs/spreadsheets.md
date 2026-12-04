@@ -316,24 +316,20 @@ data bars, color scales and icon sets. Editor style assignment leaves saved ODF 
 ## Formulas and names
 
 Prefixes resolve by namespace. Translation keeps grouping, strings, relative and
-absolute references, sheets, whole axes, unions and intersections. Repeated cells
-keep their authored addresses. Supported constant arrays keep type and position.
-Numeric literals use exact binary64 arithmetic where Excel would change the
-value. Recalculation happens in the editor.
-Excel can flush subnormal inputs and results to zero.
+absolute references, sheets, whole axes, unions and intersections. Repeated cells keep
+authored addresses. Numeric literals use exact binary64 arithmetic where Excel would
+change the value. Editors recalculate formulas. Excel can flush subnormals to zero.
 [Excel floating-point limits](https://learn.microsoft.com/en-us/troubleshoot/microsoft-365-apps/excel/floating-point-arithmetic-inaccurate-result).
 
 XLSX limits formulas to 8,192 characters, 64 nested functions and 255 arguments
 per function, including generated syntax. Invalid grammar or bounds fail under
 either loss policy. Dynamic spills and label references require loss permission.
 
-An authored array formula with both dimensions keeps its fixed result rectangle,
-including one-cell arrays. Supported expressions and typed constant arrays keep
-their array evaluation context and stored cell values. A rectangle can crop the
-result, repeat a singleton axis or show `#N/A` beyond the result. Overlaps with
-other formulas or merges, including overlapping repeated anchors, fail under
-either policy. Calc can display logical XLSX array results as numbers and give
-them a numeric `TYPE` code.
+Authored arrays with both dimensions keep their fixed rectangle, including a single
+cell. Supported expressions and typed constant arrays keep evaluation context, type,
+position and saved values. The rectangle can crop results, repeat a singleton axis
+or show `#N/A` beyond them. Overlapping repeated anchors, formulas or merges fail
+under either policy. Calc can display logical array results as numbers with numeric `TYPE`.
 
 See the profiles for [finance](#finance), [text conversion](#text-conversion),
 [numerals and radices](#numerals-and-radices), [type and reference tests](#type-and-reference-tests),
@@ -352,79 +348,57 @@ and [criteria and lookups](#criteria-and-lookup-formulas).
 - The `ORG.OPENOFFICE.` prefix applies to `DAYSINMONTH`, `DAYSINYEAR`, `ISLEAPYEAR`,
   `MONTHS`, `WEEKS`, `WEEKSINYEAR` and `YEARS`.
 
-Scalar comparisons accept cells, literals, arithmetic, concatenation and `INDEX` over
-one worksheet reference with the default calendar. `IF`, `CHOOSE`, `IFERROR` and `IFNA`
-can select these operands and blanks. Booleans compare as 0/1. Numeric comparisons use
-Calc's near-equality tolerance and distinguish representable integers. Text equality is
-case sensitive by default. An explicit false flag uses case-insensitive equality. An
-explicit true flag requires loss permission for ordered text or equality outside this
-profile. Locale affects ordering. When both operands select error cells, the right
-cell's error takes precedence. Other errors follow evaluation order.
+With the default calendar, scalar comparisons accept cells, literals, arithmetic, concatenation
+and `INDEX` over one worksheet reference. `IF`, `CHOOSE`, `IFERROR` and `IFNA` can
+select those operands or blanks. Logicals compare as 0/1. Numeric comparisons use
+Calc's near-equality tolerance and distinguish representable integers. Text equality
+defaults to case sensitive. An explicit false flag ignores case. An explicit true flag
+needs loss permission for ordered text or equality outside this profile. Ordering depends
+on locale. If both operands select error cells, the right error wins. Other errors
+follow evaluation order.
 
-Single-cell arrays can share comparisons across logical expressions and homogeneous
-`IF` branches. Mixed-type `IF` conditions can share one repeated pair. Long logical
-formulas can share `INDEX` positions across lazy branches and supported error handlers.
+Single-cell arrays can share comparisons across logical expressions and homogeneous `IF`
+branches. Mixed-type `IF` conditions can share one repeated pair. Long logical expressions
+can share `INDEX` positions across lazy branches and supported error handlers. Scalar logical
+and rounding functions can share scopes for conditional text. Composed `AND` and `OR` keep
+eager errors and native range handling.
 
-`IF` with only a condition returns a logical. An omitted third argument gives `FALSE`.
-An explicitly empty branch gives numeric zero. A mixed-type `IF` can keep its native outer
-conditional and result type in Calc when the condition compares a cell with a numeric
-literal of magnitude at least `1E-280` and one arm uses a generated scope. Scalar logical
-and rounding functions can share scopes for conditional text operands. Composed `AND` and
-`OR` keep eager errors and native range handling.
+| Branch | Behavior |
+| --- | --- |
+| `IF` | Condition only returns a logical. Omitted third argument returns `FALSE`. An explicit empty branch gives numeric zero. Calc keeps the outer conditional and mixed result types when a cell is compared with a numeric literal of magnitude at least `1E-280` and one arm uses a generated scope. |
+| `CHOOSE`, `IFNA` | Native `CHOOSE` keeps Boolean and text results. `IFNA` takes two scalars and uses its fallback for `#N/A`. |
+| `COM.MICROSOFT.IFS` | Up to 127 ordered scalar pairs, with omitted conditions false. With literal or supported error results, text coercion covers one direct-cell condition or one or two followed by a `TRUE()` fallback. Empty or unrecognized text gives `#VALUE!`. Two supported equalities between cells and numbers followed by `TRUE()` share bindings for numeric, Boolean and text literals and supported errors. The second equality runs after the first returns false. |
+| `COM.MICROSOFT.SWITCH` | Up to 126 ordered scalar pairs and a default. A standalone worksheet call with a direct-cell selector and numeric literal keys can use locale-dependent key spellings. Blanks fall through, logicals match 0/1, and numbers and errors retain their behavior. Verified in Calc en-US and cs-CZ and Excel with a decimal point. |
 
-`COM.MICROSOFT.IFS` and `COM.MICROSOFT.SWITCH` keep ordered scalar branches and editor
-coercion. Unmapped omissions and explicit unreduced ranges require loss permission.
+`IFS` and `SWITCH` use editor coercion outside the rules above. Unmapped omissions and
+explicit unreduced ranges need loss permission. Composed scalar `SWITCH` formulas apply the spelling rule once, preferring a
+direct call, a direct result arm of an unchanged three-argument scalar `IF`, then a
+complete scalar `POWER` operand. Rewritten or ambiguous sites and keys outside XLSX
+limits use native coercion.
 
-`IFS` allows 127 pairs. Omitted conditions are false. With literal or supported error
-results, text coercion covers one direct-cell condition or one or two followed by a
-`TRUE()` fallback. Empty or unrecognized text yields `#VALUE!`. With two supported
-cell-to-number equalities and a `TRUE()` fallback, `IFS` shares comparison bindings for numeric,
-Boolean and text literals and supported errors. It checks the second equality only
-after a false first result.
+With the default calendar, direct worksheet `INDEX`, `ABS` and scalar arithmetic
+keep live selectors over one worksheet reference. Scalar uses intersect at the caller.
+A complete `INDEX` argument to `SUM` reads the whole range, counts logicals, ignores
+text and retains column-order errors. An omitted position is zero and leaves its axis
+unrestricted. Arithmetic on cells and literals (`+`, `-`, `*`, `/`, `%`) coerces numeric,
+logical, ISO date and clock text. Positions truncate within signed bounds. Worksheet
+comparisons keep Calc's approximate rounding of numbers and decimal text. Elsewhere
+Excel can choose a different position for decimal text near an integer.
 
-`SWITCH` allows 126 pairs and a default. With a direct-cell selector and numeric literal
-keys, a standalone scalar worksheet `SWITCH` matches the keys' spelling in the editor's
-calculation locale. Physical blanks fall through, logicals match zero or one, and numbers and
-errors keep their behavior. The mapping matches Calc in en-US and cs-CZ and Excel
-with a decimal point. A composed scalar expression applies the same mapping to one
-retained `SWITCH`, preferring a direct call, then a direct result arm of an unchanged
-three-argument scalar `IF`, then a complete scalar `POWER` operand. Rewritten or
-ambiguous sites and keys exceeding XLSX bounds use native coercion.
+Worksheet, defined and authored-array `OFFSET` keep live references. Anchors include
+names, nested `OFFSET`, explicit same-sheet ranges or intersections, and reference-form
+`INDEX`, `IF` and `CHOOSE`. Reference-form `INDEX` accepts same-sheet lists and two-argument
+row-vector selection. `IF` and `CHOOSE` need scalar selectors and contiguous branches.
+`IF` also allows `#N/A` branches. Scalar and disjoint anchors need loss permission. Positions use
+Calc's near-integer rounding. Scalar geometry defaults empty offsets to zero and omitted
+or empty dimensions to the anchor size. Explicit dimensions must round positive. Direct
+reference and literal coercion errors follow Calc's reverse argument order.
 
-Native `CHOOSE` preserves Boolean and text results. `IFNA` needs two scalar arguments
-and uses its fallback only for `#N/A`.
-
-With default calendar settings, direct worksheet `INDEX`, `ABS` and scalar arithmetic
-support live selectors over a single worksheet reference. Scalar uses intersect the
-selection at the caller. A complete `INDEX` argument to `SUM` reads the whole range,
-counts logical cells, ignores text and preserves column-order errors. Omitted positions
-default to zero on both axes and select the full reference. Arithmetic on cells and
-literals (`+`, `-`, `*`, `/`, `%`) coerces numeric, logical, ISO date and clock text.
-Positions round toward zero within signed bounds. Worksheet comparisons preserve
-Calc's approximate rounding for numbers and ordinary decimal text. In other contexts
-Excel can select a different position for decimal text close to an integer.
-
-Worksheet, defined and authored-array `OFFSET` formulas keep live references.
-Anchors can be names, nested `OFFSET`, explicit same-sheet ranges or
-intersections, or reference-form `INDEX`, `IF` and `CHOOSE`. `INDEX` accepts
-same-sheet reference lists and keeps two-argument row-vector selection.
-`IF` and `CHOOSE` need scalar selectors and contiguous reference branches.
-`IF` also accepts `#N/A` branches. Scalar and disjoint anchors require loss
-permission. Selector positions follow Calc's near-integer rounding.
-
-Geometry takes scalar operands. Empty offsets default to zero.
-Omitted or empty dimensions keep the anchor size. Explicit dimensions must be
-positive after Calc's near-integer rounding. Direct reference and literal
-coercion errors follow Calc's reverse argument order.
-
-Authored arrays preserve their fixed rectangles and saved values. Live Boolean
-results become 1 or 0 in the rectangle. Calc can retain empty-cell behavior when
-the array selects a physical blank. Excel recalculates that result as numeric
-zero. `SUM` in an authored array and `SUMPRODUCT` count Boolean cells reached
-through `OFFSET` and ignore text.
-Arrays and `SUMPRODUCT` return a value error for invalid geometry and preserve
-errors in valid referenced cells. Unqualified array consumers and formulas
-needing multiple generated scopes require loss permission. See
+Live Boolean `OFFSET` array results become 1/0. For a selected physical blank, Calc can
+keep empty-cell behavior and Excel recalculates to zero. Authored-array `SUM` and
+`SUMPRODUCT` count Boolean cells reached through `OFFSET` and ignore text. Arrays and
+`SUMPRODUCT` return `#VALUE!` for invalid geometry and retain errors in valid cells.
+Unqualified array consumers and formulas needing multiple generated scopes need loss permission. See
 [validation](#validation) for list sources and [saved results](#defined-names-and-saved-results)
 for Calc-specific cache errors.
 
