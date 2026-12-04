@@ -10,6 +10,11 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
     public async Task WriteAsync(XmlWriter writer)
     {
         await Start(writer, "numbering").ConfigureAwait(false);
+        foreach (var (id, picture) in numbering.PictureBullets)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            await WritePictureAsync(writer, id, picture).ConfigureAwait(false);
+        }
         var historical = numbering.HistoricalContinuation;
         var historicalAbstractId = numbering.Patterns.Count;
         using var historicalLevels = historical is null ? null : new XmlSnapshotBuffer(context,
@@ -57,6 +62,25 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
+    private static async Task WritePictureAsync(XmlWriter writer, int id, ListPictureBullet picture)
+    {
+        const string vml = "urn:schemas-microsoft-com:vml";
+        const string office = "urn:schemas-microsoft-com:office:office";
+        await Start(writer, "numPicBullet").ConfigureAwait(false);
+        await Attribute(writer, "numPicBulletId", Invariant(id)).ConfigureAwait(false);
+        await Start(writer, "pict").ConfigureAwait(false);
+        await writer.WriteStartElementAsync("v", "shape", vml).ConfigureAwait(false);
+        var size = string.Create(CultureInfo.InvariantCulture, $"width:{picture.Width / 20m:0.##}pt;height:{picture.Height / 20m:0.##}pt");
+        await writer.WriteAttributeStringAsync(null, "style", null, size).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync("o", "bullet", office, "t").ConfigureAwait(false);
+        await writer.WriteStartElementAsync("v", "imagedata", vml).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync("r", "id", Relationships, picture.Image.Relationship).ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
@@ -120,6 +144,7 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
         await Value(writer, "numFmt", format).ConfigureAwait(false);
         await Value(writer, "suff", level.Layout.Suffix).ConfigureAwait(false);
         await Value(writer, "lvlText", level.Text).ConfigureAwait(false);
+        if (level.PictureId is { } pictureId) { await Value(writer, "lvlPicBulletId", Invariant(pictureId)).ConfigureAwait(false); }
         var firstLine = level.Layout.FirstLine;
         if (level.Layout.LegacyPositioning && level.Text.Length != 0)
         {

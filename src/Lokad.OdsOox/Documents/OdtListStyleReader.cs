@@ -11,6 +11,15 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
     private const string Fo = OdtStyleReader.Fo;
     private const string Number = DocumentTemporalStyles.Number;
     private const string Loext = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
+    private const string Xlink = "http://www.w3.org/1999/xlink";
+    private const string OmittedLevel = "This list level style, including an image label, has no preservation mapping and is omitted.";
+    private static readonly (string Namespace, string Name)[] LayoutAttributes =
+    [
+        (Text, "list-level-position-and-space-mode"), (Text, "space-before"), (Text, "min-label-width"),
+        (Text, "min-label-distance"), (Style, "font-name"), (Fo, "text-align")
+    ];
+    private static readonly (string Namespace, string Name)[] PictureLayoutAttributes =
+    [.. LayoutAttributes, (Fo, "width"), (Fo, "height"), (Style, "vertical-pos"), (Style, "vertical-rel")];
 
     public async Task ReadLabelFormatAsync(XmlPart xml, TextStyleScope scope)
     {
@@ -62,7 +71,7 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
         void Admit(long pending) => numbering.AdmitScratch(checked(65536 + (characters + pending) * 8 + (parts.Count + 1L) * 128));
     }
 
-    public async Task ReadAsync(XmlPart xml, TextStyleScope scope, bool document)
+    public async Task ReadAsync(XmlPart xml, TextStyleScope scope, bool document, PackageImages images)
     {
         numbering.AdmitScratch(64 * 1024);
         var outline = xml.Is(Text, "outline-style");
@@ -84,7 +93,8 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
             while (await xml.ReadAsync().ConfigureAwait(false))
             {
                 if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
-                if (outline ? xml.Is(Text, "outline-level-style") : xml.Is(Text, "list-level-style-number") || xml.Is(Text, "list-level-style-bullet"))
+                var picture = !outline && context.AllowsLossy && xml.Is(Text, "list-level-style-image");
+                if (outline ? xml.Is(Text, "outline-level-style") : xml.Is(Text, "list-level-style-number") || xml.Is(Text, "list-level-style-bullet") || picture)
                 {
                     var level = Integer(Required(xml.Reader.GetAttribute("level", Text)), 1, int.MaxValue) - 1;
                     if (level >= levels.Length)
@@ -95,7 +105,8 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
                         continue;
                     }
                     if (levels[level] is not null) { context.Invalid("A list level style is duplicated."); }
-                    levels[level] = await ReadLevelAsync(xml, document).ConfigureAwait(false);
+                    levels[level] = picture ? await ReadPictureLevelAsync(xml, document, images).ConfigureAwait(false)
+                        : await ReadLevelAsync(xml, document).ConfigureAwait(false);
                     var retained = levels[level];
                     if (retained is not null)
                     {
@@ -108,7 +119,7 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 {
-                    context.Unsupported("This list level style, including an image label, has no preservation mapping and is omitted.");
+                    context.Unsupported(OmittedLevel);
                     await xml.SkipElementAsync().ConfigureAwait(false);
                 }
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected character data in a list style."); }
@@ -116,6 +127,55 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
         }
         numbering.Add(new(scope, name, display, levels, document, context.Part) { Outline = outline });
         numbering.ResetScratch();
+    }
+
+    private async Task<ListLevelSpec?> ReadPictureLevelAsync(XmlPart xml, bool document, PackageImages images)
+    {
+        var attributes = xml.Reader;
+        var href = attributes.GetAttribute("href", Xlink);
+        if (href is null || attributes.GetAttribute("type", Xlink) is not (null or "simple")
+            || attributes.GetAttribute("show", Xlink) is not (null or "embed")
+            || attributes.GetAttribute("actuate", Xlink) is not (null or "onLoad")
+            || xml.FirstUnsupportedAttribute((Text, "level"), (Xlink, "href"), (Xlink, "type"), (Xlink, "show"), (Xlink, "actuate")) is not null)
+        {
+            context.Unsupported(OmittedLevel);
+            await xml.SkipElementAsync().ConfigureAwait(false);
+            return null;
+        }
+
+        var width = 0;
+        var height = 0;
+        ListLevelLayout? layout = null;
+        var qualified = true;
+        var depth = attributes.Depth;
+        if (!attributes.IsEmptyElement)
+        {
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (attributes.NodeType == XmlNodeType.EndElement && attributes.Depth == depth) { break; }
+                if (xml.Is(Style, "list-level-properties"))
+                {
+                    if (layout is not null) { context.Invalid("List level layout is duplicated."); }
+                    width = Length(xml, "width", Fo, false);
+                    height = Length(xml, "height", Fo, false);
+                    qualified &= attributes.GetAttribute("vertical-pos", Style) is (null or "middle")
+                        && attributes.GetAttribute("vertical-rel", Style) is (null or "line");
+                    (layout, _) = await ReadLayoutAsync(xml, true).ConfigureAwait(false);
+                }
+                else if (attributes.NodeType == XmlNodeType.Element)
+                { qualified = false; await xml.SkipElementAsync().ConfigureAwait(false); }
+                else if (attributes.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected character data in an image list level."); }
+            }
+        }
+
+        if (!qualified || layout is null || width <= 0 || height <= 0)
+        { context.Unsupported(OmittedLevel); return null; }
+        var image = images.Reference(href);
+        if (image is null) { return null; }
+        if (image.IsSvg) { context.Unsupported(OmittedLevel); return null; }
+        context.Unsupported("The image remains an editable list label. Native editors can change its size and vertical position.");
+        return new("bullet", "•", "", 1, 1, layout, new(), default, null, document)
+        { Picture = new(image, width, height) };
     }
 
     private async Task<ListLevelSpec> ReadLevelAsync(XmlPart xml, bool document)
@@ -188,7 +248,7 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
                 {
                     if (seenLayout) { context.Invalid("List level layout is duplicated."); }
                     seenLayout = true;
-                    (layout, layoutAlias) = await ReadLayoutAsync(xml).ConfigureAwait(false);
+                    (layout, layoutAlias) = await ReadLayoutAsync(xml, false).ConfigureAwait(false);
                 }
                 else if (xml.Is(Style, "text-properties"))
                 {
@@ -232,7 +292,7 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
         return parts.ToArray();
     }
 
-    private async Task<(ListLevelLayout Layout, string? Alias)> ReadLayoutAsync(XmlPart xml)
+    private async Task<(ListLevelLayout Layout, string? Alias)> ReadLayoutAsync(XmlPart xml, bool picture)
     {
         var mode = xml.Reader.GetAttribute("list-level-position-and-space-mode", Text) ?? "label-width-and-position";
         if (mode is not ("label-width-and-position" or "label-alignment")) { context.Invalid("The list positioning mode is invalid."); }
@@ -243,8 +303,7 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
         var alignment = xml.Reader.GetAttribute("text-align", Fo) ?? "start";
         alignment = alignment switch { "start" => "left", "end" => "right", "left" or "right" or "center" => alignment, _ => "unsupported" };
         if (alignment == "unsupported") { context.Unsupported("This list label alignment is replaced by left alignment."); alignment = "left"; }
-        xml.CheckAttributes((Text, "list-level-position-and-space-mode"), (Text, "space-before"), (Text, "min-label-width"),
-            (Text, "min-label-distance"), (Style, "font-name"), (Fo, "text-align"));
+        xml.CheckAttributes(picture ? PictureLayoutAttributes : LayoutAttributes);
         var left = (long)before + width;
         if (left is < int.MinValue or > int.MaxValue) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The list indentation exceeds native Word units."); }
         var layout = new ListLevelLayout((int)left, -width, null, "nothing", alignment)

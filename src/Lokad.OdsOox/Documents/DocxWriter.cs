@@ -310,6 +310,19 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         if (numbering.HasParts)
         {
             await WritePartAsync("word/numbering.xml", writer => new WordNumberingWriter(numbering, context).WriteAsync(writer)).ConfigureAwait(false);
+            if (numbering.HasPictureBullets)
+            {
+                await WritePartAsync("word/_rels/numbering.xml.rels", async writer =>
+                {
+                    await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
+                    foreach (var image in numbering.PictureImages)
+                    {
+                        context.CancellationToken.ThrowIfCancellationRequested();
+                        await RelationshipAsync(writer, image.Relationship, "image", image.Part).ConfigureAwait(false);
+                    }
+                    await writer.WriteEndElementAsync().ConfigureAwait(false);
+                }).ConfigureAwait(false);
+            }
         }
         var hasSettings = HasSettings || hasNativeTextCombinations || alignFloatingCellsAtTop || modernLayout;
         if (hasSettings)

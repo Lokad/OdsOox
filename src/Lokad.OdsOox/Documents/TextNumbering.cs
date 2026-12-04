@@ -23,12 +23,14 @@ internal sealed record ListLevelLayout(int Left, int FirstLine, int? Tab, string
     }
 }
 internal enum ListLabelKind { Legacy, Named, Inline }
+internal readonly record struct ListPictureBullet(PackageImage Image, int Width, int Height);
 internal sealed record ListLevelSpec(string Format, string Prefix, string Suffix, int DisplayLevels, int Start,
     ListLevelLayout Layout, WordRunFormat Font, TextFontAliases FontAliases, TextStyleReference? CharacterStyle, bool StylesDocument)
 {
     public string? LabelFormatName { get; init; }
     public ListLabelPart[]? LabelFormat { get; init; }
     public ListLabelKind LabelKind { get; init; }
+    public ListPictureBullet? Picture { get; init; }
 }
 internal readonly record struct ListLabelPart(string Text, int Level);
 internal sealed record ListStyleDefinition(TextStyleScope Scope, string Name, string DisplayName, ListLevelSpec?[] Levels, bool StylesDocument, string Part)
@@ -39,6 +41,7 @@ internal sealed record WordListLevel(int Start, string Format, string Text, List
     string Prefix, string Suffix, int DisplayLevels)
 {
     public ListLabelKind LabelKind { get; init; }
+    public int? PictureId { get; init; }
     public bool CustomLabel => LabelKind != ListLabelKind.Legacy;
 }
 
@@ -137,6 +140,8 @@ internal sealed class TextNumbering : IDisposable
     private readonly Dictionary<(TextStyleScope Scope, string Name), ListLabelPart[]> labelFormats = [];
     private readonly Dictionary<WordListPattern, WordListPattern> patterns = [];
     private readonly List<WordNumberingInstance> instances = [];
+    private Dictionary<(string Part, int Width, int Height), (int Id, ListPictureBullet Picture)>? pictureBullets;
+    private Dictionary<string, PackageImage>? pictureImages;
     private readonly Dictionary<string, SourceListState> identities = new(StringComparer.Ordinal);
     private readonly Dictionary<XmlSourcePosition, TextStyleReference> hints = [];
     private long retained;
@@ -149,6 +154,9 @@ internal sealed class TextNumbering : IDisposable
     public string? LaterListTabPart { get; private set; }
     public IReadOnlyCollection<WordListPattern> Patterns => patterns.Values;
     public IReadOnlyList<WordNumberingInstance> Instances => instances;
+    public IEnumerable<(int Id, ListPictureBullet Picture)> PictureBullets => pictureBullets is { } bullets ? bullets.Values : [];
+    public IEnumerable<PackageImage> PictureImages => pictureImages is { } images ? images.Values : [];
+    public bool HasPictureBullets => pictureBullets is not null;
     public WordNumberingInstance? HistoricalContinuation { get; private set; }
     public bool HasParts => patterns.Count != 0;
 
@@ -313,7 +321,7 @@ internal sealed class TextNumbering : IDisposable
             var level = levels[index];
             var text = level.LabelFormat is { } parts ? CustomText(parts, index, levels, level.LabelKind) : "";
             compiled[index] = new(level.Start, level.Format, text, level.Layout, level.Font, level.Prefix, level.Suffix, level.DisplayLevels)
-            { LabelKind = level.LabelKind };
+            { LabelKind = level.LabelKind, PictureId = level.Picture is { } picture ? PictureId(picture) : null };
         }
         for (var index = 0; index < compiled.Length; index++)
         {
@@ -333,6 +341,18 @@ internal sealed class TextNumbering : IDisposable
         patterns.Add(pattern, pattern);
         ResetScratch();
         return pattern;
+    }
+
+    private int PictureId(ListPictureBullet picture)
+    {
+        var key = (picture.Image.Part, picture.Width, picture.Height);
+        if (pictureBullets?.TryGetValue(key, out var existing) == true) { return existing.Id; }
+        Admit(1024);
+        var bullets = pictureBullets ??= [];
+        var id = bullets.Count;
+        bullets.Add(key, (id, picture));
+        (pictureImages ??= []).TryAdd(picture.Image.Relationship, picture.Image);
+        return id;
     }
 
     public int CurrentTopLevelValue(int id)

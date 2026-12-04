@@ -482,7 +482,9 @@ Word keeps numeric labels together. `UnbreakableNumberings=false` requires loss
 permission for breakable bound labels. Numbering stays editable. With the setting
 absent, Writer can still wrap source labels.
 
-Affixed and supplementary-plane bullets use constant templates. Image labels,
+Affixed and supplementary-plane bullets use constant templates. With loss permission,
+embedded PNG and JPEG bullets with explicit dimensions remain editable list labels.
+Editors can resize or reposition the graphics. Other image labels,
 synchronized letters (aa, ab, …), cross-level consecutive counters, item
 overrides, numbered paragraphs, non-100% relative bullets and percent affixes
 require loss permission. Item text remains intact.

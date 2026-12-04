@@ -14,6 +14,77 @@ public sealed class TextDocumentListTests
         """;
 
     [Theory]
+    [InlineData("image/png")]
+    [InlineData("image/jpeg")]
+    public async Task ImageListLevelsReuseMediaAndKeepIndependentNativeSizesWithLossPermission(string media)
+    {
+        var image = media == "image/png" ? TextDocumentImageTests.Png : TextDocumentImageTests.Jpeg;
+        using var input = PictureList(image, media, "fo:height=\"9pt\"");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var strict = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
+        Assert.Equal("styles.xml", strict.Diagnostic.Part);
+
+        input.Position = 0;
+        sink.Diagnostics.Clear();
+        var bytes = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(3, sink.Diagnostics.Count);
+        Assert.All(sink.Diagnostics, diagnostic => Assert.Contains("change its size and vertical position", diagnostic.Message, StringComparison.Ordinal));
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var numbering = Read(zip, "word/numbering.xml");
+        XNamespace vml = "urn:schemas-microsoft-com:vml";
+        XNamespace rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        var bullets = numbering.Descendants(W + "numPicBullet").ToArray();
+        Assert.Equal(new[] { "0", "1" }, bullets.Select(b => (string?)b.Attribute(W + "numPicBulletId")));
+        Assert.Equal(new[] { "width:12pt;height:9pt", "width:18pt;height:9pt" }, bullets.Select(b => (string?)b.Descendants(vml + "shape").Single().Attribute("style")));
+        var relationship = Assert.Single(Read(zip, "word/_rels/numbering.xml.rels").Root?.Elements() ?? []);
+        Assert.All(bullets, bullet => Assert.Equal((string?)relationship.Attribute("Id"),
+            (string?)bullet.Descendants(vml + "imagedata").Single().Attribute(rel + "id")));
+        Assert.Equal(rel.NamespaceName + "/image", (string?)relationship.Attribute("Type"));
+        var target = (string?)relationship.Attribute("Target") ?? throw new InvalidDataException("Missing image target.");
+        using var mediaPart = (zip.GetEntry("word/" + target) ?? throw new InvalidDataException("Missing image part.")).Open();
+        using var copied = new MemoryStream();
+        await mediaPart.CopyToAsync(copied);
+        Assert.Equal(image, copied.ToArray());
+
+        var levels = numbering.Descendants(W + "abstractNum").Single().Elements(W + "lvl").Take(3);
+        Assert.Equal(new[] { "0", "1", "0" }, levels.Select(level => Val(level, "lvlPicBulletId")));
+        Assert.Equal(new[] { "one", "two", "three", "plain" }, Read(zip, "word/document.xml").Descendants(W + "t").Select(t => t.Value));
+    }
+
+    [Fact]
+    public async Task ImageListLevelsWithoutExplicitHeightKeepTheDiagnosedTextFallback()
+    {
+        using var input = PictureList(TextDocumentImageTests.Png, "image/png", "");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(3, sink.Diagnostics.Count);
+        Assert.All(sink.Diagnostics, diagnostic => Assert.Contains("has no preservation mapping", diagnostic.Message, StringComparison.Ordinal));
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        Assert.Null(zip.GetEntry("word/_rels/numbering.xml.rels"));
+        Assert.Equal(new[] { "one", "two", "three", "plain" }, Read(zip, "word/document.xml").Descendants(W + "t").Select(t => t.Value));
+    }
+
+    private static MemoryStream PictureList(byte[] picture, string media, string height)
+    {
+        const string body = """
+            <text:list text:style-name="Images"><text:list-item><text:p>one</text:p>
+            <text:list><text:list-item><text:p>two</text:p>
+            <text:list><text:list-item><text:p>three</text:p></text:list-item></text:list>
+            </text:list-item></text:list></text:list-item></text:list><text:p>plain</text:p>
+            """;
+        var styles = "<office:styles><text:list-style style:name=\"Images\">" + Level(1, 12) + Level(2, 18)
+            + Level(3, 12) + "</text:list-style></office:styles>";
+        return TextDocumentImageTests.ImagePackage(body, "", styles, picture, media);
+
+        string Level(int index, int width) => $"""
+            <text:list-level-style-image text:level="{index}" xlink:href="Pictures/image.png" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad">
+            <style:list-level-properties fo:width="{width}pt" {height} style:vertical-rel="line" style:vertical-pos="middle"/>
+            </text:list-level-style-image>
+            """;
+    }
+
+    [Theory]
     [InlineData("<text:list-level-style-number text:level=\"10\" style:num-format=\"1\"/>")]
     [InlineData("<text:list-level-style-bullet text:level=\"10\" text:bullet-char=\"•\"/>")]
     public async Task ExtraDefinitionsRequireLossPermissionAndKeepNativeNumbering(string level)

@@ -47,7 +47,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         finally { context.Part = part; }
     }
 
-    public async Task ReadContainerAsync(XmlPart xml, OdfPackage package, bool document, bool writer, DocumentFonts fonts, Func<XmlPart, Task> readNotes, Func<XmlPart, TextStyleScope, Task> readTemporal)
+    public async Task ReadContainerAsync(XmlPart xml, OdfPackage package, bool document, bool writer, DocumentFonts fonts, PackageImages images,
+        Func<XmlPart, Task> readNotes, Func<XmlPart, TextStyleScope, Task> readTemporal)
     {
         var container = xml.Reader.LocalName;
         var scope = container == "automatic-styles"
@@ -86,7 +87,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             }
             else if (container is "styles" or "automatic-styles" && (xml.Is(OdfPackage.Text, "list-style") || xml.Is(OdfPackage.Text, "outline-style")))
             {
-                await new OdtListStyleReader(this, numbering, context).ReadAsync(xml, scope, document).ConfigureAwait(false);
+                await new OdtListStyleReader(this, numbering, context).ReadAsync(xml, scope, document, images).ConfigureAwait(false);
             }
             else if (xml.Reader.NamespaceURI == DocumentTemporalStyles.Number && xml.Reader.LocalName is "date-style" or "time-style")
             {
