@@ -642,6 +642,7 @@ internal sealed partial class OpenFormula
         var implicitPredictor = count < 2 || IsEmpty(1);
         var implicitPrediction = predictionVector && (count < 3 || IsEmpty(2));
         var pointTest = "";
+        var multiplePredictors = false;
         if (coefficients)
         {
             var intercept = call.Arguments.Count >= 3 ? TokenText(Unwrap(call.Arguments[2])) : "";
@@ -659,7 +660,11 @@ internal sealed partial class OpenFormula
         else if (authoredMatrix is { } output)
         {
             // The qualified forms omit trailing operands or leave an empty slot before an authored operand.
-            if (IsEmpty(count - 1) || !MatchesPredictionVector(output)) { return UnsupportedReference(unsupported); }
+            if (IsEmpty(count - 1) || PredictionPredictors(output) is not { } predictors)
+            { return UnsupportedReference(unsupported); }
+            if (predictors > 64)
+            { return UnsupportedReference($"{call.Name} exceeds Excel's 64-predictor limit."); }
+            multiplePredictors = predictors > 1;
             if (!implicitPrediction) { pointTest = $",ISREF({TokenText(call.Arguments[2])})"; }
         }
         else
@@ -687,7 +692,11 @@ internal sealed partial class OpenFormula
             : implicitPredictor ? "A deleted response range can reopen with a different error in XLSX and ODS."
             : "A deleted training range can retain #REF! where Calc reopens the ODS with Err:502.";
         if (predictionVector && !implicitPrediction)
-        { deletion += " A deleted prediction range retains #REF! through reopening."; }
+        {
+            deletion += multiplePredictors
+                ? " A deleted prediction range can retain #REF! where Calc reopens the ODS with Err:502. Excel limits the fit to 64 predictors."
+                : " A deleted prediction range retains #REF! through reopening.";
+        }
         context.Unsupported($"{call.Name} retains the native fit, whose results can differ between editors for singular or nonnumeric data. {deletion}");
         return expression;
 
@@ -699,24 +708,32 @@ internal sealed partial class OpenFormula
             {
                 return matrix.Columns == 2 && response is ({ Rows: > 1, Columns: 1 } or { Rows: 1, Columns: > 1 }) ? 1 : null;
             }
-            if (LocalExtent(call.Arguments[1]) is not { } predictors) { return null; }
-            if (response is { Rows: > 1, Columns: 1 } && response.Rows == predictors.Rows
-                && matrix.Columns == predictors.Columns + 1)
-            { return predictors.Columns; }
-            return response is { Rows: 1, Columns: > 1 } && response.Columns == predictors.Columns
-                && matrix.Columns == predictors.Rows + 1 ? predictors.Rows : null;
+            if (LocalExtent(call.Arguments[1]) is not { } predictors
+                || PredictorCount(response, predictors) is not { } predictorCount || matrix.Columns != predictorCount + 1)
+            { return null; }
+            return predictorCount;
         }
 
-        bool MatchesPredictionVector(MatrixExtent output)
+        int? PredictionPredictors(MatrixExtent output)
         {
-            if (LocalExtent(call.Arguments[0]) is not { } response
-                || !implicitPredictor && LocalExtent(call.Arguments[1]) != response)
-            { return false; }
-            var prediction = implicitPrediction ? response : LocalExtent(call.Arguments[2]);
-            return prediction == (output.Rows, output.Columns)
-                && (response is { Rows: > 1, Columns: 1 } && prediction is { Rows: > 1, Columns: 1 }
-                    || response is { Rows: 1, Columns: > 1 } && prediction is { Rows: 1, Columns: > 1 });
+            if (LocalExtent(call.Arguments[0]) is not { } response) { return null; }
+            var training = implicitPredictor ? response : LocalExtent(call.Arguments[1]);
+            var points = implicitPrediction ? response : LocalExtent(call.Arguments[2]);
+            if (training is not { } known || points is not { } prediction
+                || PredictorCount(response, known) is not { } predictorCount
+                || (response.Rows == 1) != (output.Rows == 1)
+                || PredictorCount((output.Rows, output.Columns), prediction) != predictorCount)
+            { return null; }
+            return predictorCount;
         }
+
+        static int? PredictorCount((int Rows, int Columns) response, (int Rows, int Columns) predictors)
+            => response switch
+            {
+                { Rows: > 1, Columns: 1 } when response.Rows == predictors.Rows => predictors.Columns,
+                { Rows: 1, Columns: > 1 } when response.Columns == predictors.Columns => predictors.Rows,
+                _ => null
+            };
 
         bool IsEmpty(int index) => call.Arguments[index].Start == call.Arguments[index].End;
 

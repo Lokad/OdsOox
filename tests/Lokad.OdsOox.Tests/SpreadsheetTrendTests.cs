@@ -104,6 +104,42 @@ public sealed class SpreadsheetTrendTests
     }
 
     [Theory]
+    [InlineData("TREND([.A1:.A5];[.B1:.C5];[.E1:.F3])", 1, 3,
+        "TREND(A1:A5,B1:C5,E1:F3)", "AND(ISREF(A1:A5),ISREF(B1:C5),ISREF(E1:F3))", "reopens the ODS with Err:502.")]
+    [InlineData("GROWTH([.A1:.F1];[.A2:.F4];[.A6:.B8];FALSE())", 2, 1,
+        "GROWTH(A1:F1,A2:F4,A6:B8,FALSE())", "AND(ISREF(A1:F1),ISREF(A2:F4),ISREF(A6:B8))", "reopens the ODS with Err:502.")]
+    [InlineData("TREND([.A1:.A70];[.B1:.BM70];[.B80:.BM81])", 1, 2,
+        "TREND(A1:A70,B1:BM70,B80:BM81)", "AND(ISREF(A1:A70),ISREF(B1:BM70),ISREF(B80:BM81))", "64 predictors.")]
+    [InlineData("GROWTH([.A1:.A70];[.B1:.BN70];[.B80:.BN81])", 1, 2, null, null, "64-predictor limit")]
+    [InlineData("TREND([.A1:.A5];[.B1:.C5];[.B6:.D7])", 1, 2, null, null, "Unsupported formula function")]
+    [InlineData("GROWTH([.A1:.A5];[.B1:.C5])", 1, 5, null, null, "Unsupported formula function")]
+    public async Task PredictionMatricesMatchTrainingAndPredictionAxes(string source, int columns, int rows,
+        string? native, string? guard, string diagnostic)
+    {
+        var values = Enumerable.Range(1, columns * rows).Select(value => value.ToString(CultureInfo.InvariantCulture)).ToArray();
+        using var input = MatrixResultInput(source, columns, rows, values);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains(diagnostic, Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cells = SpreadsheetFormulaTests.Cells(zip);
+        Assert.Equal(values, cells.Select(cell => cell.Element(S + "v")?.Value));
+        var formulas = cells.SelectMany(cell => cell.Elements(S + "f"));
+        if (native is null) { Assert.Empty(formulas); }
+        else
+        {
+            var formula = Assert.Single(formulas);
+            Assert.Equal($"IF(IFERROR({guard},FALSE()),{native},INDEX(0,2,1))", formula.Value);
+            Assert.Equal("array", (string?)formula.Attribute("t"));
+            Assert.Equal($"A10:{(string?)cells[^1].Attribute("r")}", (string?)formula.Attribute("ref"));
+        }
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("TREND([.A1:.A4];;[.C1:.C2])", 1, 2, "AND(ISREF(A1:A4),ISREF(C1:C2))", "TREND(A1:A4,,C1:C2)")]
     [InlineData("GROWTH([.A1:.D1];[.A2:.D2])", 4, 1, "AND(ISREF(A1:D1),ISREF(A2:D2))", "GROWTH(A1:D1,A2:D2)")]
     [InlineData("TREND([.A1:.A4])", 1, 4, "ISREF(A1:A4)", "TREND(A1:A4)")]
