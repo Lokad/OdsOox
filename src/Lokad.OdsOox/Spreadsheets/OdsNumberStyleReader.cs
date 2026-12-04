@@ -12,6 +12,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private const string Loext = OdfPackage.LibreOfficeExtension;
     private const string UsEnglishLocale = "409";
     internal const string BritishEnglishLocale = "809";
+    internal const string CanadianEnglishLocale = "1009";
     internal const string FrenchLocale = "40C";
     internal const string SpanishLocale = "C0A";
     internal const string NetherlandsDutchLocale = "413";
@@ -87,7 +88,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var regionalDecimalSignProfile = regionalSignLocale && scope == StyleScope.Named
             && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage);
         var regionalCurrencySymbol = kind == NumberFormatKind.Currency && scope == StyleScope.Named
-            ? locale switch { BritishEnglishLocale => "£", FrenchLocale => "€", _ => null }
+            ? locale switch { BritishEnglishLocale => "£", CanadianEnglishLocale => "$", FrenchLocale => "€", _ => null }
             : null;
         var signProfile = !chart && (englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
             || kind == NumberFormatKind.Currency && (locale == UsEnglishLocale || regionalCurrencySymbol is not null)
@@ -751,8 +752,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var body = kind switch
             {
                 NumberFormatKind.Currency when usdSymbols == 1 => "\"$\"" + signMask,
-                NumberFormatKind.Currency when regionalCurrencySymbols == 1 && signMask == "0" =>
-                    locale == BritishEnglishLocale ? "\"£\"0" : "0\" \"\"€\"",
+                NumberFormatKind.Currency when regionalCurrencySymbols == 1 => (locale, signMask) switch
+                {
+                    (BritishEnglishLocale, "0") => "\"£\"0",
+                    (CanadianEnglishLocale, "0.00" or "#,##0.00") => "\"$\"" + signMask,
+                    (FrenchLocale, "0") => "0\" \"\"€\"",
+                    _ => null
+                },
                 NumberFormatKind.Percentage => signMask + "%",
                 NumberFormatKind.Number => signMask,
                 _ => null
@@ -1307,7 +1313,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "en-us" => UsEnglishLocale,
             "en-gb" => BritishEnglishLocale,
             "en-au" => "C09",
-            "en-ca" => "1009",
+            "en-ca" => CanadianEnglishLocale,
             "en-nz" => "1409",
             "en-ie" => "1809",
             "en-za" => "1C09",

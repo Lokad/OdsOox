@@ -171,6 +171,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             var (unit, trailingUnit) = (definition.Kind, sign.LocaleId) switch
             {
                 (NumberFormatKind.Currency, OdsNumberStyleReader.BritishEnglishLocale) => ("[$£-809]", ""),
+                (NumberFormatKind.Currency, OdsNumberStyleReader.CanadianEnglishLocale) => ("[$$-1009]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.FrenchLocale) => ("", FrenchEuroUnit),
                 (NumberFormatKind.Currency, _) => ("[$$-409]", ""),
                 _ => ("", "")
