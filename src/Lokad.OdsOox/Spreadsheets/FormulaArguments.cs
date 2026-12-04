@@ -649,11 +649,19 @@ internal sealed partial class OpenFormula
             if (predictors > 64)
             { return UnsupportedReference($"{call.Name} exceeds Excel's 64-predictor limit."); }
         }
+        else if (call.Arguments.Count == 4 && !LiteralIntercept(3))
+        {
+            return UnsupportedReference(unsupported);
+        }
+        else if (authoredMatrix is { } output)
+        {
+            if (!MatchesPredictionVector(output)) { return UnsupportedReference(unsupported); }
+            pointTest = $",ISREF({TokenText(call.Arguments[2])})";
+        }
         else
         {
             if (InArrayCalculation() || !IsLocalCriteriaVector(call.Arguments[0], out var height)
-                || !IsLocalCriteriaVector(call.Arguments[1], out var predictorHeight) || height != predictorHeight
-                || call.Arguments.Count == 4 && !LiteralIntercept(3))
+                || !IsLocalCriteriaVector(call.Arguments[1], out var predictorHeight) || height != predictorHeight)
             { return UnsupportedReference(unsupported); }
 
             var point = Unwrap(call.Arguments[2]);
@@ -670,7 +678,9 @@ internal sealed partial class OpenFormula
         var expression = $"IF(IFERROR({liveRanges},FALSE()),{native},{ReferenceErrorFormula})";
         CheckNesting(expression, call.Name);
         var deletion = implicitPredictor ? "A deleted response range can reopen with a different error in XLSX and ODS."
-            : "A deleted training range can retain #REF! where Calc reopens the ODS with Err:502.";
+            : !coefficients && authoredMatrix is not null
+                ? "A deleted training range can retain #REF! where Calc reopens the ODS with Err:502 or Err:504. A deleted prediction range retains #REF! through reopening."
+                : "A deleted training range can retain #REF! where Calc reopens the ODS with Err:502.";
         context.Unsupported($"{call.Name} retains the native fit, whose results can differ between editors for singular or nonnumeric data. {deletion}");
         return expression;
 
@@ -688,6 +698,17 @@ internal sealed partial class OpenFormula
             { return predictors.Columns; }
             return response is { Rows: 1, Columns: > 1 } && response.Columns == predictors.Columns
                 && matrix.Columns == predictors.Rows + 1 ? predictors.Rows : null;
+        }
+
+        bool MatchesPredictionVector(MatrixExtent output)
+        {
+            if (LocalExtent(call.Arguments[0]) is not { } response
+                || LocalExtent(call.Arguments[1]) != response
+                || LocalExtent(call.Arguments[2]) is not { } prediction
+                || prediction != (output.Rows, output.Columns))
+            { return false; }
+            return response is { Rows: > 1, Columns: 1 } && prediction is { Rows: > 1, Columns: 1 }
+                || response is { Rows: 1, Columns: > 1 } && prediction is { Rows: 1, Columns: > 1 };
         }
 
         (int Rows, int Columns)? LocalExtent((int Start, int End) argument)

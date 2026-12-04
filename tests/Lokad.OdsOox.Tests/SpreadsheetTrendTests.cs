@@ -52,6 +52,58 @@ public sealed class SpreadsheetTrendTests
     }
 
     [Theory]
+    [InlineData("TREND([.A1:.A5];[.B1:.B5];[.C1:.C2])", 1, 2, "TREND", "A1:A5", "B1:B5", "C1:C2", "")]
+    [InlineData("GROWTH([.$A$1:.$E$1];[.A2:.E2];[.A3:.C3];FALSE())", 3, 1, "GROWTH", "$A$1:$E$1", "A2:E2", "A3:C3", ",FALSE()")]
+    [InlineData("TREND([.A1:.A5];[.B1:.B5];[.A6:.B6])", 2, 1, "TREND", null, null, null, "")]
+    [InlineData("GROWTH([.A1:.A5];[.B1:.F1];[.C1:.C2])", 1, 2, "GROWTH", null, null, null, "")]
+    [InlineData("TREND([.A1:.A5];[.B1:.B4];[.C1:.C2])", 1, 2, "TREND", null, null, null, "")]
+    [InlineData("GROWTH([.A1:.A5];[.B1:.C5];[.D1:.D2])", 1, 2, "GROWTH", null, null, null, "")]
+    [InlineData("TREND([.A1:.A5];[.B1:.B5];[.C1:.C2])", 1, 3, "TREND", null, null, null, "")]
+    [InlineData("GROWTH([.A1:.A5];[.B1:.B5];[Fit.C1:Fit.C2])", 1, 2, "GROWTH", null, null, null, "")]
+    [InlineData("TREND([.A1:.A5];[.B1:.B5];[.C1:.C2];)", 1, 2, "TREND", null, null, null, "")]
+    [InlineData("GROWTH([.A1:.A5];[.B1:.B5];[.C1:.C2];[.D1])", 1, 2, "GROWTH", null, null, null, "")]
+    [InlineData("TREND([.A1:.A5];[.B1:.B5];;FALSE())", 1, 2, "TREND", null, null, null, "")]
+    public async Task PredictionVectorUsesTheAuthoredOrientationAndExtent(string source, int columns, int rows,
+        string function, string? knownY, string? knownX, string? points, string flags)
+    {
+        var savedValues = Enumerable.Range(2, columns * rows).Select(value => value.ToString(CultureInfo.InvariantCulture)).ToArray();
+        var message = points is null ? $"Unsupported formula function: {function}."
+            : $"{function} retains the native fit, whose results can differ between editors for singular or nonnumeric data. A deleted training range can retain #REF! where Calc reopens the ODS with Err:502 or Err:504. A deleted prediction range retains #REF! through reopening.";
+
+        using var strictInput = MatrixResultInput(source, columns, rows, savedValues);
+        using var strict = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            strictInput, strict, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(message, Assert.Single(sink.Diagnostics).Message);
+        Assert.Equal(0, budget.Current);
+
+        using var input = MatrixResultInput(source, columns, rows, savedValues);
+        using var output = new MemoryStream();
+        sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(message, Assert.Single(sink.Diagnostics).Message);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cells = SpreadsheetFormulaTests.Cells(zip).ToArray();
+        Assert.Equal(savedValues, cells.Select(cell => cell.Element(S + "v")?.Value));
+        Assert.All(cells, cell => Assert.Equal("n", (string?)cell.Attribute("t")));
+        var formula = cells[0].Element(S + "f");
+        if (points is null) { Assert.Null(formula); }
+        else
+        {
+            Assert.NotNull(formula);
+            Assert.Equal("array", (string?)formula.Attribute("t"));
+            Assert.Equal($"A10:{(string?)cells[^1].Attribute("r")}", (string?)formula.Attribute("ref"));
+            Assert.Equal($"IF(IFERROR(AND(ISREF({knownY}),ISREF({knownX}),ISREF({points})),FALSE()),{function}({knownY},{knownX},{points}{flags}),INDEX(0,2,1))", formula.Value);
+        }
+        Assert.All(cells.Skip(1), cell => Assert.Null(cell.Element(S + "f")));
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("LINEST", "", 2, "LINEST(A1:A5,B1:B5)")]
     [InlineData("LOGEST", ";FALSE();FALSE()", 2, "LOGEST(A1:A5,B1:B5,FALSE(),FALSE())")]
     [InlineData("LINEST", ";TRUE();TRUE()", 2, null)]
@@ -113,16 +165,7 @@ public sealed class SpreadsheetTrendTests
         string? knownY, string? knownX, string? native, string message)
     {
         var savedValues = Enumerable.Range(2, columns * rows).Select(value => value.ToString(CultureInfo.InvariantCulture)).ToArray();
-        var followers = Cells(savedValues.Skip(1).Take(columns - 1));
-        var remainingRows = string.Concat(savedValues.Skip(columns).Chunk(columns)
-            .Select(row => $"<table:table-row>{Cells(row)}</table:table-row>"));
-        using var input = SpreadsheetStyleTests.Package("", "", $"""
-            <table:table table:name="Fit"><table:table-row table:number-rows-repeated="9"/><table:table-row>
-              <table:table-cell table:formula="of:={SecurityElement.Escape(source)}" table:number-matrix-columns-spanned="{columns}"
-                table:number-matrix-rows-spanned="{rows}" office:value-type="float" office:value="{savedValues[0]}"/>
-              {followers}
-            </table:table-row>{remainingRows}</table:table>
-            """);
+        using var input = MatrixResultInput(source, columns, rows, savedValues);
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(8 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
@@ -145,6 +188,20 @@ public sealed class SpreadsheetTrendTests
         }
         Assert.All(cells.Skip(1), cell => Assert.Null(cell.Element(S + "f")));
         Assert.Equal(0, budget.Current);
+    }
+
+    private static MemoryStream MatrixResultInput(string source, int columns, int rows, IReadOnlyList<string> savedValues)
+    {
+        var followers = Cells(savedValues.Skip(1).Take(columns - 1));
+        var remainingRows = string.Concat(savedValues.Skip(columns).Chunk(columns)
+            .Select(row => $"<table:table-row>{Cells(row)}</table:table-row>"));
+        return SpreadsheetStyleTests.Package("", "", $"""
+            <table:table table:name="Fit"><table:table-row table:number-rows-repeated="9"/><table:table-row>
+              <table:table-cell table:formula="of:={SecurityElement.Escape(source)}" table:number-matrix-columns-spanned="{columns}"
+                table:number-matrix-rows-spanned="{rows}" office:value-type="float" office:value="{savedValues[0]}"/>
+              {followers}
+            </table:table-row>{remainingRows}</table:table>
+            """);
 
         static string Cells(IEnumerable<string> values) => string.Concat(values.Select(value =>
             $"<table:table-cell office:value-type=\"float\" office:value=\"{value}\"/>"));
