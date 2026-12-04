@@ -283,6 +283,39 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("""COUNTIFS([.A2:.A9];">="&N([.F2]);[.B2:.B9];"<="&N([.F3]))""", true)]
+    [InlineData("""COUNTIFS([.A2:.A9];">="&N([.F2]);[.B2:.B9];"<="&N([$Other.$F$3]))""", false)]
+    public async Task CalcCountIfsSharesTheOrderedPredicateForTwoLocalThresholds(string source, bool editable)
+    {
+        using var input = Input(source);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Contains(editable ? "retains both live criteria" : "dynamic criteria are omitted", Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+        if (!editable)
+        {
+            Assert.Null(cell.Element(S + "f"));
+            return;
+        }
+
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.StartsWith("IF(IFERROR(ISREF(F3),FALSE()),IF(ISERROR(N(F3)),N(F3),", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("""COUNTIFS(A2:A9,">="&N(F2),B2:B9,"<="&N(F3))""", formula.Value);
+        Assert.Contains("_xlpm.matcher,_xlfn.LAMBDA(", formula.Value);
+        Assert.Contains("IFERROR(A2:A9*1,0),N(F2),1,0)", formula.Value);
+        Assert.Contains("IFERROR(B2:B9*1,0),N(F3),-1,0)", formula.Value);
+    }
+
+    [Theory]
     [InlineData("""AVERAGEIF([.A2:.A9];">="&N([.F2]))""", true)]
     [InlineData("""AVERAGEIF([.A2:.A9];">="&N([.F2]);[.B2:.B9])""", false)]
     public async Task OrderedAverageIfKeepsOnlyTheImplicitValueAreaEditable(string source, bool editable)

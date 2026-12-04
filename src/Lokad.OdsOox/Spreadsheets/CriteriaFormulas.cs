@@ -116,15 +116,20 @@ internal sealed partial class OpenFormula
         _ => false
     };
 
-    private (string Comparison, string Input, string Reference, string Text)? ReadLiveOrderedCriterion(MappedCall call, int index)
+    private readonly record struct LiveOrderedCriterion(string Comparison, string Input, string Reference, string Text);
+
+    private LiveOrderedCriterion? ReadLiveOrderedCriterion(MappedCall call, int index)
     {
         var (start, end) = Unwrap(call.Arguments[index]);
         if (end != start + 3 || tokens[start].Text is not ("\">=\"" or "\">\"" or "\"<=\"" or "\"<\"")
-            || tokens[start + 1].Text != "&" || call.LiveNumericCriterion is not { } live || live.Opening != start + 2)
+            || tokens[start + 1].Text != "&")
         { return null; }
+        var position = start + 2;
+        var site = call.LiveNumericCriterion?.Opening == position ? call.LiveNumericCriterion : call.EarlierLiveNumericCriterion;
+        if (site is not { } live || live.Opening != position) { return null; }
         var op = tokens[start].Text;
         var input = tokens[start + 2].Text;
-        return (op[1..^1], input, live.Reference, op + "&" + input);
+        return new(op[1..^1], input, live.Reference, op + "&" + input);
     }
 
     private string CompileLiveOrderedCriteriaResult(
@@ -209,6 +214,11 @@ internal sealed partial class OpenFormula
             || !IsLocalCriteriaVector(call.Arguments[first + 2], out var secondHeight) || secondHeight != height
             || first == 1 && (!IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) || valueHeight != height))
         { return null; }
+        if (call.Name == "COUNTIFS" && calcProducer && liveFirst
+            && ReadLiveOrderedCriterion(call, first + 3) is { } second)
+        {
+            return TryCompilePairedLiveOrderedCount(call, criterion, second);
+        }
         var literal = call.Arguments[liveFirst ? first + 3 : first + 1];
         if (!TryNumericLiteral(literal, out _)) { return null; }
 
@@ -245,6 +255,48 @@ internal sealed partial class OpenFormula
             ? "The XLSX MINIFS or MAXIFS formula retains #REF! for a deleted criteria range. Calc can reopen the ODS with Err:504 for that range. Lossy conversion retains the live criteria."
             : "The XLSX COUNTIFS or SUMIFS formula retains #REF! for a deleted criteria range. Calc can reopen the ODS with Err:504 for that range. Lossy conversion retains the live criteria.");
         return expression;
+    }
+
+    private string? TryCompilePairedLiveOrderedCount(MappedCall call, LiveOrderedCriterion first, LiveOrderedCriterion second)
+    {
+        if (second.Reference.Contains('!')) { return null; }
+        var firstRange = TokenText(call.Arguments[0]);
+        var secondRange = TokenText(call.Arguments[2]);
+        const string valid = "_xlpm.keyvalid";
+        const string key = "_xlpm.keynum";
+        const string rawParameter = "_xlpm.rawnum";
+        const string direction = "_xlpm.direction";
+        const string inclusive = "_xlpm.inclimit";
+        const string matcher = "_xlpm.matcher";
+        const string selected = "_xlpm.sel";
+        var scope = new LetScope(CalendarPrefix(call, "_xlpm.c.", nested: true), nested: true);
+        var raw = scope.Bind("raw", rawParameter);
+        var rendered = scope.Bind("t.text", BindCalcNumberText(scope, "t.", raw, pointwise: false, out var integral));
+        var threshold = scope.Bind("threshold", BindOrderedCriteriaThreshold(scope, raw, rendered, integral));
+        var (available, difference) = BindComparisonDifference(scope, key, threshold);
+        var compare = $"IF({available},SIGN({difference}),SIGN({key})-SIGN({threshold}))";
+        var mask = scope.Finish($"IF({valid},--({direction}*{compare}>={inclusive}),0)", logical: false, out _);
+        var predicate = FutureCall("LAMBDA", [valid, key, rawParameter, direction, inclusive, mask]);
+        var excel = $"_xlfn.LET({matcher},{predicate},{selected},{Match(firstRange, first)}*{Match(secondRange, second)},SUMPRODUCT({selected}))";
+        excel = $$"""IF(AND(ROWS({{firstRange}})=ROWS({{secondRange}})),{{excel}},VALUE("range size"))""";
+        excel = GuardCriteriaReference($"AND(ISREF({firstRange}),ISREF({secondRange}))", excel);
+        var native = NativeCall(call.Name, [firstRange, first.Text, secondRange, second.Text]);
+        // Calc gives priority to the last authored threshold error, even with unequal ranges.
+        var expression = PreserveError(second, PreserveError(first, $"IF({CalcRegexAvailable},{native},{excel})"));
+        if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
+        arrayFormula = true;
+        context.Unsupported("The XLSX COUNTIFS formula retains #REF! for a deleted criteria range and #VALUE! for unequal ranges. Calc can reopen the ODS with Err:504 and reports Err:502 for unequal ranges. Lossy conversion retains both live criteria.");
+        return expression;
+
+        static string Match(string range, LiveOrderedCriterion criterion)
+        {
+            var sign = criterion.Comparison[0] == '>' ? "1" : "-1";
+            var limit = criterion.Comparison.Length == 2 ? "0" : "1";
+            return $"{matcher}({NumericCriteriaKey(range)},IFERROR({range}*1,0),{criterion.Input},{sign},{limit})";
+        }
+
+        static string PreserveError(LiveOrderedCriterion criterion, string other)
+            => GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF(ISERROR({criterion.Input}),{criterion.Input},{other})");
     }
 
     private string? FinishLiveOrderedAverage(string name, string expression)
