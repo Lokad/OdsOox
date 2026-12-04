@@ -1402,6 +1402,10 @@ the physical offset. Blur is unsupported.
 
 ### Charts
 
+Automatic worksheet-linked open-high-low-close stock charts without a legend keep the four
+live series, their category and label ranges, and opaque rise, fall and high-low paint.
+High-low-close plots, volume combinations and chart-local stock data require loss permission.
+
 Inline and manifest-declared charts remain editable. Values and series names can bind to any
 authored worksheet. Plots include hidden cells by default and can exclude them. Errors stay in their cells.
 

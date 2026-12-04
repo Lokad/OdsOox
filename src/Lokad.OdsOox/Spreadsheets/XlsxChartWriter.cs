@@ -162,6 +162,7 @@ internal static class XlsxChartWriter
             var line = kind == SpreadsheetChartKind.Line;
             var bars = kind == SpreadsheetChartKind.Bar;
             var radar = kind is SpreadsheetChartKind.Radar or SpreadsheetChartKind.FilledRadar;
+            var stock = kind == SpreadsheetChartKind.Stock;
             var grouping = kind == chart.Kind ? chart.Grouping : ChartGrouping.Standard;
             await Start(kind switch
             {
@@ -169,6 +170,7 @@ internal static class XlsxChartWriter
                 SpreadsheetChartKind.Area => "areaChart",
                 SpreadsheetChartKind.Scatter => "scatterChart",
                 SpreadsheetChartKind.Bubble => "bubbleChart",
+                SpreadsheetChartKind.Stock => "stockChart",
                 SpreadsheetChartKind.Radar or SpreadsheetChartKind.FilledRadar => "radarChart",
                 SpreadsheetChartKind.Pie => "pieChart",
                 SpreadsheetChartKind.Doughnut => "doughnutChart",
@@ -188,7 +190,7 @@ internal static class XlsxChartWriter
             {
                 await Value("varyColors", "1").ConfigureAwait(false);
             }
-            else if (!bubble)
+            else if (!bubble && !stock)
             {
                 if (bars) { await Value("barDir", horizontal ? "bar" : "col").ConfigureAwait(false); }
                 await Value("grouping", grouping switch
@@ -202,7 +204,9 @@ internal static class XlsxChartWriter
             for (var i = first; i < end; i++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                var series = chart.Series[reverseRings ? chart.Series.Count - 1 - i : i];
+                // ODF stores Open, Low, High, Close. The native stock plot puts High before Low.
+                var source = stock && i is 1 or 2 ? 3 - i : reverseRings ? chart.Series.Count - 1 - i : i;
+                var series = chart.Series[source];
                 await Start("ser").ConfigureAwait(false);
                 var index = Number(i);
                 await Value("idx", index).ConfigureAwait(false);
@@ -216,7 +220,7 @@ internal static class XlsxChartWriter
                 }
                 else if (series.Label is { } label) { await ReferenceAsync("tx", "strRef", Formula(label)).ConfigureAwait(false); }
                 if (circular) { await CircularSeriesAsync(series).ConfigureAwait(false); }
-                else { await SeriesPaintAsync(series, kind).ConfigureAwait(false); }
+                else if (!stock) { await SeriesPaintAsync(series, kind).ConfigureAwait(false); }
                 // Calc's XLSX reader consults the series flag when deciding whether to draw negative sizes.
                 if (bubble) { await Value("invertIfNegative", "0").ConfigureAwait(false); }
                 // Use the same ODF series paint for either sign.
@@ -302,6 +306,15 @@ internal static class XlsxChartWriter
                     await Value("showNegBubbles", "0").ConfigureAwait(false);
                     await Value("sizeRepresents", "area").ConfigureAwait(false);
                 }
+                if (stock && chart.StockPaint is { } paint)
+                {
+                    await StockGlyphAsync("hiLowLines", new(paint.Wick.Color, null, null), paint.Wick).ConfigureAwait(false);
+                    await Start("upDownBars").ConfigureAwait(false);
+                    await Value("gapWidth", "150").ConfigureAwait(false);
+                    await StockGlyphAsync("upBars", paint.Gain.Fill, paint.Gain.Outline).ConfigureAwait(false);
+                    await StockGlyphAsync("downBars", paint.Loss.Fill, paint.Loss.Outline).ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                }
                 await Value("axId", secondary ? "3" : "1").ConfigureAwait(false);
                 await Value("axId", secondary ? "4" : "2").ConfigureAwait(false);
             }
@@ -316,6 +329,16 @@ internal static class XlsxChartWriter
             await writer.WriteAttributeStringAsync(null, "val", null, text).ConfigureAwait(false);
             await End().ConfigureAwait(false);
         }
+        async Task StockGlyphAsync(string element, ChartFill fill, ChartStroke outline)
+        {
+            await Start(element).ConfigureAwait(false);
+            await Start("spPr").ConfigureAwait(false);
+            await FillAsync(fill, null).ConfigureAwait(false);
+            await StrokeAsync(outline, "000000").ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+        }
+
         async Task LiteralAsync(ChartLocalCell cell)
         {
             await Start("v").ConfigureAwait(false);
