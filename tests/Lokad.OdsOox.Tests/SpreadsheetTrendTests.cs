@@ -50,6 +50,43 @@ public sealed class SpreadsheetTrendTests
         Assert.Equal("999", cell.Element(S + "v")?.Value);
     }
 
+    [Theory]
+    [InlineData("LINEST", "", 2, "LINEST(A1:A5,B1:B5)")]
+    [InlineData("LOGEST", ";FALSE();FALSE()", 2, "LOGEST(A1:A5,B1:B5,FALSE(),FALSE())")]
+    [InlineData("LINEST", ";TRUE();TRUE()", 2, null)]
+    [InlineData("LOGEST", ";[.C1]", 2, null)]
+    [InlineData("LINEST", "", 1, null)]
+    public async Task RegressionCoefficientsKeepBothCachedValues(string function, string flags, int width, string? native)
+    {
+        var source = $"{function}([.A1:.A5];[.B1:.B5]{flags})";
+        using var input = SpreadsheetStyleTests.Package("", "", $"""
+            <table:table table:name="Fit"><table:table-row table:number-rows-repeated="9"/><table:table-row>
+              <table:table-cell table:formula="of:={SecurityElement.Escape(source)}" table:number-matrix-columns-spanned="{width}"
+                table:number-matrix-rows-spanned="1" office:value-type="float" office:value="2"/>
+              <table:table-cell office:value-type="float" office:value="3"/>
+            </table:table-row></table:table>
+            """);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains(native is null ? $"Unsupported formula function: {function}." : "Err:502", Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cells = SpreadsheetFormulaTests.Cells(zip).ToArray();
+        Assert.Equal(new[] { "2", "3" }, cells.Select(cell => cell.Element(S + "v")?.Value));
+        var formula = cells[0].Element(S + "f");
+        if (native is null) { Assert.Null(formula); }
+        else
+        {
+            Assert.NotNull(formula);
+            Assert.Equal("array", (string?)formula.Attribute("t"));
+            Assert.Equal("A10:B10", (string?)formula.Attribute("ref"));
+            Assert.Equal($"IF(IFERROR(AND(ISREF(A1:A5),ISREF(B1:B5)),FALSE()),{native},INDEX(0,2,1))", formula.Value);
+        }
+        Assert.Null(cells[1].Element(S + "f"));
+        Assert.Equal(0, budget.Current);
+    }
+
     private static MemoryStream Input(string source)
         => SpreadsheetStyleTests.Package("", "", "<table:table table:name=\"Fit\"><table:table-row table:number-rows-repeated=\"9\"/><table:table-row><table:table-cell"
             + " table:formula=\"of:=" + SecurityElement.Escape(source) + "\" office:value-type=\"float\" office:value=\"999\"/>"

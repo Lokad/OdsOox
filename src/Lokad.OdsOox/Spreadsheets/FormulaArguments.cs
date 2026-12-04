@@ -629,29 +629,43 @@ internal sealed partial class OpenFormula
         return "SUBTOTAL(" + code.ToString(CultureInfo.InvariantCulture) + "," + string.Join(',', call.Arguments.Skip(1).Select(TokenText)) + ")";
     }
 
-    private string? CompileRegressionPrediction(MappedCall call, bool wholeCell)
+    private string? CompileRegression(MappedCall call, bool wholeCell)
     {
+        var coefficients = call.Name is "LINEST" or "LOGEST";
         var unsupported = $"Unsupported formula function: {call.Name}.";
-        if (!wholeCell || namedDefinition || validationScalar || validationRange || InArrayCalculation()
-            || call.Arguments.Count is < 3 or > 4
+        if (!wholeCell || namedDefinition || validationScalar || validationRange
+            || (coefficients ? authoredMatrix is not { Rows: 1, Columns: 2 } : InArrayCalculation())
+            || call.Arguments.Count < (coefficients ? 2 : 3) || call.Arguments.Count > 4
             || !IsLocalCriteriaVector(call.Arguments[0], out var height)
             || !IsLocalCriteriaVector(call.Arguments[1], out var predictorHeight) || height != predictorHeight)
         { return UnsupportedReference(unsupported); }
-        if (call.Arguments.Count == 4 && TokenText(Unwrap(call.Arguments[3])) is not ("TRUE()" or "FALSE()"))
-        { return UnsupportedReference(unsupported); }
 
-        var point = Unwrap(call.Arguments[2]);
-        var livePoint = IsLiveAuthoredCell(point) && tokens[point.Start].Area is { First.Sheet: null };
-        if (!livePoint && !TryNumericLiteral(point, out _)) { return UnsupportedReference(unsupported); }
+        var pointTest = "";
+        if (coefficients)
+        {
+            if (call.Arguments.Count >= 3 && !LiteralIntercept(2)
+                || call.Arguments.Count == 4 && TokenText(Unwrap(call.Arguments[3])) != "FALSE()")
+            { return UnsupportedReference(unsupported); }
+        }
+        else
+        {
+            if (call.Arguments.Count == 4 && !LiteralIntercept(3)) { return UnsupportedReference(unsupported); }
+
+            var point = Unwrap(call.Arguments[2]);
+            var livePoint = IsLiveAuthoredCell(point) && tokens[point.Start].Area is { First.Sheet: null };
+            if (!livePoint && !TryNumericLiteral(point, out _)) { return UnsupportedReference(unsupported); }
+            if (livePoint) { pointTest = $",ISREF({TokenText(point)})"; }
+        }
 
         var knownY = TokenText(call.Arguments[0]);
         var knownX = TokenText(call.Arguments[1]);
-        var pointTest = livePoint ? $",ISREF({TokenText(point)})" : "";
         var native = NativeCall(call.Name, call.Arguments.Select(TokenText));
         var expression = $"IF(IFERROR(AND(ISREF({knownY}),ISREF({knownX}){pointTest}),FALSE()),{native},{ReferenceErrorFormula})";
         CheckNesting(expression, call.Name);
         context.Unsupported($"{call.Name} retains the native fit, whose results can differ between editors for singular or nonnumeric data. A deleted training range can retain #REF! where Calc reopens the ODS with Err:502.");
         return expression;
+
+        bool LiteralIntercept(int index) => TokenText(Unwrap(call.Arguments[index])) is "TRUE()" or "FALSE()";
     }
 
     private string CompilePairedStatistic(MappedCall call)
