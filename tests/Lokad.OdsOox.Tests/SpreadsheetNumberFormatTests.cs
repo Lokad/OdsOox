@@ -1059,6 +1059,54 @@ public sealed class SpreadsheetNumberFormatTests
             percent ? "percentage" : "number");
     }
 
+    [Theory]
+    [InlineData("de", "DE", "407", 2, 2, false, true, "#ff0000", " mm", " mm", true)]
+    [InlineData("de", "DE", "407", 3, 3, true, true, "#ff0000", " kg", " kg", true)]
+    [InlineData("de", "DE", "407", 4, 2, true, true, "#ff0000", " kWh", " kWh", true)]
+    [InlineData("de", "DE", "407", 1, 1, true, true, "#ff0000", " °C", " °C", true)]
+    [InlineData("es", "ES", "C0A", 2, 2, false, true, "#ff0000", " mm", " mm", true)]
+    [InlineData("es", "ES", "C0A", 3, 3, true, true, "#ff0000", " kg", " kg", true)]
+    [InlineData("es", "ES", "C0A", 4, 2, true, true, "#ff0000", " kWh", " kWh", true)]
+    [InlineData("es", "ES", "C0A", 1, 1, true, true, "#ff0000", " °C", " °C", true)]
+    [InlineData("fr", "FR", "40C", 2, 2, false, true, "#ff0000", " mm", " mm", true)]
+    [InlineData("fr", "FR", "40C", 3, 3, true, true, "#ff0000", " kg", " kg", true)]
+    [InlineData("fr", "FR", "40C", 4, 2, true, true, "#ff0000", " kWh", " kWh", true)]
+    [InlineData("fr", "FR", "40C", 1, 1, true, true, "#ff0000", " °C", " °C", true)]
+    [InlineData("it", "IT", "410", 2, 2, false, true, "#ff0000", " mm", " mm", true)]
+    [InlineData("it", "IT", "410", 3, 3, true, true, "#ff0000", " kg", " kg", true)]
+    [InlineData("it", "IT", "410", 4, 2, true, true, "#ff0000", " kWh", " kWh", true)]
+    [InlineData("it", "IT", "410", 1, 1, true, true, "#ff0000", " °C", " °C", true)]
+    [InlineData("nl", "NL", "413", 2, 2, false, true, "#ff0000", " mm", " mm", true)]
+    [InlineData("nl", "NL", "413", 3, 3, true, true, "#ff0000", " kg", " kg", true)]
+    [InlineData("nl", "NL", "413", 4, 2, true, true, "#ff0000", " kWh", " kWh", true)]
+    [InlineData("nl", "NL", "413", 1, 1, true, true, "#ff0000", " °C", " °C", true)]
+    [InlineData("de", "DE", "407", 2, 2, true, false, "#ff0000", " kg", " kg", false)]
+    [InlineData("fr", "FR", "40C", 2, 2, true, true, "#0000ff", " kg", " kg", false)]
+    [InlineData("es", "ES", "C0A", 2, 2, true, true, "#ff0000", " kg", " g", false)]
+    [InlineData("nl", "NL", "413", 4, 2, true, true, "#ff0000", " kWh", " KWh", false)]
+    [InlineData("it", "IT", "410", 2, 2, true, true, "#ff0000", " m/s", " m/s", false)]
+    public Task RegionalMeasurementPairsRequireNamedMatchingUnitSuffixes(string language, string country, string locale,
+        int decimals, int minimumDecimals, bool grouped, bool named, string rgb, string negativeUnit, string nonnegativeUnit, bool qualified)
+    {
+        const string displayLoss = "Excel uses its configured decimal and grouping separators in this regional sign picture.";
+        var grouping = grouped ? "true" : "false";
+        var field = $"<number:number number:min-integer-digits=\"1\" number:grouping=\"{grouping}\" "
+            + $"number:decimal-places=\"{decimals}\" number:min-decimal-places=\"{minimumDecimals}\"/>";
+        var mask = (grouped ? "#,##0." : "0.") + new string('0', minimumDecimals) + new string('#', decimals - minimumDecimals);
+        return AssertNamedSignPair(named, rgb, field + $"<number:text>{negativeUnit}</number:text>",
+            field + $"<number:text>{nonnegativeUnit}</number:text>", (language, country, locale), (mask, displayLoss, negativeUnit),
+            qualified, "number");
+    }
+
+    [Fact]
+    public Task RegionalMeasurementPairsMatchSplitLiteralFragments()
+    {
+        const string displayLoss = "Excel uses its configured decimal and grouping separators in this regional sign picture.";
+        return AssertNamedSignPair(true, "#ff0000", DecimalSignField + "<number:text> kg</number:text>",
+            DecimalSignField + "<number:text> </number:text><number:text>k</number:text><number:text>g</number:text>", ("de", "DE", "407"),
+            ("0.00", displayLoss, " kg"), true, "number");
+    }
+
     private static Task AssertGroupedFractionSignPair(bool named, string rgb, string negative, string positive,
         (string Language, string Country, string Code) locale, (string Mask, string DisplayLoss, string Unit) picture, bool qualified)
         => AssertNamedSignPair(named, rgb, negative, positive, locale, picture, qualified, "number");

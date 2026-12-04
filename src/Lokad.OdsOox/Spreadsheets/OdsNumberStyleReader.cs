@@ -685,7 +685,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 || (locale == BritishEnglishLocale && IsGroupedSignFraction(signMask)
                     || (locale, signMask) is (GermanLocale, "#,##0 ??/??"))
                 && scope == StyleScope.Named && (signMaps == 1 || volatileDiagnostic is not null);
-            var unit = metres && MatchesFractionSuffix(" m") ? " m" : feet && MatchesFractionSuffix(" ft") ? " ft" : null;
+            var unit = metres && MatchesFractionSuffix(" m") ? " m" : feet && MatchesFractionSuffix(" ft") ? " ft"
+                : regionalDecimalSignProfile && decimalSignMask && kind == NumberFormatKind.Number ? ReadMeasurementSuffix() : null;
             var suffix = unit is not null;
             var mask = suffix ? signMask + "\"" + unit + "\"" : signMask;
             if (signMaps == 0 && signColors == 0 && (mainCode == body || suffix))
@@ -701,6 +702,37 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 && signMaps == 0 && (signColors == 0 || signColors == 1 && palettePicture) && volatileDiagnostic is not null
                 ? new NumberSignStyle("", locale, null, sectionColor, context.Part, volatileDiagnostic, null) { Section = NumberSignSection.Zero }
                 : null;
+
+            string? ReadMeasurementSuffix()
+            {
+                if (signMaps > 1 || tokens.Count <= signMaps + 1 || tokens[signMaps].Code != signMask
+                    || signMaps == 1 && tokens[0].Code != "\"(\"") { return null; }
+
+                Span<char> buffer = stackalloc char[255];
+                var length = 0;
+                for (var index = signMaps + 1; index < tokens.Count; index++)
+                {
+                    var literal = tokens[index].Code.AsSpan();
+                    if (literal.Length < 2 || literal[0] != '"' || literal[^1] != '"') { return null; }
+                    var text = literal[1..^1];
+                    text.CopyTo(buffer[length..]);
+                    length += text.Length;
+                }
+                var suffix = buffer[..length];
+                if (signMaps == 1)
+                {
+                    if (suffix.IsEmpty || suffix[^1] != ')') { return null; }
+                    suffix = suffix[..^1];
+                }
+                if (suffix.Length < 2 || suffix[0] != ' ') { return null; }
+                var symbol = suffix[(suffix[1] == '°' ? 2 : 1)..];
+                if (symbol.IsEmpty) { return null; }
+                foreach (var character in symbol)
+                {
+                    if (!char.IsAsciiLetter(character)) { return null; }
+                }
+                return suffix.ToString();
+            }
 
             bool MatchesFractionSuffix(string unit) => signMaps == 0 ? MatchesFractionLiteralTail(0, unit)
                 : tokens.Count > 1 && tokens[0].Code == "\"(\"" && MatchesFractionLiteralTail(1, unit + ")");
