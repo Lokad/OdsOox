@@ -598,12 +598,15 @@ internal static class XlsxChartWriter
                 await Value("lblOffset", "100").ConfigureAwait(false);
                 if (axis.DateIntervals is { } intervals)
                 {
-                    await Value("majorUnit", Number(intervals.MajorDays)).ConfigureAwait(false);
-                    await Value("majorTimeUnit", "days").ConfigureAwait(false);
-                    if (intervals.MinorDays is { } days)
+                    if (intervals.Major is { } major)
                     {
-                        await Value("minorUnit", Number(days)).ConfigureAwait(false);
-                        await Value("minorTimeUnit", "days").ConfigureAwait(false);
+                        await Value("majorUnit", Number(major.Count)).ConfigureAwait(false);
+                        await Value("majorTimeUnit", major.Unit == ChartDateIntervalUnit.Months ? "months" : "days").ConfigureAwait(false);
+                    }
+                    if (intervals.Minor is { } minor)
+                    {
+                        await Value("minorUnit", Number(minor.Count)).ConfigureAwait(false);
+                        await Value("minorTimeUnit", minor.Unit == ChartDateIntervalUnit.Months ? "months" : "days").ConfigureAwait(false);
                     }
                 }
             }
