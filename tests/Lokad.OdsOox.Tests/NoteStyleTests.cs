@@ -54,6 +54,41 @@ public sealed class NoteStyleTests
     }
 
     [Theory]
+    [InlineData("footnote")]
+    [InlineData("endnote")]
+    public async Task ContextualNoteCreationKeepsTheNamedParentWithLossPermission(string kind)
+    {
+        var definitions = $"""
+            <office:styles>
+                <style:style style:name="Create" style:family="paragraph">
+                    <style:paragraph-properties style:contextual-spacing="true" fo:margin-bottom="18pt"/>
+                </style:style>
+                <text:notes-configuration text:note-class="{kind}" text:default-style-name="Create"/>
+            </office:styles>
+            """;
+        using var input = Package("<text:p>template</text:p>", "", definitions);
+        using var strict = new MemoryStream();
+        using var budget = new TrackingBudget(long.MaxValue);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.Convert(input, strict, budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Equal(ConversionDiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(ConversionDiagnosticCode.UnsupportedContent, diagnostic.Code);
+        Assert.Equal("styles.xml", diagnostic.Part);
+        Assert.Contains($"previously inserted {kind}s after a later edit", diagnostic.Message);
+
+        input.Position = 0;
+        using var lossy = new MemoryStream();
+        sink.Diagnostics.Clear();
+        await TextDocumentConverter.ConvertAsync(input, lossy, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(sink.Diagnostics));
+        using var zip = new ZipArchive(lossy);
+        var parent = AssertNoteCreationStyle(Read(zip, "word/styles.xml"), kind);
+        Assert.Equal("1", (string?)parent.Element(W + "pPr")?.Element(W + "contextualSpacing")?.Attribute(W + "val"));
+    }
+
+    [Theory]
     [InlineData("footnote", null)]
     [InlineData("endnote", null)]
     [InlineData("footnote", "Footnote Text")]
@@ -84,7 +119,7 @@ public sealed class NoteStyleTests
         }
     }
 
-    private static void AssertNoteCreationStyle(XDocument styles, string kind)
+    private static XElement AssertNoteCreationStyle(XDocument styles, string kind)
     {
         var parent = Assert.Single(styles.Descendants(W + "style"), n =>
             (string?)n.Element(W + "name")?.Attribute(W + "val") == "Create");
@@ -94,6 +129,7 @@ public sealed class NoteStyleTests
         Assert.Equal((string?)parent.Attribute(W + "styleId"), (string?)role.Element(W + "basedOn")?.Attribute(W + "val"));
         Assert.Null(role.Element(W + "pPr"));
         Assert.Null(role.Element(W + "rPr"));
+        return parent;
     }
 
     private static string NoteRoleId(string kind) => kind == "footnote" ? "FootnoteText" : "EndnoteText";

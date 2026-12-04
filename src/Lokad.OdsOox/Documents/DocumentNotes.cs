@@ -59,7 +59,7 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
             styles.FindNamed(false, config.CitationStyle);
             var creation = styles.FindNamed(true, config.CreationParagraphStyle);
             return creation is not null && styles.ParagraphFormat(creation) is
-                { ControlsLayout: false, ListStyle: null, DefaultOutline: null, Paragraph.ContextualSpacing: not true }
+                { ControlsLayout: false, ListStyle: null, DefaultOutline: null }
                 ? creation : null;
         }
     }

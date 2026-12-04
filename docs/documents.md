@@ -817,6 +817,8 @@ at the document end. Each repeat gets its own ID and body. Custom marks leave co
 `text:citation-body-style-name` styles the body reference and `text:citation-style-name` styles
 the note mark. Existing paragraphs keep their styles. Qualifying named `text:default-style-name`
 styles supply new note paragraphs through the native Footnote Text or Endnote Text style.
+With loss permission, newly inserted notes inherit contextual spacing. Writer can keep direct spacing
+on previously inserted notes after a later edit to the named style.
 Conflicting style names or incompatible parent layout leave the editor's native insertion behavior.
 When Writer opens DOCX, citation size and endnote pagination can differ from ODT.
 A LibreOffice `meta:generator` selects a zero-based start offset. Other inputs use the

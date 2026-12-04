@@ -251,9 +251,9 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             if (footnoteCreation is not null)
-            { await WriteNoteCreationAsync(footnoteId, footnoteName, footnoteCreation.Id).ConfigureAwait(false); }
+            { await WriteNoteCreationAsync(footnoteId, footnoteName, "footnote", footnoteCreation).ConfigureAwait(false); }
             if (endnoteCreation is not null)
-            { await WriteNoteCreationAsync(endnoteId, endnoteName, endnoteCreation.Id).ConfigureAwait(false); }
+            { await WriteNoteCreationAsync(endnoteId, endnoteName, "endnote", endnoteCreation).ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             context.Part = sourcePart;
 
@@ -270,13 +270,18 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 { endnoteCreation = null; }
             }
 
-            async Task WriteNoteCreationAsync(string id, string name, string parent)
+            async Task WriteNoteCreationAsync(string id, string name, string kind, TextStyleDefinition parent)
             {
+                context.Part = "styles.xml";
+                if (styles.ParagraphFormat(parent).Paragraph.ContextualSpacing == true)
+                {
+                    context.Unsupported($"Writer can retain direct spacing on previously inserted {kind}s after a later edit to the named creation style.");
+                }
                 await Start(writer, "style").ConfigureAwait(false);
                 await Attribute(writer, "type", "paragraph").ConfigureAwait(false);
                 await Attribute(writer, "styleId", id).ConfigureAwait(false);
                 await Value(writer, "name", name).ConfigureAwait(false);
-                await Value(writer, "basedOn", parent).ConfigureAwait(false);
+                await Value(writer, "basedOn", parent.Id).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
 
