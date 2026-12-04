@@ -1211,11 +1211,16 @@ internal sealed class TextStyles : IDisposable
         return partial || complete;
     }
 
-    private static bool PassesNamedTabIndents(TextStyleDefinition item) =>
-        item is { Key.Scope: TextStyleScope.Named, Parent: not null }
-        && (item.IndentOwnership == StyleIndentOwnership.NamedChild && item.Patch == WordStyleFormat.Empty
-            || item.Patch.Run is { Color: { } color, Opacity: null or 100000 } run
-                && item.Patch == WordStyleFormat.Empty with { Run = new() { Color = color, Opacity = run.Opacity } });
+    private static bool PassesNamedTabIndents(TextStyleDefinition item)
+    {
+        if (item is not { Key.Scope: TextStyleScope.Named, Parent: not null }) { return false; }
+        if (item.Patch == WordStyleFormat.Empty) { return item.IndentOwnership == StyleIndentOwnership.NamedChild; }
+        // Local emphasis and opaque color leave the tab and indent declarations on their named owners.
+        var run = item.Patch.Run;
+        return (run.Opacity is null || run is { Opacity: 100000, Color: not null })
+            && item.Patch == WordStyleFormat.Empty with
+            { Run = new() { Bold = run.Bold, Italic = run.Italic, Color = run.Color, Opacity = run.Opacity } };
+    }
 
     private static bool HasAdditionalTabIndents(WordParagraphFormat paragraph)
         => paragraph.Right is > 0 || paragraph.FirstLine is > 0;

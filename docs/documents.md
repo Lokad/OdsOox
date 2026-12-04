@@ -285,7 +285,8 @@ adds hyphen, underscore and middle-dot leaders.
 
 With that origin, a non-root tab owner can set a positive leading indent or
 inherit it from its immediate non-root named parent. Named intermediate and
-descendant styles may be empty or set only an opaque text color. Right and
+descendant styles may be empty or set only bold, italic or opaque text color.
+Explicit bold and italic resets stay local. Right and
 first-line indents remain editable as a complete group. The owner can also set
 either or both to nonnegative values when an ancestor supplies all three
 positive indents. Decimal stops require an authored dot and explicit en-US on

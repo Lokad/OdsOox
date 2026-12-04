@@ -430,6 +430,10 @@ public sealed class NamedParagraphTabTests
     [InlineData("bridge-color", 9, true)]
     [InlineData("bridge-translucent", 9, false)]
     [InlineData("child-color", 9, true)]
+    [InlineData("bridge-italic", 9, true)]
+    [InlineData("child-bold", 9, true)]
+    [InlineData("bridge-emphasis-color", 9, true)]
+    [InlineData("bridge-emphasis-reset", 9, true)]
     [InlineData("bridge-mask", 9, false)]
     [InlineData("ancestor", -9, false)]
     [InlineData("ancestor", null, false)]
@@ -455,7 +459,12 @@ public sealed class NamedParagraphTabTests
         var firstProperty = localFirst is { } indent ? $"""fo:text-indent="{indent}pt" """ : "";
         var localGroup = ownership == "direct" ? completeGroup : rightProperty + firstProperty;
         const string color = """<style:text-properties fo:color="#9f2155" loext:opacity="100%" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"/>""";
-        var childFormatting = ownership == "child-color" ? color : "";
+        const string bold = """<style:text-properties fo:font-weight="bold"/>""";
+        const string italic = """<style:text-properties fo:font-style="italic"/>""";
+        const string reset = """<style:text-properties fo:font-weight="normal" fo:font-style="normal"/>""";
+        var childFormatting = ownership switch { "child-color" => color, "child-bold" => bold, _ => "" };
+        var parentFormatting = ownership == "bridge-emphasis-reset"
+            ? """<style:text-properties fo:font-weight="bold" fo:font-style="italic"/>""" : "";
         var bridges = ownership switch
         {
             "bridge-twice" => 2,
@@ -474,6 +483,9 @@ public sealed class NamedParagraphTabTests
                 "bridge-mask" => """<style:paragraph-properties fo:margin-right="12pt"/>""",
                 "bridge-color" => color,
                 "bridge-translucent" => color.Replace("100%", "70%", StringComparison.Ordinal),
+                "bridge-italic" => italic,
+                "bridge-emphasis-color" => color[..^2] + """ fo:font-weight="bold" fo:font-style="italic"/>""",
+                "bridge-emphasis-reset" => reset,
                 _ => ""
             };
             intermediates.Append($"""
@@ -484,7 +496,7 @@ public sealed class NamedParagraphTabTests
         var named = $"""
             <style:style style:name="Standard" style:family="paragraph"/>
             <style:style style:name="IndentOwner" style:family="paragraph" style:parent-style-name="Standard">
-              <style:paragraph-properties {parentGroup}/>
+              <style:paragraph-properties {parentGroup}/>{parentFormatting}
             </style:style>
             {intermediates}
             <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="{parent}">
@@ -550,11 +562,29 @@ public sealed class NamedParagraphTabTests
         }
         AssertStops(Paragraph(doc, "cell"));
         AssertIndent(Paragraph(doc, "cell"));
-        if (ownership is "bridge-color" or "bridge-translucent" or "child-color")
+        if (ownership is "bridge-color" or "bridge-translucent" or "child-color" or "bridge-emphasis-color")
         {
             var paintedStyle = ownership == "child-color" ? child : Style(styles, "Between1");
             Assert.Equal("9F2155", Val(paintedStyle.Element(W + "rPr")?.Element(W + "color")));
             Assert.Equal("9F2155", Val(Paragraph(doc, "leaf").Element(W + "r")?.Element(W + "rPr")?.Element(W + "color")));
+        }
+
+        if (ownership is "bridge-italic" or "child-bold" or "bridge-emphasis-color" or "bridge-emphasis-reset")
+        {
+            var styled = ownership == "child-bold" ? child : Style(styles, "Between1");
+            var local = styled.Element(W + "rPr");
+            var run = Paragraph(doc, "leaf").Element(W + "r")?.Element(W + "rPr");
+            var expected = ownership == "bridge-emphasis-reset" ? "0" : "1";
+            if (ownership != "bridge-italic")
+            {
+                Assert.Equal(expected, Val(local?.Element(W + "b")));
+                Assert.Equal(expected, Val(run?.Element(W + "b")));
+            }
+            if (ownership != "child-bold")
+            {
+                Assert.Equal(expected, Val(local?.Element(W + "i")));
+                Assert.Equal(expected, Val(run?.Element(W + "i")));
+            }
         }
 
         void AssertStops(XElement node)
