@@ -852,7 +852,7 @@ top-level body paragraphs.
 | --- | --- |
 | Resolved comment | Unique anchor. Absent or false resolution stays open. |
 | Point thread | A named root immediately followed by consecutive unnamed replies at the same point. Up to three replies qualify in either an open or a resolved thread. |
-| Range thread | One reply can enclose the named root's plain text range. For two or three replies on the same range, the root starts first or last. End markers can follow the opening order or its exact reverse, as in Writer resaves. Three replies require plain text. A two-reply range can include up to two direct text-only styled spans or one direct tab between plain text. |
+| Range thread | One reply can enclose the named root's plain text range. For two to eight replies on the same range, the root starts first or last. End markers can follow the opening order or its exact reverse, as in Writer resaves. Three or more replies require plain text. A two-reply range can include up to two direct text-only styled spans or one direct tab between plain text. |
 | Table-cell thread | A direct paragraph in an unmerged, nonrepeated cell of a top-level body table. A point thread supports up to three replies and the first can be named. Up to three replies can share a range with up to two direct text-only styled spans. Two or three replies follow the range-thread marker rules. A range can include up to two direct tabs with two replies, or one with three replies. Each tab needs text on both sides, with plain text between the tabs. |
 
 Replies reference the root's name. The root and all replies must be open or all resolved.

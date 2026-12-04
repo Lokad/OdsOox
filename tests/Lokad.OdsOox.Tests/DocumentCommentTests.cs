@@ -725,7 +725,7 @@ public sealed class DocumentCommentTests
         => CheckThreeCellRangeReplies(rootFirst: false, reverseEnds: true, tab: true);
 
     private static Task CheckThreeCellRangeReplies(bool rootFirst, bool reverseEnds, bool tab)
-        => CheckThreeRangeReplies(cell: true, rootFirst, reverseEnds, tab, plain: false);
+        => CheckRangeReplyBindings(3, cell: true, rootFirst, reverseEnds, tab, plain: false);
 
     [Theory]
     [InlineData(true, false)]
@@ -733,28 +733,44 @@ public sealed class DocumentCommentTests
     [InlineData(true, true)]
     [InlineData(false, true)]
     public Task OrdinaryBodyRangeRepliesPreserveThreeBindings(bool rootFirst, bool reverseEnds)
-        => CheckThreeRangeReplies(cell: false, rootFirst, reverseEnds, tab: false, plain: true);
+        => CheckRangeReplyBindings(3, cell: false, rootFirst, reverseEnds, tab: false, plain: true);
+
+    [Theory]
+    [InlineData(4, true, false)]
+    [InlineData(4, false, true)]
+    [InlineData(6, false, false)]
+    [InlineData(8, true, true)]
+    public Task OrdinaryBodyRangeRepliesPreserveLargerThreadBindings(int count, bool rootFirst, bool reverseEnds)
+        => CheckRangeReplyBindings(count, cell: false, rootFirst, reverseEnds, tab: false, plain: true);
+
+    [Theory]
+    [InlineData(4, false, false)]
+    [InlineData(9, true, false)]
+    [InlineData(8, true, true)]
+    public Task LargerBodyRangeRepliesRejectUnqualifiedSelectionOrOrdering(int count, bool plain, bool splitEnds)
+        => CheckRangeReplyFallback(count, cell: false, splitEnds, tabMarkup: "", plain);
 
     [Fact]
     public Task ThreeBodyRangeRepliesRejectAnInteriorTab()
-        => CheckThreeRangeReplyFallback(cell: false, splitEnds: false, extraReply: false, tabMarkup: "<text:tab/>", plain: true);
+        => CheckRangeReplyFallback(3, cell: false, splitEnds: false, tabMarkup: "<text:tab/>", plain: true);
 
-    private static async Task CheckThreeRangeReplies(bool cell, bool rootFirst, bool reverseEnds, bool tab, bool plain)
+    private static async Task CheckRangeReplyBindings(int count, bool cell, bool rootFirst, bool reverseEnds, bool tab, bool plain)
     {
-        using var source = ThreeRangeReplyPackage(cell, rootFirst, reverseEnds, splitEnds: false, extraReply: false,
+        var authors = RangeReplyAuthors(count);
+        using var source = RangeReplyPackage(authors, cell, rootFirst, reverseEnds, splitEnds: false,
             tabMarkup: tab ? "<text:tab/>" : "", plain);
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
             var annotations = DocumentAnnotations.Read(path);
             Assert.Empty(annotations.Errors);
-            Assert.Equal(4, annotations.Annotations.Count);
+            Assert.Equal(count + 1, annotations.Annotations.Count);
             Assert.All(annotations.Annotations, comment =>
             {
                 Assert.Equal(new DocumentPosition(0, 0), comment.Start);
                 Assert.Equal(new DocumentPosition(0, tab ? 17 : 16), comment.End);
             });
             using var zip = ZipFile.OpenRead(path);
-            AssertOpenThreadLinks(zip, ["Third", "Second", "Reply"]);
+            AssertOpenThreadLinks(zip, authors);
             var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
             Assert.Equal(tab ? 1 : 0, document.Descendants(W + "r").Elements(W + "tab").Count());
         });
@@ -765,20 +781,21 @@ public sealed class DocumentCommentTests
     [InlineData(true, true, false)]
     [InlineData(true, false, true)]
     public Task ThreeRangeRepliesRejectUnqualifiedScopeOrOrder(bool cell, bool splitEnds, bool extraReply)
-        => CheckThreeRangeReplyFallback(cell, splitEnds, extraReply, tabMarkup: "", plain: false);
+        => CheckRangeReplyFallback(extraReply ? 4 : 3, cell, splitEnds, tabMarkup: "", plain: false);
 
     [Fact]
     public Task ThreeSameCellRangeRepliesRejectTwoInteriorTabs()
-        => CheckThreeRangeReplyFallback(cell: true, splitEnds: false, extraReply: false, tabMarkup: "<text:tab/>x<text:tab/>", plain: false);
+        => CheckRangeReplyFallback(3, cell: true, splitEnds: false, tabMarkup: "<text:tab/>x<text:tab/>", plain: false);
 
-    private static async Task CheckThreeRangeReplyFallback(bool cell, bool splitEnds, bool extraReply, string tabMarkup, bool plain)
+    private static async Task CheckRangeReplyFallback(int count, bool cell, bool splitEnds, string tabMarkup, bool plain)
     {
-        using var source = ThreeRangeReplyPackage(cell, rootFirst: true, reverseEnds: false, splitEnds, extraReply, tabMarkup, plain);
+        var authors = RangeReplyAuthors(count);
+        using var source = RangeReplyPackage(authors, cell, rootFirst: true, reverseEnds: false, splitEnds, tabMarkup, plain);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
         Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
         Assert.Contains("parent-name", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
-        using var fallback = ThreeRangeReplyPackage(cell, rootFirst: true, reverseEnds: false, splitEnds, extraReply, tabMarkup, plain);
+        using var fallback = RangeReplyPackage(authors, cell, rootFirst: true, reverseEnds: false, splitEnds, tabMarkup, plain);
         await DocumentOutputAssertions.Inspect(await Convert(fallback, UnsupportedContentHandling.AllowLossy, new SpreadsheetConversionTests.DiagnosticSink()), path =>
         {
             using var zip = ZipFile.OpenRead(path);
@@ -786,11 +803,13 @@ public sealed class DocumentCommentTests
         });
     }
 
-    private static MemoryStream ThreeRangeReplyPackage(bool cell, bool rootFirst, bool reverseEnds, bool splitEnds,
-        bool extraReply, string tabMarkup, bool plain)
+    private static string[] RangeReplyAuthors(int count)
+        => [.. Enumerable.Range(4, count - 3).Reverse().Select(index => $"Reply {index}"), "Third", "Second", "Reply"];
+
+    private static MemoryStream RangeReplyPackage(string[] authors, bool cell, bool rootFirst, bool reverseEnds, bool splitEnds,
+        string tabMarkup, bool plain)
     {
-        string[] names = extraReply ? ["Fourth", "Third", "Second", "Reply"] : ["Third", "Second", "Reply"];
-        var starts = rootFirst ? names.Prepend("Root").ToArray() : names.Append("Root").ToArray();
+        var starts = rootFirst ? authors.Prepend("Root").ToArray() : authors.Append("Root").ToArray();
         var markers = reverseEnds ? starts.Reverse().ToArray() : starts.ToArray();
         if (splitEnds) { (markers[1], markers[2]) = (markers[2], markers[1]); }
         var selection = plain ? "North ra" + tabMarkup + "nge text"
