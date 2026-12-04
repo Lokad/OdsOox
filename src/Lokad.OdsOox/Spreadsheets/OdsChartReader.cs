@@ -88,7 +88,7 @@ internal readonly record struct ChartFill(string? Color, int? Opacity, bool? Vis
 internal readonly record struct ChartStockBody(ChartFill Fill, ChartStroke Outline);
 internal readonly record struct ChartStockPaint(ChartStroke Wick, ChartStockBody Gain, ChartStockBody Loss);
 internal readonly record struct ChartGridlines(ChartStroke? Major, ChartStroke? Minor);
-internal enum ChartDateIntervalUnit : byte { Days, Months }
+internal enum ChartDateIntervalUnit : byte { Days, Months, Years }
 
 internal readonly record struct ChartDateInterval(int Count, ChartDateIntervalUnit Unit);
 
@@ -1333,7 +1333,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var dateCategoryFormat = BindDateCategoryFormat();
         if (worksheetDateLine && dateCategory && dateCategoryFormat is null && valid)
         {
-            context.Unsupported("A line date axis requires an automatic unstacked plot, straight series without trendlines, automatic spacing or intervals in whole days or months, and equal worksheet ranges with a linked date format. Text categories are used.");
+            context.Unsupported("A line date axis requires an automatic unstacked plot, straight series without trendlines, automatic spacing or intervals in whole days, months or years, and equal worksheet ranges with a linked date format. Text categories are used.");
         }
         CheckStyleUses();
 
@@ -1473,12 +1473,19 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var value = reader.GetAttribute(valueName, Chart);
             interval = null;
             if (unit is null && value is null) { return true; }
-            if (unit is not ("days" or "months")
+            ChartDateIntervalUnit? intervalUnit = unit switch
+            {
+                "days" => ChartDateIntervalUnit.Days,
+                "months" => ChartDateIntervalUnit.Months,
+                "years" => ChartDateIntervalUnit.Years,
+                _ => null
+            };
+            if (intervalUnit is not { } parsedUnit
                 || !int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var count) || count <= 0)
             {
                 return false;
             }
-            interval = new(count, unit == "days" ? ChartDateIntervalUnit.Days : ChartDateIntervalUnit.Months);
+            interval = new(count, parsedUnit);
             return true;
         }
 
@@ -2239,7 +2246,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     else if (date && xml.Is(CalcChart, "date-scale"))
                     {
                         Once(ref dateScaleSeen);
-                        const string unsupportedInterval = "A line date axis supports automatic spacing or positive whole-day or whole-month intervals.";
+                        const string unsupportedInterval = "A line date axis supports automatic spacing or positive whole-day, whole-month or whole-year intervals.";
                         if (worksheetDateLine
                             && TryReadDateInterval("major-interval-unit", "major-interval-value", out var major)
                             && TryReadDateInterval("minor-interval-unit", "minor-interval-value", out var minor)

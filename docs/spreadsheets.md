@@ -1517,8 +1517,9 @@ multi-ring offsets on the outer ring.
   unstacked worksheet-linked lines keep Calc date axes and source-linked formats with equal
   ranges, straight series and no trendlines. Calc can detach the format link when saving
   XLSX and retain the date format and ranges. Major and minor spacing can independently
-  be automatic or fixed in positive whole days or months. Fixed date bounds and intervals in
-  other units use text categories with loss permission.
+  be automatic or fixed in positive whole days, months or years. A yearly interval keeps its
+  authored unit. Fixed date bounds and intervals in other units use text categories with loss
+  permission.
   Other category and temporal formats require loss permission, as does replacing an
   incompatible fixed format with linkage. Visible labels sit near the axis or outside either end of the perpendicular scale,
   including reversed scales. Bars and columns hide labels by default. With loss permission,

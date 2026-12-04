@@ -601,12 +601,12 @@ internal static class XlsxChartWriter
                     if (intervals.Major is { } major)
                     {
                         await Value("majorUnit", Number(major.Count)).ConfigureAwait(false);
-                        await Value("majorTimeUnit", major.Unit == ChartDateIntervalUnit.Months ? "months" : "days").ConfigureAwait(false);
+                        await Value("majorTimeUnit", DateTimeUnit(major.Unit)).ConfigureAwait(false);
                     }
                     if (intervals.Minor is { } minor)
                     {
                         await Value("minorUnit", Number(minor.Count)).ConfigureAwait(false);
-                        await Value("minorTimeUnit", minor.Unit == ChartDateIntervalUnit.Months ? "months" : "days").ConfigureAwait(false);
+                        await Value("minorTimeUnit", DateTimeUnit(minor.Unit)).ConfigureAwait(false);
                     }
                 }
             }
@@ -619,6 +619,14 @@ internal static class XlsxChartWriter
             if (kind == "catAx" && hierarchicalCategories) { await Value("noMultiLvlLbl", "0").ConfigureAwait(false); }
             await End().ConfigureAwait(false);
         }
+
+        static string DateTimeUnit(ChartDateIntervalUnit unit) => unit switch
+        {
+            ChartDateIntervalUnit.Days => "days",
+            ChartDateIntervalUnit.Months => "months",
+            ChartDateIntervalUnit.Years => "years",
+            _ => throw new ArgumentOutOfRangeException(nameof(unit))
+        };
 
         async Task CircularSeriesAsync(ChartSeries series)
         {

@@ -25,6 +25,11 @@ public sealed class SpreadsheetDateLineChartTests
     [InlineData(2, "months", 15, "days")]
     [InlineData(45, "days", 1, "months")]
     [InlineData(null, null, 1, "months")]
+    [InlineData(1, "years", null, null)]
+    [InlineData(2, "years", 1, "years")]
+    [InlineData(2, "years", 6, "months")]
+    [InlineData(24, "months", 1, "years")]
+    [InlineData(null, null, 1, "years")]
     public async Task DateAxisSharesLiveNumericCategoriesAcrossLineSeries(
         int? majorCount, string? majorUnit, int? minorCount, string? minorUnit)
     {
@@ -58,10 +63,10 @@ public sealed class SpreadsheetDateLineChartTests
     [Theory]
     [InlineData("short", "equal worksheet ranges", null, null, null, null)]
     [InlineData("trendline", "straight series without trendlines", null, null, null, null)]
-    [InlineData("year", "whole-day or whole-month intervals", 1, "years", null, null)]
-    [InlineData("zero-months", "whole-day or whole-month intervals", 0, "months", null, null)]
-    [InlineData("missing-minor-count", "whole-day or whole-month intervals", null, null, null, "days")]
-    [InlineData("missing-major-unit", "whole-day or whole-month intervals", 2, null, 1, "months")]
+    [InlineData("quarters", "positive whole-day, whole-month or whole-year intervals", 1, "quarters", null, null)]
+    [InlineData("zero-months", "positive whole-day, whole-month or whole-year intervals", 0, "months", null, null)]
+    [InlineData("missing-minor-count", "positive whole-day, whole-month or whole-year intervals", null, null, null, "days")]
+    [InlineData("missing-major-unit", "positive whole-day, whole-month or whole-year intervals", 2, null, 1, "months")]
     public async Task UnqualifiedDateAxesFallBackToTextAfterDiagnostics(
         string profile, string message, int? majorCount, string? majorUnit, int? minorCount, string? minorUnit)
     {
