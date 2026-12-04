@@ -1062,8 +1062,10 @@ Editors coerce other text. Date-difference modes accept logicals.
 `NETWORKDAYS` and `WORKDAY` default to Saturday and Sunday weekends. Custom
 weeks use seven Sunday-first numeric or logical flags in a constant array,
 row or column. Holidays use a numeric scalar, constant array or explicit
-range. Ranges skip blanks and text, though Calc can count numeric text in
-ODS `WORKDAY`. The `COM.MICROSOFT.NETWORKDAYS.INTL` and `COM.MICROSOFT.WORKDAY.INTL`
+range. Complete three-argument Calc `NETWORKDAYS` formulas with two local date
+cells and an explicit multi-cell holiday column use a single-cell array to
+evaluate the whole column. Ranges skip blanks and text, though Calc can count
+numeric text in ODS `WORKDAY`. The `COM.MICROSOFT.NETWORKDAYS.INTL` and `COM.MICROSOFT.WORKDAY.INTL`
 aliases take a live weekend code or Monday-first mask before holidays.
 `WORKDAY.INTL` floors starts, offsets and holidays. Alias holiday arrays
 also accept numeric text, ISO dates and timestamps, and empty strings.

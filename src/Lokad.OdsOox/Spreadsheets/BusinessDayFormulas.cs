@@ -17,7 +17,7 @@ internal sealed partial class OpenFormula
     private static bool IsBusinessDayFunction(string name) => name is "NETWORKDAYS" or "WORKDAY" || IsIntlBusinessDay(name);
     private static (int Weekend, int Holidays) BusinessDayArgumentIndexes(string name) => IsIntlBusinessDay(name) ? (2, 3) : (3, 2);
 
-    private string? CompileNetworkdays(MappedCall call)
+    private string? CompileNetworkdays(MappedCall call, bool complete)
     {
         if (!BusinessDayArguments(call)) { return null; }
         var startArgument = call.Arguments[0];
@@ -45,11 +45,31 @@ internal sealed partial class OpenFormula
         var early = BusinessDayCall("NETWORKDAYS.INTL", low + "+" + shift, $"MIN({high},60)+{shift}", calendar, "TRUE()");
         var late = BusinessDayCall("NETWORKDAYS.INTL", $"MAX({low},61)", high, calendar, "FALSE()");
         var count = $"IF({low}<61,{early},0)+IF({high}>=61,{late},0)";
-        var result = $"IF(ISERROR({start}),{start},IF(ISERROR({end}),{end},"
-            + $"IF(OR({low}<{MinGregorianSerial},{high}>{MaxDateSerial}),#NUM!,IF({start}>{end},-1,1)*({count}))))";
+        var result = $"IF(OR({low}<{MinGregorianSerial},{high}>{MaxDateSerial}),#NUM!,IF({start}>{end},-1,1)*({count}))";
+        if (complete && call.Opening == 0 && call.Name == "NETWORKDAYS" && call.Arguments.Count == 3 && IsCalcWorksheetFormula()
+            && IsDirectLocalFormulaCell(startArgument) && IsDirectLocalFormulaCell(endArgument)
+            && calendar.Holidays is { } holidays && IsLiveHolidayColumn(call.Arguments[2]))
+        {
+            // The one-cell array preserves the whole input vector in Excel instead
+            // of allowing implicit intersection inside the holiday type tests.
+            // Calc inspects holidays before the end and start dates, in that order.
+            requiresSingleCellArray = true;
+            var holidayError = scope.Bind("holidayError", $"SUMPRODUCT(IF(ISERROR({holidays}),{holidays},0))");
+            result = $"IF(ISERROR({holidayError}),{holidayError},IF(ISERROR({end}),{end},IF(ISERROR({start}),{start},{result})))";
+        }
+        else { result = $"IF(ISERROR({start}),{start},IF(ISERROR({end}),{end},{result}))"; }
         var formula = scope.Finish(call, result);
         CheckNesting(formula, call.Name);
         return formula;
+    }
+
+    private bool IsLiveHolidayColumn((int Start, int End) argument)
+    {
+        var (first, last) = Unwrap(argument);
+        return last == first + 1 && tokens[first] is
+            { AuthoredReference: true, ContainsAbsentWorksheet: false, Area: { } area }
+            && area.First.Shape == 0 && area.Last.Shape == 0 && area.First.Column == area.Last.Column
+            && area.First.Row < area.Last.Row && SameWorksheet(area);
     }
 
     private string? CompileWorkday(MappedCall call)

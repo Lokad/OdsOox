@@ -44,7 +44,7 @@ internal sealed partial class OpenFormula
         if (call.HasFutureValueIrr
             && (!remaining.TrimStart().IsEmpty || GeneratedLetOperand(call.Arguments[0]) is null
                 || call.Arguments.Skip(1).Any(argument => argument.Start != argument.End
-                    && !IsDirectLocalFinanceCell(argument) && !TrySignedNumericLiteral(argument, out _))))
+                    && !IsDirectLocalFormulaCell(argument) && !TrySignedNumericLiteral(argument, out _))))
         { return UnsupportedReference(FutureValueAreaDiagnostic); }
         if (call.FinanceArrayOperandCount > 0) { return CompileArrayDepreciation(call); }
         var intersections = call.FinanceIntersectionCount == 0 ? null : call.Arguments.Select(IntersectionCount).ToArray();
@@ -188,7 +188,7 @@ internal sealed partial class OpenFormula
             var directReference = end == start + 1 && tokens[start].Area is { } area && IsSingleCell(area);
             string? selectionFailure = null;
             string raw;
-            if (call.HasFutureValueIrr && IsDirectLocalFinanceCell(argument))
+            if (call.HasFutureValueIrr && IsDirectLocalFormulaCell(argument))
             {
                 var reference = Argument(argument);
                 raw = scope.Bind(stem + "raw", PreserveScalarReference(reference, reference));

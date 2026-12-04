@@ -353,7 +353,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "YEARFRAC" => CompileYearFrac(call),
                         _ when IsCalendarDifference(call.Name) => CompileCalendarDifference(call),
                         _ when IsCalendarSize(call.Name) => CompileCalendarSize(call),
-                        "NETWORKDAYS" or NetworkdaysIntl => CompileNetworkdays(call),
+                        "NETWORKDAYS" or NetworkdaysIntl => CompileNetworkdays(call, source.AsSpan(position + 1).TrimStart().IsEmpty),
                         "WORKDAY" or WorkdayIntl => CompileWorkday(call),
                         "EDATE" or "EOMONTH" => CompileMonthOffset(call),
                         "IF" or "IFERROR" when ConditionalMirrHasArea(call) => UnsupportedReference("MIRR has no qualified mapping for conditional payment areas."),

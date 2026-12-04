@@ -11,7 +11,7 @@ internal sealed partial class OpenFormula
             && call.Arguments.All(IsFutureValueRateArgument) ? parent : null;
 
     private bool IsFutureValueRateArgument((int Start, int End) argument)
-        => IsDirectLocalFinanceCell(argument) || TrySignedNumericLiteral(argument, out _);
+        => IsDirectLocalFormulaCell(argument) || TrySignedNumericLiteral(argument, out _);
 
     private static string RenderFutureValueRate(string solver, string[] rate, string[] futureValue)
     {

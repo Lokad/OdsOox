@@ -17,7 +17,7 @@ internal sealed partial class OpenFormula
         return true;
     }
 
-    private bool IsDirectLocalFinanceCell((int Start, int End) argument)
+    private bool IsDirectLocalFormulaCell((int Start, int End) argument)
         => argument.End == argument.Start + 1 && tokens[argument.Start] is
             { AuthoredReference: true, ScalarCell: true, ContainsAbsentWorksheet: false, Area.First.Sheet: null, Area.Last.Sheet: null }
             && !tokens[argument.Start].Text.Contains('!');
@@ -32,7 +32,7 @@ internal sealed partial class OpenFormula
             && (call.Arguments is not [var cashFlows, var authoredGuess]
                 || cashFlows.End != cashFlows.Start + 1
                 || tokens[cashFlows.Start] is not { AuthoredReference: true, ExplicitRange: true, Area: not null }
-                || !IsDirectLocalFinanceCell(authoredGuess)))
+                || !IsDirectLocalFormulaCell(authoredGuess)))
         { return UnsupportedReference(FutureValueAreaDiagnostic); }
         if (call.Arguments.Count == 2 && !ScalarArgument(call, call.Arguments[1]) || !CheckSingleWorksheetAreas(call, "IRR"))
         { return null; }
