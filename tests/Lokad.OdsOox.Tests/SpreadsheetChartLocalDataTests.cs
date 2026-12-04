@@ -577,6 +577,8 @@ public sealed class SpreadsheetChartLocalDataTests
     [Theory]
     [InlineData(true, false, "clustered", false)]
     [InlineData(true, true, "clustered", false)]
+    [InlineData(false, false, "clustered", true)]
+    [InlineData(true, false, "clustered", true)]
     [InlineData(false, false, "stacked", false)]
     [InlineData(true, false, "stacked", true)]
     [InlineData(false, false, "percentStacked", false)]
@@ -595,6 +597,7 @@ public sealed class SpreadsheetChartLocalDataTests
                 properties.SetAttributeValue(OdfChart + (grouping == "stacked" ? "stacked" : "percentage"), "true");
                 properties.SetAttributeValue(OdfChart + "treat-empty-cells", "use-zero");
             }
+            else if (sparse) { properties.SetAttributeValue(OdfChart + "treat-empty-cells", "leave-gap"); }
             if (grouping == "percentStacked")
             {
                 var axis = Assert.Single(plot.Elements(OdfChart + "axis"), value => (string?)value.Attribute(OdfChart + "dimension") == "y");
@@ -653,6 +656,30 @@ public sealed class SpreadsheetChartLocalDataTests
         var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
         Assert.Equal(0, budget.Current);
+        Assert.Contains(diagnostics.Diagnostics, diagnostic => diagnostic.Message.Contains("qualified bar or column layout", StringComparison.Ordinal));
+        using var workbook = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.Null(workbook.GetEntry("xl/charts/chart1.xml"));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("use-zero")]
+    public async Task SparseClusteredLocalColumnRequiresAnExplicitGap(string? blankPolicy)
+    {
+        using var source = await LocalChartAsync("Plan", "72.125", "outline-wall-sparse");
+        using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
+        {
+            var document = SpreadsheetConversionTests.ReadXml(zip, Part);
+            var plot = Assert.Single(document.Descendants(OdfChart + "plot-area"));
+            SpreadsheetChartTests.StyleProperties(document, plot, "LocalSparseColumnPlot")
+                .SetAttributeValue(OdfChart + "treat-empty-cells", blankPolicy);
+            SpreadsheetChartTests.Write(zip, Part, document);
+        }
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
         Assert.Contains(diagnostics.Diagnostics, diagnostic => diagnostic.Message.Contains("qualified bar or column layout", StringComparison.Ordinal));
         using var workbook = new ZipArchive(output, ZipArchiveMode.Read);
         Assert.Null(workbook.GetEntry("xl/charts/chart1.xml"));

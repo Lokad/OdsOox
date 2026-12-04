@@ -1443,7 +1443,9 @@ Values use General numeric literals. Qualified ranges use dotted endpoints such 
 name starts its row. XLSX retains the bindings and the editor chooses the displayed orientation.
 
 - **Local bars and columns** support automatic horizontal, row-oriented and stacked layouts.
-  Stacks require explicit zero handling and preserve sparse value positions.
+  Automatic clustered plots with column-oriented local data keep sparse value positions when
+  the blank policy explicitly leaves gaps. Stacks require explicit zero handling and preserve
+  sparse value positions.
 - **Local scatter charts** use automatic layout and independent unlinked numeric axes.
   Each axis supports General or default and en-US formats with one required integer digit and
   fixed decimal or percentage precision, such as `0.00` and `0.0%`. Explicit en-US and de-DE decimal

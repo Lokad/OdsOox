@@ -873,6 +873,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var grouping = ChartGrouping.Standard;
         var plainLegendPlot = false;
         var qualifiedLocalBarPlot = false;
+        var sparseClusteredLocalBarPlot = false;
         var qualifiedLocalAreaPlot = false;
         var qualifiedLocalLinePlot = false;
         var qualifiedLocalScatterPlot = false;
@@ -981,6 +982,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     CompleteLegendPaint(plainLegendPlot);
                 }
                 qualifiedLocalBarPlot = localBars && (!automaticLocalBarLayout || nativeLocalBars && !manualPosition && !manualSize);
+                sparseClusteredLocalBarPlot = qualifiedLocalBarPlot && grouping == ChartGrouping.Standard && rowSeriesStyle is null
+                    && !unknownLocalOrientation && style is { BlankMode: ChartBlankMode.Gap, HasThreeDimensionalProperty: false }
+                    && !manualPosition && !manualSize;
                 qualifiedLocalAreaPlot = localArea && !unknownLocalOrientation && plainLegendPlot
                     && !manualPosition && !manualSize && blankMode == ChartBlankMode.Zero;
                 qualifiedLocalLinePlot = localLine && !unknownLocalOrientation
@@ -1212,7 +1216,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (grouping != ChartGrouping.PercentStacked || HasQualifiedLocalPercentAxis())
             && (localScatter ? MatchesLocalScatterData(localData, categories, series, localScatterBlankMode)
                 : MatchesLocalData(localData, categories, series, nonnegativeValues: grouping == ChartGrouping.PercentStacked,
-                    allowMissingValues: localLine || qualifiedLocalBarPlot && grouping != ChartGrouping.Standard));
+                    allowMissingValues: localLine || sparseClusteredLocalBarPlot
+                        || qualifiedLocalBarPlot && grouping != ChartGrouping.Standard));
 
         bool HasLocalScatterAxis(ChartAxisSource? axis) => axis?.Style is { LinkNumberFormat: false } style
             && HasSupportedLocalNumericAxisFormat(style, allowOptionalAndRegionalPictures: false, allowGroupedDecimals: true, out _);
