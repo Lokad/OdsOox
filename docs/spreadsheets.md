@@ -1494,9 +1494,13 @@ multi-ring offsets on the outer ring.
   Non-finite endpoints, nonpositive log endpoints, equal or inverted bounds and numeric scaling
   on category axes require loss permission.
 - **Formats and tick labels.** Numeric axes keep chart-local number, currency and percentage
-  formats or live worksheet linkage. The plot supplies linked percentage scales. Category and
-  temporal formats require loss permission, as does replacing an incompatible fixed format with
-  linkage. Visible labels sit near the axis or outside either end of the perpendicular scale,
+  formats or live worksheet linkage. The plot supplies linked percentage scales. Automatic
+  unstacked worksheet-linked lines keep Calc date axes and source-linked formats with equal
+  ranges, straight series and no trendlines. Calc can detach the format link when saving
+  XLSX and retain the date format and ranges. Fixed date bounds and intervals use text
+  categories with loss permission.
+  Other category and temporal formats require loss permission, as does replacing an
+  incompatible fixed format with linkage. Visible labels sit near the axis or outside either end of the perpendicular scale,
   including reversed scales. Bars and columns hide labels by default. With loss permission,
   `near-axis-other-side` uses the usual side and hidden labels drop alternate positions. Orientation
   survives hiding. Whole turns normalize and rotations within ±90° round to 1/60000 degree.

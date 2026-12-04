@@ -1091,6 +1091,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var clockwiseCircularSlices = false;
         var supportsSeriesFill = bars || area || circular || filledRadar || bubble;
         var worksheetLinked = link == "..";
+        var worksheetDateLine = worksheetLinked && line;
         var requiresAutomaticLegendLayout = numericX || area || radar;
         var supportsLegendPaint = worksheetLinked && (line || bars || requiresAutomaticLegendLayout) || chartLocal && (bars || area || circular);
         var localTable = false;
@@ -1130,7 +1131,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         ChartStockBody? stockGain = null, stockLoss = null;
         ChartStroke? stockWick = null;
         var qualifiedStockPlot = false;
-        var stockDateCategory = false;
+        var dateCategory = false;
+        var automaticDateIntervals = true;
+        var qualifiedDateLinePlot = false;
         var hasStockVolume = false;
         await ChildrenAsync(xml, async () =>
         {
@@ -1214,6 +1217,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     && style is { JapaneseCandlestick: true, HasThreeDimensionalProperty: false, HasUnqualifiedSeriesSource: false,
                         Vertical: null, Grouping: null }
                     && style.DataLabel == default && style.Graphic == default;
+                qualifiedDateLinePlot = worksheetDateLine && qualifiedPlotAttributes && !plotVertical && !groupedLine
+                    && style?.HasThreeDimensionalProperty != true && !manualPosition && !manualSize && !smooth && blankMode == ChartBlankMode.Gap;
                 if (automaticLegendLayout && worksheetLinked)
                 {
                     var markerOnlyRadar = lineRadar && series.Count != 0 && series[0].Stroke.Visible == false;
@@ -1318,6 +1323,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             CompleteLegendPaint(plainLegendPlot && manualLayout is null && qualifiedLocalTable);
         }
         CompleteLegendPaint(false);
+        var dateCategoryFormat = BindDateCategoryFormat();
+        if (worksheetDateLine && dateCategory && dateCategoryFormat is null && valid)
+        {
+            context.Unsupported("A line date axis requires an automatic unstacked plot, straight series without trendlines, automatic date intervals and equal worksheet ranges with a linked date format. Text categories are used.");
+        }
         CheckStyleUses();
 
         if (chartLocal)
@@ -1352,21 +1362,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             context.Unsupported("The chart's local data table has no worksheet binding. The chart is omitted.");
             return null;
         }
-        string? dateCategoryFormat = null;
-        if (stockDateCategory && hasStockVolume && xAxis?.Style is
-                { DataStyle: { } formatName, LinkNumberFormat: true, Scale: { Logarithmic: false, Minimum: null, Maximum: null },
-                    Ticks: { MajorInterval: null, MinorDivisor: null } }
-            && numberFormats?.FindDefinition(new(false, formatName)) is
-                { Kind: NumberFormatKind.Date, Picture: { ExtendedCode: null } picture })
-        {
-            dateCategoryFormat = RetainNumberFormat(picture);
-        }
-        if (stockDateCategory && !hasStockVolume && valid)
+        if (stock && dateCategory && !hasStockVolume && valid)
         { context.Unsupported("A stock date axis requires a fixed-price volume and stock plot. Text categories are used."); }
         if (stock && (!qualifiedStockPlot || legendSeen || stockGain is null || stockLoss is null || stockWick is null
             || secondaryXAxis is not null || xAxis is null || yAxis is null
             || (hasStockVolume ? secondarySeriesStart != 1 || series.Count != 5 : secondaryYAxis is not null || series.Count != 4)
-            || hasStockVolume && stockDateCategory && dateCategoryFormat is null
+            || hasStockVolume && dateCategory && dateCategoryFormat is null
             || categories is not { IsRectangle: false } stockCategories
             || series.Exists(item => item.Label is null || item.Values.Count != stockCategories.Count)))
         {
@@ -1457,6 +1458,18 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             StockPaint = stock && stockWick is { } wick && stockGain is { } gain && stockLoss is { } loss
                 ? new(wick, gain, loss) : null
         };
+
+        string? BindDateCategoryFormat()
+        {
+            if (!dateCategory || !automaticDateIntervals || xAxis?.Style is not
+                { DataStyle: { } name, LinkNumberFormat: true, Scale: { Logarithmic: false, Minimum: null, Maximum: null },
+                    Ticks: { MajorInterval: null, MinorDivisor: null } }
+                || numberFormats?.FindDefinition(new(false, name)) is not { Kind: NumberFormatKind.Date, Picture: { ExtendedCode: null } picture }
+                || !hasStockVolume && (!qualifiedDateLinePlot || categories is not { IsRectangle: false } dates
+                    || series.Exists(item => item.Values.Count != dates.Count || item.Trendlines is not null)))
+            { return null; }
+            return RetainNumberFormat(picture);
+        }
 
         ChartAxis BuildAxis(ChartAxisSource? source, bool numeric, string? format, bool secondary)
         {
@@ -1975,7 +1988,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 { context.Unsupported("Chart fill formatting requires a bar, column, area, filled radar, circular or bubble series or a circular data point."); }
                 if ((style.DataStyle is not null || style.LinkNumberFormat.HasValue)
                     && !(use == StyleUse.StockVolume && style.LinkNumberFormat != false)
-                    && !(hasStockVolume && stockDateCategory && use == StyleUse.XAxis)
+                    && !(dateCategoryFormat is not null && use == StyleUse.XAxis)
                     && ((use & (numericAxes | DataLabelStyles)) == 0 || !numericX && (use & StyleUse.XAxis) != 0))
                 { context.Unsupported("Chart number formats require a numeric axis in a Cartesian chart."); }
                 if (style.PercentageDataStyle is not null && (use & ~DataLabelStyles) != 0)
@@ -2145,9 +2158,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 else if (isX) { xAxis = axis; }
                 else { yAxis = axis; }
                 var axisType = reader.GetAttribute("axis-type", Chart);
-                var date = stock && isX && !secondary && axisType is null or "auto"
+                var date = (stock || worksheetDateLine) && isX && !secondary && axisType is null or "auto"
                     && reader.GetAttribute("axis-type", CalcChart) == "date";
-                if (date) { stockDateCategory = true; }
+                if (date) { dateCategory = true; }
                 if (axisType is not (null or "auto" or "text") || axisType == "text" && (numericX || !isX))
                 {
                     if (!circular || isX) { valid = false; }
@@ -2205,8 +2218,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         Once(ref automaticDateScaleSeen);
                         if (!reader.IsEmptyElement || reader.HasAttributes)
                         {
-                            valid = false;
-                            await OmitAsync(xml, "A stock date axis requires automatic date intervals.").ConfigureAwait(false);
+                            automaticDateIntervals = false;
+                            if (stock) { valid = false; }
+                            await OmitAsync(xml, stock ? "A stock date axis requires automatic date intervals."
+                                : "A line date axis requires automatic date intervals.").ConfigureAwait(false);
                         }
                     }
                     else if (!circular && xml.Is(Chart, "grid") && reader.GetAttribute("class", Chart) is null or "major" or "minor")
