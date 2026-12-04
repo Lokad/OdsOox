@@ -1806,10 +1806,11 @@ Calc automatic header and footer styles retain `101% 58%` superscript, `-101% 58
 and `0% 100%` baseline resets. Other text positions require loss permission.
 
 Loss permission covers Latin fallback for script-specific fonts in live names and dates, fractional
-sizes, automatic color, images, tables, dynamic sizing or spacing, borders and backgrounds. A
+sizes, automatic color, images, tables, dynamic sizing or spacing, borders and painted backgrounds. A
 lossy automatic Calc header or footer reserves the larger of its minimum height and body gap. At 100%
 without fitting, an ordinary single line with explicit zero minimum and no gap reserves one line at
-its largest font. Native edits can change layout. Empty background-image resets are accepted.
+its largest font. Native edits can change layout. Transparent backgrounds and empty background-image
+resets are accepted.
 
 Printer defaults accept empty `PrinterName` and `PrinterSetup`, enabled `AllowPrintJobCancel`
 and disabled `PrinterPaperFromSetup`. Other values need loss permission.

@@ -14,6 +14,44 @@ public sealed class SpreadsheetPrintTests
         "<table:table table:name=\"Plan O'Brien 🧮\" table:style-name=\"Sheet\" " + attributes + "><table:table-column/><table:table-row><table:table-cell office:value-type=\"string\"><text:p>value</text:p></table:table-cell></table:table-row></table:table>");
 
     [Theory]
+    [InlineData("header")]
+    [InlineData("footer")]
+    public async Task TransparentPrintStoryBackgroundsMatchOmissionAndKeepIndependentPaintDiagnostics(string story)
+    {
+        const string clear = " fo:background-color=\"transparent\"";
+        using var omitted = Source("", "");
+        using var explicitClear = Source(clear, "<style:background-image/>");
+        using var expected = await SpreadsheetFormulaTests.Convert(omitted);
+        using var transparent = await SpreadsheetFormulaTests.Convert(explicitClear);
+        Assert.Equal(expected.ToArray(), transparent.ToArray());
+
+        using var opaque = Source(" fo:background-color=\"#c0c0c0\"", "");
+        await Reject(opaque, ConversionFailure.UnsupportedContent);
+        using var layered = Source(clear + " fo:border=\"1pt solid #000000\" fo:padding=\"1pt\"",
+            "<style:background-image xlink:href=\"Pictures/paint.png\"/>");
+        await Reject(layered, ConversionFailure.UnsupportedContent);
+        layered.Position = 0;
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(layered, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Collection(sink.Diagnostics,
+            d => Assert.Contains("}border on element", d.Message, StringComparison.Ordinal),
+            d => Assert.Contains("}padding on element", d.Message, StringComparison.Ordinal),
+            d => Assert.Contains("background images", d.Message, StringComparison.Ordinal));
+        Assert.Equal(expected.ToArray(), output.ToArray());
+        Assert.Equal(0, budget.Current);
+
+        MemoryStream Source(string paint, string image)
+        {
+            var styles = Definitions(Letter).Replace("</style:page-layout>",
+                $"<style:{story}-style><style:header-footer-properties svg:height=\"0.3in\"{paint}>{image}</style:header-footer-properties></style:{story}-style></style:page-layout>", StringComparison.Ordinal)
+                .Replace("style:page-layout-name=\"Page\"/>",
+                    $"style:page-layout-name=\"Page\"><style:{story}><text:p>Page <text:page-number>1</text:page-number></text:p></style:{story}></style:master-page>", StringComparison.Ordinal);
+            return SpreadsheetStyleTests.Package(styles, "", "<table:table table:name=\"Orders\" table:style-name=\"Base\"><table:table-column/><table:table-row><table:table-cell office:value-type=\"string\"><text:p>Body</text:p></table:table-cell></table:table-row></table:table>");
+        }
+    }
+
+    [Theory]
     [InlineData("8.5in", "11in", "portrait", "1")]
     [InlineData("11in", "8.5in", "landscape", "1")]
     [InlineData("21cm", "29.7cm", "portrait", "9")]

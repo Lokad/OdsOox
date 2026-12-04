@@ -279,6 +279,7 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
                                 if (flag.SequenceEqual("true") || flag.SequenceEqual("1")) { context.Unsupported("Dynamic print header/footer spacing has no native mapping; fixed spacing is retained."); }
                                 else if (!flag.SequenceEqual("false") && !flag.SequenceEqual("0")) { context.Invalid("A dynamic-spacing boolean is invalid."); }
                             }
+                            else if (ns == Fo && name == "background-color" && value == "transparent") { }
                             else if (ns == Fo && name is "margin-left" or "margin-right" or "margin-top" or "margin-bottom" or "padding" or "padding-left" or "padding-right" or "padding-top" or "padding-bottom"
                                 && (Measure(value, false)?.Inches ?? 0) == 0) { }
                             else { xml.Unsupported("This print header/footer geometry has no preservation mapping."); }
