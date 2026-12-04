@@ -24,9 +24,7 @@ internal sealed partial class OpenFormula
         BindCalendarOperand(scope, "rawDay", call.Arguments[2]);
         Coerce("year", "rawYear"); Coerce("month", "rawMonth"); Coerce("day", "rawDay");
         var y = prefix + "year"; var m = prefix + "month"; var d = prefix + "day";
-        var century = NullYear - NullYear % 100;
-        scope.Bind("expandedYear", "IF(" + y + "<100," + century.ToString(CultureInfo.InvariantCulture) + "+" + y
-            + "+IF(" + y + "<" + (NullYear % 100).ToString(CultureInfo.InvariantCulture) + ",100,0)," + y + ")");
+        scope.Bind("expandedYear", ExpandCalendarYear(y, $"{y}<100"));
         scope.Bind("normalizedYear", prefix + "expandedYear+INT((" + m + "-1)/12)");
         scope.Bind("cycles", "INT((" + prefix + "normalizedYear-2000)/400)");
         // Gregorian 400-year cycles contain exactly 146097 days. The only native
@@ -45,6 +43,13 @@ internal sealed partial class OpenFormula
         return result;
 
         void Coerce(string name, string raw) => scope.Bind(name, TruncateCalendarInteger(prefix + raw));
+    }
+
+    private string ExpandCalendarYear(string year, string shortYear)
+    {
+        var century = (NullYear - NullYear % 100).ToString(CultureInfo.InvariantCulture);
+        var cutoff = (NullYear % 100).ToString(CultureInfo.InvariantCulture);
+        return $"IF({shortYear},{century}+{year}+IF({year}<{cutoff},100,0),{year})";
     }
 
     // Unlike a blank cell, an empty text value is not an integer.

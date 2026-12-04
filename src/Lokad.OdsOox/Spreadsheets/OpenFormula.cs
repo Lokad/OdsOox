@@ -353,6 +353,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "YEARFRAC" => CompileYearFrac(call),
                         _ when IsCalendarDifference(call.Name) => CompileCalendarDifference(call),
                         _ when IsCalendarSize(call.Name) => CompileCalendarSize(call),
+                        _ when IsEasterSunday(call.Name) => CompileEasterSunday(call),
                         "NETWORKDAYS" or NetworkdaysIntl => CompileNetworkdays(call, source.AsSpan(position + 1).TrimStart().IsEmpty),
                         "WORKDAY" or WorkdayIntl => CompileWorkday(call, source.AsSpan(position + 1).TrimStart().IsEmpty),
                         "EDATE" or "EOMONTH" => CompileMonthOffset(call),

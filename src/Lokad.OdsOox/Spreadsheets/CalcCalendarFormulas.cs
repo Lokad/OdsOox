@@ -12,7 +12,40 @@ internal sealed partial class OpenFormula
 
     private static bool IsCalendarDifference(string name) => name is CalcWeeks or CalcMonths or CalcYears;
     private static bool IsCalendarSize(string name) => name is CalcDaysInMonth or CalcDaysInYear or CalcWeeksInYear or CalcIsLeapYear;
-    private static bool IsCalcCalendarAddIn(string name) => IsCalendarDifference(name) || IsCalendarSize(name);
+    private static bool IsEasterSunday(string name) => name is "EASTERSUNDAY" or "ORG.OPENOFFICE.EASTERSUNDAY";
+    private static bool IsCalcCalendarAddIn(string name) => IsCalendarDifference(name) || IsCalendarSize(name) || IsEasterSunday(name);
+
+    private string? CompileEasterSunday(MappedCall call)
+    {
+        RequireArguments(call, 1);
+        if (!ScalarArguments(call)) { return null; }
+        if (!DateCalendarSupported)
+        { return UnsupportedReference(call.Name + " requires a qualified null year and the default 1899-12-30 epoch; this formula is omitted."); }
+
+        var scope = CalendarScope(call, "EasterSunday");
+        var argument = call.Arguments[0];
+        var arithmetic = GeneratedLetArithmetic(argument);
+        var raw = scope.Bind("n.r", Argument(argument), arithmetic ?? GeneratedLetOperand(argument));
+        var number = arithmetic is not null || IsNumericOperand(argument) ? raw : BindCalcCalendarSerial(scope, "n.", raw, pointwise: false);
+        // No magnitude at or above 10000 can round into the supported year domain.
+        var magnitude = scope.Bind("m", $"MIN(ABS({number}),10000)");
+        var rounded = BindApproximateFloorOfBoundedMagnitude(scope, "r.", magnitude);
+        var input = scope.Bind("n.i", $"SIGN({number})*{rounded}");
+        var year = scope.Bind("y", ExpandCalendarYear(input, $"AND({input}>=0,{input}<100)"));
+        var century = scope.Bind("b", $"INT({year}/100)");
+        var yearInCentury = scope.Bind("c", $"MOD({year},100)");
+        var golden = scope.Bind("g", $"MOD({year},19)");
+        var epact = scope.Bind("h",
+            $"MOD(19*{golden}+{century}-INT({century}/4)-INT(({century}-INT(({century}+8)/25)+1)/3)+15,30)");
+        var weekday = scope.Bind("w", $"MOD(32+2*MOD({century},4)+2*INT({yearInCentury}/4)-{epact}-MOD({yearInCentury},4),7)");
+        var offset = scope.Bind("d", $"{epact}+{weekday}-7*INT(({golden}+11*{epact}+22*{weekday})/451)");
+        // Gregorian Easter is this many days after March 22. Move the native
+        // DATE into 2000..2399 so Excel never sees a small year or February 1900.
+        var serial = $"DATE(2000+MOD({year}-2000,400),3,22)+{GregorianCycleDays}*INT(({year}-2000)/400)+{offset}";
+        var formula = scope.Finish(call, $"IF(ISERROR({year}),{year},IF(AND({year}>=1583,{year}<=9956),{serial},#VALUE!))");
+        CheckNesting(formula, call.Name);
+        return formula;
+    }
 
     private string? CompileCalendarSize(MappedCall call)
     {

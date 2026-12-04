@@ -350,7 +350,8 @@ and [criteria and lookups](#criteria-and-lookup-formulas).
 - Text and reference functions include `LEN`, `LEFT`, `RIGHT`, `MID`, `LOWER`, `UPPER`, `TRIM`, `EXACT`,
   `REPLACE`, `REPT`, `SUBSTITUTE`, `ROW`, `COLUMN`, `ROWS`, `COLUMNS`.
 - The `ORG.OPENOFFICE.` prefix applies to `DAYSINMONTH`, `DAYSINYEAR`, `ISLEAPYEAR`,
-  `MONTHS`, `WEEKS`, `WEEKSINYEAR` and `YEARS`.
+  `MONTHS`, `WEEKS`, `WEEKSINYEAR` and `YEARS`. `EASTERSUNDAY` accepts this prefix or the bare
+  spelling saved by Calc.
 
 With the default calendar, scalar comparisons accept cells, literals, arithmetic, concatenation
 and `INDEX` over one worksheet reference. `IF`, `CHOOSE`, `IFERROR` and `IFNA` can
@@ -1001,7 +1002,7 @@ Calendar formulas use the ODF epoch 1899-12-30 and Gregorian years 1–9999,
 subject to the bounds below. Truncation is toward zero. Other epochs require
 omission. `DAYS` and calendar extraction need the default null year.
 `DATEDIF`, `DAYS360`, `YEARFRAC`, business-day functions, month shifts and
-Calc calendar add-ins also need it for possible text operands. The
+Calc calendar add-ins other than `EASTERSUNDAY` also need it for possible text operands. The
 [calendar dependency guard](#calendar-and-number-formats) applies to early typed dates.
 
 | Function | Mapping and bounds |
@@ -1011,6 +1012,7 @@ Calc calendar add-ins also need it for possible text operands. The
 | `MINUTE`, `SECOND` | ODF nearest-second rounding (half ties away from zero) with 0–59 results, ISO field precision and large serials. |
 | `DATE(year;month;day)` | Truncates fields and rolls months and days across years. Results outside 1582-10-15–9999-12-31 give `#VALUE!`. Years 0–99 use the 1930–2029 default window or an explicit positive null year through 9999. |
 | `TODAY()`, `NOW()` | Live local date or date and time. |
+| Calc `EASTERSUNDAY(year)` | Computes Gregorian Easter from a scalar year in 1583–9956. Whole years use Calc integer coercion and years 0–99 use the saved null-year window. Excel can calculate negative results as numbers but cannot display them in date-formatted cells. |
 | `DAYS(end;start)` | Subtracts scalar serials with fractions. Date text uses Gregorian `DATEVALUE` rules, including when mixed with numbers. Calc can retain time fractions in text. |
 | `DATEDIF(start;end;unit)` | Floors serials. Units `d`, `m`, `y`, `md`, `ym`, `yd` ignore case. Gregorian anniversaries roll excess days into the next month. Day counts accept signed 32-bit serials. Reversed dates yield `#VALUE!`. |
 | `DAYS360(start;end;method)` | Truncates Gregorian serials and counts days in 30-day months. Omitted or false uses directional U.S. counting with its starting February month-end rule. True uses European counting and caps both days at 30. |
