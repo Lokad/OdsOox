@@ -41,6 +41,10 @@ public sealed class SpreadsheetPrintTests
     [InlineData("5.0398in", "7.1654in", "portrait", "88")]
     [InlineData("6.378in", "9.0161in", "portrait", "28")]
     [InlineData("8.661in", "4.3307in", "landscape", "27")]
+    [InlineData("12.7563in", "18.0311in", "portrait", "29")]
+    [InlineData("12.7563in", "9.0161in", "landscape", "30")]
+    [InlineData("4.4882in", "6.378in", "portrait", "31")]
+    [InlineData("9.0161in", "4.4882in", "landscape", "32")]
     public async Task CalcPaperAliasesPreserveNamedPageSizes(string width, string height, string orientation, string paper)
     {
         using var input = Input($"fo:page-width=\"{width}\" fo:page-height=\"{height}\" style:print-orientation=\"{orientation}\"", "", "");
@@ -69,6 +73,8 @@ public sealed class SpreadsheetPrintTests
     [InlineData("4.1374in", "5.8272in")]
     [InlineData("9.839in", "13.898in")]
     [InlineData("6.3819in", "9.0161in")]
+    [InlineData("9.0193in", "12.7563in")]
+    [InlineData("4.4917in", "6.378in")]
     [InlineData("10.1181in", "14.3307in")]
     [InlineData("9.8425in", "13.9366in")]
     public async Task CalcPaperAliasesDoNotRoundNearbyOrAmbiguousPaperSizes(string width, string height)

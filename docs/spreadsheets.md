@@ -1763,7 +1763,7 @@ retain every print cell. Settings preserve common paper sizes, orientation, marg
 centering, grid, headings, end comments, first-page numbering and contiguous print titles. Missing
 margins use zero. Calc's referenced page layouts use 2 cm per missing edge when the workbook has
 no default page layout. Calc's exact saved decimal-inch dimensions for A2 through A6, ISO B4
-and B5, JIS B5 and B6, and C5 and DL envelopes map to native paper IDs.
+and B5, JIS B5 and B6, and C3 through C6, C65 and DL envelopes map to native paper IDs.
 
 | Layout | Supported behavior and limits |
 | --- | --- |
