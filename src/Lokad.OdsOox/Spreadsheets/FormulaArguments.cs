@@ -629,9 +629,9 @@ internal sealed partial class OpenFormula
         return "SUBTOTAL(" + code.ToString(CultureInfo.InvariantCulture) + "," + string.Join(',', call.Arguments.Skip(1).Select(TokenText)) + ")";
     }
 
-    private string? CompileTrend(MappedCall call, bool wholeCell)
+    private string? CompileRegressionPrediction(MappedCall call, bool wholeCell)
     {
-        const string unsupported = "Unsupported formula function: TREND.";
+        var unsupported = $"Unsupported formula function: {call.Name}.";
         if (!wholeCell || namedDefinition || validationScalar || validationRange || InArrayCalculation()
             || call.Arguments.Count is < 3 or > 4
             || !IsLocalCriteriaVector(call.Arguments[0], out var height)
@@ -650,7 +650,7 @@ internal sealed partial class OpenFormula
         var native = NativeCall(call.Name, call.Arguments.Select(TokenText));
         var expression = $"IF(IFERROR(AND(ISREF({knownY}),ISREF({knownX}){pointTest}),FALSE()),{native},{ReferenceErrorFormula})";
         CheckNesting(expression, call.Name);
-        context.Unsupported("TREND retains the native fit, whose results can differ between editors for singular or nonnumeric data. A deleted training range can retain #REF! where Calc reopens the ODS with Err:502.");
+        context.Unsupported($"{call.Name} retains the native fit, whose results can differ between editors for singular or nonnumeric data. A deleted training range can retain #REF! where Calc reopens the ODS with Err:502.");
         return expression;
     }
 

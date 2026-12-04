@@ -12,6 +12,8 @@ public sealed class SpreadsheetTrendTests
     [InlineData("TREND([.A1:.A5];[.B1:.B5];[.C1])", "TREND(A1:A5,B1:B5,C1)", ",ISREF(C1)")]
     [InlineData("TREND([.A1:.A5];[.B1:.B5];[.C1];FALSE())", "TREND(A1:A5,B1:B5,C1,FALSE())", ",ISREF(C1)")]
     [InlineData("TREND([.A1:.A5];[.B1:.B5];2;TRUE())", "TREND(A1:A5,B1:B5,2,TRUE())", "")]
+    [InlineData("GROWTH([.A1:.A5];[.B1:.B5];[.C1])", "GROWTH(A1:A5,B1:B5,C1)", ",ISREF(C1)")]
+    [InlineData("GROWTH([.A1:.A5];[.B1:.B5];2;FALSE())", "GROWTH(A1:A5,B1:B5,2,FALSE())", "")]
     public async Task SinglePredictionRetainsNativeFitAndReferencesWithLossPermission(string source, string native, string point)
     {
         using var input = Input(source);
@@ -31,14 +33,17 @@ public sealed class SpreadsheetTrendTests
     }
 
     [Theory]
-    [InlineData("TREND([.A1:.A5];[.B1:.B4];[.C1])")]
-    [InlineData("TREND([.A1:.A5];[.B1:.B5];[.C1:.C2])")]
-    [InlineData("TREND([.A1:.A5];[.B1:.C5];[.D1])")]
-    [InlineData("TREND([.A1:.A5];[.B1:.B5];[.C1];[.D1])")]
-    [InlineData("1+TREND([.A1:.A5];[.B1:.B5];[.C1])")]
-    public async Task OtherTrendUsesRetainOnlyTheSavedValue(string source)
+    [InlineData("TREND([.A1:.A5];[.B1:.B4];[.C1])", "TREND")]
+    [InlineData("TREND([.A1:.A5];[.B1:.B5];[.C1:.C2])", "TREND")]
+    [InlineData("TREND([.A1:.A5];[.B1:.C5];[.D1])", "TREND")]
+    [InlineData("TREND([.A1:.A5];[.B1:.B5];[.C1];[.D1])", "TREND")]
+    [InlineData("1+TREND([.A1:.A5];[.B1:.B5];[.C1])", "TREND")]
+    [InlineData("GROWTH([.A1:.A5];[.B1:.B4];[.C1])", "GROWTH")]
+    [InlineData("GROWTH([.A1:.A5];[.B1:.B5];[.C1:.C2])", "GROWTH")]
+    [InlineData("1+GROWTH([.A1:.A5];[.B1:.B5];[.C1])", "GROWTH")]
+    public async Task OtherRegressionShapesRetainOnlyTheSavedValue(string source, string function)
     {
-        using var output = await ConvertLossy(source, "Unsupported formula function: TREND.");
+        using var output = await ConvertLossy(source, $"Unsupported formula function: {function}.");
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
         Assert.Null(cell.Element(S + "f"));
