@@ -447,8 +447,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         && IsAggregateQuantileBlankChoice(call) && ReferenceEquals(rendered, expression))
                     { aggregateQuantileBlankChoice = rendered; }
                     if (call.Name == "N" && call.Arguments is [var numeric] && IsLiveAuthoredCell(numeric)
-                        && frames.Count != 0 && frames[^1].Mapped is { Name: "COUNTIF" or "SUMIF", Arguments.Count: 1 } criteria)
-                    { criteria.LiveNumericCriterionArgument = call.Opening; }
+                        && frames.Count != 0 && frames[^1].Mapped is { } criteria
+                        && IsOrderedCriterionPosition(criteria))
+                    { criteria.LiveNumericCriterion = (call.Opening, tokens[Unwrap(numeric).Start].Text); }
                     if (countLogicalCondition is { } liveCondition && ReadWorksheetCountLogicalNumber(call, rendered) is { } liveNumber)
                     { countLogicalCondition = liveCondition with { LiveNumber = liveNumber }; }
                     var countPredicate = ReadWorksheetCountPredicate(call, rendered);

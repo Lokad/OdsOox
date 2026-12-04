@@ -12,7 +12,7 @@ internal sealed partial class OpenFormula
         public int Opening { get; } = opening;
         public int Sequence { get; } = sequence;
         public int PrefixLength { get; } = prefixLength;
-        public int LiveNumericCriterionArgument { get; set; } = -1;
+        public (int Opening, string Reference)? LiveNumericCriterion { get; set; }
         public int? StackEagerFrom { get; set; }
         public bool LaterLogicalErrorInspector { get; init; }
         public bool FinanceIndex { get; init; }

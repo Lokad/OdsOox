@@ -15,7 +15,7 @@ internal sealed partial class OpenFormula
 
     private string? CompileCriteria(MappedCall call, bool wholeCell)
     {
-        if (IsMultipleCriteria(call.Name)) { return CompileMultipleCriteria(call); }
+        if (IsMultipleCriteria(call.Name)) { return CompileMultipleCriteria(call, wholeCell); }
         if (call.Arguments.Count is < 2 or > 3 || call.Name == "COUNTIF" && call.Arguments.Count != 2) { Invalid(); }
         if (call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
         var source = StaticArea(call.Arguments[0]);
@@ -41,16 +41,38 @@ internal sealed partial class OpenFormula
             || call.Name == "SUMIF" && (call.Arguments.Count != 3 || !VectorLength(call.Arguments[2], out var valueHeight) || valueHeight != height))
         { return null; }
 
-        var (start, end) = Unwrap(call.Arguments[1]);
-        if (end != start + 3 || tokens[start].Text is not ("\">=\"" or "\">\"" or "\"<=\"" or "\"<\"")
-            || tokens[start + 1].Text != "&" || call.LiveNumericCriterionArgument != start + 2)
-        { return null; }
+        if (ReadLiveOrderedCriterion(call, 1) is not { } criterion) { return null; }
+        var (comparison, input, _, _) = criterion;
+        var native = call.Name == "COUNTIF" ? NativeCall(call.Name, [range, criterion.Text])
+            : NativeCall(call.Name, [range, criterion.Text, values]);
+        var excel = CompileLiveOrderedCriteriaResult(call, range, values, comparison, input, null);
+        var expression = $"IF({CalcRegexAvailable},{native},IF(ISERROR({input}),{input},{excel}))";
+        CheckNesting(expression, call.Name);
+        return expression;
+    }
 
-        var comparison = tokens[start].Text[1..^1];
+    private static bool IsOrderedCriterionPosition(MappedCall call) => call.Name switch
+    {
+        "COUNTIF" or "SUMIF" => call.Arguments.Count == 1,
+        "COUNTIFS" => call.Arguments.Count is 1 or 3,
+        "SUMIFS" => call.Arguments.Count is 2 or 4,
+        _ => false
+    };
+
+    private (string Comparison, string Input, string Reference, string Text)? ReadLiveOrderedCriterion(MappedCall call, int index)
+    {
+        var (start, end) = Unwrap(call.Arguments[index]);
+        if (end != start + 3 || tokens[start].Text is not ("\">=\"" or "\">\"" or "\"<=\"" or "\"<\"")
+            || tokens[start + 1].Text != "&" || call.LiveNumericCriterion is not { } live || live.Opening != start + 2)
+        { return null; }
+        var op = tokens[start].Text;
         var input = tokens[start + 2].Text;
-        var criterion = $"{tokens[start].Text}&{input}";
-        var native = call.Name == "COUNTIF" ? NativeCall(call.Name, [range, criterion])
-            : NativeCall(call.Name, [range, criterion, values]);
+        return (op[1..^1], input, live.Reference, op + "&" + input);
+    }
+
+    private string CompileLiveOrderedCriteriaResult(
+        MappedCall call, string range, string values, string comparison, string input, string? fixedPredicate)
+    {
         var scope = new LetScope(CalendarPrefix(call, "_xlpm.criteria.", nested: true), nested: true);
         var raw = scope.Bind("raw", input);
         var rendered = scope.Bind("t.text", BindCalcNumberText(scope, "t.", raw, pointwise: false, out var integral));
@@ -61,23 +83,22 @@ internal sealed partial class OpenFormula
         // The shared comparison bindings are pointwise on these numeric operands.
         var (available, difference) = BindComparisonDifference(scope, key, threshold);
         var compare = $"IF({available},{difference}{comparison}0,SIGN({key}){comparison}SIGN({threshold}))";
-        var result = CompileCriteriaResult(call.Name, $"IF({valid},--({compare}),0)", values, nesting: 1);
-        var expression = $"IF({CalcRegexAvailable},{native},IF(ISERROR({input}),{input},{scope.Finish(call, result)}))";
-        CheckNesting(expression, call.Name);
-        return expression;
+        var mask = $"IF({valid},--({compare}),0)";
+        if (fixedPredicate is not null) { mask = $"({mask})*({fixedPredicate})"; }
+        return scope.Finish(call, CompileCriteriaResult(call.Name, mask, values, nesting: 1));
+    }
 
-        bool VectorLength((int Start, int End) argument, out int length)
-        {
-            var (first, last) = Unwrap(argument);
-            length = 0;
-            if (last != first + 1 || tokens[first] is not
-                { AuthoredReference: true, ContainsAbsentWorksheet: false, Area: { } area }
-                || area.First.Shape != 0)
-            { return false; }
-            var (left, top, right, bottom) = CriteriaBounds(area);
-            length = bottom - top + 1;
-            return left == right;
-        }
+    private bool VectorLength((int Start, int End) argument, out int length)
+    {
+        var (first, last) = Unwrap(argument);
+        length = 0;
+        if (last != first + 1 || tokens[first] is not
+            { AuthoredReference: true, ContainsAbsentWorksheet: false, Area: { } area }
+            || area.First.Shape != 0)
+        { return false; }
+        var (left, top, right, bottom) = CriteriaBounds(area);
+        length = bottom - top + 1;
+        return left == right;
     }
 
     private static string BindOrderedCriteriaThreshold(LetScope scope, string raw, string rendered, string integral)
@@ -101,13 +122,70 @@ internal sealed partial class OpenFormula
         return $"IF({integral},{raw},IF({upper},IF({exact},{raw},2*VALUE({half})),VALUE({rendered})))";
     }
 
-    private string? CompileMultipleCriteria(MappedCall call)
+    private string? TryCompileCombinedOrderedCriteria(MappedCall call, int first, string values)
+    {
+        if (namedDefinition || validationScalar || validationRange || InArrayCalculation()
+            || call.Name is not ("COUNTIFS" or "SUMIFS") || call.Arguments.Count != first + 4
+            || call.LiveNumericCriterion is null)
+        { return null; }
+
+        var live = ReadLiveOrderedCriterion(call, first + 1);
+        var liveFirst = live is not null;
+        live ??= ReadLiveOrderedCriterion(call, first + 3);
+        if (live is not { } criterion || criterion.Reference.Contains('!')) { return null; }
+
+        if (!IsLocalCriteriaVector(call.Arguments[first], out var height)
+            || !IsLocalCriteriaVector(call.Arguments[first + 2], out var secondHeight) || secondHeight != height
+            || first == 1 && (!IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) || valueHeight != height))
+        { return null; }
+        var literal = call.Arguments[liveFirst ? first + 3 : first + 1];
+        if (!TryNumericLiteral(literal, out _)) { return null; }
+
+        var firstRange = TokenText(call.Arguments[first]);
+        var secondRange = TokenText(call.Arguments[first + 2]);
+        var (range, other) = liveFirst ? (firstRange, secondRange) : (secondRange, firstRange);
+        var fixedPredicate = CriteriaPredicate(literal, other, out _);
+        var excel = CompileLiveOrderedCriteriaResult(call, range, values, criterion.Comparison, criterion.Input, fixedPredicate);
+        var literalText = TokenText(literal);
+        var native = NativeCall(call.Name, first == 0
+            ? [firstRange, liveFirst ? criterion.Text : literalText, secondRange, liveFirst ? literalText : criterion.Text]
+            : [values, firstRange, liveFirst ? criterion.Text : literalText, secondRange, liveFirst ? literalText : criterion.Text]);
+
+        // A missing value range remains #REF! in Calc, including after reload.
+        // Leave criterion range failures to native Calc, where reload can change their error code.
+        if (first == 1) { native = GuardReference($"ISREF({values})", native); }
+        var valueReference = first == 1 ? $"ISREF({values})," : "";
+        var valueSize = first == 1 ? $",ROWS({values})=ROWS({range})" : "";
+        excel = $"IF(AND(ROWS({other})=ROWS({range}){valueSize}),{excel},VALUE(\"range size\"))";
+        excel = GuardReference($"AND({valueReference}ISREF({other}),ISREF({range}))", excel);
+        // Calc gives a live threshold error priority over failed vectors in either order.
+        var input = criterion.Input;
+        var expression = GuardReference($"ISREF({criterion.Reference})",
+            $"IF(ISERROR({input}),{input},IF({CalcRegexAvailable},{native},{excel}))");
+        CheckNesting(expression, call.Name);
+        context.Unsupported("The XLSX COUNTIFS or SUMIFS formula retains #REF! for a deleted criteria range. Calc can reopen the ODS with Err:504 for that range. Lossy conversion retains the live criteria.");
+        return expression;
+
+        static string GuardReference(string test, string value) => $"IF(IFERROR({test},FALSE()),{value},{ReferenceErrorFormula})";
+    }
+
+    private bool IsLocalCriteriaVector((int Start, int End) argument, out int length)
+    {
+        var (start, end) = Unwrap(argument);
+        length = 0;
+        return end == start + 1 && tokens[start] is
+            { AuthoredReference: true, Area: { First.Sheet: null, Last.Sheet: null } area }
+            && area.First.Row < area.Last.Row && VectorLength(argument, out length);
+    }
+
+    private string? CompileMultipleCriteria(MappedCall call, bool wholeCell)
     {
         var first = call.Name == "COUNTIFS" ? 0 : 1;
         if (call.Arguments.Count < first + 2 || (call.Arguments.Count - first) % 2 != 0
             || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
         var basis = StaticArea(call.Arguments[0]);
         if (basis is null) { return null; }
+        if (wholeCell && TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text) is { } ordered) { return ordered; }
         var bounds = CriteriaBounds(basis.Value.Area);
         var predicates = new List<string>((call.Arguments.Count - first) / 2); var nesting = 0;
         for (var index = first; index < call.Arguments.Count; index += 2)

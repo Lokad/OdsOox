@@ -150,6 +150,34 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("""COUNTIFS([.A1:.A3];">="&N([.D1]);[.B1:.B3];0)""", """COUNTIFS(A1:A3,">="&N(D1),B1:B3,0)""")]
+    [InlineData("""SUMIFS([.C1:.C3];[.B1:.B3];1;[.A1:.A3];"<"&N([.D1]))""", """SUMIFS(C1:C3,B1:B3,1,A1:A3,"<"&N(D1))""")]
+    public async Task CombinedLiveCriteriaAreDiagnosedAndRetainNativeReferences(string source, string native)
+    {
+        await AssertFailure(source, UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedContent);
+        using var input = Input(source);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Contains("Err:504", Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.StartsWith("IF(IFERROR(ISREF(D1),FALSE()),IF(ISERROR(N(D1)),N(D1),", formula.Value, StringComparison.Ordinal);
+        Assert.Contains(native, formula.Value);
+        Assert.Contains("ISREF(B1:B3),ISREF(A1:A3)", formula.Value);
+        Assert.Contains("ROWS(B1:B3)=ROWS(A1:A3)", formula.Value);
+        Assert.Contains("ISLOGICAL(B1:B3)", formula.Value);
+        Assert.Contains("POWER(2,-48)", formula.Value);
+        Assert.EndsWith(",INDEX(0,2,1))", formula.Value, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("COUNTIF()")]
     [InlineData("COUNTIF([.A1])")]
     [InlineData("COUNTIF([.A1];1;[.B1])")]
@@ -225,6 +253,11 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("""SUMIF([.A1:.A3];">="&N([.C1]))""")]
     [InlineData("""COUNTIF([.A1:.C1];">="&N([.D1]))""")]
     [InlineData("""1+COUNTIF([.A1:.A3];">="&N([.C1]))""")]
+    [InlineData("""COUNTIFS([.A1:.A3];">="&N([.D1]);[.B1:.B3];">"&N([.E1]))""")]
+    [InlineData("""COUNTIFS([.A1:.A3];">="&N([.D1]);[.B1:.B3];"a*")""")]
+    [InlineData("""COUNTIFS([.A1:.A3];">="&N([.D1]);[.B1:.B4];1)""")]
+    [InlineData("""COUNTIFS([.A1:.C1];">="&N([.D1]);[.A2:.C2];1)""")]
+    [InlineData("""1+COUNTIFS([.A1:.A3];">="&N([.D1]);[.B1:.B3];1)""")]
     public async Task UnqualifiedCriteriaFailStrictAndRetainTheOriginalCacheWithLossPermission(string source)
     {
         await AssertFailure(source, UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedContent);
