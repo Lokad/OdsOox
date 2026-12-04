@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseContentFontFaces, ConversionContext context)
+internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseContentFontFaces, bool calcProducer, ConversionContext context)
 {
     public const string Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
     private const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
@@ -90,6 +90,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
         var patch = new StylePatch { DataStyle = dataStyle is null || family != StyleFamily.Cell ? null : new NumberStyleReference(document, dataStyle), MasterPage = master };
         string? watermarkSource = null;
         var activeRasterColor = false;
+        var printStyle = calcProducer && scope == StyleScope.StylesAutomatic && !isDefault && family is StyleFamily.Paragraph or StyleFamily.Text;
         var deferWatermark = context.AllowsLossy && scope == StyleScope.ContentAutomatic && !isDefault && parent is null;
         var localTabStyle = scope == StyleScope.ContentAutomatic && !isDefault && family == StyleFamily.Paragraph ? name : null;
         var namedShapeBold = scope == StyleScope.Named && document && !isDefault && family == StyleFamily.Graphic
@@ -130,7 +131,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                     if (!seen.Add(property)) { context.Invalid("A style property group is duplicated."); }
                     var next = ReadProperties(xml, property, document, family.Value, isDefault,
                         localTabStyle, scope == StyleScope.ContentAutomatic && !isDefault && family == StyleFamily.Graphic ? name : null,
-                        shapeBold, deferWatermark, ref watermarkSource, ref activeRasterColor);
+                        printStyle, shapeBold, deferWatermark, ref watermarkSource, ref activeRasterColor);
                     if (family == StyleFamily.Graphic && patch.Direction is { } priorMode && next.Direction is { } nextMode && priorMode != nextMode)
                     { context.Invalid("Graphic and paragraph writing modes in one graphic style must agree."); }
                     var admitsTabStops = property == "paragraph-properties" && family is StyleFamily.Graphic or StyleFamily.Paragraph;
@@ -165,8 +166,21 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
             && (exponent < 0 || OdfLexical.TryDouble(text, out var scalar) && scalar == 0);
     }
 
+    private static PrintTextPosition? PrintPosition(string value)
+    {
+        var text = value.AsSpan().Trim(" \t\r\n");
+        var separator = text.IndexOfAny(" \t\r\n");
+        if (separator < 0) { return null; }
+        var shift = text[..separator];
+        var size = text[(separator + 1)..].Trim(" \t\r\n");
+        if (shift is "0%" && size is "100%") { return PrintTextPosition.Baseline; }
+        if (size is not "58%") { return null; }
+        return shift switch { "101%" => PrintTextPosition.Superscript, "-101%" => PrintTextPosition.Subscript, _ => null };
+    }
+
     private StylePatch ReadProperties(XmlPart xml, string property, bool document, StyleFamily family, bool isDefault,
-        string? localTabStyle, string? localGraphicStyle, bool shapeBold, bool deferWatermark, ref string? watermarkSource, ref bool activeRasterColor)
+        string? localTabStyle, string? localGraphicStyle, bool printStyle, bool shapeBold, bool deferWatermark,
+        ref string? watermarkSource, ref bool activeRasterColor)
     {
         var patch = new StylePatch();
         var automatic = property == "text-properties" ? xml.Reader.GetAttribute("use-window-font-color", Style) : null;
@@ -197,6 +211,8 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                     { font = font with { Kerning = Boolean(value.AsSpan().Trim(" \t\r\n")) }; }
                     else if (ns == Fo && name == "color") { font = font with { Color = Color(value) }; }
                     else if (ns == Style && name == "use-window-font-color") { }
+                    else if (printStyle && ns == Style && name == "text-position" && PrintPosition(value) is { } position)
+                    { font = font with { PrintPosition = position }; }
                     else if (name == "opacity" && ns is DocumentTheme.SourceNamespace or Draw)
                     {
                         var opacity = OdfOpacity.Read(value, context);

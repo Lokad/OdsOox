@@ -73,6 +73,48 @@ public sealed class SpreadsheetHeaderTests
     }
 
     [Fact]
+    public async Task CalcPrintTextPositionKeepsNativeFieldsAndRestoresNestedDefaults()
+    {
+        using var input = PrintPositionSource("101% 58%", "LibreOffice/26.8.2.2", true);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var actual = SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "oddHeader").Single().Value;
+        Assert.Equal(Prefix + "A&XB&P&XD&XE&X&YC&YF", actual);
+    }
+
+    [Theory]
+    [InlineData("40% 75%", "LibreOffice/26.8.2.2", true)]
+    [InlineData("101% 58%", "LibreOffice/26.8.2.2", false)]
+    [InlineData("101% 58%", "Other producer", true)]
+    public async Task UnqualifiedPrintTextPositionsStillRequireLossPermission(string position, string producer, bool automatic)
+    {
+        using var input = PrintPositionSource(position, producer, automatic);
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+    }
+
+    private static MemoryStream PrintPositionSource(string position, string producer, bool automatic)
+    {
+        var formats = $"""
+            <style:style style:name="Up" style:family="text"><style:text-properties style:text-position="{position}"/></style:style>
+            <style:style style:name="Down" style:family="text"><style:text-properties style:text-position="-101% 58%"/></style:style>
+            <style:style style:name="Flat" style:family="text"><style:text-properties style:text-position="0% 100%"/></style:style>
+            """;
+        var styles = $"""
+            <office:styles>{(automatic ? "" : formats)}</office:styles>
+            <office:automatic-styles>{(automatic ? formats : "")}
+              <style:page-layout style:name="Page"><style:page-layout-properties {SpreadsheetPrintTests.Letter}/>{Geometry}</style:page-layout>
+            </office:automatic-styles>
+            <office:master-styles><style:master-page style:name="Master" style:page-layout-name="Page">
+              <style:header><text:p>A<text:span text:style-name="Up">B<text:page-number>3</text:page-number><text:span text:style-name="Flat">D</text:span>E</text:span><text:span text:style-name="Down">C</text:span>F</text:p></style:header>
+            </style:master-page></office:master-styles>
+            """;
+        var input = SpreadsheetStyleTests.Package(styles, "", "<table:table table:name=\"Sheet\"><table:table-column/><table:table-row/></table:table>");
+        MetadataTestPackages.WithMetadata(input, $"<meta:generator>{producer}</meta:generator>");
+        return input;
+    }
+
+    [Fact]
     public async Task VariantFlagsDuplicateMissingPartnerStoriesAndKeepExplicitBlankVariants()
     {
         using var input = Source("<style:header><text:p>odd</text:p></style:header><style:header-left style:display=\"false\"/><style:footer><text:p>footer</text:p></style:footer><style:footer-first><text:p>first</text:p></style:footer-first>", Geometry, "");

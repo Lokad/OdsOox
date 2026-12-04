@@ -1,10 +1,13 @@
 namespace Lokad.OdsOox;
 
+internal enum PrintTextPosition { Baseline, Superscript, Subscript }
+
 internal sealed record FontSpec(string Name, double Size, bool Bold, bool Italic, string UnderlineStyle, string UnderlineType, bool Strike, string? Color)
 {
     public bool BoldShapeUnderline { get; init; }
     public FontFamilyKind? Family { get; init; }
     public bool? AutomaticColor { get; init; }
+    public PrintTextPosition PrintPosition { get; init; }
     public bool? Kerning { get; init; }
     public string? UnderlineColor { get; init; }
     public bool ImplicitShapeUnderlineType { get; init; }
@@ -49,6 +52,7 @@ internal sealed record FontPatch
     public bool SingleShapeUnderline { get; init; }
     public string? Color { get; init; }
     public bool? AutomaticColor { get; init; }
+    public PrintTextPosition? PrintPosition { get; init; }
     public bool? Kerning { get; init; }
     public SpreadsheetTextLanguages? Languages { get; init; }
     public int Characters => checked(Latin.Characters + Asian.Characters + Complex.Characters + (int)(Languages?.Characters ?? 0));
@@ -87,6 +91,7 @@ internal sealed record FontPatch
         SingleShapeUnderline = child.SingleShapeUnderline || child.UnderlineStyle is null && child.UnderlineType is null && SingleShapeUnderline,
         Strike = child.Strike ?? Strike, Color = child.Color ?? Color,
         AutomaticColor = child.AutomaticColor ?? AutomaticColor,
+        PrintPosition = child.PrintPosition ?? PrintPosition,
         Kerning = child.Kerning ?? Kerning,
         Languages = Languages?.Overlay(child.Languages) ?? child.Languages
     };

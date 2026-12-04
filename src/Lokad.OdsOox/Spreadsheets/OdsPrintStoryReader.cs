@@ -18,6 +18,7 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
     private readonly List<(int Depth, FontSet Font)> frames = [];
     private FontSet font = FontSet.Initial;
     private FontSpec? emitted;
+    private PrintTextPosition emittedPosition;
     private FontSet? pending;
     private readonly StringBuilder literal = new(256);
     private FontSet literalFont = FontSet.Initial;
@@ -28,6 +29,7 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
     private string alignment = "center";
     private bool lastWasField;
     private bool clipped;
+    private bool positionedText;
     private double largestRunPoints;
     private IMemoryReservation? scratch;
 
@@ -83,7 +85,7 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
             }
         }
         var text = display ? output.ToString() : "";
-        var points = display && !clipped && !text.Contains('\n') ? largestRunPoints : 0;
+        var points = display && !clipped && !positionedText && !text.Contains('\n') ? largestRunPoints : 0;
         return (text, display, points);
     }
 
@@ -92,7 +94,7 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
         FlushLiteral(); textScript = TextScript.Latin;
         alignment = name;
         Add(name switch { "left" => "&L", "right" => "&R", _ => "&C" });
-        paragraph = false; emitted = null; lastWasField = false;
+        paragraph = false; emitted = null; emittedPosition = PrintTextPosition.Baseline; lastWasField = false;
     }
 
     private async Task ReadParagraphAsync(XmlPart xml, bool document)
@@ -354,7 +356,9 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
     }
     private void MeasureRun()
     {
-        if (emitted is { } current) { largestRunPoints = Math.Max(largestRunPoints, current.Size); }
+        if (emitted is not { } current) { return; }
+        positionedText |= emittedPosition != PrintTextPosition.Baseline;
+        largestRunPoints = Math.Max(largestRunPoints, current.Size);
     }
 
     private void Flush()
@@ -365,6 +369,15 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
         pending = null; AppendLiteral(" ", previous);
     }
     private void Format(FontSpec value)
+    {
+        var position = value.PrintPosition;
+        FormatFont(position == PrintTextPosition.Baseline ? value : value with { PrintPosition = PrintTextPosition.Baseline });
+        if (emittedPosition == position) { return; }
+        TogglePosition(emittedPosition);
+        TogglePosition(position);
+        emittedPosition = position;
+    }
+    private void FormatFont(FontSpec value)
     {
         if (emitted == value) { return; }
         if (value.AutomaticColor == true)
@@ -387,6 +400,11 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
         }
         if ((previous?.Strike ?? false) != value.Strike) { Add("&S"); }
         emitted = value;
+    }
+    private void TogglePosition(PrintTextPosition position)
+    {
+        if (position == PrintTextPosition.Superscript) { Add("&X"); }
+        else if (position == PrintTextPosition.Subscript) { Add("&Y"); }
     }
     private bool Add(string value)
     {

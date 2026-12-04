@@ -1787,6 +1787,9 @@ JIS B5/B6 and C3–C6, C65, DL and #9–#11 envelopes. Exact standard measuremen
 | Header and footer fields | Live page number/count, sheet name, file name/path and plain date/time. Calc's generated two-decimal style stays live with canonical date or nanosecond time caches. A generated live title uses the metadata title as literal text if it fits, contains only printable ASCII or Latin-1 letters and starts with neither `+` nor `-`. Other title cases and fixed, adjusted, unrecognized, formatted or explicitly valued fields keep their caches. Literal and cache fallbacks warn. |
 | Header and footer length | Up to 255 UTF-16 code units per encoded variant. With loss permission, excess length warns and truncates between complete commands and Unicode scalars. |
 
+Calc automatic header and footer styles retain `101% 58%` superscript, `-101% 58%` subscript,
+and `0% 100%` baseline resets. Other text positions require loss permission.
+
 Loss permission covers Latin fallback for script-specific fonts in live names and dates, fractional
 sizes, automatic color, images, tables, dynamic sizing or spacing, borders and backgrounds. A
 lossy automatic Calc header or footer reserves the larger of its minimum height and body gap. At 100%
