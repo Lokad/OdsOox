@@ -1099,6 +1099,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var supportsSeriesFill = bars || area || circular || filledRadar || bubble;
         var worksheetLinked = link == "..";
         var worksheetDateLine = worksheetLinked && line;
+        var worksheetDateColumn = worksheetLinked && bars;
         var requiresAutomaticLegendLayout = numericX || area || radar;
         var supportsLegendPaint = worksheetLinked && (line || bars || requiresAutomaticLegendLayout) || chartLocal && (bars || area || circular);
         var localTable = false;
@@ -1143,6 +1144,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var qualifiedDateIntervals = true;
         ChartDateIntervals? dateIntervals = null;
         var qualifiedDateLinePlot = false;
+        var qualifiedDateColumnPlot = false;
         var hasStockVolume = false;
         await ChildrenAsync(xml, async () =>
         {
@@ -1228,6 +1230,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     && style.DataLabel == default && style.Graphic == default;
                 qualifiedDateLinePlot = worksheetDateLine && qualifiedPlotAttributes && !plotVertical && !groupedLine
                     && style?.HasThreeDimensionalProperty != true && !manualPosition && !manualSize && !smooth && blankMode == ChartBlankMode.Gap;
+                qualifiedDateColumnPlot = worksheetDateColumn && qualifiedPlotAttributes && !plotVertical
+                    && grouping == ChartGrouping.Standard && !manualPosition && !manualSize
+                    && style?.HasThreeDimensionalProperty != true && style?.BlankMode is (null or ChartBlankMode.Gap)
+                    && lineSeriesStart is null && secondaryXAxis is null && secondaryYAxis is null;
                 if (automaticLegendLayout && worksheetLinked)
                 {
                     var markerOnlyRadar = lineRadar && series.Count != 0 && series[0].Stroke.Visible == false;
@@ -1336,9 +1342,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
         CompleteLegendPaint(false);
         var dateCategoryFormat = BindDateCategoryFormat();
-        if (worksheetDateLine && dateCategory && dateCategoryFormat is null && valid)
+        if ((worksheetDateLine || worksheetDateColumn) && dateCategory && dateCategoryFormat is null && valid)
         {
-            context.Unsupported("A line date axis requires an automatic unstacked plot, straight series without trendlines, automatic spacing or intervals in whole days, months or years, and equal worksheet ranges with a linked date format. Text categories are used.");
+            context.Unsupported(worksheetDateLine
+                ? "A line date axis requires an automatic unstacked plot, straight series without trendlines, automatic spacing or intervals in whole days, months or years, and equal worksheet ranges with a linked date format. Text categories are used."
+                : "A column date axis requires an automatic clustered column plot, automatic date spacing and equal worksheet ranges with a linked date format. Text categories are used.");
         }
         CheckStyleUses();
 
@@ -1503,7 +1511,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 { DataStyle: { } name, LinkNumberFormat: true, Scale: { Logarithmic: false, Minimum: null, Maximum: null },
                     Ticks: { MajorInterval: null, MinorDivisor: null } }
                 || numberFormats?.FindDefinition(new(false, name)) is not { Kind: NumberFormatKind.Date, Picture: { ExtendedCode: null } picture }
-                || !hasStockVolume && (!qualifiedDateLinePlot || categories is not { IsRectangle: false } dates
+                || !hasStockVolume && (!(qualifiedDateLinePlot || qualifiedDateColumnPlot) || categories is not { IsRectangle: false } dates
                     || series.Exists(item => item.Values.Count != dates.Count || item.Trendlines is not null)))
             { return null; }
             return RetainNumberFormat(picture);
@@ -2202,7 +2210,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 else if (isX) { xAxis = axis; }
                 else { yAxis = axis; }
                 var axisType = reader.GetAttribute("axis-type", Chart);
-                var date = (stock || worksheetDateLine) && isX && !secondary && axisType is null or "auto"
+                var date = (stock || worksheetDateLine || worksheetDateColumn) && isX && !secondary && axisType is null or "auto"
                     && reader.GetAttribute("axis-type", CalcChart) == "date";
                 if (date) { dateCategory = true; }
                 if (axisType is not (null or "auto" or "text") || axisType == "text" && (numericX || !isX))
@@ -2279,7 +2287,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         {
                             qualifiedDateIntervals = false;
                             if (stock) { valid = false; }
-                            await OmitAsync(xml, stock ? "A stock date axis requires automatic date intervals." : unsupportedInterval)
+                            await OmitAsync(xml, stock ? "A stock date axis requires automatic date intervals."
+                                : worksheetDateColumn ? "A column date axis requires automatic date intervals." : unsupportedInterval)
                                 .ConfigureAwait(false);
                         }
                     }
