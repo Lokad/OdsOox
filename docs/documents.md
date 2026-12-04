@@ -886,6 +886,12 @@ Changed paragraph marks preserve joins and restored breaks across paragraphs
 and repeated cells. Deleted content keeps supported spans, links, fields and
 PNG/JPEG/SVG pictures. Editors can add a caret paragraph to an empty story.
 
+A once-used inline deletion in a plain body paragraph keeps earlier insertion
+history when Writer records both attributions in the same changed region and
+the deletion contains one plain paragraph. In Writer, rejecting the deletion
+restores the text within the earlier insertion. Other attachments or deleted content need
+loss permission to keep the later deletion where supported and omit the earlier history.
+
 A once-used leading deletion of two plain body paragraphs keeps both under one review decision.
 The first and empty join use the survivor's style. The second can keep a named style differing
 only in alignment, left indent and spacing before.

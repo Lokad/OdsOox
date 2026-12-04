@@ -1684,7 +1684,7 @@ on the authored sheet as the base.
 | --- | --- | --- |
 | Above-left and below-right of a multi-row group | Either blank policy | Blanks allowed |
 | Both above a multi-row group in the caller's column | Blanks allowed | Blanks disallowed |
-| Opposite sides of the base column, on its row, in a multi-column group | Blanks allowed | — |
+| Opposite sides of the base column, on its row, in a multi-column group | Blanks allowed. Denial also qualifies for Calc DATE in A1-compatible mode. | — |
 | Same row and opposite sides, one column across multiple rows, TIME only | Either blank policy | — |
 
 Tracked group bounds treat blanks and errors as zero, reject numbers against
