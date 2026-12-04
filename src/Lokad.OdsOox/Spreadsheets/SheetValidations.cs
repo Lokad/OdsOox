@@ -247,12 +247,12 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             { First: LocalValidationOperand { TemporalOwner: { } owner } local, Second: null }
             && owner.Equals(sheet, StringComparison.OrdinalIgnoreCase)
             ? definitions.TemporalTrackerFormula(condition.Operator, local.Offset, sheet, blankBound) : null;
-        var groupedRecipientDate = automaticCalculation
-            ? definitions.GroupedRecipientDateOperand(condition, range, sheet, blankBound) : null;
-        var groupedTemporal = groupedRecipientDate is null && automaticCalculation && condition.GroupedTemporalOrigin is not null
+        var recipientDate = automaticCalculation
+            ? definitions.RecipientDateOperand(condition, range, sheet, blankBound) : null;
+        var groupedTemporal = recipientDate is null && automaticCalculation && condition.GroupedTemporalOrigin is not null
             ? definitions.GroupedTemporalBounds(condition, range, sheet, blankBound) : null;
-        // Qualified 1904 DATE bounds guard the caller throughout a grouped range.
-        var callerDate1904BlankGuard = groupedRecipientDate is not null
+        // Qualified 1904 DATE bounds check the blank policy at the recipient.
+        var callerDate1904BlankGuard = recipientDate is not null
             || condition.UseCallerDate1904BlankGuard
                 && (singleCell || condition.UseGroupedDate1904BlankGuard
                     || condition is { First: InlineValidationOperand, Second: null })
@@ -261,7 +261,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         var destination = callerRelativeTimeBound || callerDate1904BlankGuard || temporal is not null || groupedTemporal is not null
             ? definitions.CurrentValidationCell : cell;
         if (!singleCell && callerDate1904BlankGuard
-            && (groupedRecipientDate is not null
+            && (recipientDate is not null
                 || condition is { First: ReferencedValidationOperand, Second: ReferencedValidationOperand }))
         {
             // Calc can rebase an adjacent validation's guard when saving an edited group.
@@ -322,8 +322,8 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         Task Attribute(string name, string value) => writer.WriteAttributeStringAsync(null, name, null, XlsxWriter.EscapeName(value));
 
         string RenderOperand(ValidationOperand operand)
-            => operand is LocalValidationOperand && groupedRecipientDate is not null
-                ? groupedRecipientDate : definitions.OperandFormula(operand, operandCaller, sheet, range);
+            => operand is LocalValidationOperand && recipientDate is not null
+                ? recipientDate : definitions.OperandFormula(operand, operandCaller, sheet, range);
 
         static bool IsRelativeCell(ValidationOperand operand, bool requireSameRow)
             => operand is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false } offset }

@@ -16,7 +16,7 @@ internal sealed record ValidationCondition(string Type, string Operator, Validat
     public OpenFormula.LocalValidationBase? GroupedTemporalOrigin { get; init; }
     public bool UseCallerDate1904BlankGuard { get; init; }
     public bool UseGroupedDate1904BlankGuard { get; init; }
-    public bool UseGroupedRecipientDate1904 { get; init; }
+    public bool UseRecipientDate1904 { get; init; }
     public bool WarnOnRelativeDate1904Fallback { get; init; }
 }
 internal sealed record ValidationMessage(bool Display, string Title, string Text, string Style);
@@ -34,6 +34,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
     private readonly Dictionary<string, ValidationRule> rules = new(StringComparer.Ordinal);
     private IMemoryReservation? reservation;
     private long characters;
+    private bool hasUntrackedDateIntervalRowOffset;
 
     public ValidationRule Resolve(string name)
     {
@@ -254,8 +255,13 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var upper = Operand(second); if (upper is null) { return null; }
         var absoluteLower = date1904 && IsAbsoluteDateCell(first, lower);
         var absoluteUpper = date1904 && IsAbsoluteDateCell(second, upper);
-        var recipientDate = calcProducer && (absoluteLower && IsSameRowDateNeighbor(upper)
-            || absoluteUpper && IsSameRowDateNeighbor(lower));
+        var relativeDateBound = absoluteLower ? upper : absoluteUpper ? lower : null;
+        var recipientDate = calcProducer && IsSameRowDateNeighbor(relativeDateBound);
+        if (calcProducer && relativeDateBound is LocalValidationOperand
+            { Offset: { FixedRow: false, FixedColumn: false, Row: not 0 } })
+        {
+            hasUntrackedDateIntervalRowOffset = true;
+        }
         var trackTemporal = type == "time" || type == "date" && formulas.DateCalendarSupported;
         var groupedOrigin = (recipientDate || trackTemporal && IsGroupedTemporalTracker(lower, upper, op, allowEmpty, type == "time"))
             && localOrigin is { } location && formulas.ValidationSourceSheet(location.Sheet) is { } owner
@@ -265,7 +271,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         return new(type, op, lower, upper)
         {
             GroupedTemporalOrigin = groupedOrigin,
-            UseGroupedRecipientDate1904 = recipientDate,
+            UseRecipientDate1904 = recipientDate,
             UseGroupedDate1904BlankGuard = groupedCallerGuard,
             UseCallerDate1904BlankGuard = groupedCallerGuard || date1904 && !allowEmpty
                 && FitsDateLiteral(second, upper, false) && FitsDateLiteral(first, lower, true)
@@ -276,7 +282,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
                 ? new(type, op, lower, upper) { UseCallerDate1904BlankGuard = true, UseGroupedDate1904BlankGuard = true }
                 : null;
 
-        static bool IsSameRowDateNeighbor(ValidationOperand operand)
+        static bool IsSameRowDateNeighbor(ValidationOperand? operand)
             => operand is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: 0, Column: -1 or 1 } };
 
         // Calc saves an omitted interval bound as bare zero. Signed midnight is distinguishable.

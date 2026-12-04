@@ -800,6 +800,66 @@ public sealed class TemporalValidationTests
     }
 
     [Theory]
+    [InlineData("-is-between([.C5],[$Other.$B$1])", "between", true, true, "0")]
+    [InlineData("-is-between([$Other.$B$1],[.E5])", "between", false, false, "NA()")]
+    [InlineData("-is-not-between([.E5],[$Other.$B$1])", "notBetween", false, true, "NA()")]
+    [InlineData("-is-not-between([$Other.$B$1],[.C5])", "notBetween", true, false, "1")]
+    public async Task Native1904MixedDateSingletonKeepsIndependentNamesBesideAGroup(string source,
+        string operation, bool allowBlank, bool relativeFirst, string blankValue)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        const string other = """<table:table table:name="Other"><table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table>""";
+        var singleton = Rule("Single", "date", source, allowBlank ? "true" : "false", "Entry.D5");
+        var group = Rule("Group", "date", "-is-between([.C7],[$Other.$B$1])", "false", "Entry.D7");
+        var rows = """<table:table-row table:number-rows-repeated="4"><table:table-cell/></table:table-row>"""
+            + BoundCell("Single", false) + """<table:table-row><table:table-cell/></table:table-row>"""
+            + BoundCell("Group", false) + BoundCell("Group", false);
+        using var input = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + singleton + group
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows) + other);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var native = SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation").ToArray();
+        Assert.Equal(["D5", "D7:D8"], native.Select(rule => (string?)rule.Attribute("sqref")));
+        Assert.Equal(operation, (string?)native[0].Attribute("operator"));
+        Assert.Equal(allowBlank ? "1" : "0", (string?)native[0].Attribute("allowBlank"));
+        const string live = "IF(ISREF(_OO.SB1),INDEX(INDIRECT(ADDRESS(ROW()+_OO.SDR1,COLUMN()+_OO.SDC1,4)),1,1),#REF!)";
+        const string fixedBound = "_OdsOox.ValidationRange1";
+        var guard = $"IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4))),{blankValue},";
+        var upper = relativeFirst ? fixedBound : live;
+        Assert.Equal(guard + (relativeFirst ? live : fixedBound) + ")", native[0].Element(ns + "formula1")?.Value);
+        Assert.Equal(allowBlank ? guard + upper + ")" : upper, native[0].Element(ns + "formula2")?.Value);
+        Assert.StartsWith("IF(ISBLANK(INDEX(INDIRECT(ADDRESS(ROW(),COLUMN(),4)),1,1)),NA(),IF(ISREF(_OO.MB1)",
+            native[1].Element(ns + "formula1")?.Value, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Native1904MixedDateSingletonKeepsLegacyMappingWithAnEarlierRowDeclaration(bool bindEarlierRow)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        const string other = """<table:table table:name="Other"><table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table>""";
+        var singleton = Rule("Single", "date", "-is-between([.C5],[$Other.$B$1])", "true", "Entry.D5");
+        var earlier = Rule("Earlier", "date", "-is-between([.C5],[$Other.$B$1])", "true", "Entry.D6");
+        var rows = """<table:table-row table:number-rows-repeated="4"><table:table-cell/></table:table-row>""" + BoundCell("Single", false);
+        if (bindEarlierRow) { rows += BoundCell("Earlier", false) + BoundCell("Earlier", false); }
+        using var input = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + singleton + earlier
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows) + other);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var native = SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation").First();
+        Assert.Equal("D5", (string?)native.Attribute("sqref"));
+        Assert.Equal("0", (string?)native.Attribute("allowBlank"));
+        Assert.StartsWith("IF(ISBLANK(D5),0,INDEX(", native.Element(ns + "formula1")?.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(ns + "definedName"),
+            name => ((string?)name.Attribute("name"))?.StartsWith("_OO.S", StringComparison.Ordinal) == true);
+    }
+
+    [Theory]
     [InlineData("-is-between([$Entry.$A$1],[$Other.$B$1])", "between", true, "'Entry'!$A$1", "'Other'!$B$1", "0")]
     [InlineData("-is-between([$Other.$B$1],[$Entry.$A$1])", "between", false, "'Other'!$B$1", "'Entry'!$A$1", "NA()")]
     [InlineData("-is-not-between([$Entry.$A$2],[$Entry.$A$1])", "notBetween", true, "'Entry'!$A$2", "'Entry'!$A$1", "1")]

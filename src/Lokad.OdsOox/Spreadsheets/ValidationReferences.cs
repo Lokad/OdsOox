@@ -105,8 +105,9 @@ internal sealed partial class SpreadsheetValidations
     private readonly List<ReferencedValidationSource> references = [];
     private Dictionary<(string Expression, string Basis), ReferencedValidationSource>? offsetSources;
     private bool referencesPrepared;
-    private List<ValidationGeometryName>? groupedRecipientDateNames;
+    private List<ValidationGeometryName>? recipientDateNames;
     private int groupedRecipientDateCount;
+    private int singletonRecipientDateCount;
     public bool UsesNumberCodePoints => references.Any(reference => reference.Used && reference.UsesNumberCodePoints);
     public WorksheetFormulaFeatures WorksheetFeatures
     {
@@ -386,12 +387,12 @@ internal sealed partial class SpreadsheetValidations
     public string CurrentValidationCell => formulas.UsesR1C1StringReferences
         ? "INDIRECT(ADDRESS(ROW(),COLUMN(),1,0),0)" : "INDIRECT(ADDRESS(ROW(),COLUMN(),4))";
 
-    public string? GroupedRecipientDateOperand(ValidationCondition condition, ValidationRange binding, string sheet, string blankBound)
+    public string? RecipientDateOperand(ValidationCondition condition, ValidationRange binding, string sheet, string blankBound)
     {
-        if (!condition.UseGroupedRecipientDate1904 || condition.Type != "date"
+        if (!condition.UseRecipientDate1904 || condition.Type != "date"
             || !formulas.Date1904 || formulas.UsesR1C1StringReferences
             || condition.GroupedTemporalOrigin is not { Row: > 1, Column: > 1 } origin
-            || binding.FirstColumn != binding.LastColumn || binding.FirstRow == binding.LastRow
+            || binding.FirstColumn != binding.LastColumn
             || origin.Row != binding.FirstRow || origin.Column != binding.FirstColumn
             || !string.Equals(origin.Sheet, sheet, StringComparison.OrdinalIgnoreCase)) { return null; }
 
@@ -400,13 +401,20 @@ internal sealed partial class SpreadsheetValidations
         var boundColumn = origin.Column + local.Offset.Column;
         if (boundColumn < 1 || boundColumn > SheetGeometry.MaxColumns) { return null; }
 
-        var id = (groupedRecipientDateCount + 1).ToString(CultureInfo.InvariantCulture);
-        const string names = "_OO.M";
+        var grouped = binding.FirstRow != binding.LastRow;
+        // Calc can rebase an earlier-row interval differently after a copy
+        // when live singleton rules are added to the same workbook.
+        if (!grouped && hasUntrackedDateIntervalRowOffset) { return null; }
+
+        ref var count = ref (grouped ? ref groupedRecipientDateCount : ref singletonRecipientDateCount);
+        var id = (count + 1).ToString(CultureInfo.InvariantCulture);
+        var names = grouped ? "_OO.M" : "_OO.S";
         var target = names + "B" + id;
         var rowDelta = names + "DR" + id;
         var columnDelta = names + "DC" + id;
         var formula = $"IF(ISREF({target}),INDEX(INDIRECT(ADDRESS(ROW()+{rowDelta},COLUMN()+{columnDelta},4)),1,1),#REF!)";
-        if (formula.Length + CurrentValidationCell.Length + blankBound.Length + "IF(ISBLANK(INDEX(,1,1)),,)".Length > 255)
+        var guardLength = grouped ? "IF(ISBLANK(INDEX(,1,1)),,)".Length : "IF(ISBLANK(),,)".Length;
+        if (formula.Length + CurrentValidationCell.Length + blankBound.Length + guardLength > 255)
         {
             return null;
         }
@@ -423,8 +431,8 @@ internal sealed partial class SpreadsheetValidations
         anchors.Add(new(rowDelta, $"ROW({target})-{row}"));
         anchors.Add(new(columnDelta, $"COLUMN({target})-{col}"));
         Retain(128 + formula.Length + anchors.Sum(anchor => 64L + anchor.Name.Length + anchor.Expression.Length));
-        (groupedRecipientDateNames ??= []).AddRange(anchors);
-        groupedRecipientDateCount++;
+        (recipientDateNames ??= []).AddRange(anchors);
+        count++;
         return formula;
     }
 
@@ -726,9 +734,9 @@ internal sealed partial class SpreadsheetValidations
         foreach (var lookup in ProjectionLookupNames(workbook)) { yield return lookup; }
         foreach (var lookup in ExtendedProjectionLookupNames(workbook)) { yield return lookup; }
         foreach (var fixedProjection in FixedProjectionNames(workbook)) { yield return fixedProjection; }
-        if (groupedRecipientDateNames is not null)
+        if (recipientDateNames is not null)
         {
-            foreach (var anchor in groupedRecipientDateNames)
+            foreach (var anchor in recipientDateNames)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 yield return new(anchor.Name, null, anchor.Expression);
