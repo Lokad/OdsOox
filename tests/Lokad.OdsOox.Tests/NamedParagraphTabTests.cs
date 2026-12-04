@@ -499,6 +499,78 @@ public sealed class NamedParagraphTabTests
         static XElement? Indent(XElement node) => node.Element(W + "pPr")?.Element(W + "ind");
     }
 
+    [Theory]
+    [InlineData(".", "en", "US", false, true)]
+    [InlineData(".", "en", "US", true, false)]
+    [InlineData(",", "en", "US", false, false)]
+    [InlineData(".", "de", "DE", false, false)]
+    public async Task NamedAbsoluteDecimalTabsFollowQualifiedDotEnUsOwner(
+        string delimiter, string language, string country, bool relative, bool inherits)
+    {
+        var named = $"""
+            <style:style style:name="Standard" style:family="paragraph"/>
+            <style:style style:name="IndentOwner" style:family="paragraph" style:parent-style-name="Standard">
+              <style:paragraph-properties fo:margin-left="36pt" fo:margin-right="18pt" fo:text-indent="9pt"/>
+            </style:style>
+            <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="IndentOwner">
+              <style:paragraph-properties><style:tab-stops>
+                <style:tab-stop style:type="char" style:char="{delimiter}" style:position="72pt" style:leader-text="-"/>
+                <style:tab-stop style:type="right" style:position="168pt" style:leader-text="-"/>
+              </style:tab-stops></style:paragraph-properties>
+              <style:text-properties fo:language="{language}" fo:country="{country}"/>
+            </style:style>
+            <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner"/>
+            <style:style style:name="Leaf" style:family="paragraph" style:parent-style-name="Child"/>
+            """;
+        const string body = Body + """
+            <text:p text:style-name="Leaf">decimal<text:tab/>right</text:p>
+            <table:table><table:table-column/><table:table-row><table:table-cell>
+                <text:p text:style-name="Leaf">cell<text:tab/>right</text:p>
+            </table:table-cell></table:table-row></table:table>
+            """;
+        using var source = Package(body, "", Named(named));
+        var origin = relative ? "true" : "false";
+        DocumentSettingsTests.AddSettings(source, $"""
+            <c:config-item-set c:name="app:configuration-settings">
+              <c:config-item c:name="TabsRelativeToIndent" c:type="boolean">{origin}</c:config-item>
+            </c:config-item-set>
+            """);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var result = await DocumentSettingsTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        if (delimiter != "." || language != "en")
+        {
+            Assert.NotEmpty(sink.Diagnostics);
+            Assert.All(sink.Diagnostics, diagnostic => Assert.Contains("dot/en-US", diagnostic.Message));
+            source.Position = 0;
+            var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+                DocumentSettingsTests.Convert(source, UnsupportedContentHandling.Strict, new()));
+            Assert.Contains("dot/en-US", failure.Diagnostic.Message);
+        }
+        else { Assert.Empty(sink.Diagnostics); }
+
+        using var zip = new ZipArchive(new MemoryStream(result));
+        var styles = Read(zip, "word/styles.xml");
+        var doc = Read(zip, "word/document.xml");
+        var owner = Style(styles, "Owner");
+        var child = Style(styles, "Child");
+        var leaf = Style(styles, "Leaf");
+        Assert.Equal(Id(Style(styles, "IndentOwner")), Val(owner.Element(W + "basedOn")));
+        Assert.Equal(Id(owner), Val(child.Element(W + "basedOn")));
+        Assert.Equal(Id(child), Val(leaf.Element(W + "basedOn")));
+        var paragraph = Paragraph(doc, "decimal");
+        var cell = Paragraph(doc, "cell");
+        Assert.Equal(Id(leaf), Binding(paragraph));
+        Assert.Equal(Id(leaf), Binding(cell));
+        string[] stops = relative ? ["decimal:2160", "right:4080"] : ["decimal:1440", "right:3360"];
+        Assert.Equal(stops, TabStops(owner));
+        Assert.Equal(stops, TabStops(cell));
+        foreach (var node in new[] { child, leaf, paragraph })
+        {
+            Assert.Equal(inherits ? [] : stops, TabStops(node));
+            Assert.Equal(inherits ? null : "180", (string?)node.Element(W + "pPr")?.Element(W + "ind")?.Attribute(W + "firstLine"));
+        }
+    }
+
     private static string Named(string content) => "<office:styles>" + content + "</office:styles><office:master-styles/>";
 
     private static XElement Style(XDocument styles, string name) =>

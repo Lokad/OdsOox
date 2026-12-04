@@ -241,10 +241,13 @@ internal sealed record WordStyleFormat(WordRunFormat Run, WordParagraphFormat Pa
         foreach (var tab in Paragraph.Tabs)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (tab.Alignment == "decimal" && (tab.Delimiter != "." || !string.Equals(Run.LatinLanguage.Value, "en-US", StringComparison.OrdinalIgnoreCase)))
+            if (tab.Alignment == "decimal" && !HasNativeTabDelimiter(tab))
             { context.Unsupported("Character-aligned tabs outside an explicit dot/en-US context have no qualified native delimiter; native decimal alignment is retained."); }
         }
     }
+    public bool HasNativeTabDelimiter(WordTabStop tab) => tab.Delimiter == "."
+        && string.Equals(Run.LatinLanguage.Value, "en-US", StringComparison.OrdinalIgnoreCase);
+
     public TextStyleReference? ListStyle { get; init; }
     public int? DefaultOutline { get; init; }
     public int? NativeOutlineLevel => DefaultOutline is { } level ? (level == 0 ? 9 : level - 1) : Paragraph.OutlineLevel;
@@ -1108,7 +1111,10 @@ internal sealed class TextStyles : IDisposable
                     // expose them again, even when the descendant's source set is empty.
                     if (namedTabOwner is not null) { namedTabOwner.HasNamedTabReplacement = true; }
                     else if (!inheritsTabs && item.Key.Scope == TextStyleScope.Named && SupportsNamedTabOwner(item, result)
-                        && ownTabs.All(stop => stop is { Position: > 0, Alignment: "left" or "center" or "right" }
+                        && ownTabs.All(stop => stop.Position > 0
+                            && (stop.Alignment is "left" or "center" or "right"
+                                || !RelativeTabs && result.Paragraph.Left is > 0 && stop.Alignment == "decimal"
+                                    && result.HasNativeTabDelimiter(stop))
                             && (stop.Leader is "none" or "dot"
                                 || !RelativeTabs && stop.Leader is "hyphen" or "underscore" or "middleDot")))
                     {
