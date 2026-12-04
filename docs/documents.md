@@ -855,8 +855,9 @@ top-level body paragraphs.
 | Range thread | One reply can enclose the named root's plain text range. For two to eight replies on the same range, the root starts first or last. End markers can follow the opening order or its exact reverse, as in Writer resaves. Three or more replies require plain text. A two-reply range can include up to two direct text-only styled spans or one direct tab between plain text. |
 | Table-cell thread | A direct paragraph in an unmerged, nonrepeated cell of a top-level body table. A point thread supports up to three replies and the first can be named. Up to three replies can share a range with up to two direct text-only styled spans. Two or three replies follow the range-thread marker rules. A range can include up to two direct tabs with two replies, or one with three replies. Each tab needs text on both sides, with plain text between the tabs. |
 
-Replies reference the root's name. The root and all replies must be open or all resolved.
-Resolved threads require justified shrinking in Word mode 15. Drawings, positive paragraph
+Replies reference the root's name. The root and replies have the same resolution state,
+except that four replies over a plain body range can carry independent completion states.
+Threads with any resolved comment require justified shrinking in Word mode 15. Drawings, positive paragraph
 hyphenation zones, deferred list tabs, disabled external leading and enabled page-start spacing
 exclude the mapping. A resolved body thread also requires table-free body layout.
 

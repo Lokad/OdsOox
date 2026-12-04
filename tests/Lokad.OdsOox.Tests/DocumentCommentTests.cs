@@ -754,11 +754,38 @@ public sealed class DocumentCommentTests
     public Task ThreeBodyRangeRepliesRejectAnInteriorTab()
         => CheckRangeReplyFallback(3, cell: false, splitEnds: false, tabMarkup: "<text:tab/>", plain: true);
 
-    private static async Task CheckRangeReplyBindings(int count, bool cell, bool rootFirst, bool reverseEnds, bool tab, bool plain)
+    [Theory]
+    [InlineData(true, false, "Root")]
+    [InlineData(false, true, "Reply")]
+    [InlineData(true, true, "Root", "Second")]
+    [InlineData(false, false, "Reply 4", "Third", "Second", "Reply")]
+    public Task OrdinaryBodyRangeRepliesPreserveIndividualResolution(bool rootFirst, bool reverseEnds, params string[] resolved)
+        => CheckRangeReplyBindings(4, cell: false, rootFirst, reverseEnds, tab: false, plain: true, resolved, modern: true);
+
+    [Theory]
+    [InlineData(4, false, false)]
+    [InlineData(3, false, true)]
+    [InlineData(5, false, true)]
+    [InlineData(3, true, true)]
+    public async Task MixedRangeRepliesOutsideQualifiedBodyProfileKeepLossDiagnostic(int count, bool cell, bool modern)
+    {
+        using var source = RangeReplyPackage(RangeReplyAuthors(count), cell, rootFirst: true, reverseEnds: false,
+            splitEnds: false, tabMarkup: "", plain: true, ["Root", "Second"], modern);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains(cell ? "resolved annotation" : "parent-name", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    private static Task CheckRangeReplyBindings(int count, bool cell, bool rootFirst, bool reverseEnds, bool tab, bool plain)
+        => CheckRangeReplyBindings(count, cell, rootFirst, reverseEnds, tab, plain, [], modern: null);
+
+    private static async Task CheckRangeReplyBindings(int count, bool cell, bool rootFirst, bool reverseEnds, bool tab, bool plain,
+        string[] resolved, bool? modern)
     {
         var authors = RangeReplyAuthors(count);
         using var source = RangeReplyPackage(authors, cell, rootFirst, reverseEnds, splitEnds: false,
-            tabMarkup: tab ? "<text:tab/>" : "", plain);
+            tabMarkup: tab ? "<text:tab/>" : "", plain, resolved, modern);
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
             var annotations = DocumentAnnotations.Read(path);
@@ -770,7 +797,7 @@ public sealed class DocumentCommentTests
                 Assert.Equal(new DocumentPosition(0, tab ? 17 : 16), comment.End);
             });
             using var zip = ZipFile.OpenRead(path);
-            AssertOpenThreadLinks(zip, authors);
+            AssertThreadLinks(zip, authors, resolved);
             var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
             Assert.Equal(tab ? 1 : 0, document.Descendants(W + "r").Elements(W + "tab").Count());
         });
@@ -790,12 +817,12 @@ public sealed class DocumentCommentTests
     private static async Task CheckRangeReplyFallback(int count, bool cell, bool splitEnds, string tabMarkup, bool plain)
     {
         var authors = RangeReplyAuthors(count);
-        using var source = RangeReplyPackage(authors, cell, rootFirst: true, reverseEnds: false, splitEnds, tabMarkup, plain);
+        using var source = RangeReplyPackage(authors, cell, rootFirst: true, reverseEnds: false, splitEnds, tabMarkup, plain, [], modern: null);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
         Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
         Assert.Contains("parent-name", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
-        using var fallback = RangeReplyPackage(authors, cell, rootFirst: true, reverseEnds: false, splitEnds, tabMarkup, plain);
+        using var fallback = RangeReplyPackage(authors, cell, rootFirst: true, reverseEnds: false, splitEnds, tabMarkup, plain, [], modern: null);
         await DocumentOutputAssertions.Inspect(await Convert(fallback, UnsupportedContentHandling.AllowLossy, new SpreadsheetConversionTests.DiagnosticSink()), path =>
         {
             using var zip = ZipFile.OpenRead(path);
@@ -807,7 +834,7 @@ public sealed class DocumentCommentTests
         => [.. Enumerable.Range(4, count - 3).Reverse().Select(index => $"Reply {index}"), "Third", "Second", "Reply"];
 
     private static MemoryStream RangeReplyPackage(string[] authors, bool cell, bool rootFirst, bool reverseEnds, bool splitEnds,
-        string tabMarkup, bool plain)
+        string tabMarkup, bool plain, string[] resolved, bool? modern)
     {
         var starts = rootFirst ? authors.Prepend("Root").ToArray() : authors.Append("Root").ToArray();
         var markers = reverseEnds ? starts.Reverse().ToArray() : starts.ToArray();
@@ -815,23 +842,38 @@ public sealed class DocumentCommentTests
         var selection = plain ? "North ra" + tabMarkup + "nge text"
             : "<text:span text:style-name='Strong'>North</text:span> ra" + tabMarkup
                 + "nge <text:span text:style-name='Emphasis'>text</text:span>";
-        var paragraph = "<text:p>" + string.Concat(starts.Select(Annotation)) + selection
+                var firstTag = modern.HasValue && !cell ? "<text:p text:style-name='J'>" : "<text:p>";
+        var paragraph = firstTag + string.Concat(starts.Select(Annotation)) + selection
             + string.Concat(markers.Select(name => $"<office:annotation-end office:name='{name}'/>")) + "</text:p>";
         const string styles = """
             <style:style style:name="Strong" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
             <style:style style:name="Emphasis" style:family="text"><style:text-properties fo:font-style="italic"/></style:style>
             """;
-        return TextDocumentConversionTests.Package(cell ? CellCommentThread(paragraph, "") : paragraph, styles, "");
-
-        static string Annotation(string author)
+        const string justified = """<style:style style:name="J" style:family="paragraph"><style:paragraph-properties fo:text-align="justify"/></style:style>""";
+        var body = cell ? CellCommentThread(paragraph, "") : paragraph;
+        if (cell && modern.HasValue) { body = "<text:p text:style-name='J'>Justified lead.</text:p>" + body; }
+        var input = TextDocumentConversionTests.Package(body, modern.HasValue ? styles + justified : styles, "");
+        if (modern is { } mode)
         {
-            var annotation = ResolvedAnnotation(author, "false", $"<dc:creator>{author}</dc:creator><text:p>{author}.</text:p>");
+            var policy = DocumentSettingsTests.Item("JustifyLinesWithShrinking", "boolean", "true");
+            if (!mode) { policy += DocumentSettingsTests.Item("AddExternalLeading", "boolean", "false"); }
+            DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings", policy));
+        }
+        return input;
+
+        string Annotation(string author)
+        {
+            var state = resolved.Contains(author) ? "true" : "false";
+            var annotation = ResolvedAnnotation(author, state, $"<dc:creator>{author}</dc:creator><text:p>{author}.</text:p>");
             return author == "Root" ? annotation
                 : annotation.Replace("loext:resolved=", "loext:parent-name='Root' loext:resolved=", StringComparison.Ordinal);
         }
     }
 
     private static void AssertOpenThreadLinks(ZipArchive zip, string[] replyAuthors)
+        => AssertThreadLinks(zip, replyAuthors, []);
+
+    private static void AssertThreadLinks(ZipArchive zip, string[] replyAuthors, string[] resolved)
     {
         XNamespace w14 = "http://schemas.microsoft.com/office/word/2010/wordml";
         XNamespace w15 = "http://schemas.microsoft.com/office/word/2012/wordml";
@@ -845,12 +887,22 @@ public sealed class DocumentCommentTests
         Assert.Equal(ids.Length, ids.Distinct().Count());
         Assert.DoesNotContain(rootId, ids);
         var entries = TextDocumentConversionTests.Read(zip, "word/commentsExtended.xml").Descendants(w15 + "commentEx").ToArray();
-        Assert.Equal(ids, entries.Select(entry => entry.Attribute(w15 + "paraId")?.Value));
-        Assert.All(entries, entry =>
+        var rootEntry = entries.SingleOrDefault(entry => entry.Attribute(w15 + "paraId")?.Value == rootId);
+        if (resolved.Contains("Root"))
         {
+            Assert.NotNull(rootEntry);
+            Assert.Equal("1", rootEntry.Attribute(w15 + "done")?.Value);
+            Assert.Null(rootEntry.Attribute(w15 + "paraIdParent"));
+        }
+        else { Assert.Null(rootEntry); }
+        var replyEntries = entries.Where(entry => entry != rootEntry).ToArray();
+        Assert.Equal(ids, replyEntries.Select(entry => entry.Attribute(w15 + "paraId")?.Value));
+        for (var index = 0; index < replyEntries.Length; index++)
+        {
+            var entry = replyEntries[index];
             Assert.Equal(rootId, entry.Attribute(w15 + "paraIdParent")?.Value);
-            Assert.Null(entry.Attribute(w15 + "done"));
-        });
+            Assert.Equal(resolved.Contains(replyAuthors[index]) ? "1" : null, entry.Attribute(w15 + "done")?.Value);
+        }
     }
 
     [Fact]
