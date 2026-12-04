@@ -282,10 +282,11 @@ named child, or a continuous chain of plain named descendants. An explicit
 outer-margin origin also supports editable hyphen, underscore and middle-dot
 leaders. With that origin, a positive leading indent can stay inherited when
 the non-root tab owner sets it or inherits the entire indent group from its
-immediate non-root named parent. The initial
-right and first-line indents must be zero. A descendant's replacement set,
-including an empty set, keeps the owner's tab formatting direct. Other style
-and story profiles retain their direct formatting.
+immediate non-root named parent. A positive right or first-line indent also
+stays editable when one style declares the complete indent group. Hanging
+indents and partial indent overrides retain direct formatting. A descendant's
+replacement set, including an empty set, keeps the owner's tab formatting
+direct. Other style and story profiles retain their direct formatting.
 
 Word permits 64 records per set including clears, within ±22 inches after resolution. Paragraph
 defaults can select the outer margin with `text:relative-tab-stop-position` and set the global

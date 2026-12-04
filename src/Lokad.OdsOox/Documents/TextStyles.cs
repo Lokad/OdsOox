@@ -736,9 +736,13 @@ internal sealed class TextStyles : IDisposable
         if (definition is not { Key.Scope: TextStyleScope.Named,
                 NamedTabOwner: { HasNamedTabReplacement: false, HasPlainNamedTabChild: true } owner }
             || !SupportsNamedTabGeometry(format)) { return false; }
-        if (format.Paragraph.Left is > 0)
+        var paragraph = format.Paragraph;
+        if (paragraph.Left is > 0)
         {
-            if (!definition.HasPlainNamedTabPath || owner.Resolved?.Paragraph.Left != format.Paragraph.Left)
+            if (!definition.HasPlainNamedTabPath || owner.Resolved?.Paragraph is not { } native
+                || native.Left != paragraph.Left
+                || (HasAdditionalTabIndents(paragraph) || HasAdditionalTabIndents(native))
+                    && (native.Right, native.FirstLine) != (paragraph.Right, paragraph.FirstLine))
             { return false; }
             owner.UsesNamedTabPath = true;
         }
@@ -1171,16 +1175,22 @@ internal sealed class TextStyles : IDisposable
         var local = definition.Patch.Paragraph;
         // A tab owner can inherit the whole indent group from a distinct named style.
         // Partial local resets need their own group, which can freeze the copied leading indent.
-        return local.Left == format.Paragraph.Left
-            || local is { Left: null, Right: null, FirstLine: null }
-                && FindNamed(true, definition.Parent) is { Parent: not null } parent
-                && parent.Patch.Paragraph.Left == format.Paragraph.Left;
+        var indent = local is { Left: null, Right: null, FirstLine: null }
+            && FindNamed(true, definition.Parent) is { Parent: not null } parent ? parent.Patch.Paragraph : local;
+        return indent.Left == format.Paragraph.Left
+            && (!HasAdditionalTabIndents(format.Paragraph)
+                || indent is { Right: not null, FirstLine: not null }
+                    && (indent.Right, indent.FirstLine) == (format.Paragraph.Right, format.Paragraph.FirstLine));
     }
 
+    private static bool HasAdditionalTabIndents(WordParagraphFormat paragraph)
+        => paragraph.Right is > 0 || paragraph.FirstLine is > 0;
+
     private bool SupportsNamedTabGeometry(WordStyleFormat format) => SupportsNamedStyleGeometry(format)
-        && format.Paragraph is { Tabs.Count: > 0, Right: null or 0, FirstLine: null or 0,
-            Alignment: null or "left" or "start", Direction: not ParagraphDirection.RightToLeft } paragraph
-        && (paragraph.Left is null or 0 || !RelativeTabs && paragraph.Left > 0);
+        && format.Paragraph is { Tabs.Count: > 0, Alignment: null or "left" or "start",
+            Direction: not ParagraphDirection.RightToLeft } paragraph
+        && (paragraph is { Left: null or 0, Right: null or 0, FirstLine: null or 0 }
+            || !RelativeTabs && paragraph is { Left: > 0, Right: null or >= 0, FirstLine: null or >= 0 });
 
     private static bool SupportsNamedStyleGeometry(WordStyleFormat format) => format is
     {

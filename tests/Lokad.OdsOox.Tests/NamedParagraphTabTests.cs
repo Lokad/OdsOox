@@ -411,6 +411,94 @@ public sealed class NamedParagraphTabTests
         static string? Left(XElement node) => (string?)node.Element(W + "pPr")?.Element(W + "ind")?.Attribute(W + "left");
     }
 
+    [Theory]
+    [InlineData("direct", 9, true)]
+    [InlineData("ancestor", 9, true)]
+    [InlineData("partial", 9, false)]
+    [InlineData("ancestor", -9, false)]
+    [InlineData("ancestor", null, false)]
+    [InlineData("relative", 9, false)]
+    public async Task AbsoluteNamedTabsInheritCompleteNonhangingIndentGroups(string ownership, int? firstLine, bool inherits)
+    {
+        var firstLineProperty = firstLine is { } first ? $"""fo:text-indent="{first}pt" """ : "";
+        var completeGroup = $"""fo:margin-left="36pt" fo:margin-right="18pt" {firstLineProperty}""";
+        var parentGroup = ownership == "direct" ? """fo:margin-left="36pt" """ : completeGroup;
+        var localGroup = ownership == "direct" ? completeGroup
+            : ownership == "partial" ? """fo:text-indent="0pt" """ : "";
+        var named = $"""
+            <style:style style:name="Standard" style:family="paragraph"/>
+            <style:style style:name="IndentOwner" style:family="paragraph" style:parent-style-name="Standard">
+              <style:paragraph-properties {parentGroup}/>
+            </style:style>
+            <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="IndentOwner">
+              <style:paragraph-properties {localGroup}>{Stops}</style:paragraph-properties>
+            </style:style>
+            <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner"/>
+            <style:style style:name="Leaf" style:family="paragraph" style:parent-style-name="Child"/>
+            """;
+        const string body = Body + """
+            <text:p text:style-name="Leaf">leaf<text:tab/>right</text:p>
+            <table:table><table:table-column/><table:table-row><table:table-cell>
+                <text:p text:style-name="Leaf">cell<text:tab/>right</text:p>
+            </table:table-cell></table:table-row></table:table>
+            """;
+        using var source = Package(body, "", Named(named));
+        var origin = ownership == "relative" ? "true" : "false";
+        DocumentSettingsTests.AddSettings(source, $"""
+            <c:config-item-set c:name="app:configuration-settings">
+              <c:config-item c:name="TabsRelativeToIndent" c:type="boolean">{origin}</c:config-item>
+            </c:config-item-set>
+            """);
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var doc = Read(zip, "word/document.xml");
+        var owner = Style(styles, "Owner");
+        var child = Style(styles, "Child");
+        var leaf = Style(styles, "Leaf");
+        Assert.Equal(Id(Style(styles, "IndentOwner")), Val(owner.Element(W + "basedOn")));
+        Assert.Equal(Id(owner), Val(child.Element(W + "basedOn")));
+        Assert.Equal(Id(child), Val(leaf.Element(W + "basedOn")));
+        Assert.Equal(Id(leaf), Binding(Paragraph(doc, "leaf")));
+        Assert.Equal(Id(leaf), Binding(Paragraph(doc, "cell")));
+        AssertStops(owner);
+        if (inherits && ownership != "direct") { Assert.Null(Indent(owner)); }
+        else { AssertIndent(owner); }
+        foreach (var node in new[] { child, leaf, Paragraph(doc, "owner"), Paragraph(doc, "leaf") })
+        {
+            if (inherits)
+            {
+                Assert.Empty(TabStops(node));
+                Assert.Null(Indent(node));
+            }
+            else
+            {
+                AssertStops(node);
+                AssertIndent(node);
+            }
+        }
+        AssertStops(Paragraph(doc, "cell"));
+        AssertIndent(Paragraph(doc, "cell"));
+
+        void AssertStops(XElement node)
+        {
+            var tabs = TabStops(node);
+            Assert.Contains(ownership == "relative" ? "left:2160" : "left:1440", tabs);
+            Assert.Contains(ownership == "relative" ? "right:4080" : "right:3360", tabs);
+        }
+
+        void AssertIndent(XElement node)
+        {
+            var element = Indent(node);
+            Assert.Equal("720", (string?)element?.Attribute(W + "left"));
+            Assert.Equal("360", (string?)element?.Attribute(W + "right"));
+            var expected = ownership == "partial" ? 0 : firstLine;
+            Assert.Equal(expected is < 0 ? "180" : null, (string?)element?.Attribute(W + "hanging"));
+            Assert.Equal(expected switch { 0 => "0", > 0 => "180", _ => null }, (string?)element?.Attribute(W + "firstLine"));
+        }
+
+        static XElement? Indent(XElement node) => node.Element(W + "pPr")?.Element(W + "ind");
+    }
+
     private static string Named(string content) => "<office:styles>" + content + "</office:styles><office:master-styles/>";
 
     private static XElement Style(XDocument styles, string name) =>
