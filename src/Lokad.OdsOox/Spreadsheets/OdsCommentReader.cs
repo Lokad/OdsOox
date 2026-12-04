@@ -154,7 +154,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         async Task<string> AuthorAsync()
         {
             xml.CheckAttributes(); if (r.IsEmptyElement) { return ""; }
-            var builder = new StringBuilder(); var authorDepth = r.Depth;
+            var builder = new StringBuilder(); var authorDepth = r.Depth; var characterCount = 0;
             while (await xml.ReadAsync().ConfigureAwait(false))
             {
                 if (r.NodeType == XmlNodeType.EndElement && r.Depth == authorDepth) { break; }
@@ -163,7 +163,21 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
                 {
                     int count;
                     while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
-                    { context.Grow(metadata, checked(65536 + (builder.Length + (long)count) * 8)); builder.Append(xml.TextChunk(count)); }
+                    {
+                        var chunk = xml.TextChunk(count);
+                        // Count each surrogate pair once, even if its units span two XML chunks.
+                        foreach (var character in chunk)
+                        {
+                            if (!char.IsLowSurrogate(character)) { characterCount++; }
+                        }
+                        if (characterCount > 65535)
+                        {
+                            context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
+                                "The annotation author exceeds Excel's 65,535-character limit.");
+                        }
+                        context.Grow(metadata, checked(65536 + (builder.Length + (long)count) * 8));
+                        builder.Append(chunk);
+                    }
                 }
             }
             return builder.ToString();

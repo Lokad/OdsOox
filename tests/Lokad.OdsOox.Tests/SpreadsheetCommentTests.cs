@@ -619,6 +619,50 @@ public sealed class SpreadsheetCommentTests
         else { await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedInput); }
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("𠀋")]
+    [InlineData("_x0041_")]
+    public async Task NoteAuthorKeepsItsDecodedCharacterBoundary(string ending)
+    {
+        var prefix = new string('A', 65535 - (ending == "𠀋" ? 1 : ending.Length));
+        var author = prefix + ending;
+        using var source = Source(Note("<dc:creator>" + author + "</dc:creator><text:p>note body</text:p>", ""),
+            "", "", """office:value-type="float" table:formula="of:=7+5" office:value="12" """);
+        await Check(source, zip =>
+        {
+            var notes = Notes(zip);
+            Assert.Equal(ending == "_x0041_" ? prefix + "_x005F_x0041_" : author,
+                notes.Descendants(S + "author").Single().Value);
+            Assert.Equal("note body", notes.Descendants(S + "t").Single().Value);
+            Assert.Equal("7+5", SpreadsheetPrintTests.Sheet(zip).Descendants(S + "f").Single().Value);
+        });
+    }
+
+    [Theory]
+    [InlineData("", UnsupportedContentHandling.Strict)]
+    [InlineData("𠀋", UnsupportedContentHandling.Strict)]
+    [InlineData("", UnsupportedContentHandling.AllowLossy)]
+    [InlineData("𠀋", UnsupportedContentHandling.AllowLossy)]
+    public async Task OverlongNoteAuthorFailsBeforeReadingTheNoteBody(string ending, UnsupportedContentHandling policy)
+    {
+        var author = new string('A', 65536 - (ending.Length == 0 ? 0 : 1)) + ending;
+        using var input = Source(Note("<dc:creator>" + author + "</dc:creator><text:p><text:s text:c=\"0\"/></text:p>", ""),
+            "", "", "");
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedInput, error.Failure);
+        Assert.Equal(ConversionDiagnosticCode.FormatLimit, error.Diagnostic.Code);
+        Assert.Equal(ConversionDiagnosticSeverity.Error, error.Diagnostic.Severity);
+        Assert.Equal("content.xml", error.Diagnostic.Part);
+        Assert.Equal("Notes", error.Diagnostic.Sheet);
+        Assert.Equal("A1", error.Diagnostic.Cell);
+        Assert.Same(error.Diagnostic, Assert.Single(sink.Diagnostics));
+        Assert.Equal(0, budget.Current);
+    }
+
     internal static async Task Check(MemoryStream input, Action<ZipArchive> inspect)
     {
         using var output = await SpreadsheetFormulaTests.Convert(input); var bytes = output.ToArray();

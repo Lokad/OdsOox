@@ -1644,6 +1644,7 @@ legends or without legends.
 
 Legacy Excel notes retain authors, Unicode rich text, repeated attachments,
 physical boxes, visibility, alignment and shadows alongside values and pictures.
+Author names over 65,535 Unicode characters fail under both conversion policies.
 Dates, initials, ranges, lists, links, unmapped geometry or effects, and multiple
 notes per cell need loss permission. Only the first note in a cell survives.
 
