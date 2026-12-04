@@ -1736,9 +1736,10 @@ Relative sheet displacement and multi-sheet areas require loss permission.
 
 A Calc-hidden direct rectangle can allow blanks when its declared base and
 its fixed source are on different worksheets and calculation uses A1-compatible
-references. An unshadowed workbook name or a worksheet-local name directly
-bound to that rectangle remains editable. Copies keep the authored name's
-scope. True blanks are accepted. Formula-produced empty text qualifies when
+references. An unshadowed workbook name or a worksheet-local name bound directly to
+that rectangle remains editable. An unshadowed workbook alias can also refer
+to an unshadowed workbook name bound directly to the rectangle. Copies keep
+the authored name's scope. True blanks are accepted. Formula-produced empty text qualifies when
 the source contains an empty slot. Editors can differ on errors and Boolean
 coercion.
 

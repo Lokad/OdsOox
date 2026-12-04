@@ -1316,7 +1316,8 @@ public sealed class SpreadsheetValidationSourceTests
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]
-    public async Task HiddenCalcRectanglesUseTheLiveBoundNameWithBlanksDisallowed(bool allowBlank, bool shadow)
+    [InlineData(true, true)]
+    public async Task HiddenCalcRectanglesUseTheLiveWorkbookAlias(bool allowBlank, bool shadow)
     {
         var blank = allowBlank ? "true" : "false";
         var local = shadow ? """
@@ -1341,18 +1342,20 @@ public sealed class SpreadsheetValidationSourceTests
             </table:named-expressions>
             """);
         MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
-        if (allowBlank || shadow)
+        if (shadow)
         {
             await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput);
             return;
         }
 
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(32 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
         await SpreadsheetFormulaTests.Validate(output);
-        Assert.Equal("A1", Assert.Single(sink.Diagnostics).Cell);
+        Assert.Equal(allowBlank ? new[] { "A1", "B1" } : ["A1"], sink.Diagnostics.Select(diagnostic => diagnostic.Cell));
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
         var names = book.Descendants(S + "definedName").ToDictionary(n => (string)n.Attribute("name")!, n => n.Value);
@@ -1360,8 +1363,16 @@ public sealed class SpreadsheetValidationSourceTests
         Assert.Equal("AliasChoices", names["_OdsOox.ValidationFixed1.Box"]);
         var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(X14 + "dataValidation").ToArray();
         Assert.Equal(["1", "0"], rules.Select(r => (string?)r.Attribute("showDropDown")));
-        Assert.Equal(["0", "0"], rules.Select(r => (string?)r.Attribute("allowBlank")));
-        Assert.Equal(rules[0].Element(X14 + "formula1")?.Value, rules[1].Element(X14 + "formula1")?.Value);
+        Assert.Equal([blank == "true" ? "1" : "0", "0"], rules.Select(r => (string?)r.Attribute("allowBlank")));
+        var formulas = rules.Select(rule => rule.Element(X14 + "formula1")?.Element(Xm + "f")?.Value).ToArray();
+        if (allowBlank)
+        {
+            Assert.Equal("AliasChoices", names["_OdsOox.ValidationFixed2.Box"]);
+            Assert.Contains("INDIRECT(ADDRESS(ROW(),COLUMN(),4))", formulas[0]);
+            Assert.Contains("_OdsOox.ValidationFixed2.Slots", formulas[1]);
+            Assert.DoesNotContain("INDIRECT", formulas[1]);
+        }
+        else { Assert.Equal(formulas[0], formulas[1]); }
     }
 
     [Fact]
