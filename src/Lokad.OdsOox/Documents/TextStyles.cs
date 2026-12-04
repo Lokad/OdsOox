@@ -779,7 +779,10 @@ internal sealed class TextStyles : IDisposable
                 Patch.Paragraph: { Left: null, Right: null, FirstLine: null } } tabOwner }
             && (definition == tabOwner || definition.Parent == tabOwner.Key.Name && definition.Patch == WordStyleFormat.Empty)
             && FindNamed(true, tabOwner.Parent) is { Parent: { } bridgeParent } bridge
-            && bridgeParent == indentOwner.Key.Name && bridge.Patch == WordStyleFormat.Empty
+            && bridge.Patch == WordStyleFormat.Empty
+            && (bridgeParent == indentOwner.Key.Name
+                || FindNamed(true, bridgeParent) is { } outerBridge && outerBridge.Parent == indentOwner.Key.Name
+                    && outerBridge.Patch == WordStyleFormat.Empty)
             && UseNamedTabs(definition, format);
 
     public bool StyleInheritsNamedTabs(TextStyleDefinition definition) => definition.UsesInheritedNamedTabs

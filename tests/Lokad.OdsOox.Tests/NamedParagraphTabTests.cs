@@ -69,12 +69,29 @@ public sealed class NamedParagraphTabTests
     [InlineData("footnote", "1", "unindented", false)]
     [InlineData("endnote", "i", "multiple", false)]
     [InlineData("footnote", "1", "relative", false)]
+    [InlineData("footnote", "1", "two-bridges", true)]
+    [InlineData("endnote", "i", "two-bridges", true)]
+    [InlineData("footnote", "1", "masked-bridge", false)]
+    [InlineData("endnote", "i", "three-bridges", false)]
     public async Task NoteContinuationKeepsItsNamedAbsoluteTabAndCompleteInheritedIndents(
         string kind, string citation, string profile, bool inherits)
     {
         var stops = profile == "multiple" ? Stops : """<style:tab-stops><style:tab-stop style:position="72pt"/></style:tab-stops>""";
         var group = profile == "unindented" ? ""
             : """<style:paragraph-properties fo:margin-left="36pt" fo:margin-right="18pt" fo:text-indent="9pt"/>""";
+        var ownerParent = "Bridge";
+        var extra = "";
+        if (profile is "two-bridges" or "masked-bridge" or "three-bridges")
+        {
+            ownerParent = "Near";
+            var patch = profile == "masked-bridge" ? """<style:paragraph-properties fo:margin-right="27pt"/>""" : "";
+            extra = $"""<style:style style:name="Near" style:family="paragraph" style:parent-style-name="Bridge">{patch}</style:style>""";
+            if (profile == "three-bridges")
+            {
+                ownerParent = "Third";
+                extra += """<style:style style:name="Third" style:family="paragraph" style:parent-style-name="Near"/>""";
+            }
+        }
         var named = $"""
             <style:default-style style:family="paragraph">
               <style:paragraph-properties text:relative-tab-stop-position="{(profile == "relative" ? "true" : "false")}"/>
@@ -82,7 +99,8 @@ public sealed class NamedParagraphTabTests
             <style:style style:name="Standard" style:family="paragraph"/>
             <style:style style:name="Indents" style:family="paragraph" style:parent-style-name="Standard">{group}</style:style>
             <style:style style:name="Bridge" style:family="paragraph" style:parent-style-name="Indents"/>
-            <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="Bridge">
+            {extra}
+            <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="{ownerParent}">
               <style:paragraph-properties>{stops}</style:paragraph-properties>
             </style:style>
             <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner"/>
@@ -109,7 +127,7 @@ public sealed class NamedParagraphTabTests
         };
         Assert.Equal(positions, TabStops(owner));
         Assert.Equal(Id(ancestor), Val(bridge.Element(W + "basedOn")));
-        Assert.Equal(Id(bridge), Val(owner.Element(W + "basedOn")));
+        Assert.Equal(Id(Style(styles, ownerParent)), Val(owner.Element(W + "basedOn")));
         Assert.Equal(Id(owner), Val(child.Element(W + "basedOn")));
         var first = Paragraph(story, "citation");
         Assert.Equal(positions, TabStops(first));
@@ -127,6 +145,12 @@ public sealed class NamedParagraphTabTests
             Assert.Equal("180", (string?)Indent(ancestor)?.Attribute(W + "firstLine"));
             Assert.Equal("720", (string?)Indent(first)?.Attribute(W + "left"));
             Assert.All(new[] { bridge, owner, child, ownerParagraph, childParagraph }, node => Assert.Null(Indent(node)));
+            if (ownerParent == "Near")
+            {
+                var near = Style(styles, "Near");
+                Assert.Equal(Id(bridge), Val(near.Element(W + "basedOn")));
+                Assert.Null(Indent(near));
+            }
         }
 
         static XElement? Indent(XElement node) => node.Element(W + "pPr")?.Element(W + "ind");
