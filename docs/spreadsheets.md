@@ -1038,6 +1038,9 @@ column can be an explicit range or a fixed range referenced by an unshadowed
 workbook name. Ranges skip blanks and text, though Calc can count
 numeric text in ODS `WORKDAY`. The `COM.MICROSOFT.NETWORKDAYS.INTL` and `COM.MICROSOFT.WORKDAY.INTL`
 aliases take a live weekend code or Monday-first mask before holidays.
+Complete Calc `NETWORKDAYS.INTL` formulas with two local date cells and a
+local weekend cell use a single-cell array for an explicit multi-cell holiday
+column or a fixed column referenced by an unshadowed workbook name.
 `WORKDAY.INTL` floors starts, offsets and holidays. Complete Calc formulas with
 local start, offset and weekend cells use a single-cell array for a multi-cell
 holiday column. An explicit range or a fixed range referenced by an unshadowed

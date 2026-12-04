@@ -95,12 +95,16 @@ public sealed class SpreadsheetBusinessDayIntlTests
     }
 
     private static MemoryStream NamedWorkdayInput(string name, bool nested, bool shadowed)
+        => BusinessDayHolidayInput("WORKDAY.INTL", name, nested, shadowed, name);
+
+    private static MemoryStream BusinessDayHolidayInput(string function, string name, bool nested, bool shadowed,
+        string holiday)
     {
         var definition = $"""
             <table:named-range table:name="{name}" table:cell-range-address="$Dates.$A$2:.$A$8"/>
             """;
         var shadow = shadowed ? $"<table:named-expressions>{definition}</table:named-expressions>" : "";
-        var formula = $"COM.MICROSOFT.WORKDAY.INTL([.D2];[.E2];[.F2];{name})";
+        var formula = $"COM.MICROSOFT.{function}([.D2];[.E2];[.F2];{holiday})";
         var source = SpreadsheetStyleTests.Package("", "", $"""
             <table:table table:name="Scores">
               <table:table-row>
@@ -113,6 +117,26 @@ public sealed class SpreadsheetBusinessDayIntlTests
             """);
         MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8</meta:generator>");
         return source;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CalcNetworkdaysIntlKeepsCountHolidayColumnsAndChecksTheWeekendAfterHolidays(bool useName)
+    {
+        const string reference = "'Dates'!$A$2:$A$8";
+        var holiday = useName ? "Holidays" : "[$Dates.$A$2:.$A$8]";
+        using var source = BusinessDayHolidayInput("NETWORKDAYS.INTL", "Holidays", nested: false, shadowed: false, holiday);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(output);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        var f = Assert.Single(cell.Elements(SpreadsheetPrintTests.S + "f"));
+        Assert.Equal("array", f.Attribute("t")?.Value);
+        Assert.Equal(cell.Attribute("r")?.Value, f.Attribute("ref")?.Value);
+        Assert.Contains($"SUMPRODUCT(IF(ISERROR({(useName ? holiday : reference)}),", f.Value);
+        Assert.Contains("IF(ISERROR(_xlpm.o.holidayError),_xlpm.o.holidayError,IF(ISERROR(_xlpm.o.week),_xlpm.o.week,"
+            + "IF(ISERROR(_xlpm.o.end),_xlpm.o.end,IF(ISERROR(_xlpm.o.start)", f.Value);
+        Assert.DoesNotContain("1111111", f.Value);
     }
 
     [Fact]

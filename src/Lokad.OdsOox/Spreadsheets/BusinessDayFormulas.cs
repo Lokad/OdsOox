@@ -12,6 +12,7 @@ internal sealed partial class OpenFormula
     // two date systems without changing its weekday.
     private const string EarlyBusinessDayShift = "730485";
     private sealed record BusinessCalendar(string Mask, string? Holidays, bool TruncateHolidays);
+    private enum WeekendTextPolicy { PassThrough, Networkdays, Workday }
 
     private static bool IsIntlBusinessDay(string name) => name is NetworkdaysIntl or WorkdayIntl;
     private static bool IsBusinessDayFunction(string name) => name is "NETWORKDAYS" or "WORKDAY" || IsIntlBusinessDay(name);
@@ -39,25 +40,30 @@ internal sealed partial class OpenFormula
         scope.Bind("low", $"MIN({start},{end})");
         scope.Bind("high", $"MAX({start},{end})");
 
-        var completeHolidayColumn = complete && call.Opening == 0 && call.Name == "NETWORKDAYS"
-            && call.Arguments.Count == 3 && IsCalcWorksheetFormula()
-            && IsDirectLocalFormulaCell(startArgument) && IsDirectLocalFormulaCell(endArgument);
-        var holidayName = completeHolidayColumn ? ReadWorkbookHolidayColumn(call.Arguments[2]) : null;
-        var calendar = BindBusinessCalendar(call, scope, truncateHolidays: false, holidayName, validateWorkdayMask: false);
+        var intl = IsIntlBusinessDay(call.Name);
+        var (weekendIndex, holidayIndex) = BusinessDayArgumentIndexes(call.Name);
+        var completeHolidayColumn = complete && call.Opening == 0 && call.Arguments.Count == holidayIndex + 1
+            && IsCalcWorksheetFormula() && IsDirectLocalFormulaCell(startArgument) && IsDirectLocalFormulaCell(endArgument)
+            && (!intl || IsDirectLocalFormulaCell(call.Arguments[weekendIndex]));
+        var holidayName = completeHolidayColumn ? ReadWorkbookHolidayColumn(call.Arguments[holidayIndex]) : null;
+        var useHolidayArray = completeHolidayColumn && (holidayName is not null || IsLiveHolidayColumn(call.Arguments[holidayIndex]));
+        var weekendText = intl && useHolidayArray ? WeekendTextPolicy.Networkdays : WeekendTextPolicy.PassThrough;
+        var calendar = BindBusinessCalendar(call, scope, truncateHolidays: false, holidayName, weekendText);
         if (calendar is null) { return null; }
         const string shift = EarlyBusinessDayShift;
         var early = BusinessDayCall("NETWORKDAYS.INTL", low + "+" + shift, $"MIN({high},60)+{shift}", calendar, "TRUE()");
         var late = BusinessDayCall("NETWORKDAYS.INTL", $"MAX({low},61)", high, calendar, "FALSE()");
         var count = $"IF({low}<61,{early},0)+IF({high}>=61,{late},0)";
         var result = $"IF(OR({low}<{MinGregorianSerial},{high}>{MaxDateSerial}),#NUM!,IF({start}>{end},-1,1)*({count}))";
-        var useHolidayArray = completeHolidayColumn && (holidayName is not null || IsLiveHolidayColumn(call.Arguments[2]));
         if (useHolidayArray && calendar.Holidays is { } holidays)
         {
             // The one-cell array preserves the whole input vector in Excel instead
             // of allowing implicit intersection inside the holiday type tests.
-            // Calc inspects holidays before the end and start dates, in that order.
+            // Calc inspects holidays and the live weekend before the end and start dates.
             var holidayError = BindBusinessDayHolidayError(scope, holidays);
-            result = $"IF(ISERROR({holidayError}),{holidayError},IF(ISERROR({end}),{end},IF(ISERROR({start}),{start},{result})))";
+            result = $"IF(ISERROR({end}),{end},IF(ISERROR({start}),{start},{result}))";
+            if (intl) { result = $"IF(ISERROR({calendar.Mask}),{calendar.Mask},{result})"; }
+            result = $"IF(ISERROR({holidayError}),{holidayError},{result})";
         }
         else { result = $"IF(ISERROR({start}),{start},IF(ISERROR({end}),{end},{result}))"; }
         var formula = scope.Finish(call, result);
@@ -110,7 +116,8 @@ internal sealed partial class OpenFormula
             && IsDirectLocalFormulaCell(call.Arguments[2]);
         var holidayName = completeHolidayColumn ? ReadWorkbookHolidayColumn(call.Arguments[3]) : null;
         var useHolidayArray = completeHolidayColumn && (holidayName is not null || IsLiveHolidayColumn(call.Arguments[3]));
-        var calendar = BindBusinessCalendar(call, scope, truncateHolidays: !intl, holidayName, validateWorkdayMask: useHolidayArray);
+        var weekendText = useHolidayArray ? WeekendTextPolicy.Workday : WeekendTextPolicy.PassThrough;
+        var calendar = BindBusinessCalendar(call, scope, truncateHolidays: !intl, holidayName, weekendText);
         if (calendar is null) { return null; }
 
         var allowed = prefix + "allowed";
@@ -172,14 +179,14 @@ internal sealed partial class OpenFormula
     }
 
     private BusinessCalendar? BindBusinessCalendar(MappedCall call, LetScope scope, bool truncateHolidays, string? holidayName,
-        bool validateWorkdayMask)
+        WeekendTextPolicy weekendText)
     {
         var (weekendIndex, holidayIndex) = BusinessDayArgumentIndexes(call.Name);
         string mask = "1";
         if (call.Arguments.Count > weekendIndex && call.Arguments[weekendIndex].Start != call.Arguments[weekendIndex].End)
         {
             var argument = call.Arguments[weekendIndex];
-            var translated = IsIntlBusinessDay(call.Name) ? IntlWeekendMask(call, argument, scope, validateWorkdayMask) : BusinessDayMask(argument, scope, call.Name);
+            var translated = IsIntlBusinessDay(call.Name) ? IntlWeekendMask(call, argument, scope, weekendText) : BusinessDayMask(argument, scope, call.Name);
             if (translated is null) { return null; }
             mask = translated;
         }
@@ -207,7 +214,7 @@ internal sealed partial class OpenFormula
     private static string HolidayReferenceDiagnostic(string function)
         => function + " holidays require a numeric scalar, constant array or one worksheet range; this formula is omitted.";
 
-    private string? IntlWeekendMask(MappedCall call, (int Start, int End) argument, LetScope scope, bool validateWorkdayMask)
+    private string? IntlWeekendMask(MappedCall call, (int Start, int End) argument, LetScope scope, WeekendTextPolicy weekendText)
     {
         if (!ScalarArgument(call, argument)) { return null; }
         BindCalendarOperand(scope, "rawWeek", argument);
@@ -215,10 +222,13 @@ internal sealed partial class OpenFormula
         var code = scope.Prefix + "weekCode";
         scope.Bind("weekCode", raw + "*1");
         var numeric = $"AND({code}=INT({code}),OR(AND({code}>=1,{code}<=7),AND({code}>=11,{code}<=17)))";
-        // An invalid text mask must report its error before either date operand.
-        var text = validateWorkdayMask
-            ? $"IF(AND(LEN({raw})=7,SUBSTITUTE(SUBSTITUTE({raw},\"0\",\"\"),\"1\",\"\")=\"\",{raw}<>\"1111111\"),{raw},#VALUE!)"
-            : raw;
+        var text = raw;
+        if (weekendText != WeekendTextPolicy.PassThrough)
+        {
+            // Validate before the date operands. Only WORKDAY.INTL rejects a closed week.
+            var openWeek = weekendText == WeekendTextPolicy.Workday ? $",{raw}<>\"1111111\"" : "";
+            text = $"IF(AND(LEN({raw})=7,SUBSTITUTE(SUBSTITUTE({raw},\"0\",\"\"),\"1\",\"\")=\"\"{openWeek}),{raw},#VALUE!)";
+        }
         scope.Bind("week", $"IF(ISTEXT({raw}),{text},IF({numeric},{code},#VALUE!))");
         return scope.Prefix + "week";
     }
