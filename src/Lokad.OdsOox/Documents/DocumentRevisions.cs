@@ -651,7 +651,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                             var earlier = source;
                             source = await DeletionAsync(xml, name, styles).ConfigureAwait(false);
                             if (source.Deletion is { Count: 1, NumberedItem: null } styled
-                                && await SupportsStackedDeletionAsync(styled, 2).ConfigureAwait(false))
+                                && await SupportsStackedDeletionAsync(styled, StackedDeletionBody.StyledFormatting).ConfigureAwait(false))
                             { source.PriorFormatting = earlier; }
                             else { context.Unsupported("Earlier formatting on a deletion with nonplain or block content is omitted."); }
                             continue;
@@ -665,9 +665,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         xml.CheckAttributes();
                         var insertion = await InlineAttributionAsync(xml, false, false).ConfigureAwait(false);
                         if (formattedInsertion || source.Deletion is { Count: 1, NumberedItem: null } body
-                            && (await SupportsStackedDeletionAsync(body, 0).ConfigureAwait(false)
-                                || aliases[name].PointScope == PointScope.DirectNote
-                                && await SupportsStackedDeletionAsync(body, 1).ConfigureAwait(false)))
+                            && await SupportsStackedDeletionAsync(body, aliases[name].PointScope == PointScope.DirectNote
+                                ? StackedDeletionBody.PlainOrStyledNote : StackedDeletionBody.Plain).ConfigureAwait(false))
                         { source.PriorInsertion = insertion; }
                         else { context.Unsupported("Earlier insertion history on a nonplain or block deletion is omitted."); }
                         continue;
@@ -785,7 +784,9 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         }
     }
 
-    private async Task<bool> SupportsStackedDeletionAsync(DeletedParagraphs body, int maximumSpans)
+    private enum StackedDeletionBody { Plain, PlainOrStyledNote, StyledFormatting }
+
+    private async Task<bool> SupportsStackedDeletionAsync(DeletedParagraphs body, StackedDeletionBody kind)
     {
         await using var replay = new XmlPart(body.Source.Open(), budget, context, body.Source.Positions);
         await replay.ReadAsync().ConfigureAwait(false);
@@ -794,37 +795,46 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             if (replay.Reader.NodeType != XmlNodeType.Element) { continue; }
             return replay.Is(OdfPackage.Text, "p")
                 && replay.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null
-                && (maximumSpans == 0 ? await ReadPlainDeletedParagraphAsync(replay).ConfigureAwait(false)
-                    : await ReadStyledDeletedParagraphAsync(replay, maximumSpans).ConfigureAwait(false));
+                && (kind == StackedDeletionBody.Plain ? await ReadPlainDeletedParagraphAsync(replay).ConfigureAwait(false)
+                    : await ReadStackedDeletedParagraphAsync(replay, kind == StackedDeletionBody.PlainOrStyledNote).ConfigureAwait(false));
         }
         return false;
     }
 
-    private static async Task<bool> ReadStyledDeletedParagraphAsync(XmlPart xml, int maximumSpans)
+    private static async Task<bool> ReadStackedDeletedParagraphAsync(XmlPart xml, bool allowPlainText)
     {
         var reader = xml.Reader;
         if (reader.IsEmptyElement) { return false; }
         var depth = reader.Depth;
-        // The Writer fragment contains one automatic span, optionally inside a named span.
+        // A note accepts one historical span. Earlier formatting also accepts a nested span.
+        var maximumSpans = allowPlainText ? 1 : 2;
         var spans = 0;
         var text = false;
+        var eligible = true;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { break; }
             if (reader.NodeType == XmlNodeType.Element)
             {
-                if (text || ++spans > maximumSpans || reader.Depth != depth + spans || !xml.Is(OdfPackage.Text, "span")
-                    || reader.IsEmptyElement || reader.GetAttribute("style-name", OdfPackage.Text) is not { Length: > 0 }
-                    || xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is not null)
-                { return false; }
+                if (eligible && !text && spans < maximumSpans && reader.Depth == depth + spans + 1
+                    && xml.Is(OdfPackage.Text, "span") && !reader.IsEmptyElement
+                    && reader.GetAttribute("style-name", OdfPackage.Text) is { Length: > 0 }
+                    && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null)
+                { spans++; continue; }
+                if (!allowPlainText) { return false; }
+                eligible = false;
+                await xml.SkipElementAsync().ConfigureAwait(false);
             }
-            else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+            else if (eligible && reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
             {
-                if (spans == 0 || reader.Depth != depth + spans + 1) { return false; }
-                text = true;
+                if (spans == 0 && allowPlainText)
+                { return await ReadPlainDeletedParagraphBodyAsync(xml, depth).ConfigureAwait(false); }
+                if (spans != 0 && reader.Depth == depth + spans + 1) { text = true; }
+                else if (allowPlainText) { eligible = false; }
+                else { return false; }
             }
         }
-        return text;
+        return eligible && text;
     }
 
     private static async Task<DeletedNumberedItem?> ReadNumberedItemAsync(XmlPart xml)
@@ -903,9 +913,16 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         var reader = xml.Reader;
         if (reader.IsEmptyElement) { return false; }
         var depth = reader.Depth;
+        return await xml.ReadAsync().ConfigureAwait(false)
+            && await ReadPlainDeletedParagraphBodyAsync(xml, depth).ConfigureAwait(false);
+    }
+
+    private static async Task<bool> ReadPlainDeletedParagraphBodyAsync(XmlPart xml, int depth)
+    {
+        var reader = xml.Reader;
         var plain = true;
         var hasText = false;
-        while (await xml.ReadAsync().ConfigureAwait(false))
+        do
         {
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { break; }
             if (reader.NodeType == XmlNodeType.Element) { plain = false; await xml.SkipElementAsync().ConfigureAwait(false); }
@@ -915,7 +932,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                 while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
                 { hasText |= xml.TextChunk(count).IndexOfAnyExcept(" \t\r\n") >= 0; }
             }
-        }
+        } while (await xml.ReadAsync().ConfigureAwait(false));
         return plain && hasText;
     }
 

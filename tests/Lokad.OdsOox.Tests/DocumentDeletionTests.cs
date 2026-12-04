@@ -157,19 +157,23 @@ public sealed class DocumentDeletionTests
     [InlineData("wrapped-note")]
     [InlineData("styled-wrapped-note")]
     [InlineData("styled-spans-note")]
+    [InlineData("styled-note-leading-whitespace")]
+    [InlineData("styled-note-trailing-whitespace")]
     [InlineData("reused")]
     public async Task UnqualifiedEarlierInsertionKeepsTheLaterDeletionWithLossPermission(string boundary)
     {
         const string point = "<text:change text:change-id='d'/>";
         var paragraph = "<text:p>before" + point + "after</text:p>";
+        var note = boundary is "wrapped-note" or "styled-wrapped-note" or "styled-spans-note"
+            or "styled-note-leading-whitespace" or "styled-note-trailing-whitespace";
         var body = boundary switch
         {
             "secondary" => "<table:table><table:table-column/><table:table-row><table:table-cell>" + paragraph
                 + "</table:table-cell></table:table-row></table:table>",
             "wrapped-note" or "styled-wrapped-note" => "<text:p>call" + TextDocumentNoteTests.Note("footnote", "1",
                 "<text:p>before<text:span>" + point + "</text:span>after</text:p>", "") + "</text:p>",
-            "styled-spans-note" => "<text:p>call" + TextDocumentNoteTests.Note("footnote", "1", paragraph, "") + "</text:p>",
             "reused" => paragraph + paragraph,
+            _ when note => "<text:p>call" + TextDocumentNoteTests.Note("footnote", "1", paragraph, "") + "</text:p>",
             _ => paragraph,
         };
         var historical = boundary switch
@@ -177,6 +181,8 @@ public sealed class DocumentDeletionTests
             "nonplain" => "<text:span>old</text:span>",
             "styled-main" or "styled-wrapped-note" => "<text:span text:style-name='Historical'>old</text:span>",
             "styled-spans-note" => "<text:span text:style-name='Historical'>old</text:span><text:span text:style-name='Other'> tail</text:span>",
+            "styled-note-leading-whitespace" => " <text:span text:style-name='Historical'>old</text:span>",
+            "styled-note-trailing-whitespace" => "<text:span text:style-name='Historical'>old</text:span> ",
             _ => "old",
         };
         const string styles = """
@@ -195,13 +201,19 @@ public sealed class DocumentDeletionTests
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(lossy, UnsupportedContentHandling.AllowLossy, sink), path =>
         {
-            var note = boundary is "wrapped-note" or "styled-wrapped-note" or "styled-spans-note";
             var history = note ? DocumentRevisionHistory.Read(path, "word/footnotes.xml") : DocumentRevisionHistory.Read(path);
             Assert.Empty(history.Errors);
-            if (boundary == "styled-spans-note")
+            var deletedText = boundary switch
+            {
+                "styled-spans-note" => "old tail",
+                "styled-note-leading-whitespace" => " old",
+                "styled-note-trailing-whitespace" => "old ",
+                _ => null,
+            };
+            if (deletedText is not null)
             {
                 var removed = history.Atoms.Where(atom => atom.Changes.Count != 0).ToArray();
-                Assert.Equal("old tail", string.Concat(removed.Select(atom => atom.Text)));
+                Assert.Equal(deletedText, string.Concat(removed.Select(atom => atom.Text)));
                 Assert.All(removed, atom => Assert.Equal("del", Assert.Single(atom.Changes).Kind));
                 return;
             }
