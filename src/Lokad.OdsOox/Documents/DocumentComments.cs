@@ -149,7 +149,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         private bool threadResolved;
         private bool rangeStartsWithRoot;
         private bool reversedRangeEnds;
-        private bool containsTab;
+        private int tabCount;
         private int styledSpans;
         private ReplyStage stage;
         private Source? reply;
@@ -251,16 +251,16 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                         if (stage == ReplyStage.FindText && rangeStartsWithRoot && TryStartRangeSibling(xml, comments)) { return; }
                         if (reader.NodeType == XmlNodeType.Text) { stage = ReplyStage.FindFirstEnd; return; }
                         if (stage == ReplyStage.FindFirstEnd && earlierRangeReply is not null
-                            && !containsTab && (cellThread || styledSpans == 0)
+                            && tabCount < (cellThread ? 2 : 1) && (cellThread || styledSpans == 0)
                             && xml.Is(OdfPackage.Text, "tab") && reader.IsEmptyElement
                             && xml.FirstUnsupportedAttribute() is null)
                         {
-                            containsTab = true;
+                            tabCount++;
                             stage = ReplyStage.FindTextAfterTab;
                             return;
                         }
                         // Writer can include two direct styled text spans in a shared selection.
-                        if ((cellThread || !containsTab && earlierRangeReply is not null) && styledSpans < 2
+                        if ((cellThread || tabCount == 0 && earlierRangeReply is not null) && styledSpans < 2
                             && xml.Is(OdfPackage.Text, "span") && !reader.IsEmptyElement
                             && reader.GetAttribute("style-name", OdfPackage.Text) is { Length: > 0 }
                             && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null)
@@ -366,7 +366,8 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         private void Reset()
         {
             stage = ReplyStage.FindAnnotation;
-            threadResolved = rangeStartsWithRoot = reversedRangeEnds = containsTab = false;
+            threadResolved = rangeStartsWithRoot = reversedRangeEnds = false;
+            tabCount = 0;
             styledSpans = 0;
             parent = reply = earlierRangeReply = null;
             terminal = firstTerminal = earlierRangeTerminal = null;

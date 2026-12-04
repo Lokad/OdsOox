@@ -565,10 +565,18 @@ public sealed class DocumentCommentTests
     public Task SameCellRangeRepliesPreserveStyledSelectionWithInteriorTab()
         => CheckRangeRepliesWithInteriorTab(cell: true, styled: true);
 
-    private static async Task CheckRangeRepliesWithInteriorTab(bool cell, bool styled)
+    [Fact]
+    public Task SameCellRangeRepliesPreserveTwoSpacedTabsInStyledSelection()
+        => CheckRangeRepliesWithInteriorTabs("two-spaced-tabs", cell: true, styled: true, tabCount: 2, end: 23);
+
+    private static Task CheckRangeRepliesWithInteriorTab(bool cell, bool styled)
+        => CheckRangeRepliesWithInteriorTabs(styled ? "styled-interior-tab" : "interior-tab",
+            cell, styled, tabCount: 1, end: 16);
+
+    private static async Task CheckRangeRepliesWithInteriorTabs(string boundary, bool cell, bool styled,
+        int tabCount, int end)
     {
-        using var source = TwoRangeReplies(false, styled ? "styled-interior-tab" : "interior-tab",
-            styled, rootFirst: false, cell);
+        using var source = TwoRangeReplies(false, boundary, styled, rootFirst: false, cell);
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
             var annotations = DocumentAnnotations.Read(path);
@@ -577,13 +585,20 @@ public sealed class DocumentCommentTests
             Assert.All(annotations.Annotations, comment =>
             {
                 Assert.Equal(new DocumentPosition(0, 0), comment.Start);
-                Assert.Equal(new DocumentPosition(0, 16), comment.End);
+                Assert.Equal(new DocumentPosition(0, end), comment.End);
             });
 
             using var zip = ZipFile.OpenRead(path);
             AssertOpenThreadLinks(zip, ["Second", "Reply"]);
             var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
-            Assert.Single(document.Descendants(W + "r").Elements(W + "tab"));
+            var directRuns = document.Descendants(W + "tc").FirstOrDefault() ?? Assert.IsType<XElement>(document.Root);
+            var tabs = directRuns.Descendants(W + "r").Elements(W + "tab").ToArray();
+            Assert.Equal(tabCount, tabs.Length);
+            if (tabCount == 2)
+            {
+                var intervening = Assert.IsType<XElement>(tabs[0].Parent).ElementsAfterSelf().TakeWhile(run => run != tabs[1].Parent);
+                Assert.Equal("middle", string.Concat(intervening.Select(run => run.Element(W + "t")?.Value)));
+            }
             if (styled)
             {
                 var runs = document.Descendants(W + "r").Where(run => run.Element(W + "t") is not null).ToArray();
@@ -605,6 +620,14 @@ public sealed class DocumentCommentTests
     [Fact]
     public Task SameCellRangeRepliesRejectTwoInteriorTabs()
         => CheckRangeReplyFallback("repeated-tab", rootFirst: false, cell: true);
+
+    [Fact]
+    public Task SameCellRangeRepliesRejectThreeSpacedTabs()
+        => CheckRangeReplyFallback("three-spaced-tabs", rootFirst: false, cell: true);
+
+    [Fact]
+    public Task OrdinaryBodyRangeRepliesRejectTwoSpacedTabs()
+        => CheckRangeReplyFallback("two-spaced-tabs", rootFirst: false, cell: false);
 
     [Fact]
     public Task SameCellRangeRepliesRejectTabInsideStyledSpan()
@@ -650,12 +673,15 @@ public sealed class DocumentCommentTests
             "leading-tab" => "<text:tab/>North range text",
             "trailing-tab" => "North range text<text:tab/>",
             "repeated-tab" => "North<text:tab/><text:tab/>range text",
+            "two-spaced-tabs" => "North<text:tab/>middle<text:tab/>range text",
+            "three-spaced-tabs" => "North<text:tab/>middle<text:tab/>center<text:tab/>range text",
             _ => "North range text"
         };
-        if (boundary == "styled-interior-tab")
+        if (boundary == "styled-interior-tab" || boundary == "two-spaced-tabs" && styled)
         {
-            selection = "<text:span text:style-name='Strong'>Nor</text:span>th<text:tab/>range "
-                + "<text:span text:style-name='Emphasis'>text</text:span>";
+            var middle = boundary == "two-spaced-tabs" ? "middle<text:tab/>" : "";
+            selection = "<text:span text:style-name='Strong'>Nor</text:span>th<text:tab/>" + middle
+                + "range <text:span text:style-name='Emphasis'>text</text:span>";
         }
         else if (boundary == "nested-styled-tab")
         {
