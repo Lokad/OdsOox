@@ -316,7 +316,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                             return;
                         }
                         var closesRoot = Closes(xml, comments, parent);
-                        if (CanUseOneUnsharedEdge && (closesRoot || Closes(xml, comments, reply)))
+                        if (CanUseUnsharedEdges && (closesRoot || Closes(xml, comments, reply)))
                         {
                             pendingRangeEnd = closesRoot ? reply : parent;
                         }
@@ -324,15 +324,16 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                         stage = ReplyStage.FindSecondEnd;
                         return;
                     case ReplyStage.FindSecondEnd:
+                        if (pendingRangeEnd is not null && reader.NodeType == XmlNodeType.Text
+                            && (!splitRangeStarts || rangeStartsWithRoot && ReferenceEquals(pendingRangeEnd, parent)))
+                        {
+                            stage = ReplyStage.FindEndAfterUnsharedText;
+                            return;
+                        }
                         if (splitRangeStarts)
                         {
                             if (Closes(xml, comments, pendingRangeEnd)) { PlanSingleRangeReply(comments); }
                             break;
-                        }
-                        if (pendingRangeEnd is not null && reader.NodeType == XmlNodeType.Text)
-                        {
-                            stage = ReplyStage.FindEndAfterUnsharedText;
-                            return;
                         }
                         if (!mixedRangeResolution && (cellThread || !rangeStartsWithRoot)
                             && Closes(xml, comments, cellThread && !rangeStartsWithRoot ? parent : reply))
@@ -373,11 +374,11 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
             }
         }
 
-        private bool CanUseOneUnsharedEdge => !cellThread && !threadResolved && !mixedRangeResolution && earlierRangeReplyCount == 0;
+        private bool CanUseUnsharedEdges => !cellThread && !threadResolved && !mixedRangeResolution && earlierRangeReplyCount == 0;
 
         private bool ReadUnsharedPrefix(XmlPart xml)
         {
-            if (!CanUseOneUnsharedEdge || xml.Reader.NodeType != XmlNodeType.Text) { return false; }
+            if (!CanUseUnsharedEdges || xml.Reader.NodeType != XmlNodeType.Text) { return false; }
             splitRangeStarts = true;
             return true;
         }

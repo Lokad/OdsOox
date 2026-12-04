@@ -197,6 +197,25 @@ public sealed class DocumentCommentTests
     }
 
     [Fact]
+    public async Task AReplyInsideItsRootKeepsBothIndependentEdges()
+    {
+        using var source = Source(CoextensiveReply("reply-inside-root"));
+        await DocumentOutputAssertions.Inspect(await Convert(source), path =>
+        {
+            var annotations = DocumentAnnotations.Read(path);
+            Assert.Empty(annotations.Errors);
+            var root = Assert.Single(annotations.Annotations, comment => comment.Author == "Root");
+            var reply = Assert.Single(annotations.Annotations, comment => comment.Author == "Reply");
+            Assert.Equal(new DocumentPosition(0, 0), root.Start);
+            Assert.Equal(new DocumentPosition(0, 17), root.End);
+            Assert.Equal(new DocumentPosition(0, 5), reply.Start);
+            Assert.Equal(new DocumentPosition(0, 11), reply.End);
+            using var zip = ZipFile.OpenRead(path);
+            AssertOpenThreadLinks(zip, ["Reply"]);
+        });
+    }
+
+    [Fact]
     public async Task ASharedPointReplyKeepsBothReferencesAndTheExactRootIdentity()
     {
         using var source = Source(PointReply("ordinary"));
@@ -1255,6 +1274,7 @@ public sealed class DocumentCommentTests
         var shared = reply + (boundary == "nonadjacent-start" ? "Prefix " : "") + root + "North range text" + rootEnd
             + (boundary == "nonadjacent-end" ? " suffix" : "") + replyEnd;
         if (boundary == "root-first") { shared = root + reply + "North range text" + rootEnd + replyEnd; }
+        if (boundary == "reply-inside-root") { shared = root + "Left " + reply + "target" + replyEnd + " right" + rootEnd; }
         if (boundary == "point") { shared = root + "North range text" + rootEnd + reply; }
         if (boundary == "nested")
         {
