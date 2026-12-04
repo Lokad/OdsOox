@@ -44,8 +44,55 @@ public sealed class SpreadsheetStockChartTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VolumeAndCandlesKeepDistinctAxesWithTheSameLiveCategories(bool date)
+    {
+        using var source = await SourceAsync(date ? "fixed-date-volume" : "fixed-volume");
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var plot = Assert.Single(chart.Descendants(C + "plotArea"));
+        var volume = Assert.Single(plot.Elements(C + "barChart"));
+        var prices = Assert.Single(plot.Elements(C + "stockChart"));
+        var columns = Assert.Single(volume.Elements(C + "ser"));
+        Assert.Equal("'Chart data'!$B$2:$B$4", Ref(columns, "val", "numRef"));
+        Assert.Equal("BB6A27", Rgb(columns.Element(C + "spPr")!));
+        Assert.Equal(new[] { "C", "E", "D", "F" }.Select(c => $"'Chart data'!${c}$2:${c}$4"),
+            prices.Elements(C + "ser").Select(series => Ref(series, "val", "numRef")));
+        foreach (var item in volume.Elements(C + "ser").Concat(prices.Elements(C + "ser")))
+        { Assert.Equal("'Chart data'!$A$2:$A$4", Ref(item, "cat", date ? "numRef" : "strRef")); }
+        CheckAxes(volume, date ? "dateAx" : "catAx", "0", "l");
+        var priceAxis = CheckAxes(prices, "catAx", "1", "r");
+        Assert.Equal("0", (string?)priceAxis.Element(C + "scaling")?.Element(C + "min")?.Attribute("val"));
+        Assert.Equal("40", (string?)priceAxis.Element(C + "scaling")?.Element(C + "max")?.Attribute("val"));
+        Assert.Equal("max", (string?)priceAxis.Element(C + "crosses")?.Attribute("val"));
+
+        static string? Ref(XElement series, string field, string type) =>
+            (string?)series.Element(C + field)?.Element(C + type)?.Element(C + "f");
+
+        XElement CheckAxes(XElement group, string categoryType, string hidden, string side)
+        {
+            var ids = group.Elements(C + "axId").Select(item => (string?)item.Attribute("val")).ToArray();
+            Assert.Equal(2, ids.Length);
+            var category = Assert.Single(plot.Elements(C + categoryType),
+                axis => (string?)axis.Element(C + "axId")?.Attribute("val") == ids[0]);
+            var value = Assert.Single(plot.Elements(C + "valAx"),
+                axis => (string?)axis.Element(C + "axId")?.Attribute("val") == ids[1]);
+            Assert.Equal(ids[0], (string?)value.Element(C + "crossAx")?.Attribute("val"));
+            Assert.Equal(ids[1], (string?)category.Element(C + "crossAx")?.Attribute("val"));
+            Assert.Equal(hidden, (string?)category.Element(C + "delete")?.Attribute("val"));
+            Assert.Equal(side, (string?)value.Element(C + "axPos")?.Attribute("val"));
+            return value;
+        }
+    }
+
+    [Theory]
     [InlineData("hlc", "four equally sized role ranges")]
     [InlineData("volume", "Mixed series and explicit alternate axes")]
+    [InlineData("automatic-volume", "unsupported additional axis")]
+    [InlineData("short-volume", "requires one primary volume series")]
     [InlineData("opacity", "no qualified native paint")]
     [InlineData("short", "four equally sized role ranges")]
     [InlineData("legend", "and no legend")]
@@ -82,13 +129,53 @@ public sealed class SpreadsheetStockChartTests
         var plotProperties = SpreadsheetChartTests.StyleProperties(document, plot, "Plot");
         plotProperties.RemoveAttributes();
         if (profile != "hlc") { plotProperties.SetAttributeValue(Chart + "japanese-candle-stick", "true"); }
-        plot.Elements(Chart + "series").Remove();
-        foreach (var role in profile == "hlc" ? "CDE" : "BCDE")
+        var combination = profile.EndsWith("-volume", StringComparison.Ordinal);
+        var date = profile == "fixed-date-volume";
+        if (combination)
         {
-            var series = new XElement(Chart + "series", new XAttribute(Chart + "attached-axis", "quantity"),
+            var secondary = new XElement(Chart + "axis", new XAttribute(Chart + "dimension", "y"),
+                new XAttribute(Chart + "name", "price"));
+            plot.Elements(Chart + "axis").Last().AddAfterSelf(secondary);
+            var price = SpreadsheetChartTests.StyleProperties(document, secondary, "Price");
+            price.SetAttributeValue(Chart + "axis-position", "end");
+            if (profile != "automatic-volume")
+            {
+                price.SetAttributeValue(Chart + "minimum", "0");
+                price.SetAttributeValue(Chart + "maximum", "40");
+            }
+            if (date)
+            {
+                var category = plot.Elements(Chart + "axis").First();
+                XNamespace calcChart = "http://openoffice.org/2010/chart";
+                XNamespace number = "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0";
+                category.SetAttributeValue(calcChart + "axis-type", "date");
+                category.SetAttributeValue(Chart + "style-name", "DateAxis");
+                styles.Add(new XElement(number + "date-style", new XAttribute(Style + "name", "DateLabels"),
+                    new XElement(number + "year", new XAttribute(number + "style", "long")), new XElement(number + "text", "-"),
+                    new XElement(number + "month", new XAttribute(number + "style", "long")), new XElement(number + "text", "-"),
+                    new XElement(number + "day", new XAttribute(number + "style", "long"))));
+                styles.Add(new XElement(Style + "style", new XAttribute(Style + "name", "DateAxis"),
+                    new XAttribute(Style + "family", "chart"), new XAttribute(Style + "data-style-name", "DateLabels"),
+                    new XElement(Style + "chart-properties", new XAttribute(Chart + "link-data-style-to-source", "true"))));
+            }
+        }
+        plot.Elements(Chart + "series").Remove();
+        foreach (var role in combination ? "BCDEF" : profile == "hlc" ? "CDE" : "BCDE")
+        {
+            var series = new XElement(Chart + "series", new XAttribute(Chart + "attached-axis", combination && role != 'B' ? "price" : "quantity"),
                 new XAttribute(Chart + "label-cell-address", $"'Chart data'.{role}1"),
-                new XAttribute(Chart + "values-cell-range-address", $"'Chart data'.{role}2:{role}{(profile == "short" && role == 'E' ? 3 : 4)}"));
-            if (profile == "volume" && role == 'B') { series.SetAttributeValue(Chart + "class", "chart:bar"); }
+                new XAttribute(Chart + "values-cell-range-address", $"'Chart data'.{role}2:{role}{(profile is "short" or "short-volume" && role == 'E' ? 3 : 4)}"));
+            if (role == 'B' && (combination || profile == "volume"))
+            {
+                series.SetAttributeValue(Chart + "class", "chart:bar");
+                if (combination)
+                {
+                    series.SetAttributeValue(Chart + "style-name", "Volume");
+                    styles.Add(new XElement(Style + "style", new XAttribute(Style + "name", "Volume"),
+                        new XAttribute(Style + "family", "chart"), new XElement(Style + "graphic-properties",
+                            new XAttribute(Draw + "stroke", "none"), new XAttribute(Draw + "fill-color", "#bb6a27"))));
+                }
+            }
             plot.Add(series);
         }
         foreach (var (member, name, fill, outline) in new[]
@@ -110,13 +197,26 @@ public sealed class SpreadsheetStockChartTests
 
         var sheet = SpreadsheetConversionTests.ReadXml(zip, "content.xml");
         var data = sheet.Descendants(Table + "table").Single(item => (string?)item.Attribute(Table + "name") == "Chart data");
-        data.Element(Table + "table-column")!.SetAttributeValue(Table + "number-columns-repeated", 5);
-        var first = true;
+        data.Element(Table + "table-column")!.SetAttributeValue(Table + "number-columns-repeated", combination ? 6 : 5);
+        var rowIndex = 0;
         foreach (var row in data.Elements(Table + "table-row"))
         {
+            var first = rowIndex == 0;
             row.Add(new XElement(Table + "table-cell", new XAttribute(Office + "value-type", first ? "string" : "float"),
                 new XAttribute(Office + (first ? "string-value" : "value"), first ? "Close" : "13")));
-            first = false;
+            if (combination)
+            {
+                row.Add(new XElement(Table + "table-cell", new XAttribute(Office + "value-type", first ? "string" : "float"),
+                    new XAttribute(Office + (first ? "string-value" : "value"), first ? "Settled" : "23")));
+            }
+            if (date && !first)
+            {
+                var cell = row.Elements(Table + "table-cell").First();
+                cell.SetAttributeValue(Office + "string-value", null);
+                cell.SetAttributeValue(Office + "value-type", "date");
+                cell.SetAttributeValue(Office + "date-value", $"2025-01-0{2 * rowIndex - 1}");
+            }
+            rowIndex++;
         }
         SpreadsheetChartTests.Write(zip, "content.xml", sheet);
     }, Source);

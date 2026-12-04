@@ -1361,7 +1361,12 @@ the physical offset. Blur is unsupported.
 
 Automatic worksheet-linked open-high-low-close stock charts without a legend keep the four
 live series, their category and label ranges, and opaque rise, fall and high-low paint.
-High-low-close plots, volume combinations and chart-local stock data require loss permission.
+High-low-close plots and chart-local stock data require loss permission.
+
+A volume and stock chart can add one volume column series on the left axis and four price
+roles on the right axis when the right axis has both linear bounds. Text categories and
+source-linked dates remain editable. Automatic price scaling, legends and other combined
+stock plots require loss permission.
 
 Inline and manifest-declared charts remain editable. Values and series names can bind to any
 authored worksheet. Plots include hidden cells by default and can exclude them. Errors stay in their cells.

@@ -74,17 +74,22 @@ internal static class XlsxChartWriter
         var categories = localData is null && chart.Categories is { } range ? Formula(range) : null;
         var hierarchicalCategories = chart.Categories is { IsRectangle: true };
         var reverseRings = chart.Kind == SpreadsheetChartKind.Doughnut && chart.XAxis.Reversed;
-        await WritePlotAsync(chart.Kind, 0, chart.LineSeriesStart ?? chart.Series.Count, false).ConfigureAwait(false);
-        var primaryLineEnd = chart.SecondaryAxis?.FirstLineSeries ?? chart.Series.Count;
+        var stockVolume = chart.Kind == SpreadsheetChartKind.Stock && chart.SecondaryAxis is not null;
+        await WritePlotAsync(stockVolume ? SpreadsheetChartKind.Bar : chart.Kind, 0,
+            stockVolume ? 1 : chart.LineSeriesStart ?? chart.Series.Count, false).ConfigureAwait(false);
+        var primaryLineEnd = chart.SecondaryAxis?.FirstSeries ?? chart.Series.Count;
         if (chart.LineSeriesStart is { } lineStart && lineStart < primaryLineEnd)
         { await WritePlotAsync(SpreadsheetChartKind.Line, lineStart, primaryLineEnd, false).ConfigureAwait(false); }
         if (chart.SecondaryAxis is { } secondary)
-        { await WritePlotAsync(SpreadsheetChartKind.Line, secondary.FirstLineSeries, chart.Series.Count, true).ConfigureAwait(false); }
+        {
+            await WritePlotAsync(stockVolume ? SpreadsheetChartKind.Stock : SpreadsheetChartKind.Line,
+                secondary.FirstSeries, chart.Series.Count, true).ConfigureAwait(false);
+        }
         if (!circular)
         {
             // OOXML radar categories advance in the opposite angular direction.
             var categoryAxis = radar ? chart.XAxis with { Reversed = !chart.XAxis.Reversed } : chart.XAxis;
-            await AxisAsync(numericX ? "valAx" : "catAx", "1", "2", horizontal ? "l" : "b", categoryAxis).ConfigureAwait(false);
+            await AxisAsync(numericX ? "valAx" : chart.XAxis.IsDate ? "dateAx" : "catAx", "1", "2", horizontal ? "l" : "b", categoryAxis).ConfigureAwait(false);
             await AxisAsync("valAx", "2", "1", horizontal ? "b" : "l", chart.YAxis).ConfigureAwait(false);
         }
         if (chart.SecondaryAxis is { } alternate)
@@ -205,7 +210,7 @@ internal static class XlsxChartWriter
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 // ODF stores Open, Low, High, Close. The native stock plot puts High before Low.
-                var source = stock && i is 1 or 2 ? 3 - i : reverseRings ? chart.Series.Count - 1 - i : i;
+                var source = stock && i - first is 1 or 2 ? first + 3 - (i - first) : reverseRings ? chart.Series.Count - 1 - i : i;
                 var series = chart.Series[source];
                 await Start("ser").ConfigureAwait(false);
                 var index = Number(i);
@@ -276,7 +281,8 @@ internal static class XlsxChartWriter
                 {
                     if (categories is not null)
                     {
-                        await ReferenceAsync("cat", hierarchicalCategories ? "multiLvlStrRef" : "strRef", categories).ConfigureAwait(false);
+                        await ReferenceAsync("cat", hierarchicalCategories ? "multiLvlStrRef" : chart.XAxis.IsDate ? "numRef" : "strRef",
+                            categories).ConfigureAwait(false);
                     }
                     await ReferenceAsync("val", "numRef", Formula(series.Values)).ConfigureAwait(false);
                 }
@@ -547,7 +553,7 @@ internal static class XlsxChartWriter
             if (axis.Title is { } title) { await TitleAsync(title).ConfigureAwait(false); }
             if (axis.NumberFormat is { } numberFormat)
             {
-                await NumberFormatAsync(numberFormat, false).ConfigureAwait(false);
+                await NumberFormatAsync(numberFormat, axis.IsDate).ConfigureAwait(false);
             }
             await TickMarkAsync("majorTickMark", axis.Ticks.Major).ConfigureAwait(false);
             await TickMarkAsync("minorTickMark", axis.Ticks.Minor).ConfigureAwait(false);
@@ -588,6 +594,11 @@ internal static class XlsxChartWriter
             if (!numericX && kind == "valAx") { await Value("crossBetween", line || area || radar ? "midCat" : "between").ConfigureAwait(false); }
             if (axis.Ticks.MajorUnit is { } major) { await Value("majorUnit", XmlConvert.ToString(major)).ConfigureAwait(false); }
             if (axis.Ticks.MinorUnit is { } minor) { await Value("minorUnit", XmlConvert.ToString(minor)).ConfigureAwait(false); }
+            if (axis.IsDate)
+            {
+                await Value("auto", "1").ConfigureAwait(false);
+                await Value("lblOffset", "100").ConfigureAwait(false);
+            }
             // Excel otherwise saves a hierarchical reference with its labels flattened.
             if (kind == "catAx" && hierarchicalCategories) { await Value("noMultiLvlLbl", "0").ConfigureAwait(false); }
             await End().ConfigureAwait(false);

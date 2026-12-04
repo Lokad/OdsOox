@@ -96,8 +96,9 @@ internal readonly record struct ChartAxis(ChartGridlines Gridlines, bool Reverse
     public ChartLabelText LabelText { get; init; }
     public ChartTicks Ticks { get; init; }
     public bool Hidden { get; init; }
+    public bool IsDate { get; init; }
 }
-internal readonly record struct SecondaryChartAxis(ChartAxis Axis, int FirstLineSeries);
+internal readonly record struct SecondaryChartAxis(ChartAxis Axis, int FirstSeries);
 internal readonly record struct ChartManualLayout(bool Inner, double X, double Y, double Width, double Height);
 internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartRange? Categories, IReadOnlyList<ChartSeries> Series,
     ChartTitle? Title, string? LegendPosition, ChartAxis XAxis, ChartAxis YAxis, int? HoleSize, int FirstSliceAngle, ChartGrouping Grouping, BarPlot Bar,
@@ -121,6 +122,7 @@ internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartR
 internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget budget, IMemoryReservation memory, long frameBytes, ConversionContext context)
 {
     private const string Chart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
+    private const string CalcChart = "http://openoffice.org/2010/chart";
     private const string Draw = OdsDrawingReader.Draw;
     private const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
     private const string Loext = DocumentTheme.SourceNamespace;
@@ -136,7 +138,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         None = 0, Plot = 1, XAxis = 2, YAxis = 4, Grid = 8,
         Series = 16, Point = 32, Label = 64, Trendline = 128, ErrorBar = 256,
         OverlaySeries = 512, OverlayPoint = 1024, SecondaryXAxis = 2048, SecondaryYAxis = 4096, ChartSpace = 8192, Wall = 16384,
-        Legend = 32768, StockBody = 65536, StockWick = 131072,
+        Legend = 32768, StockBody = 65536, StockWick = 131072, StockVolume = 262144,
         Axes = XAxis | YAxis | SecondaryXAxis | SecondaryYAxis
     }
     private const StyleUse DataLabelStyles = StyleUse.Plot | StyleUse.Series | StyleUse.Point | StyleUse.Label
@@ -1095,7 +1097,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         ChartLocalData? localData = null;
         List<ChartSeries> series = [];
         int? lineSeriesStart = null;
-        int? secondaryLineStart = null;
+        int? secondarySeriesStart = null;
         ChartRange? sharedDomain = null, sharedBubbleY = null;
         int? holeSize = null;
         var firstSliceAngle = 0;
@@ -1128,6 +1130,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         ChartStockBody? stockGain = null, stockLoss = null;
         ChartStroke? stockWick = null;
         var qualifiedStockPlot = false;
+        var stockDateCategory = false;
+        var hasStockVolume = false;
         await ChildrenAsync(xml, async () =>
         {
             if (xml.Is(Chart, "plot-area"))
@@ -1348,12 +1352,27 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             context.Unsupported("The chart's local data table has no worksheet binding. The chart is omitted.");
             return null;
         }
+        string? dateCategoryFormat = null;
+        if (stockDateCategory && hasStockVolume && xAxis?.Style is
+                { DataStyle: { } formatName, LinkNumberFormat: true, Scale: { Logarithmic: false, Minimum: null, Maximum: null },
+                    Ticks: { MajorInterval: null, MinorDivisor: null } }
+            && numberFormats?.FindDefinition(new(false, formatName)) is
+                { Kind: NumberFormatKind.Date, Picture: { ExtendedCode: null } picture })
+        {
+            dateCategoryFormat = RetainNumberFormat(picture);
+        }
+        if (stockDateCategory && !hasStockVolume && valid)
+        { context.Unsupported("A stock date axis requires a fixed-price volume and stock plot. Text categories are used."); }
         if (stock && (!qualifiedStockPlot || legendSeen || stockGain is null || stockLoss is null || stockWick is null
-            || secondaryXAxis is not null || secondaryYAxis is not null || xAxis is null || yAxis is null
-            || categories is not { IsRectangle: false } stockCategories || series.Count != 4
+            || secondaryXAxis is not null || xAxis is null || yAxis is null
+            || (hasStockVolume ? secondarySeriesStart != 1 || series.Count != 5 : secondaryYAxis is not null || series.Count != 4)
+            || hasStockVolume && stockDateCategory && dateCategoryFormat is null
+            || categories is not { IsRectangle: false } stockCategories
             || series.Exists(item => item.Label is null || item.Values.Count != stockCategories.Count)))
         {
-            context.Unsupported("A stock chart requires an automatic worksheet-linked open-high-low-close plot with four equally sized role ranges, qualified stock paint and no legend. The chart is omitted.");
+            context.Unsupported(hasStockVolume
+                ? "A volume and stock chart requires one primary volume series, four equally sized secondary price ranges, qualified category and stock formatting, and no legend. The chart is omitted."
+                : "A stock chart requires an automatic worksheet-linked open-high-low-close plot with four equally sized role ranges, qualified stock paint and no legend. The chart is omitted.");
             return null;
         }
         if (!plot || series.Count == 0 || !valid || !bubble && xAxis?.CategoriesSeen == true && categories is null)
@@ -1395,7 +1414,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 : "A bar or column chart requires one category range and equally sized worksheet series. The chart is omitted.");
             return null;
         }
-        if (secondaryLineStart is null && (secondaryYAxis is not null || secondaryXAxis is not null))
+        if (secondarySeriesStart is null && (secondaryYAxis is not null || secondaryXAxis is not null))
         {
             context.Unsupported("A secondary chart axis requires an attached line series in a column and line chart. The chart is omitted.");
             return null;
@@ -1420,12 +1439,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if (bands > 10) { context.Unsupported("The default doughnut hole is below the native minimum. A 10% hole is used."); }
             holeSize = Math.Max(10, (100 + bands / 2) / bands);
         }
-        var xFormat = numericX ? AxisFormat(xAxis?.Style, null) : null;
+        var xFormat = numericX ? AxisFormat(xAxis?.Style, null) : dateCategoryFormat;
         var yFormat = circular ? null : AxisFormat(yAxis?.Style, grouping == ChartGrouping.PercentStacked ? "0%" : null);
-        var primaryX = BuildAxis(xAxis, numericX, xFormat, false);
+        var primaryX = BuildAxis(xAxis, numericX, xFormat, false) with { IsDate = dateCategoryFormat is not null };
         var primaryY = BuildAxis(yAxis, true, yFormat, false);
         SecondaryChartAxis? alternate = null;
-        if (secondaryLineStart is { } first && secondaryYAxis is { } secondaryValue)
+        if (secondarySeriesStart is { } first && secondaryYAxis is { } secondaryValue)
         {
             alternate = new(BuildAxis(secondaryValue, true, AxisFormat(secondaryValue.Style, null), true), first);
         }
@@ -1944,16 +1963,19 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 if (style.ErrorBar != default && (use & ~StyleUse.ErrorBar) != 0)
                 { context.Unsupported("Chart error settings require a local error indicator style. Plot and series error settings are unsupported."); }
                 var pointMarkerColor = style.MarkerPointColorUsed && style.Graphic.Stroke with { Color = null } == default;
-                var strokedShapes = StyleUse.Grid | StyleUse.Series | StyleUse.OverlaySeries | StyleUse.Trendline | StyleUse.ErrorBar | StyleUse.ChartSpace | StyleUse.Legend
+                var strokedShapes = StyleUse.Grid | StyleUse.Series | StyleUse.OverlaySeries | StyleUse.Trendline | StyleUse.ErrorBar
+                    | StyleUse.ChartSpace | StyleUse.Legend | StyleUse.StockVolume
                     | StyleUse.StockBody | StyleUse.StockWick | (circular || pointMarkerColor ? StyleUse.Point : StyleUse.None)
                     | (pointMarkerColor ? StyleUse.OverlayPoint : StyleUse.None);
                 if (style.Visible == false) { strokedShapes |= StyleUse.SecondaryXAxis; }
                 if (style.Graphic.Stroke != default && (use & ~strokedShapes) != 0)
                 { context.Unsupported("Chart stroke formatting requires gridlines or Cartesian series or circular series or data points."); }
                 var filledShapes = circular ? StyleUse.Series | StyleUse.Point : supportsSeriesFill ? StyleUse.Series : StyleUse.None;
-                if (style.Graphic.Fill != default && (use & ~(filledShapes | StyleUse.Wall | StyleUse.Legend | StyleUse.StockBody)) != 0)
+                if (style.Graphic.Fill != default && (use & ~(filledShapes | StyleUse.Wall | StyleUse.Legend | StyleUse.StockBody | StyleUse.StockVolume)) != 0)
                 { context.Unsupported("Chart fill formatting requires a bar, column, area, filled radar, circular or bubble series or a circular data point."); }
                 if ((style.DataStyle is not null || style.LinkNumberFormat.HasValue)
+                    && !(use == StyleUse.StockVolume && style.LinkNumberFormat != false)
+                    && !(hasStockVolume && stockDateCategory && use == StyleUse.XAxis)
                     && ((use & (numericAxes | DataLabelStyles)) == 0 || !numericX && (use & StyleUse.XAxis) != 0))
                 { context.Unsupported("Chart number formats require a numeric axis in a Cartesian chart."); }
                 if (style.PercentageDataStyle is not null && (use & ~DataLabelStyles) != 0)
@@ -2102,7 +2124,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     var other = isX ? secondaryXAxis : secondaryYAxis;
                     if (string.IsNullOrEmpty(name) || name == primary.Name || name == other?.Name)
                     { context.Invalid("A chart element occurs more than once in its parent."); }
-                    if (!bars || horizontalBars || other is not null)
+                    var fixedStockAxis = stock && !isX && reader.GetAttribute("style-name", Chart) is { } styleName
+                        && styles is not null && styles.TryGetValue(styleName, out var priceStyle)
+                        && priceStyle.Scale is { Logarithmic: false, Minimum: not null, Maximum: not null }
+                        && priceStyle is { Visible: not false, ShowLabels: not false, Reversed: not true,
+                            Crossing.Kind: ChartCrossingKind.Automatic or ChartCrossingKind.Maximum };
+                    if ((!bars || horizontalBars) && !fixedStockAxis || other is not null)
                     {
                         valid = false;
                         await OmitAsync(xml, "The chart has an unsupported additional axis.").ConfigureAwait(false);
@@ -2118,6 +2145,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 else if (isX) { xAxis = axis; }
                 else { yAxis = axis; }
                 var axisType = reader.GetAttribute("axis-type", Chart);
+                var date = stock && isX && !secondary && axisType is null or "auto"
+                    && reader.GetAttribute("axis-type", CalcChart) == "date";
+                if (date) { stockDateCategory = true; }
                 if (axisType is not (null or "auto" or "text") || axisType == "text" && (numericX || !isX))
                 {
                     if (!circular || isX) { valid = false; }
@@ -2144,7 +2174,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     axis.Labels = AxisLabels(style);
                     axis.Reversed = style?.Reversed == true;
                 }
-                xml.CheckAttributes((Chart, "dimension"), (Chart, "name"), (Chart, "axis-type"), (Chart, "style-name"));
+                xml.CheckAttributes((Chart, "dimension"), (Chart, "name"), (Chart, "axis-type"), (Chart, "style-name"),
+                    (CalcChart, date ? "axis-type" : ""));
+                var automaticDateScaleSeen = false;
                 var axisTitleSeen = false;
                 await ChildrenAsync(xml, async () =>
                 {
@@ -2167,6 +2199,15 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         axis.Categories = Range(reader.GetAttribute("cell-range-address", Table), sheet, bars, requireDottedLocalRanges);
                         xml.CheckAttributes((Table, "cell-range-address"));
                         await ChildrenAsync(xml, () => OmitAsync(xml, "Chart categories must be a worksheet range.")).ConfigureAwait(false);
+                    }
+                    else if (date && xml.Is(CalcChart, "date-scale"))
+                    {
+                        Once(ref automaticDateScaleSeen);
+                        if (!reader.IsEmptyElement || reader.HasAttributes)
+                        {
+                            valid = false;
+                            await OmitAsync(xml, "A stock date axis requires automatic date intervals.").ConfigureAwait(false);
+                        }
                     }
                     else if (!circular && xml.Is(Chart, "grid") && reader.GetAttribute("class", Chart) is null or "major" or "minor")
                     {
@@ -2195,11 +2236,14 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             }
             var attachedAxis = reader.GetAttribute("attached-axis", Chart);
             var usesSecondaryAxis = attachedAxis is not null && attachedAxis == secondaryYAxis?.Name;
+            var volume = stock && series.Count == 0 && seriesKind == SpreadsheetChartKind.Bar
+                && secondaryYAxis is not null && attachedAxis is not null && attachedAxis == yAxis?.Name;
+            var stockPrice = stock && hasStockVolume && seriesKind == kind && usesSecondaryAxis;
             // Calc writes circle series for ring charts. The enclosing plot makes them concentric rings.
-            var compatibleSeries = overlay || seriesKind == kind || (doughnut && seriesKind == SpreadsheetChartKind.Pie);
+            var compatibleSeries = volume || overlay || seriesKind == kind || (doughnut && seriesKind == SpreadsheetChartKind.Pie);
             if (!compatibleSeries || attachedAxis is not null && (!(bars || radar || bubble || stock) ||
                 attachedAxis == xAxis?.Name || attachedAxis == secondaryXAxis?.Name ||
-                (usesSecondaryAxis ? !overlay : attachedAxis != yAxis?.Name)))
+                (usesSecondaryAxis ? !overlay && !stockPrice : attachedAxis != yAxis?.Name)))
             { valid = false; await OmitAsync(xml, "Mixed series and explicit alternate axes are unsupported.").ConfigureAwait(false); return; }
             if (overlay && (horizontalBars || grouping == ChartGrouping.PercentStacked || series.Count == 0)
                 || !overlay && lineSeriesStart.HasValue)
@@ -2208,27 +2252,38 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 await OmitAsync(xml, "A column and line chart requires clustered or stacked columns followed by lines.").ConfigureAwait(false);
                 return;
             }
-            if (overlay && !usesSecondaryAxis && secondaryLineStart.HasValue)
+            if (overlay && !usesSecondaryAxis && secondarySeriesStart.HasValue)
             {
                 valid = false;
                 await OmitAsync(xml, "Secondary-axis lines must follow the primary-axis series.").ConfigureAwait(false);
                 return;
             }
-            if (stock && (series.Count == 4 || reader.GetAttribute("style-name", Chart) is not null))
+            if (stock && !volume && (series.Count == (hasStockVolume ? 5 : 4)
+                || hasStockVolume && !stockPrice || reader.GetAttribute("style-name", Chart) is not null))
             {
                 valid = false;
                 await OmitAsync(xml, "This stock chart series is outside the four unstyled worksheet roles.").ConfigureAwait(false);
                 return;
             }
-            var seriesStyle = BindStyle(overlay ? StyleUse.OverlaySeries : StyleUse.Series, "chart series");
-            var dataLabel = BindDataLabel(seriesStyle).Inherit(plotLabel);
+            var seriesStyle = BindStyle(volume ? StyleUse.StockVolume : overlay ? StyleUse.OverlaySeries : StyleUse.Series, "chart series");
+            if (volume)
+            {
+                hasStockVolume = true;
+                var graphic = seriesStyle?.Graphic ?? default;
+                if (seriesStyle is null || seriesStyle.LinkNumberFormat == false || seriesStyle.DataLabel != default
+                    || seriesStyle.PercentageDataStyle is not null
+                    || graphic.Stroke != new StrokeStyle("none", null, null, null)
+                    || graphic.Fill is not { Kind: null or "solid", Color: not null, Opacity: null })
+                { valid = false; xml.Unsupported("This stock chart's volume series requires an opaque column fill without an outline."); }
+            }
+            var dataLabel = volume ? plotLabel : BindDataLabel(seriesStyle).Inherit(plotLabel);
             // A series flag takes precedence over the legacy scatter plot default and graphic stroke visibility.
             var lineVisibility = connected || overlay ? seriesStyle?.Lines ?? (hideScatterLines ? false : null) : null;
             var dash = localLine && grouping == ChartGrouping.Standard ? seriesStyle?.Graphic.Stroke.Dash ?? default : default;
             var stroke = seriesStyle is null ? new ChartStroke(null, null, null, lineVisibility)
                 : lineVisibility.HasValue || dash != default ? ReadStroke(seriesStyle.Graphic.Stroke, lineVisibility, dash)
                 : seriesStyle.NativeStroke ??= ReadStroke(seriesStyle.Graphic.Stroke, null, default);
-            var fill = seriesStyle is null || overlay || !supportsSeriesFill ? default : seriesStyle.NativeFill ??= ReadFill(seriesStyle.Graphic.Fill);
+            var fill = seriesStyle is null || overlay || !supportsSeriesFill && !volume ? default : seriesStyle.NativeFill ??= ReadFill(seriesStyle.Graphic.Fill);
             var supportsTrendlinesAndValueErrors = overlay || scatter || (line || bars) && grouping == ChartGrouping.Standard;
             var markerStyle = (seriesStyle?.Marker ?? default).Inherit(plotMarker);
             if (localRadar && markerStyle.Kind is not (null or MarkerKind.None)) { valid = false; }
@@ -2381,7 +2436,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var yBar = ErrorBar(yError, supportsTrendlinesAndValueErrors, range.Count);
             Admit(512);
             if (overlay) { lineSeriesStart ??= series.Count; }
-            if (usesSecondaryAxis) { secondaryLineStart ??= series.Count; }
+            if (usesSecondaryAxis) { secondarySeriesStart ??= series.Count; }
             series.Add(new(range, label, xCoordinates)
             {
                 BubbleSizes = bubbleSizes, Stroke = stroke, Fill = fill, SliceOffset = circular ? seriesStyle?.SliceOffset : null, Points = points,
