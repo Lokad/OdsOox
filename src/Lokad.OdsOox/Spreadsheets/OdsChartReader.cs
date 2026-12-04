@@ -1208,7 +1208,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && title?.Source is null && xAxis?.Title?.Source is null && yAxis?.Title?.Source is null
             && (localScatter ? qualifiedLocalScatterPlot && HasLocalScatterAxis(xAxis) && HasLocalScatterAxis(yAxis)
                 : localLine ? HasSupportedLocalNumericAxisFormat(yAxis?.Style, allowOptionalAndRegionalPictures: true,
-                    allowGroupedDecimals: false, out localLineAxisDisplayLoss) : yAxis?.Style?.LinkNumberFormat != true)
+                    allowGroupedDecimals: grouping == ChartGrouping.Standard, out localLineAxisDisplayLoss) : yAxis?.Style?.LinkNumberFormat != true)
             && (grouping != ChartGrouping.PercentStacked || HasQualifiedLocalPercentAxis())
             && (localScatter ? MatchesLocalScatterData(localData, categories, series, localScatterBlankMode)
                 : MatchesLocalData(localData, categories, series, nonnegativeValues: grouping == ChartGrouping.PercentStacked,

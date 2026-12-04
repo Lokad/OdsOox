@@ -1448,7 +1448,9 @@ name starts its row. XLSX retains the bindings and the editor chooses the displa
   Unmarked stacks require explicit zero handling.
   All-zero categories stay at zero and blank slots keep their positions.
   Value axes use General or unlinked default, en-US and en-GB pictures such as `0.00`, `0%` and
-  `0.0#%`, with one required integer digit. Making every fractional digit optional requires loss
+  `0.0#%`, with one required integer digit. Unstacked lines also keep explicit en-US and de-DE
+  grouped decimals with at least one required fractional digit, such as `#,##0.00` and `#,##0.0#`.
+  Making every fractional digit optional requires loss
   permission because the editor can show the decimal separator alone. Plain French and German
   percentage pictures with a required fractional digit also need loss permission for separators.
   With loss permission, solid or qualified dashed series keep native markers.
