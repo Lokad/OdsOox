@@ -596,10 +596,15 @@ internal static class XlsxChartWriter
             {
                 await Value("auto", "1").ConfigureAwait(false);
                 await Value("lblOffset", "100").ConfigureAwait(false);
-                if (axis.DateMajorUnitDays is { } days)
+                if (axis.DateIntervals is { } intervals)
                 {
-                    await Value("majorUnit", Number(days)).ConfigureAwait(false);
+                    await Value("majorUnit", Number(intervals.MajorDays)).ConfigureAwait(false);
                     await Value("majorTimeUnit", "days").ConfigureAwait(false);
+                    if (intervals.MinorDays is { } days)
+                    {
+                        await Value("minorUnit", Number(days)).ConfigureAwait(false);
+                        await Value("minorTimeUnit", "days").ConfigureAwait(false);
+                    }
                 }
             }
             else

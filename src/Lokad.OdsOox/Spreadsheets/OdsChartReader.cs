@@ -88,6 +88,7 @@ internal readonly record struct ChartFill(string? Color, int? Opacity, bool? Vis
 internal readonly record struct ChartStockBody(ChartFill Fill, ChartStroke Outline);
 internal readonly record struct ChartStockPaint(ChartStroke Wick, ChartStockBody Gain, ChartStockBody Loss);
 internal readonly record struct ChartGridlines(ChartStroke? Major, ChartStroke? Minor);
+internal readonly record struct ChartDateIntervals(int MajorDays, int? MinorDays);
 internal readonly record struct ChartAxis(ChartGridlines Gridlines, bool Reversed, ChartLabelPosition LabelPosition, ChartAxisScale Scale,
     ChartAxisCrossing Crossing)
 {
@@ -97,7 +98,7 @@ internal readonly record struct ChartAxis(ChartGridlines Gridlines, bool Reverse
     public ChartTicks Ticks { get; init; }
     public bool Hidden { get; init; }
     public bool IsDate { get; init; }
-    public int? DateMajorUnitDays { get; init; }
+    public ChartDateIntervals? DateIntervals { get; init; }
 }
 internal readonly record struct SecondaryChartAxis(ChartAxis Axis, int FirstSeries);
 internal readonly record struct ChartManualLayout(bool Inner, double X, double Y, double Width, double Height);
@@ -1134,7 +1135,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var qualifiedStockPlot = false;
         var dateCategory = false;
         var qualifiedDateIntervals = true;
-        int? dateMajorUnitDays = null;
+        ChartDateIntervals? dateIntervals = null;
         var qualifiedDateLinePlot = false;
         var hasStockVolume = false;
         await ChildrenAsync(xml, async () =>
@@ -1445,7 +1446,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var xFormat = numericX ? AxisFormat(xAxis?.Style, null) : dateCategoryFormat;
         var yFormat = circular ? null : AxisFormat(yAxis?.Style, grouping == ChartGrouping.PercentStacked ? "0%" : null);
         var primaryX = BuildAxis(xAxis, numericX, xFormat, false) with
-        { IsDate = dateCategoryFormat is not null, DateMajorUnitDays = dateCategoryFormat is not null ? dateMajorUnitDays : null };
+        { IsDate = dateCategoryFormat is not null, DateIntervals = dateCategoryFormat is not null ? dateIntervals : null };
         var primaryY = BuildAxis(yAxis, true, yFormat, false);
         SecondaryChartAxis? alternate = null;
         if (secondarySeriesStart is { } first && secondaryYAxis is { } secondaryValue)
@@ -1461,6 +1462,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             StockPaint = stock && stockWick is { } wick && stockGain is { } gain && stockLoss is { } loss
                 ? new(wick, gain, loss) : null
         };
+
+        static int? ReadDateDays(string? unit, string? value) =>
+            unit == "days" && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var days) && days > 0
+                ? days : null;
 
         string? BindDateCategoryFormat()
         {
@@ -2219,13 +2224,17 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     else if (date && xml.Is(CalcChart, "date-scale"))
                     {
                         Once(ref dateScaleSeen);
-                        const string unsupportedInterval = "A line date axis supports automatic date spacing or a fixed major interval in whole days.";
-                        if (worksheetDateLine && reader.GetAttribute("major-interval-unit", Chart) == "days"
-                            && int.TryParse(reader.GetAttribute("major-interval-value", Chart), NumberStyles.Integer,
-                                CultureInfo.InvariantCulture, out var days) && days > 0
-                            && xml.FirstUnsupportedAttribute((Chart, "major-interval-unit"), (Chart, "major-interval-value")) is null)
+                        const string unsupportedInterval = "A line date axis supports automatic date spacing or a fixed major interval in whole days, with an optional whole-day minor interval.";
+                        var minorUnit = reader.GetAttribute("minor-interval-unit", Chart);
+                        var minorValue = reader.GetAttribute("minor-interval-value", Chart);
+                        var minor = ReadDateDays(minorUnit, minorValue);
+                        if (worksheetDateLine
+                            && ReadDateDays(reader.GetAttribute("major-interval-unit", Chart), reader.GetAttribute("major-interval-value", Chart)) is { } major
+                            && (minor is not null || minorUnit is null && minorValue is null)
+                            && xml.FirstUnsupportedAttribute((Chart, "major-interval-unit"), (Chart, "major-interval-value"),
+                                (Chart, "minor-interval-unit"), (Chart, "minor-interval-value")) is null)
                         {
-                            dateMajorUnitDays = days;
+                            dateIntervals = new(major, minor);
                             await ChildrenAsync(xml, () =>
                             {
                                 qualifiedDateIntervals = false;

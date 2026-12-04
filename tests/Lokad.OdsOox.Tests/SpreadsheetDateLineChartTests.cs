@@ -16,11 +16,12 @@ public sealed class SpreadsheetDateLineChartTests
     private static readonly XNamespace Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task DateAxisSharesLiveNumericCategoriesAcrossLineSeries(bool fixedDays)
+    [InlineData(null, null)]
+    [InlineData(2, null)]
+    [InlineData(4, 1)]
+    public async Task DateAxisSharesLiveNumericCategoriesAcrossLineSeries(int? majorDays, int? minorDays)
     {
-        using var source = await DateLineSourceAsync(fixedDays ? "days" : "automatic");
+        using var source = await DateLineSourceAsync(minorDays.HasValue ? "minor-days" : majorDays.HasValue ? "days" : "automatic");
         using var output = await SpreadsheetFormulaTests.Convert(source);
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
@@ -28,8 +29,12 @@ public sealed class SpreadsheetDateLineChartTests
         var date = Assert.Single(target.Descendants(C + "dateAx"));
         Assert.Equal("1", (string?)date.Element(C + "numFmt")?.Attribute("sourceLinked"));
         Assert.Equal("1", (string?)date.Element(C + "auto")?.Attribute("val"));
-        Assert.Equal(fixedDays ? "2" : null, (string?)date.Element(C + "majorUnit")?.Attribute("val"));
-        Assert.Equal(fixedDays ? "days" : null, (string?)date.Element(C + "majorTimeUnit")?.Attribute("val"));
+        Assert.Equal(majorDays, (int?)date.Element(C + "majorUnit")?.Attribute("val"));
+        Assert.Equal(majorDays.HasValue ? "days" : null, (string?)date.Element(C + "majorTimeUnit")?.Attribute("val"));
+        Assert.Equal(minorDays, (int?)date.Element(C + "minorUnit")?.Attribute("val"));
+        Assert.Equal(minorDays.HasValue ? "days" : null, (string?)date.Element(C + "minorTimeUnit")?.Attribute("val"));
+        Assert.Equal("in", (string?)date.Element(C + "minorTickMark")?.Attribute("val"));
+        Assert.Single(date.Elements(C + "minorGridlines"));
         var value = Assert.Single(target.Descendants(C + "valAx"));
         Assert.Equal((string?)value.Element(C + "axId")?.Attribute("val"), (string?)date.Element(C + "crossAx")?.Attribute("val"));
         Assert.Equal((string?)date.Element(C + "axId")?.Attribute("val"), (string?)value.Element(C + "crossAx")?.Attribute("val"));
@@ -46,7 +51,8 @@ public sealed class SpreadsheetDateLineChartTests
     [Theory]
     [InlineData("short", "equal worksheet ranges")]
     [InlineData("months", "a fixed major interval in whole days")]
-    [InlineData("minor", "a fixed major interval in whole days")]
+    [InlineData("minor-months", "an optional whole-day minor interval")]
+    [InlineData("minor-only", "a fixed major interval in whole days")]
     [InlineData("trendline", "straight series without trendlines")]
     public async Task UnqualifiedDateAxesFallBackToTextAfterDiagnostics(string profile, string message)
     {
@@ -76,15 +82,18 @@ public sealed class SpreadsheetDateLineChartTests
         var axis = Assert.IsType<XElement>(category.Parent);
         axis.SetAttributeValue(CalcChart + "axis-type", "date");
         if (profile != "short") { category.SetAttributeValue(Table + "cell-range-address", "'Trend data'.A2:A4"); }
-        if (profile is "days" or "months" or "minor")
+        if (profile is "days" or "months" or "minor-days" or "minor-months" or "minor-only")
         {
-            var dateScale = new XElement(CalcChart + "date-scale",
-                new XAttribute(Chart + "major-interval-value", "2"),
-                new XAttribute(Chart + "major-interval-unit", profile == "months" ? "months" : "days"));
-            if (profile == "minor")
+            var dateScale = new XElement(CalcChart + "date-scale");
+            if (profile != "minor-only")
+            {
+                dateScale.SetAttributeValue(Chart + "major-interval-value", profile.StartsWith("minor-", StringComparison.Ordinal) ? "4" : "2");
+                dateScale.SetAttributeValue(Chart + "major-interval-unit", profile == "months" ? "months" : "days");
+            }
+            if (profile.StartsWith("minor-", StringComparison.Ordinal))
             {
                 dateScale.SetAttributeValue(Chart + "minor-interval-value", "1");
-                dateScale.SetAttributeValue(Chart + "minor-interval-unit", "days");
+                dateScale.SetAttributeValue(Chart + "minor-interval-unit", profile == "minor-months" ? "months" : "days");
             }
             axis.AddFirst(dateScale);
         }
