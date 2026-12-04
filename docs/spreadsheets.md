@@ -97,8 +97,10 @@ currency codes. Omitted decimal precision uses native General and can display di
   Named currency pairs with red parenthesized negatives require the same explicit
   symbol in both branches. en-GB supports ungrouped whole pounds and grouped or
   ungrouped two-decimal pounds, with a leading pound sign. en-CA supports grouped or
-  ungrouped two-decimal amounts with a leading Canadian dollar sign. fr-FR supports
-  ungrouped whole euros with an ordinary space before the trailing euro sign and can
+  ungrouped two-decimal amounts with a leading Canadian dollar sign. ja-JP supports
+  grouped or ungrouped whole yen with a leading fullwidth yen sign (U+FFE5) and Western
+  digits. fr-FR supports ungrouped whole euros with an ordinary space before the trailing
+  euro sign and can
   display an en dash for exact zero. These currency formats require loss permission in
   differential formats.
 - With loss permission, named de-DE, es-ES, fr-FR, it-IT and nl-NL fixed-precision decimal and

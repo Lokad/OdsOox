@@ -17,7 +17,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     internal const string SpanishLocale = "C0A";
     internal const string NetherlandsDutchLocale = "413";
     private const string HebrewLocale = "40D";
-    private const string JapaneseLocale = "411";
+    internal const string JapaneseLocale = "411";
     internal const string ItalianLocale = "410";
     internal const string GermanLocale = "407";
     private const string MyanmarLocale = "455";
@@ -88,7 +88,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var regionalDecimalSignProfile = regionalSignLocale && scope == StyleScope.Named
             && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage);
         var regionalCurrencySymbol = kind == NumberFormatKind.Currency && scope == StyleScope.Named
-            ? locale switch { BritishEnglishLocale => "£", CanadianEnglishLocale => "$", FrenchLocale => "€", _ => null }
+            ? locale switch
+            {
+                BritishEnglishLocale => "£", CanadianEnglishLocale => "$", FrenchLocale => "€", JapaneseLocale => "￥", _ => null
+            }
             : null;
         var signProfile = !chart && (englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
             || kind == NumberFormatKind.Currency && (locale == UsEnglishLocale || regionalCurrencySymbol is not null)
@@ -757,6 +760,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     (BritishEnglishLocale, "0" or "0.00" or "#,##0.00") => "\"£\"" + signMask,
                     (CanadianEnglishLocale, "0.00" or "#,##0.00") => "\"$\"" + signMask,
                     (FrenchLocale, "0") => "0\" \"\"€\"",
+                    (JapaneseLocale, "0" or "#,##0") => "\"￥\"" + signMask,
                     _ => null
                 },
                 NumberFormatKind.Percentage => signMask + "%",
