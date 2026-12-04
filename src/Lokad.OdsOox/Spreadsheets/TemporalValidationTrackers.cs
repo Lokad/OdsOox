@@ -73,7 +73,7 @@ internal sealed partial class SpreadsheetValidations
         string GuardTextBound(string otherBound) => $"IF(ISTEXT({bound}),{CurrentValidationCell},{otherBound})";
     }
 
-    private static bool IsGroupedTemporalTracker(ValidationOperand first, ValidationOperand second, string operation,
+    private bool IsGroupedTemporalTracker(ValidationOperand first, ValidationOperand second, string operation,
         bool allowEmpty, bool allowBlankDeniedSameRow)
     {
         if (first is not LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false } lower }
@@ -82,12 +82,14 @@ internal sealed partial class SpreadsheetValidations
         {
             return (allowEmpty || allowBlankDeniedSameRow) && IsOpposedSameRowTemporalInterval(lower, upper, operation);
         }
-        if (lower.Row > 0) { return false; }
         if (lower.Column == 0 && upper.Column == 0)
         {
-            return lower.Row < upper.Row && upper.Row < 0 && (operation == "between" ? allowEmpty : !allowEmpty);
+            var below = lower.Row > 0 && calcProducer && SupportsDefaultCalendarA1TemporalTracker;
+            var prior = upper.Row < 0 && (operation == "between" ? allowEmpty : !allowEmpty);
+            return lower.Row < upper.Row && (prior || below);
         }
-        return lower.Column < 0 && upper is { Row: > 0, Column: > 0 } && (operation == "between" || allowEmpty);
+        return lower.Row < 0 && lower.Column < 0 && upper is { Row: > 0, Column: > 0 }
+            && (operation == "between" || allowEmpty);
     }
 
     private static bool IsOpposedSameRowTemporalInterval(OpenFormula.LocalValidationOffset lower,
@@ -152,7 +154,11 @@ internal sealed partial class SpreadsheetValidations
 
     private static bool FitsGroupedTemporalRange(string type, LocalValidationOperand first, ValidationRange binding)
     {
-        if (first.Offset.Row != 0) { return binding.FirstRow < binding.LastRow; }
+        if (first.Offset.Row != 0)
+        {
+            var height = binding.LastRow - binding.FirstRow;
+            return height > 0 && (first.Offset.Row < 0 || first.Offset.Row > height);
+        }
         if (binding.FirstColumn < binding.LastColumn) { return binding.Rule.AllowEmpty || type == "date"; }
         return type == "time" && binding.FirstRow < binding.LastRow;
     }
