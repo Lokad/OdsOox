@@ -282,7 +282,11 @@ immediate non-root named parent or set it directly. Intermediate and descendant 
 be empty or set only bold, italic or opaque text color. Bold and italic resets stay local.
 Right and first-line indents stay editable as a complete group. The owner can override either
 or both with nonnegative values when an ancestor supplies all three positive indents. Hanging
-indents, other partial overrides, replacement sets and other style or story profiles stay direct.
+indents, other partial overrides and replacement sets stay direct.
+
+Continuation paragraphs in a footnote or endnote can inherit one outer-margin left stop
+without a leader and all three positive indents. The named tab owner follows the indent
+owner through one plain named bridge. Its immediate plain child can use the same style path.
 
 Word permits 64 records per set including clears, within ±22 inches after resolution. Paragraph
 defaults can select the outer margin with `text:relative-tab-stop-position` and set the global

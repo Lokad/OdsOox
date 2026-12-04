@@ -64,6 +64,75 @@ public sealed class NamedParagraphTabTests
     }
 
     [Theory]
+    [InlineData("footnote", "1", "inherited", true)]
+    [InlineData("endnote", "i", "inherited", true)]
+    [InlineData("footnote", "1", "unindented", false)]
+    [InlineData("endnote", "i", "multiple", false)]
+    [InlineData("footnote", "1", "relative", false)]
+    public async Task NoteContinuationKeepsItsNamedAbsoluteTabAndCompleteInheritedIndents(
+        string kind, string citation, string profile, bool inherits)
+    {
+        var stops = profile == "multiple" ? Stops : """<style:tab-stops><style:tab-stop style:position="72pt"/></style:tab-stops>""";
+        var group = profile == "unindented" ? ""
+            : """<style:paragraph-properties fo:margin-left="36pt" fo:margin-right="18pt" fo:text-indent="9pt"/>""";
+        var named = $"""
+            <style:default-style style:family="paragraph">
+              <style:paragraph-properties text:relative-tab-stop-position="{(profile == "relative" ? "true" : "false")}"/>
+            </style:default-style>
+            <style:style style:name="Standard" style:family="paragraph"/>
+            <style:style style:name="Indents" style:family="paragraph" style:parent-style-name="Standard">{group}</style:style>
+            <style:style style:name="Bridge" style:family="paragraph" style:parent-style-name="Indents"/>
+            <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="Bridge">
+              <style:paragraph-properties>{stops}</style:paragraph-properties>
+            </style:style>
+            <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner"/>
+            """;
+        const string noteBody = """
+            <text:p text:style-name="Owner">citation<text:tab/>right</text:p>
+            <text:p text:style-name="Owner">owner<text:tab/>right</text:p>
+            <text:p text:style-name="Child">child<text:tab/>right</text:p>
+            """;
+        var note = TextDocumentNoteTests.Note(kind, citation, noteBody, "");
+        using var source = Package("<text:p>call" + note + "</text:p>", "", Named(named));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var story = Read(zip, $"word/{kind}s.xml");
+        var ancestor = Style(styles, "Indents");
+        var bridge = Style(styles, "Bridge");
+        var owner = Style(styles, "Owner");
+        var child = Style(styles, "Child");
+        string[] positions = profile switch
+        {
+            "multiple" => ["left:1440", "right:3360"],
+            "relative" => ["left:2160"],
+            _ => ["left:1440"],
+        };
+        Assert.Equal(positions, TabStops(owner));
+        Assert.Equal(Id(ancestor), Val(bridge.Element(W + "basedOn")));
+        Assert.Equal(Id(bridge), Val(owner.Element(W + "basedOn")));
+        Assert.Equal(Id(owner), Val(child.Element(W + "basedOn")));
+        var first = Paragraph(story, "citation");
+        Assert.Equal(positions, TabStops(first));
+        var ownerParagraph = Paragraph(story, "owner");
+        var childParagraph = Paragraph(story, "child");
+        Assert.Equal(Id(owner), Binding(ownerParagraph));
+        Assert.Equal(Id(child), Binding(childParagraph));
+        Assert.Equal(inherits ? [] : positions, TabStops(child));
+        Assert.Equal(inherits ? [] : positions, TabStops(ownerParagraph));
+        Assert.Equal(inherits ? [] : positions, TabStops(childParagraph));
+        if (inherits)
+        {
+            Assert.Equal("720", (string?)Indent(ancestor)?.Attribute(W + "left"));
+            Assert.Equal("360", (string?)Indent(ancestor)?.Attribute(W + "right"));
+            Assert.Equal("180", (string?)Indent(ancestor)?.Attribute(W + "firstLine"));
+            Assert.Equal("720", (string?)Indent(first)?.Attribute(W + "left"));
+            Assert.All(new[] { bridge, owner, child, ownerParagraph, childParagraph }, node => Assert.Null(Indent(node)));
+        }
+
+        static XElement? Indent(XElement node) => node.Element(W + "pPr")?.Element(W + "ind");
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task NamedEmptyResetAndAutomaticReplacementBlockTheInheritedBranch(bool reset)

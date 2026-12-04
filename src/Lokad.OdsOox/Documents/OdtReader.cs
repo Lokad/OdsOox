@@ -817,14 +817,14 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         WordParagraphMark? markFont = directMark ? new(styles.Default.Run.Overlay(paragraphFont).WithoutGlyphEffects(), false) : null;
         if (deletionBody is null) { markFont = ReadParagraphMark(xml, list, format.Run, markFont); }
         var ordinaryParagraph = !contextual && xml.Is(OdfPackage.Text, "p")
-            && list is null && noteBody is null && !commentBody && !Revisions.HasDeclarations && historicalEnd is null
+            && list is null && !commentBody && !Revisions.HasDeclarations && historicalEnd is null
             && !format.ControlsLayout && end is null && !columnBreak && !pageBreak && !layouts.HasSnappedLineSpacing;
-        var ordinaryStory = ordinaryParagraph && inherited == WordStyleFormat.Empty;
+        var ordinaryStory = ordinaryParagraph && noteBody is null && inherited == WordStyleFormat.Empty;
         var ordinaryBody = ordinaryStory && plannedLayout && xml.Reader.Depth == 3;
         var ordinaryCell = ordinaryStory && cellLayout.SupportsNamedIndents && cellDepth == 1 && xml.Reader.Depth == 6
             && !stylesDocument && !textBoxStory && deletionBody is null;
         // A direct copy of the named style's geometry can block later style edits.
-        var ordinaryTextBox = ordinaryParagraph && cellDepth == 0 && xml.Reader.Depth == namedLineTextBox?.Depth;
+        var ordinaryTextBox = ordinaryParagraph && noteBody is null && cellDepth == 0 && xml.Reader.Depth == namedLineTextBox?.Depth;
         var ordinaryPageStory = ordinaryStory && !textBoxStory && cellDepth == 1
             && xml.Reader.Depth == namedMinimumStoryDepth && !CurrentRevisions.HasDeclarations;
         var inheritsNamedMinimum = (ordinaryBody || ordinaryPageStory)
@@ -854,8 +854,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             ? styles.UseNamedAlignment(definition, format)
             : NamedAlignmentUse.None;
         var inheritsAlignmentIndents = namedAlignment is NamedAlignmentUse.AlignmentAndIndents or NamedAlignmentUse.AlignmentIndentsAndDirection;
-        var usesNamedTabs = ordinaryBody && !pages.HasUnmappedPageWritingMode
-            && format.Paragraph.Tabs is { Count: > 0 } && styles.UseNamedTabs(definition, format);
+        var ordinaryNoteContinuation = ordinaryParagraph && noteBody is not null && !noteMarkerPending
+            && !textBoxStory && cellDepth == 1 && xml.Reader.Depth + 1 == noteChangeMarkerDepth
+            && inherited == WordStyleFormat.Empty && layouts.SingleSection && deletionBody is null;
+        var usesNamedTabs = !pages.HasUnmappedPageWritingMode
+            && (ordinaryBody && format.Paragraph.Tabs is { Count: > 0 } && styles.UseNamedTabs(definition, format)
+                || ordinaryNoteContinuation && styles.UseNamedNoteTabs(definition, format));
         var inheritsTabIndents = usesNamedTabs && format.Paragraph.Left is > 0;
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,
             markFont, pageBreak && !styles.FollowsNamedPageBreak(definition), inheritsNamedLine,
