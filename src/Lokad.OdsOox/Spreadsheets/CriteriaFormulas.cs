@@ -22,13 +22,16 @@ internal sealed partial class OpenFormula
         if (source is null) { return null; }
         var (reference, bounds) = source.Value;
         var sum = reference;
+        FormulaArea? sumBounds = null;
         if (call.Arguments.Count == 3)
         {
             var destination = StaticArea(call.Arguments[2]);
             if (destination is null) { return null; }
-            (reference, sum) = AlignCriteriaAreas(bounds, destination.Value.Area);
+            sumBounds = destination.Value.Area;
+            (reference, sum) = AlignCriteriaAreas(bounds, sumBounds);
         }
         if (wholeCell && TryCompileLiveOrderedCriteria(call, reference, sum) is { } ordered) { return ordered; }
+        if (wholeCell && TryCompileLiveCellCriterion(call, reference, sum, bounds, sumBounds) is { } live) { return live; }
         var predicate = CriteriaPredicate(call.Arguments[1], reference, out var predicateDepth);
         if (predicate is null) { return null; }
         var guardReference = wholeCell && call.Name == "COUNTIF" && !namedDefinition && !validationScalar && !validationRange
@@ -56,6 +59,36 @@ internal sealed partial class OpenFormula
         var excel = CompileLiveOrderedCriteriaResult(call, range, values, comparison, input, null);
         var expression = $"IF({CalcRegexAvailable},{native},IF(ISERROR({input}),{input},{excel}))";
         CheckNesting(expression, call.Name);
+        return expression;
+    }
+
+    private string? TryCompileLiveCellCriterion(MappedCall call, string range, string values, FormulaArea bounds, FormulaArea? sumBounds)
+    {
+        if (call.Name is not ("COUNTIF" or "SUMIF") || namedDefinition || validationScalar || validationRange
+            || InArrayCalculation() || MatchingSyntax != FormulaMatchSyntax.Wildcard || CaseSensitive == true
+            || !IsDirectLocalCriteriaArea(call.Arguments[0])) { return null; }
+
+        var criterion = Unwrap(call.Arguments[1]);
+        if (!IsLiveAuthoredCell(criterion) || tokens[criterion.Start].Area is not { First.Sheet: null }) { return null; }
+
+        var criterionReference = TokenText(criterion);
+        var test = $"ISREF({criterionReference}),ISREF({range})";
+        if (sumBounds is { } explicitBounds)
+        {
+            if (!IsDirectLocalCriteriaArea(call.Arguments[2])) { return null; }
+            var (left, top, right, bottom) = CriteriaBounds(bounds);
+            var (sumLeft, sumTop, sumRight, sumBottom) = CriteriaBounds(explicitBounds);
+            if (right - left != sumRight - sumLeft || bottom - top != sumBottom - sumTop) { return null; }
+            test += $",ISREF({values})";
+        }
+
+        var arguments = $"{range},{criterionReference}";
+        var native = sumBounds is null ? $"{call.Name}({arguments})" : $"{call.Name}({arguments},{values})";
+        var expression = GuardCriteriaReference($"AND({test})", native);
+        CheckNesting(expression, call.Name);
+        context.Unsupported(call.Name == "SUMIF"
+            ? "The editable SUMIF criterion uses native match and coercion rules. A deleted input range can retain #REF! where Calc reopens the ODS with Err:504."
+            : "The editable COUNTIF criterion uses native match and coercion rules, which can differ between editors.");
         return expression;
     }
 

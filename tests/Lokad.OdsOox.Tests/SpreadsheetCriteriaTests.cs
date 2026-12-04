@@ -138,6 +138,57 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("COUNTIF([.A1:.B3];[.F1])", "AND(ISREF(F1),ISREF(A1:B3)),FALSE()),COUNTIF(A1:B3,F1)")]
+    [InlineData("COUNTIF([.A1:.C1];([.$F$1]))", "AND(ISREF($F$1),ISREF(A1:C1)),FALSE()),COUNTIF(A1:C1,$F$1)")]
+    [InlineData("COUNTIF([.A1];[.F1])", "AND(ISREF(F1),ISREF(A1)),FALSE()),COUNTIF(A1,F1)")]
+    [InlineData("SUMIF([.A1:.A3];[.F1])", "AND(ISREF(F1),ISREF(A1:A3)),FALSE()),SUMIF(A1:A3,F1)")]
+    [InlineData("SUMIF([.A1:.B3];[.F1];[.C1:.D3])", "AND(ISREF(F1),ISREF(A1:B3),ISREF(C1:D3)),FALSE()),SUMIF(A1:B3,F1,C1:D3)")]
+    [InlineData("SUMIF([.A1:.A3];[.F1];[.C1])", null)]
+    [InlineData("1+COUNTIF([.A1:.A3];[.F1])", null)]
+    [InlineData("COUNTIF([.A:.A];[.F1])", null)]
+    public async Task EditableCriteriaKeepNativeReferencesInWholeCellWildcardMode(string source, string? native)
+    {
+        using var input = EditableCriterionInput(source);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        var warning = Assert.Single(sink.Diagnostics);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        if (native is null) { Assert.Null(cell.Element(S + "f")); return; }
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Null(formula.Attribute("t"));
+        Assert.Equal($"IF(IFERROR({native},INDEX(0,2,1))", formula.Value);
+        Assert.Contains("editable", warning.Message);
+    }
+
+    [Fact]
+    public async Task EditableCriterionRequiresLossPermission()
+    {
+        using var input = EditableCriterionInput("COUNTIF([.A1:.A3];[.F1])");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output,
+            new(UnsupportedContentHandling.Strict), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, budget.Current);
+    }
+
+    private static MemoryStream EditableCriterionInput(string source)
+    {
+        XNamespace table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        var cell = new XElement(table + "table-cell", new XAttribute(table + "formula", "of:=" + source),
+            new XAttribute(office + "value-type", "float"), new XAttribute(office + "value", "999"));
+        return SpreadsheetStyleTests.Package("", "", "<table:calculation-settings table:use-wildcards=\"true\" table:use-regular-expressions=\"false\"/>"
+            + "<table:table table:name=\"Criteria\"><table:table-row>" + cell + "</table:table-row></table:table>");
+    }
+
+    [Theory]
     [InlineData("COUNTIF", ">=")]
     [InlineData("COUNTIF", ">")]
     [InlineData("COUNTIF", "<=")]

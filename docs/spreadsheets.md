@@ -1185,6 +1185,13 @@ integer case below 2^53. Excel can flush subnormal inputs to zero. Other
 dynamic criteria, locale-dependent criteria coercion, tilde escapes outside
 the listed forms, ordered text criteria and 3-D ranges require loss permission.
 
+With loss permission, standalone `COUNTIF` and `SUMIF` can use one editable
+local criterion cell in whole-cell wildcard mode. Criteria and explicit sum
+areas must be bounded and local. The explicit sum area must match the criteria
+area's shape. The native functions read the current criterion and apply the
+editor's matching and coercion rules. A removed reference gives `#REF!`. Calc
+can reopen an ODS with `Err:504` after a `SUMIF` input range is deleted.
+
 With loss permission, standalone `COUNTIFS`, `SUMIFS`, and the two Calc extrema aliases keep one
 such live ordered criterion and one numeric literal criterion over equal-height direct local column ranges. The XLSX formula
 retains `#REF!` for a deleted criteria range. Calc can reopen the ODS with `Err:504` for that range.
