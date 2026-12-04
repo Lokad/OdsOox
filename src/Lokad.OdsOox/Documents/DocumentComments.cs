@@ -270,8 +270,9 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                     case ReplyStage.FindFirstEnd:
                         if (stage == ReplyStage.FindText && rangeStartsWithRoot && TryStartRangeSibling(xml, comments)) { return; }
                         if (reader.NodeType == XmlNodeType.Text) { stage = ReplyStage.FindFirstEnd; return; }
-                        if (stage == ReplyStage.FindFirstEnd && earlierRangeReply is not null && firstOfThree is null
-                            && tabCount < (cellThread ? 2 : 1) && (cellThread || styledSpans == 0)
+                        if (stage == ReplyStage.FindFirstEnd && earlierRangeReply is not null
+                            && tabCount < (cellThread && firstOfThree is null ? 2 : 1)
+                            && (cellThread || styledSpans == 0)
                             && xml.Is(OdfPackage.Text, "tab") && reader.IsEmptyElement
                             && xml.FirstUnsupportedAttribute() is null)
                         {

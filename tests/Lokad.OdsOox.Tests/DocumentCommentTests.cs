@@ -717,9 +717,17 @@ public sealed class DocumentCommentTests
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
-    public async Task SameCellRangeRepliesPreserveThreeBindings(bool rootFirst, bool reverseEnds)
+    public Task SameCellRangeRepliesPreserveThreeBindings(bool rootFirst, bool reverseEnds)
+        => CheckThreeCellRangeReplies(rootFirst, reverseEnds, tab: false);
+
+    [Fact]
+    public Task ThreeSameCellRangeRepliesPreserveOneInteriorTab()
+        => CheckThreeCellRangeReplies(rootFirst: false, reverseEnds: true, tab: true);
+
+    private static async Task CheckThreeCellRangeReplies(bool rootFirst, bool reverseEnds, bool tab)
     {
-        using var source = ThreeRangeReplyPackage(cell: true, rootFirst, reverseEnds, splitEnds: false, extraReply: false);
+        using var source = ThreeRangeReplyPackage(cell: true, rootFirst, reverseEnds, splitEnds: false, extraReply: false,
+            tabMarkup: tab ? "<text:tab/>" : "");
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
             var annotations = DocumentAnnotations.Read(path);
@@ -728,10 +736,12 @@ public sealed class DocumentCommentTests
             Assert.All(annotations.Annotations, comment =>
             {
                 Assert.Equal(new DocumentPosition(0, 0), comment.Start);
-                Assert.Equal(new DocumentPosition(0, 16), comment.End);
+                Assert.Equal(new DocumentPosition(0, tab ? 17 : 16), comment.End);
             });
             using var zip = ZipFile.OpenRead(path);
             AssertOpenThreadLinks(zip, ["Third", "Second", "Reply"]);
+            var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+            Assert.Equal(tab ? 1 : 0, document.Descendants(W + "r").Elements(W + "tab").Count());
         });
     }
 
@@ -739,14 +749,21 @@ public sealed class DocumentCommentTests
     [InlineData(false, false, false)]
     [InlineData(true, true, false)]
     [InlineData(true, false, true)]
-    public async Task ThreeRangeRepliesRejectUnqualifiedScopeOrOrder(bool cell, bool splitEnds, bool extraReply)
+    public Task ThreeRangeRepliesRejectUnqualifiedScopeOrOrder(bool cell, bool splitEnds, bool extraReply)
+        => CheckThreeRangeReplyFallback(cell, splitEnds, extraReply, tabMarkup: "");
+
+    [Fact]
+    public Task ThreeSameCellRangeRepliesRejectTwoInteriorTabs()
+        => CheckThreeRangeReplyFallback(cell: true, splitEnds: false, extraReply: false, tabMarkup: "<text:tab/>x<text:tab/>");
+
+    private static async Task CheckThreeRangeReplyFallback(bool cell, bool splitEnds, bool extraReply, string tabMarkup)
     {
-        using var source = ThreeRangeReplyPackage(cell, rootFirst: true, reverseEnds: false, splitEnds, extraReply);
+        using var source = ThreeRangeReplyPackage(cell, rootFirst: true, reverseEnds: false, splitEnds, extraReply, tabMarkup);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
         Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
         Assert.Contains("parent-name", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
-        using var fallback = ThreeRangeReplyPackage(cell, rootFirst: true, reverseEnds: false, splitEnds, extraReply);
+        using var fallback = ThreeRangeReplyPackage(cell, rootFirst: true, reverseEnds: false, splitEnds, extraReply, tabMarkup);
         await DocumentOutputAssertions.Inspect(await Convert(fallback, UnsupportedContentHandling.AllowLossy, new SpreadsheetConversionTests.DiagnosticSink()), path =>
         {
             using var zip = ZipFile.OpenRead(path);
@@ -754,14 +771,16 @@ public sealed class DocumentCommentTests
         });
     }
 
-    private static MemoryStream ThreeRangeReplyPackage(bool cell, bool rootFirst, bool reverseEnds, bool splitEnds, bool extraReply)
+    private static MemoryStream ThreeRangeReplyPackage(bool cell, bool rootFirst, bool reverseEnds, bool splitEnds,
+        bool extraReply, string tabMarkup)
     {
         string[] names = extraReply ? ["Fourth", "Third", "Second", "Reply"] : ["Third", "Second", "Reply"];
         var starts = rootFirst ? names.Prepend("Root").ToArray() : names.Append("Root").ToArray();
         var markers = reverseEnds ? starts.Reverse().ToArray() : starts.ToArray();
         if (splitEnds) { (markers[1], markers[2]) = (markers[2], markers[1]); }
         var paragraph = "<text:p>" + string.Concat(starts.Select(Annotation))
-            + "<text:span text:style-name='Strong'>North</text:span> range <text:span text:style-name='Emphasis'>text</text:span>"
+            + "<text:span text:style-name='Strong'>North</text:span> ra" + tabMarkup
+            + "nge <text:span text:style-name='Emphasis'>text</text:span>"
             + string.Concat(markers.Select(name => $"<office:annotation-end office:name='{name}'/>")) + "</text:p>";
         const string styles = """
             <style:style style:name="Strong" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
