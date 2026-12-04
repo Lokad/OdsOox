@@ -103,6 +103,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     public IReadOnlyList<DocumentIndexEntryStyle?> IndexEntryStyles => indexes.EntryStyles;
     public bool PageWideFootnotes { get; private set; }
     private DocumentNote? noteBody;
+    private int noteChangeMarkerDepth;
     private DocumentComment? currentComment;
     private bool commentBody => currentComment is not null;
     private bool textBoxStory;
@@ -1432,8 +1433,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 else if (continuation is { } current)
                 {
                     var position = xml.Position;
-                    var plainHistoricalFragment = xml.Reader.Depth == 4 && body.Count == 1 && !current.Heading && current.List is null
-                        && !stylesDocument && noteBody is null && !textBoxStory && cellDepth == 0 && !suppressIdentities;
+                    var ordinaryFragment = body.Count == 1 && !current.Heading && current.List is null
+                        && !stylesDocument && !textBoxStory && !suppressIdentities;
+                    var plainHistoricalFragment = ordinaryFragment && xml.Reader.Depth == 4 && noteBody is null && cellDepth == 0;
                     // The live annotation can be read before a deletion queued behind pending whitespace.
                     var positions = body.Source.Positions.Paragraphs;
                     var crossing = plainHistoricalFragment && source.PointUses == 1 && CurrentRevisions.ActiveCount == 0
@@ -1446,11 +1448,16 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         && !stylesDocument && noteBody is null && !textBoxStory && cellDepth == 0 && !suppressIdentities
                         ? StyledDeletionContinuation(styled, current) : null;
                     var priorInsertion = source.PriorInsertion;
-                    if (priorInsertion is not null && (!plainHistoricalFragment || source.PointUses != 1
-                        || CurrentRevisions.ActiveCount != 0 || current.Format.ControlsLayout))
+                    if (priorInsertion is not null)
                     {
-                        OmitPriorInsertion();
-                        priorInsertion = null;
+                        var plainNoteFragment = ordinaryFragment && noteBody is not null
+                            && xml.Reader.Depth == noteChangeMarkerDepth && cellDepth == 1;
+                        if ((!plainHistoricalFragment && !plainNoteFragment) || source.PointUses != 1
+                            || CurrentRevisions.ActiveCount != 0 || current.Format.ControlsLayout)
+                        {
+                            OmitPriorInsertion();
+                            priorInsertion = null;
+                        }
                     }
                     var priorFormatting = source.PriorFormatting;
                     if (priorFormatting is not null && (!plainHistoricalFragment || CurrentRevisions.ActiveCount != 0 || current.Format.ControlsLayout))
@@ -2373,6 +2380,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var previousSuppression = suppressIdentities;
         var previousBlock = lastBlockIsParagraph;
         var previousNote = noteBody;
+        var previousNoteChangeDepth = noteChangeMarkerDepth;
         var previousComment = currentComment;
         var previousMarker = noteMarkerPending;
         var previousCellDepth = cellDepth;
@@ -2383,6 +2391,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             lists = noteLists;
             headings = noteHeadings;
             noteBody = note;
+            // The point must be a direct child of a paragraph under the note body.
+            noteChangeMarkerDepth = xml.Reader.Depth + 2;
             currentComment = comment;
             noteMarkerPending = note is not null;
             cellDepth = 1;
@@ -2404,6 +2414,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             inherited = previousInherited;
             suppressIdentities = previousSuppression;
             noteBody = previousNote;
+            noteChangeMarkerDepth = previousNoteChangeDepth;
             currentComment = previousComment;
             noteMarkerPending = previousMarker;
             cellDepth = previousCellDepth;

@@ -70,8 +70,49 @@ public sealed class DocumentDeletionTests
     }
 
     [Theory]
+    [InlineData("footnote", "1")]
+    [InlineData("endnote", "i")]
+    public async Task EarlierInsertionInAnOrdinaryNoteSurvivesItsLaterDeletion(string kind, string citation)
+    {
+        const string date = "2026-11-16T12:00:00Z";
+        var definitions = StackedDeletion("<text:p>Middle </text:p>") + Definition("a", "Alice", date)
+            + Definition("b", "Alice", date) + Definition("i", "Independent Reviewer", date);
+        var noteBody = "<text:p>Before " + Start("a") + "Added " + End("a") + "<text:change text:change-id='d'/>"
+            + Start("b") + "Last " + End("b") + "After.</text:p>";
+        var note = TextDocumentNoteTests.Note(kind, citation, noteBody, "");
+        using var input = Source("<text:p>Call" + note + Start("i") + "Independent" + End("i") + " tail.</text:p>", definitions, null);
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(input), path =>
+        {
+            var part = kind == "footnote" ? "word/footnotes.xml" : "word/endnotes.xml";
+            var history = DocumentRevisionHistory.Read(path, part);
+            Assert.Empty(history.Errors);
+            Assert.Equal(["", "", "Before Added Last After."], history.AcceptedParagraphs);
+            Assert.Equal(["", "", "Before After."], history.RejectedParagraphs);
+            var deleted = Assert.Single(history.Atoms, atom => atom.Changes.Count == 2);
+            Assert.Equal("Middle ", deleted.Text);
+            Assert.Equal(new[]
+            {
+                new RevisionAnnotation("del", "Zoë 🧮", "2026-11-16T12:34:56+02:30"),
+                new RevisionAnnotation("ins", "Alice", date),
+            }, deleted.Changes);
+            Assert.Empty(Assert.Single(history.Atoms, atom => atom.Kind == kind + "Ref").Changes);
+
+            using var zip = ZipFile.OpenRead(path);
+            var body = Read(zip, "word/document.xml");
+            var independent = Assert.Single(body.Descendants(W + "ins"));
+            Assert.Equal("Independent Reviewer", independent.Attribute(W + "author")?.Value);
+            Assert.Equal("Independent", Assert.Single(independent.Descendants(W + "t")).Value);
+            Assert.Empty(body.Descendants(W + "del"));
+            var child = Assert.Single(Read(zip, part).Descendants(W + "del"));
+            Assert.Equal(W + "ins", child.Parent?.Name);
+            Assert.NotEqual(independent.Attribute(W + "id")?.Value, child.Parent?.Attribute(W + "id")?.Value);
+        });
+    }
+
+    [Theory]
     [InlineData("nonplain")]
     [InlineData("secondary")]
+    [InlineData("wrapped-note")]
     [InlineData("reused")]
     public async Task UnqualifiedEarlierInsertionKeepsTheLaterDeletionWithLossPermission(string boundary)
     {
@@ -81,6 +122,8 @@ public sealed class DocumentDeletionTests
         {
             "secondary" => "<table:table><table:table-column/><table:table-row><table:table-cell>" + paragraph
                 + "</table:table-cell></table:table-row></table:table>",
+            "wrapped-note" => "<text:p>call" + TextDocumentNoteTests.Note("footnote", "1",
+                "<text:p>before<text:span>" + point + "</text:span>after</text:p>", "") + "</text:p>",
             "reused" => paragraph + paragraph,
             _ => paragraph,
         };
@@ -96,7 +139,8 @@ public sealed class DocumentDeletionTests
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(lossy, UnsupportedContentHandling.AllowLossy, sink), path =>
         {
-            var history = DocumentRevisionHistory.Read(path);
+            var history = boundary == "wrapped-note" ? DocumentRevisionHistory.Read(path, "word/footnotes.xml")
+                : DocumentRevisionHistory.Read(path);
             Assert.Empty(history.Errors);
             Assert.All(history.Atoms.Where(atom => atom.Text == "old"), atom => Assert.Equal("del", Assert.Single(atom.Changes).Kind));
             Assert.Equal(boundary == "reused" ? 2 : 1, history.Atoms.Count(atom => atom.Text == "old"));
