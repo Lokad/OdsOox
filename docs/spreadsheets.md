@@ -1754,7 +1754,8 @@ Table, master and page layouts inherit within their declaring part. Absolute sam
 keep every print cell. Settings keep common paper sizes, orientation, margins, order, centering,
 grid, headings, end comments, first-page numbering and contiguous print titles. Missing margins
 use zero, or 2 cm in a referenced Calc layout with no workbook default. Exact Calc decimal-inch
-dimensions map to native paper IDs for A2–A6, ISO B4/B5, JIS B5/B6 and C3–C6, C65 and DL envelopes.
+dimensions map to native paper IDs for A2–A6, ISO B4/B5, JIS B5/B6 and C3–C6, C65, DL,
+#9, #10 and #11 envelopes. Standard sizes for #9–#12 and #14 envelopes map by exact measurement.
 
 | Layout | Supported behavior and limits |
 | --- | --- |

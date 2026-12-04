@@ -20,6 +20,11 @@ public sealed class SpreadsheetPrintTests
     [InlineData("14in", "8.5in", "landscape", "5")]
     [InlineData("297mm", "420mm", "portrait", "8")]
     [InlineData("182mm", "257mm", "portrait", "13")]
+    [InlineData("3.875in", "8.875in", "portrait", "19")]
+    [InlineData("9.5in", "4.125in", "landscape", "20")]
+    [InlineData("4.5in", "10.375in", "portrait", "21")]
+    [InlineData("4.75in", "11in", "portrait", "22")]
+    [InlineData("5in", "11.5in", "portrait", "23")]
     public async Task RecognizedPaperSizesAndOrientationRetainPhysicalGeometry(string width, string height, string orientation, string paper)
     {
         using var input = Input("fo:page-width=\"" + width + "\" fo:page-height=\"" + height + "\" fo:margin=\"0.5in\" style:print-orientation=\"" + orientation + "\"", "", "");
@@ -45,6 +50,9 @@ public sealed class SpreadsheetPrintTests
     [InlineData("12.7563in", "9.0161in", "landscape", "30")]
     [InlineData("4.4882in", "6.378in", "portrait", "31")]
     [InlineData("9.0161in", "4.4882in", "landscape", "32")]
+    [InlineData("3.8752in", "8.8752in", "portrait", "19")]
+    [InlineData("9.5in", "4.1252in", "landscape", "20")]
+    [InlineData("4.5in", "10.3752in", "portrait", "21")]
     public async Task CalcPaperAliasesPreserveNamedPageSizes(string width, string height, string orientation, string paper)
     {
         using var input = Input($"fo:page-width=\"{width}\" fo:page-height=\"{height}\" style:print-orientation=\"{orientation}\"", "", "");
@@ -59,12 +67,13 @@ public sealed class SpreadsheetPrintTests
     }
 
     [Theory]
-    [InlineData("8.2681in", false)]
-    [InlineData("8.2717in", true)]
-    [InlineData("8.2680in", true)]
-    public async Task CustomPaperDoesNotUseUnqualifiedCalcAliases(string width, bool calc)
+    [InlineData("8.2681in", "11.6929in", false)]
+    [InlineData("8.2717in", "11.6929in", true)]
+    [InlineData("8.2680in", "11.6929in", true)]
+    [InlineData("4.1252in", "9.5in", false)]
+    public async Task CustomPaperDoesNotUseUnqualifiedCalcAliases(string width, string height, bool calc)
     {
-        using var input = Input($"fo:page-width=\"{width}\" fo:page-height=\"11.6929in\"", "", "");
+        using var input = Input($"fo:page-width=\"{width}\" fo:page-height=\"{height}\"", "", "");
         if (calc) { MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>"); }
         await Reject(input, ConversionFailure.UnsupportedContent);
     }
@@ -77,6 +86,7 @@ public sealed class SpreadsheetPrintTests
     [InlineData("4.4917in", "6.378in")]
     [InlineData("10.1181in", "14.3307in")]
     [InlineData("9.8425in", "13.9366in")]
+    [InlineData("4.1283in", "9.5in")]
     public async Task CalcPaperAliasesDoNotRoundNearbyOrAmbiguousPaperSizes(string width, string height)
     {
         using var input = Input($"fo:page-width=\"{width}\" fo:page-height=\"{height}\"", "", "");
