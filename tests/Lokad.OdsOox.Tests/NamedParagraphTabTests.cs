@@ -73,15 +73,31 @@ public sealed class NamedParagraphTabTests
     [InlineData("endnote", "i", "two-bridges", true)]
     [InlineData("footnote", "1", "masked-bridge", false)]
     [InlineData("endnote", "i", "three-bridges", false)]
+    [InlineData("footnote", "1", "paired", true)]
+    [InlineData("endnote", "i", "paired", true)]
+    [InlineData("footnote", "1", "paired-right", false)]
+    [InlineData("endnote", "i", "paired-unled", false)]
+    [InlineData("footnote", "1", "paired-three", false)]
     public async Task NoteContinuationKeepsItsNamedAbsoluteTabAndCompleteInheritedIndents(
         string kind, string citation, string profile, bool inherits)
     {
-        var stops = profile == "multiple" ? Stops : """<style:tab-stops><style:tab-stop style:position="72pt"/></style:tab-stops>""";
+        const string left = """<style:tab-stop style:position="72pt"/>""";
+        const string centerDot = """<style:tab-stop style:position="168pt" style:type="center" style:leader-text="."/>""";
+        var stops = profile switch
+        {
+            "multiple" => Stops,
+            "paired" => $"<style:tab-stops>{left}{centerDot}</style:tab-stops>",
+            "paired-right" => $"<style:tab-stops>{left}{centerDot.Replace("center", "right", StringComparison.Ordinal)}</style:tab-stops>",
+            "paired-unled" => $"<style:tab-stops>{left}" + """<style:tab-stop style:position="168pt" style:type="center"/></style:tab-stops>""",
+            "paired-three" => $"<style:tab-stops>{left}{centerDot}" + """<style:tab-stop style:position="240pt"/></style:tab-stops>""",
+            _ => $"<style:tab-stops>{left}</style:tab-stops>",
+        };
         var group = profile == "unindented" ? ""
             : """<style:paragraph-properties fo:margin-left="36pt" fo:margin-right="18pt" fo:text-indent="9pt"/>""";
         var ownerParent = "Bridge";
         var extra = "";
-        if (profile is "two-bridges" or "masked-bridge" or "three-bridges")
+        var paired = profile.StartsWith("paired", StringComparison.Ordinal);
+        if (paired || profile is "two-bridges" or "masked-bridge" or "three-bridges")
         {
             ownerParent = "Near";
             var patch = profile == "masked-bridge" ? """<style:paragraph-properties fo:margin-right="27pt"/>""" : "";
@@ -110,7 +126,8 @@ public sealed class NamedParagraphTabTests
             <text:p text:style-name="Owner">owner<text:tab/>right</text:p>
             <text:p text:style-name="Child">child<text:tab/>right</text:p>
             """;
-        var note = TextDocumentNoteTests.Note(kind, citation, noteBody, "");
+        var content = paired ? noteBody.Replace("<text:tab/>right", "<text:tab/>mid<text:tab/>right", StringComparison.Ordinal) : noteBody;
+        var note = TextDocumentNoteTests.Note(kind, citation, content, "");
         using var source = Package("<text:p>call" + note + "</text:p>", "", Named(named));
         using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
         var styles = Read(zip, "word/styles.xml");
@@ -121,7 +138,9 @@ public sealed class NamedParagraphTabTests
         var child = Style(styles, "Child");
         string[] positions = profile switch
         {
-            "multiple" => ["left:1440", "right:3360"],
+            "multiple" or "paired-right" => ["left:1440", "right:3360"],
+            "paired" or "paired-unled" => ["left:1440", "center:3360"],
+            "paired-three" => ["left:1440", "center:3360", "left:4800"],
             "relative" => ["left:2160"],
             _ => ["left:1440"],
         };
@@ -129,10 +148,15 @@ public sealed class NamedParagraphTabTests
         Assert.Equal(Id(ancestor), Val(bridge.Element(W + "basedOn")));
         Assert.Equal(Id(Style(styles, ownerParent)), Val(owner.Element(W + "basedOn")));
         Assert.Equal(Id(owner), Val(child.Element(W + "basedOn")));
-        var first = Paragraph(story, "citation");
+        var first = NoteParagraph("citation");
         Assert.Equal(positions, TabStops(first));
-        var ownerParagraph = Paragraph(story, "owner");
-        var childParagraph = Paragraph(story, "child");
+        var ownerParagraph = NoteParagraph("owner");
+        var childParagraph = NoteParagraph("child");
+        if (profile == "paired")
+        {
+            var centered = Assert.Single(owner.Descendants(W + "tab"), tab => Val(tab) == "center");
+            Assert.Equal("dot", (string?)centered.Attribute(W + "leader"));
+        }
         Assert.Equal(Id(owner), Binding(ownerParagraph));
         Assert.Equal(Id(child), Binding(childParagraph));
         Assert.Equal(inherits ? [] : positions, TabStops(child));
@@ -153,6 +177,7 @@ public sealed class NamedParagraphTabTests
             }
         }
 
+        XElement NoteParagraph(string label) => story.Descendants(W + "p").Single(p => Text(p) == label + (paired ? "\tmid\tright" : "\tright"));
         static XElement? Indent(XElement node) => node.Element(W + "pPr")?.Element(W + "ind");
     }
 

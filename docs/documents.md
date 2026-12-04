@@ -283,9 +283,10 @@ Right and first-line indents stay editable as a complete group. The owner can ov
 or both with nonnegative values when an ancestor supplies all three positive indents. Hanging
 indents, other partial overrides and replacement sets stay direct.
 
-Continuation paragraphs in a footnote or endnote can inherit one outer-margin left stop
-without a leader and all three positive indents. The named tab owner follows the indent
-owner through one or two plain named bridge styles. Its immediate plain child can use the same style path.
+Footnote and endnote continuation paragraphs can inherit all three positive indents and
+an outer-margin left stop without a leader, optionally followed by a centered stop with a
+dot leader. The named tab owner follows the indent owner through one or two plain named
+bridge styles. Its immediate plain child can use the same style path.
 
 Word permits 64 records per set including clears, within ±22 inches after resolution. Paragraph
 defaults can select the outer margin with `text:relative-tab-stop-position` and set the global

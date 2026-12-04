@@ -774,7 +774,8 @@ internal sealed class TextStyles : IDisposable
 
     public bool UseNamedNoteTabs(TextStyleDefinition? definition, WordStyleFormat format)
         => !RelativeTabs && format.Paragraph is { Left: > 0, Right: > 0, FirstLine: > 0,
-                Tabs: [{ Alignment: "left", Leader: "none", Position: > 0 }] }
+                Tabs: [{ Alignment: "left", Leader: "none", Position: > 0 }]
+                    or [{ Alignment: "left", Leader: "none", Position: > 0 }, { Alignment: "center", Leader: "dot", Position: > 0 }] }
             && definition is { NamedTabOwner: { NamedTabIndentAncestor: { } indentOwner,
                 Patch.Paragraph: { Left: null, Right: null, FirstLine: null } } tabOwner }
             && (definition == tabOwner || definition.Parent == tabOwner.Key.Name && definition.Patch == WordStyleFormat.Empty)
