@@ -1297,29 +1297,30 @@ share ranges, up to 65,530 link records per sheet.
 
 Manifest PNG, JPEG and SVG bytes survive, including recognized unreferenced
 members. Validation checks containers and safe SVG roots without decoding
-pixels or resolving resources. The first supported alternative wins. SVG
-uses Office 2019+ binding and the first later PNG/JPEG fallback if supplied.
+pixels or resolving resources. The first supported alternative wins. SVG uses
+Office 2019+ binding and the first subsequent PNG/JPEG fallback, if supplied.
 Older editors may omit SVG-only pictures.
 
-Sheet frames anchor absolutely. Cell frames anchor to one or two cells.
-Explicit endpoints override extents. Repeats shift relative axes and get
-distinct IDs. Stack ties follow source order. Names, alt text and inherited
-mirrors survive. With loss permission, missing geometry uses raster
-dimensions and aspect ratio or omits an SVG-only frame.
+Sheet frames use absolute anchors and cell frames use one or two cell anchors.
+Explicit endpoints override extents. Repeats shift relative axes and get unique
+IDs. Stack ties follow source order. Names, alt text and inherited mirrors
+survive. With loss permission, missing geometry uses raster dimensions and
+aspect ratio or omits an SVG-only frame.
 
-Opacity inherits with resets and multiplies pixel alpha from 0 to 100% in 0.001% steps.
-PNG/JPEG with physical density and without EXIF retain signed crops at 0.001%
-of source size. `fo:clip="auto"` resets. Empty crops fail. SVG, EXIF or missing
-density require loss permission to omit crops. Ordered translations and
-rotations survive for fixed absolute pictures on LTR sheets. Other anchors,
-groups, scaling and shear require loss permission for transforms. External
-images, embedded objects and picture links require loss permission. Missing
-members and malformed containers fail.
+Inherited opacity supports resets and multiplies pixel alpha from 0 to 100% in 0.001% steps.
+PNG/JPEG with physical density and no EXIF keep signed crops to 0.001% of source
+size. `fo:clip="auto"` resets. Empty crops fail. SVG, EXIF or missing density need
+loss permission to drop crops. Fixed absolute pictures on LTR sheets keep
+ordered translations and rotations. Other anchors, groups, scaling and shear
+need loss permission for transforms. External images, unsupported embedded
+objects and picture links also need it. Missing members and malformed containers fail.
 
-With loss permission, fixed-size ungrouped sheet pictures can approximate a directly styled
-watermark using editable brightness and contrast. The automatic style must have no parent
-or conflicting effects. The picture keeps its opaque 8-bit RGB PNG bytes, with full opacity
-and no ancillary chunks, interlace, crop or transform.
+Raster defaults are standard color mode, 100% gamma, zero brightness, contrast
+and channel adjustments, and disabled inversion. Active adjustments need loss
+permission. A fixed-size ungrouped sheet picture can approximate a watermark with
+editable brightness and contrast under that policy. It keeps its opaque 8-bit RGB
+PNG bytes and needs a direct automatic style with no parent or conflicting effects,
+full opacity, and no ancillary chunks, interlace, crop or transform.
 
 ### Shapes and groups
 
@@ -1354,7 +1355,7 @@ Regular polygons and stars retain corner count, concavity and signed sharpness
 on a 2^30-unit axis grid. Degenerate models require loss permission.
 Round, bevel and miter joins and butt, round and square caps inherit. The miter
 limit is four. Deprecated or unspecified joins require loss permission. A
-zero view box is omitted with a warning. Viewports can scale to a native
+zero view box requires loss permission to omit the path. Viewports can scale to a native
 dimension of at most 2,147,483,647. Other elliptical path arcs, mixed open and
 closed filled paths, empty paths and path groups are unsupported.
 
@@ -1416,20 +1417,10 @@ routing or attachments. Other unsupported routes are omitted with a warning.
 Unresolved attachments need loss permission and keep the saved route. Excel can
 recompute bends after edits. Calc can drop links or drawings on import.
 
-Raster pictures accept standard color mode, 100% gamma, zero brightness,
-contrast and channel adjustments, and disabled inversion. Active adjustments
-require loss permission.
-
 Shape, picture and note shadows inherit visibility, RGB, opacity and signed
-physical offsets. Visible shadows need both offsets and color. Hidden shadows
-omit inactive parameters. DrawingML uses EMUs and 1/60000 degree. Notes use
-Cartesian points and Excel rounds opacity to a 16-bit fraction. Resizing keeps
-the physical offset. Notes preserve disabled outlines independently of note
-visibility and shadows. Notes keep solid RGB at 0%, 25%, 50%, 75% or 100% opacity.
-A bound style can inherit RGB from the graphic family default. Unbound notes use the
-Excel fill. Disabled backgrounds and unqualified opacities require loss permission and
-use the default fill. Positive text padding on a bound note requires loss permission
-and uses native insets. Blur is unsupported. Calc can ignore VML shadows.
+physical offsets. Visible shadows need color and both offsets, and hidden shadows
+omit inactive parameters. DrawingML uses EMUs and 1/60000 degree. Resizing keeps
+the physical offset. Blur is unsupported.
 
 ### Charts
 
@@ -1443,9 +1434,7 @@ Values use General numeric literals. Qualified ranges use dotted endpoints such 
 name starts its row. XLSX retains the bindings and the editor chooses the displayed orientation.
 
 - **Local bars and columns** support automatic horizontal, row-oriented and stacked layouts.
-  Stacks require explicit zero handling and preserve sparse value positions. Percentage stacks
-  need nonnegative data, an automatic value range, 20% ticks and an independent `0%` axis in the
-  default or en-US locale.
+  Stacks require explicit zero handling and preserve sparse value positions.
 - **Local scatter charts** use automatic layout and independent unlinked numeric axes.
   Each axis supports General or default and en-US formats with one required integer digit and
   fixed decimal or percentage precision, such as `0.00` and `0.0%`. Explicit en-US and de-DE decimal
@@ -1453,39 +1442,38 @@ name starts its row. XLSX retains the bindings and the editor chooses the displa
   `#,##0.00` or `#,##0.0#`. Each series gets an editable name and independent X and Y
   literals from rows or columns, with at least one
   complete numeric pair. Explicit gap, zero and span policies preserve missing coordinates,
-  including marker-only series. Generated headings stay implicit. With loss permission, opaque
-  straight lines and marker-only series keep square, diamond, circle, cross, plus, up-arrow and
-  horizontal-bar markers with equal dimensions in whole points or Calc's equivalent. Square,
-  diamond and circle point overrides that inherit series paint
-  retain their index, glyph and size, including each point in an in-range repeat.
-  Marker paint may lag a series color edit or stay fixed.
+  including marker-only series. Generated headings stay implicit.
+  With loss permission, opaque straight lines and marker-only series keep native markers.
 - **Local lines** use opaque strokes. Unstacked blanks can leave gaps, span or plot as zero.
-  Unmarked stacks require explicit zero handling. Percentage stacks also require nonnegative data,
-  an automatic value range, 20% ticks and an independent `0%` axis in the default or en-US locale.
+  Unmarked stacks require explicit zero handling.
   All-zero categories stay at zero and blank slots keep their positions.
   Value axes use General or unlinked default, en-US and en-GB pictures such as `0.00`, `0%` and
   `0.0#%`, with one required integer digit. Making every fractional digit optional requires loss
   permission because the editor can show the decimal separator alone. Plain French and German
   percentage pictures with a required fractional digit also need loss permission for separators.
-  With loss permission, solid or qualified dashed series keep square, diamond, circle, cross, plus,
-  up-arrow and horizontal-bar markers of equal width and height in whole points or Calc's equivalent
-  hundredth-millimeter sizes. Point overrides with inherited series paint keep square, diamond
-  and circle glyphs and sizes at each index, including in-range repeats. Marker paint may lag a
-  series color edit or stay fixed.
+  With loss permission, solid or qualified dashed series keep native markers.
   Dashes keep one segment or two groups of one or two segments with whole-percentage lengths and
   gaps, with loss permission. Rectangular presets default to flat caps. Either preset shape accepts
   square caps and round caps with gaps above 198% of stroke width. Shared presets become separate strokes.
 - **Local areas** use zero for empty cells. Row-oriented stacks require explicit
-  `chart:treat-empty-cells="use-zero"`. Percentage stacks also need nonnegative data,
-  an automatic value range, a 20% major interval and an independent `0%` axis format.
-  An all-zero category stays at zero.
+  `chart:treat-empty-cells="use-zero"`. An all-zero category stays at zero.
+
+Chart-local percentage stacks require nonnegative data, an automatic value range,
+20% ticks and an independent `0%` axis. Bars, columns and lines accept the default
+or en-US picture. Areas require the default picture.
+
+Local scatter and line markers support square, diamond, circle, cross, plus, up-arrow
+and horizontal bar, with equal dimensions in whole points or Calc's equivalent
+hundredth-millimeter sizes. Square, diamond and circle point overrides that inherit
+series paint keep their index, glyph and size, including in-range repeats. Marker paint
+may lag a series color edit or stay fixed.
 
 An automatic chart-space style with only `draw:stroke="none"` removes the outline from the opaque
 white background. Chart-local bars, columns and automatic unmarked lines keep an independent wall
 with solid RGB fill and no outline. Clustered columns also keep it with qualified manual layout.
-Other wall styles and
-floor paint require loss permission. It omits charts with local formulas, formatting or escape-like text, or
-unqualified circular direction or series count. External workbooks, replacement images, 3-D plots
+Other wall styles and floor paint require loss permission. Charts with local
+formulas, formatting, escape-like text, or an unqualified circular direction or
+series count require loss permission to omit. External workbooks, replacement images, 3-D plots
 and unlisted styles, plot types or metadata also require loss permission. Embedded charts allow
 empty style sections and preserve the generator as a workbook application property.
 
@@ -1614,17 +1602,26 @@ legends or without legends.
 ### Notes
 
 Legacy Excel notes retain authors, Unicode rich text, repeated attachments,
-physical boxes, visibility, alignment and shadows alongside cell values and
-pictures. Dates, initials, ranges, lists, links, unmapped geometry/effects
-and multiple notes per cell require loss permission. The first note survives
-within that profile. Active black solid outlines keep explicit positive widths.
-Explicit or inherited nonblack colors on active solid
-outlines, including the default solid stroke, require loss permission. Excel
-uses its default outline color. Authored stroke opacity has a separate diagnostic.
-Note text can align to the top, center or bottom of its box. Vertical justification
-retains the native setting with loss permission. A fixed-height note keeps its
-saved height with loss permission. Automatic width also requires loss permission
-and keeps the saved width. Text edits may grow the note vertically.
+physical boxes, visibility, alignment and shadows alongside values and pictures.
+Dates, initials, ranges, lists, links, unmapped geometry or effects, and multiple
+notes per cell need loss permission. Only the first note in a cell survives.
+
+Active black solid outlines keep explicit positive widths. Nonblack solid outlines,
+including an inherited color or the default solid stroke, need loss permission and
+use Excel's default outline color. Authored stroke opacity has a separate diagnostic.
+Disabled outlines survive independently of note visibility and shadows. VML shadows
+use Cartesian points and Excel rounds their opacity to a 16-bit fraction. Calc can
+ignore them.
+
+Solid backgrounds keep RGB at 0%, 25%, 50%, 75% or 100% opacity. A bound style
+can inherit RGB from the graphic family default. Unbound notes use the Excel fill.
+Disabled backgrounds and unqualified opacities use the default fill with loss permission.
+
+Text can align to the top, center or bottom. Vertical justification retains the
+native setting with loss permission. Positive text padding on a bound note uses
+default native insets under that policy. Fixed height and automatic width also
+require loss permission and keep the saved dimensions. Text edits may grow the note
+vertically.
 
 ## Validation and filters
 
