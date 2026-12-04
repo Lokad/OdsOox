@@ -167,8 +167,8 @@ public sealed class TemporalValidationTests
             var greaterBlank = allow == "true" ? "0" : "NA()";
             Assert.Equal(
                 [
-                    $"IF(ISBLANK({caller}),{greaterBlank},IF(ISNA({rowBound}),0,{rowBound}))",
-                    $"IF(ISBLANK({caller}),{lessBlank},IF(ISTEXT({columnBound}),{caller},{columnBound}))",
+                    $"IF(ISBLANK({caller}),{greaterBlank},IFERROR({rowBound},0))",
+                    $"IF(ISBLANK({caller}),{lessBlank},IF(ISTEXT({columnBound}),{caller},IFERROR({columnBound},0)))",
                     $"IF(ISBLANK({caller}),{lessBlank},IF(ISTEXT({rowBound}),{caller},{rowBound}))",
                     $"IF(ISBLANK({caller}),{greaterBlank},IF(ISNA({columnBound}),0,{columnBound}))"
                 ], validations.Select(node => node.Element(ns + "formula1")?.Value));

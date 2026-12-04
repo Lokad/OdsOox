@@ -42,13 +42,18 @@ internal sealed partial class SpreadsheetValidations
         var bound = offset.FixedRow
             ? "INDEX($A$1:$XFD$1048576," + axis + ",COLUMN())"
             : "INDEX($A$1:$XFD$1048576,ROW()," + axis + ")";
-        // Excel compares text differently and rejects native #N/A bounds. The
-        // text case uses the caller itself, including finite negative numbers.
-        // Numeric zero preserves Calc's sign boundary for the #N/A case.
-        var formula = operation == "lessThan"
-            ? $"IF(ISTEXT({bound}),{CurrentValidationCell},{bound})"
-            : $"IF(ISNA({bound}),0,{bound})";
-        if (formula.Length + CurrentValidationCell.Length + blankBound.Length + "IF(ISBLANK(),,)".Length > 255) { return null; }
+        var lessThan = operation == "lessThan";
+        var formula = lessThan ? GuardTextBound(bound) : $"IF(ISNA({bound}),0,{bound})";
+        var limit = 255 - CurrentValidationCell.Length - blankBound.Length - "IF(ISBLANK(),,)".Length;
+        if (offset.FixedRow != lessThan)
+        {
+            // Calc compares error-valued bounds as zero in the mirrored rules.
+            // Retain the original tracker when a longer guard exceeds the native limit.
+            var errorAsZero = $"IFERROR({bound},0)";
+            var normalized = lessThan ? GuardTextBound(errorAsZero) : errorAsZero;
+            if (normalized.Length <= limit) { formula = normalized; }
+        }
+        if (formula.Length > limit) { return null; }
         if (!known)
         {
             Retain(64);
@@ -56,6 +61,9 @@ internal sealed partial class SpreadsheetValidations
             (temporalRows ??= []).Add(tracker);
         }
         return formula;
+
+        // Comparing a numeric caller with itself rejects text bounds at every magnitude.
+        string GuardTextBound(string otherBound) => $"IF(ISTEXT({bound}),{CurrentValidationCell},{otherBound})";
     }
 
     private static bool IsGroupedTemporalTracker(ValidationOperand first, ValidationOperand second, string operation,
