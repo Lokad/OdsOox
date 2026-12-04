@@ -282,6 +282,37 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Equal(0, budget.Current);
     }
 
+    [Theory]
+    [InlineData("""AVERAGEIF([.A2:.A9];">="&N([.F2]))""", true)]
+    [InlineData("""AVERAGEIF([.A2:.A9];">="&N([.F2]);[.B2:.B9])""", false)]
+    public async Task OrderedAverageIfKeepsOnlyTheImplicitValueAreaEditable(string source, bool editable)
+    {
+        using var input = Input(source);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Contains(editable ? "AVERAGEIF formula retains #REF!" : "dynamic criteria are omitted", Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        if (!editable)
+        {
+            Assert.Null(cell.Element(S + "f"));
+            return;
+        }
+
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.Contains("""AVERAGEIF(A2:A9,">="&N(F2))""", formula.Value);
+        Assert.Contains("""IF(ISBLANK(A2:A9),"",A2:A9),"")""", formula.Value);
+        Assert.Contains("_xlfn.REDUCE(", formula.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
     [Fact]
     public async Task OrderedAverageIfsBeyondTheFormulaLimitKeepsTheSavedCache()
     {

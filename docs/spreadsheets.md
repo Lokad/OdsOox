@@ -1099,11 +1099,16 @@ below 2^53. Excel can flush subnormal inputs to zero.
 | Ordered `COUNTIF`, `SUMIF` | Direct column vectors. `SUMIF` needs an explicit value vector of equal height. |
 | Wildcard `COUNTIF`, `SUMIF` | With loss permission, one editable local criterion cell in whole-cell wildcard mode. Criteria and explicit sum areas are bounded and local, with matching shapes. Native matching and coercion follow the editor. |
 | Ordered `COUNTIFS`, `SUMIFS`, Calc extrema aliases | With loss permission, one ordered live criterion and one numeric literal over equal-height direct local column ranges. |
-| Ordered Calc `AVERAGEIFS` | With loss permission, one ordered live criterion and one numeric literal in either order over equal-height direct local column ranges. The live formula must fit the XLSX formula limits. The average excludes blank and text values, counts logicals as 1/0, and returns the first selected error. It uses compensated summation and returns `#DIV/0!` when no numeric or logical value matches. |
+| Ordered Calc `AVERAGEIF` | With loss permission, one ordered live criterion over a direct local column that supplies both criteria and values. |
+| Ordered Calc `AVERAGEIFS` | With loss permission, one ordered live criterion and one numeric literal in either order over equal-height direct local column ranges. |
 
-The wildcard profile gives `#REF!` for removed references. The two-criterion profile
-retains `#REF!` in XLSX for deleted criteria ranges. Calc can reopen the ODS with
-`Err:504` for those criteria ranges or for a deleted wildcard `SUMIF` input range.
+Ordered Calc conditional averages must fit the XLSX formula limits. They exclude blank and
+text values, count logicals as 1/0, and return the first selected error. They use compensated
+summation and return `#DIV/0!` when no numeric or logical value matches.
+
+The wildcard profile gives `#REF!` for removed references. The ordered conditional average
+and two-criterion profiles retain `#REF!` in XLSX for deleted criteria ranges. Calc can
+reopen the ODS with `Err:504` for those ranges or for a deleted wildcard `SUMIF` input range.
 Other dynamic criteria, locale-dependent coercion, unqualified tilde escapes,
 ordered text criteria and 3-D ranges require loss permission.
 

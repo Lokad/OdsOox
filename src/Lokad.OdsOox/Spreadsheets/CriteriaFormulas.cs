@@ -30,6 +30,7 @@ internal sealed partial class OpenFormula
             sumBounds = destination.Value.Area;
             (reference, sum) = AlignCriteriaAreas(bounds, sumBounds);
         }
+        if (wholeCell && call.Name == "AVERAGEIF" && TryCompileLiveOrderedAverageIf(call, reference) is { } average) { return average; }
         if (wholeCell && TryCompileLiveOrderedCriteria(call, reference, sum) is { } ordered) { return ordered; }
         if (wholeCell && TryCompileLiveCellCriterion(call, reference, sum, bounds, sumBounds) is { } live) { return live; }
         var predicate = CriteriaPredicate(call.Arguments[1], reference, out var predicateDepth);
@@ -60,6 +61,21 @@ internal sealed partial class OpenFormula
         var expression = $"IF({CalcRegexAvailable},{native},IF(ISERROR({input}),{input},{excel}))";
         CheckNesting(expression, call.Name);
         return expression;
+    }
+
+    private string? TryCompileLiveOrderedAverageIf(MappedCall call, string range)
+    {
+        if (!IsCalcWorksheetFormula() || call.Arguments.Count != 2 || !IsLocalCriteriaVector(call.Arguments[0], out _)
+            || ReadLiveOrderedCriterion(call, 1) is not { } criterion || criterion.Reference.Contains('!'))
+        { return null; }
+
+        var native = NativeCall(call.Name, [range, criterion.Text]);
+        var excel = GuardCriteriaReference($"ISREF({range})",
+            CompileLiveOrderedCriteriaResult(call, range, range, criterion.Comparison, criterion.Input, null));
+        var input = criterion.Input;
+        var expression = GuardCriteriaReference($"ISREF({criterion.Reference})",
+            $"IF(ISERROR({input}),{input},IF({CalcRegexAvailable},{native},{excel}))");
+        return FinishLiveOrderedAverage(call.Name, expression);
     }
 
     private string? TryCompileLiveCellCriterion(MappedCall call, string range, string values, FormulaArea bounds, FormulaArea? sumBounds)
@@ -94,7 +110,7 @@ internal sealed partial class OpenFormula
 
     private static bool IsOrderedCriterionPosition(MappedCall call) => call.Name switch
     {
-        "COUNTIF" or "SUMIF" => call.Arguments.Count == 1,
+        "COUNTIF" or "SUMIF" or "AVERAGEIF" => call.Arguments.Count == 1,
         "COUNTIFS" => call.Arguments.Count is 1 or 3,
         "SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs => call.Arguments.Count is 2 or 4,
         _ => false
@@ -114,7 +130,8 @@ internal sealed partial class OpenFormula
     private string CompileLiveOrderedCriteriaResult(
         MappedCall call, string range, string values, string comparison, string input, string? fixedPredicate)
     {
-        var prefix = call.Name == "AVERAGEIFS" ? "_xlpm.c." : "_xlpm.criteria.";
+        var average = call.Name is "AVERAGEIF" or "AVERAGEIFS";
+        var prefix = average ? "_xlpm.c." : "_xlpm.criteria.";
         var scope = new LetScope(CalendarPrefix(call, prefix, nested: true), nested: true);
         var raw = scope.Bind("raw", input);
         var rendered = scope.Bind("t.text", BindCalcNumberText(scope, "t.", raw, pointwise: false, out var integral));
@@ -127,7 +144,7 @@ internal sealed partial class OpenFormula
         var compare = $"IF({available},{difference}{comparison}0,SIGN({key}){comparison}SIGN({threshold}))";
         var mask = $"IF({valid},--({compare}),0)";
         if (fixedPredicate is not null) { mask = $"({mask})*({fixedPredicate})"; }
-        var result = call.Name == "AVERAGEIFS"
+        var result = average
             ? CompileLiveOrderedAverage(scope, mask, values)
             : CompileCriteriaResult(call.Name, mask, values, nesting: 1);
         return scope.Finish(call, result);
@@ -222,19 +239,21 @@ internal sealed partial class OpenFormula
         var input = criterion.Input;
         var expression = GuardCriteriaReference($"ISREF({criterion.Reference})",
             $"IF(ISERROR({input}),{input},IF({CalcRegexAvailable},{native},{excel}))");
-        if (call.Name == "AVERAGEIFS")
-        {
-            // The compensated branch can exceed the bound at long grid coordinates.
-            // Retain the established cache-only path before changing formula state.
-            if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
-            arrayFormula = true;
-        }
-        else { CheckNesting(expression, call.Name); }
-        context.Unsupported(call.Name == "AVERAGEIFS"
-            ? "The XLSX AVERAGEIFS formula retains #REF! for a deleted criteria range. Calc can reopen the ODS with Err:504 for that range. Lossy conversion retains the live criteria."
-            : call.Name is MinIfs or MaxIfs
+        if (call.Name == "AVERAGEIFS") { return FinishLiveOrderedAverage(call.Name, expression); }
+        CheckNesting(expression, call.Name);
+        context.Unsupported(call.Name is MinIfs or MaxIfs
             ? "The XLSX MINIFS or MAXIFS formula retains #REF! for a deleted criteria range. Calc can reopen the ODS with Err:504 for that range. Lossy conversion retains the live criteria."
             : "The XLSX COUNTIFS or SUMIFS formula retains #REF! for a deleted criteria range. Calc can reopen the ODS with Err:504 for that range. Lossy conversion retains the live criteria.");
+        return expression;
+    }
+
+    private string? FinishLiveOrderedAverage(string name, string expression)
+    {
+        // The compensated branch can exceed the bound at long grid coordinates.
+        // Retain the established cache-only path before changing formula state.
+        if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
+        arrayFormula = true;
+        context.Unsupported($"The XLSX {name} formula retains #REF! for a deleted criteria range. Calc can reopen the ODS with Err:504 for that range. Lossy conversion retains the live criteria.");
         return expression;
     }
 
