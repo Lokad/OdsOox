@@ -634,22 +634,24 @@ internal sealed partial class OpenFormula
         var coefficients = call.Name is "LINEST" or "LOGEST";
         var unsupported = $"Unsupported formula function: {call.Name}.";
         if (!wholeCell || namedDefinition || validationScalar || validationRange
-            || (coefficients ? authoredMatrix is not { Rows: 1, Columns: 2 } : InArrayCalculation())
-            || call.Arguments.Count < (coefficients ? 2 : 3) || call.Arguments.Count > 4
-            || !IsLocalCriteriaVector(call.Arguments[0], out var height)
-            || !IsLocalCriteriaVector(call.Arguments[1], out var predictorHeight) || height != predictorHeight)
+            || call.Arguments.Count < (coefficients ? 2 : 3) || call.Arguments.Count > 4)
         { return UnsupportedReference(unsupported); }
 
         var pointTest = "";
         if (coefficients)
         {
-            if (call.Arguments.Count >= 3 && !LiteralIntercept(2)
+            if (CoefficientPredictors() is not { } predictors || call.Arguments.Count >= 3 && !LiteralIntercept(2)
                 || call.Arguments.Count == 4 && TokenText(Unwrap(call.Arguments[3])) != "FALSE()")
             { return UnsupportedReference(unsupported); }
+            if (predictors > 64)
+            { return UnsupportedReference($"{call.Name} exceeds Excel's 64-predictor limit."); }
         }
         else
         {
-            if (call.Arguments.Count == 4 && !LiteralIntercept(3)) { return UnsupportedReference(unsupported); }
+            if (InArrayCalculation() || !IsLocalCriteriaVector(call.Arguments[0], out var height)
+                || !IsLocalCriteriaVector(call.Arguments[1], out var predictorHeight) || height != predictorHeight
+                || call.Arguments.Count == 4 && !LiteralIntercept(3))
+            { return UnsupportedReference(unsupported); }
 
             var point = Unwrap(call.Arguments[2]);
             var livePoint = IsLiveAuthoredCell(point) && tokens[point.Start].Area is { First.Sheet: null };
@@ -664,6 +666,29 @@ internal sealed partial class OpenFormula
         CheckNesting(expression, call.Name);
         context.Unsupported($"{call.Name} retains the native fit, whose results can differ between editors for singular or nonnumeric data. A deleted training range can retain #REF! where Calc reopens the ODS with Err:502.");
         return expression;
+
+        int? CoefficientPredictors()
+        {
+            if (authoredMatrix is not { Rows: 1 } matrix || LocalExtent(call.Arguments[0]) is not { } response
+                || LocalExtent(call.Arguments[1]) is not { } predictors)
+            { return null; }
+            if (response is { Rows: > 1, Columns: 1 } && response.Rows == predictors.Rows
+                && matrix.Columns == predictors.Columns + 1)
+            { return predictors.Columns; }
+            return response is { Rows: 1, Columns: > 1 } && response.Columns == predictors.Columns
+                && matrix.Columns == predictors.Rows + 1 ? predictors.Rows : null;
+        }
+
+        (int Rows, int Columns)? LocalExtent((int Start, int End) argument)
+        {
+            var (start, end) = Unwrap(argument);
+            if (end != start + 1 || tokens[start] is not
+                { AuthoredReference: true, ContainsAbsentWorksheet: false,
+                    Area: { First: { Sheet: null, Shape: 0 }, Last: { Sheet: null, Shape: 0 } } area }
+                || area.First.Row > area.Last.Row || area.First.Column > area.Last.Column)
+            { return null; }
+            return (area.Last.Row - area.First.Row + 1, area.Last.Column - area.First.Column + 1);
+        }
 
         bool LiteralIntercept(int index) => TokenText(Unwrap(call.Arguments[index])) is "TRUE()" or "FALSE()";
     }

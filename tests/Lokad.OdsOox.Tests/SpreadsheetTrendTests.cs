@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Security;
 using System.Xml.Linq;
@@ -84,6 +85,54 @@ public sealed class SpreadsheetTrendTests
             Assert.Equal($"IF(IFERROR(AND(ISREF(A1:A5),ISREF(B1:B5)),FALSE()),{native},INDEX(0,2,1))", formula.Value);
         }
         Assert.Null(cells[1].Element(S + "f"));
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData("LINEST([.A1:.A6];[.B1:.C6])", 3, 1, "A1:A6", "B1:C6", "LINEST(A1:A6,B1:C6)", "Err:502")]
+    [InlineData("LOGEST([.A1:.A6];[.B1:.D6];FALSE();FALSE())", 4, 1, "A1:A6", "B1:D6", "LOGEST(A1:A6,B1:D6,FALSE(),FALSE())", "Err:502")]
+    [InlineData("LINEST([.A1:.F1];[.A2:.F4];TRUE())", 4, 1, "A1:F1", "A2:F4", "LINEST(A1:F1,A2:F4,TRUE())", "Err:502")]
+    [InlineData("LOGEST([.A1:.F1];[.A2:.F3])", 3, 1, "A1:F1", "A2:F3", "LOGEST(A1:F1,A2:F3)", "Err:502")]
+    [InlineData("LINEST([.A1:.A70];[.B1:.BM70])", 65, 1, "A1:A70", "B1:BM70", "LINEST(A1:A70,B1:BM70)", "Err:502")]
+    [InlineData("LINEST([.A1:.A70];[.B1:.BN70])", 66, 1, null, null, null, "64-predictor limit")]
+    [InlineData("LOGEST([.A1:.BN1];[.A2:.BN66])", 66, 1, null, null, null, "64-predictor limit")]
+    [InlineData("LINEST([.A1:.A6];[.B1:.D6])", 3, 1, null, null, null, "Unsupported formula function:")]
+    [InlineData("LINEST([.A1:.A6];[.B1:.D6])", 4, 2, null, null, null, "Unsupported formula function:")]
+    [InlineData("LOGEST([.A1:.A6];[.B1:.D5])", 4, 1, null, null, null, "Unsupported formula function:")]
+    [InlineData("LINEST([.A1:.B6];[.C1:.E6])", 4, 1, null, null, null, "Unsupported formula function:")]
+    [InlineData("LOGEST([.A1:.A6];[Fit.B1:Fit.D6])", 4, 1, null, null, null, "Unsupported formula function:")]
+    public async Task RegressionCoefficientRowUsesTheAuthoredPredictorCount(string source, int columns, int rows,
+        string? knownY, string? knownX, string? native, string message)
+    {
+        var savedValues = Enumerable.Range(2, columns).Select(value => value.ToString(CultureInfo.InvariantCulture)).ToArray();
+        var followers = string.Concat(savedValues.Skip(1).Select(value => $"<table:table-cell office:value-type=\"float\" office:value=\"{value}\"/>"));
+        using var input = SpreadsheetStyleTests.Package("", "", $"""
+            <table:table table:name="Fit"><table:table-row table:number-rows-repeated="9"/><table:table-row>
+              <table:table-cell table:formula="of:={SecurityElement.Escape(source)}" table:number-matrix-columns-spanned="{columns}"
+                table:number-matrix-rows-spanned="{rows}" office:value-type="float" office:value="{savedValues[0]}"/>
+              {followers}
+            </table:table-row><table:table-row/></table:table>
+            """);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Contains(message, diagnostic.Message, StringComparison.Ordinal);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cells = SpreadsheetFormulaTests.Cells(zip).ToArray();
+        Assert.Equal(savedValues, cells.Select(cell => cell.Element(S + "v")?.Value));
+        var formula = cells[0].Element(S + "f");
+        if (native is null) { Assert.Null(formula); }
+        else
+        {
+            Assert.NotNull(formula);
+            Assert.Equal("array", (string?)formula.Attribute("t"));
+            Assert.Equal($"A10:{(string?)cells[^1].Attribute("r")}", (string?)formula.Attribute("ref"));
+            Assert.Equal($"IF(IFERROR(AND(ISREF({knownY}),ISREF({knownX})),FALSE()),{native},INDEX(0,2,1))", formula.Value);
+        }
+        Assert.All(cells.Skip(1), cell => Assert.Null(cell.Element(S + "f")));
         Assert.Equal(0, budget.Current);
     }
 
