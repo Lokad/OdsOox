@@ -1175,8 +1175,8 @@ integer case below 2^53. Excel can flush subnormal inputs to zero. Other
 dynamic criteria, locale-dependent criteria coercion, tilde escapes outside
 the listed forms, ordered text criteria and 3-D ranges require loss permission.
 
-With loss permission, standalone `COUNTIFS` and `SUMIFS` keep one such live ordered criterion
-and one numeric literal criterion over equal-height direct local column ranges. The XLSX formula
+With loss permission, standalone `COUNTIFS`, `SUMIFS`, and the two Calc extrema aliases keep one
+such live ordered criterion and one numeric literal criterion over equal-height direct local column ranges. The XLSX formula
 retains `#REF!` for a deleted criteria range. Calc can reopen the ODS with `Err:504` for that range.
 Strict conversion refuses this mapping.
 

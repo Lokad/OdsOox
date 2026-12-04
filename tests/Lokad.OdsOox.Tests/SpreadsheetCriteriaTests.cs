@@ -152,6 +152,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [Theory]
     [InlineData("""COUNTIFS([.A1:.A3];">="&N([.D1]);[.B1:.B3];0)""", """COUNTIFS(A1:A3,">="&N(D1),B1:B3,0)""")]
     [InlineData("""SUMIFS([.C1:.C3];[.B1:.B3];1;[.A1:.A3];"<"&N([.D1]))""", """SUMIFS(C1:C3,B1:B3,1,A1:A3,"<"&N(D1))""")]
+    [InlineData("""COM.MICROSOFT.MINIFS([.C1:.C3];[.A1:.A3];">="&N([.D1]);[.B1:.B3];0)""", """_xlfn.MINIFS(C1:C3,A1:A3,">="&N(D1),B1:B3,0)""")]
+    [InlineData("""COM.MICROSOFT.MAXIFS([.C1:.C3];[.B1:.B3];1;[.A1:.A3];"<"&N([.D1]))""", """_xlfn.MAXIFS(C1:C3,B1:B3,1,A1:A3,"<"&N(D1))""")]
     public async Task CombinedLiveCriteriaAreDiagnosedAndRetainNativeReferences(string source, string native)
     {
         await AssertFailure(source, UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedContent);
@@ -169,6 +171,11 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Equal("999", cell.Element(S + "v")?.Value);
         Assert.StartsWith("IF(IFERROR(ISREF(D1),FALSE()),IF(ISERROR(N(D1)),N(D1),", formula.Value, StringComparison.Ordinal);
         Assert.Contains(native, formula.Value);
+        if (native.StartsWith("_xlfn.", StringComparison.Ordinal))
+        {
+            Assert.Contains(native[6..9] + "(IF(", formula.Value);
+            Assert.Contains("ISTEXT(C1:C3)+ISBLANK(C1:C3)", formula.Value);
+        }
         Assert.Contains("ISREF(B1:B3),ISREF(A1:A3)", formula.Value);
         Assert.Contains("ROWS(B1:B3)=ROWS(A1:A3)", formula.Value);
         Assert.Contains("ISLOGICAL(B1:B3)", formula.Value);
@@ -258,6 +265,10 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("""COUNTIFS([.A1:.A3];">="&N([.D1]);[.B1:.B4];1)""")]
     [InlineData("""COUNTIFS([.A1:.C1];">="&N([.D1]);[.A2:.C2];1)""")]
     [InlineData("""1+COUNTIFS([.A1:.A3];">="&N([.D1]);[.B1:.B3];1)""")]
+    [InlineData("""COM.MICROSOFT.MINIFS([.C1:.C3];[.A1:.A3];">="&N([.D1]);[.B1:.B3];">"&N([.E1]))""")]
+    [InlineData("""COM.MICROSOFT.MAXIFS([.C1:.C3];[.A1:.A3];">="&N([.D1]);[.B1:.B3];"a*")""")]
+    [InlineData("""1+COM.MICROSOFT.MINIFS([.C1:.C3];[.A1:.A3];">="&N([.D1]);[.B1:.B3];1)""")]
+    [InlineData("""AVERAGEIFS([.C1:.C3];[.A1:.A3];">="&N([.D1]);[.B1:.B3];1)""")]
     public async Task UnqualifiedCriteriaFailStrictAndRetainTheOriginalCacheWithLossPermission(string source)
     {
         await AssertFailure(source, UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedContent);

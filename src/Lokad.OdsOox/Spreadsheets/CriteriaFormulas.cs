@@ -55,7 +55,7 @@ internal sealed partial class OpenFormula
     {
         "COUNTIF" or "SUMIF" => call.Arguments.Count == 1,
         "COUNTIFS" => call.Arguments.Count is 1 or 3,
-        "SUMIFS" => call.Arguments.Count is 2 or 4,
+        "SUMIFS" or MinIfs or MaxIfs => call.Arguments.Count is 2 or 4,
         _ => false
     };
 
@@ -125,7 +125,7 @@ internal sealed partial class OpenFormula
     private string? TryCompileCombinedOrderedCriteria(MappedCall call, int first, string values)
     {
         if (namedDefinition || validationScalar || validationRange || InArrayCalculation()
-            || call.Name is not ("COUNTIFS" or "SUMIFS") || call.Arguments.Count != first + 4
+            || call.Name is not ("COUNTIFS" or "SUMIFS" or MinIfs or MaxIfs) || call.Arguments.Count != first + 4
             || call.LiveNumericCriterion is null)
         { return null; }
 
@@ -147,7 +147,13 @@ internal sealed partial class OpenFormula
         var fixedPredicate = CriteriaPredicate(literal, other, out _);
         var excel = CompileLiveOrderedCriteriaResult(call, range, values, criterion.Comparison, criterion.Input, fixedPredicate);
         var literalText = TokenText(literal);
-        var native = NativeCall(call.Name, first == 0
+        var nativeName = call.Name switch
+        {
+            MinIfs => "_xlfn.MINIFS",
+            MaxIfs => "_xlfn.MAXIFS",
+            _ => call.Name
+        };
+        var native = NativeCall(nativeName, first == 0
             ? [firstRange, liveFirst ? criterion.Text : literalText, secondRange, liveFirst ? literalText : criterion.Text]
             : [values, firstRange, liveFirst ? criterion.Text : literalText, secondRange, liveFirst ? literalText : criterion.Text]);
 
@@ -163,7 +169,9 @@ internal sealed partial class OpenFormula
         var expression = GuardReference($"ISREF({criterion.Reference})",
             $"IF(ISERROR({input}),{input},IF({CalcRegexAvailable},{native},{excel}))");
         CheckNesting(expression, call.Name);
-        context.Unsupported("The XLSX COUNTIFS or SUMIFS formula retains #REF! for a deleted criteria range. Calc can reopen the ODS with Err:504 for that range. Lossy conversion retains the live criteria.");
+        context.Unsupported(call.Name is MinIfs or MaxIfs
+            ? "The XLSX MINIFS or MAXIFS formula retains #REF! for a deleted criteria range. Calc can reopen the ODS with Err:504 for that range. Lossy conversion retains the live criteria."
+            : "The XLSX COUNTIFS or SUMIFS formula retains #REF! for a deleted criteria range. Calc can reopen the ODS with Err:504 for that range. Lossy conversion retains the live criteria.");
         return expression;
 
         static string GuardReference(string test, string value) => $"IF(IFERROR({test},FALSE()),{value},{ReferenceErrorFormula})";
