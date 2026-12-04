@@ -34,6 +34,26 @@ public sealed class RegexFormulaTests
         Assert.DoesNotContain("_xlfn.REGEXEXTRACT", formula, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("""[.D1];"^";"<";[.E1]""", """IF(_xlpm.rx.0.occurrence>1,_xlpm.rx.0.t.text,"<"&_xlpm.rx.0.t.text)""")]
+    [InlineData("""[.D1];"\A";;[.E1]""", """IF(_xlpm.rx.0.occurrence=1,"",NA())""")]
+    [InlineData("""[.D1];"\z";">";[.E1]""", """IF(_xlpm.rx.0.occurrence>1,_xlpm.rx.0.t.text,_xlpm.rx.0.t.text&">")""")]
+    public async Task KeepsDirectCellOccurrencesOfSinglePositionAnchorsLive(string arguments, string fallback)
+    {
+        var formula = await ConvertFormula(arguments);
+        Assert.Contains("_xlpm.rx.0.flagraw,E1", formula, StringComparison.Ordinal);
+        Assert.Contains("IF(ISERROR(_xlpm.rx.0.flagraw),_xlpm.rx.0.flagraw,IF(ISBLANK(_xlpm.rx.0.flagraw),1", formula,
+            StringComparison.Ordinal);
+        foreach (var limit in new[] { "1", "2", "2147483647" })
+        {
+            Assert.Contains($"SIGN(STANDARDIZE(_xlpm.rx.0.flagraw,{limit},1))", formula, StringComparison.Ordinal);
+        }
+        Assert.Contains("IF(ISERROR(_xlpm.rx.0.occurrence),_xlpm.rx.0.occurrence,", formula, StringComparison.Ordinal);
+        Assert.Contains(fallback, formula, StringComparison.Ordinal);
+        Assert.DoesNotContain("_xlfn.REGEXREPLACE", formula, StringComparison.Ordinal);
+        Assert.DoesNotContain("_xlfn.REGEXEXTRACT", formula, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ConvertsReplacementReferencesAndEscapesWithoutCapturingFollowingDigits()
     {
@@ -179,7 +199,7 @@ public sealed class RegexFormulaTests
     [InlineData("""[.D1];"$";">";"g" """, ConversionFailure.UnsupportedContent)]
     [InlineData("""[.D1];"(?m)^";"<";"g" """, ConversionFailure.UnsupportedContent)]
     [InlineData("""[.D1];"^";"$0";"g" """, ConversionFailure.UnsupportedContent)]
-    [InlineData("""[.D1];"^";"<";[.E1]""", ConversionFailure.UnsupportedContent)]
+    [InlineData("""[.D1];"^";"<";[.E1]+0""", ConversionFailure.UnsupportedContent)]
     [InlineData("[.D1];IF([.E1];[.F1];\"A\")", ConversionFailure.UnsupportedContent)]
     [InlineData("[.D1];IF([.E1];\"(?i)STRASSE\";\"A\")", ConversionFailure.UnsupportedContent)]
     [InlineData("""[.D1];"^";"<";2.5""", ConversionFailure.UnsupportedContent)]

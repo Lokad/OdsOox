@@ -572,15 +572,16 @@ reductions such as `SUM(LEN(...), LEN(...))` can share a scope. `EXACT` returns
 a live logical in both editors.
 
 `ORG.LIBREOFFICE.REGEX` supports live worksheet text and match positions.
-Excel requires Microsoft 365 regex functions. Patterns cover case-sensitive
+General patterns require Microsoft 365 regex functions in Excel. Patterns cover case-sensitive
 literals, ranges, nested unions, intersections and differences, common Unicode
 properties, groups, alternation, quantifiers and anchors. Replacements can use
 numbered and named captures. `IF`, `IFERROR`, `IFNA` and `CHOOSE` can select
 authored patterns and replacements.
 
 Later matches generally require a consuming pattern or the empty pattern.
-For a standalone call on a live cell, bare `^`, `\A` and `\z` also allow
-global or second replacement with plain literal text, or second extraction.
+For a standalone call on a live cell, bare `^`, `\A` and `\z` also allow a
+direct live occurrence or `g` flag cell, with plain literal replacement text
+when supplied. The same anchors support a literal `g` or second occurrence.
 A second replacement keeps the text and a second extraction gives `#N/A`.
 Calc can omit LF/CRLF when XLSX formulas read rich-text cells. Formula-produced
 line breaks remain visible. Unsupported syntax, excess Excel regex nesting

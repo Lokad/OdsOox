@@ -27,7 +27,8 @@ internal sealed partial class OpenFormula
         // These bare anchors have one position even with embedded line breaks.
         // Plain $ and multiline ^ can match more than once.
         var anchor = patterns.Literal ? patterns.Values[0] : null;
-        var singlePositionAnchor = wholeCell && (constantOccurrence == "-1" || constantOccurrence == "2"
+        var liveOccurrence = constantOccurrence is null && IsLiveAuthoredCell(arguments[3]);
+        var singlePositionAnchor = wholeCell && (liveOccurrence || constantOccurrence == "-1" || constantOccurrence == "2"
             && TrySortLiteral(arguments[3], out var exactOccurrence) && exactOccurrence == 2)
             && !validationScalar && !InArrayCalculation() && IsLiveAuthoredCell(arguments[0])
             && anchor is ("^" or @"\A" or @"\z")
@@ -172,7 +173,12 @@ internal sealed partial class OpenFormula
         {
             raw = BindCalcScalarOperand(scope, "flag", arguments[3]);
             var global = hasReplacement ? "-1" : "1";
-            var numericPosition = $"IF(({raw}<0)+({raw}>2147483647),{InvalidSort},TRUNC({raw}))";
+            // Calc checks the original value and truncates it without snapping.
+            // A single match only needs to distinguish zero, one and later positions.
+            var numericPosition = singlePositionAnchor
+                ? $"IF(({raw}<0)+(SIGN(STANDARDIZE({raw},2147483647,1))>0),{InvalidSort},"
+                    + $"(SIGN(STANDARDIZE({raw},1,1))>=0)+(SIGN(STANDARDIZE({raw},2,1))>=0))"
+                : $"IF(({raw}<0)+({raw}>2147483647),{InvalidSort},TRUNC({raw}))";
             var flags = $"IF({raw}=\"\",1,IF(EXACT({raw},\"g\"),{global},{InvalidSort}))";
             return scope.Bind("occurrence", $"IF(ISERROR({raw}),{raw},IF(ISBLANK({raw}),1,IF(ISTEXT({raw}),{flags},"
                 + $"IF(ISLOGICAL({raw}),--{raw},{numericPosition}))))");
@@ -180,7 +186,11 @@ internal sealed partial class OpenFormula
 
         string Extract()
         {
-            if (singlePositionAnchor) { return $"IF(ISERROR({text}),{text},NA())"; }
+            if (singlePositionAnchor)
+            {
+                var match = liveOccurrence ? $"IF({occurrence}=1,\"\",NA())" : "NA()";
+                return $"IF(ISERROR({text}),{text},{match})";
+            }
             var first = $"_xlfn.REGEXEXTRACT({text},{excelPattern})";
             if (firstMatchOnly) { return first; }
             var matches = scope.Prefix + "matches";
@@ -194,7 +204,8 @@ internal sealed partial class OpenFormula
             if (singlePositionAnchor)
             {
                 if (occurrence == "2") { return text; }
-                return anchor == @"\z" ? $"{text}&{translated}" : $"{translated}&{text}";
+                var replaced = anchor == @"\z" ? $"{text}&{translated}" : $"{translated}&{text}";
+                return liveOccurrence ? $"IF({occurrence}>1,{text},{replaced})" : replaced;
             }
             var ordinal = occurrence == "-1" ? "0" : occurrence == "1" ? "1" : $"MAX(0,{occurrence})";
             return $"_xlfn.REGEXREPLACE({text},{excelPattern},{translated},{ordinal})";
