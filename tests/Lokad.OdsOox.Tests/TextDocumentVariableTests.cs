@@ -436,6 +436,82 @@ public sealed class TextDocumentVariableTests
     }
 
     [Theory]
+    [InlineData("point-first", true)]
+    [InlineData("getter-first", true)]
+    [InlineData("two-getters", false)]
+    [InlineData("reused", false)]
+    [InlineData("range", false)]
+    public async Task DeletedPointAndStaticGetterShareOnlyAQualifiedRevision(string shape, bool retained)
+    {
+        const string point = """
+            <office:annotation office:name="HistoryPoint" xmlns:dc="http://purl.org/dc/elements/1.1/">
+              <dc:creator>Point Author</dc:creator><text:p>Point body.</text:p>
+            </office:annotation>
+            """;
+        const string cacheWarning = "Word can keep a deleted field's cached value after a variable edit and rejection.";
+        const string getterLoss = "Deleted variable bindings have no qualified history mapping and are omitted.";
+        const string pointLoss = "This annotation in deleted content has no qualified native comment anchor and is omitted.";
+        var getter = StaticGetter("HistoricalLabel", "OldCache");
+        var historical = shape switch
+        {
+            "getter-first" => getter + " Between " + point,
+            "two-getters" => point + " Between " + getter + " and " + getter,
+            "range" => point + " Between " + getter + "<office:annotation-end office:name='HistoryPoint'/>",
+            _ => point + " Between " + getter
+        };
+        var body = HistoricalMark + (shape == "reused" ? HistoricalMark : "");
+        using var input = Package(DeletedGetter(historical) + HistoricalDeclaration + body
+            + "<text:p>Live " + StaticGetter("HistoricalLabel", "LiveCache") + "</text:p>", "", "");
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, strict));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.StartsWith(retained ? cacheWarning : pointLoss, Assert.Single(strict.Diagnostics).Message);
+        input.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, lossy);
+        if (retained) { Assert.StartsWith(cacheWarning, Assert.Single(lossy.Diagnostics).Message); }
+        else
+        {
+            string[] warnings = shape switch
+            {
+                "two-getters" => [pointLoss, getterLoss, getterLoss],
+                "reused" => [pointLoss, getterLoss, pointLoss, getterLoss],
+                _ => [pointLoss, getterLoss]
+            };
+            Assert.Equal(warnings, lossy.Diagnostics.Select(warning => warning.Message));
+        }
+
+        await Inspect(bytes, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            const string binding = """DOCVARIABLE "HistoricalLabel" \* MERGEFORMAT""";
+            Assert.Equal(binding, Assert.Single(document.Descendants(W + "instrText")).Value.Trim());
+            if (!retained)
+            {
+                Assert.Empty(document.Descendants(W + "delInstrText"));
+                Assert.Empty(document.Descendants(W + "commentReference"));
+                return;
+            }
+
+            var revision = Assert.Single(document.Descendants(W + "del"));
+            Assert.Equal("History Author", (string?)revision.Attribute(W + "author"));
+            Assert.Equal(binding, Assert.Single(revision.Descendants(W + "delInstrText")).Value.Trim());
+            var reference = Assert.Single(revision.Descendants(W + "commentReference"));
+            Assert.Empty(document.Descendants(W + "commentRangeStart"));
+            var comment = Assert.Single(Read(zip, "word/comments.xml").Descendants(W + "comment"));
+            Assert.Equal((string?)comment.Attribute(W + "id"), (string?)reference.Attribute(W + "id"));
+            Assert.Equal("Point body.", Assert.Single(comment.Descendants(W + "t")).Value);
+            var before = string.Concat(Assert.IsType<XElement>(reference.Parent).ElementsBeforeSelf()
+                .SelectMany(run => run.Descendants(W + "delText")).Select(text => text.Value));
+            Assert.Equal(shape == "getter-first" ? "DeletedLeft OldCache Between " : "DeletedLeft ", before);
+            Assert.Equal(shape == "getter-first" ? "DeletedLeft OldCache Between DeletedRight" : "DeletedLeft Between OldCache DeletedRight",
+                string.Concat(revision.Descendants(W + "delText").Select(text => text.Value)));
+        });
+    }
+
+    [Theory]
     [InlineData("crossing-bookmark")]
     [InlineData("reused-bookmark")]
     [InlineData("mixed-unmapped")]

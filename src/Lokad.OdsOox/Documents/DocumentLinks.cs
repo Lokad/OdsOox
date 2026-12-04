@@ -205,8 +205,12 @@ internal sealed class DocumentLinks : IDisposable
                     }
                     if (frames[^1].Kind == Grammar.DeletedParagraph && textAfterDeletedAnnotation && deletedAnnotation is { } annotation)
                     {
-                        if (plainCommentDeletion)
-                        { comments.PlanHistoricalAnchor(deletedParagraph, annotation, deletedAnnotationEnd, secondDeletedAnchor, deletedAnnotationHelper, helperOwner); }
+                        if (plainCommentDeletion && (!hasDeletedGetters
+                            || deletedAnnotationEnd is null && secondDeletedAnchor is null && deletedAnnotationHelper is null))
+                        {
+                            comments.PlanHistoricalAnchor(deletedParagraph, annotation, deletedAnnotationEnd,
+                                secondDeletedAnchor, deletedAnnotationHelper, helperOwner, hasDeletedGetters);
+                        }
                         else if (plainMixedCrossing && deletedAnnotationHelper is { } crossingHelper)
                         {
                             Admit(256);
@@ -377,6 +381,7 @@ internal sealed class DocumentLinks : IDisposable
                     ordered.Add(section);
                 }
                 var bookmarkToken = IsBookmarkToken(xml);
+                var deletedGetter = parent == Grammar.DeletedParagraph && DocumentVariables.IsOrdinaryUserGetter(xml);
                 // A styled crossing has one direct text-only span on each side of its helper.
                 // Keep the ordinary deleted-bookmark grammar independent of these spans.
                 if (formattedSpanDepth >= 0) { formattedCrossingElements = -1; }
@@ -432,7 +437,8 @@ internal sealed class DocumentLinks : IDisposable
                         && deletedAnnotationHelper is null && (deletedAnnotation is null || deletedRangeText)
                         && ReadWriterHelper(xml) is { } helper)
                     { deletedAnnotationHelper = helper; }
-                    else if (!xml.Is(OdfPackage.Text, "s") || deletedAnnotationHelper is not null && helperOwner is null)
+                    else if (!(deletedGetter && !hasDeletedGetters)
+                        && (!xml.Is(OdfPackage.Text, "s") || deletedAnnotationHelper is not null && helperOwner is null))
                     { plainCommentDeletion = false; }
                 }
                 else if (parent == Grammar.DeletedParagraph)
@@ -450,7 +456,7 @@ internal sealed class DocumentLinks : IDisposable
                 }
                 if (parent == Grammar.DeletedParagraph && !bookmarkToken && !xml.Is(OdfPackage.Text, "s"))
                 {
-                    if (DocumentVariables.IsOrdinaryUserGetter(xml)) { hasDeletedGetters = true; }
+                    if (deletedGetter) { hasDeletedGetters = true; }
                     else { plainDeletion = false; }
                 }
                 if (bookmarkToken)

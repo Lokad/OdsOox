@@ -427,7 +427,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     }
 
     public void PlanHistoricalAnchor(XmlSourcePosition paragraph, XmlSourcePosition start, XmlSourcePosition? end,
-        XmlSourcePosition? secondStart, string? writerHelper, XmlSourcePosition? helperOwner)
+        XmlSourcePosition? secondStart, string? writerHelper, XmlSourcePosition? helperOwner, bool needsGetter)
     {
         var first = sources[start];
         Source? second = null;
@@ -450,7 +450,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
             range.HistoricalRange = true;
             range.WriterHelper = writerHelper;
         }
-        (historicalAnchors ??= []).Add(paragraph, new(first, second));
+        (historicalAnchors ??= []).Add(paragraph, new(first, second, needsGetter));
     }
 
     public static bool IsWriterHelperName(ReadOnlySpan<char> name)
@@ -556,7 +556,15 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         => historicalAnchors is not null && historicalAnchors.TryGetValue(paragraph, out var anchor)
             && anchor.First.HistoricalAnchorQualified && anchor.Second is not { HistoricalAnchorQualified: false } ? anchor : null;
 
-    public bool HasHistoricalAnchor(XmlSourcePosition paragraph) => HistoricalAnchor(paragraph) is not null;
+    public bool HasHistoricalAnchor(XmlSourcePosition paragraph, out bool needsGetter)
+    {
+        var anchor = HistoricalAnchor(paragraph);
+        needsGetter = anchor is { NeedsGetter: true };
+        return anchor.HasValue;
+    }
+
+    public bool IsHistoricalPointWithGetter(XmlSourcePosition paragraph, XmlSourcePosition annotation)
+        => HistoricalAnchor(paragraph) is { NeedsGetter: true } anchor && anchor.First.Position == annotation;
 
     public bool IsHistoricalStart(XmlSourcePosition paragraph, XmlSourcePosition annotation)
         => HistoricalAnchor(paragraph) is { } anchor
@@ -761,7 +769,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     private void Admit(long amount) { var next = checked(bytes + amount); context.Grow(memory, next); bytes = next; }
     public void Dispose() => memory.Dispose();
 
-    private readonly record struct HistoricalAnchors(Source First, Source? Second)
+    private readonly record struct HistoricalAnchors(Source First, Source? Second, bool NeedsGetter)
     {
         public Source? HelperOwner => First.WriterHelper is not null ? First : Second;
     }

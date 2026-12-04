@@ -24,13 +24,13 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
     private readonly IMemoryReservation retained = context.Reserve(budget, 0);
     private readonly Dictionary<(VariableKind Kind, string Name), DocumentVariable> definitions = [];
     private readonly Dictionary<string, (DocumentVariable Definition, bool Eligible, DocumentBookmark? Bookmark)> targets = new(StringComparer.Ordinal);
-    private readonly Dictionary<XmlSourcePosition, (string[] Names, bool NeedsBookmarks)> historicalGetters = [];
+    private readonly Dictionary<XmlSourcePosition, (string[] Names, bool NeedsBookmarks, bool NeedsComment)> historicalGetters = [];
     private long bytes;
     public bool HasUserValues => definitions.Values.Any(v => v.Kind == VariableKind.User && v.Mapped);
     public static bool IsContainer(XmlPart xml) => xml.Reader.NamespaceURI == OdfPackage.Text && xml.Reader.LocalName is "variable-decls" or "user-field-decls" or "sequence-decls";
     public static bool IsField(XmlPart xml) => xml.Reader.NamespaceURI == OdfPackage.Text && xml.Reader.LocalName is "variable-set" or "variable-get" or "variable-input" or "user-field-get" or "user-field-input" or "sequence" or "sequence-ref";
 
-    public async Task ScanAsync(XmlPart xml, bool story)
+    public async Task ScanAsync(XmlPart xml, bool story, DocumentComments? comments)
     {
         var rootDepth = xml.Reader.Depth; if (xml.Reader.IsEmptyElement) { return; }
         using var memory = context.Reserve(budget, 65536);
@@ -44,6 +44,7 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
         XmlSourcePosition deletedParagraphPosition = default;
         var plainDeletedParagraph = false;
         var hasDeletedBookmarks = false;
+        var hasDeletedComment = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var r = xml.Reader;
@@ -60,7 +61,7 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
                         size = checked(size + name.Length * 8L);
                     }
                     AdmitBytes(size);
-                    historicalGetters.Add(deletedParagraphPosition, ([.. deletedGetters], hasDeletedBookmarks));
+                    historicalGetters.Add(deletedParagraphPosition, ([.. deletedGetters], hasDeletedBookmarks, hasDeletedComment));
                 }
                 frames.RemoveAt(frames.Count - 1);
             }
@@ -84,7 +85,7 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
                 if (kind == Kind.DeletedParagraph)
                 {
                     plainDeletedParagraph = true;
-                    hasDeletedBookmarks = false;
+                    hasDeletedBookmarks = hasDeletedComment = false;
                     deletedGetters?.Clear();
                     deletedParagraphPosition = xml.ParagraphPosition;
                 }
@@ -138,6 +139,9 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
                 if (parent == Kind.DeletedParagraph && !ordinaryDeletedGetter && !xml.Is(OdfPackage.Text, "s"))
                 {
                     if (DocumentLinks.IsBookmarkToken(xml)) { hasDeletedBookmarks = true; }
+                    else if (xml.Is(OdfPackage.Office, "annotation")
+                        && comments?.IsHistoricalPointWithGetter(deletedParagraphPosition, xml.AnnotationPosition) == true)
+                    { hasDeletedComment = true; }
                     else { plainDeletedParagraph = false; }
                 }
                 if (!r.IsEmptyElement)
@@ -163,9 +167,9 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
         }
     }
 
-    public bool HasHistoricalGetters(XmlSourcePosition paragraph, out bool needsBookmarks)
+    public bool HasHistoricalGetters(XmlSourcePosition paragraph, out bool needsBookmarks, out bool needsComment)
     {
-        needsBookmarks = false;
+        needsBookmarks = needsComment = false;
         if (!historicalGetters.TryGetValue(paragraph, out var binding)) { return false; }
         foreach (var name in binding.Names)
         {
@@ -173,6 +177,7 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
             if (!Find(VariableKind.User, name).Mapped) { return false; }
         }
         needsBookmarks = binding.NeedsBookmarks;
+        needsComment = binding.NeedsComment;
         return true;
     }
 

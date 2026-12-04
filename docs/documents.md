@@ -920,7 +920,8 @@ restored item and contiguous plain same-style items, up to an ordinary explicit 
 list end. One explicit backward continuation can extend into a second matching ordinary root
 list. Other suffixes keep editable deleted text under surviving numbering. Explicit historical
 restarts, nested lists, overlaps, unresolved continuations and incompatible change points
-require loss permission. Word can review numbering separately.
+require loss permission. A qualified restart keeps historical numbering as a separate
+Word review decision. Other restarts keep the surrounding counter.
 
 Character-format changes with a prior text style use native run-property revisions within
 one ordinary paragraph. Reject restores prior run properties. One change can produce separate
@@ -942,7 +943,11 @@ getters and wholly contained bookmark points and ranges in one revision. Nested 
 ranges keep separate endpoints. Word can keep a point bookmark at the deletion boundary on
 acceptance. Bookmarked deletions need one source use, and every getter and bookmark in a
 mixed fragment must qualify. Dangling references, markers crossing the deletion boundary,
-deleted notes and other variable bindings require loss permission.
+deleted notes and other variable bindings require loss permission. A once-used plain
+inline deletion can keep a single interior point comment and one static string getter
+in either order with loss permission. Word can keep the historical cache after a
+variable edit and rejection, even while the getter stays bound to its declaration.
+Writer can divide the deletion into separate review actions on DOCX import.
 
 ## Fields, properties and indexes
 

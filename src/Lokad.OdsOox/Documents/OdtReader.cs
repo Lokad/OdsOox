@@ -257,13 +257,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             {
                 if (xml.Is(OdfPackage.Office, "text") && xml.Reader.Depth == 2)
                 {
-                    await Variables.ScanAsync(xml, false).ConfigureAwait(false);
+                    await Variables.ScanAsync(xml, false, Comments).ConfigureAwait(false);
                     break;
                 }
                 if (xml.Reader.NodeType == XmlNodeType.Element && xml.Reader.Depth == 1 && !xml.Is(OdfPackage.Office, "body")) { await xml.SkipElementAsync().ConfigureAwait(false); }
             }
         }
-        if (storyNeeds.Variables) { await VisitStoriesAsync((xml, _) => Variables.ScanAsync(xml, true)).ConfigureAwait(false); }
+        if (storyNeeds.Variables) { await VisitStoriesAsync((xml, _) => Variables.ScanAsync(xml, true, null)).ConfigureAwait(false); }
         if (contentNeeds.Variables || storyNeeds.Variables) { Variables.Prepare(); }
         if (!contentNeeds.PageSequence && (pages.HasPageSettings || styles.HasLayoutControls || tables.HasLayoutControls || contentNeeds.Regions
             || connectorPlacements is not null))
@@ -1551,10 +1551,18 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     var leading = properties.Format.Paragraph.LeadingIndent(properties.List, true, context);
                     if (plainHistoricalFragment)
                     {
-                        var getters = Variables.HasHistoricalGetters(xml.ParagraphPosition, out var needsBookmarks);
+                        var getters = Variables.HasHistoricalGetters(xml.ParagraphPosition, out var needsBookmarks, out var needsComment);
                         var bookmarks = links.HasDeletedBookmarks(xml.ParagraphPosition, out var needsGetters) && source.PointUses == 1;
-                        var comment = source.PointUses == 1 && Comments.HasHistoricalAnchor(xml.ParagraphPosition);
-                        if (crossingComments.HasValue || comment || getters && !needsBookmarks || bookmarks && (!needsGetters || getters))
+                        var needsGetter = false;
+                        var comment = source.PointUses == 1 && Comments.HasHistoricalAnchor(xml.ParagraphPosition, out needsGetter);
+                        var pointWithGetter = comment && needsGetter && getters && needsComment;
+                        if (pointWithGetter)
+                        {
+                            context.Unsupported("Word can keep a deleted field's cached value after a variable edit and rejection. "
+                                + "Writer can split the native deletion into separate review actions. Lossy conversion retains the point comment and shared field binding.");
+                        }
+                        if (crossingComments.HasValue || pointWithGetter || comment && !needsGetter
+                            || getters && !needsBookmarks && !needsComment || bookmarks && (!needsGetters || getters))
                         { await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, crossingComments).ConfigureAwait(false); }
                     }
                     await WriteParagraphContentAsync(xml, writer, history, properties.Format.Paragraph, leading, null, false).ConfigureAwait(false);
