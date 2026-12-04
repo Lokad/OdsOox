@@ -107,6 +107,7 @@ internal sealed partial class SpreadsheetValidations
     private bool referencesPrepared;
     private List<ValidationGeometryName>? recipientDateNames;
     private int groupedRecipientDateCount;
+    private int wideRecipientDateCount;
     private int singletonRecipientDateCount;
     public bool UsesNumberCodePoints => references.Any(reference => reference.Used && reference.UsesNumberCodePoints);
     public WorksheetFormulaFeatures WorksheetFeatures
@@ -387,7 +388,8 @@ internal sealed partial class SpreadsheetValidations
     public string CurrentValidationCell => formulas.UsesR1C1StringReferences
         ? "INDIRECT(ADDRESS(ROW(),COLUMN(),1,0),0)" : "INDIRECT(ADDRESS(ROW(),COLUMN(),4))";
 
-    public string? RecipientDateOperand(ValidationCondition condition, ValidationRange binding, string sheet, string blankBound)
+    public (string Relative, (string Lower, string Upper)? SortedBounds)? RecipientDateOperand(
+        ValidationCondition condition, ValidationRange binding, string sheet, string blankBound)
     {
         if (!condition.UseRecipientDate1904 || condition.Type != "date"
             || !formulas.Date1904 || formulas.UsesR1C1StringReferences
@@ -397,43 +399,75 @@ internal sealed partial class SpreadsheetValidations
             || !string.Equals(origin.Sheet, sheet, StringComparison.OrdinalIgnoreCase)) { return null; }
 
         var local = condition.First as LocalValidationOperand ?? condition.Second as LocalValidationOperand;
-        if (local is not { Offset: { FixedRow: false, FixedColumn: false, Row: 0, Column: -1 or 1 } }) { return null; }
+        if (local is not { Offset: { FixedRow: false, FixedColumn: false, Row: 0, Column: not 0 } }) { return null; }
         var boundColumn = origin.Column + local.Offset.Column;
         if (boundColumn < 1 || boundColumn > SheetGeometry.MaxColumns) { return null; }
 
         var grouped = binding.FirstRow != binding.LastRow;
+        var adjacent = local.Offset.Column is -1 or 1;
         // Calc can rebase an earlier-row interval differently after a copy
         // when live singleton rules are added to the same workbook.
-        if (!grouped && hasUntrackedDateIntervalRowOffset) { return null; }
+        if (!grouped && (hasUntrackedDateIntervalRowOffset || !adjacent)
+            || !adjacent && binding.Rule.AllowEmpty) { return null; }
 
-        ref var count = ref (grouped ? ref groupedRecipientDateCount : ref singletonRecipientDateCount);
+        // Wide groups have separate names so existing adjacent and singleton rules retain their formulas.
+        ref var count = ref (!adjacent ? ref wideRecipientDateCount
+            : ref (grouped ? ref groupedRecipientDateCount : ref singletonRecipientDateCount));
         var id = (count + 1).ToString(CultureInfo.InvariantCulture);
-        var names = grouped ? "_OO.M" : "_OO.S";
+        var names = !adjacent ? "_OO.W" : grouped ? "_OO.M" : "_OO.S";
         var target = names + "B" + id;
         var rowDelta = names + "DR" + id;
         var columnDelta = names + "DC" + id;
-        var formula = $"IF(ISREF({target}),INDEX(INDIRECT(ADDRESS(ROW()+{rowDelta},COLUMN()+{columnDelta},4)),1,1),#REF!)";
-        var guardLength = grouped ? "IF(ISBLANK(INDEX(,1,1)),,)".Length : "IF(ISBLANK(),,)".Length;
-        if (formula.Length + CurrentValidationCell.Length + blankBound.Length + guardLength > 255)
+        var guardLength = CurrentValidationCell.Length + blankBound.Length
+            + (grouped ? "IF(ISBLANK(INDEX(,1,1)),,)".Length : "IF(ISBLANK(),,)".Length);
+        var sheetPrefix = OpenFormula.QuoteSheet(origin.Sheet) + "!";
+        var destination = sheetPrefix + "$" + XlsxWriter.ColumnName(boundColumn) + "$" + origin.Row.ToString(CultureInfo.InvariantCulture);
+        var anchors = new List<ValidationGeometryName>(adjacent ? 7 : 9) { new(target, destination) };
+        string relative;
+        (string Lower, string Upper)? sorted = null;
+        if (adjacent)
         {
-            return null;
+            relative = $"IF(ISREF({target}),INDEX(INDIRECT(ADDRESS(ROW()+{rowDelta},COLUMN()+{columnDelta},4)),1,1),#REF!)";
+            if (relative.Length + guardLength > 255) { return null; }
+        }
+        else
+        {
+            var fixedOperand = condition.First is LocalValidationOperand ? condition.Second : condition.First;
+            if (fixedOperand is not ReferencedValidationOperand
+                { ResolvedSource: ReferencedValidationSource
+                    { Kind: ValidationFormulaKind.CellReference, Scoped: false, Expression: not null } fixedCell })
+            { return null; }
+
+            // Resolve the tracked relative address at the recipient, where an R1C1 string has its caller context.
+            // Short generated names also keep both typed bounds within the native formula limit.
+            var address = names + "A" + id;
+            var foreign = names + "F" + id;
+            relative = $"INDIRECT({address},0)";
+            var bounds = SortedTemporalBounds(relative, foreign, "INDEX(" + CurrentValidationCell + ",1,1)", condition.Operator);
+            if (bounds.Lower.Length + guardLength + 1 > 255
+                || bounds.Upper.Length + 1 > 255) { return null; }
+            sorted = bounds;
+            var relativeAddress = $"""
+                "R["&{rowDelta}&"]C["&{columnDelta}&"]"
+                """;
+            anchors.Add(new(address, relativeAddress));
+            // Keep the original absolute name as the dependency so it follows native edits and resaves.
+            anchors.Add(new(foreign, BoundSourceFormula(fixedCell, sheet, binding)));
         }
 
         // The target follows cuts. Each origin axis instead follows insertions and
         // deletions, using the surviving prefix if its tail is removed entirely.
-        var sheetPrefix = OpenFormula.QuoteSheet(origin.Sheet) + "!";
-        var destination = sheetPrefix + "$" + XlsxWriter.ColumnName(boundColumn) + "$" + origin.Row.ToString(CultureInfo.InvariantCulture);
-        var anchors = new List<ValidationGeometryName>(7) { new(target, destination) };
         var row = AxisPosition(anchors, sheetPrefix, names, id, true, origin.Row, true);
         var col = AxisPosition(anchors, sheetPrefix, names, id, false, origin.Column, true);
         // Keep the validation operand short. INDEX selects one reference from each
         // axis range so that the coordinate functions do constant work per check.
         anchors.Add(new(rowDelta, $"ROW({target})-{row}"));
         anchors.Add(new(columnDelta, $"COLUMN({target})-{col}"));
-        Retain(128 + formula.Length + anchors.Sum(anchor => 64L + anchor.Name.Length + anchor.Expression.Length));
+        Retain(128 + relative.Length + (sorted is { } sortedBounds ? sortedBounds.Lower.Length + sortedBounds.Upper.Length : 0)
+            + anchors.Sum(anchor => 64L + anchor.Name.Length + anchor.Expression.Length));
         (recipientDateNames ??= []).AddRange(anchors);
         count++;
-        return formula;
+        return (relative, sorted);
     }
 
     public string? CallerRelativeDateFormula(ReferencedValidationSource reference, ValidationRelativeDate date, string sheet,

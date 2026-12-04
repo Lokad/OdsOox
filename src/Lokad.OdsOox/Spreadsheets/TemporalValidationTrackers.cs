@@ -123,12 +123,7 @@ internal sealed partial class SpreadsheetValidations
 
         var left = "INDIRECT(" + TemporalAddressName(lowerRow) + ",0)";
         var right = "INDIRECT(" + TemporalAddressName(upperRow) + ",0)";
-        var text = condition.Operator == "between" ? "--(" + CurrentValidationCell + "=0)" : CurrentValidationCell;
-        // Inspect type before arithmetic. A physical empty reference must contribute zero to MIN/MAX.
-        var conditional = $"IF(ISTEXT({left})+ISTEXT({right}),{text},";
-        var numbers = $"(IFERROR(0+{left},0),IFERROR(0+{right},0)))";
-        var lowerFormula = conditional + "MIN" + numbers;
-        var upperFormula = conditional + "MAX" + numbers;
+        var (lowerFormula, upperFormula) = SortedTemporalBounds(left, right, CurrentValidationCell, condition.Operator);
         var guardLength = CurrentValidationCell.Length + blankBound.Length + "IF(ISBLANK(),,)".Length;
         if (lowerFormula.Length + guardLength + 1 > 255
             || upperFormula.Length + (binding.Rule.AllowEmpty ? guardLength : 0) + 1 > 255) { return null; }
@@ -143,6 +138,16 @@ internal sealed partial class SpreadsheetValidations
             (temporalAddresses ??= []).Add(address, row);
             (temporalAddressRows ??= []).Add(address);
         }
+    }
+
+    private static (string Lower, string Upper) SortedTemporalBounds(string left, string right,
+        string recipient, string operation)
+    {
+        var text = operation == "between" ? "--(" + recipient + "=0)" : recipient;
+        // Inspect type before arithmetic. A physical empty reference must contribute zero to MIN/MAX.
+        var conditional = $"IF(ISTEXT({left})+ISTEXT({right}),{text},";
+        var numbers = $"(IFERROR(0+{left},0),IFERROR(0+{right},0)))";
+        return (conditional + "MIN" + numbers, conditional + "MAX" + numbers);
     }
 
     private static bool FitsGroupedTemporalRange(string type, LocalValidationOperand first, ValidationRange binding)

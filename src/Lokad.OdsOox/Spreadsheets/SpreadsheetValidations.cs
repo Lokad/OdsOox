@@ -199,7 +199,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             var value = epochDay ? new InlineValidationOperand(first.ToString()) : Operand(first);
             if (value is null) { return null; }
             var callerBlankGuard = date1904
-                && (FitsDateLiteral(first, value, !allowEmpty) || IsAbsoluteDateCell(first, value));
+                && (FitsDateLiteral(first, value, !allowEmpty) || AbsoluteDateOperandOwner(first, value) is not null);
             var warnOnRelativeFallback = false;
             if (date1904 && !callerBlankGuard && basis is not null
                 && value is ReferencedValidationOperand
@@ -245,12 +245,12 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             }
             // Keep the order when a bound is live. It can cross the literal after an edit.
             if (firstDateLiteral && firstSerial < 1 && FitsDateLength(first.Length, true)
-                && IsAbsoluteDateCellSource(second))
+                && AbsoluteDateCellOwner(second) is not null)
             {
                 return FirstDayInterval(new InlineValidationOperand(first.ToString()), Operand(second));
             }
             if (secondDateLiteral && secondSerial < 1 && FitsDateLength(second.Length, allowEmpty)
-                && IsAbsoluteDateCellSource(first))
+                && AbsoluteDateCellOwner(first) is not null)
             {
                 return FirstDayInterval(Operand(first), new InlineValidationOperand(second.ToString()));
             }
@@ -259,10 +259,15 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var upper = Operand(second); if (upper is null) { return null; }
         var defaultDate = type == "date" && calcProducer && formulas.DateCalendarSupported
             && !formulas.UsesR1C1StringReferences;
-        var absoluteLower = (date1904 || defaultDate) && IsAbsoluteDateCell(first, lower);
-        var absoluteUpper = (date1904 || defaultDate) && IsAbsoluteDateCell(second, upper);
+        var lowerOwner = date1904 || defaultDate ? AbsoluteDateOperandOwner(first, lower) : null;
+        var upperOwner = date1904 || defaultDate ? AbsoluteDateOperandOwner(second, upper) : null;
+        var absoluteLower = lowerOwner is not null;
+        var absoluteUpper = upperOwner is not null;
         var relativeDateBound = !date1904 ? null : absoluteLower ? upper : absoluteUpper ? lower : null;
-        var recipientDate = calcProducer && IsSameRowDateNeighbor(relativeDateBound);
+        var recipientDate = calcProducer && (IsSameRowDateNeighbor(relativeDateBound)
+            || !allowEmpty && localOrigin is { } relativeOrigin && relativeDateBound is LocalValidationOperand
+                { Offset: { FixedRow: false, FixedColumn: false, Row: 0, Column: < -1 or > 1 } }
+                && !string.Equals(lowerOwner ?? upperOwner, relativeOrigin.Sheet, StringComparison.OrdinalIgnoreCase));
         if (calcProducer && relativeDateBound is LocalValidationOperand
             { Offset: { FixedRow: false, FixedColumn: false, Row: not 0 } })
         {
@@ -316,15 +321,15 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             => length <= 255 - (guarded ? CurrentValidationCell.Length
                 + (allowEmpty ? "IF(ISBLANK(),0,)".Length : "IF(ISBLANK(),NA(),)".Length) : 0);
 
-        bool IsAbsoluteDateCell(ReadOnlySpan<char> source, ValidationOperand operand)
+        string? AbsoluteDateOperandOwner(ReadOnlySpan<char> source, ValidationOperand operand)
             => operand is ReferencedValidationOperand
                 { Source: ReferencedValidationSource { Kind: ValidationFormulaKind.CellReference, Scoped: false, Expression: not null } }
-                && IsAbsoluteDateCellSource(source);
+                ? AbsoluteDateCellOwner(source) : null;
 
-        bool IsAbsoluteDateCellSource(ReadOnlySpan<char> source)
+        string? AbsoluteDateCellOwner(ReadOnlySpan<char> source)
             => IsBracketedValidationReference(source) && source.IndexOf(':') < 0
                 && OpenFormula.FixedLookupRange(source[1..^1].ToString(), out var owner).Bounds is { Rows: 1, Columns: 1 }
-                && owner is not null && formulas.ValidationSourceSheet(owner) is not null;
+                && owner is not null && formulas.ValidationSourceSheet(owner) is not null ? owner : null;
 
         ValidationOperand? Operand(ReadOnlySpan<char> value)
         {

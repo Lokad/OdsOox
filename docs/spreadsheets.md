@@ -1641,6 +1641,10 @@ The single cell or single-column group needs a declared base below row 1 and
 right of column A. The relative bound follows edits on its authored sheet
 and rule copies. If a mixed DATE declaration anywhere in the workbook has
 a relative bound on another row, singleton rules use ordinary mapping.
+With the same base and calculation requirements, a single-column group that
+denies blanks can pair a fully relative same-row bound more than one column
+away with a fixed cell on another sheet. Both interval operators order the
+live bounds through copies, independent axis insertions and sheet renames.
 All six 1904 DATE comparisons can track an explicit same-sheet relative or
 mixed bound at the declared singleton base through independent sheet edits.
 A singleton `>=` with an explicit relative bound outside this profile needs

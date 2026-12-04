@@ -982,6 +982,65 @@ public sealed class TemporalValidationTests
     }
 
     [Theory]
+    [InlineData(".B5", "Other", true, true, true, "between", false, true)]
+    [InlineData(".N5", "Other", true, true, true, "not-between", false, false)]
+    [InlineData(".B5", "Entry", true, true, false, "between", false, true)]
+    [InlineData(".B5", "Other", false, true, false, "between", false, true)]
+    [InlineData(".B5", "Other", true, false, false, "between", false, true)]
+    [InlineData(".B5", "Other", true, true, false, "between", true, true)]
+    [InlineData(".N5", "Other", true, true, false, "not-between", true, false)]
+    public async Task Foreign1904DateGroupSortsWiderBlankDeniedBound(string relativeRef, string fixedOwner,
+        bool grouped, bool calcProducer, bool tracked, string operation, bool allowBlank, bool relativeFirst)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        const string other = """<table:table table:name="Other"><table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table>""";
+        var local = $"[{relativeRef}]";
+        var foreign = $"[${fixedOwner}.$B$1]";
+        var (lower, upper) = relativeFirst ? (local, foreign) : (foreign, local);
+        var rule = Rule("Interval", "date", $"-is-{operation}({lower},{upper})", allowBlank ? "true" : "false", "Entry.D5");
+        var rows = """<table:table-row table:number-rows-repeated="4"><table:table-cell/></table:table-row>""" + BoundCell("Interval", false);
+        if (grouped) { rows += BoundCell("Interval", false); }
+        using var source = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + rule
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows) + other);
+        if (calcProducer)
+        {
+            MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        }
+        await SpreadsheetCommentTests.Check(source, zip =>
+        {
+            var ns = SpreadsheetPrintTests.S;
+            var target = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+            Assert.Equal(grouped ? "D5:D6" : "D5", (string?)target.Attribute("sqref"));
+            var book = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            Assert.Equal("1", (string?)book.Descendants(ns + "workbookPr").Single().Attribute("date1904"));
+            var names = book.Descendants(ns + "definedName").ToDictionary(element => (string?)element.Attribute("name") ?? "", element => element.Value);
+            var firstFormula = Assert.Single(target.Elements(ns + "formula1")).Value;
+            if (!tracked)
+            {
+                Assert.StartsWith(allowBlank
+                    ? operation == "between" ? "IF(ISBLANK(D5),0," : "IF(ISBLANK(D5),1,"
+                    : "IF(ISBLANK(D5),NA(),", firstFormula);
+                Assert.DoesNotContain(names.Keys, name => name.StartsWith("_OO.W", StringComparison.Ordinal));
+                return;
+            }
+
+            Assert.Equal(allowBlank ? "1" : "0", (string?)target.Attribute("allowBlank"));
+            Assert.Equal(operation == "between" ? "between" : "notBetween", (string?)target.Attribute("operator"));
+            var secondFormula = Assert.Single(target.Elements(ns + "formula2")).Value;
+            Assert.Contains("ISTEXT(INDIRECT(_OO.WA1,0))+ISTEXT(_OO.WF1)", firstFormula);
+            Assert.Contains("MIN(IFERROR(0+INDIRECT(_OO.WA1,0),0),IFERROR(0+_OO.WF1,0))", firstFormula);
+            Assert.Contains("MAX(IFERROR(0+INDIRECT(_OO.WA1,0),0),IFERROR(0+_OO.WF1,0))", secondFormula);
+            Assert.True(firstFormula.Length < 255);
+            Assert.True(secondFormula.Length < 255);
+            Assert.Equal($"'Entry'!${relativeRef[1]}$5", names["_OO.WB1"]);
+            Assert.Contains("COLUMN(_OO.WB1)", names["_OO.WDC1"]);
+            Assert.Equal("\"R[\"&_OO.WDR1&\"]C[\"&_OO.WDC1&\"]\"", names["_OO.WA1"]);
+            Assert.Equal("_OdsOox.ValidationRange1", names["_OO.WF1"]);
+            Assert.Equal("'Other'!$B$1", names["_OdsOox.ValidationRange1"]);
+        });
+    }
+
+    [Theory]
     [InlineData("-is-between([.C5],[$Other.$B$1])", "between", true, true, "0")]
     [InlineData("-is-between([$Other.$B$1],[.E5])", "between", false, false, "NA()")]
     [InlineData("-is-not-between([.E5],[$Other.$B$1])", "notBetween", false, true, "NA()")]
