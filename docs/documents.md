@@ -783,7 +783,9 @@ One opaque full-page background becomes editable page color. Master-linked autom
 fills override local fills and warn on color conflicts. `transparent`, drawing `none`, zero
 opacity and empty background images without local fills clear the page. LibreOffice documents and
 those declaring `PrintPageBackground` can use default paragraph shading as fallback paint.
-Translucent fills become opaque in lossy mode. Mixed colors, border-clipped fills, unqualified
+Lossy conversion blends a qualified translucent full-page solid drawing fill against white.
+The fill needs an explicit color and no competing background. Other translucent fills use a
+solid-color fallback. Mixed colors, border-clipped fills, unqualified
 linked styles and nonempty background images require loss permission. `PrintPageBackground` is
 inactive without paint. With paint, it requires loss permission and Word uses its own preference.
 

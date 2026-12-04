@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Lokad.OdsOox;
 
 internal enum PagePaint { None, TransparentFill, Unmapped }
@@ -59,6 +61,18 @@ internal readonly record struct OdtPageDrawingFill
         }
         if (Opacity is not (null or 100000))
         {
+            if (Opacity.Value > 0 && Mode == FillMode.Solid && Color is not null
+                && !unmapped && layout?.Paint != PagePaint.Unmapped)
+            {
+                var composite = BlendOverWhite(color, Opacity.Value);
+                // Writer can repeat its drawing fill in the layout and the
+                // master, alongside the unblended legacy color.
+                if (layout?.Color is not { } previous || previous == color || previous == composite)
+                {
+                    context.Unsupported("Word's page color cannot retain drawing fill opacity. Lossy conversion blends the color against white.");
+                    return Background(composite, PagePaint.None);
+                }
+            }
             context.Unsupported("Word's page color cannot retain drawing fill opacity. Lossy conversion keeps the drawing color as a solid fill or clears a fully transparent fill.");
             return Opacity == 0 ? Background(null, PagePaint.TransparentFill) : Background(color, PagePaint.None);
         }
@@ -72,5 +86,13 @@ internal readonly record struct OdtPageDrawingFill
 
         PageBackground Background(string? selected, PagePaint paint)
             => new(selected, unmapped ? PagePaint.Unmapped : paint);
+    }
+
+    private static string BlendOverWhite(string color, int opacity)
+    {
+        var rgb = int.Parse(color, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        return string.Create(CultureInfo.InvariantCulture, $"{Blend(rgb >> 16):X2}{Blend(rgb >> 8):X2}{Blend(rgb):X2}");
+
+        int Blend(int channel) => ((channel & 255) * opacity + 255 * (100000 - opacity) + 50000) / 100000;
     }
 }

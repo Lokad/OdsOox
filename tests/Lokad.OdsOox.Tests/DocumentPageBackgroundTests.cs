@@ -131,6 +131,17 @@ public sealed class DocumentPageBackgroundTests
     }
 
     [Theory]
+    [InlineData(null, "#3162A9", "50%", "98B1D4", "blends the color against white")]
+    [InlineData("#ac3c18", "#AC3C18", "25%", "EACEC5", "blends the color against white")]
+    [InlineData("#449922", "#3162A9", "50%", "3162A9", "keeps the drawing color")]
+    public async Task ExplicitTranslucentPageColorsBlendOnlyWithoutCompetingPaint(string? legacy, string color, string opacity, string expected, string message)
+    {
+        var attributes = $"""draw:fill="solid" draw:fill-color="{color}" draw:opacity="{opacity}" """;
+        using var source = Input(legacy, null, null, First, "", attributes);
+        await AssertBackgroundLoss(source, message, expected);
+    }
+
+    [Theory]
     [InlineData("""<style:background-image xmlns:l="http://www.w3.org/1999/xlink" l:href="https://example.invalid/background.png"/>""")]
     [InlineData("""<style:background-image><office:binary-data>AQID</office:binary-data></style:background-image>""")]
     public async Task ActiveImageLossPreservesTheInheritedSolidFallback(string image)
