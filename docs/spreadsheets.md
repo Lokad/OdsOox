@@ -1440,8 +1440,8 @@ the physical offset. Blur is unsupported.
 Inline and manifest-declared charts remain editable. Values and series names can bind to any
 authored worksheet. Plots include hidden cells by default and can exclude them. Errors stay in their cells.
 
-Manifest-declared bars, columns, automatic lines, areas and scatter charts, and single-series clockwise pies
-or doughnuts can use an editable chart-local table. Categories and series names use text literals.
+Manifest-declared bars, columns, automatic lines, areas, scatter and radar charts, and single-series
+clockwise pies or doughnuts can use an editable chart-local table. Categories and series names use text literals.
 Values use General numeric literals. Qualified ranges use dotted endpoints such as
 `local-table.A2:.A4`. In a row-oriented table, categories occupy the top row and each series
 name starts its row. XLSX retains the bindings and the editor chooses the displayed orientation.
@@ -1472,6 +1472,10 @@ name starts its row. XLSX retains the bindings and the editor chooses the displa
   Dashes keep one segment or two groups of one or two segments with whole-percentage lengths and
   gaps, with loss permission. Rectangular presets default to flat caps. Either preset shape accepts
   square caps and round caps with gaps above 198% of stroke width. Shared presets become separate strokes.
+- **Local radar charts** keep complete category and series data in column-oriented local tables.
+  Automatic unmarked line and filled plots with qualified opaque paint need loss permission.
+  The output retains the initial spoke order and editable values. Calc can reverse the category
+  axis when it saves and reopens the XLSX.
 - **Local areas** use zero for empty cells. Row-oriented stacks require explicit
   `chart:treat-empty-cells="use-zero"`. An all-zero category stays at zero.
 

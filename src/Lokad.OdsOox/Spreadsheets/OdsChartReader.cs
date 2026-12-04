@@ -802,7 +802,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         if (Kind(reader, reader.GetAttribute("class", Chart)) is not { } kind || link is not (null or ".." or ".")
             || chartLocal && (!embedded || kind is not (SpreadsheetChartKind.Bar or SpreadsheetChartKind.Area
                 or SpreadsheetChartKind.Line or SpreadsheetChartKind.Pie or SpreadsheetChartKind.Doughnut
-                or SpreadsheetChartKind.Scatter)
+                or SpreadsheetChartKind.Scatter or SpreadsheetChartKind.Radar or SpreadsheetChartKind.FilledRadar)
                 || rootStyleName is not null && chartSpace is null
                 || xml.FirstUnsupportedAttribute((Chart, "class"), (Svg, "width"), (Svg, "height"), (Xlink, "href"),
                     (Xlink, "type"), (Chart, "style-name")) is not null)
@@ -852,8 +852,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var localArea = chartLocal && area;
         var localLine = chartLocal && line;
         var localScatter = chartLocal && scatter;
-        var supportsLocalOrientation = localBars || localArea || localLine || localScatter;
-        var requireDottedLocalRanges = localArea || localLine || localScatter;
+        var localRadar = chartLocal && radar;
+        var supportsLocalOrientation = localBars || localArea || localLine || localScatter || localRadar;
+        var requireDottedLocalRanges = localArea || localLine || localScatter || localRadar;
         ChartStyle? rowSeriesStyle = null;
         var supportsGrouping = bars || area || line;
         var circular = pie || doughnut;
@@ -877,6 +878,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var qualifiedLocalAreaPlot = false;
         var qualifiedLocalLinePlot = false;
         var qualifiedLocalScatterPlot = false;
+        var qualifiedLocalRadarPlot = false;
         ChartBlankMode? localScatterBlankMode = null;
         var stackedLocalAreaByRows = false;
         var horizontalBars = false;
@@ -992,6 +994,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     && !manualPosition && !manualSize && (!groupedLine || stackedLocalLine);
                 qualifiedLocalScatterPlot = localScatter && !unknownLocalOrientation
                     && style?.HasThreeDimensionalProperty != true && !manualPosition && !manualSize && !smooth;
+                qualifiedLocalRadarPlot = localRadar && !unknownLocalOrientation && rowSeriesStyle is null
+                    && plainLegendPlot && style?.HasThreeDimensionalProperty != true && !manualPosition && !manualSize;
                 localScatterBlankMode = style?.BlankMode;
                 manualLayout = ManualLayout(rectangle, coordinateRegion.HasValue, manualPosition, manualSize);
             }
@@ -1075,7 +1079,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                             ? "A chart-local line chart requires automatic layout, qualified opaque strokes, markers and value-axis format, and typed local categories, series labels and values. The chart is omitted."
                             : localScatter
                                 ? "A chart-local scatter chart requires automatic layout and independent typed local X and Y pairs. The chart is omitted."
-                                : "A chart-local table requires a qualified bar or column layout and typed local categories, series labels and values. The chart is omitted.");
+                                : localRadar
+                                    ? "A chart-local radar chart requires automatic layout, qualified unmarked series, and complete typed local categories, labels and values. The chart is omitted."
+                                    : "A chart-local table requires a qualified bar or column layout and typed local categories, series labels and values. The chart is omitted.");
                 return null;
             }
             if (localLine && series.Exists(item => item.Marker.Symbol is not null))
@@ -1085,6 +1091,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if ((localLine || localScatter) && series.Exists(item => item.Points is not null))
             { context.Unsupported("Chart-local point markers keep editable glyphs and sizes. Inherited marker paint may lag series color edits or stay fixed."); }
             if (localLineAxisDisplayLoss is not null) { context.Unsupported(localLineAxisDisplayLoss); }
+            if (localRadar)
+            { context.Unsupported("Calc can reverse the category order when it saves and reopens this chart-local radar chart in XLSX. The editable chart is retained."); }
         }
         else if (localTable && !worksheetLinked)
         {
@@ -1205,6 +1213,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (!circular || clockwiseCircularSlices && series.Count == 1)
             && (rowSeriesStyle is null or { UsedBy: StyleUse.Plot })
             && (!localArea || qualifiedLocalAreaPlot)
+            && (!localRadar || qualifiedLocalRadarPlot
+                && HasSupportedLocalNumericAxisFormat(yAxis?.Style, allowOptionalAndRegionalPictures: false, allowGroupedDecimals: true, out _)
+                && series.TrueForAll(item => item.Points is null && item.Marker.Symbol is null && (filledRadar
+                    ? item.Fill is { Color: not null, Opacity: null, Visible: not false } && item.Stroke.Visible == false
+                    : item.Stroke is { Color: not null, Width: > 0, Opacity: null, Visible: not false })))
             && (!localLine || qualifiedLocalLinePlot && series.TrueForAll(item => grouping == ChartGrouping.Standard
                 ? item.Points is null || item.Points.All(point => point.MarkerInheritsSeriesPaint)
                 : item.Points is null && item.Marker.Symbol is null))
@@ -1887,6 +1900,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var fill = seriesStyle is null || overlay || !supportsSeriesFill ? default : seriesStyle.NativeFill ??= ReadFill(seriesStyle.Graphic.Fill);
             var supportsTrendlinesAndValueErrors = overlay || scatter || (line || bars) && grouping == ChartGrouping.Standard;
             var markerStyle = (seriesStyle?.Marker ?? default).Inherit(plotMarker);
+            if (localRadar && markerStyle.Kind is not (null or MarkerKind.None)) { valid = false; }
             var seriesSupportsMarkers = supportsMarkers || overlay;
             var marker = seriesSupportsMarkers ? ResolveMarker(markerStyle, series.Count, stroke.Color) : default;
             if (localScatter)

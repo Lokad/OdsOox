@@ -575,6 +575,110 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
+    [InlineData("radar", false, "marker", "maxMin", "minMax")]
+    [InlineData("filled-radar", true, "filled", "minMax", "maxMin")]
+    public async Task ChartLocalRadarKeepsTypedLiteralsAndDiagnosesCalcResave(string kind, bool reverse,
+        string nativeStyle, string categoryDirection, string valueDirection)
+    {
+        using var source = await LocalRadarAsync(kind, reverse, false);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        var warning = Assert.Single(diagnostics.Diagnostics).Message;
+        Assert.Contains("Calc can reverse the category order", warning, StringComparison.Ordinal);
+
+        source.Position = 0;
+        output.SetLength(0);
+        diagnostics.Diagnostics.Clear();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Equal(warning, Assert.Single(diagnostics.Diagnostics).Message);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var plot = Assert.Single(chart.Descendants(C + "radarChart"));
+        Assert.Equal(nativeStyle, (string?)plot.Element(C + "radarStyle")?.Attribute("val"));
+        Assert.Equal(categoryDirection, Direction("catAx"));
+        Assert.Equal(valueDirection, Direction("valAx"));
+        Assert.Empty(plot.Descendants(C + "f"));
+        var series = plot.Elements(C + "ser").ToArray();
+        Assert.Equal(new[] { "Plan", "Actual" }, series.Select(item => item.Element(C + "tx")?.Element(C + "v")?.Value));
+        Assert.All(series, item => Assert.Equal(new[] { "Q1", "Edited quarter", "Q3" }, Points(item, "strLit")));
+        Assert.Equal(new[] { "10", "72.125", "15" }, Points(series[0], "numLit"));
+        Assert.Equal(new[] { "8", "13", "14" }, Points(series[1], "numLit"));
+        Assert.Equal(0, budget.Current);
+
+        string? Direction(string axis) => (string?)Assert.Single(chart.Descendants(C + axis))
+            .Element(C + "scaling")?.Element(C + "orientation")?.Attribute("val");
+    }
+
+    [Fact]
+    public async Task ChartLocalRadarWithNamedMarkersKeepsTheOmissionDiagnostic()
+    {
+        using var source = await LocalRadarAsync("radar", false, true);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains("qualified unmarked series", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.Null(zip.GetEntry("xl/charts/chart1.xml"));
+    }
+
+    private static async Task<MemoryStream> LocalRadarAsync(string kind, bool reverse, bool marked)
+    {
+        var source = await LocalChartAsync("Plan", "72.125", "complete");
+        try
+        {
+            using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
+            {
+                var doc = SpreadsheetConversionTests.ReadXml(zip, Part);
+                var chart = Assert.Single(doc.Descendants(OdfChart + "chart"));
+                chart.SetAttributeValue(OdfChart + "class", "chart:" + kind);
+                var plot = Assert.Single(chart.Elements(OdfChart + "plot-area"));
+                var axes = plot.Elements(OdfChart + "axis").ToArray();
+                for (var i = 0; i < axes.Length; i++)
+                { SpreadsheetChartTests.StyleProperties(doc, axes[i], "RadarAxis" + i).SetAttributeValue(OdfChart + "reverse-direction", reverse ? "true" : "false"); }
+                var series = plot.Elements(OdfChart + "series").ToArray();
+                for (var i = 0; i < series.Length; i++)
+                {
+                    series[i].SetAttributeValue(OdfChart + "class", "chart:" + kind);
+                    var style = SpreadsheetChartTests.StyleProperties(doc, series[i], "RadarSeries" + i);
+                    if (marked)
+                    {
+                        style.SetAttributeValue(OdfChart + "symbol-type", "named-symbol");
+                        style.SetAttributeValue(OdfChart + "symbol-name", "diamond");
+                        style.SetAttributeValue(OdfChart + "symbol-width", "6pt");
+                        style.SetAttributeValue(OdfChart + "symbol-height", "6pt");
+                    }
+                    var graphic = new XElement(Style + "graphic-properties");
+                    if (kind == "filled-radar")
+                    {
+                        graphic.SetAttributeValue(Draw + "stroke", "none");
+                        graphic.SetAttributeValue(Draw + "fill-color", "#285bc4");
+                    }
+                    else
+                    {
+                        graphic.SetAttributeValue(Svg + "stroke-width", "0.08cm");
+                        graphic.SetAttributeValue(Svg + "stroke-color", "#285bc4");
+                    }
+                    Assert.IsType<XElement>(style.Parent).Add(graphic);
+                }
+                SpreadsheetChartTests.Write(zip, Part, doc);
+            }
+            source.Position = 0;
+            return source;
+        }
+        catch
+        {
+            await source.DisposeAsync();
+            throw;
+        }
+    }
+
+    [Theory]
     [InlineData(true, false, "clustered", false)]
     [InlineData(true, true, "clustered", false)]
     [InlineData(false, false, "clustered", true)]
