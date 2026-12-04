@@ -115,15 +115,23 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (source.ThreadParent is not { } parent) { continue; }
-            if (CanLink(source, parent) && (parent.SecondRangeReply is not { } second
-                || parent.ThreadReply is { } first && CanLink(first, parent) && CanLink(second, parent))) { continue; }
-            if (parent.SecondRangeReply is { } sibling && parent.ThreadReply is { } firstChild)
+            if (parent.ThreadReply is { NextRangeReply: not null } first)
             {
-                ClearLink(firstChild);
-                ClearLink(sibling);
-                parent.SecondRangeReply = null;
+                if (CanLinkRange(first, parent)) { continue; }
+                Source? child = first;
+                while (child is not null)
+                {
+                    ClearLink(child);
+                    var next = child.NextRangeReply;
+                    child.NextRangeReply = null;
+                    child = next;
+                }
             }
-            else { ClearLink(source); }
+            else
+            {
+                if (CanLink(source, parent)) { continue; }
+                ClearLink(source);
+            }
             parent.ThreadReply = null;
             parent.ThreadParagraph = null;
         }
@@ -131,6 +139,15 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         static bool CanLink(Source child, Source parent)
             => child.Eligible && parent.Eligible && child.Range == parent.Range && !parent.DuplicateName
                 && child.ReplyClaims == 0 && parent.ReplyClaims == parent.PlannedReplyCount;
+
+        static bool CanLinkRange(Source first, Source parent)
+        {
+            for (Source? child = first; child is not null; child = child.NextRangeReply)
+            {
+                if (!CanLink(child, parent)) { return false; }
+            }
+            return true;
+        }
 
         static void ClearLink(Source child)
         {
@@ -140,7 +157,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
     }
 
     // Writer serializes same-range replies outside their roots, with adjacent markers.
-    // Writer resaves can reverse all three closing markers in a two-reply range.
+    // Writer resaves can reverse the order of the closing markers in a shared range.
     // At a shared point it writes the named root immediately before its unnamed replies.
     public struct CoextensiveReplyScan
     {
@@ -151,10 +168,13 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         private bool reversedRangeEnds;
         private int tabCount;
         private int styledSpans;
+        private int rangeEndsRead;
         private ReplyStage stage;
         private Source? reply;
         private Source? earlierRangeReply;
+        private Source? firstOfThree;
         private XmlSourcePosition? earlierRangeTerminal;
+        private XmlSourcePosition? firstOfThreeTerminal;
         private Source? parent;
         private XmlSourcePosition? terminal;
         private XmlSourcePosition? firstTerminal;
@@ -250,7 +270,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                     case ReplyStage.FindFirstEnd:
                         if (stage == ReplyStage.FindText && rangeStartsWithRoot && TryStartRangeSibling(xml, comments)) { return; }
                         if (reader.NodeType == XmlNodeType.Text) { stage = ReplyStage.FindFirstEnd; return; }
-                        if (stage == ReplyStage.FindFirstEnd && earlierRangeReply is not null
+                        if (stage == ReplyStage.FindFirstEnd && earlierRangeReply is not null && firstOfThree is null
                             && tabCount < (cellThread ? 2 : 1) && (cellThread || styledSpans == 0)
                             && xml.Is(OdfPackage.Text, "tab") && reader.IsEmptyElement
                             && xml.FirstUnsupportedAttribute() is null)
@@ -270,23 +290,22 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                             return;
                         }
                         if (stage != ReplyStage.FindFirstEnd) { break; }
-                        var firstEnd = !rangeStartsWithRoot && (cellThread || earlierRangeReply is not null)
-                            ? earlierRangeReply ?? reply : parent;
-                        if (!Closes(xml, comments, firstEnd))
+                        if (earlierRangeReply is not null)
                         {
-                            if (earlierRangeReply is null || !Closes(xml, comments, rangeStartsWithRoot ? reply : parent))
-                            { break; }
-                            reversedRangeEnds = true;
+                            var last = firstOfThree is null ? 2 : 3;
+                            if (!Closes(xml, comments, RangeOpeningAt(0)))
+                            {
+                                if (!Closes(xml, comments, RangeOpeningAt(last))) { break; }
+                                reversedRangeEnds = true;
+                            }
+                            rangeEndsRead = 1;
+                            stage = ReplyStage.FindRangeEnd;
+                            return;
                         }
+                        if (!Closes(xml, comments, cellThread && !rangeStartsWithRoot ? reply : parent)) { break; }
                         stage = ReplyStage.FindSecondEnd;
                         return;
                     case ReplyStage.FindSecondEnd:
-                        if (earlierRangeReply is not null)
-                        {
-                            if (Closes(xml, comments, rangeStartsWithRoot ? earlierRangeReply : reply))
-                            { stage = ReplyStage.FindLastEnd; return; }
-                            break;
-                        }
                         if ((cellThread || !rangeStartsWithRoot) && reply is not null && parent is not null
                             && Closes(xml, comments, cellThread && !rangeStartsWithRoot ? parent : reply))
                         {
@@ -295,18 +314,23 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                                 rangeStartsWithRoot ? firstTerminal : terminal, threadResolved);
                         }
                         break;
-                    case ReplyStage.FindLastEnd:
-                        var lastEnd = rangeStartsWithRoot ? reply : parent;
-                        if (reversedRangeEnds) { lastEnd = rangeStartsWithRoot ? parent : earlierRangeReply; }
-                        if (earlierRangeReply is not null && reply is not null && parent is not null
-                            && Closes(xml, comments, lastEnd))
+                    case ReplyStage.FindRangeEnd:
+                        var lastIndex = firstOfThree is null ? 2 : 3;
+                        var expected = RangeOpeningAt(reversedRangeEnds ? lastIndex - rangeEndsRead : rangeEndsRead);
+                        if (!Closes(xml, comments, expected)) { break; }
+                        if (rangeEndsRead < lastIndex) { rangeEndsRead++; return; }
+                        if (earlierRangeReply is not null && reply is not null && parent is not null)
                         {
                             var parentTerminal = rangeStartsWithRoot ? firstTerminal : terminal;
-                            var secondTerminal = rangeStartsWithRoot ? terminal : firstTerminal;
                             parent.RangeThreadStartsWithRoot = rangeStartsWithRoot;
+                            if (firstOfThree is { } first)
+                            {
+                                comments.PlanReply(first, parent, firstOfThreeTerminal, parentTerminal, threadResolved);
+                                first.NextRangeReply = earlierRangeReply;
+                            }
                             comments.PlanReply(earlierRangeReply, parent, earlierRangeTerminal, parentTerminal, threadResolved);
-                            comments.PlanReply(reply, parent, secondTerminal, parentTerminal, threadResolved);
-                            parent.SecondRangeReply = reply;
+                            earlierRangeReply.NextRangeReply = reply;
+                            comments.PlanReply(reply, parent, rangeStartsWithRoot ? terminal : firstTerminal, parentTerminal, threadResolved);
                         }
                         break;
                 }
@@ -321,12 +345,32 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
             }
         }
 
+        private Source? RangeOpeningAt(int index)
+        {
+            if (rangeStartsWithRoot)
+            {
+                if (index == 0) { return parent; }
+                index--;
+            }
+            var count = firstOfThree is null ? 2 : 3;
+            if (index == count) { return parent; }
+            if (firstOfThree is { } first)
+            {
+                if (index == 0) { return first; }
+                index--;
+            }
+            return index == 0 ? earlierRangeReply : reply;
+        }
+
         private bool TryStartRangeSibling(XmlPart xml, DocumentComments comments)
         {
-            if (earlierRangeReply is not null || !xml.Is(OdfPackage.Office, "annotation")
+            if (firstOfThree is not null || !cellThread && earlierRangeReply is not null
+                || !xml.Is(OdfPackage.Office, "annotation")
                 || comments.sources[xml.AnnotationPosition] is not { Name.Length: > 0, ParentName.Length: > 0 } sibling
                 || sibling.ParentName != reply?.ParentName || !TryAnnotation(xml, true, out var resolved)
                 || resolved != threadResolved) { return false; }
+            firstOfThree = earlierRangeReply;
+            firstOfThreeTerminal = earlierRangeTerminal;
             earlierRangeReply = reply;
             earlierRangeTerminal = rangeStartsWithRoot ? terminal : firstTerminal;
             reply = sibling;
@@ -369,14 +413,15 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
             threadResolved = rangeStartsWithRoot = reversedRangeEnds = false;
             tabCount = 0;
             styledSpans = 0;
-            parent = reply = earlierRangeReply = null;
-            terminal = firstTerminal = earlierRangeTerminal = null;
+            rangeEndsRead = 0;
+            parent = reply = earlierRangeReply = firstOfThree = null;
+            terminal = firstTerminal = earlierRangeTerminal = firstOfThreeTerminal = null;
         }
 
         private enum ReplyStage
         {
             FindAnnotation, ReplyBody, FindParent, ParentBody, FindReply, FindText, FindTextAfterTab,
-            FindSpanText, FindSpanEnd, FindFirstEnd, FindSecondEnd, FindLastEnd
+            FindSpanText, FindSpanEnd, FindFirstEnd, FindSecondEnd, FindRangeEnd
         }
     }
 
@@ -528,7 +573,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
             await xml.SkipElementAsync().ConfigureAwait(false);
             return null;
         }
-        DocumentComment? reply = null, secondReply = null, parent = null;
+        DocumentComment? parent = null;
         var thread = allowThread && (!source.ResolvedThread || allowResolvedThread) && (source.Range
             ? CanReadRangeThread()
             : open.Count == 0 && (source.ThreadReply is not null || source.ThreadParent is { } owner
@@ -555,12 +600,14 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         var comment = new DocumentComment(id, source.Position, metadata, range, suppress, crossing.HasValue);
         if (thread)
         {
-            if (reply is not null)
+            if (parent is not null) { LinkReply(comment, parent); }
+            else if (range && !source.RangeThreadStartsWithRoot)
             {
-                LinkReply(reply, comment);
-                if (secondReply is not null) { LinkReply(secondReply, comment); }
+                for (var child = source.ThreadReply; child is not null; child = child.NextRangeReply)
+                {
+                    LinkReply(open[child], comment);
+                }
             }
-            else if (parent is not null) { LinkReply(comment, parent); }
         }
         AnyExtensions |= metadata.Resolved;
         if (!occurrences.TryGetValue(source.Position, out var found)) { found = []; occurrences.Add(source.Position, found); }
@@ -572,22 +619,26 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         {
             if (source.ThreadParent is { } owner)
             {
-                var second = ReferenceEquals(owner.SecondRangeReply, source);
-                if (owner.RangeThreadStartsWithRoot)
+                var rootsFirst = owner.RangeThreadStartsWithRoot;
+                if (rootsFirst && !HasOpen(owner, out parent)) { return false; }
+                var expectedOpen = rootsFirst ? 1 : 0;
+                for (var child = owner.ThreadReply; child is not null; child = child.NextRangeReply)
                 {
-                    return open.Count == (second ? 2 : 1) && HasOpen(owner, out parent)
-                        && (!second || owner.ThreadReply is { } first && HasOpen(first, out var firstReply)
-                            && firstReply?.ReplyParentId == parent?.Id);
+                    if (ReferenceEquals(child, source)) { return open.Count == expectedOpen; }
+                    if (!HasOpen(child, out var previous) || rootsFirst && previous?.ReplyParentId != parent?.Id) { return false; }
+                    expectedOpen++;
                 }
-                return open.Count == 0 || open.Count == 1 && second
-                    && owner.ThreadReply is { } firstChild && HasOpen(firstChild, out _);
+                return false;
             }
 
-            if (source.ThreadReply is not { } child) { return false; }
+            if (source.ThreadReply is null) { return false; }
             if (source.RangeThreadStartsWithRoot) { return open.Count == 0; }
-            return source.SecondRangeReply is { } sibling
-                ? open.Count == 2 && HasOpen(child, out reply) && HasOpen(sibling, out secondReply)
-                : open.Count == 1 && HasOpen(child, out reply);
+            if (open.Count != source.PlannedReplyCount) { return false; }
+            for (var child = source.ThreadReply; child is not null; child = child.NextRangeReply)
+            {
+                if (!HasOpen(child, out _)) { return false; }
+            }
+            return true;
         }
 
         bool HasOpen(Source pending, out DocumentComment? occurrence)
@@ -722,7 +773,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         public string? ParentName { get; init; }
         public Source? ThreadParent { get; set; }
         public Source? ThreadReply { get; set; }
-        public Source? SecondRangeReply { get; set; }
+        public Source? NextRangeReply { get; set; }
         public int PlannedReplyCount { get; set; }
         public bool ResolvedThread { get; set; }
         public bool RangeThreadStartsWithRoot { get; set; }

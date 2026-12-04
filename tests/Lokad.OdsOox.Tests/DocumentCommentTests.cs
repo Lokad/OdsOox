@@ -714,6 +714,69 @@ public sealed class DocumentCommentTests
         static string End(string name) => $"""<office:annotation-end office:name="{name}"/>""";
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task SameCellRangeRepliesPreserveThreeBindings(bool rootFirst, bool reverseEnds)
+    {
+        using var source = ThreeRangeReplyPackage(cell: true, rootFirst, reverseEnds, splitEnds: false, extraReply: false);
+        await DocumentOutputAssertions.Inspect(await Convert(source), path =>
+        {
+            var annotations = DocumentAnnotations.Read(path);
+            Assert.Empty(annotations.Errors);
+            Assert.Equal(4, annotations.Annotations.Count);
+            Assert.All(annotations.Annotations, comment =>
+            {
+                Assert.Equal(new DocumentPosition(0, 0), comment.Start);
+                Assert.Equal(new DocumentPosition(0, 16), comment.End);
+            });
+            using var zip = ZipFile.OpenRead(path);
+            AssertOpenThreadLinks(zip, ["Third", "Second", "Reply"]);
+        });
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    public async Task ThreeRangeRepliesRejectUnqualifiedScopeOrOrder(bool cell, bool splitEnds, bool extraReply)
+    {
+        using var source = ThreeRangeReplyPackage(cell, rootFirst: true, reverseEnds: false, splitEnds, extraReply);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("parent-name", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        using var fallback = ThreeRangeReplyPackage(cell, rootFirst: true, reverseEnds: false, splitEnds, extraReply);
+        await DocumentOutputAssertions.Inspect(await Convert(fallback, UnsupportedContentHandling.AllowLossy, new SpreadsheetConversionTests.DiagnosticSink()), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            Assert.Null(zip.GetEntry("word/commentsExtended.xml"));
+        });
+    }
+
+    private static MemoryStream ThreeRangeReplyPackage(bool cell, bool rootFirst, bool reverseEnds, bool splitEnds, bool extraReply)
+    {
+        string[] names = extraReply ? ["Fourth", "Third", "Second", "Reply"] : ["Third", "Second", "Reply"];
+        var starts = rootFirst ? names.Prepend("Root").ToArray() : names.Append("Root").ToArray();
+        var markers = reverseEnds ? starts.Reverse().ToArray() : starts.ToArray();
+        if (splitEnds) { (markers[1], markers[2]) = (markers[2], markers[1]); }
+        var paragraph = "<text:p>" + string.Concat(starts.Select(Annotation))
+            + "<text:span text:style-name='Strong'>North</text:span> range <text:span text:style-name='Emphasis'>text</text:span>"
+            + string.Concat(markers.Select(name => $"<office:annotation-end office:name='{name}'/>")) + "</text:p>";
+        const string styles = """
+            <style:style style:name="Strong" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
+            <style:style style:name="Emphasis" style:family="text"><style:text-properties fo:font-style="italic"/></style:style>
+            """;
+        return TextDocumentConversionTests.Package(cell ? CellCommentThread(paragraph, "") : paragraph, styles, "");
+
+        static string Annotation(string author)
+        {
+            var annotation = ResolvedAnnotation(author, "false", $"<dc:creator>{author}</dc:creator><text:p>{author}.</text:p>");
+            return author == "Root" ? annotation
+                : annotation.Replace("loext:resolved=", "loext:parent-name='Root' loext:resolved=", StringComparison.Ordinal);
+        }
+    }
+
     private static void AssertOpenThreadLinks(ZipArchive zip, string[] replyAuthors)
     {
         XNamespace w14 = "http://schemas.microsoft.com/office/word/2010/wordml";
