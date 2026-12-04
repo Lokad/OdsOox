@@ -24,16 +24,17 @@ internal sealed partial class OpenFormula
 
         var constantOccurrence = ConstantOccurrence();
         var firstMatchOnly = constantOccurrence is "0" or "1" or InvalidSort;
-        // These bare anchors have one position even with embedded line breaks.
-        // Plain $ and multiline ^ can match more than once.
         var anchor = patterns.Literal ? patterns.Values[0] : null;
         var liveOccurrence = constantOccurrence is null && IsLiveAuthoredCell(arguments[3]);
-        var singlePositionAnchor = wholeCell && (liveOccurrence || constantOccurrence == "-1" || constantOccurrence == "2"
-            && TrySortLiteral(arguments[3], out var exactOccurrence) && exactOccurrence == 2)
-            && !validationScalar && !InArrayCalculation() && IsLiveAuthoredCell(arguments[0])
-            && anchor is ("^" or @"\A" or @"\z")
+        var bareAnchor = anchor is ("^" or @"\A" or @"\z" or "$" or @"\Z")
+            && wholeCell && !validationScalar && !InArrayCalculation() && IsLiveAuthoredCell(arguments[0])
             && (!hasReplacement || replacements is { Literal: true }
                 && replacements.Values[0].AsSpan().IndexOfAny('\\', '$') < 0);
+        var singlePositionAnchor = bareAnchor && anchor is ("^" or @"\A" or @"\z")
+            && (liveOccurrence || constantOccurrence == "-1" || constantOccurrence == "2"
+                && TrySortLiteral(arguments[3], out var exactOccurrence) && exactOccurrence == 2);
+        // Bare end anchors may also match before a single final line terminator.
+        var finalLineAnchor = bareAnchor && liveOccurrence && anchor is ("$" or @"\Z");
         var scope = new LetScope(CalendarPrefix(call, "_xlpm.rx.", nested: true), nested: true);
         string? rawOccurrence = null;
         var occurrence = constantOccurrence ?? BindOccurrence(out rawOccurrence);
@@ -68,7 +69,7 @@ internal sealed partial class OpenFormula
                 if (compiled.ExceedsLengthBound) { Limit("The translated REGEX pattern exceeds the XLSX formula-length bound."); }
                 return UnsupportedReference("This REGEX pattern has no qualified ICU to Excel mapping.");
             }
-            if (!compiled.RepeatedMatchesQualified && !firstMatchOnly && !singlePositionAnchor)
+            if (!compiled.RepeatedMatchesQualified && !firstMatchOnly && !singlePositionAnchor && !finalLineAnchor)
             { return UnsupportedReference("REGEX can select an empty match. Later matches have no qualified ICU to Excel mapping."); }
             excelPatterns[index] = WorkbookFormulaString(compiled.Expression);
             if (replacements is null) { continue; }
@@ -92,6 +93,10 @@ internal sealed partial class OpenFormula
 
         var excelPattern = SelectRegexChoice(PatternIndex, excelPatterns);
         if (patternOrdinal is not null) { excelPattern = scope.Bind("pattern", excelPattern); }
+        var terminal = finalLineAnchor
+            ? scope.Bind("terminal", $"IF(EXACT(RIGHT({text},2),CHAR(13)&CHAR(10)),2,"
+                + $"--OR(IFERROR(_xlfn.UNICODE(RIGHT({text},1)),0)={{10,11,12,13,133,8232,8233}}))")
+            : null;
         var result = replacements is null ? Extract() : Replace(SelectRegexChoice(PatternIndex, excelReplacements));
         if (occurrence != "1") { result = $"IF(ISERROR({occurrence}),{occurrence},IF({occurrence}=0,{text},{result}))"; }
 
@@ -174,10 +179,10 @@ internal sealed partial class OpenFormula
             raw = BindCalcScalarOperand(scope, "flag", arguments[3]);
             var global = hasReplacement ? "-1" : "1";
             // Calc checks the original value and truncates it without snapping.
-            // A single match only needs to distinguish zero, one and later positions.
-            var numericPosition = singlePositionAnchor
+            var thirdPosition = finalLineAnchor ? $"+(SIGN(STANDARDIZE({raw},3,1))>=0)" : "";
+            var numericPosition = singlePositionAnchor || finalLineAnchor
                 ? $"IF(({raw}<0)+(SIGN(STANDARDIZE({raw},2147483647,1))>0),{InvalidSort},"
-                    + $"(SIGN(STANDARDIZE({raw},1,1))>=0)+(SIGN(STANDARDIZE({raw},2,1))>=0))"
+                    + $"(SIGN(STANDARDIZE({raw},1,1))>=0)+(SIGN(STANDARDIZE({raw},2,1))>=0){thirdPosition})"
                 : $"IF(({raw}<0)+({raw}>2147483647),{InvalidSort},TRUNC({raw}))";
             var flags = $"IF({raw}=\"\",1,IF(EXACT({raw},\"g\"),{global},{InvalidSort}))";
             return scope.Bind("occurrence", $"IF(ISERROR({raw}),{raw},IF(ISBLANK({raw}),1,IF(ISTEXT({raw}),{flags},"
@@ -191,6 +196,8 @@ internal sealed partial class OpenFormula
                 var match = liveOccurrence ? $"IF({occurrence}=1,\"\",NA())" : "NA()";
                 return $"IF(ISERROR({text}),{text},{match})";
             }
+            if (terminal is not null)
+            { return $"IF(ISERROR({text}),{text},IF({occurrence}<=1+({terminal}>0),\"\",NA()))"; }
             var first = $"_xlfn.REGEXEXTRACT({text},{excelPattern})";
             if (firstMatchOnly) { return first; }
             var matches = scope.Prefix + "matches";
@@ -206,6 +213,14 @@ internal sealed partial class OpenFormula
                 if (occurrence == "2") { return text; }
                 var replaced = anchor == @"\z" ? $"{text}&{translated}" : $"{translated}&{text}";
                 return liveOccurrence ? $"IF({occurrence}>1,{text},{replaced})" : replaced;
+            }
+            if (terminal is not null)
+            {
+                var append = $"{text}&{translated}";
+                // Locate the exact suffix without mixing Excel's length and substring coordinates.
+                var suffix = scope.Bind("suffix", $"RIGHT({text},{terminal})");
+                var inserted = $"_xlfn.TEXTBEFORE({text},{suffix},-1)&{translated}&{suffix}&IF({occurrence}=-1,{translated},\"\")";
+                return $"IF({occurrence}<2,IF({terminal}=0,{append},{inserted}),IF(({occurrence}=2)*({terminal}>0),{append},{text}))";
             }
             var ordinal = occurrence == "-1" ? "0" : occurrence == "1" ? "1" : $"MAX(0,{occurrence})";
             return $"_xlfn.REGEXREPLACE({text},{excelPattern},{translated},{ordinal})";

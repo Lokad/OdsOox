@@ -54,6 +54,22 @@ public sealed class RegexFormulaTests
         Assert.DoesNotContain("_xlfn.REGEXEXTRACT", formula, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("""[.D1];"$";">";[.E1]""", """IF((_xlpm.rx.0.occurrence=2)*(_xlpm.rx.0.terminal>0),_xlpm.rx.0.t.text&">",_xlpm.rx.0.t.text)""")]
+    [InlineData("""[.D1];"\Z";;[.E1]""", """IF(_xlpm.rx.0.occurrence<=1+(_xlpm.rx.0.terminal>0),"",NA())""")]
+    public async Task KeepsLiveEndAnchorOrdinalsDistinct(string arguments, string fallback)
+    {
+        var formula = await ConvertFormula(arguments);
+        Assert.Contains("SIGN(STANDARDIZE(_xlpm.rx.0.flagraw,3,1))", formula, StringComparison.Ordinal);
+        Assert.Contains("EXACT(RIGHT(_xlpm.rx.0.t.text,2),CHAR(13)&CHAR(10))", formula, StringComparison.Ordinal);
+        Assert.Contains("={10,11,12,13,133,8232,8233}", formula, StringComparison.Ordinal);
+        if (arguments.Contains("\">\"", StringComparison.Ordinal))
+        { Assert.Contains("_xlfn.TEXTBEFORE(_xlpm.rx.0.t.text,_xlpm.rx.0.suffix,-1)", formula, StringComparison.Ordinal); }
+        Assert.Contains(fallback, formula, StringComparison.Ordinal);
+        Assert.DoesNotContain("_xlfn.REGEXREPLACE", formula, StringComparison.Ordinal);
+        Assert.DoesNotContain("_xlfn.REGEXEXTRACT", formula, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ConvertsReplacementReferencesAndEscapesWithoutCapturingFollowingDigits()
     {

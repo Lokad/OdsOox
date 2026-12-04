@@ -583,6 +583,8 @@ For a standalone call on a live cell, bare `^`, `\A` and `\z` also allow a
 direct live occurrence or `g` flag cell, with plain literal replacement text
 when supplied. The same anchors support a literal `g` or second occurrence.
 A second replacement keeps the text and a second extraction gives `#N/A`.
+Bare `$` and `\Z` accept the same direct occurrence or flag cell.
+They match at the end and before a final line terminator, with CRLF counted together.
 Calc can omit LF/CRLF when XLSX formulas read rich-text cells. Formula-produced
 line breaks remain visible. Unsupported syntax, excess Excel regex nesting
 and unbounded pattern or replacement text require loss permission.
