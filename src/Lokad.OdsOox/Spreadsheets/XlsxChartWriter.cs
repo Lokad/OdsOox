@@ -75,9 +75,9 @@ internal static class XlsxChartWriter
         var hierarchicalCategories = chart.Categories is { IsRectangle: true };
         var reverseRings = chart.Kind == SpreadsheetChartKind.Doughnut && chart.XAxis.Reversed;
         var stockVolume = chart.Kind == SpreadsheetChartKind.Stock && chart.SecondaryAxis is not null;
-        await WritePlotAsync(stockVolume ? SpreadsheetChartKind.Bar : chart.Kind, 0,
-            stockVolume ? 1 : chart.LineSeriesStart ?? chart.Series.Count, false).ConfigureAwait(false);
         var primaryLineEnd = chart.SecondaryAxis?.FirstSeries ?? chart.Series.Count;
+        await WritePlotAsync(stockVolume ? SpreadsheetChartKind.Bar : chart.Kind, 0,
+            stockVolume ? 1 : chart.LineSeriesStart ?? primaryLineEnd, false).ConfigureAwait(false);
         if (chart.LineSeriesStart is { } lineStart && lineStart < primaryLineEnd)
         { await WritePlotAsync(SpreadsheetChartKind.Line, lineStart, primaryLineEnd, false).ConfigureAwait(false); }
         if (chart.SecondaryAxis is { } secondary)

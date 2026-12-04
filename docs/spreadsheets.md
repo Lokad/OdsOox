@@ -1465,8 +1465,12 @@ empty style sections and preserve the generator as a workbook application proper
 - **Lines and XY scatter** accept unequal lengths. Lines can number categories implicitly. Scatter
   uses numeric axes and separate X and Y ranges, with optional reuse of the first X range. Unstacked
   lines and scatter allow gaps, connections or zeros for blanks, defaulting to gaps and connections
-  respectively. Stacked and percentage lines require `chart:treat-empty-cells="use-zero"`. With
-  loss permission, other stack policies use zero and rotated lines keep horizontal categories.
+  respectively. Automatic worksheet-linked unstacked lines can use two independent value
+  axes. Primary series precede secondary series, and both groups use one equally sized category
+  range through a hidden category mirror. Date axes and independently visible category axes
+  require loss permission in this profile. Stacked and percentage lines require
+  `chart:treat-empty-cells="use-zero"`. With loss permission, other stack policies use zero and
+  rotated lines keep horizontal categories.
 - **Column and line combinations** keep ranges, paint and markers for clustered or stacked columns
   followed by ordinary lines. Series can name the primary value axis. Secondary lines have their
   own scaling, ticks, title and format, and share the primary categories and direction through a
