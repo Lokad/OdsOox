@@ -51,174 +51,137 @@ enable wrapping. Lossy mode overrides conflicting no-wrap with a warning. Fixed 
 
 ### Calendar and number formats
 
-January 1, 1900 maps to 1, February 28 to 59 and March 1 to 61. February 29 has no mapping.
-Before March 1900, Excel can show the previous weekday and pinned Calc the previous day.
-Years 1900–9999, unzoned clocks and XML end-of-day `24:00:00` use 100 ns fractional
-resolution. Rounding into another day fails. Zoned or pre-1900 dates, negative durations
-and calendar-month/year durations are unmapped. Fixed durations must be below 2,958,466 days.
+#### Date systems
 
-Calendar-formatted numbers in a 1900 workbook start on March 1, 1900. Earlier typed dates
-with numeric or elapsed formats fail. Cell formulas or used value-validation predicates also
-prevent conversion of such early typed dates. Prompt-only controls and unused rules are exempt.
+The 1900 system maps January 1 to 1, February 28 to 59 and March 1 to 61. February 29 has no mapping.
+Before March, Excel can show the previous weekday and Calc the previous day. Calendar-formatted
+numbers start on March 1. Earlier typed dates fail with numeric or elapsed formats, cell formulas
+or used value-validation predicates. Prompt-only controls and unused rules are exempt.
 
-A source epoch of January 1, 1904 selects the native 1904 workbook setting when the workbook
-has no charts and all typed dates start on January 2, 1904. Calendar-formatted numeric cell values
-start at serial 1. Stored numbers keep their values and typed
-calendar values use the 1904 serial. Calendar algorithms and dependent matching formulas require
-loss permission. The 1900 fallback for other 1904 workbooks or epochs also requires loss
-permission, as do displayed precision, partial-cell matching and iteration. `AutoCalculate`
-selects native automatic or manual calculation.
+Years 1900–9999, unzoned clocks and XML end-of-day `24:00:00` use 100 ns resolution. Rounding into
+another day fails. Zoned and earlier dates, negative durations and calendar month or year durations
+are unmapped. Fixed durations must be below 2,958,466 days.
 
-Number styles resolve in their declaring part, with common named fallback, inheritance and
-defaults. Explicit styles override typed fallbacks for ISO dates and clocks, elapsed hours
-with milliseconds, two-place percentages and two-place amounts with literal currency codes.
-Formatting preserves stored numbers.
+A January 1, 1904 epoch uses the native 1904 system in a chart-free workbook if typed dates start
+on January 2 and calendar-formatted numbers start at serial 1. Stored numbers keep their values.
+Calendar algorithms, dependent matching formulas, the 1900 fallback for other 1904 workbooks or
+epochs, displayed precision, partial-cell matching and iteration require loss permission.
+See [saved results](#defined-names-and-saved-results) for calculation mode.
 
-Native pictures support digit padding, grouping, optional decimals, scientific notation, quoted
-literals, Gregorian fields and localized names, clock and elapsed fields, AM/PM, percentage
-scaling and text placeholders. One spacing `number:fill-character` of one UTF-16 code unit
-can repeat to fit the column in a worksheet picture with an explicit field. Chart fills,
-extra fill fields and fills with General require loss permission.
+Date, time, percentage and currency cells retain source type, value and unit in the cell
+`extLst/ext` with URI `urn:lokad:odsoox:source-scalar:1`. Its `scalar` element in
+`urn:lokad:odsoox:source-data:1` contains the ODF `office:*` attributes with canonical calendar
+or ISO-duration spelling. Native display and calculation use floating-point precision.
 
-Explicit decimal pictures scale by powers of 1,000, up to a base-10 divisor exponent of
-128 plus decimal slots, plus two for percentages. Other display factors require loss permission.
-Engineering exponent intervals 2–30 preserve mantissa padding, including zero. Grouped mantissa
-padding wider than the interval and zero sections beyond the format length require loss permission.
+#### Number pictures
 
-Explicit ungrouped decimals support `number:embedded-text` at integer positions 1–30 from the
-right, or before the first digit in shorter numbers. A single-space replacement aligns optional digits.
-Other explicit replacement text requires loss permission when used. With an empty replacement and only optional
-digits, Excel shows the decimal point on whole values, so this combination also requires loss permission.
+Explicit styles take precedence over typed fallbacks. Styles resolve in their declaring part
+with common named fallback, inheritance and defaults. The fallbacks use ISO dates and clocks,
+elapsed hours with milliseconds, and two decimal places for percentages and amounts with literal
+currency codes. Omitted decimal precision uses native General and can display differently.
 
-Omitted decimal precision uses native General and can display differently from the source
-editor. Fixed-precision en-US and en-GB worksheet decimals and percentages, plus en-US USD,
-support parenthesized negatives with optional red. The `value()>=0` map selects a matching plain
-picture for nonnegative values. Separate positive, negative and zero sections follow live edits
-in these decimal and percentage pictures with matching locale tags, volatile sign branches and
-an explicit zero picture. The zero picture supports literal text and an optional fixed-precision
-decimal field. It can keep a fixed-decimal percentage field when both sign sections use
-percentages. US decimal sign branches accept a literal dollar prefix.
+- Native fields include padding, grouping, optional decimals, scientific notation, quoted literals,
+  Gregorian fields and localized names, clocks, elapsed fields, AM/PM, percentage scaling and text
+  placeholders. A spacing `number:fill-character` of one UTF-16 code unit can fill a worksheet picture
+  with an explicit field. Chart, extra and General fills require loss permission.
+- Decimal scaling supports powers of 1,000 up to a divisor exponent of 128 plus decimal slots,
+  plus two for percentages. Engineering intervals 2–30 keep mantissa padding, including zero.
+  Other factors, grouped padding wider than the interval and overlength zero sections require loss permission.
+- Explicit ungrouped decimals accept `number:embedded-text` at positions 1–30 from the right, or
+  before the first digit in shorter numbers. A single space aligns optional digits. Other active
+  replacements require loss permission, including an empty replacement with only optional digits
+  because Excel shows a decimal point on whole values.
+- Fixed-precision en-US and en-GB decimal and percentage pictures, plus en-US USD, keep
+  parenthesized negatives with optional red and a matching `value()>=0` branch. Decimal and
+  percentage pairs with matching locale tags and volatile sign branches support an explicit zero
+  picture with literal text and an optional fixed-precision field. A percent zero field requires
+  percentage sign sections. US decimal sign branches accept a literal dollar prefix.
+- With loss permission, named de-DE, es-ES, fr-FR, it-IT and nl-NL fixed-precision decimal and
+  percentage pairs keep a matching nonnegative picture and red parenthesized negatives.
+  Grouped pictures with one required whole digit allow optional fractional digits after at least
+  one required fractional digit. A decimal pair can share a suffix of a space and ASCII letters,
+  with an optional degree sign before the letters.
+- Qualified en-US and en-GB decimal and percentage sections keep black, blue, cyan, green,
+  magenta, red, white or yellow independently of the cell font. The palette and percentage zero
+  pictures require loss permission in differential formats. A fourth section accepts one text
+  placeholder with literal affixes. Calc can omit affixes on formula text and typed numeric-looking
+  strings where Excel applies them.
 
-Named de-DE, es-ES, fr-FR, it-IT and nl-NL fixed-precision decimal and percentage pairs
-keep a matching nonnegative section and red parenthesized negatives with loss permission.
-Grouped pictures with one required whole digit can add optional fractional digits after at
-least one required fractional digit. Decimal pairs can keep a matching literal unit suffix
-formed by a space and ASCII letters, with an optional degree sign before the letters.
-Excel uses its configured decimal and grouping separators.
+Other conditional or colored styles, unmapped locales, automatic ordering and implicit currency
+symbols require loss permission. Limits are 30 digit or decimal positions, seven fractional
+second digits, 255 characters per code and 200 distinct custom codes per workbook.
+[Excel number formats](https://support.microsoft.com/en-us/excel/get-started/available-number-formats-in-excel).
 
-Qualified en-US and en-GB decimal and percentage sections keep black, blue, cyan, green,
-magenta, red, white and yellow. The cell font stays independently editable. The native palette and
-percentage zero pictures require loss permission in differential formats. A fourth section
-accepts one text placeholder and literal affixes. Excel can apply an affix to text returned by
-formulas or typed numeric-looking strings. Calc can display these edits without it.
+#### Locales, calendars and numerals
 
-`number:rfc-language-tag` overrides split two-letter language and country codes with an
-optional four-letter script. A lone `en` or `US` selects en-US. Fixed Microsoft locale IDs
-include scripts and numeric regions such as az-Cyrl-AZ and en-029. Unscripted Azerbaijani
-uses Latin. Explicit chart tags require a fixed ID.
+`number:rfc-language-tag` overrides split two-letter language and country codes and supports a
+four-letter script. A lone `en` or `US` selects en-US. Fixed IDs include numeric regions such as
+en-029. Unscripted Azerbaijani uses Latin. Explicit chart tags require a fixed ID. The worksheet
+fallbacks are fr-DZ → fr-FR, sw-TZ → sw-KE, gsw-CH → de-CH, en-KE → en-GB and ca-AD → ca-ES.
 [Microsoft locale IDs](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-lcid/a9eac961-e77d-41a6-90a5-ce1a8b0cdb9c).
 
-Worksheet locales fr-DZ, sw-TZ, gsw-CH, en-KE and ca-AD have standard fallbacks fr-FR,
-sw-KE, de-CH, en-GB and ca-ES, respectively. Calc can use its profile locale for sw-KE
-and drop named tags on save. Excel can save a locale placeholder instead of the standard fallback.
+| Profile | Supported fields and editor limits |
+| --- | --- |
+| ja-JP, zh-TW | Explicit `gengou` supports short and long era names, padded era years and mixed Gregorian years. Explicit `ROC` supports Minguo years, era names and mixed Gregorian years. Minguo year or era fields before 1912 require loss permission. |
+| Thai | Gregorian or Buddhist fields with Western or Thai digits. Mixed years require diagnosed Gregorian fallback. Short Thai transliteration also covers worksheet decimals, percentages, mixed `# ??/??` fractions and amounts with an explicit baht prefix. Calc can drop the separate Thai locale tag after a baht format changes to Western digits. |
+| fa-IR | Persian dates require `persian` on all calendar fields. Mixed calendars require loss permission. Short Persian transliteration applies to dates and numbers. Calc shows Gregorian dates and Western digits in scientific notation. |
+| Arabic and Hebrew | Gregorian dates. Saudi Arabic Hijri weekday fields with Western digits keep their names alone or beside Gregorian date fields. Short Arabic-Indic transliteration applies to Arabic Gregorian dates and numbers. |
+| hi-IN, mr-IN, ne-NP, bn-IN, bn-BD | Short Devanagari or Bengali transliteration in two-decimal numbers and percentages and HH:MM:SS clocks. Ungrouped two-decimal currency pictures keep explicit ₹ in hi-IN, mr-IN and bn-IN or ৳ in bn-BD. The symbol can precede the value with optional space or follow it after one space. |
+| my-MM | Date, currency and number pictures support short Burmese transliteration. Omitted transliteration uses Western digits. Calc can change digits or currency or fraction display on import. |
 
-- Explicit ja-JP `gengou` supports short and long era names, padded numeric era years
-  and mixed Gregorian years.
-- Explicit zh-TW `ROC` supports Minguo years, era names and mixed Gregorian years.
-  Dates before 1912 with a Minguo year or era field require loss permission because editors differ.
-- Thai date styles support Gregorian and Buddhist fields with Western or Thai digits.
-  Mixed Gregorian and Buddhist years require diagnosed Gregorian fallback. Explicit short
-  Thai transliteration also keeps digits in worksheet decimals, percentages, mixed
-  `# ??/??` fractions and amounts with an explicit Thai baht prefix. Editing a baht
-  format to use Western digits can lose its separate Thai locale tag on Calc resave.
-- In fa-IR date styles, all calendar fields must select `persian` to retain that calendar.
-  Mixed calendars require loss permission. Explicit short Persian transliteration keeps Persian
-  digits in dates and numbers. Pinned Calc shows Gregorian dates and Western digits in scientific notation.
-- Arabic and Hebrew dates use the Gregorian calendar. Saudi Arabic Hijri weekdays with Western
-  digits retain their calendar in weekday-only pictures and the same names beside Gregorian
-  date fields. Arabic Gregorian dates and numbers support short Arabic-Indic transliteration.
-- Explicit short Devanagari (hi-IN, mr-IN, ne-NP) and Bengali (bn-IN, bn-BD) transliteration
-  preserves worksheet digits in two-decimal numbers, two-decimal percentages and HH:MM:SS clocks.
-  Ungrouped two-decimal currency styles also retain explicit ₹ in hi-IN, mr-IN and bn-IN
-  and ৳ in bn-BD. The symbol must match the style locale and appear as a prefix
-  with optional space or a suffix after one space.
-- Myanmar (`my-MM`) date, currency and number styles support explicit short Burmese
-  transliteration and use Western digits when omitted. On XLSX import Calc can change the
-  digits or currency or fraction display.
+Other calendars and numeral systems require diagnosed fallback. Excel uses its configured separators
+and can save a locale placeholder in place of a fallback. Calc can drop named tags on save or use
+its profile locale on import for sw-KE, az-Cyrl-AZ, bs-Cyrl-BA, es-419, es-CU, es-US, fr-029, fr-CD,
+fr-CM, fr-HT, fr-MA, fr-RE, hr-BA, ru-MD and both Serbian scripts in BA. Localized names and AM/PM
+also vary by editor and region.
 
-Other calendar or numeral systems require diagnosed fallback. Date names follow recognized tags.
-On XLSX import Calc uses its profile locale for tags including az-Cyrl-AZ, bs-Cyrl-BA,
-es-419, es-CU, es-US, fr-029, fr-CD, fr-CM, fr-HT, fr-MA, fr-RE, hr-BA, ru-MD and both
-Serbian scripts in BA. Month and weekday names, grouping, separators and AM/PM can vary by editor and region.
+#### Fractions
 
-Other conditional or colored number styles, unmapped locales, automatic ordering and implicit
-currency symbols require diagnosed fallback. Limits are 30 digit or decimal positions,
-seven fractional second digits, 255 characters per code and 200 distinct custom codes per
-workbook, Excel's lower cross-language limit.
-[Excel number formats](https://support.microsoft.com/en-us/excel/get-started/available-number-formats-in-excel)
-
-Fraction pictures support fixed denominators 1–32,768 and explicit all-nine maxima
-of 1–30 digits. Numerator and denominator alignment, integer padding and grouping are
-independent. Omitting `min-integer-digits` selects an improper fraction. Zero keeps an
-optional whole part. Fraction fallbacks require loss permission.
-
-Sign pairs match by picture and locale unless specified.
+Fixed denominators range from 1 to 32,768. Variable pictures accept explicit all-nine maxima of
+1–30 digits. Numerator and denominator alignment, whole-part padding and grouping are independent.
+Omitting `min-integer-digits` selects an improper fraction. Zero keeps an optional whole part.
+Sign pairs share picture and locale unless specified.
 
 | Locale or profile | Editable pictures and limits |
 | --- | --- |
-| en-US, en-GB, fr-FR | `# ??/??`, `??/??`, `# ???/???`, `???/???`, `# ?/8`, `# ?/16`, `# ??/32`. Matching ` ft` in en-GB and fr-FR for `# ??/??`. |
-| de-DE, it-IT, es-ES, nl-NL | Ungrouped mixed `# ??/??` and `# ?/16`, plus `# ???/???` in es-ES. |
-| en-US, en-GB | Grouped `#,##0 ??/??` and `#,##0 ???/???` with optional matching ` ft`. Fixed grouped `#,##0 ?/8` and `#,##0 ???/100`. |
-| en-US worksheet | `# ??/??` capped at 99 supports blue negative parentheses. Matching named pictures support `value()>=1` with red parentheses below 1. This threshold requires loss permission in differential formats. |
+| en-US, en-GB, fr-FR | `# ??/??`, `??/??`, `# ???/???`, `???/???`, `# ?/8`, `# ?/16`, `# ??/32`. British and French `# ??/??` pairs can share ` ft`. |
+| de-DE, es-ES, it-IT, nl-NL | Ungrouped mixed `# ??/??` and `# ?/16`, plus `# ???/???` in es-ES. |
+| en-US, en-GB grouped | `#,##0 ??/??` and `#,##0 ???/???` with optional matching ` ft`, plus fixed `#,##0 ?/8` and `#,##0 ???/100`. |
+| en-US worksheet | `# ??/??` capped at 99 supports blue negative parentheses. Matching named pictures support `value()>=1` with red parentheses below 1. The threshold requires loss permission in differential formats. |
 | en-US, nl-NL worksheets | Cap 99 for nonnegative values and 999 for red negatives. Loss permission in differential formats. |
-| Fully zero-filled numerators | Two or three digits in mixed and improper en-US, en-GB and fr-FR pictures, or grouped en-US and en-GB pictures. Matching ` ft` in two-digit grouped English or ungrouped mixed British and French pictures. |
+| Fully zero-filled numerators | Two or three digits in mixed and improper en-US, en-GB and fr-FR, or grouped en-US and en-GB. Matching ` ft` in two-digit grouped English or ungrouped mixed British and French pictures. |
 | Worksheet pairs with loss permission | Red parentheses in it-IT improper `??/??` and de-DE grouped `#,##0 ??/??` capped at 99. Named en-US pairs use fixed sixteenths for nonnegative values and red thirty-seconds for negatives. |
-| Named de-DE grouped variable worksheet pairs with loss permission | Cap 99 or 999, with optional or zero-filled numerators and red negatives. Both sections can keep matching ` ft` or ` m`. |
-| Named en-GB grouped variable worksheet pairs with loss permission | Cap 99 or 999 with red negatives keeps matching ` m`. The three-digit zero-filled picture keeps matching ` ft` or ` m`. |
-| Named fr-FR grouped variable worksheet pairs with loss permission | Cap 99 or 999 with red negatives keeps matching ` ft` or ` m`, including `#,##0 00/??` and `#,##0 000/???`. |
-| Named es-ES, it-IT and nl-NL grouped variable worksheet pairs with loss permission | Cap 99 or 999, optional numerators and red negatives, with or without matching ` m`. Excel grouping and small-nonzero captions can differ. |
-| Named de-DE, en-GB, es-ES, fr-FR, it-IT and nl-NL grouped fixed worksheet pairs with loss permission | `#,##0 ?/16`, `#,##0 ??/32` and `#,##0 ??/64` keep red negatives and optional matching ` ft` or ` m`. The same profile covers `#,##0 ?/8` in de-DE, es-ES, fr-FR, it-IT and nl-NL. Excel uses its configured grouping separator and can round midpoint captions differently. |
+| Named grouped variable worksheet pairs with loss permission | Caps 99 and 999 with red negatives. In de-DE and fr-FR, optional or zero-filled numerators can share ` ft` or ` m`. In en-GB the shared suffix is ` m`, plus ` ft` with three zero-filled digits. In es-ES, it-IT and nl-NL, optional numerators can share ` m`. |
+| Named grouped fixed worksheet pairs with loss permission | In de-DE, en-GB, es-ES, fr-FR, it-IT and nl-NL, `#,##0 ?/16`, `#,##0 ??/32` and `#,##0 ??/64` keep red negatives and optional matching ` ft` or ` m`. The same profile covers `#,##0 ?/8` in all but en-GB. |
 
-Ungrouped en-US worksheets keep two blank whole slots in standalone pictures and matching
-sign pairs. Fixed sixteenths use two optional numerator slots. With loss permission,
-`?? ??/??` and `?? ???/???` keep matching red negative sections and diagnose near-zero
-rounding differences.
-Differential formats require loss permission for blank-whole pairs. A Calc
-maximum numerator width equal to its explicit minimum is redundant in a fixed
-worksheet fraction.
+Ungrouped en-US worksheets keep two blank whole slots in standalone pictures and matching sign
+pairs, with two optional numerator slots for fixed sixteenths. Red negatives in `?? ??/??` and
+`?? ???/???` require loss permission for near-zero rounding, as do blank-whole differential pairs.
+A Calc maximum numerator width equal to its explicit minimum is redundant for fixed fractions.
 
-Extended zero-filled numerators need explicit minima and worksheet caps of 99 or
-999. Wider numerator maxima keep leading optional slots up to 30 total slots.
-With loss permission, en-US worksheets retain `# ??/00` capped at 99. Other
-extended zero-filled denominators, grouped sign pictures and suffixes require loss permission.
+Extended zero-filled numerators need explicit minima and worksheet caps of 99 or 999.
+Wider maxima retain leading optional slots up to 30 total. The en-US worksheet picture
+`# ??/00` capped at 99 requires loss permission. Other extended zero-filled denominators,
+grouped sign pictures and suffixes also require loss permission.
 
-- Explicit maxima through eight digits widen to the same-width all-nine bound as needed.
-  One warning covers widening, clipping excess denominator padding, or both.
-- With no maximum, explicit numerator minima 0–30 and denominator minima 0–8 select
-  a finite picture. A zero denominator minimum keeps one optional slot. The warning
-  gives the chosen maximum (9–99,999,999).
-- Other unspecified or unsupported maxima and excess padding use General with a warning.
-  Wider fixed-denominator padding is omitted with a warning.
+| Lossy fallback | Result |
+| --- | --- |
+| Explicit maximum through eight digits | Widen as needed to the same-width all-nine bound. One warning covers widening, clipping excess denominator padding or both. |
+| Omitted maximum with explicit numerator minimum 0–30 and denominator minimum 0–8 | Choose a finite maximum from 9 to 99,999,999 and report it. A zero denominator minimum keeps one optional slot. |
+| Other unsupported maxima or padding | Use General, or omit excess padding for a fixed denominator. |
 
-Fraction rounding leaves stored numbers, formula caches and units intact.
-Excel uses its configured grouping separator and normalizes typed negative zero.
-Spacing and near-zero captions can differ. Capped it-IT improper and de-DE or fr-FR
-grouped optional pictures can show zero for small nonzero values. Excel can show
-one fewer zero in rounded-zero mixed pictures with zero-filled numerators. In
-`# ??/00`, Excel hides the rounded-zero fraction and Calc displays `0/01`.
-Fixed-fraction midpoints can also differ in either branch of the en-US fixed pair. At one denominator digit,
-Excel suppresses mixed `±0.0625` and shows improper `0/1`. Calc shows `±1/9`.
-Excel also suppresses `±1/99999999` and can show different nonzero approximations in wider
-pictures. Excel retains all-nine widths 8–30 with zero or full denominator padding.
-Columns need display room. Pinned Calc uses General at widths 9–18 in ODS and XLSX.
-At 19–30 it shows a one-digit fraction in ODS and General in XLSX. Other readers can
-ignore large maxima or source style scope.
+Stored values, caches and units survive display rounding. Midpoints can differ in either en-US
+fixed sign branch and in the grouped fixed profiles. Capped it-IT improper and de-DE or fr-FR
+grouped optional pictures may show zero for small nonzero values. Grouped es-ES, it-IT and nl-NL
+variable pairs can also differ at small nonzero values. Excel normalizes typed negative
+zero and can show one fewer zero in a rounded-zero mixed numerator. For `# ??/00`, Excel hides
+that fraction and Calc shows `0/01`. At one denominator digit, mixed `±0.0625` is hidden in Excel,
+which shows improper `0/1`, while Calc shows `±1/9`.
 
-Date, time, percentage and currency cells also retain exact source type, value and unit.
-The `extLst/ext` with URI `urn:lokad:odsoox:source-scalar:1` contains `scalar` in
-`urn:lokad:odsoox:source-data:1` with original ODF `office:*` attributes. Temporal values
-use canonical calendar or ISO-duration spelling. Native display and calculation use
-floating-point precision.
+Excel can suppress `±1/99999999` and approximate other values differently. With enough column
+space it retains all-nine widths 8–30 with zero or full denominator padding. Calc displays
+General at widths 9–18 in ODS and XLSX. At 19–30 it displays a one-digit fraction in ODS
+and General in XLSX. Other editors can ignore large maxima or source style scope.
 
 ## Styles and geometry
 
