@@ -313,88 +313,82 @@ delimiters, patterns, double lines, colors and widths.
 
 #### Language and text metrics
 
-`text-autospace` (`none`/`ideograph-alpha`), `style:line-break` (`normal`/`strict`) and
-`style:punctuation-wrap` (`simple`/`hanging`) inherit and reset independently. Punctuation depends
-on language. On DOCX import, pinned Writer ignores off flags for autospace and strict line breaking
-and reverses the hanging-punctuation flag.
+`text-autospace` (`none`/`ideograph-alpha`), `style:line-break` (`normal`/`strict`)
+and `style:punctuation-wrap` (`simple`/`hanging`) inherit and reset independently.
+Punctuation depends on language. On DOCX import, pinned Writer ignores off
+flags for autospace and strict line breaking and reverses the hanging-punctuation flag.
 
-Font and language slots inherit separately for Latin, East Asian and complex scripts. Full RFC
-tags take precedence. Numbering needs complete locales. Country or script without language needs
-loss permission. With neither script nor full tag, paired `none` language and country on Writer's
-default graphic style inherit the language of the containing text.
+Latin, East Asian and complex-script fonts and languages inherit separately.
+Full RFC tags take precedence. Numbering needs complete locales. Country or
+script without language needs loss permission. On Writer's default graphic
+style, language and country both set to `none` inherit the containing language
+when no script or full tag is specified. Only centered named paragraph styles
+with no local final-line alignment can disable single-word expansion. Other
+authored uses need loss permission.
 
-A centered Writer named paragraph style with no local final-line alignment can declare
-single-word expansion off. An enabled expansion or another alignment combination requires
-loss permission when the source declares the property.
-
-Complex runs use Word's separate size (initially 12 pt), weight and slant. East Asian metrics
-use separate runs and styles. Unmapped scalars follow the preceding script, initially Latin.
-Loss permission covers explicit script overrides. Mixed-script labels and note marks with
-incompatible metrics fall back to Latin with loss permission.
+Word stores separate complex-script size (initially 12 pt), weight and slant.
+East Asian metrics use separate runs and styles. Unmapped scalars follow the
+preceding script, initially Latin. Loss permission covers script overrides
+and Latin fallback for labels and note marks with incompatible mixed-script metrics.
 [ODF script classification](https://docs.oasis-open.org/office/OpenDocument/v1.4/os/part3-schema/OpenDocument-v1.4-os-part3-schema.html#attribute-style_script-type)
 
-Named paragraph, character and cell styles resolve relative sizes and offsets against the
-script-specific parent or family default (12 pt fallback). Native styles store half-points.
-Weights 400/700 map to normal/bold. Invalid weights fail. Loss permission covers other numeric
-weights, oblique, fallback lists (keep first family), relative values in automatic or default
-styles, list-level relative sizes, and relative size with nonzero offset (keep size).
+| Property | Conversion and limits |
+| --- | --- |
+| Font size and weight | Named paragraph, character and cell styles resolve relative sizes and offsets against the script parent or family default (12 pt fallback). Native sizes use half-points. Weights 400/700 give normal/bold. Invalid weights fail. |
+| Kerning and letter spacing | Inherit separately. Normal spacing resets to zero. Lengths round to twips within ±22 inches. Pixels need loss permission. Pinned Writer enables kerning at any nonzero native threshold. |
+| `style:text-position` | Offset and height inherit together. Bare `super`/`sub` uses automatic alignment and size. Numeric offsets use unscaled script height. Omitted height gives 58% off baseline and 100% on it. Explicit height with automatic alignment gives a 33% rise or 8% drop. Round once to half-points. Values outside ±22 inches or 1–1638 pt fail. Relative placement needs a bound definition and compatible bound numbering labels. |
+| `style:use-window-font-color` | Selects automatic color. Local RGB overrides inherited automatic color. A local selector wins over local RGB. Explicit false restores bound RGB or default black. |
 
-Kerning and letter spacing inherit separately. Normal spacing resets to zero. Physical spacing
-rounds to twips within ±22 inches. Pixels need loss permission. Pinned Writer enables kerning at
-any nonzero native threshold.
-
-`style:text-position` inherits offset and height together. Bare `super`/`sub` selects automatic
-alignment and size. Numeric offsets use unscaled script height. Omitted height defaults to 58%
-off baseline and 100% on baseline. Explicit height with automatic alignment gives a 33% rise or
-8% drop. Offsets and sizes round once to half-points. Values outside ±22 inches or 1–1638 pt fail.
-Relative placement needs a bound definition and compatible bound numbering labels. Defaults are
+Loss permission covers other numeric weights, oblique, font lists (first family
+survives), relative values in automatic or default styles, list-level relative
+sizes and relative size with nonzero offset (size survives). Defaults are
 Liberation Serif 12 pt, black, ordinary text and zero paragraph spacing.
-
-`style:use-window-font-color` selects automatic color. Local RGB overrides inherited automatic
-color. A local selector wins over local RGB. Explicit false restores the bound RGB or default black.
 
 #### Direction and paragraph spacing
 
-Horizontal LTR/RTL inherit and reset (`page` selects LTR). Logical alignment follows direction
-and physical alignment keeps its edge. Vertical or sideways writing, automatic direction and
-RTL layout objects need loss permission.
+Horizontal LTR/RTL inherit and reset. `page` selects LTR. Logical alignment
+follows direction. Physical alignment keeps its edge. Vertical or sideways
+writing, automatic direction and RTL layout objects need loss permission.
 
-With a master-style group and no paragraph default for the property, ordinary body
-paragraphs follow a named owner and its immediate named child.
+Ordinary body paragraphs follow a named owner and its immediate named child
+under a master-style group with no paragraph default for the property.
 
 | Property | Additional requirements |
 | --- | --- |
-| Centered or physical-right alignment | Unindented LTR with a plain child. Explicit LTR owners may have positive side margins and a first line at or right of the body’s left edge. Plain named chains inherit alignment and indents. Center also inherits direction. Right keeps it explicit. |
-| Physical-left reset | Unindented LTR with a plain child and a qualified physical-right ancestor through plain named styles. |
-| Logical start or end alignment | Unindented with alignment and direction inherited from an explicit LTR or RTL owner through plain named styles. A terminal automatic style can keep its explicit direction with both vertical margins set and contextual spacing off. |
+| Center or physical right | Unindented LTR and plain child. An explicit LTR owner may have positive side margins and a first line at or right of the body’s left edge. Plain named chains inherit alignment and indents. Center inherits direction. Right keeps explicit direction. |
+| Physical-left reset | Unindented LTR and plain child, with a qualified physical-right ancestor through plain named styles. |
+| Logical start or end | Unindented. Plain named styles inherit alignment and direction from an explicit LTR or RTL owner. A terminal automatic style can keep explicit direction with both vertical margins set and contextual spacing off. |
 | `fo:keep-with-next` | Active on the owner. |
 | `fo:keep-together` | Active on the owner with fixed line height, Keep With Next off and widow control disabled. |
 
-Ancestor settings and descendant overrides stay direct. Word can drop parent-equal alignment
-or Keep With Next overrides on save.
+Ancestor settings and descendant overrides stay direct. Word can drop parent-equal
+alignment or Keep With Next on save. Named styles pass on top, middle and
+baseline character alignment. Automatic children keep local overrides. Bottom
+and explicit automatic alignment require loss permission and keep inherited alignment.
 
-Named styles pass on top, middle and baseline character alignment. Automatic styles keep local
-overrides. Bottom and explicit automatic alignment require loss permission and keep the inherited alignment.
+Horizontal and first-line indents stay live in eligible named body styles and
+top-margin-only automatic children, including eligible cells. A master-style
+group keeps plain named descendants editable. Automatic children with both
+vertical margins can follow indirect named chains. Local overrides keep their
+values, including zero and values equal to the parent.
 
-Named horizontal and first-line indents stay live in eligible body paragraphs, including
-automatic children with only a top margin, which also qualify in eligible cells. A master-style
-group keeps plain named descendants editable and lets automatic children with both vertical margins
-follow indirect named chains. Local overrides, including zero and parent-equal indents, stay local.
+Live cell indents need a top-level body table whose fixed width matches its
+columns. One column supports left or center. Multiple positive absolute-width
+columns support center, or left/right if the table fits single-column body
+flow. Left allows nonnegative inset. Right needs zero. Cell paragraph or
+text fallback, repeats, header rows, merges, explicit row heights and vertical
+center/bottom alignment keep direct indents.
 
-Live cell indents need a top-level body table whose fixed width matches its columns. One column
-supports left or center. Multiple positive absolute-width columns support center, plus left or right
-if the table fits single-column body flow. Left permits nonnegative inset. Right requires zero.
-Cell paragraph or text fallback, repeats, header rows, merges, explicit row heights and vertical
-center or bottom alignment keep indents direct.
+Widow and orphan counts inherit separately. Two at both ends enable widow
+control. Zero or one at both ends disables it. Other pairs keep inherited
+control with loss permission. Contextual spacing suppresses adjoining margins
+when both paragraphs enable it and share a named style or parent. Local margins,
+explicit resets and automatic run and paragraph-mark formatting take precedence.
+Conditional styles are unsupported.
 
-Widow and orphan counts inherit separately. Two at both ends enable widow control. Zero or one
-at both ends disables it. Other pairs keep inherited control with loss permission. Contextual
-spacing suppresses adjoining margins when both paragraphs enable it and share a named style or
-parent. Local margins, explicit resets and automatic run and paragraph-mark formatting take
-precedence. Conditional styles are unsupported.
-
-Normal, proportional, fixed and minimum heights inherit. Local `fo:line-height` overrides minima
-and extra leading. Explicit overrides stay direct. Word can drop parent-equal heights on save.
+Normal, proportional, fixed and minimum heights inherit. Local `fo:line-height`
+overrides minima and extra leading. Explicit overrides stay direct. Word can
+drop parent-equal heights on save.
 
 | Height | Editable inheritance |
 | --- | --- |
@@ -403,10 +397,11 @@ and extra leading. Explicit overrides stay direct. Word can drop parent-equal he
 | Minimum | Direct named styles in ordinary single-section body paragraphs without a line grid. With a master-style group, a plain child follows one or two named links via an editable plain intermediate when present. Named children also qualify in ordinary paragraphs of active auto-height default headers and footers without a separate body gap. |
 | Fixed in drawings | Fixed run-through frames with explicit paragraph-relative offsets inherit named fixed height. Automatic children setting only both vertical margins and contextual spacing off qualify there and for fixed bottom-to-baseline inline frames in ordinary paragraphs with normal line spacing, zero outer margins and offsets. Top-to-baseline uses an unraised Word run with four explicitly zero outer margins. |
 
-Proportions round to 1/240 of a line and lengths to twips. Nonpositive or unrepresentable
-heights fail with `FormatLimit`. Standalone zero `style:line-spacing` resets to normal. Other
-extra leading, nonzero pixels, font-independent spacing and concurrent minimum and extra leading
-need loss permission. Writer can clamp percentages below 50%.
+Proportions round to 1/240 of a line and lengths to twips. Nonpositive or
+unrepresentable heights fail with `FormatLimit`. Standalone zero `style:line-spacing`
+resets to normal. Other extra leading, nonzero pixels, font-independent spacing
+and combined minimum height and extra leading need loss permission. Writer
+can clamp percentages below 50%.
 
 Word uses paragraph-mark metrics for blank paragraphs and final empty lines. Font-dependent
 differences from Writer's paragraph defaults or break formatting, including differently styled
