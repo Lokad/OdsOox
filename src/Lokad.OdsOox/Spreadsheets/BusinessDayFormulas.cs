@@ -46,7 +46,7 @@ internal sealed partial class OpenFormula
             && IsCalcWorksheetFormula() && IsDirectLocalFormulaCell(startArgument) && IsDirectLocalFormulaCell(endArgument)
             && (!intl || IsDirectLocalFormulaCell(call.Arguments[weekendIndex]));
         var holidayName = completeHolidayColumn ? ReadWorkbookHolidayColumn(call.Arguments[holidayIndex]) : null;
-        var useHolidayArray = completeHolidayColumn && (holidayName is not null || IsLiveHolidayColumn(call.Arguments[holidayIndex]));
+        var useHolidayArray = completeHolidayColumn && (holidayName is not null || SingleSheetFormulaColumn(call.Arguments[holidayIndex]) is not null);
         var weekendText = intl && useHolidayArray ? WeekendTextPolicy.Networkdays : WeekendTextPolicy.PassThrough;
         var calendar = BindBusinessCalendar(call, scope, truncateHolidays: false, holidayName, weekendText);
         if (calendar is null) { return null; }
@@ -81,15 +81,6 @@ internal sealed partial class OpenFormula
             && lookupNames.IsVisibleFixedWorkbookColumn(token.Text, context.Sheet) ? token.Text : null;
     }
 
-    private bool IsLiveHolidayColumn((int Start, int End) argument)
-    {
-        var (first, last) = Unwrap(argument);
-        return last == first + 1 && tokens[first] is
-            { AuthoredReference: true, ContainsAbsentWorksheet: false, Area: { } area }
-            && area.First.Shape == 0 && area.Last.Shape == 0 && area.First.Column == area.Last.Column
-            && area.First.Row < area.Last.Row && SameWorksheet(area);
-    }
-
     private string? CompileWorkday(MappedCall call, bool complete)
     {
         if (!BusinessDayArguments(call)) { return null; }
@@ -115,7 +106,7 @@ internal sealed partial class OpenFormula
             && IsDirectLocalFormulaCell(startArgument) && IsDirectLocalFormulaCell(offsetArgument)
             && IsDirectLocalFormulaCell(call.Arguments[2]);
         var holidayName = completeHolidayColumn ? ReadWorkbookHolidayColumn(call.Arguments[3]) : null;
-        var useHolidayArray = completeHolidayColumn && (holidayName is not null || IsLiveHolidayColumn(call.Arguments[3]));
+        var useHolidayArray = completeHolidayColumn && (holidayName is not null || SingleSheetFormulaColumn(call.Arguments[3]) is not null);
         var weekendText = useHolidayArray ? WeekendTextPolicy.Workday : WeekendTextPolicy.PassThrough;
         var calendar = BindBusinessCalendar(call, scope, truncateHolidays: !intl, holidayName, weekendText);
         if (calendar is null) { return null; }

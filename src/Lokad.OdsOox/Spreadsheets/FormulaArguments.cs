@@ -95,6 +95,15 @@ internal sealed partial class OpenFormula
         return string.Equals(first, area.Last.Sheet ?? first, StringComparison.OrdinalIgnoreCase);
     }
 
+    private FormulaArea? SingleSheetFormulaColumn((int Start, int End) argument)
+    {
+        var (first, last) = Unwrap(argument);
+        return last == first + 1 && tokens[first] is
+            { AuthoredReference: true, ContainsAbsentWorksheet: false, Area: { } area }
+            && area.First.Shape == 0 && area.Last.Shape == 0 && area.First.Column == area.Last.Column
+            && area.First.Row < area.Last.Row && SameWorksheet(area) ? area : null;
+    }
+
     private const string RegexLiteralOperators = "\\.^$|?*+()[]{}";
 
     private string? RegexLiteral(string source, string role)
