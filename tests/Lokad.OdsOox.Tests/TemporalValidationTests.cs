@@ -430,6 +430,55 @@ public sealed class TemporalValidationTests
         });
     }
 
+    [Theory]
+    [InlineData(true, true, false, "D6:E6", true)]
+    [InlineData(true, true, true, "D6:E7", true)]
+    [InlineData(true, false, true, "D6:D7", false)]
+    [InlineData(false, true, false, "D6:E6", false)]
+    public async Task BlankDeniedSameRowDateBoundsTrackQualifiedCalcGroups(bool calcProducer, bool multiColumn,
+        bool multiRow, string range, bool tracked)
+    {
+        var rule = Rule("Interval", "date", "-is-between([.B6],[.H6])", "false", "Entry.D6");
+        var rows = "<table:table-row table:number-rows-repeated=\"5\"/>" + BoundCell("Interval", multiColumn);
+        if (multiRow) { rows += BoundCell("Interval", multiColumn); }
+        using var source = SpreadsheetStyleTests.Package("", "",
+            $"<table:content-validations>{rule}</table:content-validations>" + SpreadsheetValidationTests.Table(rows));
+        if (calcProducer)
+        {
+            MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        }
+        await SpreadsheetCommentTests.Check(source, zip =>
+        {
+            var ns = SpreadsheetPrintTests.S;
+            var target = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+            Assert.Equal(range, (string?)target.Attribute("sqref"));
+            Assert.Equal("date", (string?)target.Attribute("type"));
+            Assert.Equal("between", (string?)target.Attribute("operator"));
+            Assert.Equal("0", (string?)target.Attribute("allowBlank"));
+            var lowerFormula = Assert.Single(target.Elements(ns + "formula1")).Value;
+            if (!tracked)
+            {
+                Assert.StartsWith("IF(ISBLANK(D6),NA(),", lowerFormula);
+                Assert.Null(zip.GetEntry("xl/worksheets/sheet2.xml"));
+                return;
+            }
+
+            var upperFormula = Assert.Single(target.Elements(ns + "formula2")).Value;
+            Assert.StartsWith("IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4))),NA(),", lowerFormula);
+            Assert.Equal(255, lowerFormula.Length + 1);
+            Assert.Equal(201, upperFormula.Length + 1);
+            Assert.All(new[] { lowerFormula, upperFormula }, formula =>
+            {
+                Assert.Contains("INDIRECT(_OdsOox.T00001,0)", formula);
+                Assert.Contains("INDIRECT(_OdsOox.T00002,0)", formula);
+            });
+            var helpers = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml").Descendants(ns + "c").ToArray();
+            Assert.Equal(["R[0]C[-2]", "R[0]C[4]"], helpers.Select(q => q.Element(ns + "v")?.Value));
+            Assert.Contains("COLUMN('Entry'!$B$6)-COLUMN('Entry'!$D$6)", helpers[0].Element(ns + "f")?.Value);
+            Assert.Contains("COLUMN('Entry'!$H$6)-COLUMN('Entry'!$D$6)", helpers[1].Element(ns + "f")?.Value);
+        });
+    }
+
     [Fact]
     public async Task SameRowTimeAndDateRulesTrackTheirOwnAdjacentBounds()
     {

@@ -69,13 +69,13 @@ internal sealed partial class SpreadsheetValidations
     }
 
     private static bool IsGroupedTemporalTracker(ValidationOperand first, ValidationOperand second, string operation,
-        bool allowEmpty, bool time)
+        bool allowEmpty, bool allowBlankDeniedSameRow)
     {
         if (first is not LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false } lower }
             || second is not LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false } upper }) { return false; }
         if (lower.Row == 0)
         {
-            return operation == "between" && (allowEmpty || time)
+            return operation == "between" && (allowEmpty || allowBlankDeniedSameRow)
                 && lower.Column < 0 && upper is { Row: 0, Column: > 0 };
         }
         if (lower.Row > 0) { return false; }
@@ -136,7 +136,7 @@ internal sealed partial class SpreadsheetValidations
     private static bool FitsGroupedTemporalRange(string type, LocalValidationOperand first, ValidationRange binding)
     {
         if (first.Offset.Row != 0) { return binding.FirstRow < binding.LastRow; }
-        if (binding.FirstColumn < binding.LastColumn) { return binding.Rule.AllowEmpty; }
+        if (binding.FirstColumn < binding.LastColumn) { return binding.Rule.AllowEmpty || type == "date"; }
         return type == "time" && binding.FirstRow < binding.LastRow;
     }
 

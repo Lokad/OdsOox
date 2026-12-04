@@ -269,7 +269,8 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             hasUntrackedDateIntervalRowOffset = true;
         }
         var trackTemporal = type == "time" || type == "date" && formulas.DateCalendarSupported;
-        var groupedOrigin = (recipientDate || trackTemporal && IsGroupedTemporalTracker(lower, upper, op, allowEmpty, type == "time"))
+        var groupedOrigin = (recipientDate || trackTemporal
+            && IsGroupedTemporalTracker(lower, upper, op, allowEmpty, type == "time" || defaultDate))
             && localOrigin is { } location && formulas.ValidationSourceSheet(location.Sheet) is { } owner
             ? location with { Sheet = owner } : (OpenFormula.LocalValidationBase?)null;
         var groupedCallerGuard = date1904 && (absoluteLower && (absoluteUpper || FitsDateLiteral(second, upper, allowEmpty))
