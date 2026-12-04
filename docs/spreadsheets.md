@@ -1159,6 +1159,9 @@ syntax and arbitrary editable regex keys require loss permission.
 literals, numeric comparisons, empty strings and whole-cell text equality
 or inequality. Names and validation helpers need fixed sheets and axes.
 Single-cell arrays distinguish numbers, text, logicals, blanks and errors.
+Standalone `COUNTIF` with literal criteria over a direct bounded local area
+keeps `#REF!` when the entire area is deleted, provided the reference check fits
+the XLSX formula limits. A live area with no matches still gives zero.
 
 | Functions | Range and result rules |
 | --- | --- |

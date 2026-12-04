@@ -117,6 +117,27 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("COUNTIF([.A1:.B3];1)", "A1:B3", true)]
+    [InlineData("""COUNTIF([.A1:.C1];"")""", "A1:C1", true)]
+    [InlineData("COUNTIF([.A1];TRUE())", "A1", true)]
+    [InlineData("1+COUNTIF([.A1:.B3];1)", "A1:B3", false)]
+    [InlineData("COUNTIF([.A:.A];1)", "A:A", false)]
+    [InlineData("SUMIF([.A1:.B3];1)", "A1:B3", false)]
+    public async Task StandaloneCountIfDistinguishesDeletedLocalAreasFromZeroMatches(string source, string range, bool guarded)
+    {
+        using var input = Input(source);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.Equal(guarded, formula.Value.StartsWith($"IF(IFERROR(ISREF({range}),FALSE()),SUMPRODUCT(", StringComparison.Ordinal));
+        if (guarded) { Assert.EndsWith(",INDEX(0,2,1))", formula.Value, StringComparison.Ordinal); }
+    }
+
+    [Theory]
     [InlineData("COUNTIF", ">=")]
     [InlineData("COUNTIF", ">")]
     [InlineData("COUNTIF", "<=")]

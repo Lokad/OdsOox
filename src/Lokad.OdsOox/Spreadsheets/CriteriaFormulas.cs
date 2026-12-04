@@ -31,7 +31,15 @@ internal sealed partial class OpenFormula
         if (wholeCell && TryCompileLiveOrderedCriteria(call, reference, sum) is { } ordered) { return ordered; }
         var predicate = CriteriaPredicate(call.Arguments[1], reference, out var predicateDepth);
         if (predicate is null) { return null; }
-        return CompileCriteriaResult(call.Name, predicate, sum, predicateDepth);
+        var guardReference = wholeCell && call.Name == "COUNTIF" && !namedDefinition && !validationScalar && !validationRange
+            && !InArrayCalculation() && IsDirectLocalCriteriaArea(call.Arguments[0]);
+        var expression = CompileCriteriaResult(call.Name, predicate, sum, predicateDepth);
+        if (!guardReference) { return expression; }
+
+        // Criteria masks intentionally ignore errors in live cells. Preserve a lost range
+        // separately so deleting the whole input cannot look like an empty set of matches.
+        var guarded = GuardCriteriaReference($"ISREF({reference})", expression);
+        return guarded.Length <= MaxFormulaLength && FitsNesting(guarded) ? guarded : expression;
     }
 
     private string? TryCompileLiveOrderedCriteria(MappedCall call, string range, string values)
@@ -159,22 +167,33 @@ internal sealed partial class OpenFormula
 
         // A missing value range remains #REF! in Calc, including after reload.
         // Leave criterion range failures to native Calc, where reload can change their error code.
-        if (first == 1) { native = GuardReference($"ISREF({values})", native); }
+        if (first == 1) { native = GuardCriteriaReference($"ISREF({values})", native); }
         var valueReference = first == 1 ? $"ISREF({values})," : "";
         var valueSize = first == 1 ? $",ROWS({values})=ROWS({range})" : "";
         excel = $"IF(AND(ROWS({other})=ROWS({range}){valueSize}),{excel},VALUE(\"range size\"))";
-        excel = GuardReference($"AND({valueReference}ISREF({other}),ISREF({range}))", excel);
+        excel = GuardCriteriaReference($"AND({valueReference}ISREF({other}),ISREF({range}))", excel);
         // Calc gives a live threshold error priority over failed vectors in either order.
         var input = criterion.Input;
-        var expression = GuardReference($"ISREF({criterion.Reference})",
+        var expression = GuardCriteriaReference($"ISREF({criterion.Reference})",
             $"IF(ISERROR({input}),{input},IF({CalcRegexAvailable},{native},{excel}))");
         CheckNesting(expression, call.Name);
         context.Unsupported(call.Name is MinIfs or MaxIfs
             ? "The XLSX MINIFS or MAXIFS formula retains #REF! for a deleted criteria range. Calc can reopen the ODS with Err:504 for that range. Lossy conversion retains the live criteria."
             : "The XLSX COUNTIFS or SUMIFS formula retains #REF! for a deleted criteria range. Calc can reopen the ODS with Err:504 for that range. Lossy conversion retains the live criteria.");
         return expression;
+    }
 
-        static string GuardReference(string test, string value) => $"IF(IFERROR({test},FALSE()),{value},{ReferenceErrorFormula})";
+    private static string GuardCriteriaReference(string test, string value)
+        => $"IF(IFERROR({test},FALSE()),{value},{ReferenceErrorFormula})";
+
+    private bool IsDirectLocalCriteriaArea((int Start, int End) argument)
+    {
+        var (start, end) = Unwrap(argument);
+        return end == start + 1 && tokens[start] is
+        {
+            AuthoredReference: true, ContainsAbsentWorksheet: false,
+            Area: { First: { Sheet: null, Shape: 0 }, Last: { Sheet: null, Shape: 0 } }
+        };
     }
 
     private bool IsLocalCriteriaVector((int Start, int End) argument, out int length)
