@@ -1481,6 +1481,10 @@ empty style sections and preserve the generator as a workbook application proper
   widths. Other spacing requires loss permission. Blanks leave gaps. Negative values keep series
   paint, which defaults to light blue with black outlines. Rectangular categories keep editable
   levels when every value series uses one direction and matches their point count.
+  Automatic worksheet-linked clustered columns can use one series per value axis with shared
+  text categories and default spacing. Primary columns come first. The two groups overlap at
+  each category and keep separate value scales. Authored side-by-side separation and other
+  dual-axis layouts require loss permission.
 - **Areas** use categories at tick marks, solid fills and outlines, and overlapping, stacked or
   percentage grouping. Blanks default to zero, with gaps allowed in overlapping areas. Rotation,
   gaps in stacks and connecting across blanks require loss permission.

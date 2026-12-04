@@ -82,7 +82,7 @@ internal static class XlsxChartWriter
         { await WritePlotAsync(SpreadsheetChartKind.Line, lineStart, primaryLineEnd, false).ConfigureAwait(false); }
         if (chart.SecondaryAxis is { } secondary)
         {
-            await WritePlotAsync(stockVolume ? SpreadsheetChartKind.Stock : SpreadsheetChartKind.Line,
+            await WritePlotAsync(chart.LineSeriesStart.HasValue ? SpreadsheetChartKind.Line : chart.Kind,
                 secondary.FirstSeries, chart.Series.Count, true).ConfigureAwait(false);
         }
         if (!circular)

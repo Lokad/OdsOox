@@ -191,6 +191,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         public StyleUse UsedBy { get; set; }
         public bool? Vertical { get; init; }
         public bool? JapaneseCandlestick { get; init; }
+        public bool HasBarAxisGrouping { get; init; }
         public bool IsGraphicOnly { get; set; }
         public bool? Visible { get; init; }
         public ChartAxisCrossing Crossing { get; init; }
@@ -465,6 +466,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 {
                     Vertical = vertical,
                     JapaneseCandlestick = ReadBoolean("japanese-candle-stick"),
+                    HasBarAxisGrouping = reader.GetAttribute("group-bars-per-axis", Chart) is not null,
                     Visible = ReadBoolean("visible"),
                     Crossing = ReadCrossing(),
                     LabelPosition = ReadLabelPosition(),
@@ -1145,6 +1147,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         ChartDateIntervals? dateIntervals = null;
         var qualifiedDateLinePlot = false;
         var qualifiedDateColumnPlot = false;
+        var qualifiedSecondaryColumnPlot = false;
         var worksheetSecondaryLine = false;
         var hasStockVolume = false;
         await ChildrenAsync(xml, async () =>
@@ -1236,10 +1239,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     && (secondaryYAxis is null || dateIntervals?.Major?.Unit is (null or ChartDateIntervalUnit.Days)
                         && dateIntervals?.Minor?.Unit is (null or ChartDateIntervalUnit.Days))
                     && !smooth && blankMode == ChartBlankMode.Gap;
-                qualifiedDateColumnPlot = worksheetDateColumn && qualifiedPlotAttributes && !plotVertical
+                var automaticClusteredColumns = worksheetDateColumn && qualifiedPlotAttributes && !plotVertical
                     && grouping == ChartGrouping.Standard && !manualPosition && !manualSize
-                    && style?.HasThreeDimensionalProperty != true && style?.BlankMode is (null or ChartBlankMode.Gap)
-                    && lineSeriesStart is null && secondaryXAxis is null && secondaryYAxis is null;
+                    && style?.HasThreeDimensionalProperty != true && style?.BlankMode is (null or ChartBlankMode.Gap);
+                qualifiedDateColumnPlot = automaticClusteredColumns && lineSeriesStart is null
+                    && secondaryXAxis is null && secondaryYAxis is null;
+                qualifiedSecondaryColumnPlot = automaticClusteredColumns && style?.HasBarAxisGrouping != true
+                    && secondaryXAxis is null && HasDefaultColumnSpacing(yAxis?.Style) && HasDefaultColumnSpacing(secondaryYAxis?.Style);
                 if (automaticLegendLayout && worksheetLinked)
                 {
                     var markerOnlyRadar = lineRadar && series.Count != 0 && series[0].Stroke.Visible == false;
@@ -1347,8 +1353,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             CompleteLegendPaint(plainLegendPlot && manualLayout is null && qualifiedLocalTable);
         }
         CompleteLegendPaint(false);
+        var dualColumns = bars && secondarySeriesStart is not null && lineSeriesStart is null;
         var dateCategoryFormat = BindDateCategoryFormat();
-        if ((worksheetLine || worksheetDateColumn) && dateCategory && dateCategoryFormat is null && valid)
+        if ((worksheetLine || worksheetDateColumn) && dateCategory && dateCategoryFormat is null && valid && !dualColumns)
         {
             context.Unsupported(worksheetLine
                 ? secondarySeriesStart is not null
@@ -1446,6 +1453,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 : "A bar or column chart requires one category range and equally sized worksheet series. The chart is omitted.");
             return null;
         }
+        if (dualColumns && (!qualifiedSecondaryColumnPlot || dateCategory || categories is not { IsRectangle: false }
+            || secondarySeriesStart != 1 || series.Count != 2))
+        {
+            context.Unsupported("A secondary column axis requires an automatic clustered worksheet plot with one series per axis, shared text categories, default spacing and overlapping axis groups. The chart is omitted.");
+            return null;
+        }
         if (line && secondarySeriesStart is not null
             && (!worksheetSecondaryLine || categories is not { IsRectangle: false } sharedCategories
                 || series.Exists(item => item.Values.Count != sharedCategories.Count)))
@@ -1500,6 +1513,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             StockPaint = stock && stockWick is { } wick && stockGain is { } gain && stockLoss is { } loss
                 ? new(wick, gain, loss) : null
         };
+
+        static bool HasDefaultColumnSpacing(ChartStyle? style) => style?.GapWidth is (null or 100) && style?.Overlap is (null or 0);
 
         bool TryReadDateInterval(string unitName, string valueName, out ChartDateInterval? interval)
         {
@@ -2339,6 +2354,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var attachedAxis = reader.GetAttribute("attached-axis", Chart);
             var usesSecondaryAxis = attachedAxis is not null && attachedAxis == secondaryYAxis?.Name;
             var secondaryLine = worksheetSecondaryLine && secondaryYAxis is not null;
+            var secondaryColumn = worksheetDateColumn && !horizontalBars && grouping == ChartGrouping.Standard
+                && seriesKind == SpreadsheetChartKind.Bar && usesSecondaryAxis;
+            var earlierSecondaryColumns = bars && secondarySeriesStart is not null && lineSeriesStart is null;
             var volume = stock && series.Count == 0 && seriesKind == SpreadsheetChartKind.Bar
                 && secondaryYAxis is not null && attachedAxis is not null && attachedAxis == yAxis?.Name;
             var stockPrice = stock && hasStockVolume && seriesKind == kind && usesSecondaryAxis;
@@ -2346,8 +2364,14 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var compatibleSeries = volume || overlay || seriesKind == kind || (doughnut && seriesKind == SpreadsheetChartKind.Pie);
             if (!compatibleSeries || attachedAxis is not null && (!(bars || radar || bubble || stock || secondaryLine) ||
                 attachedAxis == xAxis?.Name || attachedAxis == secondaryXAxis?.Name ||
-                (usesSecondaryAxis ? !overlay && !stockPrice && !secondaryLine : attachedAxis != yAxis?.Name)))
+                (usesSecondaryAxis ? !overlay && !stockPrice && !secondaryLine && !secondaryColumn : attachedAxis != yAxis?.Name)))
             { valid = false; await OmitAsync(xml, "Mixed series and explicit alternate axes are unsupported.").ConfigureAwait(false); return; }
+            if (secondaryColumn && series.Count == 0 || earlierSecondaryColumns && (overlay || !usesSecondaryAxis))
+            {
+                valid = false;
+                await OmitAsync(xml, "Secondary-axis columns must follow the primary columns and use only column series.").ConfigureAwait(false);
+                return;
+            }
             if (overlay && (horizontalBars || grouping == ChartGrouping.PercentStacked || series.Count == 0)
                 || !overlay && lineSeriesStart.HasValue)
             {

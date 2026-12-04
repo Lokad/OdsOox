@@ -327,6 +327,111 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
         SpreadsheetChartTests.Write(zip, "content.xml", sheet);
     }, Source);
 
+    [Fact]
+    public async Task OverlappingColumnsKeepSeparateValueScalesAndOneEditableCategoryRange()
+    {
+        using var source = await AlterChartAsync(MakeDualColumns);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var plot = Assert.Single(chart.Descendants(NativeChart + "plotArea"));
+        Assert.Empty(plot.Elements(NativeChart + "lineChart"));
+        var columns = plot.Elements(NativeChart + "barChart").ToArray();
+        Assert.Equal(2, columns.Length);
+        Assert.All(columns, group =>
+        {
+            Assert.Equal("col", Value(group, "barDir"));
+            Assert.Equal("clustered", Value(group, "grouping"));
+            Assert.Equal("100", Value(group, "gapWidth"));
+        });
+        Assert.Equal(new[] { "1", "2" }, columns[0].Elements(NativeChart + "axId").Select(axis => (string?)axis.Attribute("val")));
+        Assert.Equal(new[] { "3", "4" }, columns[1].Elements(NativeChart + "axId").Select(axis => (string?)axis.Attribute("val")));
+        Assert.Equal(new[] { "0", "1" }, plot.Elements(NativeChart + "catAx").Select(axis => Value(axis, "delete")));
+        var valueAxes = plot.Elements(NativeChart + "valAx").ToArray();
+        Assert.Equal(new[] { "1", "3" }, valueAxes.Select(axis => Value(axis, "crossAx")));
+        Assert.Equal(new[] { "l", "r" }, valueAxes.Select(axis => Value(axis, "axPos")));
+        Assert.All(valueAxes, axis => Assert.Equal("between", Value(axis, "crossBetween")));
+        Assert.Equal(new[] { "5", "250" }, valueAxes.Select(axis => Value(axis, "majorUnit")));
+        var series = columns.Select(group => Assert.Single(group.Elements(NativeChart + "ser"))).ToArray();
+        Assert.Equal(new[] { "'Chart data'!$B$1", "'Chart data'!$C$1" },
+            series.Select(item => ReadSeriesReference(item, "tx", "strRef")));
+        Assert.Equal(new[] { "'Chart data'!$B$2:$B$4", "'Chart data'!$C$2:$C$4" },
+            series.Select(item => ReadSeriesReference(item, "val", "numRef")));
+        Assert.All(series, item => Assert.Equal("'Chart data'!$A$2:$A$4", ReadSeriesReference(item, "cat", "strRef")));
+
+        static string? Value(XElement node, string key) => (string?)node.Element(NativeChart + key)?.Attribute("val");
+        static string? ReadSeriesReference(XElement series, string field, string carrier) =>
+            series.Element(NativeChart + field)?.Element(NativeChart + carrier)?.Element(NativeChart + "f")?.Value;
+    }
+
+    [Theory]
+    [InlineData("separated", "default spacing and overlapping axis groups")]
+    [InlineData("secondary spacing", "default spacing and overlapping axis groups")]
+    [InlineData("three series", "one series per axis")]
+    [InlineData("secondary first", "must follow the primary columns")]
+    [InlineData("mixed line", "use only column series")]
+    public async Task UnqualifiedDualColumnsOmitTheChartWithLossPermission(string profile, string message)
+    {
+        using var source = await AlterChartAsync(document =>
+        {
+            MakeDualColumns(document);
+            var series = document.Descendants(Chart + "series").ToArray();
+            switch (profile)
+            {
+                case "separated":
+                    Properties("Plot").SetAttributeValue(Chart + "group-bars-per-axis", "false");
+                    break;
+                case "secondary spacing":
+                    Properties("Index").SetAttributeValue(Chart + "gap-width", "80");
+                    break;
+                case "three series":
+                    var third = new XElement(series[0]);
+                    third.SetAttributeValue(Chart + "values-cell-range-address", "'Chart data'.D2:D4");
+                    third.SetAttributeValue(Chart + "label-cell-address", "'Chart data'.D1");
+                    series[0].AddAfterSelf(third);
+                    break;
+                case "secondary first":
+                    series[1].Remove();
+                    series[0].AddBeforeSelf(series[1]);
+                    break;
+                case "mixed line":
+                    var last = new XElement(series[1]);
+                    last.SetAttributeValue(Chart + "class", "chart:line");
+                    series[1].AddAfterSelf(last);
+                    break;
+            }
+
+            XElement Properties(string name)
+            {
+                var style = document.Descendants(Style + "style").Single(item => (string?)item.Attribute(Style + "name") == name);
+                return Assert.Single(style.Elements(Style + "chart-properties"));
+            }
+        });
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Part == "Chart1/content.xml"
+            && diagnostic.Message.Contains(message, StringComparison.Ordinal));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.DoesNotContain(zip.Entries, entry => entry.FullName.StartsWith("xl/charts/", StringComparison.Ordinal));
+        Assert.Equal(0, budget.Current);
+    }
+
+    private static void MakeDualColumns(XDocument document)
+    {
+        var series = document.Descendants(Chart + "series").ToArray();
+        series[1].Remove();
+        series[2].SetAttributeValue(Chart + "class", "chart:bar");
+        document.Descendants(Style + "style").Single(item => (string?)item.Attribute(Style + "name") == "Third").Remove();
+        var second = document.Descendants(Style + "style").Single(item => (string?)item.Attribute(Style + "name") == "Second");
+        Assert.Single(second.Elements(Style + "chart-properties")).Remove();
+    }
+
     private static void MakeOrdinaryLines(XDocument document)
     {
         Assert.Single(document.Descendants(Chart + "chart")).SetAttributeValue(Chart + "class", "chart:line");
