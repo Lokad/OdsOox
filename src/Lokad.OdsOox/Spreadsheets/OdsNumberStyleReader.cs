@@ -15,6 +15,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     internal const string CanadianEnglishLocale = "1009";
     internal const string FrenchLocale = "40C";
     internal const string SpanishLocale = "C0A";
+    internal const string MexicanSpanishLocale = "80A";
     internal const string NetherlandsDutchLocale = "413";
     private const string HebrewLocale = "40D";
     internal const string JapaneseLocale = "411";
@@ -90,7 +91,11 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var regionalCurrencySymbol = kind == NumberFormatKind.Currency && scope == StyleScope.Named
             ? locale switch
             {
-                BritishEnglishLocale => "£", CanadianEnglishLocale => "$", FrenchLocale => "€", JapaneseLocale => "￥", _ => null
+                BritishEnglishLocale => "£",
+                CanadianEnglishLocale or MexicanSpanishLocale => "$",
+                FrenchLocale => "€",
+                JapaneseLocale => "￥",
+                _ => null
             }
             : null;
         var signProfile = !chart && (englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
@@ -758,7 +763,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 NumberFormatKind.Currency when regionalCurrencySymbols == 1 => (locale, signMask) switch
                 {
                     (BritishEnglishLocale, "0" or "0.00" or "#,##0.00") => "\"£\"" + signMask,
-                    (CanadianEnglishLocale, "0.00" or "#,##0.00") => "\"$\"" + signMask,
+                    (CanadianEnglishLocale or MexicanSpanishLocale, "0.00" or "#,##0.00") => "\"$\"" + signMask,
                     (FrenchLocale, "0") => "0\" \"\"€\"",
                     (JapaneseLocale, "0" or "#,##0") => "\"￥\"" + signMask,
                     _ => null
@@ -1361,7 +1366,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "es-es" => SpanishLocale,
             "es-gt" => "100A",
             "es-hn" => "480A",
-            "es-mx" => "80A",
+            "es-mx" => MexicanSpanishLocale,
             "es-ni" => "4C0A",
             "es-pa" => "180A",
             "es-pe" => "280A",

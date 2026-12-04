@@ -312,7 +312,7 @@ public sealed class SpreadsheetNumberFormatTests
     public Task NamedBritishPoundSignPairRequiresMatchingWholeUnitsAndRedNegatives(string precision, bool grouped,
         string positiveCountry, string positiveSymbol, string negativeCountry, string negativeSymbol, bool red, bool qualified) =>
         AssertNamedCurrencySignPair("en", "GB", "GBP", precision, grouped, grouped, positiveCountry, positiveSymbol,
-            negativeCountry, negativeSymbol, red, qualified ? """[$£-809]0;[RED]\([$£-809]0\)""" : null);
+            "en", negativeCountry, negativeSymbol, red, qualified ? """[$£-809]0;[RED]\([$£-809]0\)""" : null);
 
     [Theory]
     [InlineData(false, false, "GB", "£", """[$£-809]0.00;[RED]\([$£-809]0.00\)""")]
@@ -322,7 +322,7 @@ public sealed class SpreadsheetNumberFormatTests
     public Task NamedBritishPenceSignPairRequiresMatchingMasksAndPoundSigns(bool positiveGrouped, bool negativeGrouped,
         string negativeCountry, string negativeSymbol, string? expected) =>
         AssertNamedCurrencySignPair("en", "GB", "GBP", "2", positiveGrouped, negativeGrouped, "GB", "£",
-            negativeCountry, negativeSymbol, true, expected);
+            "en", negativeCountry, negativeSymbol, true, expected);
 
     [Theory]
     [InlineData("2", false, false, "CA", true, """[$$-1009]0.00;[RED]\([$$-1009]0.00\)""")]
@@ -334,7 +334,7 @@ public sealed class SpreadsheetNumberFormatTests
     public Task NamedCanadianDollarSignPairRequiresMatchingCentsAndRedNegatives(string precision, bool positiveGrouped,
         bool negativeGrouped, string symbolCountry, bool red, string? expected) =>
         AssertNamedCurrencySignPair("en", "CA", "CAD", precision, positiveGrouped, negativeGrouped, symbolCountry, "$",
-            symbolCountry, "$", red, expected);
+            "en", symbolCountry, "$", red, expected);
 
     [Theory]
     [InlineData("0", false, false, "￥", true, """[$￥-411]0;[RED]\([$￥-411]0\)""")]
@@ -346,10 +346,22 @@ public sealed class SpreadsheetNumberFormatTests
     public Task NamedJapaneseYenSignPairRequiresMatchingWholeUnitsAndYenSigns(string precision, bool positiveGrouped,
         bool negativeGrouped, string symbol, bool red, string? expected) =>
         AssertNamedCurrencySignPair("ja", "JP", "JPY", precision, positiveGrouped, negativeGrouped, "JP", symbol,
-            "JP", symbol, red, expected);
+            "ja", "JP", symbol, red, expected);
+
+    [Theory]
+    [InlineData("2", false, false, "es", "MX", true, """[$$-80A]0.00;[RED]\([$$-80A]0.00\)""")]
+    [InlineData("2", true, true, "es", "MX", true, """[$$-80A]#,##0.00;[RED]\([$$-80A]#,##0.00\)""")]
+    [InlineData("2", false, true, "es", "MX", true, null)]
+    [InlineData("3", false, false, "es", "MX", true, null)]
+    [InlineData("2", false, false, "en", "US", true, null)]
+    [InlineData("2", false, false, "es", "MX", false, null)]
+    public Task NamedMexicanPesoSignPairRequiresMatchingCentsAndCurrencyTags(string precision, bool positiveGrouped,
+        bool negativeGrouped, string negativeLanguage, string negativeCountry, bool red, string? expected) =>
+        AssertNamedCurrencySignPair("es", "MX", "MXN", precision, positiveGrouped, negativeGrouped, "MX", "$",
+            negativeLanguage, negativeCountry, "$", red, expected);
 
     private static async Task AssertNamedCurrencySignPair(string language, string country, string unit, string precision, bool positiveGrouped,
-        bool negativeGrouped, string positiveCountry, string positiveSymbol, string negativeCountry, string negativeSymbol, bool red,
+        bool negativeGrouped, string positiveCountry, string positiveSymbol, string negativeLanguage, string negativeCountry, string negativeSymbol, bool red,
         string? expected)
     {
         const string unsupported = "Conditional, colored or extended number-format properties are not implemented.";
@@ -362,7 +374,7 @@ public sealed class SpreadsheetNumberFormatTests
               </number:currency-style>
               <number:currency-style style:name="Negative" number:language="{language}" number:country="{country}">
                 {paint}<number:text>(</number:text>
-                <number:currency-symbol number:language="{language}" number:country="{negativeCountry}">{negativeSymbol}</number:currency-symbol>{Number(negativeGrouped)}
+                <number:currency-symbol number:language="{negativeLanguage}" number:country="{negativeCountry}">{negativeSymbol}</number:currency-symbol>{Number(negativeGrouped)}
                 <number:text>)</number:text>
                 <style:map style:condition="value()&gt;=0" style:apply-style-name="Nonnegative"/>
               </number:currency-style>
