@@ -5,18 +5,16 @@ See the [usage example](../README.md#use-the-library) and
 
 ## Packages and values
 
-ODS input uses ODF 1.2–1.4, single-disk ZIP32, UTF-8 part names and stored or deflate compression.
-The first entry is the stored mimetype with no local extra field and agrees with the manifest.
-The reader checks package identities, paths, headers, manifest references and consumed-part CRCs.
-Encryption, ZIP64, DTDs and external XML entities are unsupported. Empty script and event
-registries are accepted. Script code, event bindings and unknown registry content require loss
-permission and are omitted.
+ODS input uses ODF 1.2–1.4 in single-disk ZIP32 with UTF-8 part names and stored or deflate
+compression. The first entry is the stored mimetype, with no local extra field and a matching
+manifest entry. The reader checks identities, paths, headers, manifest references and CRCs of
+consumed parts. Encryption, ZIP64, DTDs and external XML entities are unsupported. Empty script
+and event registries are accepted. Other registry content needs loss permission and is omitted.
 
-Schema validation is separate. Omitted column declarations are accepted for compatibility. See
-`tests/fixtures/SOURCE-SCHEMA.md` in the source checkout for schema-valid and compatibility inputs.
-Output uses Transitional SpreadsheetML/OPC, inline strings and deterministic order and timestamps.
-ZIP32 output is limited to 65,534 parts and sizes and offsets below the ZIP64 sentinel. Worksheet
-names survive. Unrepresentable names and case-insensitive duplicates fail.
+The reader accepts omitted column declarations. `tests/fixtures/SOURCE-SCHEMA.md` in the source
+checkout records schema and compatibility checks. Output uses Transitional SpreadsheetML/OPC,
+inline strings and fixed timestamps and ordering. ZIP32 output allows 65,534 parts, with sizes
+and offsets below the ZIP64 sentinel. Unrepresentable or case-insensitively duplicate sheet names fail.
 
 | Source | Mapping |
 | --- | --- |
@@ -36,11 +34,11 @@ Limits are 1,048,576 rows, 16,384 columns and 32,767 UTF-16 code units per cell/
 The converter checks repeat arithmetic before expansion. Unknown scalar types and unmapped temporal
 domains fail under both policies.
 
-The native error type is available in ODF 1.4. Use `office:value-type="error"` with a nonempty
-`office:string-value`, as specified by the schema. The prose-only `office:error` attribute,
-unknown codes and display-only errors fail under both policies. Constants and caches accept
-`#DIV/0!`, `#NAME?`, `#N/A`, `#NULL!`, `#NUM!`, `#REF!` and `#VALUE!`. The same tokens in ordinary
-strings stay text. Unsupported captions or rich error formatting require loss permission.
+ODF 1.4 errors use `office:value-type="error"` and a nonempty `office:string-value`.
+Constants and caches accept `#DIV/0!`, `#NAME?`, `#N/A`, `#NULL!`, `#NUM!`, `#REF!` and
+`#VALUE!`. Ordinary strings with those tokens stay text. The prose-only `office:error` attribute,
+unknown codes and display-only errors fail under both policies. Unsupported captions and rich
+error formatting need loss permission.
 
 Paragraph tabs, CR and LF in raw text become spaces. Spaces collapse across spans and trim at the
 ends. Explicit `text:s`, tabs, breaks and NBSP survive. Without `office:string-value`, lossy mode can
