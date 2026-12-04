@@ -851,95 +851,80 @@ deletion in Writer.
 
 ## Tracked changes
 
-Main-story and note insertions and paragraph-based deletions stay editable.
-Authors are required. Dates and authors follow the [comment limits](#comments).
-Changed paragraph marks preserve joins and restored breaks across paragraphs
-and repeated cells. Deleted content keeps supported spans, links, fields and
-PNG/JPEG/SVG pictures. Editors can add a caret paragraph to an empty story.
+Main-story and note insertions and paragraph-based deletions stay editable. Changed
+paragraph marks preserve joins and restored breaks across paragraphs and repeated cells.
+Deleted content keeps supported spans, links, fields and PNG/JPEG/SVG pictures. Authors
+are required. Dates and authors follow the [comment limits](#comments). Editors can
+add a caret paragraph to an empty story.
 
-A once-used inline deletion can keep earlier insertion history when Writer records both
-attributions in the same change region. Plain deleted text keeps its history. Direct
-paragraphs in the main body or a surviving note also keep plain text mixed with named
-text-only spans, including spaces between spans. Each span in a mixed sequence needs a
-non-whitespace character. Rejecting the deletion restores the earlier insertion as a
-separate review action. Other attachments or deleted content require loss permission to
-omit earlier history where the later deletion is supported.
+### Stacked changes
 
-A qualified Writer formatting range with a saved previous text style can keep an earlier
-insertion in the same change record. Both decisions remain editable. A stack missing the
-saved previous style still fails conversion.
+An inline deletion used once can retain an earlier insertion when Writer records both
+attributions in one change region. Plain text qualifies, as does text mixed with direct
+named spans in the main story or a surviving note. Each span in the mixed sequence needs
+non-whitespace text. Rejecting the deletion exposes the insertion as a separate review.
+Other attachments need loss permission to omit earlier history.
 
-A once-used inline deletion can keep earlier formatting when one styled text fragment
-sits between adjacent review ranges with the same prior style, author and date. In
-Writer, rejecting that deletion restores the text with its formatting review still
-pending. Other formatting attachments need loss permission.
+A formatting range with a saved prior text style can retain an earlier insertion in the
+same record. A missing prior style fails. A once-used inline deletion can also keep
+an earlier format change when one styled fragment lies between adjacent reviews with
+the same prior style, author and date. Writer rejection restores the text with the
+format review pending. Other formatting attachments need loss permission. A character
+format change within one ordinary paragraph restores prior properties and can yield
+separate native run and paragraph-mark revisions.
 
-A once-used leading deletion of two plain body paragraphs keeps both under one review decision.
-The first and empty join use the survivor's style. The second can keep a named style differing
-only in alignment, left indent and spacing before.
+### Structure and stories
 
-One plain body paragraph can move across its immediate neighbor in either
-direction under one review decision. The source point and whole destination
-paragraph must share move identity, text and attribution. The moved and
-surviving paragraphs use Default or Writer Standard, with up to 512 printable
-ASCII characters, ordinary single spaces and an empty same-style deletion join.
-An upward move can keep a separate inline insertion after surviving source text.
-Other moves keep supported insertions and deletions with loss permission.
+- **Paragraphs.** A once-used leading deletion keeps two plain body paragraphs under one
+  review. The first and empty join use the surviving style. The second may differ only
+  in named alignment, left indent and spacing before.
+- **Moves.** One plain body paragraph can move across its immediate neighbor. Its source
+  point and full destination share move identity, text and attribution. Both paragraphs
+  use Default or Writer Standard, up to 512 printable ASCII characters, single spaces
+  and an empty same-style join. An upward move can keep a separate inline insertion
+  after surviving source text. Other moves keep supported changes with loss permission.
+- **Rows.** Native changes require unmerged, unrepeated body rows outside headers, shared
+  cell attribution and `loext:text-changes-only=false`. Deletion needs one plain deleted
+  paragraph per cell. Insertion needs one terminal U+200D in the first cell's insertion
+  and at most one plain insertion per other cell. Other row changes keep supported text
+  history with loss permission.
+- **Numbered items.** A plain middle item in a top-level body list keeps decimal labels
+  with a period when the item and empty join share list and paragraph styles and the
+  change is at the next plain item. Reject restores the counter through contiguous plain
+  same-style items up to an explicit restart or list end, optionally across one explicit
+  backward continuation into a matching root list. A qualified historical restart keeps
+  a separate numbering review. Other restarts keep the surrounding counter. Nested lists,
+  overlaps, unresolved continuations and incompatible changes need loss permission.
+- **Page stories.** Ordinary paragraphs in visible default, first-page and even-page
+  headers and footers keep local insertions, deletions and marks. Word records
+  document-wide. Conflicting story settings need loss permission.
 
-Ordinary paragraphs in visible default, first-page and even-page headers and
-footers keep local insertions, deletions and marks. Word records document-wide.
-Conflicting story settings need loss permission.
+### Anchors in deletions
 
-Native row revisions require unmerged, unrepeated body rows outside headers,
-shared cell attribution and `loext:text-changes-only=false`. Deletion needs one
-plain deleted paragraph per cell. Insertion needs exactly one U+200D at the end
-of the first cell's insertion and at most one plain insertion per other cell.
-Other row changes keep supported text history with loss permission.
+An ordinary inline body deletion can keep static string getters in plain text and direct
+named spans. A once-used deletion can bind contained bookmark points and ranges around
+plain and styled text when all its getters and bookmarks qualify. Nested and overlapping
+ranges keep their endpoints. Word can expose an empty pending range or keep a boundary
+point on acceptance. Dangling references, crossing markers and other variable bindings
+need loss permission.
 
-Deleting a plain middle item in a top-level body list keeps decimal labels
-with a period. The removed and empty join paragraphs need matching list and
-paragraph styles. The change point starts the next plain item. Reject restores
-one native counter through the item and contiguous plain same-style items up
-to an ordinary explicit restart or list end. One explicit backward continuation
-can extend into a second matching ordinary root list. Other suffixes keep
-editable deleted text under surviving numbering. Explicit historical restarts,
-nested lists, overlaps, unresolved continuations and incompatible change points
-need loss permission. A qualified restart keeps historical numbering as a
-separate review decision. Other restarts keep the surrounding counter.
+With loss permission, a once-used plain body deletion can keep an automatic footnote or
+endnote with a simple body as one review. Word can count it while pending. A plain inline
+deletion can also keep one interior point comment and one static string getter in either
+order. Word can retain the historical cache after a variable edit and rejection. Writer
+can split the imported deletion into separate actions.
 
-Character-format changes with a prior text style use native run-property revisions within
-one ordinary paragraph. Reject restores prior run properties. One change can produce separate
-editable run and paragraph-mark revisions.
+### Recording and fallback
 
-`text:track-changes` controls future recording and defaults to true in a tracked-change
-declaration. Markup defaults to shown. See [`ShowRedlineChanges`](#editing-view-and-saved-state).
-Empty `RedlineProtectionKey` leaves tracking unlocked. A nonempty key needs loss permission
-and keeps recording without the lock.
+`text:track-changes` defaults to true in a tracked-change declaration. Markup defaults to
+shown. See [`ShowRedlineChanges`](#editing-view-and-saved-state). Empty
+`RedlineProtectionKey` leaves tracking unlocked. A nonempty key needs loss permission and
+keeps recording without the lock.
 
-Ranges must balance within a story. Marks without scoped declarations are
-ignored. A diagnosed fallback covers crossing repeats, overlapping paragraph-mark
-attribution, empty deletions, unattached changes, unsupported formatting history,
-tracking in comments or other page-story content, other mixed, overlapping or
-structural histories, and anchors outside the [supported comment profiles](#comments).
-
-One inline deletion in an ordinary main-story paragraph can keep static string user
-getters with plain text and named spans. A direct named span can also format a getter.
-Plain fragments and text with direct named spans can bind wholly contained bookmark points
-and ranges in the same revision. Nested and overlapping ranges keep separate endpoints.
-Word can expose a pending range as empty and can retain a boundary point on acceptance.
-Bookmarked deletions need one source use and every getter and
-bookmark must qualify. Dangling references, crossing markers and other variable
-bindings need loss permission.
-
-A once-used plain deletion in the main story can retain an automatic footnote or
-endnote with a simple body as one review action. It needs loss permission because
-Word can count the pending note when numbering later notes. Other deleted notes
-retain the diagnosed fallback.
-
-With loss permission, a once-used plain inline deletion can keep one interior
-point comment and one static string getter in either order. Word can retain the
-historical cache after variable edit and rejection while keeping the declaration
-binding. Writer can split the imported DOCX deletion into separate review actions.
+Ranges must balance within a story. Marks without scoped declarations are ignored. Loss
+permission covers crossing repeats, overlapping marks, empty or unattached changes,
+unqualified formatting, tracking in comments or other secondary content, unqualified
+mixed or structural histories and anchors outside the [supported comment profiles](#comments).
 
 ## Fields, properties and indexes
 
