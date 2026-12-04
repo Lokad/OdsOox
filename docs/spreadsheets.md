@@ -1329,8 +1329,10 @@ language settings in cells, notes or print stories require loss permission.
 Automatic line height uses font metrics. Font-independent spacing needs loss
 permission. Excel applies explicit pair kerning and resets. Calc can ignore
 them on XLSX import. Physical letter spacing and `normal` resets stay editable
-in direct spans of ungrouped sheet-anchored text boxes with explicit dimensions.
-The automatic span style must be exclusive to these text boxes. Automatic spacing
+in direct spans and plain label paragraphs of ungrouped sheet-anchored text
+boxes with explicit dimensions. The automatic style must be exclusive to
+these labels. Spacing on the drawing or its insertion style still needs loss
+permission. Automatic spacing
 between scripts and tracking outside this scope need loss permission. Editable shape labels retain fixed underline colors
 for single and double solid lines, including a local return to the text color.
 A bold single line also stays editable when it comes from a direct automatic

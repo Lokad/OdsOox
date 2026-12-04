@@ -163,6 +163,57 @@ public sealed class SpreadsheetTextBoxTests
         return SpreadsheetStyleTests.Package(styles.Replace("<office:styles>", "<office:styles" + ns + ">", StringComparison.Ordinal), automatic, table);
     }
 
+    [Theory]
+    [InlineData("0.0472in", "340")]
+    [InlineData("-0.0236in", "-170")]
+    [InlineData("normal", "0")]
+    public async Task PlainShapeParagraphKeepsTrackingOnItsTextAndEditPosition(string value, string native)
+    {
+        using var source = ParagraphTrackingSource(value, "", "", "whole label", "");
+        await SpreadsheetCommentTests.Check(source, zip =>
+        {
+            var a = SpreadsheetImageTests.A;
+            var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
+            var paragraph = drawing.Descendants(a + "p").First();
+            Assert.Equal("whole label", paragraph.Element(a + "r")?.Element(a + "t")?.Value);
+            Assert.Equal(native, (string?)paragraph.Element(a + "r")?.Element(a + "rPr")?.Attribute("spc"));
+            Assert.Equal(native, (string?)paragraph.Element(a + "pPr")?.Element(a + "defRPr")?.Attribute("spc"));
+            Assert.Equal(native, (string?)paragraph.Element(a + "endParaRPr")?.Attribute("spc"));
+            Assert.Null(drawing.Descendants(a + "lstStyle").Single().Descendants(a + "defRPr").Single().Attribute("spc"));
+            Assert.Empty(drawing.Descendants(a + "p").Last().Descendants().Attributes("spc"));
+        });
+    }
+
+    [Theory]
+    [InlineData("0.0472in", "", "", "whole label", "<text:p text:style-name=\"Tracking\">shared cell</text:p>")]
+    [InlineData("0.0472in", "", " draw:text-style-name=\"Tracking\"", "whole label", "")]
+    [InlineData("0.0472in", "", "", "whole label", "<office:annotation><text:p text:style-name=\"Tracking\">shared note</text:p></office:annotation>")]
+    [InlineData("0.0472in", "", "", "whole <text:span>label</text:span>", "")]
+    [InlineData("0.0472in", "", "", "", "")]
+    [InlineData("0.0472in", " style:parent-style-name=\"Untracked\"", "", "whole label", "")]
+    [InlineData("2px", "", "", "whole label", "")]
+    public async Task UnqualifiedParagraphTrackingRemainsDiagnosed(string value, string parent, string frame, string label, string cell)
+    {
+        using var source = ParagraphTrackingSource(value, parent, frame, label, cell);
+        using var budget = new TrackingBudget(8 * 1024 * 1024); using var output = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("}letter-spacing on element", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Equal(0, output.Length);
+        Assert.Equal(0, budget.Current);
+    }
+
+    private static MemoryStream ParagraphTrackingSource(string value, string parent, string frame, string label, string cell)
+    {
+        const string ns = " xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
+        var styles = $"<office:styles{ns}><style:style style:name=\"G\" style:family=\"graphic\"><style:graphic-properties draw:fill=\"none\" draw:stroke=\"none\"/></style:style><style:style style:name=\"Untracked\" style:family=\"paragraph\"/></office:styles>";
+        var automatic = $"<office:automatic-styles><style:style style:name=\"Tracking\" style:family=\"paragraph\"{parent}><style:text-properties fo:letter-spacing=\"{value}\"/></style:style></office:automatic-styles>";
+        var table = $"<table:table{ns} table:name=\"Frames\"><table:shapes><draw:frame draw:style-name=\"G\"{frame} svg:width=\"2cm\" svg:height=\"1cm\"><draw:text-box><text:p text:style-name=\"Tracking\">{label}</text:p><text:p>Second paragraph</text:p></draw:text-box></draw:frame></table:shapes><table:table-column/><table:table-row><table:table-cell office:value-type=\"string\">{cell}<text:p>Body</text:p></table:table-cell></table:table-row></table:table>";
+        return SpreadsheetStyleTests.Package(styles, automatic, table);
+    }
+
     [Fact]
     public async Task BooleanAliasesAndXmlWhitespaceKeepFixedTextBoxBytes()
     {

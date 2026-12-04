@@ -12,7 +12,7 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
     private const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
     private readonly NamedShapeUnderlines named = new(budget, context);
-    private Dictionary<string, StyleUse>? spans;
+    private Dictionary<string, StyleUse>? spans, spacingParagraphs;
     private Dictionary<(StyleFamily Family, string Name), StyleUse>? frameStyles;
     private IMemoryReservation? memory;
     private bool automaticStyles;
@@ -23,7 +23,10 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
     private StyleUse? enclosingSpan;
     private StyleUse? frameGraphic, frameDefault, frameParagraph, frameNamed;
     private bool textBox, paragraph, hasText, unsupportedFrame;
-    public bool WaitingForFrameText { get; private set; }
+    private StyleUse? trackingParagraph;
+    private bool waitingForUnderlineText, waitingForTrackingText;
+
+    public bool WaitingForFrameText => waitingForUnderlineText || waitingForTrackingText;
 
     public bool Observe(XmlReader reader)
     {
@@ -35,7 +38,7 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
             {
                 automaticStyles = (ns, local) == (Office, "automatic-styles");
                 body = (ns, local) == (Office, "body");
-                if (body && spans is null && frameStyles is null && !named.HasAliases) { return true; }
+                if (body && spans is null && spacingParagraphs is null && frameStyles is null && !named.HasAliases) { return true; }
             }
             else if (automaticStyles && depth == 2)
             {
@@ -56,8 +59,15 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
                     && reader.GetAttribute("text-underline-style", Style) == "solid"
                     && reader.GetAttribute("text-underline-type", Style) is null or "single"
                     ? reader.GetAttribute("text-underline-color", Style) : null;
-                var spacing = family == StyleFamily.Text && reader.GetAttribute("letter-spacing", Fo) is not null;
-                if (underline is not null || spacing) { Track(family, name, underline, spacing); }
+                var spacing = family is StyleFamily.Text or StyleFamily.Paragraph
+                    && reader.GetAttribute("letter-spacing", Fo) is not null;
+                if (spacing && family == StyleFamily.Paragraph && SpacingParagraph(name) is null)
+                {
+                    ReserveStyle(name, 0);
+                    (spacingParagraphs ??= new(StringComparer.Ordinal)).Add(name, new());
+                }
+                if (underline is not null || spacing && family == StyleFamily.Text)
+                { Track(family, name, underline, spacing); }
             }
             if (!body) { return false; }
         }
@@ -75,6 +85,8 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
         { shapePath = depth; }
 
         if (frameStyles is not null || named.HasAliases) { ObserveFrame(reader, ns, local, depth); }
+        waitingForTrackingText = false;
+        if (spacingParagraphs is not null) { ObserveSpacingParagraph(reader, ns, local, depth); }
         if (spans is null) { return false; }
         if (depth <= 8) { enclosingSpan = null; }
         if (ns != Text) { return false; }
@@ -92,6 +104,8 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
     public bool IsDirectShapeUnderlineSpan(string name) => DirectShapeSpan(name)?.Underline == true;
 
     public bool IsDirectShapeSpacingSpan(string name) => DirectShapeSpan(name)?.Spacing == true;
+
+    public bool IsDirectShapeSpacingParagraph(string name) => SpacingParagraph(name) is { Used: true, Shared: false };
 
     private StyleUse? DirectShapeSpan(string name) => spans is not null && spans.TryGetValue(name, out var style)
         && style is { Used: true, Shared: false } ? style : null;
@@ -111,7 +125,7 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
 
     private void ObserveFrame(XmlReader reader, string ns, string local, int depth)
     {
-        WaitingForFrameText = false;
+        waitingForUnderlineText = false;
         if (depth <= 5) { FinishFrame(); }
         var drawing = ns == Draw || (ns, local) == (Office, "annotation");
         var graphicName = drawing ? reader.GetAttribute("style-name", Draw) : null;
@@ -138,7 +152,7 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
             if (depth == 7 && shapePath == 7 && !paragraph && !reader.IsEmptyElement
                 && (frameNamed is null || reader.GetAttribute("style-name", Text) is null))
             {
-                paragraph = true; frameParagraph = bodyStyle; WaitingForFrameText = true;
+                paragraph = true; frameParagraph = bodyStyle; waitingForUnderlineText = true;
                 return;
             }
             unsupportedFrame = true;
@@ -148,9 +162,31 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
 
     public void RecordFrameText(XmlReader reader)
     {
-        if (WaitingForFrameText && reader.Depth == 8) { hasText = true; }
-        WaitingForFrameText = false;
+        if (reader.Depth == 8)
+        {
+            if (waitingForUnderlineText) { hasText = true; }
+            if (waitingForTrackingText && trackingParagraph is { } tracking) { tracking.Used = true; }
+        }
+        waitingForUnderlineText = waitingForTrackingText = false;
     }
+
+    private void ObserveSpacingParagraph(XmlReader reader, string ns, string local, int depth)
+    {
+        if (depth <= 7) { trackingParagraph = null; }
+        else if (trackingParagraph is { } owner) { owner.Shared = true; }
+
+        if ((ns == Draw || (ns, local) == (Office, "annotation"))
+            && SpacingParagraph(reader.GetAttribute("text-style-name", Draw)) is { } insertion)
+        { insertion.Shared = true; }
+        if (ns != Text || local is not ("p" or "h")
+            || SpacingParagraph(reader.GetAttribute("style-name", Text)) is not { } style) { return; }
+        if (local == "p" && shapePath == 7 && depth == 7 && !reader.IsEmptyElement)
+        { trackingParagraph = style; waitingForTrackingText = true; }
+        else { style.Shared = true; }
+    }
+
+    private StyleUse? SpacingParagraph(string? name) =>
+        name is not null && spacingParagraphs is not null && spacingParagraphs.TryGetValue(name, out var style) ? style : null;
 
     private void FinishFrame()
     {
@@ -178,12 +214,17 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
             if (spans?.ContainsKey(name) == true) { return; }
         }
         else if (FrameStyle(family, name) is not null || color is null || !IsUnderlineColor(color)) { return; }
-        var bytes = checked((memory?.Bytes ?? 0) + 512 + (name.Length + (family == StyleFamily.Text ? 0 : color?.Length ?? 0)) * 4L);
-        if (memory is null) { memory = context.Reserve(budget, bytes); }
-        else { context.Grow(memory, bytes); }
+        ReserveStyle(name, family == StyleFamily.Text ? 0 : color?.Length ?? 0);
         if (family == StyleFamily.Text)
         { (spans ??= new(StringComparer.Ordinal)).Add(name, new() { Underline = color is not null, Spacing = spacing }); }
         else { (frameStyles ??= []).Add((family, name), new() { Color = color }); }
+    }
+
+    private void ReserveStyle(string name, int attributeLength)
+    {
+        var bytes = checked((memory?.Bytes ?? 0) + 512 + (name.Length + attributeLength) * 4L);
+        if (memory is null) { memory = context.Reserve(budget, bytes); }
+        else { context.Grow(memory, bytes); }
     }
 
     private static bool IsUnderlineColor(string color)

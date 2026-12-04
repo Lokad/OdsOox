@@ -101,8 +101,12 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
             StyleFamily.Graphic or StyleFamily.Paragraph => styles.ShapeUnderlines.IsFrameTextStyle(family.Value, name),
             _ => false
         });
-        var shapeSpacing = scope == StyleScope.ContentAutomatic && family == StyleFamily.Text && parent is null
-            && styles.ShapeUnderlines.IsDirectShapeSpacingSpan(name);
+        var shapeSpacing = scope == StyleScope.ContentAutomatic && !isDefault && parent is null && (family switch
+        {
+            StyleFamily.Text => styles.ShapeUnderlines.IsDirectShapeSpacingSpan(name),
+            StyleFamily.Paragraph => styles.ShapeUnderlines.IsDirectShapeSpacingParagraph(name),
+            _ => false
+        });
         var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
         {
