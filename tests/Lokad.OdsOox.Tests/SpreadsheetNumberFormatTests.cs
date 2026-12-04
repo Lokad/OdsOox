@@ -188,6 +188,8 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData("number", "<number:number number:decimal-places=\"2\"/>", "bn", "BD", "१", "short")]
     [InlineData("number", "<number:number number:decimal-places=\"2\"/>", "mr", "IN", "१", "long")]
     [InlineData("time", "<number:hours number:style=\"long\"/>", "bn", "IN", "১", "short")]
+    [InlineData("currency", "<number:currency-symbol number:language=\"hi\" number:country=\"IN\">₹</number:currency-symbol><number:number number:decimal-places=\"2\" number:grouping=\"true\"/>", "hi", "IN", "१", "short")]
+    [InlineData("currency", "<number:currency-symbol number:language=\"en\" number:country=\"US\">$</number:currency-symbol><number:number number:decimal-places=\"2\"/>", "bn", "BD", "১", "short")]
     public async Task IndicDigitsRetainUnsupportedPictureAndSelectorDiagnostics(string family, string fields,
         string language, string country, string digit, string style)
     {
@@ -203,6 +205,38 @@ public sealed class SpreadsheetNumberFormatTests
         Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
         Assert.Equal("This numeral transliteration has no qualified mapping; Western digits are used.", error.Diagnostic.Message);
         Assert.Equal(0, output.Length);
+    }
+
+    [Theory]
+    [InlineData("hi", "IN", "१", "4000439", "439", "₹", "INR")]
+    [InlineData("mr", "IN", "१", "400044E", "44E", "₹", "INR")]
+    [InlineData("bn", "IN", "১", "5000445", "445", "₹", "INR")]
+    [InlineData("bn", "BD", "১", "5000845", "845", "৳", "BDT")]
+    public async Task IndicCurrencyDigitsKeepTheExplicitSymbolAndNumericValue(string language, string country, string digit,
+        string lcid, string currencyLcid, string symbol, string currency)
+    {
+        const string number = """<number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1"/>""";
+        const string space = "<number:text> </number:text>";
+        var field = $"""<number:currency-symbol number:language="{language}" number:country="{country}">{symbol}</number:currency-symbol>""";
+        var styles = "<office:automatic-styles>"
+            + IndicStyle("A", "currency", field + number, language, country, digit, "short")
+            + IndicStyle("B", "currency", field + space + number, language, country, digit, "short")
+            + IndicStyle("C", "currency", number + space + field, language, country, digit, "short")
+            + "</office:automatic-styles>";
+        await WithOutput("", styles, Table($"""
+            <table:table-cell table:style-name="CellA" office:value-type="currency" office:currency="{currency}" office:value="1745.25"/>
+            <table:table-cell table:style-name="CellB" office:value-type="currency" office:currency="{currency}" office:value="0"/>
+            <table:table-cell table:style-name="CellC" office:value-type="currency" office:currency="{currency}" office:value="-269.75"/>
+            """), zip =>
+        {
+            var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+            var currencyCode = $"[${symbol}-{currencyLcid}]";
+            var prefix = $"[$-{lcid}]";
+            Assert.Equal(new[] { prefix + currencyCode + "0.00", prefix + currencyCode + "\\ 0.00", prefix + "0.00\\ " + currencyCode },
+                cells.Select(cell => Code(zip, cell)));
+            Assert.All(cells, cell => Assert.Equal("n", cell.Attribute("t")?.Value));
+            Assert.Equal(new[] { "1745.25", "0", "-269.75" }, cells.Select(cell => cell.Element(Main + "v")?.Value));
+        });
     }
 
     private static string IndicStyle(string name, string family, string fields, string language, string country, string digit,

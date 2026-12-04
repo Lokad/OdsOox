@@ -73,6 +73,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var arabic = IsArabicLocale(locale);
         var digits = ReadDigits(xml.Reader, locale, kind.Value);
         var thaiNumeric = digits == DigitSystem.Thai && !thaiDate;
+        var indicCurrencySymbol = kind == NumberFormatKind.Currency && digits is DigitSystem.Devanagari or DigitSystem.Bengali
+            ? IndicCurrencySymbol(locale) : null;
+        var explicitIndicCurrencySymbol = false;
         var arabicHijriDate = kind == NumberFormatKind.Date && locale == SaudiArabicLocale && digits == DigitSystem.Western && !chart;
         if (Boolean(xml.Reader.GetAttribute("automatic-order", Number), false)) { context.Unsupported("Automatic locale-dependent format ordering is not implemented."); }
         var truncate = Boolean(xml.Reader.GetAttribute("truncate-on-overflow", Number), true);
@@ -183,6 +186,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         if (element == "currency-symbol" && text.Length == 0) { Unsupported("A locale-selected implicit currency symbol has no preservation mapping."); }
                         thaiBahtPrefix |= thaiNumeric && kind == NumberFormatKind.Currency && tokens.Count == 0
                             && element == "currency-symbol" && currency is { FixedId: ThaiLocale, Name: null } && text == "฿";
+                        explicitIndicCurrencySymbol |= element == "currency-symbol" && text == indicCurrencySymbol
+                            && currency.FixedId == locale && currency.Name is null;
                         var start = 0;
                         for (var index = 0; index < text.Length; index++)
                         {
@@ -579,11 +584,21 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var mainCode = result.ToString();
         if (digits is DigitSystem.Devanagari or DigitSystem.Bengali)
         {
+            var literalCurrency = $"\"{indicCurrencySymbol}\"";
+            var qualifiedCurrency = explicitIndicCurrencySymbol
+                && (mainCode == literalCurrency + "0.00"
+                    || mainCode == literalCurrency + "\" \"0.00"
+                    || mainCode == "0.00\" \"" + literalCurrency);
             var qualified = (kind, mainCode) is (NumberFormatKind.Number, "0.00")
                 or (NumberFormatKind.Percentage, "0.00%")
-                or (NumberFormatKind.Time, """hh":"mm":"ss""");
+                or (NumberFormatKind.Time, """hh":"mm":"ss""") || qualifiedCurrency;
             if (qualified && !omittedFields && context.WarningsReported == initialWarnings)
             {
+                if (qualifiedCurrency)
+                {
+                    mainCode = mainCode.Replace(literalCurrency, $"[${indicCurrencySymbol}-{locale}]", StringComparison.Ordinal)
+                        .Replace("\" \"", "\\ ", StringComparison.Ordinal);
+                }
                 locale = (digits == DigitSystem.Devanagari ? "4000" : "5000") + locale;
                 if (kind == NumberFormatKind.Time) { mainCode = "hh:mm:ss"; }
             }
@@ -889,6 +904,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
 
     private enum DigitSystem { Western, Thai, ArabicIndic, Persian, Burmese, Devanagari, Bengali }
 
+    private static string? IndicCurrencySymbol(string? locale) => locale switch
+    {
+        "439" or "44E" or "445" => "₹",
+        "845" => "৳",
+        _ => null
+    };
+
     // The fixed Arabic locale IDs have primary language ID 0x01.
     private static bool IsArabicLocale(string? locale) => locale?.EndsWith("01", StringComparison.Ordinal) == true;
 
@@ -919,7 +941,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         && (country is null || string.Equals(country, "MM", StringComparison.OrdinalIgnoreCase))))
             { return format == "\u1041" ? DigitSystem.Burmese : DigitSystem.Western; }
         }
-        if (!chart && style == "short" && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage or NumberFormatKind.Time))
+        if (!chart && style == "short" && (kind is NumberFormatKind.Number or NumberFormatKind.Percentage or NumberFormatKind.Time
+            || kind == NumberFormatKind.Currency && IndicCurrencySymbol(locale) is not null))
         {
             if (format == "\u0967" && (locale == "439" && Matches("hi", "IN") || locale == "44E" && Matches("mr", "IN")
                 || locale == "461" && Matches("ne", "NP"))) { return DigitSystem.Devanagari; }

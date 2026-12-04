@@ -139,6 +139,9 @@ and drop named tags on save. Excel can save a locale placeholder instead of the 
   date fields. Arabic Gregorian dates and numbers support short Arabic-Indic transliteration.
 - Explicit short Devanagari (hi-IN, mr-IN, ne-NP) and Bengali (bn-IN, bn-BD) transliteration
   preserves worksheet digits in two-decimal numbers, two-decimal percentages and HH:MM:SS clocks.
+  Ungrouped two-decimal currency styles also retain explicit ₹ in hi-IN, mr-IN and bn-IN
+  and ৳ in bn-BD. The symbol must match the style locale and appear as a prefix
+  with optional space or a suffix after one space.
 - Myanmar (`my-MM`) date, currency and number styles support explicit short Burmese
   transliteration and use Western digits when omitted. On XLSX import Calc can change the
   digits or currency or fraction display.
