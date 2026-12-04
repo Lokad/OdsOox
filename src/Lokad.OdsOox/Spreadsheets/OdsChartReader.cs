@@ -1234,12 +1234,16 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             const string deDe = "[$-" + OdsNumberStyleReader.GermanLocale + "]";
             var regionalPercentage = allowOptionalAndRegionalPictures && format.Kind == NumberFormatKind.Percentage
                 && (picture.StartsWith(frFr, StringComparison.Ordinal) || picture.StartsWith(deDe, StringComparison.Ordinal));
+            const string groupingPrefix = "#,##";
             var explicitEnUs = picture.StartsWith(enUs, StringComparison.Ordinal);
-            if (explicitEnUs || allowOptionalAndRegionalPictures && picture.StartsWith("[$-809]", StringComparison.Ordinal)
-                || regionalPercentage) { picture = picture[enUs.Length..]; }
-            var groupedDecimal = allowGroupedDecimals && explicitEnUs && format.Kind == NumberFormatKind.Number
-                && picture.StartsWith("#,##", StringComparison.Ordinal);
-            if (groupedDecimal) { picture = picture[4..]; }
+            var groupedGermanDecimal = allowGroupedDecimals && format.Kind == NumberFormatKind.Number
+                && picture.StartsWith(deDe + groupingPrefix, StringComparison.Ordinal);
+            if (explicitEnUs || groupedGermanDecimal || regionalPercentage
+                || allowOptionalAndRegionalPictures && picture.StartsWith("[$-809]", StringComparison.Ordinal))
+            { picture = picture[enUs.Length..]; }
+            var groupedDecimal = groupedGermanDecimal || allowGroupedDecimals && explicitEnUs && format.Kind == NumberFormatKind.Number
+                && picture.StartsWith(groupingPrefix, StringComparison.Ordinal);
+            if (groupedDecimal) { picture = picture[groupingPrefix.Length..]; }
             if (format.Kind == NumberFormatKind.Percentage)
             {
                 if (!picture.EndsWith("%", StringComparison.Ordinal)) { return false; }

@@ -204,8 +204,19 @@ public sealed class SpreadsheetChartLocalDataTests
     [Theory]
     [InlineData("x", 1, "b", "[$-409]#,##0.0#")]
     [InlineData("y", 2, "l", "[$-409]#,##0.00")]
-    public async Task LocalScatterKeepsExplicitEnUsGroupedDecimalAxis(string dimension, int requiredPlaces,
-        string position, string expectedPicture)
+    public Task LocalScatterKeepsExplicitEnUsGroupedDecimalAxis(string dimension, int requiredPlaces,
+        string position, string expectedPicture) =>
+        AssertLocalScatterGroupedDecimalAxisAsync(dimension, requiredPlaces, position, expectedPicture, "en", "US");
+
+    [Theory]
+    [InlineData("x", 1, "b", "[$-407]#,##0.0#")]
+    [InlineData("y", 2, "l", "[$-407]#,##0.00")]
+    public Task LocalScatterKeepsExplicitDeDeGroupedDecimalAxis(string dimension, int requiredPlaces,
+        string position, string expectedPicture) =>
+        AssertLocalScatterGroupedDecimalAxisAsync(dimension, requiredPlaces, position, expectedPicture, "de", "DE");
+
+    private static async Task AssertLocalScatterGroupedDecimalAxisAsync(string dimension, int requiredPlaces,
+        string position, string expectedPicture, string language, string country)
     {
         using var source = await LocalChartAsync("Plan", "72.125", "scatter-local");
         using (var editable = new ZipArchive(source, ZipArchiveMode.Update, leaveOpen: true))
@@ -218,7 +229,7 @@ public sealed class SpreadsheetChartLocalDataTests
             var style = Assert.IsType<XElement>(properties.Parent);
             style.SetAttributeValue(Style + "data-style-name", "LocalScatterGroupedPicture");
             style.AddBeforeSelf(new XElement(number + "number-style", new XAttribute(Style + "name", "LocalScatterGroupedPicture"),
-                new XAttribute(number + "language", "en"), new XAttribute(number + "country", "US"),
+                new XAttribute(number + "language", language), new XAttribute(number + "country", country),
                 new XElement(number + "number", new XAttribute(number + "min-integer-digits", "1"), new XAttribute(number + "grouping", "true"),
                     new XAttribute(number + "decimal-places", "2"), new XAttribute(number + "min-decimal-places", requiredPlaces))));
             SpreadsheetChartTests.Write(editable, Part, document);

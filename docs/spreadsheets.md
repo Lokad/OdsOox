@@ -1446,7 +1446,7 @@ name starts its row. XLSX retains the bindings and the editor chooses the displa
   default or en-US locale.
 - **Local scatter charts** use automatic layout and independent unlinked numeric axes.
   Each axis supports General or default and en-US formats with one required integer digit and
-  fixed decimal or percentage precision, such as `0.00` and `0.0%`. Explicit en-US decimal
+  fixed decimal or percentage precision, such as `0.00` and `0.0%`. Explicit en-US and de-DE decimal
   axes also support thousands grouping with at least one required fractional digit, such as
   `#,##0.00` or `#,##0.0#`. Each series gets an editable name and independent X and Y
   literals from rows or columns, with at least one
