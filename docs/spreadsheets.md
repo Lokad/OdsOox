@@ -1502,8 +1502,9 @@ multi-ring offsets on the outer ring.
   formats or live worksheet linkage. The plot supplies linked percentage scales. Automatic
   unstacked worksheet-linked lines keep Calc date axes and source-linked formats with equal
   ranges, straight series and no trendlines. Calc can detach the format link when saving
-  XLSX and retain the date format and ranges. Fixed date bounds and intervals use text
-  categories with loss permission.
+  XLSX and retain the date format and ranges. A fixed major interval in whole days stays editable.
+  Fixed date bounds, minor intervals and major intervals in other units use text categories with
+  loss permission.
   Other category and temporal formats require loss permission, as does replacing an
   incompatible fixed format with linkage. Visible labels sit near the axis or outside either end of the perpendicular scale,
   including reversed scales. Bars and columns hide labels by default. With loss permission,

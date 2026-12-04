@@ -97,6 +97,7 @@ internal readonly record struct ChartAxis(ChartGridlines Gridlines, bool Reverse
     public ChartTicks Ticks { get; init; }
     public bool Hidden { get; init; }
     public bool IsDate { get; init; }
+    public int? DateMajorUnitDays { get; init; }
 }
 internal readonly record struct SecondaryChartAxis(ChartAxis Axis, int FirstSeries);
 internal readonly record struct ChartManualLayout(bool Inner, double X, double Y, double Width, double Height);
@@ -1132,7 +1133,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         ChartStroke? stockWick = null;
         var qualifiedStockPlot = false;
         var dateCategory = false;
-        var automaticDateIntervals = true;
+        var qualifiedDateIntervals = true;
+        int? dateMajorUnitDays = null;
         var qualifiedDateLinePlot = false;
         var hasStockVolume = false;
         await ChildrenAsync(xml, async () =>
@@ -1326,7 +1328,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var dateCategoryFormat = BindDateCategoryFormat();
         if (worksheetDateLine && dateCategory && dateCategoryFormat is null && valid)
         {
-            context.Unsupported("A line date axis requires an automatic unstacked plot, straight series without trendlines, automatic date intervals and equal worksheet ranges with a linked date format. Text categories are used.");
+            context.Unsupported("A line date axis requires an automatic unstacked plot, straight series without trendlines, automatic date spacing or a major interval in whole days, and equal worksheet ranges with a linked date format. Text categories are used.");
         }
         CheckStyleUses();
 
@@ -1442,7 +1444,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
         var xFormat = numericX ? AxisFormat(xAxis?.Style, null) : dateCategoryFormat;
         var yFormat = circular ? null : AxisFormat(yAxis?.Style, grouping == ChartGrouping.PercentStacked ? "0%" : null);
-        var primaryX = BuildAxis(xAxis, numericX, xFormat, false) with { IsDate = dateCategoryFormat is not null };
+        var primaryX = BuildAxis(xAxis, numericX, xFormat, false) with
+        { IsDate = dateCategoryFormat is not null, DateMajorUnitDays = dateCategoryFormat is not null ? dateMajorUnitDays : null };
         var primaryY = BuildAxis(yAxis, true, yFormat, false);
         SecondaryChartAxis? alternate = null;
         if (secondarySeriesStart is { } first && secondaryYAxis is { } secondaryValue)
@@ -1461,7 +1464,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
 
         string? BindDateCategoryFormat()
         {
-            if (!dateCategory || !automaticDateIntervals || xAxis?.Style is not
+            if (!dateCategory || !qualifiedDateIntervals || xAxis?.Style is not
                 { DataStyle: { } name, LinkNumberFormat: true, Scale: { Logarithmic: false, Minimum: null, Maximum: null },
                     Ticks: { MajorInterval: null, MinorDivisor: null } }
                 || numberFormats?.FindDefinition(new(false, name)) is not { Kind: NumberFormatKind.Date, Picture: { ExtendedCode: null } picture }
@@ -2189,7 +2192,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 }
                 xml.CheckAttributes((Chart, "dimension"), (Chart, "name"), (Chart, "axis-type"), (Chart, "style-name"),
                     (CalcChart, date ? "axis-type" : ""));
-                var automaticDateScaleSeen = false;
+                var dateScaleSeen = false;
                 var axisTitleSeen = false;
                 await ChildrenAsync(xml, async () =>
                 {
@@ -2215,13 +2218,26 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     }
                     else if (date && xml.Is(CalcChart, "date-scale"))
                     {
-                        Once(ref automaticDateScaleSeen);
-                        if (!reader.IsEmptyElement || reader.HasAttributes)
+                        Once(ref dateScaleSeen);
+                        const string unsupportedInterval = "A line date axis supports automatic date spacing or a fixed major interval in whole days.";
+                        if (worksheetDateLine && reader.GetAttribute("major-interval-unit", Chart) == "days"
+                            && int.TryParse(reader.GetAttribute("major-interval-value", Chart), NumberStyles.Integer,
+                                CultureInfo.InvariantCulture, out var days) && days > 0
+                            && xml.FirstUnsupportedAttribute((Chart, "major-interval-unit"), (Chart, "major-interval-value")) is null)
                         {
-                            automaticDateIntervals = false;
+                            dateMajorUnitDays = days;
+                            await ChildrenAsync(xml, () =>
+                            {
+                                qualifiedDateIntervals = false;
+                                return OmitAsync(xml, unsupportedInterval);
+                            }).ConfigureAwait(false);
+                        }
+                        else if (!reader.IsEmptyElement || reader.HasAttributes)
+                        {
+                            qualifiedDateIntervals = false;
                             if (stock) { valid = false; }
-                            await OmitAsync(xml, stock ? "A stock date axis requires automatic date intervals."
-                                : "A line date axis requires automatic date intervals.").ConfigureAwait(false);
+                            await OmitAsync(xml, stock ? "A stock date axis requires automatic date intervals." : unsupportedInterval)
+                                .ConfigureAwait(false);
                         }
                     }
                     else if (!circular && xml.Is(Chart, "grid") && reader.GetAttribute("class", Chart) is null or "major" or "minor")

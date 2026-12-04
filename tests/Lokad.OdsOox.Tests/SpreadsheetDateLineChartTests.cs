@@ -15,10 +15,12 @@ public sealed class SpreadsheetDateLineChartTests
     private static readonly XNamespace Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
     private static readonly XNamespace Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
 
-    [Fact]
-    public async Task DateAxisSharesLiveNumericCategoriesAcrossLineSeries()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DateAxisSharesLiveNumericCategoriesAcrossLineSeries(bool fixedDays)
     {
-        using var source = await DateLineSourceAsync("automatic");
+        using var source = await DateLineSourceAsync(fixedDays ? "days" : "automatic");
         using var output = await SpreadsheetFormulaTests.Convert(source);
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
@@ -26,6 +28,8 @@ public sealed class SpreadsheetDateLineChartTests
         var date = Assert.Single(target.Descendants(C + "dateAx"));
         Assert.Equal("1", (string?)date.Element(C + "numFmt")?.Attribute("sourceLinked"));
         Assert.Equal("1", (string?)date.Element(C + "auto")?.Attribute("val"));
+        Assert.Equal(fixedDays ? "2" : null, (string?)date.Element(C + "majorUnit")?.Attribute("val"));
+        Assert.Equal(fixedDays ? "days" : null, (string?)date.Element(C + "majorTimeUnit")?.Attribute("val"));
         var value = Assert.Single(target.Descendants(C + "valAx"));
         Assert.Equal((string?)value.Element(C + "axId")?.Attribute("val"), (string?)date.Element(C + "crossAx")?.Attribute("val"));
         Assert.Equal((string?)date.Element(C + "axId")?.Attribute("val"), (string?)value.Element(C + "crossAx")?.Attribute("val"));
@@ -41,7 +45,8 @@ public sealed class SpreadsheetDateLineChartTests
 
     [Theory]
     [InlineData("short", "equal worksheet ranges")]
-    [InlineData("interval", "automatic date intervals")]
+    [InlineData("months", "a fixed major interval in whole days")]
+    [InlineData("minor", "a fixed major interval in whole days")]
     [InlineData("trendline", "straight series without trendlines")]
     public async Task UnqualifiedDateAxesFallBackToTextAfterDiagnostics(string profile, string message)
     {
@@ -71,7 +76,18 @@ public sealed class SpreadsheetDateLineChartTests
         var axis = Assert.IsType<XElement>(category.Parent);
         axis.SetAttributeValue(CalcChart + "axis-type", "date");
         if (profile != "short") { category.SetAttributeValue(Table + "cell-range-address", "'Trend data'.A2:A4"); }
-        if (profile == "interval") { axis.AddFirst(new XElement(CalcChart + "date-scale", new XAttribute(CalcChart + "major-interval-value", "2"))); }
+        if (profile is "days" or "months" or "minor")
+        {
+            var dateScale = new XElement(CalcChart + "date-scale",
+                new XAttribute(Chart + "major-interval-value", "2"),
+                new XAttribute(Chart + "major-interval-unit", profile == "months" ? "months" : "days"));
+            if (profile == "minor")
+            {
+                dateScale.SetAttributeValue(Chart + "minor-interval-value", "1");
+                dateScale.SetAttributeValue(Chart + "minor-interval-unit", "days");
+            }
+            axis.AddFirst(dateScale);
+        }
         var styles = Assert.Single(document.Descendants(Office + "automatic-styles"));
         if (profile != "trendline")
         {

@@ -592,12 +592,20 @@ internal static class XlsxChartWriter
                 }).ConfigureAwait(false);
             }
             if (!numericX && kind == "valAx") { await Value("crossBetween", line || area || radar ? "midCat" : "between").ConfigureAwait(false); }
-            if (axis.Ticks.MajorUnit is { } major) { await Value("majorUnit", XmlConvert.ToString(major)).ConfigureAwait(false); }
-            if (axis.Ticks.MinorUnit is { } minor) { await Value("minorUnit", XmlConvert.ToString(minor)).ConfigureAwait(false); }
             if (axis.IsDate)
             {
                 await Value("auto", "1").ConfigureAwait(false);
                 await Value("lblOffset", "100").ConfigureAwait(false);
+                if (axis.DateMajorUnitDays is { } days)
+                {
+                    await Value("majorUnit", Number(days)).ConfigureAwait(false);
+                    await Value("majorTimeUnit", "days").ConfigureAwait(false);
+                }
+            }
+            else
+            {
+                if (axis.Ticks.MajorUnit is { } major) { await Value("majorUnit", XmlConvert.ToString(major)).ConfigureAwait(false); }
+                if (axis.Ticks.MinorUnit is { } minor) { await Value("minorUnit", XmlConvert.ToString(minor)).ConfigureAwait(false); }
             }
             // Excel otherwise saves a hierarchical reference with its labels flattened.
             if (kind == "catAx" && hierarchicalCategories) { await Value("noMultiLvlLbl", "0").ConfigureAwait(false); }
