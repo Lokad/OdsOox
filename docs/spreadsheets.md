@@ -664,38 +664,29 @@ With a `LibreOffice/` generator tag, standalone `ISNUMBER` on one live cell
 counts logicals as numbers. Blanks, text and errors give false. The saved
 result stays Boolean. A complete scalar `IF` can use the same test with
 literals, direct cells, cell negation or the tested cell times a numeric literal.
-Standalone Calc `COUNT` counts logicals in direct local cells and ordered
-local ranges. Separate arguments and the members of one explicit local
-reference union (`~`) each count independently, including repeats and overlaps.
-Deleting a complete member of that union makes the whole count zero.
-A whole-cell scalar expression can negate `COUNT` over one direct reference
-or union, or combine it with one numeric literal in a single addition,
-subtraction, multiplication or division. A whole cell can also combine two direct
-local `COUNT` unions in one of those operations, with optional parentheses. A complete Boolean comparison can compare
-two direct local `COUNT` unions, with optional parentheses, or a direct `COUNT` form with a
-nonnegative integer literal up to 2^53 in either order. The two-union comparison can drive
-a whole-cell `IF` whose branches are both text literals or both Boolean literals.
-Whole-cell `NOT` and `N` accept the two-union comparison as their complete operand.
-`NOT` negates the Boolean result. `N` returns `1` for true and `0` for false.
-Whole-cell `AND` and `OR` accept exactly two such comparisons and return a Boolean.
-Either can drive a whole-cell `IF` with two text, two Boolean or two numeric literals.
-That `IF` can also pair text with `NA()` or `1/0`, or choose between those
-two errors. Only the selected branch supplies a result.
-One arm can also use `N(cell)` on a direct local cell and pair it with a
-numeric literal. Deleting the cell returns `#REF!` only when that arm is selected.
-A whole-cell scalar `IF` can use the comparison over one direct reference or union.
-Its branches accept scalar literals, direct cells and literal error expressions and
-evaluate only when selected. Separate references qualify for text-literal and
-`TRUE()`/`FALSE()` branches. With numeric or live-cell
-branches, Calc can show a selected number as logical after deleting a COUNT
-argument and reopening. COUNT skips
-blanks, text and cell errors. A translated formula beyond the
-XLSX length limit uses native `COUNT` with loss permission. When an editor
-deletes a complete separate argument, Excel drops its contribution immediately.
-Calc shows `#REF!` until the workbook is reopened. With loss permission,
-whole-cell `IFERROR(COUNT(...), literal)` preserves logicals in separate direct local
-references and accepts a text or signed numeric fallback. Excel can return the surviving
-count immediately after deletion while Calc still selects the fallback.
+
+Standalone Calc `COUNT` counts logicals in direct local cells and ordered local ranges.
+It skips blanks, text and errors. Separate arguments and members of one explicit local
+union (`~`) count independently, including repeats and overlaps. Deleting a complete union
+member makes the count zero.
+
+| Whole-cell use | Supported operands and results |
+| --- | --- |
+| Arithmetic | Negate one direct reference or union count, or combine it with a numeric literal using `+`, `-`, `*` or `/`. The binary operations also accept two direct local union counts. |
+| Boolean comparison | Compare two direct local union counts, or a direct count with a nonnegative integer through 2^53 in either order. Two-union arithmetic and comparisons allow optional parentheses. |
+| `IF` on a comparison | One direct reference or union count allows scalar literals, direct cells and literal errors. Separate arguments qualify for text literals or `TRUE()`/`FALSE()` branches. A two-union comparison accepts two text or two Boolean literals. |
+| `NOT`, `N` | Negate a complete two-union comparison or convert it to 1/0. |
+| `AND`, `OR` | Combine exactly two comparisons, each over two unions. Either Boolean result can drive `IF` with two text, two Boolean or two numeric literals, text and either `NA()` or `1/0`, those two errors, or a numeric literal and `N(cell)` on a direct local cell. |
+
+Only the selected `IF` arm supplies a result, including `#REF!` for a deleted `N(cell)`
+reference. With numeric or live-cell arms, Calc can show a selected number as logical
+after deleting a separate argument and reopening.
+
+Excel drops a deleted separate argument immediately. Calc shows `#REF!` until reopen.
+Lossy whole-cell `IFERROR(COUNT(...), literal)` counts logicals in separate direct local
+references and accepts a text or signed numeric fallback. After deletion Excel can return
+the surviving count while Calc selects the fallback. Translations over the XLSX formula
+length limit use native `COUNT` with loss permission.
 
 `XOR` tests for an odd count of nonzero numbers or true logicals. Ranges,
 names and separate union members skip text and blanks. Direct text, text in
@@ -1167,41 +1158,38 @@ Regex lookup matches whole nonblank cells and needs Microsoft 365 regex
 functions and an authored pattern or choice of patterns. Unsupported ICU
 syntax and arbitrary editable regex keys require loss permission.
 
-**Conditional aggregates.** Explicit ranges support numeric and logical
-literals, numeric comparisons, empty strings and whole-cell text equality
-or inequality. Names and validation helpers need fixed sheets and axes.
-Single-cell arrays distinguish numbers, text, logicals, blanks and errors.
-Standalone `COUNTIF` with literal criteria over a direct bounded local area
-keeps `#REF!` when the entire area is deleted, provided the reference check fits
-the XLSX formula limits. A live area with no matches still gives zero.
+**Conditional aggregates.** Explicit ranges take numeric and logical literals, numeric
+comparisons, empty strings and whole-cell text equality or inequality. Names and validation
+helpers need fixed sheets and axes. Single-cell arrays distinguish numbers, text, logicals,
+blanks and errors.
+
+`SUMIF` and `AVERAGEIF` default to the criteria range. Explicit value ranges resize
+from their top-left cell to the criteria shape, clipped to the grid. Standalone literal
+`COUNTIF` over a direct bounded local area returns zero for a live range with no matches
+and retains `#REF!` after full deletion if the guard fits the XLSX formula limits.
 
 | Functions | Range and result rules |
 | --- | --- |
-| `COUNTIF`, `SUMIF`, `AVERAGEIF` | `SUMIF` and `AVERAGEIF` default to the criteria range. Explicit value ranges take the criteria dimensions from their top-left cell, clipped to the grid. |
-| `COUNTIFS`, `SUMIFS`, `AVERAGEIFS`, `COM.MICROSOFT.MINIFS`, `COM.MICROSOFT.MAXIFS` | AND up to 127 pairs over ranges of equal shape. |
+| `COUNTIFS`, `SUMIFS`, `AVERAGEIFS`, `COM.MICROSOFT.MINIFS`, `COM.MICROSOFT.MAXIFS` | AND up to 127 pairs over equal-shaped ranges. |
 | Conditional averages | Skip blanks, text and logicals (Calc can count logicals). Selected errors propagate. No numbers gives `#DIV/0!`. `LET` shares the match mask. |
-| `MINIFS`, `MAXIFS` | Skip blanks and text, count logicals as 1/0, and propagate selected errors. Return zero when no number or logical matches. |
+| `MINIFS`, `MAXIFS` | Skip blanks and text, count logicals as 1/0 and propagate selected errors. Return zero when no number or logical matches. |
 
-Standalone `COUNTIF` and `SUMIF` also accept `"<"`, `"<="`, `">"` or `">="`
-concatenated with `N` of a live cell over a direct column vector. `SUMIF` needs
-an explicit value vector of equal height. Blank and text thresholds become
-zero. The comparison preserves Calc's rendered precision, including the upper
-finite scientific decade, and uses approximate comparison outside the exact
-integer case below 2^53. Excel can flush subnormal inputs to zero. Other
-dynamic criteria, locale-dependent criteria coercion, tilde escapes outside
-the listed forms, ordered text criteria and 3-D ranges require loss permission.
+An ordered live criterion joins `"<"`, `"<="`, `">"` or `">="` with `N(cell)`.
+Blank and text thresholds become zero. Comparisons preserve Calc's rendered precision,
+including the upper finite scientific decade, and approximate outside exact integers
+below 2^53. Excel can flush subnormal inputs to zero.
 
-With loss permission, standalone `COUNTIF` and `SUMIF` can use one editable
-local criterion cell in whole-cell wildcard mode. Criteria and explicit sum
-areas must be bounded and local. The explicit sum area must match the criteria
-area's shape. The native functions read the current criterion and apply the
-editor's matching and coercion rules. A removed reference gives `#REF!`. Calc
-can reopen an ODS with `Err:504` after a `SUMIF` input range is deleted.
+| Standalone live profiles | Scope |
+| --- | --- |
+| Ordered `COUNTIF`, `SUMIF` | Direct column vectors. `SUMIF` needs an explicit value vector of equal height. |
+| Wildcard `COUNTIF`, `SUMIF` | With loss permission, one editable local criterion cell in whole-cell wildcard mode. Criteria and explicit sum areas are bounded and local, with matching shapes. Native matching and coercion follow the editor. |
+| Ordered `COUNTIFS`, `SUMIFS`, Calc extrema aliases | With loss permission, one ordered live criterion and one numeric literal over equal-height direct local column ranges. |
 
-With loss permission, standalone `COUNTIFS`, `SUMIFS`, and the two Calc extrema aliases keep one
-such live ordered criterion and one numeric literal criterion over equal-height direct local column ranges. The XLSX formula
-retains `#REF!` for a deleted criteria range. Calc can reopen the ODS with `Err:504` for that range.
-Strict conversion refuses this mapping.
+The wildcard profile gives `#REF!` for removed references. The two-criterion profile
+retains `#REF!` in XLSX for deleted criteria ranges. Calc can reopen the ODS with
+`Err:504` for those criteria ranges or for a deleted wildcard `SUMIF` input range.
+Other dynamic criteria, locale-dependent coercion, unqualified tilde escapes,
+ordered text criteria and 3-D ranges require loss permission.
 
 **Database functions.** `DSUM`, `DCOUNT`, `DCOUNTA`, `DAVERAGE`, `DMIN`, `DMAX`,
 `DPRODUCT`, `DGET`, `DVAR`, `DVARP`, `DSTDEV` and `DSTDEVP` use editable

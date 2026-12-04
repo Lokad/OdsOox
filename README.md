@@ -31,14 +31,12 @@ await SpreadsheetConverter.ConvertAsync(
 
 For ODT to DOCX, use `TextDocumentConverter.ConvertAsync` with `TextDocumentConversionOptions`.
 
-Use separate streams and an empty output. Position seekable streams at zero. For non-seekable input,
-start at the document beginning and pass `NonSeekableInputHandling.Buffer` as the second options
-argument. Buffering uses the supplied budget. Both streams stay open. Discard partial output after
-failure or cancellation.
+Use separate streams and an empty output. Both stay open. Discard partial output after failure or
+cancellation. See [stream positioning and buffering](docs/memory.md#streams-and-outcomes).
 
 `Strict` rejects unsupported content. `AllowLossy` permits documented fallbacks with warnings.
-Invalid input and format limits can still fail. Supported spreadsheet formulas recalculate in the
-editor. Some translations require Microsoft 365 functions. See the [formula profile](docs/spreadsheets.md#formulas-and-names).
+Invalid input and format limits can still fail. Supported [formulas](docs/spreadsheets.md#formulas-and-names)
+recalculate in the editor. Some translations require Microsoft 365 functions.
 
 ## Build and verify
 
