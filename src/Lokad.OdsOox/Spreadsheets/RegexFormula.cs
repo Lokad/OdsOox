@@ -27,7 +27,7 @@ internal sealed partial class OpenFormula
         var anchor = patterns.Literal ? patterns.Values[0] : null;
         var liveOccurrence = constantOccurrence is null && IsLiveAuthoredCell(arguments[3]);
         var bareAnchor = anchor is ("^" or @"\A" or @"\z" or "$" or @"\Z")
-            && wholeCell && !validationScalar && !InArrayCalculation() && IsLiveAuthoredCell(arguments[0])
+            && StandaloneDirectSubject()
             && (!hasReplacement || replacements is { Literal: true }
                 && replacements.Values[0].AsSpan().IndexOfAny('\\', '$') < 0);
         var singlePositionAnchor = bareAnchor && anchor is ("^" or @"\A" or @"\z")
@@ -136,6 +136,8 @@ internal sealed partial class OpenFormula
         CheckNesting(expression, "REGEX");
         return expression;
 
+        bool StandaloneDirectSubject() => wholeCell && !validationScalar && !InArrayCalculation() && IsLiveAuthoredCell(arguments[0]);
+
         bool Present(int index) => index < arguments.Count && arguments[index].Start != arguments[index].End;
 
         string PatternIndex() => patternOrdinal ??= BindChoiceOrdinal("patternindex", rawPattern, patterns.Values);
@@ -178,12 +180,21 @@ internal sealed partial class OpenFormula
         {
             raw = BindCalcScalarOperand(scope, "flag", arguments[3]);
             var global = hasReplacement ? "-1" : "1";
-            // Calc checks the original value and truncates it without snapping.
-            var thirdPosition = finalLineAnchor ? $"+(SIGN(STANDARDIZE({raw},3,1))>=0)" : "";
-            var numericPosition = singlePositionAnchor || finalLineAnchor
-                ? $"IF(({raw}<0)+(SIGN(STANDARDIZE({raw},2147483647,1))>0),{InvalidSort},"
-                    + $"(SIGN(STANDARDIZE({raw},1,1))>=0)+(SIGN(STANDARDIZE({raw},2,1))>=0){thirdPosition})"
-                : $"IF(({raw}<0)+({raw}>2147483647),{InvalidSort},TRUNC({raw}))";
+            string numericPosition;
+            if (singlePositionAnchor || finalLineAnchor)
+            {
+                var thirdPosition = finalLineAnchor ? $"+(SIGN(STANDARDIZE({raw},3,1))>=0)" : "";
+                numericPosition = $"IF(({raw}<0)+(SIGN(STANDARDIZE({raw},2147483647,1))>0),{InvalidSort},"
+                    + $"(SIGN(STANDARDIZE({raw},1,1))>=0)+(SIGN(STANDARDIZE({raw},2,1))>=0){thirdPosition})";
+            }
+            else if (liveOccurrence && patterns.Literal && patterns.Values[0].Length != 0
+                && replacements is null or { Literal: true } && StandaloneDirectSubject())
+            {
+                // Calc checks the original value and truncates it without snapping.
+                var ordinal = BindExactFloor(scope, "ordinal.", raw);
+                numericPosition = $"IF(({raw}<0)+(SIGN(STANDARDIZE({raw},2147483647,1))>0),{InvalidSort},{ordinal})";
+            }
+            else { numericPosition = $"IF(({raw}<0)+({raw}>2147483647),{InvalidSort},TRUNC({raw}))"; }
             var flags = $"IF({raw}=\"\",1,IF(EXACT({raw},\"g\"),{global},{InvalidSort}))";
             return scope.Bind("occurrence", $"IF(ISERROR({raw}),{raw},IF(ISBLANK({raw}),1,IF(ISTEXT({raw}),{flags},"
                 + $"IF(ISLOGICAL({raw}),--{raw},{numericPosition}))))");

@@ -20,6 +20,17 @@ public sealed class RegexFormulaTests
     }
 
     [Theory]
+    [InlineData("""[.D1];"[0-9]+";;[.E1]""", "_xlfn.REGEXEXTRACT(")]
+    [InlineData("""[.D1];"[A-Z]";">";[.E1]""", "_xlfn.REGEXREPLACE(")]
+    public async Task UsesExactNumericOrdinalsForLiveConsumingPatterns(string arguments, string target)
+    {
+        var formula = await ConvertFormula(arguments);
+        Assert.Contains("SIGN(STANDARDIZE(_xlpm.rx.0.flagraw,2147483647,1))>0", formula, StringComparison.Ordinal);
+        Assert.Contains("SIGN(STANDARDIZE(_xlpm.rx.0.flagraw,_xlpm.rx.0.ordinal.q,1))", formula, StringComparison.Ordinal);
+        Assert.Contains(target, formula, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("""[.D1];"^";"<";"g" """, """ "<"&_xlpm.rx.0.t.text""")]
     [InlineData("""[.D1];"\A";"<";"g" """, """ "<"&_xlpm.rx.0.t.text""")]
     [InlineData("""[.D1];"\z";">";"g" """, """ _xlpm.rx.0.t.text&">" """)]

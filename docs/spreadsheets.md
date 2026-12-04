@@ -568,6 +568,9 @@ numbered and named captures. `IF`, `IFERROR`, `IFNA` and `CHOOSE` can select
 authored patterns and replacements.
 
 Later matches generally require a consuming pattern or the empty pattern.
+A standalone `REGEX` with direct subject and occurrence cells, a literal
+consuming pattern and optional literal replacement checks the raw numeric
+range and truncates toward zero before selecting a match.
 For a standalone call on a live cell, bare `^`, `\A` and `\z` also allow a
 direct live occurrence or `g` flag cell, with plain literal replacement text
 when supplied. The same anchors support a literal `g` or second occurrence.
