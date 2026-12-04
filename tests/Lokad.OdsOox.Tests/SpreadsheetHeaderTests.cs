@@ -209,6 +209,24 @@ public sealed class SpreadsheetHeaderTests
     }
 
     [Theory]
+    [InlineData("LibreOffice/26.8.2.2", "13:03:48.353040594", "", false, true)]
+    [InlineData("LibreOffice/26.8.2.2", "00:00:00.000000000", " text:fixed=\"false\"", false, true)]
+    [InlineData("Other producer", "13:03:48.353040594", "", false, false)]
+    [InlineData("LibreOffice/26.8.2.2", "24:03:48.353040594", "", false, false)]
+    [InlineData("LibreOffice/26.8.2.2", "13:03:48.35304059Z", "", false, false)]
+    [InlineData("LibreOffice/26.8.2.2", "13:03:48.353040594", " text:fixed=\"true\"", false, false)]
+    [InlineData("LibreOffice/26.8.2.2", "13:03:48.353040594", " text:time-adjust=\"PT1H\"", false, false)]
+    [InlineData("LibreOffice/26.8.2.2", "13:03:48.353040594", "", true, false)]
+    public async Task CalcCurrentPrintTimeUsesOnlyItsGeneratedNumericClockCache(string producer, string time, string attributes, bool timePicture, bool live)
+    {
+        var picture = timePicture ? "<number:time-style style:name=\"N\"><number:hours/></number:time-style>"
+            : "<number:number-style style:name=\"N\"><number:number number:decimal-places=\"2\" number:min-integer-digits=\"1\"/></number:number-style>";
+        using var input = Source("<style:header><text:p><text:time style:data-style-name=\"N\" text:time-value=\"" + time + "\""
+            + attributes + ">00:00:00</text:time></text:p></style:header>", Geometry, picture);
+        await VerifyCalcPrintClockAsync(input, producer, live, live ? "&T" : "00:00:00");
+    }
+
+    [Theory]
     [InlineData("LibreOffice/26.8.2.2", "2001-02-03", "", false, true)]
     [InlineData("LibreOffice/26.8.2.2", "2026-11-14", " text:fixed=\"false\"", false, true)]
     [InlineData("Other producer", "2001-02-03", "", false, false)]
@@ -222,6 +240,11 @@ public sealed class SpreadsheetHeaderTests
             : "<number:number-style style:name=\"N\"><number:number number:decimal-places=\"2\" number:min-integer-digits=\"1\"/></number:number-style>";
         using var input = Source("<style:header><text:p><text:date style:data-style-name=\"N\" text:date-value=\"" + date + "\""
             + attributes + ">00/00/0000</text:date>, <text:time>00:00:00</text:time></text:p></style:header>", Geometry, picture);
+        await VerifyCalcPrintClockAsync(input, producer, live, (live ? "&D" : "00/00/0000") + ", &T");
+    }
+
+    private static async Task VerifyCalcPrintClockAsync(MemoryStream input, string producer, bool live, string header)
+    {
         MetadataTestPackages.WithMetadata(input, "<meta:generator>" + producer + "</meta:generator>");
         if (!live)
         {
@@ -243,8 +266,7 @@ public sealed class SpreadsheetHeaderTests
         output.Position = 0;
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
-        Assert.Equal(Prefix + (live ? "&D" : "00/00/0000") + ", &T",
-            SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "oddHeader").Single().Value);
+        Assert.Equal(Prefix + header, SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "oddHeader").Single().Value);
     }
 
     [Fact]

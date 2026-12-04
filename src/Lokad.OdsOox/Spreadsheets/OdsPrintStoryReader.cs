@@ -244,10 +244,13 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
         }
         if (code is null) { context.Unsupported("This print field or inline element retains only its literal cache."); return null; }
         var clockField = code is "&D" or "&T";
-        // Calc resaves current print dates with a numeric placeholder style and a cached date.
-        var calcDateCache = code == "&D" && calcProducer
-            && r.GetAttribute("date-value", Text) is { } date
-            && DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+        // Calc resaves current print clocks with a numeric placeholder style and a cached value.
+        var clockValueAttribute = code == "&T" ? "time-value" : "date-value";
+        var calcClockCache = clockField && calcProducer
+            && r.GetAttribute(clockValueAttribute, Text) is { } clockValue
+            && (code == "&D"
+                ? DateOnly.TryParseExact(clockValue, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+                : IsCalcGeneratedPrintTime(clockValue))
             && r.GetAttribute("data-style-name", Style) is { } name
             && styles.Numbers.FindDefinition(new(document, name)) is
                 { Kind: NumberFormatKind.Number, Picture: { StandardCode: "0.00", ExtendedCode: null }, Sign: null };
@@ -257,7 +260,7 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
             {
                 if (r.NamespaceURI == "http://www.w3.org/2000/xmlns/") { continue; }
                 if (r.NamespaceURI == Text && r.LocalName == "fixed") { if (Boolean(r.Value)) { supported = false; } }
-                else if (calcDateCache && (r.NamespaceURI == Text && r.LocalName == "date-value"
+                else if (calcClockCache && (r.NamespaceURI == Text && r.LocalName == clockValueAttribute
                     || r.NamespaceURI == Style && r.LocalName == "data-style-name")) { }
                 else if (clockField) { supported = false; }
                 else if (r.NamespaceURI == Style && r.LocalName == "num-format" && r.Value == "1") { }
@@ -280,6 +283,10 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
         if (!supported) { context.Unsupported("This fixed, formatted or adjusted print field retains its literal cache."); return null; }
         return code;
     }
+
+    private static bool IsCalcGeneratedPrintTime(ReadOnlySpan<char> value)
+        => value.Length == 18 && value[8] == '.' && value[9..].IndexOfAnyExceptInRange('0', '9') < 0
+            && TimeOnly.TryParseExact(value[..8], "HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
 
     private void Characters(ReadOnlySpan<char> value)
     {
