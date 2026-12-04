@@ -5,6 +5,29 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
+    private string? CompileModeSingle(MappedCall call, ReadOnlySpan<char> remaining)
+    {
+        if (call.Opening != 0 || !remaining.IsEmpty || !IsCalcWorksheetFormula())
+        { return UnsupportedReference("MODE.SNGL requires a complete scalar worksheet formula authored by Calc."); }
+        if (call.Arguments.Count != 1
+            || SingleSheetFormulaColumn(call.Arguments[0]) is not { First.Sheet: null, Last.Sheet: null })
+        { return UnsupportedReference("MODE.SNGL requires one explicit local sample column."); }
+
+        var sample = Argument(call.Arguments[0]);
+        var scope = new LetScope("_xlpm.mode.", nested: false);
+        var data = scope.Bind("data", sample);
+        var (firstError, values) = BindModeColumn(scope, data);
+        var native = $"_xlfn.MODE.SNGL({sample})";
+        var projected = scope.Finish($"IF({firstError}>0,INDEX({data},{firstError},1),_xlfn.IFNA(_xlfn.MODE.SNGL({values}),#VALUE!))",
+            logical: false, out _);
+        var excel = $"IF(ROWS({sample})=1,IF(ISERROR({sample}),{sample},#VALUE!),{projected})";
+        var result = RenderLiveModeColumn(sample, native, excel);
+        CheckNesting(result, "MODE.SNGL");
+        // An ordinary formula implicitly intersects the sample masks in Excel.
+        requiresSingleCellArray = true;
+        return result;
+    }
+
     private string? CompileModeVector(MappedCall call, ReadOnlySpan<char> remaining)
     {
         if (call.Opening != 0 || !remaining.IsEmpty || !calcProducer || namedDefinition || validationScalar || validationRange
@@ -30,8 +53,7 @@ internal sealed partial class OpenFormula
         var scope = new LetScope("_xlpm.mode.", nested: false);
         var data = scope.Bind("data", sample);
         var ordinal = scope.Bind("pos", positions);
-        var firstError = scope.Bind("first", $"_xlfn.IFNA(MATCH(TRUE,ISERROR({data}),0),0)");
-        var values = scope.Bind("values", $"IF({AggregateNumericEligibility(data)},--{data},\"\")");
+        var (firstError, values) = BindModeColumn(scope, data);
         var modes = scope.Bind("modes", $"_xlfn.IFNA(_xlfn.MODE.MULT({values}),#VALUE!)");
         var error = scope.Bind("error", $"INDEX({data},MAX(1,{firstError}),1)");
         // Several modes keep their first-appearance order and pad with #N/A.
@@ -43,11 +65,21 @@ internal sealed partial class OpenFormula
         // Calc can save a shrunken column as a scalar reference. Its native
         // formula keeps the scalar array result and error semantics on reopen.
         var calc = $"_xlfn.MODE.MULT({sample})";
-        var result = $"IF(IFERROR(ISREF({sample}),FALSE()),IF({NativeBaseSupportsWideValues},{calc},{excel}),{MissingAreaReferenceError})";
+        var result = RenderLiveModeColumn(sample, calc, excel);
         if (result.Length > MaxFormulaLength) { return UnsupportedReference(tooLong); }
         CheckNesting(result, "MODE.MULT");
         return result;
     }
+
+    private static (string FirstError, string Values) BindModeColumn(LetScope scope, string data)
+    {
+        var firstError = scope.Bind("first", $"_xlfn.IFNA(MATCH(TRUE,ISERROR({data}),0),0)");
+        var values = scope.Bind("values", $"IF({AggregateNumericEligibility(data)},--{data},\"\")");
+        return (firstError, values);
+    }
+
+    private static string RenderLiveModeColumn(string sample, string calc, string excel)
+        => $"IF(IFERROR(ISREF({sample}),FALSE()),IF({NativeBaseSupportsWideValues},{calc},{excel}),{MissingAreaReferenceError})";
 
     private string? CompileMode(MappedCall call)
     {
