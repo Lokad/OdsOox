@@ -121,6 +121,22 @@ internal static class XlsxChartWriter
                 }
                 await End().ConfigureAwait(false);
             }
+            if (chart.LegendFontSize is { } size)
+            {
+                await Start("txPr").ConfigureAwait(false);
+                await writer.WriteStartElementAsync("a", "bodyPr", A).ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+                await writer.WriteStartElementAsync("a", "lstStyle", A).ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+                await writer.WriteStartElementAsync("a", "p", A).ConfigureAwait(false);
+                await writer.WriteStartElementAsync("a", "pPr", A).ConfigureAwait(false);
+                await writer.WriteStartElementAsync("a", "defRPr", A).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "sz", null, Number(size)).ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+            }
             await End().ConfigureAwait(false);
         }
         await Value("plotVisOnly", chart.IncludeHiddenCells ? "0" : "1").ConfigureAwait(false);

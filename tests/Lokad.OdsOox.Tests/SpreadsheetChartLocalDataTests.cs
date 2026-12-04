@@ -907,6 +907,73 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
+    [InlineData("end", "high", "true", "16pt", true, null)]
+    [InlineData("bottom", "wide", "true", "16pt", true, null)]
+    [InlineData("bottom", "high", "true", "16pt", true, "legend expansion that differs from its dock")]
+    [InlineData("end", "high", "false", "16pt", false, "chart style property group is omitted")]
+    [InlineData("end", "high", "true", "10pt", false, "chart style property group is omitted")]
+    public async Task CalcAutomaticCombinationLegendMapsUniformFontAndDiagnosesOtherLayouts(
+        string dock, string expansion, string automatic, string asianSize, bool retained, string? warning)
+    {
+        using var source = await LocalLegendAsync("outline-wall", chart =>
+        {
+            XNamespace svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+            XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+            var legend = Assert.Single(chart.Elements(OdfChart + "legend"));
+            legend.SetAttributeValue(OdfChart + "legend-position", dock);
+            legend.SetAttributeValue(Style + "legend-expansion", expansion);
+            legend.SetAttributeValue(svg + "x", "1cm");
+            legend.SetAttributeValue(svg + "y", "2cm");
+            var document = Assert.IsType<XDocument>(chart.Document);
+            var legendStyle = Assert.Single(document.Descendants(Style + "style"),
+                e => (string?)e.Attribute(Style + "name") == "LegendPaint");
+            Assert.Single(legendStyle.Elements(Style + "graphic-properties")).Attribute(Draw + "stroke")?.Remove();
+            legendStyle.AddFirst(new XElement(Style + "chart-properties", new XAttribute(OdfChart + "auto-position", automatic)));
+            legendStyle.Add(new XElement(Style + "text-properties", new XAttribute(fo + "font-size", "16pt"),
+                new XAttribute(Style + "font-size-asian", asianSize), new XAttribute(Style + "font-size-complex", "16pt")));
+            var plot = Assert.Single(chart.Elements(OdfChart + "plot-area"));
+            plot.Elements(OdfChart + "series").Last().SetAttributeValue(OdfChart + "class", "chart:line");
+        });
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        if (warning is null)
+        {
+            await SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None);
+            Assert.Empty(diagnostics.Diagnostics);
+        }
+        else
+        {
+            var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+                SpreadsheetConversionTests.Convert(source, output, budget, diagnostics, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+            Assert.Contains(warning, Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+            output.SetLength(0);
+            diagnostics.Diagnostics.Clear();
+            source.Position = 0;
+            await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+            Assert.Contains(diagnostics.Diagnostics, row => row.Message.Contains(warning, StringComparison.Ordinal));
+        }
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        if (!retained)
+        {
+            Assert.Null(zip.GetEntry("xl/charts/chart1.xml"));
+            return;
+        }
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var legend = Assert.Single(chart.Descendants(C + "legend"));
+        Assert.Equal(dock == "end" ? "r" : "b", (string?)legend.Element(C + "legendPos")?.Attribute("val"));
+        Assert.Null(legend.Element(C + "layout"));
+        Assert.Equal("1600", (string?)Assert.Single(legend.Descendants(A + "defRPr")).Attribute("sz"));
+        Assert.Equal("19080", (string?)Assert.Single(legend.Descendants(A + "ln")).Attribute("w"));
+        Assert.Equal(new[] { "EFC14A", "6C21AA" }, legend.Descendants(A + "srgbClr").Select(color => (string?)color.Attribute("val")));
+        Assert.Single(chart.Descendants(C + "barChart"));
+        Assert.Single(chart.Descendants(C + "lineChart"));
+        Assert.Empty(chart.Descendants(C + "f"));
+    }
+
+    [Theory]
     [InlineData("manual-overlay", "style-name")]
     [InlineData("overlay-with-plot-attribute", "data-source-has-labels")]
     [InlineData("incomplete", "style-name")]

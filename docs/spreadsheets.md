@@ -1538,9 +1538,10 @@ empty style sections and preserve the generator as a workbook application proper
   columns and lines with one direction and matching point counts. Loss permission omits the chart
   for hierarchical categories with stacks, horizontal plots, percentage stacks or interleaving.
   Automatic clustered columns followed by unmarked lines can use one complete column-oriented
-  chart-local table. A bottom or right legend can carry an explicit opaque solid fill and solid
-  outline. A secondary value axis keeps its scale. Both value axes use independent pictures,
-  and each series remains editable apart from the worksheet.
+  chart-local table. A bottom or right legend can carry opaque solid fill and outline. Automatic
+  Calc legends retain one explicit point size shared across scripts. A conflicting expansion
+  direction requires loss permission. A secondary value axis keeps its scale, both value axes
+  use independent pictures, and each series remains editable apart from the worksheet.
 - **Radar** requires categories and equally sized values. It keeps solid outlines, filled-radar paint
   and opacity, marker and point overrides, and independent axis directions. Blanks allow gaps, zero
   or spans. Stacks and axis titles require loss permission.
