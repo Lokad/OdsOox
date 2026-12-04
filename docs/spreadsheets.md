@@ -1490,8 +1490,7 @@ name starts its row. XLSX retains the bindings and the editor chooses the displa
   square caps and round caps with gaps above 198% of stroke width. Shared presets become separate strokes.
 - **Local radar charts** keep complete category and series data in column-oriented local tables.
   Automatic unmarked line and filled plots with qualified opaque paint need loss permission.
-  The output retains the initial spoke order and editable values. Calc can reverse the category
-  axis when it saves and reopens the XLSX.
+  Values stay editable and the initial spoke order survives conversion.
 - **Local areas** use zero for empty cells. Row-oriented stacks require explicit
   `chart:treat-empty-cells="use-zero"`. An all-zero category stays at zero.
 
@@ -1538,10 +1537,8 @@ empty style sections and preserve the generator as a workbook application proper
   columns and lines with one direction and matching point counts. Loss permission omits the chart
   for hierarchical categories with stacks, horizontal plots, percentage stacks or interleaving.
   Automatic clustered columns followed by unmarked lines can use one complete column-oriented
-  chart-local table. A bottom or right legend can carry opaque solid fill and outline. Automatic
-  Calc legends retain one explicit point size shared across scripts. A conflicting expansion
-  direction requires loss permission. A secondary value axis keeps its scale, both value axes
-  use independent pictures, and each series remains editable apart from the worksheet.
+  chart-local table. Both value axes keep independent scales and number formats. Series stay
+  editable apart from the worksheet.
 - **Radar** requires categories and equally sized values. It keeps solid outlines, filled-radar paint
   and opacity, marker and point overrides, and independent axis directions. Blanks allow gaps, zero
   or spans. Stacks and axis titles require loss permission.
@@ -1565,9 +1562,9 @@ symbols, and points can hide or recolor them. Active markers inherit series stro
 whole-point sizes from 2 to 72. Unequal dimensions, rounding, unsupported glyphs and image markers
 require loss permission. Markers are independent of lines. A series `chart:lines` flag overrides
 the scatter plot flag and graphic stroke visibility. Default lines and unit-resolution splines use
-straight segments. With loss permission, other plot splines use native smoothing and steps become
-straight. These interpolation rules apply to chart-local lines and worksheet-linked plots.
-Line-plot visibility flags and series-local interpolation also require loss permission.
+straight segments in chart-local and worksheet-linked plots. With loss permission, other plot
+splines use native smoothing and steps become straight. Line-plot visibility flags and series-local
+interpolation also require loss permission.
 
 Circular series and point paint keep solid RGB, opacity, absolute outline width and explicit no fill
 or stroke. Points inherit unspecified series paint, including no fill. Automatic slices use theme
@@ -1614,9 +1611,11 @@ with an absolute width from half an EMU before rounding through 22 inches. Set a
 | Worksheet-linked horizontal clustered, stacked or percentage-stacked bars | Both | Automatic |
 | Worksheet-linked filled radar, unmarked radar lines or marker-only radar | Both | Automatic with gaps and no point overrides |
 | Chart-local clustered columns, unstacked or row-oriented stacked areas, or single-series clockwise pie or doughnut | Both | Automatic |
+| Chart-local clustered columns followed by unmarked lines | Both | Automatic |
 
-Pinned Calc can reverse the radar category axis when saving XLSX, including charts with unstyled
-legends or without legends.
+Automatic Calc legends on chart-local combinations keep one explicit point size shared across
+scripts. A conflicting expansion direction requires loss permission. Pinned Calc can reverse the
+radar category axis when it reopens its XLSX save.
 
 #### Labels, trendlines and error bars
 
