@@ -7,6 +7,7 @@ internal sealed record SpreadsheetComment(string Author, string Text, IReadOnlyL
     public DrawingShadow? Shadow { get; init; }
     public bool StrokeDisabled { get; init; }
     public long? StrokeWidth { get; init; }
+    public NoteStartMarker? StartMarker { get; init; }
     public string? FillColor { get; init; }
     public int? FillOpacity { get; init; }
 }

@@ -22,6 +22,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         if (package.Contains("styles.xml"))
         {
             await styles.ShapeUnderlines.CheckNamedStylesAsync(package).ConfigureAwait(false);
+            await styles.NoteMarkers.CheckStylesAsync(package).ConfigureAwait(false);
             await using var styleStream = await package.OpenPartAsync("styles.xml").ConfigureAwait(false);
             await using var styleDocument = new XmlPart(styleStream, budget, context);
             await ReadDocumentAsync(styleDocument, true).ConfigureAwait(false);
@@ -69,6 +70,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 // Excel recomputes fixed row heights on opening a sheet without a view.
                 if (styles.HasFixedRowHeights) { settings.RequireView(); }
                 await ReadSpreadsheetAsync(xml).ConfigureAwait(false);
+                styles.NoteMarkers.Dispose();
             }
             else if (reader.NodeType == XmlNodeType.Element && reader.Depth == 1 && reader.NamespaceURI == Office
                 && reader.LocalName is "styles" or "automatic-styles" or "master-styles" or "font-face-decls")

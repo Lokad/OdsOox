@@ -1609,6 +1609,13 @@ Disabled outlines survive independently of note visibility and shadows. VML shad
 use Cartesian points and Excel rounds their opacity to a 16-bit fraction. Calc can
 ignore them.
 
+Existing notes keep the canonical 2.10 mm uncentered block and 3.50 mm centered
+diamond start markers on solid black zero-width strokes. The marker style must
+belong only to existing notes. Shared or default declarations, disabled markers,
+other geometries and other widths still require loss permission. Excel retains
+the marker's line properties through edit and reopen. The tested Excel PDF
+print mode adds no marker geometry to the printed notes.
+
 Solid backgrounds keep RGB at 0%, 25%, 50%, 75% or 100% opacity. A bound style
 can inherit RGB from the graphic family default. Unbound notes use the Excel fill.
 Disabled backgrounds and unqualified opacities use the default fill with loss permission.

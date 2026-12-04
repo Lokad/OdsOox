@@ -22,7 +22,7 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
     public bool CanPreserveDate1904 { get; private set; }
 
     public async Task ReadAsync(OdfPackage package, LookupRangeNames lookupNames, SheetNames sheets,
-        ShapeTabIntervals tabIntervals, ShapeUnderlinePlan underlines, ShapeDecorations decorations)
+        ShapeTabIntervals tabIntervals, ShapeUnderlinePlan underlines, ShapeDecorations decorations, NoteStartMarkers noteMarkers)
     {
         context.Part = "content.xml";
         await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
@@ -30,12 +30,14 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
         var tabIntervalsDone = false;
         var underlinesDone = false;
         var decorationsDone = false;
+        var noteMarkersDone = false;
         var temporalRules = false;
         var temporalNamesDone = false;
         var date1904Done = package.HasUnreadCharts;
         xml.ObserveElementsUntil(reader =>
         {
             if (!decorationsDone) { decorationsDone = decorations.Observe(reader); }
+            if (!noteMarkersDone) { noteMarkersDone = noteMarkers.Observe(reader); }
             if (!tabIntervalsDone) { tabIntervalsDone = tabIntervals.Observe(reader); }
             if (!underlinesDone)
             {
@@ -45,7 +47,7 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
             if (!temporalNamesDone) { temporalNamesDone = ObserveTemporalNames(reader, sheets, ref temporalRules); }
             if (!date1904Done) { date1904Done = ObserveDate1904(reader); }
             return (MayUseContentFontFaces || ObserveFontFaceUse(reader)) && tabIntervalsDone && underlinesDone
-                && decorationsDone && temporalNamesDone && date1904Done;
+                && decorationsDone && noteMarkersDone && temporalNamesDone && date1904Done;
         });
         var collections = 0;
         while (await xml.ReadAsync().ConfigureAwait(false))

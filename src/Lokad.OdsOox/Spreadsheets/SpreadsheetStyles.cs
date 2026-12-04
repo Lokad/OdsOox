@@ -130,6 +130,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     public ShapeTabIntervals TabIntervals { get; }
     public ShapeUnderlinePlan ShapeUnderlines { get; }
     public ShapeDecorations Decorations { get; }
+    public NoteStartMarkers NoteMarkers { get; }
     public DocumentTheme? Theme { get; private set; }
     private bool themeSeen;
     public async Task ReadThemeAsync(XmlPart xml)
@@ -150,6 +151,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         TabIntervals = new(budget, context);
         ShapeUnderlines = new(budget, context);
         Decorations = new(budget, context);
+        NoteMarkers = new(budget, context);
     }
 
     // This group covers source definitions, resolution paths, lookup/cache growth and interned
@@ -718,7 +720,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private void EnsureMutable() { if (frozen) { context.Invalid("Style definitions must precede the spreadsheet body."); } }
     private static int PatchCharacters(StylePatch patch) => checked(patch.Font.Characters + (patch.DataStyle?.Name.Length ?? 0)
         + (patch.MasterPage?.Length ?? 0) + (patch.TabColor?.Length ?? 0));
-    public void Dispose() { Decorations.Dispose(); ShapeUnderlines.Dispose(); TabIntervals.Dispose(); Conditions.Dispose(); Printing.Dispose(); Numbers.Dispose(); reservation.Dispose(); }
+    public void Dispose() { NoteMarkers.Dispose(); Decorations.Dispose(); ShapeUnderlines.Dispose(); TabIntervals.Dispose(); Conditions.Dispose(); Printing.Dispose(); Numbers.Dispose(); reservation.Dispose(); }
 
     private sealed class Definition(string? parent, string? displayName, StylePatch patch, RasterWatermark? watermark)
     {

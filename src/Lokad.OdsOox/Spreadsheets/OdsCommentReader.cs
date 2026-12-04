@@ -96,6 +96,9 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
             Shadow = paint.Shadow.Resolve(context),
             StrokeDisabled = paint.Stroke == "none",
             StrokeWidth = solidOutline && nativeOutlineColor ? paint.StrokeWidth : null,
+            StartMarker = solidOutline && nativeOutlineColor && paint.StrokeWidth is null or 0
+                && graphic.PictureFlipHorizontal != true && graphic.PictureFlipVertical != true
+                ? styles.NoteMarkers.Get(graphicName) : null,
             FillColor = fillColor,
             FillOpacity = fillColor is not null && declaredPaint.FillOpacity != 100000 ? declaredPaint.FillOpacity : null
         }, column, row, columns, rows);
