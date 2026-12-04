@@ -157,12 +157,15 @@ internal sealed partial class SpreadsheetValidations
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
-    private static async Task WriteProjectionErrorCellAsync(XmlWriter writer, string address)
+    private static Task WriteProjectionErrorCellAsync(XmlWriter writer, string address)
+        => WriteProjectionValueCellAsync(writer, address, "#N/A", "e");
+
+    private static async Task WriteProjectionValueCellAsync(XmlWriter writer, string address, string value, string? type)
     {
         await writer.WriteStartElementAsync(null, "c", SpreadsheetXml).ConfigureAwait(false);
         await writer.WriteAttributeStringAsync(null, "r", null, address).ConfigureAwait(false);
-        await writer.WriteAttributeStringAsync(null, "t", null, "e").ConfigureAwait(false);
-        await writer.WriteElementStringAsync(null, "v", SpreadsheetXml, "#N/A").ConfigureAwait(false);
+        if (type is not null) { await writer.WriteAttributeStringAsync(null, "t", null, type).ConfigureAwait(false); }
+        await writer.WriteElementStringAsync(null, "v", SpreadsheetXml, value).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 

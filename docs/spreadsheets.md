@@ -1770,10 +1770,11 @@ inline `LET` require loss permission. Selected out-of-grid rectangles give
 
 Lossy inline `FILTER` needs automatic calculation and two absolute vectors of
 2–256 cells on one or two sheets. Both ranges must use the same orientation, length
-and starting row or column. An optional literal text fallback can be empty when blanks are disallowed,
-accepting formula-produced empty text at zero matches. Zero matches without
-fallback, mask errors, unequal edited lengths, overflow beyond the result
-reserve or growth past one extra source cell reject nonblank entries. Named
+and starting row or column. The optional fallback keeps its literal text, finite
+signed decimal or Boolean (`TRUE()` or `FALSE()`) type. An empty text fallback
+requires blanks to be disallowed and accepts formula-produced empty text.
+Zero matches without fallback, mask errors, unequal edited lengths, overflow
+beyond the result reserve or growth past one extra source cell reject nonblank entries. Named
 `FILTER` expressions are unsupported.
 
 Sorting leaves a direct one-cell dropdown live. Other sorted dropdowns keep authored

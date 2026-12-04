@@ -261,6 +261,31 @@ public sealed class FilteredValidationTests
     }
 
     [Theory]
+    [InlineData("0", null, "0")]
+    [InlineData("-2.25", null, "-2.25")]
+    [InlineData("+2", null, "2")]
+    [InlineData("TRUE()", "b", "1")]
+    [InlineData("FALSE()", "b", "0")]
+    public async Task FilterWithScalarFallbackKeepsItsNativeCellType(string literal, string? type, string expected)
+    {
+        using var input = SpreadsheetValidationSourceTests.Source(
+            $"COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Entry.$B$1:.$B$4];{literal})", allowEmpty: false);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains("reserves 4 results and 5 source rows", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var helper = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet3.xml");
+        var cell = Assert.Single(helper.Descendants(S + "c"), node => (string?)node.Attribute("r") == "F6");
+        Assert.Equal(type, (string?)cell.Attribute("t"));
+        Assert.Equal(expected, (string?)cell.Element(S + "v"));
+        Assert.Null(cell.Element(S + "f"));
+    }
+
+    [Theory]
     [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$257];[$Other.$B$1:.$B$257];\"fallback\")", true, "256-entry admission limit")]
     [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$4];\"fallback\")", false, "requires automatic calculation")]
     [InlineData("COM.MICROSOFT.FILTER([$Other.$A$1:.$A$4];[$Other.$B$1:.$B$5];\"fallback\")", true, "operand has no mapping")]
