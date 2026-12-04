@@ -74,6 +74,92 @@ public sealed class SpreadsheetNumberFormatTests
         });
     }
 
+    [Theory]
+    [InlineData("number-style", "<number:number number:decimal-places=\"2\" number:grouping=\"true\"/>", "#,##0.00")]
+    [InlineData("number-style", "<number:number number:decimal-places=\"4\" number:min-decimal-places=\"2\" number:decimal-replacement=\"\" number:grouping=\"true\"/>", "#,##0.00##")]
+    [InlineData("number-style", "<number:number number:decimal-places=\"2\"/><number:text> kg</number:text>", "0.00\" kg\"")]
+    [InlineData("percentage-style", "<number:number number:decimal-places=\"2\"/><number:text>%</number:text>", "0.00%")]
+    [InlineData("currency-style", "<number:currency-symbol number:language=\"th\" number:country=\"TH\">฿</number:currency-symbol><number:number number:decimal-places=\"2\"/>", "[$฿-41E]0.00")]
+    [InlineData("number-style", "<number:fraction number:min-integer-digits=\"0\" number:min-numerator-digits=\"2\" number:min-denominator-digits=\"2\" number:max-denominator-value=\"99\"/>", "# ??/??")]
+    public async Task ThaiNumericPicturesRetainDigitsAndTypedValues(string family, string fields, string expected)
+    {
+        await WithOutput("", ThaiNumberStyles(family, fields, "th-TH", "๑"), Table(ThaiNumericCell), zip =>
+        {
+            var cell = Cell(zip);
+            Assert.Equal("n", cell.Attribute("t")?.Value);
+            Assert.Equal("-1234.125", cell.Element(Main + "v")?.Value);
+            Assert.Equal("[$-D00041E]" + expected, Code(zip, cell));
+        });
+    }
+
+    [Theory]
+    [InlineData("number-style", "<number:scientific-number number:decimal-places=\"2\"/>", "th-TH", "๑", "[$-41E]0.00E+0")]
+    [InlineData("number-style", "<number:number/>", "th-TH", "๑", "[$-41E]General")]
+    [InlineData("number-style", "<number:number number:decimal-places=\"2\"/>", "en-GB", "๑", "[$-809]0.00")]
+    [InlineData("number-style", "<number:number number:decimal-places=\"2\"/>", "th-TH", "1", "[$-41E]0.00")]
+    [InlineData("number-style", "<number:fraction number:min-integer-digits=\"0\" number:min-numerator-digits=\"2\" number:min-denominator-digits=\"2\" number:max-denominator-value=\"99\" number:grouping=\"true\"/>", "th-TH", "๑", "[$-41E]#,### ??/??")]
+    [InlineData("currency-style", "<number:currency-symbol number:language=\"en\" number:country=\"US\">$</number:currency-symbol><number:number number:decimal-places=\"2\"/>", "th-TH", "๑", "[$-41E]\"$\"0.00")]
+    public async Task ThaiNumericPicturesKeepDiagnosticsOutsideTheQualifiedProfile(string family, string fields,
+        string language, string digit, string expected)
+    {
+        const string unsupported = "This numeral transliteration has no qualified mapping; Western digits are used.";
+        var styles = ThaiNumberStyles(family, fields, language, digit);
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        using var strict = SpreadsheetStyleTests.Package("", styles, Table(ThaiNumericCell));
+        using var strictOutput = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(
+            strict, strictOutput, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(unsupported, error.Diagnostic.Message);
+
+        using var input = SpreadsheetStyleTests.Package("", styles, Table(ThaiNumericCell));
+        using var output = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message == unsupported);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cell = Cell(zip);
+        Assert.Equal("-1234.125", cell.Element(Main + "v")?.Value);
+        Assert.Equal(expected, Code(zip, cell));
+    }
+
+    [Fact]
+    public async Task NativeThaiBahtTokenKeepsTheMixedScriptFontDiagnostic()
+    {
+        const string fields = """
+            <number:currency-symbol number:language="th" number:country="TH">฿</number:currency-symbol>
+            <number:number number:decimal-places="2"/>
+            """;
+        var styles = ThaiNumberStyles("currency-style", fields, "th-TH", "๑").Replace(
+            """style:data-style-name="N"/>""", """
+            style:data-style-name="N"><style:text-properties fo:font-family="Arial"
+              style:font-family-complex="Loma"/></style:style>
+            """, StringComparison.Ordinal);
+        using var source = SpreadsheetStyleTests.Package("", styles, Table(ThaiNumericCell));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal("Different script fonts within a native number/text picture require one cell font; Latin formatting is retained.",
+            Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.Equal("[$-D00041E][$฿-41E]0.00", Code(zip, Cell(zip)));
+        Assert.Equal(0, budget.Current);
+    }
+
+    private const string ThaiNumericCell = """
+        <table:table-cell table:style-name="S" office:value-type="float" office:value="-1234.125"/>
+        """;
+
+    private static string ThaiNumberStyles(string family, string fields, string language, string digit) => $"""
+        <office:automatic-styles>
+          <number:{family} style:name="N" number:rfc-language-tag="{language}" number:transliteration-format="{digit}"
+            number:transliteration-language="th" number:transliteration-country="TH" number:transliteration-style="short">{fields}</number:{family}>
+          <style:style style:name="S" style:family="table-cell" style:data-style-name="N"/>
+        </office:automatic-styles>
+        """;
+
     private const string DecimalSignField = "<number:number number:decimal-places=\"2\"/>";
     private const string ClosingSignText = "<number:text>)</number:text>";
     private const string FeetSignText = "<number:text> ft</number:text>";

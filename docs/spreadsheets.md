@@ -127,7 +127,10 @@ and drop named tags on save. Excel can save a locale placeholder instead of the 
 - Explicit zh-TW `ROC` supports Minguo years, era names and mixed Gregorian years.
   Dates before 1912 with a Minguo year or era field require loss permission because editors differ.
 - Thai date styles support Gregorian and Buddhist fields with Western or Thai digits.
-  Mixed Gregorian and Buddhist years require diagnosed Gregorian fallback.
+  Mixed Gregorian and Buddhist years require diagnosed Gregorian fallback. Explicit short
+  Thai transliteration also keeps digits in worksheet decimals, percentages, mixed
+  `# ??/??` fractions and amounts with an explicit Thai baht prefix. Editing a baht
+  format to use Western digits can lose its separate Thai locale tag on Calc resave.
 - In fa-IR date styles, all calendar fields must select `persian` to retain that calendar.
   Mixed calendars require loss permission. Explicit short Persian transliteration keeps Persian
   digits in dates and numbers. Pinned Calc shows Gregorian dates and Western digits in scientific notation.

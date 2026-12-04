@@ -24,6 +24,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private const string SaudiArabicLocale = "401";
     private const string TaiwaneseLocale = "404";
     private const string ThaiLocale = "41E";
+    private const string ThaiBahtPicture = "[$฿-41E]";
+    private const string UnsupportedDigitSystem = "This numeral transliteration has no qualified mapping; Western digits are used.";
     private const string NonzeroSection = "[<>0]";
     private static readonly (string Namespace, string Name)[] FractionAttributes =
         [(Number, "min-integer-digits"), (Number, "min-numerator-digits"), (Number, "min-denominator-digits"),
@@ -70,6 +72,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var persianDate = kind == NumberFormatKind.Date && locale == PersianLocale;
         var arabic = IsArabicLocale(locale);
         var digits = ReadDigits(xml.Reader, locale, kind.Value);
+        var thaiNumeric = digits == DigitSystem.Thai && !thaiDate;
         var arabicHijriDate = kind == NumberFormatKind.Date && locale == SaudiArabicLocale && digits == DigitSystem.Western && !chart;
         if (Boolean(xml.Reader.GetAttribute("automatic-order", Number), false)) { context.Unsupported("Automatic locale-dependent format ordering is not implemented."); }
         var truncate = Boolean(xml.Reader.GetAttribute("truncate-on-overflow", Number), true);
@@ -112,6 +115,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var sectionColor = NumberSectionColor.None;
         var palettePicture = signProfile && englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage);
         var usdSymbols = 0;
+        var thaiBahtPrefix = false;
+        var thaiDecimalIndex = -1;
+        var thaiMixedFraction = false;
         var tokens = new List<(string Code, char Field)>();
         var characters = 0;
         var percent = false;
@@ -159,10 +165,11 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     if (element is "text" or "currency-symbol")
                     {
                         if (element == "currency-symbol" && kind != NumberFormatKind.Currency) { Unsupported("A currency symbol outside a currency style has no preservation mapping."); }
+                        FormatLocale currency = default;
                         if (element == "currency-symbol")
                         {
                             ExcludeExtendedPalette();
-                            var currency = ReadLocale(xml.Reader);
+                            currency = ReadLocale(xml.Reader);
                             if (signProfile && currency is { FixedId: UsEnglishLocale, Name: null }) { usdSymbols++; }
                             CheckFieldAttributes((Number, "language"), (Number, "country"), (Number, "script"), (Number, "rfc-language-tag"));
                         }
@@ -174,6 +181,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             else { textSuffix += text; }
                         }
                         if (element == "currency-symbol" && text.Length == 0) { Unsupported("A locale-selected implicit currency symbol has no preservation mapping."); }
+                        thaiBahtPrefix |= thaiNumeric && kind == NumberFormatKind.Currency && tokens.Count == 0
+                            && element == "currency-symbol" && currency is { FixedId: ThaiLocale, Name: null } && text == "฿";
                         var start = 0;
                         for (var index = 0; index < text.Length; index++)
                         {
@@ -237,6 +246,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                                     || IsGroupedSignFraction(fraction)
                                     || englishSignLocale && fraction is ("#,##0 00/??" or "#,##0 000/???" or "#,##0 ?/8" or "#,##0 ???/100")))
                             { signMask = fraction; }
+                            thaiMixedFraction = thaiNumeric && fraction == "# ??/??" && tokens.Count == 0 && !fractionGrouping;
                             Add(fraction, '\0');
                             await EmptyAsync(xml).ConfigureAwait(false);
                             continue;
@@ -318,8 +328,11 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             var ordinary = code;
                             code = await ReadEmbeddedTextAsync(xml, code, decimals, minimumIntegers, grouping).ConfigureAwait(false);
                             var fixedPrecision = decimals >= 0 && minimumDecimals == decimals && replacement is null;
-                            var groupedOptionalPrecision = regionalDecimalSignProfile && grouping && minimumIntegers == 1
-                                && minimumDecimals > 0 && minimumDecimals < decimals && replacement is (null or "");
+                            var optionalPrecision = minimumDecimals > 0 && minimumDecimals < decimals && replacement is (null or "");
+                            var groupedOptionalPrecision = regionalDecimalSignProfile && grouping && minimumIntegers == 1 && optionalPrecision;
+                            if (thaiNumeric && minimumIntegers == 1 && minimumDecimals > 0
+                                && (fixedPrecision || optionalPrecision) && displayScale is null && code == ordinary)
+                            { thaiDecimalIndex = tokens.Count; }
                             if (signProfile && (englishSignLocale || regionalDecimalSignProfile) && minimumIntegers > 0
                                 && (fixedPrecision || groupedOptionalPrecision) && displayScale is null && code == ordinary)
                             {
@@ -509,6 +522,23 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 (false, true) => "1160429",
                 _ => locale
             };
+        }
+        else if (thaiNumeric)
+        {
+            var simpleDecimal = thaiDecimalIndex == 0 && (tokens.Count == 1 || tokens.Count == 2 && tokens[1].Code.StartsWith('"'));
+            var display = kind switch
+            {
+                NumberFormatKind.Number => simpleDecimal || thaiMixedFraction && tokens.Count == 1,
+                NumberFormatKind.Percentage => thaiDecimalIndex == 0 && tokens.Count == 2 && tokens[1].Code == "%",
+                NumberFormatKind.Currency => thaiBahtPrefix && thaiDecimalIndex == 1 && tokens.Count == 2,
+                _ => false
+            };
+            if (display && numericFields == 1 && fill is null && !omittedFields && context.WarningsReported == initialWarnings)
+            {
+                locale = "D00041E";
+                if (kind == NumberFormatKind.Currency) { tokens[0] = (ThaiBahtPicture, '\0'); }
+            }
+            else { Unsupported(UnsupportedDigitSystem); }
         }
         else if (digits == DigitSystem.Thai) { Unsupported("Thai numerals in a style without date fields have no qualified mapping; Western digits are used."); }
         else if (digits == DigitSystem.Burmese) { locale = "10010455"; } // Burmese numerals, Gregorian calendar, Myanmar locale.
@@ -860,7 +890,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var style = reader.GetAttribute("transliteration-style", Number);
         if (style is null or "short")
         {
-            if (locale == ThaiLocale && kind == NumberFormatKind.Date && (format is "1" or "\u0e51") && (language is null && country is null
+            if (locale == ThaiLocale && (kind == NumberFormatKind.Date && format is ("1" or "\u0e51")
+                || !chart && format == "\u0e51" && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage or NumberFormatKind.Currency))
+                && (language is null && country is null
                 || string.Equals(language, "th", StringComparison.OrdinalIgnoreCase) && string.Equals(country, "TH", StringComparison.OrdinalIgnoreCase)))
             { return format == "\u0e51" ? DigitSystem.Thai : DigitSystem.Western; }
             if (IsArabicLocale(locale) && kind != NumberFormatKind.Text && (format is "1" or "\u0661") && ArabicTransliterationLocale(language, country))
@@ -875,7 +907,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         && (country is null || string.Equals(country, "MM", StringComparison.OrdinalIgnoreCase))))
             { return format == "\u1041" ? DigitSystem.Burmese : DigitSystem.Western; }
         }
-        context.Unsupported("This numeral transliteration has no qualified mapping; Western digits are used.");
+        context.Unsupported(UnsupportedDigitSystem);
         return DigitSystem.Western;
 
         static bool ArabicTransliterationLocale(string? language, string? country)

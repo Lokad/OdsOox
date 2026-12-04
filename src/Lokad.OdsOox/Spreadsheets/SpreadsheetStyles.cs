@@ -443,6 +443,15 @@ internal sealed class SpreadsheetStyles : IDisposable
             {
                 if (code[index] == '\\' && index + 1 < code.Length) { literal.Append(code[++index]); }
                 else if (code[index] == '"') { quoted = !quoted; }
+                else if (!quoted && code.AsSpan(index).StartsWith("[$", StringComparison.Ordinal))
+                {
+                    var currency = code.AsSpan(index + 2);
+                    var end = currency.IndexOf(']');
+                    if (end < 0) { continue; }
+                    var separator = currency[..end].IndexOf('-');
+                    if (separator > 0) { literal.Append(currency[..separator]); }
+                    index += end + 2;
+                }
                 else if (quoted || picture.Kind == NumberFormatKind.Literal && code[index] != ';') { literal.Append(code[index]); }
             }
             var text = literal.ToString(); var previous = TextScript.Latin; var start = 0;
