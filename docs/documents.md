@@ -284,9 +284,10 @@ named child, or a continuous chain of plain named descendants. An explicit
 outer-margin origin also supports editable hyphen, underscore and middle-dot
 leaders. With that origin, a positive leading indent can stay inherited when
 the non-root tab owner sets it or inherits it from its immediate non-root named
-parent. A non-root indent ancestor can also supply the group through one or two
-plain named intermediate styles. Right and first-line indents stay editable
-when one style declares the complete group. The owner can also set either or
+parent. The group can also inherit through named intermediate styles that
+declare no local properties or only an opaque text color. The same color
+rule applies to descendants of the tab owner. Right and first-line indents
+stay editable when one style declares the complete group. The owner can also set either or
 both to nonnegative values while inheriting the leading indent from an ancestor
 that declares all three positive values. This profile includes decimal stops with an
 authored dot and explicit en-US on the named style path. Hanging indents and other

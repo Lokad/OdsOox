@@ -751,9 +751,12 @@ internal sealed class TextStyles : IDisposable
             { return false; }
             if (!owner.UsesNamedTabPath && owner.NamedTabIndentAncestor is { } ancestor)
             {
-                for (var parent = FindNamed(true, owner.Parent); parent is not null && parent != ancestor;
-                    parent = FindNamed(true, parent.Parent))
-                { parent.UsesInheritedNamedTabIndents = true; }
+                for (var parent = FindNamed(true, owner.Parent); parent is not null && parent != ancestor
+                    && !parent.UsesInheritedNamedTabIndents; parent = FindNamed(true, parent.Parent))
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    parent.UsesInheritedNamedTabIndents = true;
+                }
             }
             owner.UsesNamedTabPath = true;
         }
@@ -1113,6 +1116,9 @@ internal sealed class TextStyles : IDisposable
             item.NamedPageBreakOwner = namedPageBreakOwner;
             if (useNamedTabGraph && item.Key.Paragraph)
             {
+                var passesTabIndents = PassesNamedTabIndents(item);
+                if (passesTabIndents && FindNamed(true, item.Parent) is { } tabParent)
+                { item.NamedTabIndentAncestor = tabParent.NamedTabIndentAncestor ?? tabParent; }
                 if (patch.Paragraph.Tabs is { } ownTabs)
                 {
                     hasPlainNamedTabPath = false;
@@ -1136,8 +1142,7 @@ internal sealed class TextStyles : IDisposable
                     if (item.Key.Scope == TextStyleScope.Named && item.Parent == namedTabOwner.Key.Name
                         && SupportsNamedTabGeometry(result))
                     { namedTabOwner.HasPlainNamedTabChild = true; }
-                    hasPlainNamedTabPath &= item.Key.Scope == TextStyleScope.Named
-                        && item.IndentOwnership == StyleIndentOwnership.NamedChild && item.Patch == WordStyleFormat.Empty;
+                    hasPlainNamedTabPath &= passesTabIndents;
                 }
             }
             item.NamedTabOwner = namedTabOwner;
@@ -1189,15 +1194,8 @@ internal sealed class TextStyles : IDisposable
         if (definition.Parent is null) { return false; }
         var local = definition.Patch.Paragraph;
         var parent = FindNamed(true, definition.Parent);
-        var indentParent = parent;
-        if (local.Left is null)
-        {
-            // A plain intermediate style must carry no local indent if the owner is to
-            // follow later edits to the named ancestor. Keep this to the measured two links.
-            for (var links = 0; links < 2 && indentParent is { IndentOwnership: StyleIndentOwnership.NamedChild }
-                && indentParent.Patch == WordStyleFormat.Empty; links++)
-            { indentParent = FindNamed(true, indentParent.Parent); }
-        }
+        var indentParent = local.Left is null && parent?.NamedTabIndentAncestor is { } ancestorStyle
+            ? ancestorStyle : parent;
 
         // Word inherits omitted w:ind attributes independently, including local zero overrides.
         var partial = indentParent is { Parent: not null, Patch.Paragraph: { Left: > 0, Right: > 0, FirstLine: > 0 } ancestor }
@@ -1212,6 +1210,12 @@ internal sealed class TextStyles : IDisposable
         if ((partial || complete) && parent != indentParent) { definition.NamedTabIndentAncestor = indentParent; }
         return partial || complete;
     }
+
+    private static bool PassesNamedTabIndents(TextStyleDefinition item) =>
+        item is { Key.Scope: TextStyleScope.Named, Parent: not null }
+        && (item.IndentOwnership == StyleIndentOwnership.NamedChild && item.Patch == WordStyleFormat.Empty
+            || item.Patch.Run is { Color: { } color, Opacity: null or 100000 } run
+                && item.Patch == WordStyleFormat.Empty with { Run = new() { Color = color, Opacity = run.Opacity } });
 
     private static bool HasAdditionalTabIndents(WordParagraphFormat paragraph)
         => paragraph.Right is > 0 || paragraph.FirstLine is > 0;

@@ -425,7 +425,11 @@ public sealed class NamedParagraphTabTests
     [InlineData("bridge", 9, true)]
     [InlineData("bridge-twice", 9, true)]
     [InlineData("bridge-overrides", 9, true)]
-    [InlineData("bridge-thrice", 9, false)]
+    [InlineData("bridge-thrice", 9, true)]
+    [InlineData("bridge-four", 9, true)]
+    [InlineData("bridge-color", 9, true)]
+    [InlineData("bridge-translucent", 9, false)]
+    [InlineData("child-color", 9, true)]
     [InlineData("bridge-mask", 9, false)]
     [InlineData("ancestor", -9, false)]
     [InlineData("ancestor", null, false)]
@@ -450,10 +454,13 @@ public sealed class NamedParagraphTabTests
         var rightProperty = localRight is { } right ? $"""fo:margin-right="{right}pt" """ : "";
         var firstProperty = localFirst is { } indent ? $"""fo:text-indent="{indent}pt" """ : "";
         var localGroup = ownership == "direct" ? completeGroup : rightProperty + firstProperty;
+        const string color = """<style:text-properties fo:color="#9f2155" loext:opacity="100%" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"/>""";
+        var childFormatting = ownership == "child-color" ? color : "";
         var bridges = ownership switch
         {
             "bridge-twice" => 2,
             "bridge-thrice" => 3,
+            "bridge-four" => 4,
             _ when ownership.StartsWith("bridge", StringComparison.Ordinal) => 1,
             _ => 0
         };
@@ -462,7 +469,13 @@ public sealed class NamedParagraphTabTests
         for (var index = 1; index <= bridges; index++)
         {
             var name = $"Between{index}";
-            var properties = ownership == "bridge-mask" ? """<style:paragraph-properties fo:margin-right="12pt"/>""" : "";
+            var properties = ownership switch
+            {
+                "bridge-mask" => """<style:paragraph-properties fo:margin-right="12pt"/>""",
+                "bridge-color" => color,
+                "bridge-translucent" => color.Replace("100%", "70%", StringComparison.Ordinal),
+                _ => ""
+            };
             intermediates.Append($"""
                 <style:style style:name="{name}" style:family="paragraph" style:parent-style-name="{parent}">{properties}</style:style>
                 """);
@@ -477,7 +490,7 @@ public sealed class NamedParagraphTabTests
             <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="{parent}">
               <style:paragraph-properties {localGroup}>{Stops}</style:paragraph-properties>
             </style:style>
-            <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner"/>
+            <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner">{childFormatting}</style:style>
             <style:style style:name="Leaf" style:family="paragraph" style:parent-style-name="Child"/>
             """;
         const string body = Body + """
@@ -537,6 +550,12 @@ public sealed class NamedParagraphTabTests
         }
         AssertStops(Paragraph(doc, "cell"));
         AssertIndent(Paragraph(doc, "cell"));
+        if (ownership is "bridge-color" or "bridge-translucent" or "child-color")
+        {
+            var paintedStyle = ownership == "child-color" ? child : Style(styles, "Between1");
+            Assert.Equal("9F2155", Val(paintedStyle.Element(W + "rPr")?.Element(W + "color")));
+            Assert.Equal("9F2155", Val(Paragraph(doc, "leaf").Element(W + "r")?.Element(W + "rPr")?.Element(W + "color")));
+        }
 
         void AssertStops(XElement node)
         {
