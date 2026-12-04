@@ -295,6 +295,55 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     }
 
     [Theory]
+    [InlineData("before", "long", "true", "TW", """[$-23000404]AM/PM\ hh\:mm\:ss""", true)]
+    [InlineData("none", "long", "1", "TW", """[$-23000404]hh\:mm\:ss""", true)]
+    [InlineData("none", "long", "false", "TW", """[$-404][hh]":"mm":"ss""", false)]
+    [InlineData("none", "short", "true", "TW", """[$-404]h":"mm":"ss""", false)]
+    [InlineData("after", "long", "true", "TW", """[$-404]hh":"mm":"ss" "AM/PM""", false)]
+    [InlineData("before", "long", "true", "CN", """[$-404]AM/PM" "hh":"mm":"ss""", false)]
+    public async Task TaiwaneseFullwidthClocksRequireTheQualifiedTimePicture(string meridiem, string hours,
+        string truncate, string transliterationCountry, string expected, bool qualified)
+    {
+        const string period = "<number:am-pm/>";
+        const string space = "<number:text> </number:text>";
+        using var source = WithNumberDefinition($"""
+            <number:time-style style:name="N" number:language="zh" number:country="TW"
+              number:truncate-on-overflow="{truncate}" number:transliteration-format="１"
+              number:transliteration-language="zh" number:transliteration-country="{transliterationCountry}"
+              number:transliteration-style="short">
+              {(meridiem == "before" ? period + space : "")}
+              <number:hours number:style="{hours}"/><number:text>:</number:text>
+              <number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long"/>
+              {(meridiem == "after" ? space + period : "")}
+            </number:time-style>
+            """);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (!qualified)
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(source, output,
+                new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Equal(0, output.Length);
+            Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+            source.Position = 0;
+            sink.Diagnostics.Clear();
+        }
+        await SpreadsheetConverter.ConvertAsync(source, output, new(qualified ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy),
+            budget, sink, CancellationToken.None);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var format = Assert.Single(SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml").Descendants(S + "numFmt"));
+        Assert.Equal(expected, (string?)format.Attribute("formatCode"));
+        var cell = Assert.Single(SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml").Descendants(S + "c"));
+        Assert.Equal("n", (string?)cell.Attribute("t"));
+        Assert.Equal("1234.5678", cell.Element(S + "v")?.Value);
+        if (qualified) { Assert.Empty(sink.Diagnostics); }
+        else { Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal); }
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("""number:rfc-language-tag="FR-dz" number:language="en" number:country="US" """, "fr-DZ", "40C")]
     [InlineData("""number:language="fr" number:country="DZ" """, "fr-DZ", "40C")]
     [InlineData("""number:language="sw" number:country="TZ" """, "sw-TZ", "441")]

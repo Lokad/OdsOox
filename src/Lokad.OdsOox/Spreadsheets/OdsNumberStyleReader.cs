@@ -629,11 +629,16 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 (JapaneseLocale, NumberFormatKind.Date, "yyyy\"-\"mm\"-\"dd") when japaneseGregorianOnly => "1D000411",
                 (JapaneseLocale, NumberFormatKind.Date, "ggge\"/\"mm\"/\"dd") when japaneseGengouOnly => "1D030411",
                 (TaiwaneseLocale, NumberFormatKind.Date, "yyyy\"-\"mm\"-\"dd") when explicitGregorianOnly => "23000404",
+                (TaiwaneseLocale, NumberFormatKind.Time, "hh\":\"mm\":\"ss" or "AM/PM\" \"hh\":\"mm\":\"ss") => "23000404",
                 _ => null
             };
             if (fullwidthLocale is not null && !omittedFields && context.WarningsReported == initialWarnings)
             {
-                if (locale == TaiwaneseLocale) { mainCode = "yyyy\\-mm\\-dd"; }
+                if (locale == TaiwaneseLocale)
+                {
+                    mainCode = kind == NumberFormatKind.Date ? @"yyyy\-mm\-dd"
+                        : mainCode.Replace("\":\"", @"\:", StringComparison.Ordinal).Replace("\" \"", @"\ ", StringComparison.Ordinal);
+                }
                 locale = fullwidthLocale;
             }
             else { Unsupported(UnsupportedDigitSystem); }
@@ -990,7 +995,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         }
         if (!chart && format == "\uff11" && style == "short"
             && (locale == JapaneseLocale && kind is (NumberFormatKind.Date or NumberFormatKind.Time) && Matches("ja", "JP")
-                || locale == TaiwaneseLocale && kind == NumberFormatKind.Date && Matches("zh", "TW")))
+                || locale == TaiwaneseLocale && Matches("zh", "TW") && (kind == NumberFormatKind.Date
+                    || kind == NumberFormatKind.Time && reader.GetAttribute("truncate-on-overflow", Number)?.Trim(' ', '\t', '\r', '\n') is null or "true" or "1")))
         { return DigitSystem.Fullwidth; }
         if (!chart && style == "short" && (kind is NumberFormatKind.Number or NumberFormatKind.Percentage or NumberFormatKind.Time
             || kind == NumberFormatKind.Currency && IndicCurrencySymbol(locale) is not null))
