@@ -754,7 +754,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 NumberFormatKind.Currency when usdSymbols == 1 => "\"$\"" + signMask,
                 NumberFormatKind.Currency when regionalCurrencySymbols == 1 => (locale, signMask) switch
                 {
-                    (BritishEnglishLocale, "0") => "\"£\"0",
+                    (BritishEnglishLocale, "0" or "0.00" or "#,##0.00") => "\"£\"" + signMask,
                     (CanadianEnglishLocale, "0.00" or "#,##0.00") => "\"$\"" + signMask,
                     (FrenchLocale, "0") => "0\" \"\"€\"",
                     _ => null

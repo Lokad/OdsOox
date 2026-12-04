@@ -304,7 +304,7 @@ public sealed class SpreadsheetNumberFormatTests
 
     [Theory]
     [InlineData("0", false, "GB", "£", "GB", "£", true, true)]
-    [InlineData("2", false, "GB", "£", "GB", "£", true, false)]
+    [InlineData("3", false, "GB", "£", "GB", "£", true, false)]
     [InlineData("0", true, "GB", "£", "GB", "£", true, false)]
     [InlineData("0", false, "GB", "£", "US", "$", true, false)]
     [InlineData("0", false, "US", "$", "US", "$", true, false)]
@@ -313,6 +313,16 @@ public sealed class SpreadsheetNumberFormatTests
         string positiveCountry, string positiveSymbol, string negativeCountry, string negativeSymbol, bool red, bool qualified) =>
         AssertNamedCurrencySignPair("GB", "GBP", precision, grouped, grouped, positiveCountry, positiveSymbol,
             negativeCountry, negativeSymbol, red, qualified ? """[$£-809]0;[RED]\([$£-809]0\)""" : null);
+
+    [Theory]
+    [InlineData(false, false, "GB", "£", """[$£-809]0.00;[RED]\([$£-809]0.00\)""")]
+    [InlineData(true, true, "GB", "£", """[$£-809]#,##0.00;[RED]\([$£-809]#,##0.00\)""")]
+    [InlineData(false, true, "GB", "£", null)]
+    [InlineData(false, false, "US", "$", null)]
+    public Task NamedBritishPenceSignPairRequiresMatchingMasksAndPoundSigns(bool positiveGrouped, bool negativeGrouped,
+        string negativeCountry, string negativeSymbol, string? expected) =>
+        AssertNamedCurrencySignPair("GB", "GBP", "2", positiveGrouped, negativeGrouped, "GB", "£",
+            negativeCountry, negativeSymbol, true, expected);
 
     [Theory]
     [InlineData("2", false, false, "CA", true, """[$$-1009]0.00;[RED]\([$$-1009]0.00\)""")]
