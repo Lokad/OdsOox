@@ -20,6 +20,44 @@ public sealed class SpreadsheetBusinessDayIntlIntentTests(BusinessDayIntlFixture
 public sealed class SpreadsheetBusinessDayIntlTests
 {
     [Fact]
+    public async Task CalcWorkdayOffsetUsesTheWholeHolidayColumnAndSourceErrorOrder()
+    {
+        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(
+            "of:=COM.MICROSOFT.WORKDAY.INTL([.D2];[.E2];[.F2];[$Dates.$A$2:.$A$8])", "float", "45359"), "", "Dates");
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8</meta:generator>");
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(output);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        var f = Assert.Single(cell.Elements(SpreadsheetPrintTests.S + "f"));
+        Assert.Equal("array", f.Attribute("t")?.Value);
+        Assert.Equal(cell.Attribute("r")?.Value, f.Attribute("ref")?.Value);
+        Assert.Contains("SUMPRODUCT(IF(ISERROR('Dates'!$A$2:$A$8),'Dates'!$A$2:$A$8,0))", f.Value);
+        Assert.Contains("IF(ISERROR(_xlpm.o.holidayError),_xlpm.o.holidayError,IF(ISERROR(_xlpm.o.week),_xlpm.o.week,"
+            + "IF(ISERROR(_xlpm.o.offset),_xlpm.o.offset,IF(ISERROR(_xlpm.o.start)", f.Value);
+        Assert.Contains("""
+            SUBSTITUTE(SUBSTITUTE(_xlpm.o.rawWeek,"0",""),"1","")="",_xlpm.o.rawWeek<>"1111111"
+            """, f.Value);
+        Assert.Equal("45359", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
+    }
+
+    [Theory]
+    [InlineData("COM.MICROSOFT.WORKDAY.INTL([.D2];[.E2];1;[.H2:.H8])")]
+    [InlineData("COM.MICROSOFT.WORKDAY.INTL([.D2];[.E2];[.F2];[.H2:.I8])")]
+    [InlineData("1+COM.MICROSOFT.WORKDAY.INTL([.D2];[.E2];[.F2];[.H2:.H8])")]
+    [InlineData("WORKDAY([.D2];[.E2];[.H2:.H8])")]
+    public async Task CalcWorkdayArrayCorrectionLeavesNeighboringShapesUnchanged(string expression)
+    {
+        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + expression, "float", "45359"), "");
+        using var original = await SpreadsheetFormulaTests.Convert(source);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8</meta:generator>");
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        using var prior = new ZipArchive(original);
+        using var zip = new ZipArchive(output);
+        Assert.Equal(Assert.Single(SpreadsheetFormulaTests.Cells(prior)).ToString(),
+            Assert.Single(SpreadsheetFormulaTests.Cells(zip)).ToString());
+    }
+
+    [Fact]
     public async Task RefusalAndCancellationRefundStorageForComposedAliases()
     {
         using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(
