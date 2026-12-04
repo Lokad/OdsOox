@@ -191,25 +191,22 @@ and General in XLSX. Other editors can ignore large maxima or source style scope
 
 ## Styles and geometry
 
-Font declarations and script-specific families retain roman, swiss, modern, script and decorative
-hints in inherited cell styles and rich runs. Direct hints need a face on the same element. Matching
-names merge complementary alias and direct hints within their scope. Conflicting hints or names
-keep the alias declaration with loss permission. Changing face clears its former classification.
-System-family selection and active pitch require loss permission. Explicit names survive. Empty
-content-local declarations skip the pitch warning when there are no alias references or embedded
-drawings with uncertain scope.
-Unused font faces can omit the family. A reference to an unbound face requires loss permission
-and keeps the direct or inherited font. A named Calc reset may use the workbook default instead.
-Font-family lists require loss permission and keep the first named family. Later choices can affect
-rendering when the first family or an individual glyph is unavailable. A quoted comma within one
-family stays in the written name with loss permission because Calc can normalize it on XLSX save.
-Conditional family changes and header/footer family hints require loss permission.
+Inherited styles and rich runs keep roman, swiss, modern, script and decorative font hints. Direct
+hints need a face on the same element. Matching names merge complementary hints within scope.
+Conflicts keep the alias with loss permission. Changing face clears the old classification.
 
-Named and automatic styles keep declaring-part scope. Parents resolve within their family. Cycles
-and missing references fail. Properties resolve in order from cell style and parents through row,
-column and family defaults. Omission continues lookup. Explicit normal/none resets it. Flattening
-keeps named cell gallery entries and materializes blank intersections only where combined formatting
-differs from native defaults.
+System-family selection and active pitch need loss permission and keep explicit names. An empty
+content-local declaration can skip the pitch warning in the absence of alias references and
+embedded drawings with uncertain scope. Unused faces can omit the family. An unbound face needs
+loss permission and uses the direct or inherited font. A named Calc reset can use the workbook
+default. Family lists keep the first name with loss permission, dropping the alternatives for
+missing families or glyphs. A quoted internal comma survives with loss permission because Calc can
+normalize it on XLSX save. Conditional family changes and header/footer family hints also need it.
+
+Styles keep declaring-part scope and resolve parents within their family. Cycles and missing
+references fail. Properties resolve from the cell style and parents through row, column and family
+defaults. Omission continues lookup. `normal` and `none` reset it. Flattening keeps named gallery
+entries and materializes blank intersections where formatting differs from native defaults.
 
 | Property group | Supported subset / bounds |
 | --- | --- |
@@ -219,13 +216,12 @@ differs from native defaults.
 | Style tables | Named styles ≤255 UTF-16 units; at most 65,490 distinct cell formats |
 | Physical lengths | pt, pc, in, cm, mm. Row height ≤409 pt and column width ≤255 units for the default cell font |
 
-Border shorthands require width, style and RGB. Solid horizontal and vertical borders from
-0.255 mm inclusive to 0.275 mm exclusive map to native thin. Other profiles use
-0.01 pt tolerance around 0.75, 1.5 and 2.25 pt. Quantizing outside these bounds needs loss
-permission. The two diagonals, `style:diagonal-bl-tr` and `style:diagonal-tl-br`, inherit
-and reset independently. Conflicting diagonal colors or patterns keep only the top-left
-to bottom-right line with loss permission. Independent double-line widths require loss permission.
-Padding, language and other properties are unsupported.
+Border shorthands require width, style and RGB. Solid horizontal or vertical borders from
+0.255 mm inclusive to 0.275 mm exclusive map to native thin. Other profiles allow 0.01 pt around
+0.75, 1.5 and 2.25 pt. Quantizing beyond those bounds and independent double-line widths need loss
+permission. `style:diagonal-bl-tr` and `style:diagonal-tl-br` inherit and reset independently.
+Conflicting colors or patterns keep the top-left to bottom-right line with loss permission.
+Padding, language and other unmapped properties require loss permission.
 
 Explicit `style:text-align-source="fix"` uses inherited paragraph alignment, defaulting to left.
 `value-type` aligns strings left and other fixed scalars, including booleans and errors, right.
@@ -237,17 +233,15 @@ cache. Nested spans inherit and reset against the effective cell font. Underline
 inherit separately. Width `auto` and color `font-color` use native size and text color. Separate
 cell underline colors or thicknesses need loss permission.
 
-Script profiles inherit independently and unspecified fields use Latin. Literal cells, notes and
-print text select fonts by the ODF script table. Weak characters follow the preceding script,
-initially Latin. Tabs and line breaks use Latin. Alias lookup keeps part scope. Compiled text
-keeps selected fonts for existing runs. Dormant script profiles are lost for edits. Font-source
-declarations and embedded fonts are omitted with loss permission. Font names survive. Conversion
-leaves installed fonts and external sources unopened.
+Script profiles inherit independently and default to Latin. Literal cells, notes and print text
+select fonts using the ODF script table and part-scoped aliases. Weak characters follow the prior
+script from a Latin start. Tabs and breaks use Latin. Existing runs keep their selected font.
+Dormant script profiles are lost for edits. Loss permission omits font sources and embedded fonts
+while retaining names. Conversion leaves installed fonts and external sources unopened.
 
-Formula results and number/text pictures requiring multiple script fonts need loss permission.
-Formula results fall back to Latin because the recalculated type and value are unknown. A fixed
-literal picture can use one font. Relative sizes and explicit script overrides require loss
-permission.
+A fixed literal picture can use one font. Formula results and pictures needing multiple script
+fonts, relative sizes or explicit script overrides need loss permission. Formula results use Latin
+for unknown recalculated types and values.
 
 `style:use-window-font-color` selects automatic text color independently of `fo:color`.
 Opacity of 100% and Calc's zero-opacity marker paired with an explicit automatic selector map to
@@ -256,15 +250,15 @@ color is active. Explicit `false` restores that RGB or black. This applies to ce
 spans, notes and conditional colors. Flattened styles lose dormant RGB for edits. Automatic color
 depends on the system. Adaptive dark-background printing and general Excel behavior are unqualified.
 
-Row height and optimal sizing use saved heights without measuring text. An explicit
-default sizing flag without a cache uses 15 pt. Repeated fixed heights keep their own row records.
-Wide runs of styled blank cells keep a style on each explicit cell. Changes to column and row defaults
-leave those cell styles intact. Fixed column widths convert to 1/256-character
-units using 96-DPI maximum digit widths for regular Arial 10/12, Aptos 11, Calibri 11, Times New
-Roman 11 and Verdana 10. Other default fonts use an Arial 10 approximation with a warning. Visible styled
-columns with implicit widths use the 96-DPI native default estimate. Named column styles keep
-declared widths. Excel's inherited columns follow the sheet default, including after unhiding.
-Calc can use its application default when unhiding from XLSX. Display varies with DPI and font
+Rows use saved heights, including optimal sizing. An explicit default flag without a cache uses
+15 pt. Fixed repeats keep separate row records. Each explicit styled blank cell keeps its style
+through edits to row and column defaults.
+
+Fixed column widths use 1/256-character units and 96-DPI maximum digit widths for regular Arial
+10/12, Aptos 11, Calibri 11, Times New Roman 11 and Verdana 10. Other fonts use Arial 10 metrics
+with a warning. Visible styled columns with implicit widths use the 96-DPI native estimate.
+Named styles keep declared widths. Excel uses the sheet default for inherited columns, even after
+unhiding. Calc can use its application default on unhiding. Display depends on DPI and font
 substitution. Automatic and relative column sizing are unsupported. The fallback is Arial 10, General.
 
 Table `style:writing-mode` keeps horizontal layout (`lr-tb`/`lr`, `rl-tb`/`rl`) across defaults,
@@ -275,18 +269,15 @@ needs loss permission.
 
 ### Protection
 
-Sheet protection controls editing in the unencrypted XLSX output. Protected sheets allow selection
-of locked and unlocked cells by default. Cell styles retain edit locks and formula visibility across
-inheritance, resets, row and column defaults, and blank cells. Both flags apply under sheet protection.
-Formula results stay visible. Supported conditional styles keep both flags and their resets. The
-fixed style applies when no condition matches.
+Protection controls editing in unencrypted XLSX. Cell styles retain edit locks and formula
+visibility across inheritance, resets, row and column defaults, blanks and supported conditional
+styles. The fixed style applies when no condition matches. Formula results stay visible.
 
-Calc's `loext:table-protection` retains separate locked/unlocked selection options and permissions
-for row and column insertion and deletion, filters and pivot tables. Values are `true`/`false`
-with XML whitespace allowed. A present element denies omitted options. An absent element permits
-selection. Historical `table`/`officeooo`
-element and selection aliases are accepted. Options stay dormant on unprotected sheets. Pivot
-permissions apply independently of pivot table support.
+`loext:table-protection` preserves selection for locked and unlocked cells and permissions for
+row and column insertion/deletion, filters and pivots. It accepts `true`/`false` with XML whitespace,
+historical `table`/`officeooo` elements and selection aliases. It denies omitted options. Without
+the element, protected sheets allow selection. Options are dormant on unprotected sheets. Pivot
+permissions are independent of pivot table support.
 
 Two-byte base64 keys with `table:protection-key-digest-algorithm` set to
 `http://docs.oasis-open.org/office/ns/table/legacy-hash-excel` copy to the XLSX legacy verifier
@@ -294,10 +285,10 @@ without password recovery. Zero and verifiers on unprotected sheets also survive
 algorithms, including default SHA-1, second digests and incompatible keys require a warning and
 loss permission to drop the password requirement.
 
-Cell `table:protected="false"` keeps style protection. `true` requires loss permission to omit
-the independent lock. Malformed flags fail. Whole-cell hiding needs loss permission and keeps
-the cell locked and the formula hidden. Displayed content stays visible. A hidden number format
-would keep it hidden after unprotection.
+Cell `table:protected="false"` keeps style protection. `true` needs loss permission to omit the
+independent lock. Malformed flags fail. Whole-cell hiding needs loss permission and keeps the
+cell locked, the formula hidden and the displayed content visible. A hidden number format would
+keep the content hidden after unprotection.
 
 ### Conditional styles
 

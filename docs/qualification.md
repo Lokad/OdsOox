@@ -4,19 +4,17 @@ See the [spreadsheet](spreadsheets.md) and [document](documents.md) support prof
 
 ## Delivery checks
 
-Use the [build and verification commands](../README.md#build-and-verify) on Windows and Linux
-for .NET 10 and .NET 11. Record source, SDK, runtime, binary, documentation and package/symbol
-identities. Keep failed and interrupted runs separate.
+Run the [delivery commands](../README.md#build-and-verify) on Windows and Linux for .NET 10 and
+.NET 11. Record source, SDK, runtime, binary, documentation and package identities, including
+symbols. Retain failed and interrupted runs separately.
 
-Package verification compares the README and Markdown guides byte for byte with the checkout
-and checks their links. The consumer installs the same package in a fresh directory and cache
-outside the checkout. `tools/PackageConsumer/fixtures.json` defines inputs, outputs and intents
-for both frameworks.
-Each fixture checks borrowed ownership in seekable and buffered modes. Equal sizes and hashes
-let both modes share schema and semantic checks. Loss fixtures verify strict refusal and exact
-warnings. Successful runs retain inputs, outputs and receipts in `artifacts/package-consumers/`
-for CI upload and remove the temporary build and cache. Failed verification leaves its scratch
-directory for diagnosis.
+Package verification checks the packaged guides' bytes and links, then installs the package in
+a fresh directory and cache outside the checkout. `tools/PackageConsumer/fixtures.json` defines
+inputs, outputs and intents for both frameworks. Fixtures check borrowed ownership with seekable
+and buffered streams. Equal output sizes and hashes let the modes share schema and semantic
+checks. Loss fixtures verify strict refusal and exact warnings. Success keeps inputs, outputs and
+receipts for CI in `artifacts/package-consumers/` and removes the temporary build and cache.
+Failure keeps scratch for diagnosis.
 
 ## Tests with distinct responsibilities
 
@@ -31,14 +29,14 @@ directory for diagnosis.
 | Reference/render/editor checks | Separately labeled compatibility and behavior evidence |
 | Benchmark preflight | Workload correctness before timing |
 
-The runtime build runs the analyzer. From the checkout, `pwsh -File tools/verify-runtime-policy.ps1 -OutputDirectory <new-directory>`
-compiles allowed and forbidden examples on both frameworks. CI retains the diagnostics.
-See `tests/fixtures/features/boundaries/README.md` for protection, password-free sections,
-tracked insertions and controls that check diagnostics, retained content and target validity.
+The runtime build runs the analyzer. `pwsh -File tools/verify-runtime-policy.ps1 -OutputDirectory <new-directory>`
+compiles allowed and forbidden examples on both frameworks and produces diagnostics for CI.
+`tests/fixtures/features/boundaries/README.md` covers protection, password-free sections and
+tracked insertions with diagnostic, content and target-validity checks.
 
 ## Interpreting a pass
 
-Conversion preserves supported stored state, including caches. Editors evaluate formulas, refresh
-filters and indexes, and paginate. See the profiles for edit limits on flattened styles, bound list
-ancestors and variable occurrences. Report dropdowns, edits and rendering using editor evidence.
+Conversion preserves supported stored state and caches. Editor evidence covers recalculation,
+refresh, pagination, dropdowns and edits. The profiles document the edit limits for flattened
+styles, bound list ancestors and variable occurrences.
 See the [reference policy](conversion-baseline.md) and [benchmark measurement scope](benchmarks.md).

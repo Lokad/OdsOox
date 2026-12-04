@@ -1,14 +1,13 @@
 # Conversion benchmarks
 
-`tools/Benchmarks` targets .NET 10 and .NET 11 with prerelease BenchmarkDotNet
-0.16.0-preview.2 and the prerelease SDK in `global.json`. .NET 11 is the primary
-performance target.
+`tools/Benchmarks` targets .NET 10 and .NET 11 using the prerelease SDK in `global.json`
+and BenchmarkDotNet 0.16.0-preview.2. .NET 11 is the primary performance target.
 
 ## Verify before timing
 
-Workloads of 100 or 10,000 records cover typed cells, rich text, styles, formulas,
-repeats, paragraphs, tables and a document with notes, lists, images and navigation.
-The sparse sheet holds six values in a million rows.
+The workloads cover 100 or 10,000 records with typed cells, rich text, styles, formulas,
+repeats, paragraphs and tables. Additional workloads cover notes, lists, images and navigation,
+and a million-row sheet with six values.
 
 After a locked restore and Release build, run preflight in a fresh directory.
 
@@ -16,9 +15,9 @@ After a locked restore and Release build, run preflight in a fresh directory.
 pwsh -File tools/verify-benchmarks.ps1 -OutputDirectory artifacts/benchmarks/qualification
 ```
 
-Preflight checks generated content, live bindings, SDK/OPC validity and both admission
-modes. Schema-valid mutations must fail their intent checks. Receipts bind inputs,
-checker, converter and runtime identities. CI checks both frameworks and operating systems.
+Preflight checks generated content, live bindings, SDK/OPC validity and both admission modes.
+Schema-valid mutations must fail intent checks. Receipts identify inputs, checker, converter and
+runtime. CI runs both frameworks on Windows and Linux.
 
 ## BenchmarkDotNet and memory probes
 
@@ -33,10 +32,9 @@ dotnet $tool probe $workloads $verified typed-large Cap64MiB artifacts/benchmark
 Use the tool and receipt for the job's framework. The scenario is `all` or a manifest name.
 `--cli` selects `dotnet`. `--job Dry` checks execution. Run each memory probe in a fresh process.
 
-Setup verifies intent and exact output against the receipt and identifies job binaries. Timing covers
-stream opening, host adapter creation, conversion, ZIP finalization, flushing and disposal.
-Generation, validation, hashing and compilation precede timing. File streams use ordinary
-buffering and OS caches may be warm.
+Before timing, setup checks intent, exact output and executable identities. Timing covers stream
+opening, host adapter creation, conversion, ZIP finalization, flushing and disposal. Streams use
+ordinary buffering and OS caches can be warm.
 
 | Measure | Meaning / limit |
 | --- | --- |
@@ -45,8 +43,8 @@ buffering and OS caches may be warm.
 | Heap before/after full GC | Separate retention pass including harness and framework |
 | Peak working set | Whole process, including startup and preflight |
 
-`Unbounded` and `Cap64MiB` track estimated admission through the example adapter.
-`Cap64MiB` refuses admission above 64 MiB. Keep reports, job identities and failed attempts.
+The example adapter tracks estimated admission in both modes. `Cap64MiB` refuses admission above
+64 MiB. Keep reports, job identities and failed attempts.
 
 ## Reference comparisons
 
@@ -63,14 +61,14 @@ pwsh -File tools/qualify-benchmark-reference.ps1 -Soffice $soffice -Distribution
 pwsh -File tools/measure-conversions.ps1 -Soffice $soffice -Distribution $distribution -InputDirectory $workloads -NativeVerificationDirectory $native -ReferenceQualification "$reference/receipt.json" -OutputDirectory artifacts/benchmarks/observations
 ```
 
-Qualify with fresh profiles. Keep identities, fonts, settings, logs, warmups and raw outputs
-and differences. Each required repeat passes SDK and independent content checks of live bindings,
-including styles, currency units and date systems. Verify outputs before closing receipts.
+Qualify with fresh profiles. Each required repeat passes SDK and independent content checks of live
+bindings, including styles, currency units and date systems. Keep identities, fonts, settings, logs,
+warmups, raw outputs and differences. Verify outputs before closing receipts.
 
-Cold runs time startup, JIT, conversion, reporting and shutdown with OS caches intact. Resident
-runs reuse a process and warm up once per scenario and policy. Native timings cover API conversion
-and cleanup. Reference timings cover UNO load, export and close. Resident timings exclude profiles,
-validation, timeout setup and startup. The resident reference disables macros and link updates.
+Cold runs time startup, JIT, conversion, reporting and shutdown with OS caches intact. Resident runs
+reuse the process and warm up once per scenario and policy. Native timing covers API conversion and
+cleanup. Reference timing covers UNO load, export and close. Profiles, validation, timeout setup and
+startup sit outside resident timing. The reference process disables macros and link updates.
 
 The resident driver needs Windows 10+ and assigns the server tree to a Job Object at process
 creation. Outside timing, `-ShutdownTimeoutSeconds` defaults to 15 seconds each for graceful

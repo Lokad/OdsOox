@@ -10,10 +10,9 @@ permission and are omitted.
 
 ## Document settings
 
-The settings below apply when declared in `settings.xml`. Flags take Boolean
-values. `PrinterIndependentLayout` takes a string, `CharacterCompressionType`
-takes a short, and revision IDs use signed 32-bit storage with unsigned ordering.
-XML whitespace is accepted. Malformed or duplicate settings fail.
+`settings.xml` accepts XML whitespace and rejects malformed or duplicate values. Flags take
+Booleans, `PrinterIndependentLayout` a string, `CharacterCompressionType` a short, and revision
+IDs signed 32-bit values ordered as unsigned.
 
 ### Editing, view and saved state
 
@@ -67,7 +66,7 @@ XML whitespace is accepted. Malformed or duplicate settings fail.
 | --- | --- | --- |
 | `GutterAtTop` | Moves declared gutters to the top. Omitted widths stay zero. |  |
 | `PrinterIndependentLayout` | `disabled` uses printer metrics. `high-resolution` uses device-independent layout. | `low-resolution` keeps device independence with a virtual-printer resolution warning. |
-| Printer defaults | Accepts empty `PrinterName`, `PrinterSetup` and `PrintFaxName`. Accepts enabled `AllowPrintJobCancel`, `PrintTables`, `PrintLeftPages` and `PrintRightPages`, and disabled `PrinterPaperFromSetup`, `PrintPaperFromSetup`, `PrintReversed`, `PrintProspect` and `PrintProspectRTL`. | Other values. |
+| Printer defaults | Empty `PrinterName`, `PrinterSetup` and `PrintFaxName`. Enabled `AllowPrintJobCancel`, `PrintTables`, `PrintLeftPages` and `PrintRightPages`. Disabled `PrinterPaperFromSetup`, `PrintPaperFromSetup`, `PrintReversed`, `PrintProspect` and `PrintProspectRTL`. | Other values. |
 | `PrintDrawings`, `PrintGraphics` | The later alias wins. `true` uses native print preferences. | `false`. Objects stay editable. |
 | `PrintAnnotationMode` | 0–3 are inactive without source comments. | Other short values or source comments. Word's markup preferences apply and supported comments stay editable. |
 | `PrintHiddenText` | `false` uses Word's default. Supported hidden content stays editable. | `true` with hidden-text styles or fields. |
@@ -649,16 +648,16 @@ formatting require loss permission. Other object settings and display behavior a
 
 #### Page starts and grids
 
-Pages keep dimensions, margins, orientation, vertical alignment and supported numbering. An
+Pages keep dimensions, margins, orientation, vertical alignment and supported numbering. The
 explicit default layout takes precedence. The first-block master or Writer's last `Standard`
-supplies initial pages and stories. Nonempty `style:display-name` supersedes `style:name`.
-Paragraph and table masters start pages, including repeats. Cell assignments are inactive.
+supplies initial pages and stories. A nonempty `style:display-name` takes precedence over
+`style:name`. Paragraph and table masters start pages, including repeats. Cell masters are inactive.
 
-Restarts need page starts. Inherited `auto` clears breaks and restarts. A paragraph-property
-element can pair `fo:break-before` with `fo:break-after` only to reset both with `auto`.
-Geometry changes, masters, numbering resets and table boundaries keep section controls.
-Ordinary page breaks keep the section. Later master-bound restarts use odd/even sections,
-parity pages, shared stories and authored margins.
+Numbering restarts need page starts. `auto` clears inherited breaks and restarts, and both
+`fo:break-before` and `fo:break-after` can appear together only with this reset. Geometry changes,
+masters, restarts and table boundaries use section controls. Ordinary page breaks keep the same
+section. Later master-bound restarts keep shared stories and margins in odd/even sections with
+parity pages.
 
 Named Page Before stays editable through a plain immediate child in grid-free, single-column
 body flow, including a child reset with `auto`. Visible, unprotected sections with shared
@@ -668,11 +667,11 @@ same owner can keep a first-paragraph break dormant. Incompatible descendants, o
 or stories, tables, headings, section-entry controls, active break-after, column breaks, masters
 and restarts use direct breaks or sections.
 
-- Horizontal grids need compatible metrics, explicit base height and zero ruby height. Snap flags
-  inherit. Disabling clears inherited and cached options. Centering, ruby baselines, visible or
-  printed rules, and snapped exact, non-100% proportional or above-pitch minimum spacing need
-  loss permission. Margins, spacing and representable pitch survive. `MsWordCompGridMetrics=false`
-  also affects CJK metrics outside grids.
+- Horizontal grids need compatible metrics, explicit base height and zero ruby height. Disabling
+  snapping clears inherited and cached flags. Centering, ruby baselines, visible or printed rules,
+  and snapped exact, non-100% proportional or above-pitch minimum spacing need loss permission.
+  Margins, spacing and pitch within native bounds survive. `MsWordCompGridMetrics=false` affects
+  CJK metrics even outside grids.
 - `TreatSingleColumnBreakAsPageBreak=true` keeps qualified later paragraph breaks live. They start
   a page in one column and advance a column after widening. With `false` or omission, they stay
   dormant. Leading breaks, body-boundary break-after and breaks before tables need loss permission.
@@ -682,29 +681,28 @@ and restarts use direct breaks or sections.
 
 #### Margins, gutters and borders
 
-Mirroring swaps side margins and gutters on even pages. Mixed policies keep the first with a
-warning. Mirrored top gutters fold into the top margin with a warning and keep the insets.
-Subtracting the ODF gutter from DOCX margins keeps body area and columns. `style:margin-gutter`
-and `loext:margin-gutter` inherit through page defaults and reset at zero. Writing direction
-sets the binding side unless `GutterAtTop` applies. Nonnegative gutters must fit the binding
-margin and geometry must fit the 22-inch/twip limits. Negative margins warn and become zero.
-Unsupported flow needs loss permission.
+Mirroring swaps side margins and gutters on even pages. Mixed policies keep the first, and
+mirrored top gutters fold into the top margin, both with warnings. Moving the ODF gutter out of
+the DOCX margin keeps body area and columns. `style:margin-gutter` and `loext:margin-gutter`
+inherit from page defaults and reset at zero. `GutterAtTop` overrides the writing direction's
+binding side. Gutters must be nonnegative and fit the binding margin. Geometry must fit the
+22-inch/twip limits. Negative margins become zero with a warning. Unsupported flow needs loss permission.
 
 Body insets include border widths and padding. Solid, dashed, dotted and
-[supported double borders](#character-and-paragraph-formatting) stay editable. Word uses one
-origin, with padding for text offsets or margins for page offsets. Incompatible offsets or
-unequal mirrored horizontal insets need loss permission and keep the body insets exact.
-Equal black lower-right shadows stay editable when offsets match each stroke within half a
-twip. Other shadows need loss permission. Omitting a single unblurred shadow preserves its insets.
+[supported double borders](#character-and-paragraph-formatting) stay editable. Word accepts one
+origin using either text padding or page margins. Incompatible offsets and unequal mirrored
+horizontal insets need loss permission but keep exact body insets. Black lower-right shadows stay
+editable when equal offsets match each stroke within half a twip. Other shadows need loss
+permission. A single unblurred shadow keeps its insets when omitted.
 
 #### Columns, sections and protection
 
-Named sections become bookmarks and retain region links. DOCX sections flatten equal columns and
-gaps or positive weighted columns with adjacent indents. Unstyled nested sections use one
-column, then restore enclosing columns. Continuous and page boundaries attach to a paragraph
-or a one-twip carrier after a table. Final columns can restore directly. OOXML allows 32,767
-columns and Word supports 45. Unequal columns store the count and fixed widths. Margin or
-gutter edits can resize weighted columns differently.
+Named sections become bookmarks with live region links. Sections flatten equal columns and gaps
+or positive weighted columns with adjacent indents. Unstyled nested sections use one column,
+then restore the enclosing columns. Continuous and page boundaries attach to a paragraph or a
+one-twip carrier after a table. Final columns can restore directly. OOXML allows 32,767 columns
+and Word supports 45. Unequal columns store their count and fixed widths. Margin or gutter edits
+can resize them differently.
 [Word's explicit count requirement](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/ef7027d4-e05d-473b-8777-dcc2aee91935).
 
 Active separators become centered black rules between occupied columns with loss permission.
