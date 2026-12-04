@@ -12,6 +12,7 @@ internal sealed class RevisionSource(string name, string kind, RevisionAttributi
     public string Kind { get; } = kind;
     public RevisionAttribution? Attribution { get; } = attribution;
     public DeletedParagraphs? Deletion { get; set; }
+    public RevisionAttribution? PriorInsertion { get; set; }
     public int PointUses { get; set; }
     public XmlSourcePosition? NumberedAnchor { get; set; }
     public (WordRunFormat Font, string Style)? PreviousFormatting { get; init; }
@@ -543,6 +544,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         var name = ResolveName(xml.Reader.GetAttribute("id", Xml) ?? xml.Reader.GetAttribute("id", OdfPackage.Text));
         xml.CheckAttributes((Xml, "id"), (OdfPackage.Text, "id"));
         RevisionSource? source = null; var depth = xml.Reader.Depth;
+        var stacked = false;
         if (!xml.Reader.IsEmptyElement)
         {
             while (await xml.ReadAsync().ConfigureAwait(false))
@@ -550,8 +552,21 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                 if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
                 if (xml.Reader.NodeType == XmlNodeType.Element)
                 {
-                    if (source is not null) { context.Invalid("A changed region has multiple change definitions."); }
                     var kind = xml.Reader.NamespaceURI == OdfPackage.Text ? xml.Reader.LocalName : "unknown";
+                    if (source is not null)
+                    {
+                        if (stacked || source is not { Kind: "deletion", Moved: false } || kind != "insertion")
+                        { context.Invalid("A changed region has multiple change definitions."); }
+                        // Writer records the current deletion, followed by the earlier insertion
+                        // attribution for the same text. The point marker still belongs to the deletion.
+                        stacked = true;
+                        xml.CheckAttributes();
+                        var insertion = await InlineAttributionAsync(xml, false, false).ConfigureAwait(false);
+                        if (source.Deletion is { Count: 1, NumberedItem: null } body && await IsPlainStackedDeletionAsync(body).ConfigureAwait(false))
+                        { source.PriorInsertion = insertion; }
+                        else { context.Unsupported("Earlier insertion history on a nonplain or block deletion is omitted."); }
+                        continue;
+                    }
                     if (kind == "insertion")
                     {
                         xml.CheckAttributes();
@@ -663,6 +678,20 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             return (numbered is null ? count : 1, supported, numbered is null && plain && count == 1, numbered,
                 styled && count == 3 && inner is not null && join is not null ? new(inner, join) : null);
         }
+    }
+
+    private async Task<bool> IsPlainStackedDeletionAsync(DeletedParagraphs body)
+    {
+        await using var replay = new XmlPart(body.Source.Open(), budget, context, body.Source.Positions);
+        await replay.ReadAsync().ConfigureAwait(false);
+        while (await replay.ReadAsync().ConfigureAwait(false))
+        {
+            if (replay.Reader.NodeType != XmlNodeType.Element) { continue; }
+            return replay.Is(OdfPackage.Text, "p")
+                && replay.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null
+                && await ReadPlainDeletedParagraphAsync(replay).ConfigureAwait(false);
+        }
+        return false;
     }
 
     private static async Task<DeletedNumberedItem?> ReadNumberedItemAsync(XmlPart xml)
@@ -844,11 +873,19 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
 
     public WordRevision Next(RevisionSource source)
     {
+        var id = NextId();
+        source.Produced = true;
+        return new(id, source.Kind == "deletion", source.Attribution ?? throw new InvalidOperationException("Only attributed changes produce native revisions.")) { Moved = source.Moved };
+    }
+
+    public WordRevision NextInsertion(RevisionAttribution attribution) => new(NextId(), false, attribution);
+
+    private int NextId()
+    {
         context.CancellationToken.ThrowIfCancellationRequested();
         var owner = document ?? this;
         if (owner.nextId == int.MaxValue) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Native revision identities are exhausted."); }
-        source.Produced = true;
-        return new(owner.nextId++, source.Kind == "deletion", source.Attribution ?? throw new InvalidOperationException("Only attributed changes produce native revisions.")) { Moved = source.Moved };
+        return owner.nextId++;
     }
 
     public WordRevision? ParagraphMark(XmlSourcePosition position)

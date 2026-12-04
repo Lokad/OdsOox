@@ -1423,7 +1423,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if (source.Kind == "deletion" && !CurrentRevisions.OmittedDeletion(xml.Position))
             {
                 if (source.Deletion is not { Count: > 0 } body) { context.Unsupported("This deletion contains no reconstructible paragraph history and is omitted."); }
-                else if (paragraph is null) { await WriteDeletedBlocksAsync(source, body, writer, CurrentRevisions.TerminalAt(xml.Position)).ConfigureAwait(false); }
+                else if (paragraph is null)
+                {
+                    if (source.PriorInsertion is not null) { OmitPriorInsertion(); }
+                    await WriteDeletedBlocksAsync(source, body, writer, CurrentRevisions.TerminalAt(xml.Position)).ConfigureAwait(false);
+                }
                 else if (continuation is { } current)
                 {
                     var position = xml.Position;
@@ -1440,8 +1444,15 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         && source.PointUses == 1 && CurrentRevisions.ActiveCount == 0 && CurrentRevisions.HasSingleDeletionAnchor(current.Position)
                         && !stylesDocument && noteBody is null && !textBoxStory && cellDepth == 0 && !suppressIdentities
                         ? StyledDeletionContinuation(styled, current) : null;
+                    var priorInsertion = source.PriorInsertion;
+                    if (priorInsertion is not null && (!plainHistoricalFragment || source.PointUses != 1
+                        || CurrentRevisions.ActiveCount != 0 || current.Format.ControlsLayout))
+                    {
+                        OmitPriorInsertion();
+                        priorInsertion = null;
+                    }
                     await paragraph.DeletedAsync(source, history => WriteDeletedInlineAsync(source, body, writer, history, current, position,
-                        plainHistoricalFragment, crossing, interior)).ConfigureAwait(false);
+                        plainHistoricalFragment, crossing, interior, priorInsertion)).ConfigureAwait(false);
                 }
             }
             else if ((source.Kind == "insertion" || source.PreviousFormatting is not null) && paragraph is not null)
@@ -1455,6 +1466,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if (xml.Reader.NodeType is XmlNodeType.Element or XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("A change marker must be empty."); }
         }
     }
+
+    private void OmitPriorInsertion() =>
+        context.Unsupported("Earlier insertion history on this deletion has no qualified native attachment and is omitted.");
 
     private async Task WriteDeletedNumberedItemAsync(RevisionSource source, WordListParagraph list, XmlWriter writer)
     {
@@ -1531,13 +1545,15 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private async Task WriteDeletedInlineAsync(RevisionSource source, DeletedParagraphs body, XmlWriter writer, WordParagraph history,
         ParagraphContinuation current, XmlSourcePosition position, bool plainHistoricalFragment, CrossingCommentStarts? crossingComments,
-        ParagraphContinuation? interior)
+        ParagraphContinuation? interior, RevisionAttribution? priorInsertion)
     {
         var previous = deletionBody; deletionBody = source;
         try
         {
             await using var xml = new XmlPart(body.Source.Open(), budget, context, body.Source.Positions);
             await xml.ReadAsync().ConfigureAwait(false); var depth = xml.Reader.Depth; var index = 0;
+            if (priorInsertion is not null)
+            { await CurrentRevisions.NextInsertion(priorInsertion).StartAsync(writer).ConfigureAwait(false); }
             while (await xml.ReadAsync().ConfigureAwait(false))
             {
                 if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
@@ -1554,7 +1570,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     }
                     xml.CheckAttributes((OdfPackage.Text, "style-name"), (OdfPackage.Text, "outline-level"), (OdfPackage.Text, "restart-numbering"), (OdfPackage.Text, "start-value"), (OdfPackage.Text, "is-list-header"));
                     var leading = properties.Format.Paragraph.LeadingIndent(properties.List, true, context);
-                    if (plainHistoricalFragment)
+                    if (priorInsertion is not null)
+                    { await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, null).ConfigureAwait(false); }
+                    else if (plainHistoricalFragment)
                     {
                         var getters = Variables.HasHistoricalGetters(xml.ParagraphPosition, out var needsBookmarks, out var needsComment);
                         var bookmarks = links.HasDeletedBookmarks(xml.ParagraphPosition, out var needsGetters) && source.PointUses == 1;
@@ -1582,6 +1600,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 }
             }
             await history.FinishDeletedFragmentAsync().ConfigureAwait(false);
+            if (priorInsertion is not null) { await writer.WriteEndElementAsync().ConfigureAwait(false); }
         }
         finally { deletionBody = previous; }
 

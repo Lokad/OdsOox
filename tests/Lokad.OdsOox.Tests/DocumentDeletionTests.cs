@@ -38,6 +38,79 @@ public sealed class DocumentDeletionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task EarlierInsertionAndLaterDeletionRemainOneNestedReviewStack(bool replacement)
+    {
+        const string change = "<text:change text:change-id='d'/>";
+        const string date = "2026-11-16T12:00:00Z";
+        var definitions = StackedDeletion("<text:p>Middle </text:p>") + Definition("a", "Alice", date) + Definition("b", "Alice", date);
+        var middle = replacement ? Start("r") + "Fresh " + End("r") : "";
+        if (replacement) { definitions += Definition("r", "Bob", "2026-11-16T12:25:00Z"); }
+        var body = "<text:p>Before " + Start("a") + "Added " + End("a") + middle + change
+            + Start("b") + "Last " + End("b") + "After.</text:p>";
+        using var input = Source(body, definitions, null);
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(input), path =>
+        {
+            var history = DocumentRevisionHistory.Read(path);
+            Assert.Empty(history.Errors);
+            Assert.Equal([replacement ? "Before Added Fresh Last After." : "Before Added Last After."], history.AcceptedParagraphs);
+            Assert.Equal(["Before After."], history.RejectedParagraphs);
+            var deleted = Assert.Single(history.Atoms, atom => atom.Changes.Count == 2);
+            Assert.Equal("Middle ", deleted.Text);
+            Assert.Equal(new[]
+            {
+                new RevisionAnnotation("del", "Zoë 🧮", "2026-11-16T12:34:56+02:30"),
+                new RevisionAnnotation("ins", "Alice", date),
+            }, deleted.Changes);
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            var child = Assert.Single(document.Descendants(W + "del"));
+            Assert.Equal(W + "ins", child.Parent?.Name);
+            Assert.NotEqual(child.Attribute(W + "id")?.Value, child.Parent?.Attribute(W + "id")?.Value);
+        });
+    }
+
+    [Theory]
+    [InlineData("nonplain")]
+    [InlineData("secondary")]
+    [InlineData("reused")]
+    public async Task UnqualifiedEarlierInsertionKeepsTheLaterDeletionWithLossPermission(string boundary)
+    {
+        const string point = "<text:change text:change-id='d'/>";
+        var paragraph = "<text:p>before" + point + "after</text:p>";
+        var body = boundary switch
+        {
+            "secondary" => "<table:table><table:table-column/><table:table-row><table:table-cell>" + paragraph
+                + "</table:table-cell></table:table-row></table:table>",
+            "reused" => paragraph + paragraph,
+            _ => paragraph,
+        };
+        var definitions = StackedDeletion(boundary == "nonplain" ? "<text:p><text:span>old</text:span></text:p>" : "<text:p>old</text:p>");
+        using var strict = Source(body, definitions, null);
+        var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            DocumentInsertionBoundaryTests.Convert(strict, UnsupportedContentHandling.Strict, strictSink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("Earlier insertion history", Assert.Single(strictSink.Diagnostics).Message, StringComparison.Ordinal);
+
+        using var lossy = Source(body, definitions, null);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(lossy, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            var history = DocumentRevisionHistory.Read(path);
+            Assert.Empty(history.Errors);
+            Assert.All(history.Atoms.Where(atom => atom.Text == "old"), atom => Assert.Equal("del", Assert.Single(atom.Changes).Kind));
+            Assert.Equal(boundary == "reused" ? 2 : 1, history.Atoms.Count(atom => atom.Text == "old"));
+        });
+    }
+
+    private static string StackedDeletion(string body) => Deletion(body).Replace("</text:changed-region>",
+        """
+        <text:insertion><office:change-info xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>Alice</dc:creator><dc:date>2026-11-16T12:00:00Z</dc:date></office:change-info></text:insertion></text:changed-region>
+        """, StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task AWhollyDeletedBookmarkPreservesItsGeometryInOneRevision(bool range)
     {
         const string name = "Saved Name";
