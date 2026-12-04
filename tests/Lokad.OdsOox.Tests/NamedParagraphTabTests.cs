@@ -415,6 +415,8 @@ public sealed class NamedParagraphTabTests
     [InlineData("direct", 9, true)]
     [InlineData("ancestor", 9, true)]
     [InlineData("partial", 9, false)]
+    [InlineData("partial-right", 9, true)]
+    [InlineData("partial-first", 9, true)]
     [InlineData("ancestor", -9, false)]
     [InlineData("ancestor", null, false)]
     [InlineData("relative", 9, false)]
@@ -423,8 +425,14 @@ public sealed class NamedParagraphTabTests
         var firstLineProperty = firstLine is { } first ? $"""fo:text-indent="{first}pt" """ : "";
         var completeGroup = $"""fo:margin-left="36pt" fo:margin-right="18pt" {firstLineProperty}""";
         var parentGroup = ownership == "direct" ? """fo:margin-left="36pt" """ : completeGroup;
-        var localGroup = ownership == "direct" ? completeGroup
-            : ownership == "partial" ? """fo:text-indent="0pt" """ : "";
+        var localGroup = ownership switch
+        {
+            "direct" => completeGroup,
+            "partial" => """fo:text-indent="0pt" """,
+            "partial-right" => """fo:margin-right="25pt" """,
+            "partial-first" => """fo:text-indent="13pt" """,
+            _ => ""
+        };
         var named = $"""
             <style:style style:name="Standard" style:family="paragraph"/>
             <style:style style:name="IndentOwner" style:family="paragraph" style:parent-style-name="Standard">
@@ -461,7 +469,19 @@ public sealed class NamedParagraphTabTests
         Assert.Equal(Id(leaf), Binding(Paragraph(doc, "leaf")));
         Assert.Equal(Id(leaf), Binding(Paragraph(doc, "cell")));
         AssertStops(owner);
-        if (inherits && ownership != "direct") { Assert.Null(Indent(owner)); }
+        if (ownership == "partial-right")
+        {
+            var attribute = Assert.Single(Assert.IsType<XElement>(Indent(owner)).Attributes());
+            Assert.Equal(W + "right", attribute.Name);
+            Assert.Equal("500", attribute.Value);
+        }
+        else if (ownership == "partial-first")
+        {
+            var attribute = Assert.Single(Assert.IsType<XElement>(Indent(owner)).Attributes());
+            Assert.Equal(W + "firstLine", attribute.Name);
+            Assert.Equal("260", attribute.Value);
+        }
+        else if (inherits && ownership != "direct") { Assert.Null(Indent(owner)); }
         else { AssertIndent(owner); }
         foreach (var node in new[] { child, leaf, Paragraph(doc, "owner"), Paragraph(doc, "leaf") })
         {
@@ -490,10 +510,11 @@ public sealed class NamedParagraphTabTests
         {
             var element = Indent(node);
             Assert.Equal("720", (string?)element?.Attribute(W + "left"));
-            Assert.Equal("360", (string?)element?.Attribute(W + "right"));
-            var expected = ownership == "partial" ? 0 : firstLine;
+            Assert.Equal(ownership == "partial-right" ? "500" : "360", (string?)element?.Attribute(W + "right"));
+            var expected = ownership switch { "partial" => 0, "partial-first" => 13, _ => firstLine };
             Assert.Equal(expected is < 0 ? "180" : null, (string?)element?.Attribute(W + "hanging"));
-            Assert.Equal(expected switch { 0 => "0", > 0 => "180", _ => null }, (string?)element?.Attribute(W + "firstLine"));
+            Assert.Equal(expected is >= 0 ? (20 * expected.Value).ToString(System.Globalization.CultureInfo.InvariantCulture) : null,
+                (string?)element?.Attribute(W + "firstLine"));
         }
 
         static XElement? Indent(XElement node) => node.Element(W + "pPr")?.Element(W + "ind");

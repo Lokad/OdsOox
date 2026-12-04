@@ -1179,10 +1179,16 @@ internal sealed class TextStyles : IDisposable
         if (format.Paragraph.Left is not > 0) { return true; }
         if (definition.Parent is null) { return false; }
         var local = definition.Patch.Paragraph;
-        // A tab owner can inherit the whole indent group from a distinct named style.
-        // Partial local resets need their own group, which can freeze the copied leading indent.
-        var indent = local is { Left: null, Right: null, FirstLine: null }
-            && FindNamed(true, definition.Parent) is { Parent: not null } parent ? parent.Patch.Paragraph : local;
+        var parent = FindNamed(true, definition.Parent);
+        // Word inherits omitted w:ind attributes independently. This keeps the leading indent
+        // live when the tab owner authors one positive trailing or first-line indent.
+        if (parent is { Parent: not null, Patch.Paragraph: { Left: > 0, Right: > 0, FirstLine: > 0 } ancestor }
+            && ancestor.Left == format.Paragraph.Left
+            && local is { Left: null, Right: > 0, FirstLine: null } or { Left: null, Right: null, FirstLine: > 0 })
+        { return true; }
+
+        var indent = local is { Left: null, Right: null, FirstLine: null } && parent is { Parent: not null }
+            ? parent.Patch.Paragraph : local;
         return indent.Left == format.Paragraph.Left
             && (!HasAdditionalTabIndents(format.Paragraph)
                 || indent is { Right: not null, FirstLine: not null }
