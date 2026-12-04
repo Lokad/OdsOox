@@ -634,14 +634,17 @@ internal sealed partial class OpenFormula
         var coefficients = call.Name is "LINEST" or "LOGEST";
         var unsupported = $"Unsupported formula function: {call.Name}.";
         if (!wholeCell || namedDefinition || validationScalar || validationRange
-            || call.Arguments.Count < (coefficients ? 2 : 3) || call.Arguments.Count > 4)
+            || call.Arguments.Count < (coefficients ? 1 : 3) || call.Arguments.Count > 4)
         { return UnsupportedReference(unsupported); }
 
+        var implicitPredictor = coefficients && (call.Arguments.Count == 1 || call.Arguments[1].Start == call.Arguments[1].End);
         var pointTest = "";
         if (coefficients)
         {
-            if (CoefficientPredictors() is not { } predictors || call.Arguments.Count >= 3 && !LiteralIntercept(2)
-                || call.Arguments.Count == 4 && TokenText(Unwrap(call.Arguments[3])) != "FALSE()")
+            var intercept = call.Arguments.Count >= 3 ? TokenText(Unwrap(call.Arguments[2])) : "";
+            var statistics = call.Arguments.Count == 4 ? TokenText(Unwrap(call.Arguments[3])) : "";
+            if (intercept is not ("" or "TRUE()" or "FALSE()") || statistics is not ("" or "TRUE()" or "FALSE()")
+                || CoefficientPredictors(statistics == "TRUE()" ? 5 : 1) is not { } predictors)
             { return UnsupportedReference(unsupported); }
             if (predictors > 64)
             { return UnsupportedReference($"{call.Name} exceeds Excel's 64-predictor limit."); }
@@ -660,18 +663,26 @@ internal sealed partial class OpenFormula
         }
 
         var knownY = TokenText(call.Arguments[0]);
-        var knownX = TokenText(call.Arguments[1]);
-        var native = NativeCall(call.Name, call.Arguments.Select(TokenText));
-        var expression = $"IF(IFERROR(AND(ISREF({knownY}),ISREF({knownX}){pointTest}),FALSE()),{native},{ReferenceErrorFormula})";
+        var native = NativeCall(call.Name, call.Arguments.Select((argument, index)
+            => coefficients && index == 2 && argument.Start == argument.End ? "TRUE()" : TokenText(argument)));
+        var liveRanges = implicitPredictor ? $"ISREF({knownY})"
+            : $"AND(ISREF({knownY}),ISREF({TokenText(call.Arguments[1])}){pointTest})";
+        var expression = $"IF(IFERROR({liveRanges},FALSE()),{native},{ReferenceErrorFormula})";
         CheckNesting(expression, call.Name);
-        context.Unsupported($"{call.Name} retains the native fit, whose results can differ between editors for singular or nonnumeric data. A deleted training range can retain #REF! where Calc reopens the ODS with Err:502.");
+        var deletion = implicitPredictor ? "A deleted response range can reopen with a different error in XLSX and ODS."
+            : "A deleted training range can retain #REF! where Calc reopens the ODS with Err:502.";
+        context.Unsupported($"{call.Name} retains the native fit, whose results can differ between editors for singular or nonnumeric data. {deletion}");
         return expression;
 
-        int? CoefficientPredictors()
+        int? CoefficientPredictors(int rows)
         {
-            if (authoredMatrix is not { Rows: 1 } matrix || LocalExtent(call.Arguments[0]) is not { } response
-                || LocalExtent(call.Arguments[1]) is not { } predictors)
+            if (authoredMatrix is not { } matrix || matrix.Rows != rows || LocalExtent(call.Arguments[0]) is not { } response)
             { return null; }
+            if (implicitPredictor)
+            {
+                return matrix.Columns == 2 && response is ({ Rows: > 1, Columns: 1 } or { Rows: 1, Columns: > 1 }) ? 1 : null;
+            }
+            if (LocalExtent(call.Arguments[1]) is not { } predictors) { return null; }
             if (response is { Rows: > 1, Columns: 1 } && response.Rows == predictors.Rows
                 && matrix.Columns == predictors.Columns + 1)
             { return predictors.Columns; }

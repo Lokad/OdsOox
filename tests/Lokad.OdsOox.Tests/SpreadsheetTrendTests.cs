@@ -101,17 +101,27 @@ public sealed class SpreadsheetTrendTests
     [InlineData("LOGEST([.A1:.A6];[.B1:.D5])", 4, 1, null, null, null, "Unsupported formula function:")]
     [InlineData("LINEST([.A1:.B6];[.C1:.E6])", 4, 1, null, null, null, "Unsupported formula function:")]
     [InlineData("LOGEST([.A1:.A6];[Fit.B1:Fit.D6])", 4, 1, null, null, null, "Unsupported formula function:")]
+    [InlineData("LINEST([.A1:.A6];[.B1:.D6];;TRUE())", 4, 5, "A1:A6", "B1:D6", "LINEST(A1:A6,B1:D6,TRUE(),TRUE())", "Err:502")]
+    [InlineData("LOGEST([.A1:.F1];[.A2:.F4];FALSE();TRUE())", 4, 5, "A1:F1", "A2:F4", "LOGEST(A1:F1,A2:F4,FALSE(),TRUE())", "Err:502")]
+    [InlineData("LINEST([.A1:.A6];;;TRUE())", 2, 5, "A1:A6", null, "LINEST(A1:A6,,TRUE(),TRUE())", "deleted response range")]
+    [InlineData("LOGEST([.A1:.F1];;FALSE();TRUE())", 2, 5, "A1:F1", null, "LOGEST(A1:F1,,FALSE(),TRUE())", "deleted response range")]
+    [InlineData("LINEST([.A1:.A6])", 2, 1, "A1:A6", null, "LINEST(A1:A6)", "deleted response range")]
+    [InlineData("LINEST([.A1:.A6];[.B1:.C6];TRUE();TRUE())", 3, 4, null, null, null, "Unsupported formula function:")]
+    [InlineData("LOGEST([.A1:.A6];[.B1:.C6];TRUE();)", 3, 5, null, null, null, "Unsupported formula function:")]
+    [InlineData("LINEST([.A1:.A6];;;TRUE())", 3, 5, null, null, null, "Unsupported formula function:")]
     public async Task RegressionCoefficientRowUsesTheAuthoredPredictorCount(string source, int columns, int rows,
         string? knownY, string? knownX, string? native, string message)
     {
-        var savedValues = Enumerable.Range(2, columns).Select(value => value.ToString(CultureInfo.InvariantCulture)).ToArray();
-        var followers = string.Concat(savedValues.Skip(1).Select(value => $"<table:table-cell office:value-type=\"float\" office:value=\"{value}\"/>"));
+        var savedValues = Enumerable.Range(2, columns * rows).Select(value => value.ToString(CultureInfo.InvariantCulture)).ToArray();
+        var followers = Cells(savedValues.Skip(1).Take(columns - 1));
+        var remainingRows = string.Concat(savedValues.Skip(columns).Chunk(columns)
+            .Select(row => $"<table:table-row>{Cells(row)}</table:table-row>"));
         using var input = SpreadsheetStyleTests.Package("", "", $"""
             <table:table table:name="Fit"><table:table-row table:number-rows-repeated="9"/><table:table-row>
               <table:table-cell table:formula="of:={SecurityElement.Escape(source)}" table:number-matrix-columns-spanned="{columns}"
                 table:number-matrix-rows-spanned="{rows}" office:value-type="float" office:value="{savedValues[0]}"/>
               {followers}
-            </table:table-row><table:table-row/></table:table>
+            </table:table-row>{remainingRows}</table:table>
             """);
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(8 * 1024 * 1024);
@@ -130,10 +140,14 @@ public sealed class SpreadsheetTrendTests
             Assert.NotNull(formula);
             Assert.Equal("array", (string?)formula.Attribute("t"));
             Assert.Equal($"A10:{(string?)cells[^1].Attribute("r")}", (string?)formula.Attribute("ref"));
-            Assert.Equal($"IF(IFERROR(AND(ISREF({knownY}),ISREF({knownX})),FALSE()),{native},INDEX(0,2,1))", formula.Value);
+            var guard = knownX is null ? $"ISREF({knownY})" : $"AND(ISREF({knownY}),ISREF({knownX}))";
+            Assert.Equal($"IF(IFERROR({guard},FALSE()),{native},INDEX(0,2,1))", formula.Value);
         }
         Assert.All(cells.Skip(1), cell => Assert.Null(cell.Element(S + "f")));
         Assert.Equal(0, budget.Current);
+
+        static string Cells(IEnumerable<string> values) => string.Concat(values.Select(value =>
+            $"<table:table-cell office:value-type=\"float\" office:value=\"{value}\"/>"));
     }
 
     private static MemoryStream Input(string source)
