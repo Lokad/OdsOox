@@ -1134,6 +1134,84 @@ public sealed class FontHintTests
         await ConversionAdmissionAssertions.SweepAsync(fixture.Input, document ? TextDocumentConversionTests.Convert : SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
     }
 
+    [Theory]
+    [InlineData("fo:font-family", "ascii", false)]
+    [InlineData("style:font-family-asian", "eastAsia", false)]
+    [InlineData("style:font-family-complex", "cs", false)]
+    [InlineData("style:font-name", "ascii", true)]
+    [InlineData("style:font-name-asian", "eastAsia", true)]
+    [InlineData("style:font-name-complex", "cs", true)]
+    public async Task WordRunFontsUseTheEffectiveFamilyAndRespectTheUtf16Bound(string attribute, string target, bool inherited)
+    {
+        foreach (var family in new[] { new string('X', 31), new string('X', 29) + "𠀋" })
+        {
+            using var source = Source(family);
+            var sink = new SpreadsheetConversionTests.DiagnosticSink();
+            var bytes = await Convert(source, true, UnsupportedContentHandling.Strict, sink);
+            Assert.Empty(sink.Diagnostics);
+            await Inspect(bytes, true, path =>
+            {
+                using var zip = ZipFile.OpenRead(path);
+                Assert.Contains(new[] { "word/document.xml", "word/styles.xml" }.SelectMany(part =>
+                    Read(zip, part).Descendants(W + "rFonts")), fonts => (string?)fonts.Attribute(W + target) == family);
+            });
+        }
+        foreach (var family in new[] { new string('X', 32), new string('X', 30) + "𠀋" })
+        {
+            foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+            {
+                using var source = Source(family);
+                var sink = new SpreadsheetConversionTests.DiagnosticSink();
+                var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, true, policy, sink));
+                Assert.Equal(ConversionFailure.UnsupportedInput, error.Failure);
+                Assert.Equal(ConversionDiagnosticCode.FormatLimit, error.Diagnostic.Code);
+                Assert.Equal(ConversionDiagnosticSeverity.Error, error.Diagnostic.Severity);
+                Assert.Same(error.Diagnostic, Assert.Single(sink.Diagnostics));
+            }
+        }
+
+        MemoryStream Source(string family)
+        {
+            const string body = """<text:p text:style-name="Child">Preserve editable text.</text:p>""";
+            var input = inherited
+                ? TextDocumentConversionTests.Package(body, "", $$"""
+                    <office:font-face-decls><style:font-face style:name="Witness" svg:font-family="{{family}}"/></office:font-face-decls>
+                    <office:styles>
+                      <style:style style:name="Parent" style:family="paragraph">
+                        <style:text-properties {{attribute}}="Witness"/>
+                      </style:style>
+                      <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Parent"/>
+                    </office:styles>
+                    """)
+                : TextDocumentConversionTests.Package(body, $$"""
+                    <style:style style:name="Child" style:family="paragraph">
+                      <style:text-properties {{attribute}}="{{family}}"/>
+                    </style:style>
+                    """, "");
+            DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings",
+                DocumentSettingsTests.Item("ChartAutoUpdate", "boolean", "false")));
+            return input;
+        }
+    }
+
+    [Fact]
+    public async Task UnusedLongFontFaceNeverBecomesARunFont()
+    {
+        var family = new string('X', 32);
+        using var source = TextDocumentConversionTests.Package("<text:p>Unrelated regular text</text:p>", "", $$"""
+            <office:font-face-decls><style:font-face style:name="Unused" svg:font-family="{{family}}" style:font-pitch="variable"/></office:font-face-decls>
+            """);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await Convert(source, true, UnsupportedContentHandling.Strict, sink);
+        Assert.Empty(sink.Diagnostics);
+        await Inspect(bytes, true, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            Assert.Contains(Read(zip, "word/fontTable.xml").Descendants(W + "font"),
+                font => (string?)font.Attribute(W + "name") == family);
+        });
+    }
+
     private static async Task<byte[]> Convert(MemoryStream input, bool document, UnsupportedContentHandling policy, SpreadsheetConversionTests.DiagnosticSink sink)
     {
         using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024);

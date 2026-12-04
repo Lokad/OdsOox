@@ -73,6 +73,32 @@ public sealed partial class TextDocumentEquationTests
         Assert.Equal([("a", "80"), ("+", "40"), ("b", "40")], MathSizes(equation));
     }
 
+    [Theory]
+    [InlineData(31)]
+    [InlineData(32)]
+    public async Task EmbeddedFormulaUsesTheWordRunFontNameBound(int length)
+    {
+        const string presentation = """<mstyle mathvariant="monospace"><mi>a</mi></mstyle>""";
+        using var input = Linked(Paragraph(LinkedObject, "as-char"), Formula(Annotated(presentation, "font fixed a")), "text/xml");
+        var family = new string('X', length);
+        AddFormulaSettings(input, $"""
+            <config:config-item config:name="CustomFontNameFixed" config:type="string">{family}</config:config-item>
+            """);
+        var sink = new DiagnosticSink();
+        if (length == 31)
+        {
+            var equation = ReadParagraph(await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink));
+            Assert.Equal([("a", family)], FamilyRuns(equation));
+            return;
+        }
+
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(ConversionFailure.UnsupportedInput, error.Failure);
+        Assert.Equal(ConversionDiagnosticCode.FormatLimit, error.Diagnostic.Code);
+        Assert.Same(error.Diagnostic, sink.Diagnostics.Last());
+    }
+
     [Fact]
     public async Task AFontCommandInsideQuotedTextLeavesItsSettingsUnused()
     {

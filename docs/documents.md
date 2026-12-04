@@ -200,6 +200,8 @@ or Unicode/symbol map require omission. Editors can rewrite fonts on save.
 | Tabs | Left/center/right stops, explicit dot alignment with Latin `en-US`, native leaders and global default interval |
 | Lengths | pt, in, cm, mm, pc, rounded to half-points/twips |
 
+Each effective Word run-font name, including in an equation, is limited to 31 UTF-16 code units.
+
 Underlines use RGB or font color. Automatic or bold single lines use solid, dot, dash,
 long dash, dot-dash, dot-dot-dash or wave. Double lines use solid or wave. Single solid
 can skip interword spaces. Other whitespace, weight and double-line combinations require

@@ -825,20 +825,9 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteAttributeStringAsync("mc", "Ignorable", MarkupCompatibility, "w14").ConfigureAwait(false);
         }
         if (style is not null) { await Value(writer, "rStyle", style).ConfigureAwait(false); }
-        if (format.Font is not null || format.AsianFont is not null || format.ComplexFont is not null)
-        {
-            await Start(writer, "rFonts").ConfigureAwait(false);
-            if (format.Font is { } font)
-            {
-                await Attribute(writer, "ascii", font).ConfigureAwait(false);
-                await Attribute(writer, "hAnsi", font).ConfigureAwait(false);
-            }
-            // Word needs an explicit East Asian face to break combined CJK text into two lines.
-            if ((format.AsianFont ?? (combination is not null ? format.Font : null)) is { } asian)
-            { await Attribute(writer, "eastAsia", asian).ConfigureAwait(false); }
-            if (format.ComplexFont is { } complex) { await Attribute(writer, "cs", complex).ConfigureAwait(false); }
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
-        }
+        // Word needs an explicit East Asian face to break combined CJK text into two lines.
+        await WriteRunFontsAsync(writer, format.Font, format.AsianFont ?? (combination is not null ? format.Font : null),
+            format.ComplexFont, context).ConfigureAwait(false);
         if (format.Bold is { } bold) { await Value(writer, "b", bold ? "1" : "0").ConfigureAwait(false); }
         if (format.ComplexBold is { } complexBold) { await Value(writer, "bCs", complexBold ? "1" : "0").ConfigureAwait(false); }
         if (format.Italic is { } italic) { await Value(writer, "i", italic ? "1" : "0").ConfigureAwait(false); }
@@ -941,6 +930,26 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         // Word's w14:alpha uses transparency, unlike DrawingML's image opacity multiplier.
         var transparency = format.AutomaticColor == true && opacity == 0 ? 0 : 100000 - opacity;
         return WriteTextPaintAsync(writer, format.Color ?? "000000", transparency, format.AutomaticColor == true, outline);
+    }
+
+    internal static async Task WriteRunFontsAsync(XmlWriter writer, string? latin, string? asian, string? complex, ConversionContext context)
+    {
+        if (latin is null && asian is null && complex is null) { return; }
+        // Word limits the individual rFonts attributes to 31 UTF-16 code units.
+        if (latin?.Length > 31 || asian?.Length > 31 || complex?.Length > 31)
+        {
+            context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
+                "A Word run font name exceeds 31 UTF-16 code units.");
+        }
+        await Start(writer, "rFonts").ConfigureAwait(false);
+        if (latin is not null)
+        {
+            await Attribute(writer, "ascii", latin).ConfigureAwait(false);
+            await Attribute(writer, "hAnsi", latin).ConfigureAwait(false);
+        }
+        if (asian is not null) { await Attribute(writer, "eastAsia", asian).ConfigureAwait(false); }
+        if (complex is not null) { await Attribute(writer, "cs", complex).ConfigureAwait(false); }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
     internal static async Task WriteTextPaintAsync(XmlWriter writer, string color, int transparency, bool automatic, bool outline)

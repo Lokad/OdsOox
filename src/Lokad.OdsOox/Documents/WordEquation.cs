@@ -218,15 +218,7 @@ internal sealed partial class WordEquation(WordEquation.Node root, IMemoryReserv
                 if (textStyle is not null || paint is not null || size is not null)
                 {
                     await DocxWriter.Start(writer, "rPr").ConfigureAwait(false);
-                    if (font is not null)
-                    {
-                        await DocxWriter.Start(writer, "rFonts").ConfigureAwait(false);
-                        await DocxWriter.Attribute(writer, "ascii", font).ConfigureAwait(false);
-                        await DocxWriter.Attribute(writer, "hAnsi", font).ConfigureAwait(false);
-                        await DocxWriter.Attribute(writer, "eastAsia", font).ConfigureAwait(false);
-                        await DocxWriter.Attribute(writer, "cs", font).ConfigureAwait(false);
-                        await End().ConfigureAwait(false);
-                    }
+                    await DocxWriter.WriteRunFontsAsync(writer, font, font, font, context).ConfigureAwait(false);
                     if (textStyle is { } textVariant)
                     {
                         var bold = (textVariant & MathTextStyle.Bold) != 0 ? "1" : "0";
