@@ -315,6 +315,59 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Contains("IFERROR(B2:B9*1,0),N(F3),-1,0)", formula.Value);
     }
 
+    [Fact]
+    public async Task CalcSumIfsKeepsTheCompensatedSelectedSumForTwoLocalThresholds()
+    {
+        using var input = Input("""SUMIFS([.C2:.C9];[.A2:.A9];">="&N([.F2]);[.B2:.B9];"<="&N([.F3]))""");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Contains("SUMIFS formula retains #REF!", Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.Contains("""SUMIFS(C2:C9,A2:A9,">="&N(F2),B2:B9,"<="&N(F3))""", formula.Value);
+        Assert.Contains("ROWS(C2:C9)=ROWS(A2:A9)", formula.Value);
+        Assert.Contains("MATCH(1,--ISERROR(_xlpm.c.0.samples),0)", formula.Value);
+        Assert.Contains("_xlfn.REDUCE(", formula.Value);
+        Assert.Contains("IF(_xlpm.an=0,0,", formula.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData("""SUMIFS([.$XFC$1048569:.$XFC$1048576];[.$XFA$1048569:.$XFA$1048576];">="&N([.$XFD$1048575]);[.$XFB$1048569:.$XFB$1048576];"<="&N([.$XFD$1048576]))""")]
+    [InlineData("""SUMIFS([.A4:.H4];[.A2:.H2];">="&N([.F5]);[.A3:.H3];"<="&N([.F6]))""")]
+    public async Task CalcSumIfsOutsidePairedOrderedProfileKeepsTheOriginalDiagnosticAndCache(string source)
+    {
+        const string message = "Criteria expressions require a literal number, logical value or string; dynamic criteria are omitted.";
+        using var input = Input(source);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        using var refused = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, refused,
+            new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(message, Assert.Single(strict.Diagnostics).Message);
+
+        input.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Equal(message, Assert.Single(lossy.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Null(cell.Element(S + "f"));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
     [Theory]
     [InlineData("""AVERAGEIF([.A2:.A9];">="&N([.F2]))""", true)]
     [InlineData("""AVERAGEIF([.A2:.A9];">="&N([.F2]);[.B2:.B9])""", false)]

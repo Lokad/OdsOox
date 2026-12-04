@@ -12,6 +12,9 @@ internal sealed partial class OpenFormula
     }
 
     private static string AggregateAverageExcel(string reference, string prefix)
+        => CompensatedNumericReduction(reference, prefix, average: true);
+
+    private static string CompensatedNumericReduction(string reference, string prefix, bool average)
     {
         var extent = new LetScope(prefix, nested: false);
         var rows = extent.Bind("rows", $"ROWS({reference})");
@@ -28,7 +31,7 @@ internal sealed partial class OpenFormula
         var incremented = count + "+1";
         var (advance, merged, compensation) = AggregateAverageAddition(prefix, "step", total, error, last);
         var advanceState = Finish(advance, State(merged, compensation, next, incremented));
-        // A numeric zero contributes to the denominator but leaves the pending term in place.
+        // A numeric zero counts as a sample but leaves the pending term in place.
         var typed = Finish(numeric, $"IF(ISNUMBER({item})+ISLOGICAL({item}),"
             + $"IF({next}=0,{State(total, error, last, incremented)},"
             + $"IF({last}=0,{State(total, error, next, incremented)},{advanceState})),{accumulator})");
@@ -44,9 +47,12 @@ internal sealed partial class OpenFormula
         var corrected = snap.Bind("corrected", AverageAdd(total, error));
         var close = $"IF(SIGN({corrected})*SIGN({last})<0,{AggregateAverageCloseOpposites(prefix, corrected, last)},FALSE())";
         var (final, sum, residual) = AggregateAverageAddition(prefix, "final", total, error, last);
-        var complete = Finish(snap, $"IF({close},0,{Finish(final, $"{AverageAdd(sum, residual)}/{count}")})");
-        var mean = Finish(result, $"IF({count}=0,#DIV/0!,IF({last}=0,0,{complete}))");
-        return Finish(extent, $"IF({size}>{Dimension(SheetGeometry.MaxRows)},#VALUE!,{Finish(fold, mean)})");
+        var reduced = AverageAdd(sum, residual);
+        if (average) { reduced += $"/{count}"; }
+        var complete = Finish(snap, $"IF({close},0,{Finish(final, reduced)})");
+        var whenEmpty = average ? "#DIV/0!" : "0";
+        var value = Finish(result, $"IF({count}=0,{whenEmpty},IF({last}=0,0,{complete}))");
+        return Finish(extent, $"IF({size}>{Dimension(SheetGeometry.MaxRows)},#VALUE!,{Finish(fold, value)})");
 
         static string Finish(LetScope scope, string value) => scope.Finish(value, logical: false, out _);
         static string State(string total, string error, string last, string count) => FutureCall("HSTACK", [total, error, last, count]);

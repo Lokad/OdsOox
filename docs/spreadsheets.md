@@ -1100,7 +1100,7 @@ below 2^53. Excel can flush subnormal inputs to zero.
 | Ordered `COUNTIF`, `SUMIF` | Direct column vectors. `SUMIF` needs an explicit value vector of equal height. |
 | Wildcard `COUNTIF`, `SUMIF` | With loss permission, one editable local criterion cell in whole-cell wildcard mode. Criteria and explicit sum areas are bounded and local, with matching shapes. Native matching and coercion follow the editor. |
 | Ordered `COUNTIFS`, `SUMIFS`, Calc extrema aliases | With loss permission, one ordered live criterion and one numeric literal over equal-height direct local column ranges. |
-| Two ordered Calc `COUNTIFS` criteria | With loss permission, both ordered thresholds stay editable over equal-height direct local columns. If both thresholds contain errors, the last authored criterion wins. Excel uses `#VALUE!` for unequal ranges where Calc reports `Err:502`. |
+| Two ordered Calc `COUNTIFS` or `SUMIFS` criteria | With loss permission, both ordered thresholds stay editable over equal-height direct local columns. `SUMIFS` preserves the first selected value error before applying a compensated sum. If both thresholds contain errors, the last authored criterion wins. Excel uses `#VALUE!` for unequal ranges where Calc reports `Err:502`. The usual XLSX formula-size and nesting limits still apply. |
 | Ordered Calc `AVERAGEIF` | With loss permission, one ordered live criterion over a direct local column that supplies both criteria and values. |
 | Ordered Calc `AVERAGEIFS` | With loss permission, one ordered live criterion and one numeric literal in either order over equal-height direct local column ranges. |
 
