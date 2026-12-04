@@ -481,8 +481,8 @@ conditional styles and broader heading references remain outside the profile.
   contiguous leading headers, fills, padding and basic borders stay native. Fixed widths
   support weights. Fixed and minimum heights inherit separately. Optimal rows grow from their
   minima. Heights max out at 31,680 twips. Fixed heights round to at least one twip.
-  In direct paragraphs of qualified left-aligned, fixed single-column body tables, named
-  absolute tabs and their inherited indents stay editable when the stops fit the cell.
+  In direct paragraphs of qualified left-aligned, fixed-width body tables, named absolute
+  tabs and inherited indents stay editable when the stops fit the individual cell.
 
 With loss permission, direct `tb-rl` maps to editable `tbRlV` in unmerged, unrepeated,
 top-aligned cells in fixed-height body rows of a left-aligned fixed body table with multiple

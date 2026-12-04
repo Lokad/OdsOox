@@ -20,6 +20,24 @@ public sealed class NamedParagraphTabTests
         </style:style>
         """;
 
+    private const string FixedCellTabStyles = """
+        <style:default-style style:family="paragraph">
+          <style:paragraph-properties text:relative-tab-stop-position="false"/>
+        </style:default-style>
+        <style:style style:name="Standard" style:family="paragraph"/>
+        <style:style style:name="Indents" style:family="paragraph" style:parent-style-name="Standard">
+          <style:paragraph-properties fo:margin-left="36pt" fo:margin-right="18pt" fo:text-indent="9pt"/>
+        </style:style>
+        <style:style style:name="Bridge" style:family="paragraph" style:parent-style-name="Indents"/>
+        <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="Bridge">
+          <style:paragraph-properties><style:tab-stops>
+            <style:tab-stop style:position="72pt"/>
+            <style:tab-stop style:position="168pt" style:type="center" style:leader-text="."/>
+          </style:tab-stops></style:paragraph-properties>
+        </style:style>
+        <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner"/>
+        """;
+
     private const string Body = """
         <text:p text:style-name="Owner">owner<text:tab/>right</text:p>
         <text:p text:style-name="Child">child<text:tab/>right</text:p>
@@ -201,24 +219,7 @@ public sealed class NamedParagraphTabTests
               <style:table-column-properties style:column-width="{width}pt"/>
             </style:style>
             """;
-        const string named = """
-            <style:default-style style:family="paragraph">
-              <style:paragraph-properties text:relative-tab-stop-position="false"/>
-            </style:default-style>
-            <style:style style:name="Standard" style:family="paragraph"/>
-            <style:style style:name="Indents" style:family="paragraph" style:parent-style-name="Standard">
-              <style:paragraph-properties fo:margin-left="36pt" fo:margin-right="18pt" fo:text-indent="9pt"/>
-            </style:style>
-            <style:style style:name="Bridge" style:family="paragraph" style:parent-style-name="Indents"/>
-            <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="Bridge">
-              <style:paragraph-properties><style:tab-stops>
-                <style:tab-stop style:position="72pt"/>
-                <style:tab-stop style:position="168pt" style:type="center" style:leader-text="."/>
-              </style:tab-stops></style:paragraph-properties>
-            </style:style>
-            <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner"/>
-            """;
-        using var source = Package(body, table, Named(named));
+        using var source = Package(body, table, Named(FixedCellTabStyles));
         using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
         var styles = Read(zip, "word/styles.xml");
         var doc = Read(zip, "word/document.xml");
@@ -247,6 +248,46 @@ public sealed class NamedParagraphTabTests
         });
 
         static XElement? Indent(XElement node) => node.Element(W + "pPr")?.Element(W + "ind");
+    }
+
+    [Fact]
+    public async Task FixedGridKeepsNamedTabsOnlyInTheFittingCell()
+    {
+        const string body = """
+            <table:table table:style-name="Fixed">
+              <table:table-column table:style-name="Wide"/>
+              <table:table-column table:style-name="Narrow"/>
+              <table:table-row>
+                <table:table-cell><text:p text:style-name="Child">wide<text:tab/>right</text:p></table:table-cell>
+                <table:table-cell><text:p text:style-name="Child">narrow<text:tab/>right</text:p></table:table-cell>
+              </table:table-row>
+            </table:table>
+            """;
+        const string table = """
+            <style:style style:name="Fixed" style:family="table">
+              <style:table-properties table:align="left" style:width="450pt"/>
+            </style:style>
+            <style:style style:name="Wide" style:family="table-column">
+              <style:table-column-properties style:column-width="300pt"/>
+            </style:style>
+            <style:style style:name="Narrow" style:family="table-column">
+              <style:table-column-properties style:column-width="150pt"/>
+            </style:style>
+            """;
+        using var source = Package(body, table, Named(FixedCellTabStyles));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var doc = Read(zip, "word/document.xml");
+        var child = Style(styles, "Child");
+        var wide = Paragraph(doc, "wide");
+        var narrow = Paragraph(doc, "narrow");
+        Assert.Equal(Id(child), Binding(wide));
+        Assert.Equal(Id(child), Binding(narrow));
+        Assert.Empty(TabStops(child));
+        Assert.Empty(TabStops(wide));
+        Assert.Null(wide.Element(W + "pPr")?.Element(W + "ind"));
+        Assert.Equal(["left:1440", "center:3360"], TabStops(narrow));
+        Assert.Equal("180", (string?)narrow.Element(W + "pPr")?.Element(W + "ind")?.Attribute(W + "firstLine"));
     }
 
     [Theory]
