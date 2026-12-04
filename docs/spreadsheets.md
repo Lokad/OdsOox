@@ -96,9 +96,10 @@ currency codes. Omitted decimal precision uses native General and can display di
   percentage pairs with matching locale tags and volatile sign branches support an explicit zero
   picture with literal text and an optional fixed-precision field. A percent zero field requires
   percentage sign sections. US decimal sign branches accept a literal dollar prefix.
-  Named en-GB currency pairs preserve red parenthesized negatives when both sections
-  prefix an ungrouped whole-pound field with an explicit pound sterling symbol.
-  This sterling pair requires loss permission in differential formats.
+  Named currency pairs with red parenthesized negatives support ungrouped whole units
+  when both sections use the same explicit symbol. en-GB places the pound sign first.
+  fr-FR places an ordinary space and the euro sign after the number. These pairs require
+  loss permission in differential formats.
 - With loss permission, named de-DE, es-ES, fr-FR, it-IT and nl-NL fixed-precision decimal and
   percentage pairs keep a matching nonnegative picture and red parenthesized negatives.
   Grouped pictures with one required whole digit allow optional fractional digits after at least

@@ -86,9 +86,11 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var regionalMixedFractionLocale = regionalSignLocale && locale != FrenchLocale;
         var regionalDecimalSignProfile = regionalSignLocale && scope == StyleScope.Named
             && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage);
-        var sterlingSignProfile = locale == BritishEnglishLocale && kind == NumberFormatKind.Currency && scope == StyleScope.Named;
+        var regionalCurrencySymbol = kind == NumberFormatKind.Currency && scope == StyleScope.Named
+            ? locale switch { BritishEnglishLocale => "£", FrenchLocale => "€", _ => null }
+            : null;
         var signProfile = !chart && (englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
-            || kind == NumberFormatKind.Currency && (locale == UsEnglishLocale || sterlingSignProfile)
+            || kind == NumberFormatKind.Currency && (locale == UsEnglishLocale || regionalCurrencySymbol is not null)
             || regionalSignLocale && kind == NumberFormatKind.Number || regionalDecimalSignProfile)
             && selection.Name is null && digits == DigitSystem.Western;
         var textSectionsProfile = !chart && englishSignLocale && kind == NumberFormatKind.Text
@@ -119,7 +121,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var sectionColor = NumberSectionColor.None;
         var palettePicture = signProfile && englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage);
         var usdSymbols = 0;
-        var sterlingSymbols = 0;
+        var regionalCurrencySymbols = 0;
         var thaiBahtPrefix = false;
         var thaiDecimalIndex = -1;
         var thaiMixedFraction = false;
@@ -182,8 +184,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         }
                         else { CheckFieldAttributes(); }
                         var text = await ReadTextAsync(xml).ConfigureAwait(false);
-                        if (sterlingSignProfile && currency is { FixedId: BritishEnglishLocale, Name: null } && text == "£")
-                        { sterlingSymbols++; }
+                        if (regionalCurrencySymbol is not null && currency.FixedId == locale && currency.Name is null
+                            && text == regionalCurrencySymbol)
+                        { regionalCurrencySymbols++; }
                         if (textSectionsProfile && element == "text")
                         {
                             if (textFields == 0) { textPrefix += text; }
@@ -344,7 +347,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             if (thaiNumeric && minimumIntegers == 1 && minimumDecimals > 0
                                 && (fixedPrecision || optionalPrecision) && displayScale is null && code == ordinary)
                             { thaiDecimalIndex = tokens.Count; }
-                            if (signProfile && (englishSignLocale || regionalDecimalSignProfile) && minimumIntegers > 0
+                            if (signProfile && (englishSignLocale || regionalDecimalSignProfile || regionalCurrencySymbol is not null) && minimumIntegers > 0
                                 && (fixedPrecision || groupedOptionalPrecision) && displayScale is null && code == ordinary)
                             {
                                 signMask = code;
@@ -728,12 +731,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var body = kind switch
             {
                 NumberFormatKind.Currency when usdSymbols == 1 => "\"$\"" + signMask,
-                NumberFormatKind.Currency when sterlingSignProfile && sterlingSymbols == 1 && signMask == "0" => "\"£\"0",
+                NumberFormatKind.Currency when regionalCurrencySymbols == 1 && signMask == "0" =>
+                    locale == BritishEnglishLocale ? "\"£\"0" : "0\" \"\"€\"",
                 NumberFormatKind.Percentage => signMask + "%",
                 NumberFormatKind.Number => signMask,
                 _ => null
             };
-            if (body is null || sterlingSignProfile && (signMaps == 0 ? volatileDiagnostic is null : sectionColor != NumberSectionColor.Red))
+            if (body is null || regionalCurrencySymbol is not null && (signMaps == 0 ? volatileDiagnostic is null : sectionColor != NumberSectionColor.Red))
             { return null; }
             if (decimalSignMask && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
                 && signMaps == 0 && signColors <= 1 && volatileDiagnostic is not null)
@@ -777,7 +781,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             if (signMaps == 1 && signColors <= 1 && volatileDiagnostic is null && (mainCode == "\"(\"" + body + "\")\"" || suffix))
             {
                 return new(mask, locale, nonnegativeStyle, sectionColor, context.Part, null, suffix ? signMask + "\"" + unit + ")\"" : null)
-                    { WorksheetOnlyComposite = blankWholeFraction || sterlingSignProfile, ThresholdAtOne = thresholdAtOne };
+                    { WorksheetOnlyComposite = blankWholeFraction || regionalCurrencySymbol is not null, ThresholdAtOne = thresholdAtOne };
             }
             return ReadStandaloneZeroSection();
 
