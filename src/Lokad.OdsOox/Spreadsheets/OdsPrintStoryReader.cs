@@ -214,7 +214,17 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
             && xml.Reader.GetAttribute("fixed", Text) is null or "false" or "0"
             && xml.FirstUnsupportedAttribute((Text, "fixed")) is null
             && documentTitle is { Length: > 0 and <= 255 } title
-            && title[0] is not ('+' or '-') && title.AsSpan().IndexOfAnyExceptInRange(' ', '~') < 0;
+            && title[0] is not ('+' or '-') && IsPrintableLatinTitle(title);
+
+    private static bool IsPrintableLatinTitle(string title)
+    {
+        foreach (var character in title)
+        {
+            if (character is not (>= ' ' and <= '~' or >= 'À' and <= 'Ö' or >= 'Ø' and <= 'ö' or >= 'ø' and <= 'ÿ'))
+            { return false; }
+        }
+        return true;
+    }
 
     private string? Field(XmlPart xml, bool document)
     {

@@ -128,6 +128,10 @@ public sealed class SpreadsheetHeaderTests
 
     [Theory]
     [InlineData("LibreOffice/26.8.2.2", "<dc:title>Edited A&amp;B &amp;P 2026</dc:title>", "", "???", "Edited A&&B &&P 2026", true)]
+    [InlineData("LibreOffice/26.8.2.2", "<dc:title>Échéances réglées &amp; prévisions</dc:title>", "", "???", "Échéances réglées && prévisions", true)]
+    [InlineData("LibreOffice/26.8.2.2", "<dc:title>Öffentliche Fälle &amp; Québec</dc:title>", "", "???", "Öffentliche Fälle && Québec", true)]
+    [InlineData("LibreOffice/26.8.2.2", "<dc:title>Dépôt 世界</dc:title>", "", "???", "???", false)]
+    [InlineData("LibreOffice/26.8.2.2", "<dc:title>Année × volume</dc:title>", "", "???", "???", false)]
     [InlineData("LibreOffice/26.8.2.2", "<dc:title>Live</dc:title>", " text:fixed=\"false\"", "???", "Live", true)]
     [InlineData("LibreOffice/26.8.2.2", "<dc:title>Live</dc:title>", " text:fixed=\"true\"", "???", "???", false)]
     [InlineData("LibreOffice/26.8.2.2", "<dc:title>Live</dc:title>", "", "Authored cache", "Authored cache", true)]
