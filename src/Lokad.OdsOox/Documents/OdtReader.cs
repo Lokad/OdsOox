@@ -454,7 +454,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             await WordSectionWriter.WriteAsync(writer, final, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared,
                 PageWideFootnotes, layouts.SingleSection && !pages.EvenAndOddHeaders, context).ConfigureAwait(false);
         }
-        else if (Notes.Any || formModeDeclared)
+        else if (Notes.HasSectionProperties || formModeDeclared)
         {
             await DocxWriter.Start(writer, "sectPr").ConfigureAwait(false);
             await Notes.WritePropertiesAsync(writer).ConfigureAwait(false);

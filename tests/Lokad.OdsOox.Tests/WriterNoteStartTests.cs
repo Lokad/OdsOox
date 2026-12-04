@@ -77,6 +77,79 @@ public sealed class WriterNoteStartTests(WriterNoteStartFixture fixture) : IClas
     }
 
     [Theory]
+    [InlineData("I", "6", "upperRoman", 7, false)]
+    [InlineData("i", "4", "lowerRoman", 5, false)]
+    [InlineData("1", "2", "decimal", 3, true)]
+    public async Task FutureEndnoteNumberingUsesSectionPropertiesWithLossPermission(string sourceFormat, string offset,
+        string nativeFormat, int start, bool hasFootnote)
+    {
+        using var source = Template(sourceFormat, offset, hasFootnote);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConverter.ConvertAsync(
+            source, output, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Equal(0, output.Length);
+        Assert.Equal(0, budget.Current);
+        var diagnostic = Assert.Single(strict.Diagnostics);
+        Assert.Equal("styles.xml", diagnostic.Part);
+        Assert.Contains("before inserting its first endnote", diagnostic.Message, StringComparison.Ordinal);
+
+        source.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await TextDocumentConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Equal(diagnostic.Message, Assert.Single(lossy.Diagnostics).Message);
+        Assert.Equal(0, budget.Current);
+        await DocumentOutputAssertions.Inspect(output.ToArray(), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var main = Read(zip, "word/document.xml");
+            var endnote = Assert.Single(main.Descendants(W + "sectPr").Elements(W + "endnotePr"));
+            Assert.Equal(nativeFormat, (string?)endnote.Element(W + "numFmt")?.Attribute(W + "val"));
+            Assert.Equal(start, (int?)endnote.Element(W + "numStart")?.Attribute(W + "val"));
+            Assert.Equal("continuous", (string?)endnote.Element(W + "numRestart")?.Attribute(W + "val"));
+            Assert.Empty(main.Descendants(W + "endnoteReference"));
+            Assert.Null(zip.GetEntry("word/endnotes.xml"));
+            if (hasFootnote)
+            {
+                Assert.Single(main.Descendants(W + "footnoteReference"));
+                Assert.NotNull(zip.GetEntry("word/footnotes.xml"));
+                Assert.Empty(Read(zip, "word/settings.xml").Descendants(W + "endnotePr"));
+            }
+            else
+            {
+                Assert.Null(zip.GetEntry("word/settings.xml"));
+                Assert.Null(zip.GetEntry("word/footnotes.xml"));
+            }
+        });
+    }
+
+    [Fact]
+    public async Task ExplicitDefaultEndnoteNumberingDoesNotAddUnusedProperties()
+    {
+        using var source = Template("i", "0", false);
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(source), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            Assert.Empty(Read(zip, "word/document.xml").Descendants(W + "endnotePr"));
+            Assert.Null(zip.GetEntry("word/settings.xml"));
+            Assert.Null(zip.GetEntry("word/endnotes.xml"));
+        });
+    }
+
+    private static MemoryStream Template(string format, string offset, bool hasFootnote)
+    {
+        var footnote = hasFootnote ? TextDocumentNoteTests.Note("footnote", "1", "<text:p>Existing note.</text:p>", "") : "";
+        var styles = $"""
+            <office:styles>
+              <text:notes-configuration text:note-class="endnote" style:num-format="{format}" text:start-value="{offset}"/>
+            </office:styles>
+            """;
+        return WithMetadata(Package("<text:p>Body" + footnote + "</text:p>", "", styles), "<meta:generator>" + Writer + "</meta:generator>");
+    }
+
+    [Theory]
     [InlineData(UnsupportedContentHandling.Strict)]
     [InlineData(UnsupportedContentHandling.AllowLossy)]
     public async Task AnUnrepresentableWriterOffsetFailsWithAFormatLimit(UnsupportedContentHandling policy)

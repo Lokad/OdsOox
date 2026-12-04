@@ -20,6 +20,7 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
     private long bytes;
     private int count;
     private bool footnoteBodies;
+    private bool authoredFutureEndnoteNumbering;
     public TextStyleDefinition? FootnoteCreation { get; private set; }
     public TextStyleDefinition? EndnoteCreation { get; private set; }
     public bool Footnotes => footnoteBodies || Separator is not null;
@@ -27,6 +28,8 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
     public bool HasBodies(bool endnote) => endnote ? Endnotes : footnoteBodies;
     public bool Endnotes { get; private set; }
     public bool Any => Footnotes || Endnotes;
+    public bool HasSectionProperties => Any || KeepsFutureEndnoteNumbering;
+    private bool KeepsFutureEndnoteNumbering => authoredFutureEndnoteNumbering && !Endnotes;
     public NoteSettings Settings(bool endnote) => settings[endnote ? 1 : 0] ?? (endnote ? DefaultEndnote : DefaultFootnote);
     public IReadOnlyList<DocumentNote> At(XmlSourcePosition position) => notes.TryGetValue(position, out var found) ? found : [];
     public void Observe(XmlPart xml)
@@ -36,7 +39,7 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
     {
         foreach (var endnote in new[] { false, true })
         {
-            if (endnote ? !Endnotes : !Footnotes) { continue; }
+            if (endnote ? !Endnotes && !KeepsFutureEndnoteNumbering : !Footnotes) { continue; }
             var config = Settings(endnote);
             await DocxWriter.Start(writer, endnote ? "endnotePr" : "footnotePr").ConfigureAwait(false);
             await DocxWriter.Value(writer, "pos", endnote ? "docEnd" : "pageBottom").ConfigureAwait(false);
@@ -50,6 +53,11 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
     {
         FootnoteCreation = PrepareCreation(settings[0]);
         EndnoteCreation = PrepareCreation(settings[1]);
+        if (KeepsFutureEndnoteNumbering)
+        {
+            context.Part = "styles.xml";
+            context.Unsupported("Writer can discard the authored endnote numbering when saving a DOCX before inserting its first endnote. Lossy conversion keeps the policy for insertion before that save.");
+        }
 
         TextStyleDefinition? PrepareCreation(NoteSettings? config)
         {
@@ -90,6 +98,8 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
                 start++;
             }
         }
+        if (endnote && (format is null or "1" or "i" or "I") && (restart is null or "document"))
+        { authoredFutureEndnoteNumbering = start > 0 && (start != 1 || native != "lowerRoman"); }
         if (restart == "chapter" || endnote && restart == "page") { context.Unsupported("This note numbering restart has no qualified mapping; numbering remains continuous."); restart = "document"; }
         var position = r.GetAttribute("footnotes-position", OdfPackage.Text);
         if (position is not (null or "page" or "text" or "section" or "document")) { context.Invalid("The footnote position is invalid."); }
