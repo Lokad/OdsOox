@@ -1346,7 +1346,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             context.Unsupported(worksheetDateLine
                 ? "A line date axis requires an automatic unstacked plot, straight series without trendlines, automatic spacing or intervals in whole days, months or years, and equal worksheet ranges with a linked date format. Text categories are used."
-                : "A column date axis requires an automatic clustered column plot, automatic date spacing and equal worksheet ranges with a linked date format. Text categories are used.");
+                : "A column date axis requires an automatic clustered column plot, automatic spacing or intervals in whole days, months or years, and equal worksheet ranges with a linked date format. Text categories are used.");
         }
         CheckStyleUses();
 
@@ -2268,8 +2268,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     else if (date && xml.Is(CalcChart, "date-scale"))
                     {
                         Once(ref dateScaleSeen);
-                        const string unsupportedInterval = "A line date axis supports automatic spacing or positive whole-day, whole-month or whole-year intervals.";
-                        if (worksheetDateLine
+                        var unsupportedInterval = worksheetDateColumn
+                            ? "A column date axis supports automatic spacing or positive whole-day, whole-month or whole-year intervals."
+                            : "A line date axis supports automatic spacing or positive whole-day, whole-month or whole-year intervals.";
+                        if ((worksheetDateLine || worksheetDateColumn)
                             && TryReadDateInterval("major-interval-unit", "major-interval-value", out var major)
                             && TryReadDateInterval("minor-interval-unit", "minor-interval-value", out var minor)
                             && (major.HasValue || minor.HasValue)
@@ -2287,8 +2289,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         {
                             qualifiedDateIntervals = false;
                             if (stock) { valid = false; }
-                            await OmitAsync(xml, stock ? "A stock date axis requires automatic date intervals."
-                                : worksheetDateColumn ? "A column date axis requires automatic date intervals." : unsupportedInterval)
+                            await OmitAsync(xml, stock ? "A stock date axis requires automatic date intervals." : unsupportedInterval)
                                 .ConfigureAwait(false);
                         }
                     }

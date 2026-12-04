@@ -57,7 +57,35 @@ public sealed class SpreadsheetDateColumnChartTests
     }
 
     [Theory]
-    [InlineData("fixed", "requires automatic date intervals")]
+    [InlineData("2", "days", null, null)]
+    [InlineData("3", "days", "1", "days")]
+    [InlineData(null, null, "1", "days")]
+    [InlineData("3", "months", "1", "months")]
+    [InlineData("2", "years", "1", "years")]
+    [InlineData("2", "years", "6", "months")]
+    public async Task CalendarIntervalsKeepIndependentNativeCountsAndUnits(
+        string? major, string? majorUnit, string? minor, string? minorUnit)
+    {
+        using var source = await DateColumnSourceAsync("automatic", major, majorUnit, minor, minorUnit);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(package, TargetChart);
+        var date = Assert.Single(chart.Descendants(C + "dateAx"));
+        Assert.Equal(major, (string?)date.Element(C + "majorUnit")?.Attribute("val"));
+        Assert.Equal(majorUnit, (string?)date.Element(C + "majorTimeUnit")?.Attribute("val"));
+        Assert.Equal(minor, (string?)date.Element(C + "minorUnit")?.Attribute("val"));
+        Assert.Equal(minorUnit, (string?)date.Element(C + "minorTimeUnit")?.Attribute("val"));
+        Assert.Null(date.Element(C + "baseTimeUnit"));
+        Assert.Equal("1", (string?)date.Element(C + "numFmt")?.Attribute("sourceLinked"));
+        Assert.Equal(2, chart.Descendants(C + "cat").Elements(C + "numRef").Count());
+        Assert.Equal("between", (string?)chart.Descendants(C + "crossBetween").Single().Attribute("val"));
+    }
+
+    [Theory]
+    [InlineData("foreign unit", "supports automatic spacing or positive whole-day")]
+    [InlineData("missing count", "supports automatic spacing or positive whole-day")]
+    [InlineData("zero minor", "supports automatic spacing or positive whole-day")]
     [InlineData("horizontal", "requires an automatic clustered column plot")]
     [InlineData("stacked", "requires an automatic clustered column plot")]
     [InlineData("manual", "requires an automatic clustered column plot")]
@@ -82,7 +110,11 @@ public sealed class SpreadsheetDateColumnChartTests
         Assert.Equal(2, chart.Descendants(C + "cat").Elements(C + "strRef").Count());
     }
 
-    private static Task<MemoryStream> DateColumnSourceAsync(string profile) => SpreadsheetChartTests.AlterAsync(zip =>
+    private static Task<MemoryStream> DateColumnSourceAsync(string profile) =>
+        DateColumnSourceAsync(profile, null, null, null, null);
+
+    private static Task<MemoryStream> DateColumnSourceAsync(string profile,
+        string? major, string? majorUnit, string? minor, string? minorUnit) => SpreadsheetChartTests.AlterAsync(zip =>
     {
         var document = SpreadsheetConversionTests.ReadXml(zip, SourceChart);
         var plot = Assert.Single(document.Descendants(Chart + "plot-area"));
@@ -90,11 +122,15 @@ public sealed class SpreadsheetDateColumnChartTests
         axis.SetAttributeValue(Chart + "axis-type", "auto");
         axis.SetAttributeValue(CalcChart + "axis-type", "date");
         axis.SetAttributeValue(Chart + "style-name", "DateAxis");
-        if (profile == "fixed")
-        {
-            axis.AddFirst(new XElement(CalcChart + "date-scale", new XAttribute(Chart + "major-interval-unit", "days"),
-                new XAttribute(Chart + "major-interval-value", "2")));
-        }
+        if (profile == "foreign unit") { (major, majorUnit) = ("2", "quarters"); }
+        if (profile == "missing count") { majorUnit = "days"; }
+        if (profile == "zero minor") { (major, majorUnit, minor, minorUnit) = ("2", "days", "0", "days"); }
+        var scale = new XElement(CalcChart + "date-scale");
+        scale.SetAttributeValue(Chart + "major-interval-value", major);
+        scale.SetAttributeValue(Chart + "major-interval-unit", majorUnit);
+        scale.SetAttributeValue(Chart + "minor-interval-value", minor);
+        scale.SetAttributeValue(Chart + "minor-interval-unit", minorUnit);
+        if (scale.HasAttributes) { axis.AddFirst(scale); }
         var styles = new XElement(Office + "automatic-styles",
             new XElement(Number + "date-style", new XAttribute(Style + "name", "Dates"),
                 new XElement(Number + "year", new XAttribute(Number + "style", "long")), new XElement(Number + "text", "-"),
