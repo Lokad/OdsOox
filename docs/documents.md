@@ -469,33 +469,31 @@ conditional styles and broader heading references remain outside the profile.
 
 ### Tables
 
-Tables keep up to 63 columns, rectangular merges, unmerged repeats, nesting, paragraphs and
-lists. Out-of-grid or overlapping merges, missing covered cells and vertical merges in repeated
-rows fail. Missing trailing cells become empty. Repeated XML identities warn and bind to the first.
+- **Structure.** Tables keep up to 63 columns, rectangular merges, unmerged repeats, nesting,
+  paragraphs and lists. Out-of-grid or overlapping merges, missing covered cells and vertical
+  merges in repeated rows fail. Missing trailing cells become empty. Repeated XML identities
+  warn and bind to the first.
+- **Styles.** Cells resolve parent, row, column and family properties and resets. Paragraph
+  and span formatting overrides cell text styles. Table-style identities survive, table names
+  become captions, and row, column and cell styles store resolved properties.
+- **Layout.** Physical widths, alignment on both axes, indents, row heights and splitting,
+  contiguous leading headers, fills, padding and basic borders stay native. Fixed widths
+  support weights. Fixed and minimum heights inherit separately. Optimal rows grow from their
+  minima. Heights max out at 31,680 twips. Fixed heights round to at least one twip.
 
-Cells resolve parent, row, column and family properties and resets. Paragraphs and spans override
-cell text. Table styles keep their identities, names become captions, and row, column and cell
-styles store resolved properties. Native layout keeps physical widths, horizontal and vertical
-alignment, indents, row heights and splitting, contiguous starting headers, fills, padding and
-basic borders. Fixed widths support weights. Fixed and minimum heights inherit independently.
-Optimal rows grow from their minima. Heights have a 31,680-twip maximum. Fixed heights round to
-at least one twip.
+With loss permission, direct `tb-rl` maps to editable `tbRlV` in unmerged, unrepeated,
+top-aligned cells in fixed-height body rows of a left-aligned fixed body table with multiple
+absolute columns and collapsed borders. Line and row geometry can differ. Other `tb-rl`,
+including inherited values, is omitted. Writer can resave `tbRlV` as `tbRl`, changing glyph
+orientation in Word.
 
-With loss permission, direct `tb-rl` maps to editable `tbRlV`. It needs a left-aligned fixed
-body table with multiple absolute columns and collapsed borders, plus unmerged, unrepeated,
-top-aligned cells in fixed-height body rows. Line and row geometry can differ. Inherited or
-ineligible `tb-rl` is omitted. Writer can resave `tbRlV` as `tbRl`, changing glyph orientation on
-Word reopen.
-
-Collapsed borders choose the wider exact-decimal edge before rounding. Excess comparison
-precision fails. Explicit sides override shorthand, and stroke order is independent of ownership.
-The [shared double-border rules](#character-and-paragraph-formatting) divide generic width equally
-between two strokes and a gap (0.25–12 pt each) when components are absent.
-
-Each shared edge has one owner. Word can draw competing partial borders separately. With loss
-permission, merge segments without an owner keep their source borders. Separate borders, table
-formulas and types, covered-cell content and styles, noncontiguous headers and weights without a
-total width also require loss permission.
+Collapsed borders choose the wider exact-decimal edge before rounding and assign one owner.
+Excess comparison precision fails. Explicit sides override shorthand. Stroke order is independent
+of ownership. Without components, [double borders](#character-and-paragraph-formatting) divide
+generic width into two strokes and a gap of 0.25–12 pt each. Word can draw competing partial
+borders separately. Lossy conversion keeps source borders for ownerless merge segments. Separate
+borders, table formulas and types, covered-cell content and styles, noncontiguous headers and
+weights without a total width also require loss permission.
 
 ## Pictures, pages and stories
 
@@ -596,10 +594,9 @@ only the first expanded copy. Nested text boxes require loss permission.
 
 ### Equations
 
-Inline MathML and frames linking to manifest-declared formula directories use editable Word math.
-StarMath must match supported MathML, including explicit `func` spelling, brace direction
-and both operand scopes. With loss permission, unverified StarMath and unsupported MathML keep any
-supported preview and omit editable math.
+Inline MathML and frames linked to manifest-declared formula directories become editable Word math.
+StarMath must match supported MathML in `func` spelling, brace direction and both operand scopes.
+With loss permission, unverified StarMath and unsupported MathML keep any supported preview and omit live math.
 
 - **Tokens and grouping.** Identifiers, numbers, fixed operators, text, rows and square or indexed
   roots. StarMath also supports escaped quotes in quoted text, decimal and scientific numbers,
@@ -609,10 +606,9 @@ supported preview and omit editable math.
   Sans-serif and monospace use native alphabets where available or editable text runs. StarMath
   `bold`, `nbold`, `italic` and `nitalic` scope weight and slant independently. `font serif`,
   `font sans` and `font fixed` apply to identifiers, numbers, function names and quoted text.
-  Greek symbols and operators retain native styling. Formula settings supply fonts.
-  Liberation Serif, Liberation Sans and Liberation Mono map to Times New Roman, Arial and
-  Courier New.
-  Other retained fonts depend on availability.
+  Greek symbols and operators retain native styling. Formula settings supply fonts. Liberation
+  Serif, Sans and Mono map to Times New Roman, Arial and Courier New, respectively. Other retained
+  fonts depend on availability.
 - **Color and size.** Both formats color tokens, fraction rules, radicals and delimiter marks. StarMath RGBA keeps transparency. Separately colored delimiter marks use literal
   operators with loss permission. MathML point and percentage sizes and StarMath `size` use
   half-points. Fractions and scripts keep explicit operand sizes. Relative StarMath sizes use
@@ -621,12 +617,12 @@ supported preview and omit editable math.
   `sub`/`sup` accept either order.
   `mfenced` and expanded operator rows keep paired or one-sided fences and uniform separators including `mline`. Mixed separators use diagnosed literal tokens.
   Fixed and growing edges, including nested pairs, keep independent sizes.
-- **Fractions and hidden math.** Fractions keep bars, zero thickness or bevels. Custom thickness or argument alignment requires
-  loss permission. `over`, `frac` and `wideslash` keep grouping.
-  `binom` stacks two rows. `/` and `slash` use linear fractions. Multiplication, division and
-  fixed reverse slashes retain glyphs and grouping. `widebslash` keeps both operands and a
-  fixed reverse slash with loss permission. MathML `mphantom` and StarMath `phantom` reserve space for
-  editable hidden expressions.
+- **Fractions and hidden math.** Barred, barless and bevelled fractions survive. Custom rule
+  thickness or argument alignment needs loss permission. `over`, `frac` and `wideslash` keep
+  grouping, `binom` stacks two rows, and `/` and `slash` stay linear. Multiplication, division
+  and fixed reverse slashes keep glyphs and grouping. With loss permission, `widebslash` keeps
+  both operands and a fixed reverse slash. `mphantom` and `phantom` reserve space for editable
+  hidden expressions.
 - **Matrices and arrays.** MathML pads short rows with empty cells. Consistent table, row and
   cell alignment sets columns. Conflicts use the table default with a warning. StarMath
   stacks and centered `newline` lines use arrays. Uniform left or right alignment uses a one-column

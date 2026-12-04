@@ -1586,35 +1586,29 @@ radar category axis when it reopens its XLSX save.
 
 ### Notes
 
-Legacy Excel notes retain authors, Unicode rich text, repeated attachments,
-physical boxes, visibility, alignment and shadows alongside values and pictures.
-Author names over 65,535 Unicode characters fail under both conversion policies.
-Dates, initials, ranges, lists, links, unmapped geometry or effects, and multiple
-notes per cell need loss permission. Only the first note in a cell survives.
+Excel notes keep authors, Unicode rich text, repeated attachments, physical boxes,
+visibility, alignment and shadows alongside cell values and pictures. Author names
+over 65,535 Unicode characters fail in either policy. Dates, initials, ranges, lists,
+links, unmapped geometry or effects, and extra notes per cell require loss permission.
+Only the first note survives.
 
-Active black solid outlines keep explicit positive widths. Nonblack solid outlines,
-including an inherited color or the default solid stroke, need loss permission and
-use Excel's default outline color. Authored stroke opacity has a separate diagnostic.
-Disabled outlines survive independently of note visibility and shadows. VML shadows
-use Cartesian points and Excel rounds their opacity to a 16-bit fraction. Calc can
-ignore them.
-
-Existing notes keep the canonical 2.10 mm uncentered block and 3.50 mm centered
-diamond start markers on solid black zero-width strokes. The marker style must
-belong only to existing notes. Shared or default declarations, disabled markers,
-other geometries and other widths still require loss permission. Excel retains
-the marker's line properties through edit and reopen. The tested Excel PDF
-print mode adds no marker geometry to the printed notes.
-
-Solid backgrounds keep RGB at 0%, 25%, 50%, 75% or 100% opacity. A bound style
-can inherit RGB from the graphic family default. Unbound notes use the Excel fill.
-Disabled backgrounds and unqualified opacities use the default fill with loss permission.
-
-Text can align to the top, center or bottom. Vertical justification retains the
-native setting with loss permission. Positive text padding on a bound note uses
-default native insets under that policy. Fixed height and automatic width also
-require loss permission and keep the saved dimensions. Text edits may grow the note
-vertically.
+- **Outlines and shadows.** Black solid outlines keep explicit positive widths.
+  Nonblack solid outlines, including inherited or default strokes, use Excel's default
+  color with loss permission. Stroke opacity has its own diagnostic. Disabled outlines
+  stay independent of visibility and shadows. VML shadows use Cartesian points. Excel
+  rounds shadow opacity to a 16-bit fraction. Calc can ignore shadows.
+- **Markers.** Styles exclusive to existing notes keep 2.10 mm uncentered block and
+  3.50 mm centered diamond start markers on black solid zero-width strokes. Shared
+  or default declarations, disabled markers, and other geometries or widths require
+  loss permission. Excel keeps marker line properties through edits and reopening.
+  The tested Excel PDF print mode omits marker geometry.
+- **Fills.** Solid RGB survives at 0%, 25%, 50%, 75% or 100% opacity. Bound styles can
+  inherit RGB from the graphic-family default. Unbound notes use Excel's fill.
+  Disabled backgrounds and other opacities use that fill with loss permission.
+- **Text layout.** Top, center and bottom alignment survive. With loss permission,
+  vertical justification keeps the native setting, positive padding on bound notes
+  uses default insets, and fixed height or automatic width keeps saved dimensions.
+  Text edits can grow the note vertically.
 
 ## Validation and filters
 
