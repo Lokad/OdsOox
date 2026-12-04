@@ -117,8 +117,8 @@ public sealed class TemporalValidationTests
             const string caller = "INDIRECT(ADDRESS(ROW(),COLUMN(),4))";
             var blankRow = allow == "true" ? "1" : "NA()";
             var blankColumn = allow == "true" ? "0" : "NA()";
-            var rowFormula = $"IF(ISBLANK({caller}),{blankRow},IF(ISTEXT({rowBound}),{caller},{rowBound}))";
-            var columnFormula = $"IF(ISBLANK({caller}),{blankColumn},IF(ISNA({columnBound}),0,{columnBound}))";
+            var rowFormula = $"IF(ISBLANK({caller}),{blankRow},IF(ISTEXT({rowBound}),{caller},IFERROR({rowBound},0)))";
+            var columnFormula = $"IF(ISBLANK({caller}),{blankColumn},IFERROR({columnBound},0))";
             Assert.Equal([rowFormula, columnFormula, rowFormula], validations.Select(node => node.Element(ns + "formula1")?.Value));
             var book = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
             var helper = book.Descendants(ns + "sheet").Last();
@@ -169,8 +169,8 @@ public sealed class TemporalValidationTests
                 [
                     $"IF(ISBLANK({caller}),{greaterBlank},IFERROR({rowBound},0))",
                     $"IF(ISBLANK({caller}),{lessBlank},IF(ISTEXT({columnBound}),{caller},IFERROR({columnBound},0)))",
-                    $"IF(ISBLANK({caller}),{lessBlank},IF(ISTEXT({rowBound}),{caller},{rowBound}))",
-                    $"IF(ISBLANK({caller}),{greaterBlank},IF(ISNA({columnBound}),0,{columnBound}))"
+                    $"IF(ISBLANK({caller}),{lessBlank},IF(ISTEXT({rowBound}),{caller},IFERROR({rowBound},0)))",
+                    $"IF(ISBLANK({caller}),{greaterBlank},IFERROR({columnBound},0))"
                 ], validations.Select(node => node.Element(ns + "formula1")?.Value));
             var cells = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml").Descendants(ns + "c").ToArray();
             Assert.Equal(["A1", "A2"], cells.Select(node => (string?)node.Attribute("r")));

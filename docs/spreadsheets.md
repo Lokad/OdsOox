@@ -1701,9 +1701,10 @@ greater-than-or-equal can fix the local column. In default-calendar workbooks
 using A1-compatible calculation, either comparison can fix either axis. The
 relative axis uses the caller's coordinate with zero offset. Less-than rejects
 numeric entries against text bounds. Greater-than-or-equal treats `#N/A` bounds
-as zero. Fixed-column less-than and fixed-row greater-than-or-equal use zero for
+as zero. In the default-calendar A1 profile, either comparison uses zero for
 error-valued bounds when the guard fits the 255-character native formula limit.
-Other mixed offsets use native references.
+If the longer guard exceeds that limit, tracking uses the original comparison
+guard. Other mixed offsets use native references.
 
 A live list uses one area or supported name, including relative, whole-axis
 and cross-sheet references. Cells and vectors use inline ranges when they fit.
