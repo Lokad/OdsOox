@@ -791,6 +791,10 @@ endnotes at the document end. Counts run continuously or restart footnotes at on
 `meta:generator` selects a zero-based offset. Other inputs use the declared first number. Repeats
 get distinct IDs and bodies. Custom marks leave counters unchanged.
 
+Nondefault continuous Roman or decimal numbering without an active endnote needs loss permission.
+A first insertion can use the authored section settings. Writer can drop them if the DOCX is
+saved before that insertion.
+
 `text:citation-body-style-name` styles references, and `text:citation-style-name` styles note marks.
 Existing paragraph styles survive. Qualified named `text:default-style-name` supplies new paragraphs
 through Footnote Text or Endnote Text. Contextual spacing needs loss permission for new notes.

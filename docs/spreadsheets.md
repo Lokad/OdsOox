@@ -1664,7 +1664,8 @@ across sheets and persist after reopening.
 
 Grouped TIME and default-calendar DATE intervals track row and column insertions
 with automatic calculation, two fully relative bounds and the first group cell
-on the authored sheet as the base.
+on the authored sheet as the base. The 1904 calendar also keeps the same-row,
+opposite-side Calc DATE profile with A1-compatible calculation.
 
 | Bound locations and group shape | `between` | `notBetween` |
 | --- | --- | --- |
