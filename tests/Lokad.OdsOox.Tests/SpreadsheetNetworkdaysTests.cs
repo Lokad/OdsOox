@@ -59,6 +59,97 @@ public sealed class SpreadsheetNetworkdaysTests
         Assert.Equal(previous.ToString(), saved.ToString());
     }
 
+    private const string WorkbookHolidayColumn = """
+        <table:named-range table:name="Holidays" table:cell-range-address="$Calendar.$A$1:.$A$3"/>
+        """;
+
+    [Fact]
+    public async Task CalcWorkbookHolidayColumnKeepsItsEditableNameAndSingleResult()
+    {
+        using var source = NamedHolidayInput("NETWORKDAYS([.B2];[.C2];Holidays)", WorkbookHolidayColumn, "");
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new System.IO.Compression.ZipArchive(output);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        var f = Assert.Single(cell.Elements(SpreadsheetPrintTests.S + "f"));
+        Assert.Equal("array", f.Attribute("t")?.Value);
+        Assert.Equal(cell.Attribute("r")?.Value, f.Attribute("ref")?.Value);
+        Assert.Contains("SUMPRODUCT(IF(ISERROR(Holidays),Holidays,0))", f.Value);
+        Assert.Contains("IF(ISERROR(_xlpm.o.holidayError),_xlpm.o.holidayError,IF(ISERROR(_xlpm.o.end)", f.Value);
+        Assert.Equal("6", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
+        var workbook = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        var name = Assert.Single(workbook.Descendants(SpreadsheetPrintTests.S + "definedName"));
+        Assert.Null(name.Attribute("localSheetId"));
+        Assert.Equal("Holidays", name.Attribute("name")?.Value);
+        Assert.Equal("'Calendar'!$A$1:$A$3", name.Value);
+    }
+
+    [Theory]
+    [InlineData("NETWORKDAYS([.B2];[.C2];Holidays)", """<table:named-expression table:name="Holidays" table:expression="of:=1"/>""", "")]
+    [InlineData("NETWORKDAYS([.B2];[.C2];Holidays)", """<table:named-range table:name="Holidays" table:cell-range-address="$Calendar.$A$1:.$B$3"/>""", "")]
+    [InlineData("NETWORKDAYS([.B2];[.C2];Holidays)", WorkbookHolidayColumn, WorkbookHolidayColumn)]
+    [InlineData("1+NETWORKDAYS([.B2];[.C2];Holidays)", WorkbookHolidayColumn, "")]
+    public async Task UnqualifiedHolidayNamesKeepTheirCachedResultAndDiagnostic(string expression, string definition, string shadow)
+    {
+        using var source = NamedHolidayInput(expression, definition, shadow);
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        using var output = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Contains("NETWORKDAYS holidays require a numeric scalar, constant array or one worksheet range", diagnostic.Message);
+        using var zip = new System.IO.Compression.ZipArchive(output);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Null(cell.Element(SpreadsheetPrintTests.S + "f"));
+        Assert.Equal("6", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
+    }
+
+    [Theory]
+    [InlineData(234, true)]
+    [InlineData(235, false)]
+    public async Task WorkbookHolidayNameUsesTheSerializedFormulaLengthLimit(int nameLength, bool admitted)
+    {
+        var name = new string('H', nameLength);
+        using var source = NamedHolidayInput($"NETWORKDAYS([.B2];[.C2];{name})",
+            WorkbookHolidayColumn.Replace("Holidays", name, StringComparison.Ordinal), "");
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        using var output = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        using var zip = new System.IO.Compression.ZipArchive(output);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("6", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
+        var f = cell.Element(SpreadsheetPrintTests.S + "f");
+        if (admitted)
+        {
+            Assert.NotNull(f);
+            Assert.Equal(8188, f.Value.Length);
+            Assert.Empty(sink.Diagnostics);
+        }
+        else
+        {
+            Assert.Null(f);
+            Assert.Contains("NETWORKDAYS holidays require a numeric scalar, constant array or one worksheet range",
+                Assert.Single(sink.Diagnostics).Message);
+        }
+    }
+
+    private static MemoryStream NamedHolidayInput(string formula, string definition, string shadow)
+    {
+        var local = shadow.Length == 0 ? "" : $"<table:named-expressions>{shadow}</table:named-expressions>";
+        var source = SpreadsheetStyleTests.Package("", "", $"""
+            <table:table table:name="Counts">
+              <table:table-row>
+                <table:table-cell table:formula="of:={formula}" office:value-type="float" office:value="6"/>
+              </table:table-row>
+              {local}
+            </table:table>
+            <table:table table:name="Calendar"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:named-expressions>{definition}</table:named-expressions>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8</meta:generator>");
+        return source;
+    }
+
     [Theory]
     [InlineData("NETWORKDAYS(45351)", ConversionFailure.InvalidInput)]
     [InlineData("NETWORKDAYS(;45355)", ConversionFailure.InvalidInput)]

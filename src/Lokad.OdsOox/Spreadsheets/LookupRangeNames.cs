@@ -299,6 +299,14 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         return shadowed;
     }
 
+    public bool IsVisibleFixedWorkbookColumn(string name, string? caller)
+    {
+        if (!global.TryGetValue(name, out var entry) || entry.FixedRangeSheet is not { } sheet
+            || entry.Range is not { Bounds: { Rows: > 1, Columns: 1 }, SpansWorksheets: false } || !ContainsWorksheet(sheet))
+        { return false; }
+        return caller is null || !local.TryGetValue(caller, out var scope) || scope.Names?.ContainsKey(name) != true;
+    }
+
     public (int Rows, int Columns)? Resolve(string native, string? caller)
         => ResolveBounds(native, caller) is { } bounds ? (bounds.Rows, bounds.Columns) : null;
 
