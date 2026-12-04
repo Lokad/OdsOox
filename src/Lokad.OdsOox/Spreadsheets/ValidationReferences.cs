@@ -105,6 +105,8 @@ internal sealed partial class SpreadsheetValidations
     private readonly List<ReferencedValidationSource> references = [];
     private Dictionary<(string Expression, string Basis), ReferencedValidationSource>? offsetSources;
     private bool referencesPrepared;
+    private List<ValidationGeometryName>? groupedRecipientDateNames;
+    private int groupedRecipientDateCount;
     public bool UsesNumberCodePoints => references.Any(reference => reference.Used && reference.UsesNumberCodePoints);
     public WorksheetFormulaFeatures WorksheetFeatures
     {
@@ -384,6 +386,48 @@ internal sealed partial class SpreadsheetValidations
     public string CurrentValidationCell => formulas.UsesR1C1StringReferences
         ? "INDIRECT(ADDRESS(ROW(),COLUMN(),1,0),0)" : "INDIRECT(ADDRESS(ROW(),COLUMN(),4))";
 
+    public string? GroupedRecipientDateOperand(ValidationCondition condition, ValidationRange binding, string sheet, string blankBound)
+    {
+        if (!condition.UseGroupedRecipientDate1904 || condition.Type != "date"
+            || !formulas.Date1904 || formulas.UsesR1C1StringReferences
+            || condition.GroupedTemporalOrigin is not { Row: > 1, Column: > 1 } origin
+            || binding.FirstColumn != binding.LastColumn || binding.FirstRow == binding.LastRow
+            || origin.Row != binding.FirstRow || origin.Column != binding.FirstColumn
+            || !string.Equals(origin.Sheet, sheet, StringComparison.OrdinalIgnoreCase)) { return null; }
+
+        var local = condition.First as LocalValidationOperand ?? condition.Second as LocalValidationOperand;
+        if (local is not { Offset: { FixedRow: false, FixedColumn: false, Row: 0, Column: -1 or 1 } }) { return null; }
+        var boundColumn = origin.Column + local.Offset.Column;
+        if (boundColumn < 1 || boundColumn > SheetGeometry.MaxColumns) { return null; }
+
+        var id = (groupedRecipientDateCount + 1).ToString(CultureInfo.InvariantCulture);
+        const string names = "_OO.M";
+        var target = names + "B" + id;
+        var rowDelta = names + "DR" + id;
+        var columnDelta = names + "DC" + id;
+        var formula = $"IF(ISREF({target}),INDEX(INDIRECT(ADDRESS(ROW()+{rowDelta},COLUMN()+{columnDelta},4)),1,1),#REF!)";
+        if (formula.Length + CurrentValidationCell.Length + blankBound.Length + "IF(ISBLANK(INDEX(,1,1)),,)".Length > 255)
+        {
+            return null;
+        }
+
+        // The target follows cuts. Each origin axis instead follows insertions and
+        // deletions, using the surviving prefix if its tail is removed entirely.
+        var sheetPrefix = OpenFormula.QuoteSheet(origin.Sheet) + "!";
+        var destination = sheetPrefix + "$" + XlsxWriter.ColumnName(boundColumn) + "$" + origin.Row.ToString(CultureInfo.InvariantCulture);
+        var anchors = new List<ValidationGeometryName>(7) { new(target, destination) };
+        var row = AxisPosition(anchors, sheetPrefix, names, id, true, origin.Row, true);
+        var col = AxisPosition(anchors, sheetPrefix, names, id, false, origin.Column, true);
+        // Keep the validation operand short. INDEX selects one reference from each
+        // axis range so that the coordinate functions do constant work per check.
+        anchors.Add(new(rowDelta, $"ROW({target})-{row}"));
+        anchors.Add(new(columnDelta, $"COLUMN({target})-{col}"));
+        Retain(128 + formula.Length + anchors.Sum(anchor => 64L + anchor.Name.Length + anchor.Expression.Length));
+        (groupedRecipientDateNames ??= []).AddRange(anchors);
+        groupedRecipientDateCount++;
+        return formula;
+    }
+
     public string? CallerRelativeDateFormula(ReferencedValidationSource reference, ValidationRelativeDate date, string sheet,
         ValidationRange binding, string blankBound)
     {
@@ -401,8 +445,8 @@ internal sealed partial class SpreadsheetValidations
         var prefix = OpenFormula.QuoteSheet(basis.Sheet) + "!";
         var destination = prefix + "$" + XlsxWriter.ColumnName(owner.Column) + "$" + owner.Row.ToString(CultureInfo.InvariantCulture);
         var anchors = new List<ValidationGeometryName>(5) { new(target, destination) };
-        var rowDelta = owner.FixedRow ? "0" : "ROW()-" + AxisPosition(true, basis.Row);
-        var columnDelta = owner.FixedColumn ? "0" : "COLUMN()-" + AxisPosition(false, basis.Column);
+        var rowDelta = owner.FixedRow ? "0" : "ROW()-" + AxisPosition(anchors, prefix, names, id, true, basis.Row, false);
+        var columnDelta = owner.FixedColumn ? "0" : "COLUMN()-" + AxisPosition(anchors, prefix, names, id, false, basis.Column, false);
         // An explicitly relative worksheet follows the recipient, but the
         // original worksheet still supplies the tracked target coordinates.
         var row = $"ROW({target})" + (owner.FixedRow ? "" : "+" + rowDelta);
@@ -415,23 +459,26 @@ internal sealed partial class SpreadsheetValidations
         date.Anchors = anchors;
         date.NativeFormula = formula;
         return formula;
+    }
 
-        string AxisPosition(bool vertical, int index)
-        {
-            // The tail follows structural edits without following a cut of the
-            // original rule cell. If all of it is deleted, the surviving prefix
-            // locates the replacement boundary.
-            var coordinate = vertical ? "ROW" : "COLUMN";
-            var last = vertical ? SheetGeometry.MaxRows : SheetGeometry.MaxColumns;
-            var tail = names + (vertical ? "R" : "C") + id;
-            anchors.Add(new(tail, prefix + "$" + Axis(index) + ":$" + Axis(last)));
-            if (index == 1) { return $"IFERROR({coordinate}({tail}),1)"; }
-            var preceding = names + (vertical ? "P" : "Q") + id;
-            anchors.Add(new(preceding, prefix + "$" + Axis(1) + ":$" + Axis(index - 1)));
-            return $"IFERROR({coordinate}({tail}),IFERROR({coordinate}({preceding})+{coordinate}S({preceding}),1))";
+    private static string AxisPosition(List<ValidationGeometryName> anchors, string sheetPrefix, string names,
+        string id, bool vertical, int index, bool scalar)
+    {
+        // The tail follows structural edits without following a cut of the
+        // authored validation cell.
+        var coordinate = vertical ? "ROW" : "COLUMN";
+        var last = vertical ? SheetGeometry.MaxRows : SheetGeometry.MaxColumns;
+        var tail = names + (vertical ? "R" : "C") + id;
+        anchors.Add(new(tail, sheetPrefix + "$" + Axis(index) + ":$" + Axis(last)));
+        if (index == 1) { return $"IFERROR({Coordinate(tail)},1)"; }
+        var preceding = names + (vertical ? "P" : "Q") + id;
+        anchors.Add(new(preceding, sheetPrefix + "$" + Axis(1) + ":$" + Axis(index - 1)));
+        var fallback = $"{Coordinate(preceding)}+{coordinate}S({preceding})";
+        if (!scalar) { fallback = $"IFERROR({fallback},1)"; }
+        return $"IFERROR({Coordinate(tail)},{fallback})";
 
-            string Axis(int value) => vertical ? value.ToString(CultureInfo.InvariantCulture) : XlsxWriter.ColumnName(value);
-        }
+        string Axis(int value) => vertical ? value.ToString(CultureInfo.InvariantCulture) : XlsxWriter.ColumnName(value);
+        string Coordinate(string name) => scalar ? $"{coordinate}(INDEX({name},1,1))" : $"{coordinate}({name})";
     }
 
     public static bool IsComputedDateInterval(ValidationCondition condition)
@@ -679,6 +726,14 @@ internal sealed partial class SpreadsheetValidations
         foreach (var lookup in ProjectionLookupNames(workbook)) { yield return lookup; }
         foreach (var lookup in ExtendedProjectionLookupNames(workbook)) { yield return lookup; }
         foreach (var fixedProjection in FixedProjectionNames(workbook)) { yield return fixedProjection; }
+        if (groupedRecipientDateNames is not null)
+        {
+            foreach (var anchor in groupedRecipientDateNames)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                yield return new(anchor.Name, null, anchor.Expression);
+            }
+        }
     }
 }
 

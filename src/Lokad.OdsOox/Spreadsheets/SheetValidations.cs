@@ -247,18 +247,22 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             { First: LocalValidationOperand { TemporalOwner: { } owner } local, Second: null }
             && owner.Equals(sheet, StringComparison.OrdinalIgnoreCase)
             ? definitions.TemporalTrackerFormula(condition.Operator, local.Offset, sheet, blankBound) : null;
-        var groupedTemporal = automaticCalculation && condition.GroupedTemporalOrigin is not null
+        var groupedRecipientDate = automaticCalculation
+            ? definitions.GroupedRecipientDateOperand(condition, range, sheet, blankBound) : null;
+        var groupedTemporal = groupedRecipientDate is null && automaticCalculation && condition.GroupedTemporalOrigin is not null
             ? definitions.GroupedTemporalBounds(condition, range, sheet, blankBound) : null;
         // Qualified 1904 DATE bounds guard the caller throughout a grouped range.
-        var callerDate1904BlankGuard = condition.UseCallerDate1904BlankGuard
-            && (singleCell || condition.UseGroupedDate1904BlankGuard
-                || condition is { First: InlineValidationOperand, Second: null })
+        var callerDate1904BlankGuard = groupedRecipientDate is not null
+            || condition.UseCallerDate1904BlankGuard
+                && (singleCell || condition.UseGroupedDate1904BlankGuard
+                    || condition is { First: InlineValidationOperand, Second: null })
             || singleCell && relativeDate1904 is not null;
         var operandCaller = callerRelativeTimeBound ? null : cell;
         var destination = callerRelativeTimeBound || callerDate1904BlankGuard || temporal is not null || groupedTemporal is not null
             ? definitions.CurrentValidationCell : cell;
         if (!singleCell && callerDate1904BlankGuard
-            && condition is { First: ReferencedValidationOperand, Second: ReferencedValidationOperand })
+            && (groupedRecipientDate is not null
+                || condition is { First: ReferencedValidationOperand, Second: ReferencedValidationOperand }))
         {
             // Calc can rebase an adjacent validation's guard when saving an edited group.
             destination = "INDEX(" + destination + ",1,1)";
@@ -292,7 +296,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         var formula = extended ? binding.SourceFormula ?? ExtendedFormula(condition)
             : dateInterval ? definitions.DateIntervalFormula(condition, cell, sheet, range)
             : condition.First is { } first ? hiddenCallerFormula ?? relativeDate1904 ?? groupedTemporal?.Lower ?? temporal ?? binding.SourceFormula
-                ?? definitions.OperandFormula(first, operandCaller, sheet, range)
+                ?? RenderOperand(first)
             : blankOnly ? "NOT(ISBLANK(" + cell + "))" : null;
         if (formula is not null)
         {
@@ -308,7 +312,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         if (!dateInterval && condition.Second is { } second)
         {
             await writer.WriteStartElementAsync(null, "formula2", Main).ConfigureAwait(false);
-            var upper = groupedTemporal?.Upper ?? definitions.OperandFormula(second, operandCaller, sheet, range);
+            var upper = groupedTemporal?.Upper ?? RenderOperand(second);
             if (explicitBlank && rule.AllowEmpty) { upper = "IF(ISBLANK(" + destination + ")," + blankBound + "," + upper + ")"; }
             await XlsxWriter.WriteTextAsync(writer, upper).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -316,6 +320,10 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         if (extended) { await writer.WriteElementStringAsync("xm", "sqref", Excel, address).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         Task Attribute(string name, string value) => writer.WriteAttributeStringAsync(null, name, null, XlsxWriter.EscapeName(value));
+
+        string RenderOperand(ValidationOperand operand)
+            => operand is LocalValidationOperand && groupedRecipientDate is not null
+                ? groupedRecipientDate : definitions.OperandFormula(operand, operandCaller, sheet, range);
 
         static bool IsRelativeCell(ValidationOperand operand, bool requireSameRow)
             => operand is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false } offset }

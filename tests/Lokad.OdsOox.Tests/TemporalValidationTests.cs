@@ -740,6 +740,65 @@ public sealed class TemporalValidationTests
         Assert.Equal(allowBlank ? guard + second + ")" : second, native.Element(ns + "formula2")?.Value);
     }
 
+    [Fact]
+    public async Task Native1904WorkbookKeepsGroupedTimeBoundsOnTheirExistingTracker()
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        var rule = Rule("Clock", "time", "-is-between([.C1],[.E1])", "true", "Entry.D1");
+        var rows = BoundCell("Clock", false) + BoundCell("Clock", false);
+        using var input = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + rule
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows));
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var native = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+        var defined = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(ns + "definedName").ToArray();
+        Assert.Equal(["_OdsOox.T00001", "_OdsOox.T00002"], defined.Select(name => (string?)name.Attribute("name")));
+        Assert.Equal("time", (string?)native.Attribute("type"));
+        Assert.Equal("D1:D2", (string?)native.Attribute("sqref"));
+        Assert.Contains("INDIRECT(_OdsOox.T00001,0)", native.Element(ns + "formula1")?.Value, StringComparison.Ordinal);
+        Assert.Contains("INDIRECT(_OdsOox.T00002,0)", native.Element(ns + "formula2")?.Value, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("-is-between([.C5],[$Other.$B$1])", "between", true, true, "C", "0")]
+    [InlineData("-is-between([$Other.$B$1],[.E5])", "between", false, false, "E", "NA()")]
+    [InlineData("-is-not-between([.E5],[$Other.$B$1])", "notBetween", false, true, "E", "NA()")]
+    [InlineData("-is-not-between([$Other.$B$1],[.C5])", "notBetween", true, false, "C", "1")]
+    public async Task Native1904DateIntervalKeepsTheRecipientNeighborAndItsOrigin(string source,
+        string operation, bool allowBlank, bool relativeFirst, string adjacentColumn, string blankValue)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        const string other = """<table:table table:name="Other"><table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table>""";
+        var rule = Rule("Pair", "date", source, allowBlank ? "true" : "false", "Entry.D5");
+        var rows = """<table:table-row table:number-rows-repeated="4"><table:table-cell/></table:table-row>"""
+            + BoundCell("Pair", false) + BoundCell("Pair", false);
+        using var input = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + rule
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows) + other);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var native = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+        var defined = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(ns + "definedName").ToArray();
+        Assert.Equal(["'Other'!$B$1", $"'Entry'!${adjacentColumn}$5", "'Entry'!$5:$1048576", "'Entry'!$1:$4",
+            "'Entry'!$D:$XFD", "'Entry'!$A:$C", "ROW(_OO.MB1)-IFERROR(ROW(INDEX(_OO.MR1,1,1)),ROW(INDEX(_OO.MP1,1,1))+ROWS(_OO.MP1))",
+            "COLUMN(_OO.MB1)-IFERROR(COLUMN(INDEX(_OO.MC1,1,1)),COLUMN(INDEX(_OO.MQ1,1,1))+COLUMNS(_OO.MQ1))"],
+            defined.Select(name => name.Value));
+        Assert.All(defined, name => Assert.Equal("1", (string?)name.Attribute("hidden")));
+        Assert.Equal("date", (string?)native.Attribute("type"));
+        Assert.Equal(operation, (string?)native.Attribute("operator"));
+        Assert.Equal("D5:D6", (string?)native.Attribute("sqref"));
+        Assert.Equal(allowBlank ? "1" : "0", (string?)native.Attribute("allowBlank"));
+        var guard = $"IF(ISBLANK(INDEX(INDIRECT(ADDRESS(ROW(),COLUMN(),4)),1,1)),{blankValue},";
+        const string neighbor = "IF(ISREF(_OO.MB1),INDEX(INDIRECT(ADDRESS(ROW()+_OO.MDR1,COLUMN()+_OO.MDC1,4)),1,1),#REF!)";
+        const string fixedBound = "_OdsOox.ValidationRange1";
+        var upper = relativeFirst ? fixedBound : neighbor;
+        Assert.Equal(guard + (relativeFirst ? neighbor : fixedBound) + ")", native.Element(ns + "formula1")?.Value);
+        Assert.Equal(allowBlank ? guard + upper + ")" : upper, native.Element(ns + "formula2")?.Value);
+    }
+
     [Theory]
     [InlineData("-is-between([$Entry.$A$1],[$Other.$B$1])", "between", true, "'Entry'!$A$1", "'Other'!$B$1", "0")]
     [InlineData("-is-between([$Other.$B$1],[$Entry.$A$1])", "between", false, "'Other'!$B$1", "'Entry'!$A$1", "NA()")]

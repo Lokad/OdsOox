@@ -1650,6 +1650,10 @@ Intervals also accept two literals at least 1 when blanks are denied.
 First-day intervals accept either bound order and blank policy, including grouped rules.
 A first-day literal can pair with another literal or an explicit, sheet-qualified absolute cell.
 Calc preserves `+0` and `-0` as explicit midnight bounds.
+Calc DATE intervals can pair a sheet-qualified absolute cell with a fully relative
+adjacent cell on the recipient's row. This applies to automatic calculation in Calc A1-compatible
+mode with a declared multi-row, single-column base after the first row and column.
+The relative bound follows edits to its authored worksheet and copies of the validation rule.
 All six Calc 1904 DATE comparisons can use an explicit same-sheet relative or mixed cell
 at their declared singleton base. The relative axes follow independent worksheet edits.
 A singleton `>=` rule with an explicit relative bound outside this profile requires loss permission.

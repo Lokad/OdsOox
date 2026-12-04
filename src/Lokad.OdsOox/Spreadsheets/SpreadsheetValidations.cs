@@ -16,6 +16,7 @@ internal sealed record ValidationCondition(string Type, string Operator, Validat
     public OpenFormula.LocalValidationBase? GroupedTemporalOrigin { get; init; }
     public bool UseCallerDate1904BlankGuard { get; init; }
     public bool UseGroupedDate1904BlankGuard { get; init; }
+    public bool UseGroupedRecipientDate1904 { get; init; }
     public bool WarnOnRelativeDate1904Fallback { get; init; }
 }
 internal sealed record ValidationMessage(bool Display, string Title, string Text, string Style);
@@ -251,17 +252,20 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         }
         var lower = Operand(first); if (lower is null) { return null; }
         var upper = Operand(second); if (upper is null) { return null; }
-        var trackTemporal = type == "time" || type == "date" && formulas.DateCalendarSupported;
-        var groupedOrigin = trackTemporal && IsGroupedTemporalTracker(lower, upper, op, allowEmpty, type == "time")
-            && localOrigin is { } location && formulas.ValidationSourceSheet(location.Sheet) is { } owner
-            ? location with { Sheet = owner } : (OpenFormula.LocalValidationBase?)null;
         var absoluteLower = date1904 && IsAbsoluteDateCell(first, lower);
         var absoluteUpper = date1904 && IsAbsoluteDateCell(second, upper);
+        var recipientDate = calcProducer && (absoluteLower && IsSameRowDateNeighbor(upper)
+            || absoluteUpper && IsSameRowDateNeighbor(lower));
+        var trackTemporal = type == "time" || type == "date" && formulas.DateCalendarSupported;
+        var groupedOrigin = (recipientDate || trackTemporal && IsGroupedTemporalTracker(lower, upper, op, allowEmpty, type == "time"))
+            && localOrigin is { } location && formulas.ValidationSourceSheet(location.Sheet) is { } owner
+            ? location with { Sheet = owner } : (OpenFormula.LocalValidationBase?)null;
         var groupedCallerGuard = absoluteLower && (absoluteUpper || FitsDateLiteral(second, upper, allowEmpty))
             || absoluteUpper && FitsDateLiteral(first, lower, true);
         return new(type, op, lower, upper)
         {
             GroupedTemporalOrigin = groupedOrigin,
+            UseGroupedRecipientDate1904 = recipientDate,
             UseGroupedDate1904BlankGuard = groupedCallerGuard,
             UseCallerDate1904BlankGuard = groupedCallerGuard || date1904 && !allowEmpty
                 && FitsDateLiteral(second, upper, false) && FitsDateLiteral(first, lower, true)
@@ -271,6 +275,9 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             => lower is not null && upper is not null
                 ? new(type, op, lower, upper) { UseCallerDate1904BlankGuard = true, UseGroupedDate1904BlankGuard = true }
                 : null;
+
+        static bool IsSameRowDateNeighbor(ValidationOperand operand)
+            => operand is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: 0, Column: -1 or 1 } };
 
         // Calc saves an omitted interval bound as bare zero. Signed midnight is distinguishable.
         bool TryPresentDateIntervalLiteral(ReadOnlySpan<char> source, out double value)
