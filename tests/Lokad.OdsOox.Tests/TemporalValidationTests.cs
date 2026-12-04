@@ -131,6 +131,54 @@ public sealed class TemporalValidationTests
         });
     }
 
+    [Theory]
+    [InlineData("date", "true", "1")]
+    [InlineData("date", "false", "0")]
+    [InlineData("time", "true", "1")]
+    [InlineData("time", "false", "0")]
+    public async Task MirroredZeroOffsetComparisonsShareAxesWithTheOriginalOperators(string kind, string allow, string flag)
+    {
+        var row = Rule("Row", kind, ">=[.D$1]", allow, "$Entry.$D$2");
+        var column = Rule("Column", kind, "<[.$A3]", allow, "$Entry.$D$3");
+        var sharedRow = Rule("SharedRow", kind, "<[.D$1]", allow, "$Entry.$D$4");
+        var sharedColumn = Rule("SharedColumn", kind, ">=[.$A5]", allow, "$Entry.$D$5");
+        var rows = "<table:table-row/>" + BoundCell("Row", false) + BoundCell("Column", false)
+            + BoundCell("SharedRow", false) + BoundCell("SharedColumn", false);
+        using var input = SpreadsheetStyleTests.Package("", "",
+            $"<table:content-validations>{row}{column}{sharedRow}{sharedColumn}</table:content-validations>"
+            + SpreadsheetValidationTests.Table(rows));
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var ns = SpreadsheetPrintTests.S;
+            var validations = SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation").ToArray();
+            Assert.Equal(["D2", "D3", "D4", "D5"], validations.Select(node => (string?)node.Attribute("sqref")));
+            Assert.All(validations, node =>
+            {
+                Assert.Equal(kind, (string?)node.Attribute("type"));
+                Assert.Equal(flag, (string?)node.Attribute("allowBlank"));
+                Assert.Null(node.Element(ns + "formula2"));
+            });
+            Assert.Equal(["greaterThanOrEqual", "lessThan", "lessThan", "greaterThanOrEqual"],
+                validations.Select(node => (string?)node.Attribute("operator")));
+            var rowBound = """INDEX($A$1:$XFD$1048576,INDIRECT("_OdsOoxTemporal!$A$1"),COLUMN())""";
+            var columnBound = """INDEX($A$1:$XFD$1048576,ROW(),INDIRECT("_OdsOoxTemporal!$A$2"))""";
+            const string caller = "INDIRECT(ADDRESS(ROW(),COLUMN(),4))";
+            var lessBlank = allow == "true" ? "1" : "NA()";
+            var greaterBlank = allow == "true" ? "0" : "NA()";
+            Assert.Equal(
+                [
+                    $"IF(ISBLANK({caller}),{greaterBlank},IF(ISNA({rowBound}),0,{rowBound}))",
+                    $"IF(ISBLANK({caller}),{lessBlank},IF(ISTEXT({columnBound}),{caller},{columnBound}))",
+                    $"IF(ISBLANK({caller}),{lessBlank},IF(ISTEXT({rowBound}),{caller},{rowBound}))",
+                    $"IF(ISBLANK({caller}),{greaterBlank},IF(ISNA({columnBound}),0,{columnBound}))"
+                ], validations.Select(node => node.Element(ns + "formula1")?.Value));
+            var cells = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml").Descendants(ns + "c").ToArray();
+            Assert.Equal(["A1", "A2"], cells.Select(node => (string?)node.Attribute("r")));
+            Assert.Equal(["ROW('Entry'!$A$1)", "COLUMN('Entry'!$A$1)"], cells.Select(node => node.Element(ns + "f")?.Value));
+            Assert.Equal(["1", "1"], cells.Select(node => node.Element(ns + "v")?.Value));
+        });
+    }
+
     [Fact]
     public async Task TemporalTrackerDoesNotCaptureAuthoredWorksheetNamesOrDanglingReferences()
     {
@@ -157,8 +205,8 @@ public sealed class TemporalValidationTests
     [Theory]
     [InlineData("<[.C$1]", "$Entry.$D$1", "D1")]
     [InlineData(">=[.$A2]", "$Entry.$D$1", "D1")]
-    [InlineData(">=[.D$2]", "$Entry.$D$1", "D1")]
-    [InlineData("<[.$A1]", "$Entry.$D$1", "D1")]
+    [InlineData(">=[.C$2]", "$Entry.$D$1", "D1")]
+    [InlineData("<[.$A2]", "$Entry.$D$1", "D1")]
     [InlineData("<[.D$2]", "$Entry.$D$1", "D1:E1")]
     public async Task UnqualifiedTemporalGeometryKeepsTheExistingNativeRule(string condition, string basis, string area)
     {

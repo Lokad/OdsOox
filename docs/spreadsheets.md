@@ -1724,11 +1724,13 @@ Tracked group bounds treat blanks and errors as zero, reject numeric entries
 against text bounds, and retain fractional DATE days. Editors can differ on text
 and errors. Excel can reject error-valued entries that Calc accepts.
 
-With automatic calculation, two mixed-reference single-cell DATE or TIME rules
-follow the destination sheet on copy. Less-than fixes the local row, uses the caller's
-column and rejects numbers against text bounds. Greater-than-or-equal fixes the local
-column, uses the caller's row and treats `#N/A` bounds as zero. Other mixed offsets use
-native references.
+With automatic calculation, mixed-reference single-cell DATE and TIME rules
+follow the destination sheet on copy. Less-than can fix the local row and
+greater-than-or-equal can fix the local column. In default-calendar workbooks
+using A1-compatible calculation, either comparison can fix either axis. The
+relative axis uses the caller's coordinate with zero offset. Less-than rejects
+numeric entries against text bounds. Greater-than-or-equal treats `#N/A` bounds
+as zero. Other mixed offsets use native references.
 
 A live list uses one area or supported name, including relative, whole-axis
 and cross-sheet references. Cells and vectors use inline ranges when they fit.

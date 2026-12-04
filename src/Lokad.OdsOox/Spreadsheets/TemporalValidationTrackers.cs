@@ -14,9 +14,17 @@ internal sealed partial class SpreadsheetValidations
     private List<TemporalAddress>? temporalAddressRows;
     private string? temporalSheet;
 
-    private static bool IsTemporalTracker(string operation, OpenFormula.LocalValidationOffset offset)
-        => operation == "lessThan" && offset is { FixedRow: true, Row: > 0, FixedColumn: false, Column: 0 }
-            || operation == "greaterThanOrEqual" && offset is { FixedRow: false, Row: 0, FixedColumn: true, Column: > 0 };
+    private bool IsTemporalTracker(string operation, OpenFormula.LocalValidationOffset offset)
+    {
+        if (operation is not ("lessThan" or "greaterThanOrEqual")) { return false; }
+        var allowMirroredAxes = formulas.DateCalendarSupported && !formulas.UsesR1C1StringReferences;
+        return offset switch
+        {
+            { FixedRow: true, Row: > 0, FixedColumn: false, Column: 0 } => operation == "lessThan" || allowMirroredAxes,
+            { FixedRow: false, Row: 0, FixedColumn: true, Column: > 0 } => operation == "greaterThanOrEqual" || allowMirroredAxes,
+            _ => false
+        };
+    }
 
     public string? TemporalTrackerFormula(string operation, OpenFormula.LocalValidationOffset offset, string sheet, string blankBound)
     {
@@ -37,7 +45,9 @@ internal sealed partial class SpreadsheetValidations
         // Excel compares text differently and rejects native #N/A bounds. The
         // text case uses the caller itself, including finite negative numbers.
         // Numeric zero preserves Calc's sign boundary for the #N/A case.
-        var formula = offset.FixedRow ? $"IF(ISTEXT({bound}),{CurrentValidationCell},{bound})" : $"IF(ISNA({bound}),0,{bound})";
+        var formula = operation == "lessThan"
+            ? $"IF(ISTEXT({bound}),{CurrentValidationCell},{bound})"
+            : $"IF(ISNA({bound}),0,{bound})";
         if (formula.Length + CurrentValidationCell.Length + blankBound.Length + "IF(ISBLANK(),,)".Length > 255) { return null; }
         if (!known)
         {
