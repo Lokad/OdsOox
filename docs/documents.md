@@ -277,23 +277,20 @@ as column keeping and moves the line by default.
 
 #### Tabs
 
-Custom sets replace inherited stops, even when empty. Stops default to the leading indent.
-Eligible unindented LTR body paragraphs keep left, center and right stops
-with no leaders or native dot leaders editable through a named owner, an immediate
-named child, or a continuous chain of plain named descendants. An explicit
-outer-margin origin also supports editable hyphen, underscore and middle-dot
-leaders. With that origin, a positive leading indent can stay inherited when
-the non-root tab owner sets it or inherits it from its immediate non-root named
-parent. The group can also inherit through named intermediate styles that
-declare no local properties or only an opaque text color. The same color
-rule applies to descendants of the tab owner. Right and first-line indents
-stay editable when one style declares the complete group. The owner can also set either or
-both to nonnegative values while inheriting the leading indent from an ancestor
-that declares all three positive values. This profile includes decimal stops with an
-authored dot and explicit en-US on the named style path. Hanging indents and other
-partial overrides retain direct formatting. A descendant's replacement set, including an empty set, keeps the
-owner's tab formatting direct. Other style and story profiles retain their
-direct formatting.
+Custom sets replace inherited stops, including with an empty set. Stops default
+to the leading indent. Eligible unindented LTR body paragraphs keep editable
+left, center and right stops with no leader or a dot leader through a named owner,
+an immediate named child or a plain named chain. An explicit outer-margin origin
+adds hyphen, underscore and middle-dot leaders.
+
+With that origin, a non-root tab owner can set a positive leading indent or
+inherit it from its immediate non-root named parent. Named intermediate and
+descendant styles may be empty or set only an opaque text color. Right and
+first-line indents remain editable as a complete group. The owner can also set
+either or both to nonnegative values when an ancestor supplies all three
+positive indents. Decimal stops require an authored dot and explicit en-US on
+the style path. Hanging indents, other partial overrides, replacement sets and
+other style or story profiles keep direct formatting.
 
 Word permits 64 records per set including clears, within ±22 inches after resolution. Paragraph
 defaults can select the outer margin with `text:relative-tab-stop-position` and set the global
