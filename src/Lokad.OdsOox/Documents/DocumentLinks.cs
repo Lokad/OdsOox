@@ -110,6 +110,7 @@ internal sealed class DocumentLinks : IDisposable
         var textAfterDeletedAnnotation = false;
         var deletedRangeText = false;
         var styledDeletedComment = default(StyledDeletedCommentScan);
+        var styledDeletedBookmark = default(StyledDeletedBookmarkScan);
         var formattedCrossingElements = -1;
         var formattedSpanDepth = -1;
         var formattedSpanHasText = false;
@@ -122,6 +123,7 @@ internal sealed class DocumentLinks : IDisposable
         {
             var reader = xml.Reader;
             if (styledDeletedComment.Active) { styledDeletedComment.Observe(xml); }
+            if (styledDeletedBookmark.Active) { styledDeletedBookmark.Observe(xml); }
             if (!story)
             {
                 if (reader.NodeType != XmlNodeType.Element) { replyScan.Observe(xml, comments); }
@@ -194,11 +196,12 @@ internal sealed class DocumentLinks : IDisposable
                         liveChangeMarks = 0;
                     }
                     if (frames[^1].Section is { } region) { region.Closed = true; }
-                    if (frames[^1].Kind == Grammar.DeletedParagraph && plainDeletion && deletedText && deletedBookmarks != 0 && openDeletedRanges == 0)
+                    if (frames[^1].Kind == Grammar.DeletedParagraph && deletedBookmarks != 0 && openDeletedRanges == 0
+                        && (plainDeletion && deletedText || styledDeletedBookmark.HasStyledText))
                     {
                         Admit(256);
                         deletedBookmarkParagraphs.Add(deletedParagraph, hasDeletedGetters);
-                        if (!hasDeletedGetters && textAfterDeletedHelper && deletedAnnotationHelper is { } helper
+                        if (plainDeletion && !hasDeletedGetters && textAfterDeletedHelper && deletedAnnotationHelper is { } helper
                             && deletedBookmarks == (secondDeletedHelper is null ? 1 : 2))
                         {
                             Admit(secondDeletedHelper is null ? 256 : 512);
@@ -220,6 +223,7 @@ internal sealed class DocumentLinks : IDisposable
                         else if (styledDeletedComment.Point is { } styledPoint)
                         { comments.PlanStyledHistoricalPoint(deletedParagraph, styledPoint); }
                         styledDeletedComment = default;
+                        styledDeletedBookmark = default;
                     }
                     if (frames[^1].Kind == Grammar.DeletedParagraph && textAfterDeletedAnnotation && deletedAnnotation is { } annotation)
                     {
@@ -359,6 +363,7 @@ internal sealed class DocumentLinks : IDisposable
                         textAfterDeletedAnnotation = false;
                         deletedRangeText = false;
                         styledDeletedComment = writer && !reader.IsEmptyElement ? new(reader.Depth) : default;
+                        styledDeletedBookmark = reader.IsEmptyElement ? default : new(reader.Depth);
                         formattedCrossingElements = writer ? 0 : -1;
                         formattedCrossingHelper = null;
                     }
@@ -486,9 +491,10 @@ internal sealed class DocumentLinks : IDisposable
                 {
                     var name = Name(xml);
                     var eligible = parent is Grammar.Paragraph or Grammar.Inline;
-                    var historical = parent == Grammar.DeletedParagraph && plainDeletion;
+                    if (styledDeletedBookmark.Active && DocumentComments.IsWriterHelperName(name)) { styledDeletedBookmark = default; }
+                    var historical = parent == Grammar.DeletedParagraph && (plainDeletion || styledDeletedBookmark.Active);
                     if (historical && xml.FirstUnsupportedAttribute((OdfPackage.Text, "name")) is not null)
-                    { historical = false; plainDeletion = false; }
+                    { historical = false; plainDeletion = false; styledDeletedBookmark = default; }
                     if (reader.LocalName == "bookmark-end")
                     {
                         if (!bookmarks.TryGetValue(name, out var entry) || !entry.Range || entry.Closed) { context.Invalid("A bookmark range end has no open start."); }
@@ -498,7 +504,7 @@ internal sealed class DocumentLinks : IDisposable
                         if (historical)
                         {
                             if (entry.DeletedParagraph == deletedParagraph) { openDeletedRanges--; }
-                            else { plainDeletion = false; }
+                            else { plainDeletion = false; styledDeletedBookmark = default; }
                         }
                     }
                     else
@@ -585,6 +591,41 @@ internal sealed class DocumentLinks : IDisposable
         }
         for (var i = first; i < ordered.Count; i++)
         { if (!ordered[i].Closed) { context.Invalid("A bookmark range crosses its body/header/footer story boundary or has no end."); } }
+    }
+
+    private struct StyledDeletedBookmarkScan(int paragraphDepth)
+    {
+        private bool valid = true;
+        private bool span;
+        private bool spanHasText;
+        private bool styledText;
+
+        public readonly bool Active => valid;
+        public readonly bool HasStyledText => valid && styledText;
+
+        public void Observe(XmlPart xml)
+        {
+            var reader = xml.Reader;
+            if (reader.Depth <= paragraphDepth) { return; }
+            var direct = reader.Depth == paragraphDepth + 1;
+            if (reader.NodeType == XmlNodeType.Element)
+            {
+                if (direct && IsNamedTextSpan(xml))
+                { span = true; spanHasText = false; }
+                else if (!(direct && IsBookmarkToken(xml) && reader.IsEmptyElement)
+                    && !(xml.Is(OdfPackage.Text, "s") && reader.IsEmptyElement
+                        && xml.FirstUnsupportedAttribute((OdfPackage.Text, "c")) is null))
+                { valid = false; }
+            }
+            else if (reader.NodeType == XmlNodeType.EndElement && direct && span)
+            {
+                valid = spanHasText;
+                styledText |= spanHasText;
+                span = false;
+            }
+            else if (span && reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+            { spanHasText = true; }
+        }
     }
 
     private struct StyledDeletedCommentScan(int paragraphDepth)

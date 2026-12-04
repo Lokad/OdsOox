@@ -438,6 +438,60 @@ public sealed class DocumentDeletionTests
         });
     }
 
+    [Fact]
+    public async Task StyledHistoricalBookmarksKeepBothAnchorsAndTheRangeText()
+    {
+        const string deleted = """
+            <text:p>Start <text:span text:style-name="Red">red </text:span><text:bookmark text:name="Point"/>
+            <text:bookmark-start text:name="Range"/><text:span text:style-name="Red">ember</text:span> and <text:span text:style-name="Green">leaf</text:span><text:bookmark-end text:name="Range"/> end</text:p>
+            """;
+        using var input = Package(Content("<text:p>Before <text:change text:change-id='d'/>after</text:p>", Deletion(deleted), null), "", HistoricalBookmarkStyles);
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(input), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var body = Read(zip, "word/document.xml");
+            var revision = Assert.Single(body.Descendants(W + "del"));
+            var point = Assert.Single(revision.Elements(W + "bookmarkStart"), b => (string?)b.Attribute(W + "name") == "Point");
+            var range = Assert.Single(revision.Elements(W + "bookmarkStart"), b => (string?)b.Attribute(W + "name") == "Range");
+            var pointEnd = Assert.Single(revision.Elements(W + "bookmarkEnd"), b => (string?)b.Attribute(W + "id") == (string?)point.Attribute(W + "id"));
+            var rangeEnd = Assert.Single(revision.Elements(W + "bookmarkEnd"), b => (string?)b.Attribute(W + "id") == (string?)range.Attribute(W + "id"));
+            Assert.Empty(point.ElementsAfterSelf().TakeWhile(b => b != pointEnd));
+            Assert.Equal("ember and leaf", string.Concat(range.ElementsAfterSelf().TakeWhile(b => b != rangeEnd).Select(b => b.Value)));
+            VerifyInk("ember", "B62A33"); VerifyInk("leaf", "1C6837");
+
+            void VerifyInk(string expected, string ink)
+            {
+                var run = Assert.Single(revision.Elements(W + "r"), item => item.Value == expected);
+                Assert.Equal(ink, (string?)run.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val"));
+            }
+        });
+    }
+
+    [Fact]
+    public async Task BookmarkInAnUnqualifiedNestedDeletionKeepsTheDiagnosedFallback()
+    {
+        const string deleted = """
+            <text:p><text:span text:style-name="Red">Old<text:span text:style-name="Green"> nested</text:span></text:span><text:bookmark text:name="Point"/> end</text:p>
+            """;
+        using var input = Package(Content("<text:p>Before <text:change text:change-id='d'/>after</text:p>", Deletion(deleted), null), "", HistoricalBookmarkStyles);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var body = Read(zip, "word/document.xml");
+            Assert.Empty(body.Descendants(W + "bookmarkStart"));
+            Assert.Equal("Old nested end", string.Concat(body.Descendants(W + "delText").Select(t => t.Value)));
+        });
+        Assert.Contains("no qualified history binding", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    private const string HistoricalBookmarkStyles = """
+        <office:styles>
+          <style:style style:name="Red" style:family="text"><style:text-properties fo:color="#b62a33"/></style:style>
+          <style:style style:name="Green" style:family="text"><style:text-properties fo:color="#1c6837"/></style:style>
+        </office:styles>
+        """;
+
     [Theory]
     [InlineData(2)] [InlineData(3)]
     public async Task DeletedParagraphMarksJoinTheCurrentViewAndRestoreEveryPriorBreak(int count)

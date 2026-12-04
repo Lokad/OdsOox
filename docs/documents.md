@@ -924,9 +924,10 @@ structural histories, and anchors outside the [supported comment profiles](#comm
 
 One inline deletion in an ordinary main-story paragraph can keep static string user
 getters with plain text and named spans. A direct named span can also format a getter.
-Plain fragments can bind wholly contained bookmark points and ranges in the same revision.
-Nested and overlapping ranges keep separate endpoints. Word can retain a boundary point
-bookmark on acceptance. Bookmarked deletions need one source use and every getter and
+Plain fragments and text with direct named spans can bind wholly contained bookmark points
+and ranges in the same revision. Nested and overlapping ranges keep separate endpoints.
+Word can expose a pending range as empty and can retain a boundary point on acceptance.
+Bookmarked deletions need one source use and every getter and
 bookmark must qualify. Dangling references, crossing markers and other variable
 bindings need loss permission.
 
