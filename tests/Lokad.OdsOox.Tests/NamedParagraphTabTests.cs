@@ -422,6 +422,11 @@ public sealed class NamedParagraphTabTests
     [InlineData("right-zero-with-first", 9, true)]
     [InlineData("first-zero-with-right", 9, true)]
     [InlineData("both-zero", 9, true)]
+    [InlineData("bridge", 9, true)]
+    [InlineData("bridge-twice", 9, true)]
+    [InlineData("bridge-overrides", 9, true)]
+    [InlineData("bridge-thrice", 9, false)]
+    [InlineData("bridge-mask", 9, false)]
     [InlineData("ancestor", -9, false)]
     [InlineData("ancestor", null, false)]
     [InlineData("relative", 9, false)]
@@ -433,24 +438,43 @@ public sealed class NamedParagraphTabTests
         int? localRight = ownership switch
         {
             "partial-right" or "partial-both" or "first-zero-with-right" => 25,
-            "reset-right" or "right-zero-with-first" or "both-zero" => 0,
+            "reset-right" or "right-zero-with-first" or "both-zero" or "bridge-overrides" => 0,
             _ => null
         };
         int? localFirst = ownership switch
         {
-            "partial-first" or "partial-both" or "right-zero-with-first" => 13,
+            "partial-first" or "partial-both" or "right-zero-with-first" or "bridge-overrides" => 13,
             "partial" or "first-zero-with-right" or "both-zero" => 0,
             _ => null
         };
         var rightProperty = localRight is { } right ? $"""fo:margin-right="{right}pt" """ : "";
         var firstProperty = localFirst is { } indent ? $"""fo:text-indent="{indent}pt" """ : "";
         var localGroup = ownership == "direct" ? completeGroup : rightProperty + firstProperty;
+        var bridges = ownership switch
+        {
+            "bridge-twice" => 2,
+            "bridge-thrice" => 3,
+            _ when ownership.StartsWith("bridge", StringComparison.Ordinal) => 1,
+            _ => 0
+        };
+        var parent = "IndentOwner";
+        var intermediates = new System.Text.StringBuilder();
+        for (var index = 1; index <= bridges; index++)
+        {
+            var name = $"Between{index}";
+            var properties = ownership == "bridge-mask" ? """<style:paragraph-properties fo:margin-right="12pt"/>""" : "";
+            intermediates.Append($"""
+                <style:style style:name="{name}" style:family="paragraph" style:parent-style-name="{parent}">{properties}</style:style>
+                """);
+            parent = name;
+        }
         var named = $"""
             <style:style style:name="Standard" style:family="paragraph"/>
             <style:style style:name="IndentOwner" style:family="paragraph" style:parent-style-name="Standard">
               <style:paragraph-properties {parentGroup}/>
             </style:style>
-            <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="IndentOwner">
+            {intermediates}
+            <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="{parent}">
               <style:paragraph-properties {localGroup}>{Stops}</style:paragraph-properties>
             </style:style>
             <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner"/>
@@ -475,7 +499,14 @@ public sealed class NamedParagraphTabTests
         var owner = Style(styles, "Owner");
         var child = Style(styles, "Child");
         var leaf = Style(styles, "Leaf");
-        Assert.Equal(Id(Style(styles, "IndentOwner")), Val(owner.Element(W + "basedOn")));
+        Assert.Equal(Id(Style(styles, parent)), Val(owner.Element(W + "basedOn")));
+        for (var index = 1; index <= bridges; index++)
+        {
+            var bridge = Style(styles, $"Between{index}");
+            Assert.Equal(Id(Style(styles, index == 1 ? "IndentOwner" : $"Between{index - 1}")), Val(bridge.Element(W + "basedOn")));
+            if (inherits) { Assert.Null(Indent(bridge)); }
+            else { AssertIndent(bridge); }
+        }
         Assert.Equal(Id(owner), Val(child.Element(W + "basedOn")));
         Assert.Equal(Id(child), Val(leaf.Element(W + "basedOn")));
         Assert.Equal(Id(leaf), Binding(Paragraph(doc, "leaf")));
@@ -518,7 +549,7 @@ public sealed class NamedParagraphTabTests
         {
             var element = Indent(node);
             Assert.Equal("720", (string?)element?.Attribute(W + "left"));
-            Assert.Equal(Twips(localRight ?? 18), (string?)element?.Attribute(W + "right"));
+            Assert.Equal(Twips(localRight ?? (ownership == "bridge-mask" ? 12 : 18)), (string?)element?.Attribute(W + "right"));
             var expected = localFirst ?? firstLine;
             Assert.Equal(expected is < 0 ? "180" : null, (string?)element?.Attribute(W + "hanging"));
             Assert.Equal(expected is >= 0 ? Twips(expected) : null, (string?)element?.Attribute(W + "firstLine"));

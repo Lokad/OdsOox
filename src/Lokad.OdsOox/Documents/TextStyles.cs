@@ -328,6 +328,8 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool UsesInheritedNamedTabs { get; set; }
     public bool HasPlainNamedTabPath { get; set; }
     public bool UsesNamedTabPath { get; set; }
+    public TextStyleDefinition? NamedTabIndentAncestor { get; set; }
+    public bool UsesInheritedNamedTabIndents { get; set; }
     public StyleIndentOwnership IndentOwnership { get; } = indentOwnership;
     public bool HasIsolatedVerticalMargins => AuthorsOnlyTopMargin || IndentOwnership == StyleIndentOwnership.AutomaticMarginPair;
     public bool HasNamedIndentChain { get; set; }
@@ -747,6 +749,12 @@ internal sealed class TextStyles : IDisposable
                 || (HasAdditionalTabIndents(paragraph) || HasAdditionalTabIndents(native))
                     && (native.Right, native.FirstLine) != (paragraph.Right, paragraph.FirstLine))
             { return false; }
+            if (!owner.UsesNamedTabPath && owner.NamedTabIndentAncestor is { } ancestor)
+            {
+                for (var parent = FindNamed(true, owner.Parent); parent is not null && parent != ancestor;
+                    parent = FindNamed(true, parent.Parent))
+                { parent.UsesInheritedNamedTabIndents = true; }
+            }
             owner.UsesNamedTabPath = true;
         }
         else if (!ReferenceEquals(definition, owner))
@@ -766,8 +774,9 @@ internal sealed class TextStyles : IDisposable
             && !ReferenceEquals(definition, owner);
 
     public bool StyleUsesNamedTabIndents(TextStyleDefinition definition, WordParagraphFormat paragraph)
-        => !RelativeTabs && paragraph.Left is > 0 && definition.HasPlainNamedTabPath
-            && definition.NamedTabOwner is { UsesNamedTabPath: true };
+        => definition.UsesInheritedNamedTabIndents
+            || !RelativeTabs && paragraph.Left is > 0 && definition.HasPlainNamedTabPath
+                && definition.NamedTabOwner is { UsesNamedTabPath: true };
 
     public void UseWriterBodyTextName(TextStyleDefinition body) => writerBodyText = body;
     public void UseWriterStandardName(TextStyleDefinition standard, bool keepSingleSpacingLive)
@@ -1180,19 +1189,28 @@ internal sealed class TextStyles : IDisposable
         if (definition.Parent is null) { return false; }
         var local = definition.Patch.Paragraph;
         var parent = FindNamed(true, definition.Parent);
-        // Word inherits omitted w:ind attributes independently. This keeps the leading indent
-        // live when the tab owner sets trailing or first-line indents, including explicit zeros.
-        if (parent is { Parent: not null, Patch.Paragraph: { Left: > 0, Right: > 0, FirstLine: > 0 } ancestor }
-            && ancestor.Left == format.Paragraph.Left && local.Left is null
-            && local is { Right: >= 0, FirstLine: null or >= 0 } or { Right: null, FirstLine: >= 0 })
-        { return true; }
+        var indentParent = parent;
+        if (local.Left is null)
+        {
+            // A plain intermediate style must carry no local indent if the owner is to
+            // follow later edits to the named ancestor. Keep this to the measured two links.
+            for (var links = 0; links < 2 && indentParent is { IndentOwnership: StyleIndentOwnership.NamedChild }
+                && indentParent.Patch == WordStyleFormat.Empty; links++)
+            { indentParent = FindNamed(true, indentParent.Parent); }
+        }
 
-        var indent = local is { Left: null, Right: null, FirstLine: null } && parent is { Parent: not null }
-            ? parent.Patch.Paragraph : local;
-        return indent.Left == format.Paragraph.Left
+        // Word inherits omitted w:ind attributes independently, including local zero overrides.
+        var partial = indentParent is { Parent: not null, Patch.Paragraph: { Left: > 0, Right: > 0, FirstLine: > 0 } ancestor }
+            && ancestor.Left == format.Paragraph.Left && local.Left is null
+            && local is { Right: >= 0, FirstLine: null or >= 0 } or { Right: null, FirstLine: >= 0 };
+        var indent = local is { Left: null, Right: null, FirstLine: null } && indentParent is { Parent: not null }
+            ? indentParent.Patch.Paragraph : local;
+        var complete = indent.Left == format.Paragraph.Left
             && (!HasAdditionalTabIndents(format.Paragraph)
                 || indent is { Right: not null, FirstLine: not null }
                     && (indent.Right, indent.FirstLine) == (format.Paragraph.Right, format.Paragraph.FirstLine));
+        if ((partial || complete) && parent != indentParent) { definition.NamedTabIndentAncestor = indentParent; }
+        return partial || complete;
     }
 
     private static bool HasAdditionalTabIndents(WordParagraphFormat paragraph)
