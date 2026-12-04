@@ -1717,6 +1717,12 @@ Relative sheet displacement and multi-sheet areas require loss permission.
 | Workbook-named vector with fixed sheet and column | Two relative row endpoints follow the validated row on the source or another binding sheet, including copies within it. Name edits and renames stay live. |
 | Workbook-named vector with fixed source row | Two relative column endpoints follow copies. Source-row edits stay live in a single-sheet workbook or when one other sheet uses the direct name. Two receiving sheets can share it with distinct rules and bases for a range extending right from the caller's column, including use by direct worksheet `SUM` and scalar `INDEX`. Other shared consumers and aliases use ordinary mapping. |
 
+A Calc-hidden direct rectangle can allow blanks when its declared base and
+its fixed source are on different worksheets and calculation uses A1-compatible
+references. True blanks are accepted. Formula-produced empty text qualifies
+when the source contains an empty slot. Editors can still differ on errors
+and Boolean coercion.
+
 Excel resizes rectangular spills to the worksheet row limit. When a tracked
 rectangle grows beyond 256 cells, Calc rejects nonempty entries and applies
 the original blank policy. Insertions can affect other projected Calc lists.

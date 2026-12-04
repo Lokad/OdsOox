@@ -7,8 +7,9 @@ internal sealed partial class SpreadsheetValidations
     private const int FixedProjectionReserve = 256;
     private const int FixedProjectionColumns = 4;
     private const int FixedProjectionFirstColumn = 4;
+    private const int FixedProjectionEmptyOffset = 1;
     private const int FixedProjectionErrorOffset = 3;
-    private readonly Dictionary<string, Dictionary<(Span Columns, Span Rows), FixedProjection>> fixedProjectionSources
+    private readonly Dictionary<string, Dictionary<(Span Columns, Span Rows, bool MatchEmpty), FixedProjection>> fixedProjectionSources
         = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<FixedProjection> fixedProjections = [];
     private Dictionary<(string? Scope, string Name), FixedProjection>? namedFixedProjections;
@@ -22,7 +23,9 @@ internal sealed partial class SpreadsheetValidations
             fixedProjectionSources.Add(sheet, sources);
         }
 
-        if (!sources.TryGetValue((columns, rows), out var projection))
+        var matchEmpty = binding.Rule.RequiresFixedProjection && binding.Rule.AllowEmpty;
+        var key = (columns, rows, matchEmpty);
+        if (!sources.TryGetValue(key, out var projection))
         {
             context.Cell = XlsxWriter.Address(binding.FirstColumn, binding.FirstRow);
             context.Unsupported($"This rectangular list reserves {FixedProjectionReserve} entries in Calc. If the source grows beyond the reserve, Calc treats nonempty entries as invalid.");
@@ -30,8 +33,9 @@ internal sealed partial class SpreadsheetValidations
             var start = XlsxWriter.ColumnName(columns.First);
             var end = XlsxWriter.ColumnName(columns.Last);
             var box = $"{sourceSheet}!${start}${Invariant(rows.First)}:${end}${Invariant(rows.Last)}";
-            projection = RegisterFixedProjection(box, localBox: false, filter: null);
-            sources.Add((columns, rows), projection);
+            projection = RegisterFixedProjection(box, localBox: false, filter: null,
+                emptyRecipient: matchEmpty ? CurrentValidationCell : null);
+            sources.Add(key, projection);
         }
 
         return new(binding, projection.Rule) { UsesExtendedList = true };
@@ -54,7 +58,7 @@ internal sealed partial class SpreadsheetValidations
             context.Cell = XlsxWriter.Address(binding.FirstColumn, binding.FirstRow);
             context.Unsupported($"The named rectangular validation list '{DisplayName()}' requires a {FixedProjectionReserve}-entry Calc reserve for native membership. If the source grows beyond the reserve, Calc treats nonempty entries as invalid.");
             var box = rectangle.Scope is { } owner ? $"{OpenFormula.QuoteSheet(owner)}!{rectangle.Name}" : rectangle.Name;
-            projection = RegisterFixedProjection(box, rectangle.LocalProjectionBox, filter: null);
+            projection = RegisterFixedProjection(box, rectangle.LocalProjectionBox, filter: null, emptyRecipient: null);
             formulas.UseFixedValidationAlias(rectangle);
             (namedFixedProjections ??= []).Add(key, projection);
         }
@@ -63,13 +67,14 @@ internal sealed partial class SpreadsheetValidations
         string DisplayName() => rectangle.Scope is { } scope ? $"{scope}!{rectangle.Name}" : rectangle.Name;
     }
 
-    private FixedProjection RegisterFixedProjection(string box, bool localBox, FilteredValidationList? filter)
+    private FixedProjection RegisterFixedProjection(string box, bool localBox, FilteredValidationList? filter,
+        string? emptyRecipient)
     {
         // Charge the plan, lookup, named ranges, and transient formula text. The
         // reserve is an array extent, with one serialized formula.
-        Retain(384 + box.Length);
+        Retain(384 + box.Length + (emptyRecipient is null ? 0 : 256 + emptyRecipient.Length));
         var name = "_OdsOox.ValidationFixed" + Invariant(fixedProjections.Count + 1);
-        var projection = new FixedProjection(box, name, localBox, filter);
+        var projection = new FixedProjection(box, name, localBox, filter, emptyRecipient);
         fixedProjections.Add(projection);
         return projection;
     }
@@ -140,7 +145,17 @@ internal sealed partial class SpreadsheetValidations
                 var box = projection.Name + ".Box";
                 if (row == 1)
                 {
-                    await WriteProjectionCellAsync(writer, XlsxWriter.ColumnName(projection.Column), FixedProjectionReserve, box).ConfigureAwait(false);
+                    var column = XlsxWriter.ColumnName(projection.Column);
+                    if (projection.MatchEmpty)
+                    {
+                        // An empty slot in the whole source can bypass Excel's membership check.
+                        // Expose the original empty slots only to recipients that evaluate to empty.
+                        await WriteProjectedArrayAsync(writer, column, FixedProjectionReserve,
+                            $"_xlfn.TOCOL(IF(IFERROR({box}=\"\",FALSE()),NA(),{box}))", true).ConfigureAwait(false);
+                        var unmasked = XlsxWriter.ColumnName(projection.Column + FixedProjectionEmptyOffset);
+                        await WriteProjectionCellAsync(writer, unmasked, FixedProjectionReserve, box).ConfigureAwait(false);
+                    }
+                    else { await WriteProjectionCellAsync(writer, column, FixedProjectionReserve, box).ConfigureAwait(false); }
                     await WriteFixedProjectionFormulaAsync(writer, scalar + "1", $"ROWS({box})*COLUMNS({box})").ConfigureAwait(false);
                     var error = XlsxWriter.ColumnName(projection.Column + FixedProjectionErrorOffset) + "1";
                     await WriteProjectionErrorCellAsync(writer, error).ConfigureAwait(false);
@@ -169,15 +184,23 @@ internal sealed partial class SpreadsheetValidations
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
-    private sealed class FixedProjection(string box, string name, bool localBox, FilteredValidationList? filter)
+    private sealed class FixedProjection(string box, string name, bool localBox, FilteredValidationList? filter,
+        string? emptyRecipient)
     {
         public string Box { get; } = box;
         public bool LocalBox { get; } = localBox;
         public string Name { get; } = name;
         public FilteredValidationList? Filter { get; } = filter;
-        public string Rule { get; } = $"OFFSET({name}.Slots,{(filter is null ? "0" : $"IF({name}.Overflow,1,0)")},"
-            + $"IF({name}.Overflow,{FixedProjectionErrorOffset},0),"
-            + $"IF({name}.Overflow,1,{name}.Count),1)";
+        public bool MatchEmpty { get; } = emptyRecipient is not null;
+        public string Rule { get; } = BuildRule(name, filter, emptyRecipient);
+
+        private static string BuildRule(string name, FilteredValidationList? filter, string? emptyRecipient)
+        {
+            var row = filter is null ? "0" : $"IF({name}.Overflow,1,0)";
+            var column = emptyRecipient is null ? "0" : $"IF(IFERROR({emptyRecipient}=\"\",FALSE()),{FixedProjectionEmptyOffset},0)";
+            return $"OFFSET({name}.Slots,{row},IF({name}.Overflow,{FixedProjectionErrorOffset},{column}),"
+                + $"IF({name}.Overflow,1,{name}.Count),1)";
+        }
         public int Sheet { get; set; }
         public int Column { get; set; }
     }

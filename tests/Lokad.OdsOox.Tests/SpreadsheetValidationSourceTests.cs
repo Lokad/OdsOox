@@ -48,7 +48,6 @@ public sealed class SpreadsheetValidationSourceTests
     [InlineData("TRANSPOSE([$Other.$A$1:.$A$3])", "no", "LibreOffice/26.8.2.2", true, "'Other'!$A$1:$A$3")]
     [InlineData("TRANSPOSE([$Other.$A$1:.$C$1])", "no", "LibreOffice/26.8.2.2", false, "'Other'!$A$1:$C$1")]
     [InlineData("[$Other.$A$1:.$A$3]", "no", "Independent", true, null)]
-    [InlineData("[$Other.$A$1:.$B$3]", "no", "LibreOffice/26.8.2.2", true, null)]
     [InlineData("[$Other.$A$1:.$B$129]", "no", "LibreOffice/26.8.2.2", false, null)]
     [InlineData("[$Other.$A1:.$B3]", "no", "LibreOffice/26.8.2.2", false, null)]
     [InlineData("[.$A$1:.$B$3]", "no", "LibreOffice/26.8.2.2", false, null)]
@@ -244,6 +243,47 @@ public sealed class SpreadsheetValidationSourceTests
         Assert.Equal("1", (string?)rule.Attribute("showDropDown"));
         Assert.Equal("0", (string?)rule.Attribute("allowBlank"));
         Assert.StartsWith("OFFSET(_OdsOox.ValidationFixed1.Slots,", rule.Element(X14 + "formula1")?.Element(Xm + "f")?.Value);
+    }
+
+    [Fact]
+    public async Task HiddenCalcForeignRectangleKeepsBlankPoliciesInSeparateProjections()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="Allow" table:display-list="no" table:allow-empty-cell="true"
+                table:base-cell-address="$Entry.$A$1" table:condition="of:cell-content-is-in-list([$Other.$A$1:.$B$2])"/>
+              <table:content-validation table:name="Deny" table:display-list="no" table:allow-empty-cell="false"
+                table:base-cell-address="$Entry.$B$1" table:condition="of:cell-content-is-in-list([$Other.$A$1:.$B$2])"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:content-validation-name="Allow"/>
+              <table:table-cell table:content-validation-name="Deny"/>
+            </table:table-row></table:table>
+            <table:table table:name="Other"><table:table-row><table:table-cell/></table:table-row></table:table>
+            """);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(["A1", "B1"], sink.Diagnostics.Select(diagnostic => diagnostic.Cell));
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(X14 + "dataValidation").ToArray();
+        Assert.Equal(["1", "0"], rules.Select(rule => (string?)rule.Attribute("allowBlank")));
+        Assert.All(rules, rule => Assert.Equal("1", (string?)rule.Attribute("showDropDown")));
+        var formulas = rules.Select(rule => rule.Element(X14 + "formula1")?.Element(Xm + "f")?.Value).ToArray();
+        Assert.Contains("INDIRECT(ADDRESS(ROW(),COLUMN(),4))", formulas[0]);
+        Assert.Contains("_OdsOox.ValidationFixed2.Slots", formulas[1]);
+        Assert.DoesNotContain("INDIRECT", formulas[1]);
+        var auxiliary = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet3.xml");
+        var arrays = auxiliary.Descendants(S + "f").Where(f => (string?)f.Attribute("t") == "array").ToArray();
+        Assert.Equal(["D1:D256", "E1:E256", "H1:H256"], arrays.Select(f => (string?)f.Attribute("ref")));
+        Assert.Contains("NA()", arrays[0].Value);
+        Assert.Contains("ISBLANK", arrays[1].Value);
+        Assert.Contains("ValidationFixed2.Box", arrays[2].Value);
     }
 
     [Fact]
