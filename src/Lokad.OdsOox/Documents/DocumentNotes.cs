@@ -20,6 +20,8 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
     private long bytes;
     private int count;
     private bool footnoteBodies;
+    public TextStyleDefinition? FootnoteCreation { get; private set; }
+    public TextStyleDefinition? EndnoteCreation { get; private set; }
     public bool Footnotes => footnoteBodies || Separator is not null;
     public DocumentFootnoteSeparator? Separator { get; set; }
     public bool HasBodies(bool endnote) => endnote ? Endnotes : footnoteBodies;
@@ -46,11 +48,19 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
     }
     public void Prepare(TextStyles styles)
     {
-        foreach (var config in settings)
+        FootnoteCreation = PrepareCreation(settings[0]);
+        EndnoteCreation = PrepareCreation(settings[1]);
+
+        TextStyleDefinition? PrepareCreation(NoteSettings? config)
         {
-            if (config is null) { continue; }
+            if (config is null) { return null; }
             context.Part = "styles.xml";
-            styles.FindNamed(false, config.ReferenceStyle); styles.FindNamed(false, config.CitationStyle); styles.FindNamed(true, config.CreationParagraphStyle);
+            styles.FindNamed(false, config.ReferenceStyle);
+            styles.FindNamed(false, config.CitationStyle);
+            var creation = styles.FindNamed(true, config.CreationParagraphStyle);
+            return creation is not null && styles.ParagraphFormat(creation) is
+                { ControlsLayout: false, ListStyle: null, DefaultOutline: null, Paragraph.ContextualSpacing: not true }
+                ? creation : null;
         }
     }
 

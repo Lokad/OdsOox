@@ -136,14 +136,20 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             if (styles.HasAsianFormatting) { await AsianStyleAsync(null, styles.WordAsianName(null), styles.Default.Run).ConfigureAwait(false); }
             if (styles.HasContextualSpacing) { await ContextualStyleAsync(null, styles.WordContextualName(null), null).ConfigureAwait(false); }
+            const string footnoteId = "FootnoteText", endnoteId = "EndnoteText";
+            const string footnoteName = "footnote text", endnoteName = "endnote text";
+            var footnoteCreation = notes.FootnoteCreation;
+            var endnoteCreation = notes.EndnoteCreation;
             foreach (var definition in styles.Definitions)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 context.Part = definition.Part;
+                var name = styles.WordName(definition);
+                CheckNoteStyleCollision(definition.Id, name);
                 await Start(writer, "style").ConfigureAwait(false);
                 await Attribute(writer, "type", definition.Key.Paragraph ? "paragraph" : "character").ConfigureAwait(false);
                 await Attribute(writer, "styleId", definition.Id).ConfigureAwait(false);
-                await Value(writer, "name", styles.WordName(definition)).ConfigureAwait(false);
+                await Value(writer, "name", name).ConfigureAwait(false);
                 var format = definition.Key.Paragraph ? styles.ParagraphFormat(definition) : styles.Format(definition);
                 var next = definition.Key.Paragraph ? styles.NextParagraphStyle(definition) : null;
                 if (definition.Key.Paragraph)
@@ -236,6 +242,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             }
             foreach (var table in tables.Instances)
             {
+                CheckNoteStyleCollision(table.Id, table.Name);
                 await Start(writer, "style").ConfigureAwait(false);
                 await Attribute(writer, "type", "table").ConfigureAwait(false);
                 await Attribute(writer, "styleId", table.Id).ConfigureAwait(false);
@@ -243,8 +250,35 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Value(writer, "name", table.Name).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
+            if (footnoteCreation is not null)
+            { await WriteNoteCreationAsync(footnoteId, footnoteName, footnoteCreation.Id).ConfigureAwait(false); }
+            if (endnoteCreation is not null)
+            { await WriteNoteCreationAsync(endnoteId, endnoteName, endnoteCreation.Id).ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             context.Part = sourcePart;
+
+            void CheckNoteStyleCollision(string id, string name)
+            {
+                // Both native names and Writer's built-in aliases can claim a note role on import.
+                if (footnoteCreation is not null && (string.Equals(id, footnoteId, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(name, footnoteName, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(name, "footnote", StringComparison.OrdinalIgnoreCase)))
+                { footnoteCreation = null; }
+                if (endnoteCreation is not null && (string.Equals(id, endnoteId, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(name, endnoteName, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(name, "endnote", StringComparison.OrdinalIgnoreCase)))
+                { endnoteCreation = null; }
+            }
+
+            async Task WriteNoteCreationAsync(string id, string name, string parent)
+            {
+                await Start(writer, "style").ConfigureAwait(false);
+                await Attribute(writer, "type", "paragraph").ConfigureAwait(false);
+                await Attribute(writer, "styleId", id).ConfigureAwait(false);
+                await Value(writer, "name", name).ConfigureAwait(false);
+                await Value(writer, "basedOn", parent).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
 
             async Task WriteNextStyleAsync(TextStyleDefinition? next)
             {

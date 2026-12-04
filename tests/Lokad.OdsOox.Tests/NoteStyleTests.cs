@@ -50,7 +50,53 @@ public sealed class NoteStyleTests
         var run = Read(zip, "word/" + kind + "s.xml").Descendants(W + "t").Single(text => text.Value == "existing").Parent;
         Assert.Equal(explicitStyle ? "28" : "40", (string?)run?.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val"));
         Assert.Equal("0", (string?)run?.Element(W + "rPr")?.Element(W + "b")?.Attribute(W + "val"));
+        AssertNoteCreationStyle(Read(zip, "word/styles.xml"), kind);
     }
+
+    [Theory]
+    [InlineData("footnote", null)]
+    [InlineData("endnote", null)]
+    [InlineData("footnote", "Footnote Text")]
+    [InlineData("endnote", "ENDNOTE")]
+    public async Task TemplatesKeepTheNamedCreationRoleUnlessItsNativeNameConflicts(string kind, string? collision)
+    {
+        var conflict = collision is null ? "" : $"""
+            <style:style style:name="Existing" style:display-name="{collision}" style:family="paragraph">
+              <style:text-properties fo:font-size="17pt"/>
+            </style:style>
+            """;
+        var config = $"""
+            <office:styles>{Definitions}{conflict}
+              <text:notes-configuration text:note-class="{kind}" text:default-style-name="Create"/>
+            </office:styles>
+            """;
+        using var input = Package("<text:p>template</text:p>", "", config);
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(input)));
+        Assert.Null(zip.GetEntry("word/" + kind + "s.xml"));
+        var styles = Read(zip, "word/styles.xml");
+        if (collision is null) { AssertNoteCreationStyle(styles, kind); }
+        else
+        {
+            Assert.DoesNotContain(styles.Descendants(W + "style"), n => (string?)n.Attribute(W + "styleId") == NoteRoleId(kind));
+            var existing = Assert.Single(styles.Descendants(W + "style"), n =>
+                (string?)n.Element(W + "name")?.Attribute(W + "val") == collision);
+            Assert.Equal("34", (string?)existing.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val"));
+        }
+    }
+
+    private static void AssertNoteCreationStyle(XDocument styles, string kind)
+    {
+        var parent = Assert.Single(styles.Descendants(W + "style"), n =>
+            (string?)n.Element(W + "name")?.Attribute(W + "val") == "Create");
+        var role = Assert.Single(styles.Descendants(W + "style"), n => (string?)n.Attribute(W + "styleId") == NoteRoleId(kind));
+        Assert.Equal("paragraph", (string?)role.Attribute(W + "type"));
+        Assert.Equal(kind + " text", (string?)role.Element(W + "name")?.Attribute(W + "val"));
+        Assert.Equal((string?)parent.Attribute(W + "styleId"), (string?)role.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Null(role.Element(W + "pPr"));
+        Assert.Null(role.Element(W + "rPr"));
+    }
+
+    private static string NoteRoleId(string kind) => kind == "footnote" ? "FootnoteText" : "EndnoteText";
 
     [Theory]
     [InlineData("footnote", "")]

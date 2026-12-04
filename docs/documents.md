@@ -813,9 +813,12 @@ Defaults count from one, with decimal footnotes at the page bottom and lower-Rom
 at the document end. Each repeat gets its own ID and body. Custom marks leave counters unchanged.
 
 `text:citation-body-style-name` styles the body reference and `text:citation-style-name` styles
-the note mark. Existing paragraphs keep inherited styles. The unmapped `text:default-style-name`
-governs new notes. A LibreOffice `meta:generator` selects a zero-based start offset. Other inputs
-use the declared first number. Page restarts begin at one.
+the note mark. Existing paragraphs keep their styles. Qualifying named `text:default-style-name`
+styles supply new note paragraphs through the native Footnote Text or Endnote Text style.
+Conflicting style names or incompatible parent layout leave the editor's native insertion behavior.
+When Writer opens DOCX, citation size and endnote pagination can differ from ODT.
+A LibreOffice `meta:generator` selects a zero-based start offset. Other inputs use the
+declared first number. Page restarts begin at one.
 
 `NoGapAfterNoteNumber=true` uses native spacing. Lossy conversion omits a visible automatic
 hanging number gap and keeps the note, indent and authored whitespace. `FootnoteInColumnToPageEnd`
