@@ -136,9 +136,17 @@ public sealed class SpreadsheetShapeConversionTests
         using var zip = new ZipArchive(lossy, ZipArchiveMode.Read, true);
         var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
         var x = SpreadsheetImageTests.D;
-        Assert.All(drawing.Descendants(x + "cNvPr"), identity => Assert.Equal(hidden ? "1" : null, (string?)identity.Attribute("hidden")));
-        Assert.All(drawing.Descendants(x + "clientData"), anchor => Assert.Equal(hidden ? "0" : null, (string?)anchor.Attribute("fPrintsWithSheet")));
-        Assert.All(drawing.Descendants(x + "sp"), shape => Assert.Equal("Editable", Assert.Single(shape.Descendants(SpreadsheetImageTests.A + "t")).Value));
+        var shapes = drawing.Descendants(x + "sp").ToArray();
+        var anchors = drawing.Descendants(x + "clientData").ToArray();
+        Assert.Equal(inCell ? 4 : 1, shapes.Length);
+        Assert.Equal(shapes.Length, anchors.Length);
+        Assert.All(anchors, anchor => Assert.Equal(hidden ? "0" : null, (string?)anchor.Attribute("fPrintsWithSheet")));
+        Assert.All(shapes, shape =>
+        {
+            var identity = Assert.Single(shape.Descendants(x + "cNvPr"));
+            Assert.Equal(hidden ? "1" : null, (string?)identity.Attribute("hidden"));
+            Assert.Equal("Editable", Assert.Single(shape.Descendants(SpreadsheetImageTests.A + "t")).Value);
+        });
     }
 
     [Fact]
