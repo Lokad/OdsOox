@@ -1823,8 +1823,9 @@ and B5, JIS B5 and B6, and C3 through C6, C65 and DL envelopes map to native pap
 Header and footer loss permission covers Latin fallback for script-specific fonts in live names
 and dates, fractional sizes, automatic color, images, tables, dynamic sizing or spacing, borders
 and backgrounds. With loss permission, a Calc automatic story reserves the larger of its
-minimum height and body gap. Edits can change native text layout. Empty background-image resets
-are accepted.
+minimum height and body gap. An ordinary single-line Calc story with an explicit zero minimum
+and no gap reserves its largest font size as one initial line at 100% scale without fit-to-page.
+Edits can change native text layout. Empty background-image resets are accepted.
 
 Native defaults accept empty `PrinterName` and `PrinterSetup`, enabled `AllowPrintJobCancel` and
 disabled `PrinterPaperFromSetup`. Other values need loss permission.

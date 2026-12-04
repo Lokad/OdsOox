@@ -28,9 +28,10 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
     private string alignment = "center";
     private bool lastWasField;
     private bool clipped;
+    private double largestRunPoints;
     private IMemoryReservation? scratch;
 
-    public async Task<(string Text, bool Display)> ReadAsync(XmlPart xml, bool document)
+    public async Task<(string Text, bool Display, double SingleLinePoints)> ReadAsync(XmlPart xml, bool document)
     {
         using var owner = context.Reserve(budget, 65536); scratch = owner;
         var display = xml.Reader.GetAttribute("display", Style) is not { } flag || Boolean(flag);
@@ -81,7 +82,9 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
                 }
             }
         }
-        return (display ? output.ToString() : "", display);
+        var text = display ? output.ToString() : "";
+        var points = display && !clipped && !text.Contains('\n') ? largestRunPoints : 0;
+        return (text, display, points);
     }
 
     private void BeginRegion(string name)
@@ -195,7 +198,8 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
                     { context.Unsupported("Script-specific fonts for a dynamic print field have no native font selector; Latin formatting is retained."); }
                     var start = output.Length;
                     Format(font.Latin);
-                    if (!Add(code)) { output.Length = start; }
+                    if (Add(code)) { MeasureRun(); }
+                    else { output.Length = start; }
                     textScript = TextScript.Latin;
                     content = true; hasText = true; lastWasField = code is not ("&D" or "&T");
                     await xml.SkipElementAsync().ConfigureAwait(false);
@@ -328,8 +332,14 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
             else { output.Append(value.Slice(position, width)); }
             position += width;
         }
-        if (position == 0) { output.Length = start; }
+        if (position != 0) { MeasureRun(); }
+        else { output.Length = start; }
     }
+    private void MeasureRun()
+    {
+        if (emitted is { } current) { largestRunPoints = Math.Max(largestRunPoints, current.Size); }
+    }
+
     private void Flush()
     { FlushSpace(); FlushLiteral(); }
     private void FlushSpace()

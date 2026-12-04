@@ -293,6 +293,42 @@ public sealed class SpreadsheetHeaderTests
     }
 
     [Theory]
+    [InlineData("LibreOffice/26.8.2.2", "0in", "0in", "header", 12, 18)]
+    [InlineData("LibreOffice/26.8.2.2", "0in", "0in", "header<text:line-break/>next", 0, 18)]
+    [InlineData("LibreOffice/26.8.2.2", "0in", "0.125in", "header", 9, 18)]
+    [InlineData("Other ODF producer", "0in", "0in", "header", 0, 0)]
+    public async Task CalcSingleLineAutomaticPrintStoriesKeepAnEditableInitialExtent(
+        string generator, string minimum, string gap, string header, double headerPoints, double footerPoints)
+    {
+        using var source = Source($"""
+            <style:header><text:p text:style-name="Header">{header}</text:p></style:header>
+            <style:footer><text:p text:style-name="Footer">footer</text:p></style:footer>
+            """, $"""
+            <style:header-style><style:header-footer-properties fo:min-height="{minimum}" fo:margin-bottom="{gap}"/></style:header-style>
+            <style:footer-style><style:header-footer-properties fo:min-height="0in" fo:margin-top="0in"/></style:footer-style>
+            """, """
+            <style:style style:name="Header" style:family="paragraph"><style:text-properties fo:font-size="12pt"/></style:style>
+            <style:style style:name="Footer" style:family="paragraph"><style:text-properties fo:font-size="18pt"/></style:style>
+            """);
+        MetadataTestPackages.WithMetadata(source, $"<meta:generator>{generator}</meta:generator>");
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+        source.Position = 0;
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains("Automatic or minimum header/footer height", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var sheet = SpreadsheetPrintTests.Sheet(zip); var ns = SpreadsheetPrintTests.S;
+        var margins = sheet.Element(ns + "pageMargins");
+        Assert.Equal(.5 + headerPoints / 72, (double?)margins?.Attribute("top"));
+        Assert.Equal(.5 + footerPoints / 72, (double?)margins?.Attribute("bottom"));
+        Assert.Equal(.5, (double?)margins?.Attribute("header"));
+        Assert.Equal(.5, (double?)margins?.Attribute("footer"));
+    }
+
+    [Theory]
     [InlineData("<style:header><text:p><text:s text:c=\"0\"/></text:p></style:header>")]
     [InlineData("<style:header><style:region-left/><style:region-left/></style:header>")]
     [InlineData("<style:header/><style:header/>")]

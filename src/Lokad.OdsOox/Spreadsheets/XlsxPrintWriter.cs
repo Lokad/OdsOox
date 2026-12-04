@@ -38,6 +38,9 @@ internal static class XlsxPrintWriter
         var header = stories?.ReservesHeader(layout.Header) == true;
         var footer = stories?.ReservesFooter(layout.Footer) == true;
         var scale = layout.Scale ?? 100;
+        var singleLine = scale == 100 && layout.FitWidth is null && layout.FitHeight is null;
+        var headerPoints = singleLine && stories is { EvenHeader: null, FirstHeader: null } ? stories.HeaderSingleLinePoints : 0;
+        var footerPoints = singleLine && stories is { EvenFooter: null, FirstFooter: null } ? stories.FooterSingleLinePoints : 0;
         await writer.WriteStartElementAsync(null, "printOptions", Main).ConfigureAwait(false);
         await Flag("headings", layout.Headings == true).ConfigureAwait(false); await Flag("gridLines", layout.Grid == true).ConfigureAwait(false);
         await Flag("gridLinesSet", true).ConfigureAwait(false);
@@ -45,8 +48,8 @@ internal static class XlsxPrintWriter
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteStartElementAsync(null, "pageMargins", Main).ConfigureAwait(false);
         await Number("left", layout.Left ?? 0).ConfigureAwait(false); await Number("right", layout.Right ?? 0).ConfigureAwait(false);
-        await Number("top", (layout.Top ?? 0) + (header ? layout.Header?.Reservation(scale / 100.0) ?? 0 : 0)).ConfigureAwait(false);
-        await Number("bottom", (layout.Bottom ?? 0) + (footer ? layout.Footer?.Reservation(scale / 100.0) ?? 0 : 0)).ConfigureAwait(false);
+        await Number("top", (layout.Top ?? 0) + (header ? layout.Header?.Reservation(scale / 100.0, headerPoints) ?? 0 : 0)).ConfigureAwait(false);
+        await Number("bottom", (layout.Bottom ?? 0) + (footer ? layout.Footer?.Reservation(scale / 100.0, footerPoints) ?? 0 : 0)).ConfigureAwait(false);
         await Number("header", header ? layout.Top ?? 0 : 0).ConfigureAwait(false); await Number("footer", footer ? layout.Bottom ?? 0 : 0).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteStartElementAsync(null, "pageSetup", Main).ConfigureAwait(false);

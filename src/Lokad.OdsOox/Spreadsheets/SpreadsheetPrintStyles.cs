@@ -9,13 +9,17 @@ internal sealed record PrintStoryArea(double? Height, double? Gap, bool? Automat
 {
     public PrintStoryArea Overlay(PrintStoryArea child) => new(child.Height ?? Height, child.Gap ?? Gap, child.Automatic ?? Automatic, CalcProducer);
 
-    public double Reservation(double scale)
+    public double Reservation(double scale, double singleLinePoints)
     {
         var height = Height ?? 0;
         var gap = Gap ?? 0;
         // A fixed extent includes the gap and scales with the sheet. Calc also
         // measures the automatic minimum against the text height plus the gap.
         if (Automatic == false) { return height * scale; }
+        // Calc opens a native print story dynamically when the initial body
+        // margin includes its nominal line height.
+        if (CalcProducer && Automatic == true && Height == 0 && gap == 0)
+        { return singleLinePoints / 72; }
         return CalcProducer ? Math.Max(height, gap) : height + gap;
     }
 }
@@ -23,6 +27,8 @@ internal sealed record PrintStories(string? Header, string? Footer, string? Even
 {
     public bool HeaderDisabled { get; init; }
     public bool FooterDisabled { get; init; }
+    public double HeaderSingleLinePoints { get; init; }
+    public double FooterSingleLinePoints { get; init; }
 
     public bool ReservesHeader(PrintStoryArea? area) => !HeaderDisabled && area?.Height is not null
         || !string.IsNullOrEmpty(Header) || !string.IsNullOrEmpty(EvenHeader) || !string.IsNullOrEmpty(FirstHeader);
@@ -136,7 +142,7 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
         Retain(name.Length + (layout?.Length ?? 0));
         if (masters.ContainsKey(name)) { context.Invalid("A spreadsheet master-page name is duplicated."); }
         firstMaster ??= name;
-        (string? Text, bool Disabled) header = default, footer = default;
+        (string? Text, bool Disabled, double SingleLinePoints) header = default, footer = default;
         (string? Text, bool Shared) evenHeader = default, evenFooter = default, firstHeader = default, firstFooter = default;
         if (!xml.Reader.IsEmptyElement)
         {
@@ -150,12 +156,12 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
                     if (!seen.Add(kind)) { context.Invalid("A print header/footer variant is duplicated."); }
                     var empty = xml.Reader.IsEmptyElement;
                     Retain(255); // Admit the retained string before the reader copies its bounded builder.
-                    var (text, display) = await new OdsPrintStoryReader(styles, budget, context, calcProducer, documentTitle).ReadAsync(xml, document).ConfigureAwait(false);
+                    var (text, display, singleLinePoints) = await new OdsPrintStoryReader(styles, budget, context, calcProducer, documentTitle).ReadAsync(xml, document).ConfigureAwait(false);
                     var shared = calcProducer && empty && !display;
                     switch (kind)
                     {
-                        case "header": header = (text, !display); break;
-                        case "footer": footer = (text, !display); break;
+                        case "header": header = (text, !display, singleLinePoints); break;
+                        case "footer": footer = (text, !display, singleLinePoints); break;
                         case "header-left": evenHeader = (text, shared); break;
                         case "footer-left": evenFooter = (text, shared); break;
                         case "header-first": firstHeader = (text, shared); break;
@@ -173,7 +179,10 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
         var first = Dedicated(firstHeader) || Dedicated(firstFooter);
         var stories = new PrintStories(header.Text, footer.Text, even ? evenHeader.Text : null, even ? evenFooter.Text : null,
             first ? firstHeader.Text : null, first ? firstFooter.Text : null)
-        { HeaderDisabled = header.Disabled, FooterDisabled = footer.Disabled };
+        {
+            HeaderDisabled = header.Disabled, FooterDisabled = footer.Disabled,
+            HeaderSingleLinePoints = header.SingleLinePoints, FooterSingleLinePoints = footer.SingleLinePoints
+        };
         masters.Add(name, (document, layout, stories));
 
         static bool Dedicated((string? Text, bool Shared) story) => story.Text is not null && !story.Shared;
