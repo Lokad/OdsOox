@@ -1260,6 +1260,10 @@ full opacity, and no ancillary chunks, interlace, crop or transform.
 ### Shapes and groups
 
 Groups with positive extents retain nesting, order, geometry and metadata.
+With loss permission, Calc’s `drawooo:display="none"` keeps a top-level,
+fixed worksheet group or its direct rectangular member hidden and editable.
+Showing the group keeps a separately hidden member hidden. Calc can lose
+the group’s separate print restriction after a visibility-only edit and resave.
 The whole group uses a sheet, fixed-cell or resizing-cell anchor. Empty or
 collapsed groups, group effects and independent child anchors require loss permission.
 

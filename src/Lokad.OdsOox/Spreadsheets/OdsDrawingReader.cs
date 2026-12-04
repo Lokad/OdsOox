@@ -18,7 +18,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
     public Task ReadAsync(XmlPart xml, SheetDrawings pictures, string sheet, int column, int row, int columns, int rows)
     {
         if (xml.Is(Draw, "connector")) { return ReadConnectorAsync(xml, column == 0, Add); }
-        return xml.Is(Draw, "g") ? ReadGroupAsync(xml, sheet, column, row, Add) : ReadObjectAsync(xml, sheet, column, row, Add, false);
+        return xml.Is(Draw, "g") ? ReadGroupAsync(xml, sheet, column, row, Add) : ReadObjectAsync(xml, sheet, column, row, Add, 0);
 
         void Add(SpreadsheetDrawing drawing) => pictures.Add(drawing, columns, rows);
     }
@@ -74,7 +74,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                             var bytes = checked(1024 + member.RetainedMemory());
                             AddMemory(bytes);
                             group.Add(member, bytes);
-                        }, true).ConfigureAwait(false);
+                        }, parents.Count).ConfigureAwait(false);
                         group.MissingMember |= before == group.Members.Count;
                     }
                 }
@@ -101,9 +101,10 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             var anchor = r.GetAttribute("anchor-type", OdfPackage.Text);
             if (anchor is not null && anchor != (parents.Count == 0 && column != 0 ? "paragraph" : "page"))
             { xml.Unsupported("This drawing group anchor policy has no qualified mapping; its physical anchor is retained."); }
+            var hidden = parents.Count == 0 && column == 0 && HasHiddenDisplay(r);
             xml.CheckAttributes((Draw, "name"), (Draw, "style-name"), (Draw, "z-index"), (OdfPackage.Text, "anchor-type"),
                 (OdfPackage.Table, "end-cell-address"), (OdfPackage.Table, "end-x"), (OdfPackage.Table, "end-y"));
-            return new(name, r.Depth, parents.Count == 0 ? ReadOrder(r) : 0, cell, x, y);
+            return new(name, r.Depth, parents.Count == 0 ? ReadOrder(r) : 0, cell, x, y) { HiddenFromScreenAndPrint = hidden };
         }
 
         void CloseMember()
@@ -137,7 +138,8 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             var width = OdfDrawingLength.Round(group.Right - group.Left, false, context);
             var height = OdfDrawingLength.Round(group.Bottom - group.Top, false, context);
             return new(new SpreadsheetGroupContent(group.Members, group.Count, group.MemberMemory),
-                group.Name, group.Title, group.Description, start, end, group.Left, group.Top, width, height, group.Order, false, false);
+                group.Name, group.Title, group.Description, start, end, group.Left, group.Top, width, height, group.Order, false, false)
+            { HiddenFromScreenAndPrint = group.HiddenFromScreenAndPrint };
         }
 
         void AddMemory(long bytes)
@@ -160,6 +162,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         public List<SpreadsheetDrawing> Members { get; } = [];
         public bool MissingMember { get; set; }
         public long MemberMemory { get; private set; }
+        public bool HiddenFromScreenAndPrint { get; init; }
         public uint Count { get; private set; } = 1;
         public long Left { get; private set; } = long.MaxValue;
         public long Top { get; private set; } = long.MaxValue;
@@ -178,8 +181,12 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         }
     }
 
-    private async Task ReadObjectAsync(XmlPart xml, string sheet, int column, int row, Action<SpreadsheetDrawing> add, bool grouped)
+    private static bool HasHiddenDisplay(XmlReader reader) => reader.GetAttribute("display", DrawOoo) == "none"
+        && reader.GetAttribute("display", Draw) is null;
+
+    private async Task ReadObjectAsync(XmlPart xml, string sheet, int column, int row, Action<SpreadsheetDrawing> add, int groupDepth)
     {
+        var grouped = groupDepth != 0;
         using var memory = context.Reserve(budget, 65536);
         var r = xml.Reader;
         var source = r.LocalName;
@@ -288,8 +295,8 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         if (source == "regular-polygon") { attributes.AddRange([(Draw, "corners"), (Draw, "concave"), (Draw, "sharpness")]); }
         else if (path is not null) { attributes.Add((Svg, "viewBox")); attributes.Add(source == "path" ? (Svg, "d") : (Draw, "points")); }
         // Keep diagnosing the independent display policy. Preserve the current hidden state in the lossy rectangle.
-        var hiddenFromScreenAndPrint = canConnect && radius is null && r.GetAttribute("display", DrawOoo) == "none"
-            && r.GetAttribute("display", Draw) is null;
+        var fixedRectangle = source == "rect" && transformText is null && radius is null;
+        var hiddenFromScreenAndPrint = fixedRectangle && (canConnect || groupDepth == 1) && HasHiddenDisplay(r);
         xml.CheckAttributes(attributes.ToArray());
         string? title = null, description = null;
         if (shape)

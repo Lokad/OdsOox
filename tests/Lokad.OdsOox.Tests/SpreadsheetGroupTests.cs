@@ -48,6 +48,43 @@ public sealed class SpreadsheetGroupTests(SpreadsheetGroupFixture fixture) : ICl
             Assert.NotEmpty(ContentExpectations.Check(path, expected, "groups"));
         });
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task LossyConversionKeepsGroupAndDirectMemberVisibilityIndependent(bool hideGroup, bool hideMember)
+    {
+        const string hidden = "drawooo:display=\"none\"";
+        using var input = SpreadsheetShapeConversionTests.Source($"""
+            <draw:g xmlns:drawooo="http://openoffice.org/2010/draw" draw:name="Parent" {(hideGroup ? hidden : "")}>
+              <draw:rect draw:name="Member" {(hideMember ? hidden : "")} draw:style-name="G" svg:width="2cm" svg:height="1cm"><text:p>Member label</text:p></draw:rect>
+              <draw:rect draw:name="Sibling" draw:style-name="G" svg:x="3cm" svg:width="2cm" svg:height="1cm"><text:p>Sibling label</text:p></draw:rect>
+            </draw:g>
+            """, "", false);
+        using var output = new MemoryStream();
+        using var memory = new TrackingBudget(32 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.Strict), memory, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("}display on element", Assert.Single(strict.Diagnostics).Message, StringComparison.Ordinal);
+
+        input.Position = 0;
+        using var lossy = new MemoryStream();
+        var warnings = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, lossy, new(UnsupportedContentHandling.AllowLossy), memory, warnings, CancellationToken.None);
+        Assert.Equal(hideGroup && hideMember ? 2 : 1, warnings.Diagnostics.Count);
+        Assert.Equal(strict.Diagnostics[0].Message, warnings.Diagnostics[0].Message);
+        await SpreadsheetFormulaTests.Validate(lossy);
+        using var zip = new ZipArchive(lossy, ZipArchiveMode.Read, true);
+        var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
+        var anchor = Assert.Single(drawing.Descendants(Xdr + "absoluteAnchor"));
+        Assert.Equal(hideGroup ? "0" : null, (string?)anchor.Element(Xdr + "clientData")!.Attribute("fPrintsWithSheet"));
+        Assert.Equal(new[] { ("Parent", hideGroup), ("Member", hideMember), ("Sibling", false) },
+            anchor.Descendants(Xdr + "cNvPr").Select(e => ((string)e.Attribute("name")!, (string?)e.Attribute("hidden") == "1")));
+        Assert.Equal(new[] { "Member label", "Sibling label" }, anchor.Descendants(A + "t").Select(e => e.Value));
+    }
+
     [Fact]
     public async Task MissingMemberRequiresLossPermissionAndDisablesGroupResizing()
     {
