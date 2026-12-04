@@ -119,6 +119,39 @@ public sealed class NoteStyleTests
         }
     }
 
+    [Theory]
+    [InlineData("footnote", "Footnote", false)]
+    [InlineData("endnote", "Endnote", false)]
+    [InlineData("footnote", "Footnote", true)]
+    [InlineData("endnote", "Endnote", true)]
+    public async Task WriterNoteAliasKeepsItsOldBindingWithASeparateCreationRole(string kind, string alias, bool shared)
+    {
+        var creation = shared ? "Legacy" : "Create";
+        var config = $"""
+            <office:styles>{Definitions}
+              <style:style style:name="Legacy" style:display-name="{alias}" style:family="paragraph">
+                <style:text-properties fo:font-size="17pt"/>
+              </style:style>
+              <text:notes-configuration text:note-class="{kind}" text:default-style-name="{creation}"/>
+            </office:styles>
+            """;
+        const string oldBody = """<text:p text:style-name="Legacy">old note</text:p>""";
+        using var input = Package("<text:p>call" + Note(kind, "1", oldBody, "") + "</text:p>", "", config);
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(input)));
+        var styles = Read(zip, "word/styles.xml");
+        var old = Assert.Single(styles.Descendants(W + "style"), n =>
+            (string?)n.Element(W + "name")?.Attribute(W + "val") == alias);
+        var note = Read(zip, "word/" + kind + "s.xml");
+        var paragraph = Assert.Single(note.Descendants(W + "p"), n =>
+            n.Descendants(W + "t").Any(text => text.Value == "old note"));
+        Assert.Equal((string?)old.Attribute(W + "styleId"),
+            (string?)paragraph.Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val"));
+        Assert.Equal("34", (string?)old.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val"));
+        if (shared)
+        { Assert.DoesNotContain(styles.Descendants(W + "style"), n => (string?)n.Attribute(W + "styleId") == NoteRoleId(kind)); }
+        else { AssertNoteCreationStyle(styles, kind); }
+    }
+
     private static XElement AssertNoteCreationStyle(XDocument styles, string kind)
     {
         var parent = Assert.Single(styles.Descendants(W + "style"), n =>

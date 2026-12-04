@@ -766,21 +766,22 @@ permission. Automatic next masters with different stories are unsupported.
 
 ### Footnotes and endnotes
 
-Body notes keep editable references, cross-story links, separate parts, custom marks and supported
-numbering. Defaults start at one, with decimal footnotes at the page bottom and lower-Roman
-endnotes at the document end. Counts run continuously or restart footnotes at one per page. LibreOffice
-`meta:generator` selects a zero-based offset. Other inputs use the declared first number. Repeats
-get distinct IDs and bodies. Custom marks leave counters unchanged.
+Body notes keep editable references, cross-story links, separate parts and custom marks.
+Decimal footnotes start at one at the page bottom, and lower-Roman endnotes start at one
+at the document end. Footnotes can restart at one per page. LibreOffice `meta:generator`
+selects a zero-based offset. Other inputs declare the first number. Repeats get distinct
+IDs and bodies, and custom marks leave counters unchanged.
 
 Nondefault continuous Roman or decimal numbering without an active endnote needs loss permission.
 A first insertion can use the authored section settings. Writer can drop them if the DOCX is
 saved before that insertion.
 
-`text:citation-body-style-name` styles references, and `text:citation-style-name` styles note marks.
-Existing paragraph styles survive. Qualified named `text:default-style-name` supplies new paragraphs
-through Footnote Text or Endnote Text. Contextual spacing needs loss permission for new notes.
-Writer can retain direct spacing after a named-style edit. Name conflicts or incompatible parent
-layout leave native insertion behavior. Writer can differ in DOCX citation size and endnote pagination.
+`text:citation-body-style-name` styles references and `text:citation-style-name` styles note marks.
+A qualified named `text:default-style-name` supplies new paragraphs through Footnote Text or Endnote
+Text, alongside distinct existing Writer Footnote or Endnote paragraph styles. Native name conflicts
+or incompatible parent layout leave native insertion behavior. Contextual spacing for new notes
+needs loss permission. Writer can retain direct spacing after a named-style edit and can differ
+in DOCX citation size and endnote pagination.
 
 - `NoGapAfterNoteNumber=true` keeps native spacing. Lossy conversion can drop the automatic
   gap and preserve the note, indent and authored whitespace. `FootnoteInColumnToPageEnd` uses

@@ -145,7 +145,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 context.CancellationToken.ThrowIfCancellationRequested();
                 context.Part = definition.Part;
                 var name = styles.WordName(definition);
-                CheckNoteStyleCollision(definition.Id, name);
+                CheckNoteStyleCollision(definition.Id, name, definition);
                 await Start(writer, "style").ConfigureAwait(false);
                 await Attribute(writer, "type", definition.Key.Paragraph ? "paragraph" : "character").ConfigureAwait(false);
                 await Attribute(writer, "styleId", definition.Id).ConfigureAwait(false);
@@ -242,7 +242,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             }
             foreach (var table in tables.Instances)
             {
-                CheckNoteStyleCollision(table.Id, table.Name);
+                CheckNoteStyleCollision(table.Id, table.Name, null);
                 await Start(writer, "style").ConfigureAwait(false);
                 await Attribute(writer, "type", "table").ConfigureAwait(false);
                 await Attribute(writer, "styleId", table.Id).ConfigureAwait(false);
@@ -257,17 +257,23 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             context.Part = sourcePart;
 
-            void CheckNoteStyleCollision(string id, string name)
+            void CheckNoteStyleCollision(string id, string name, TextStyleDefinition? definition)
             {
-                // Both native names and Writer's built-in aliases can claim a note role on import.
                 if (footnoteCreation is not null && (string.Equals(id, footnoteId, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(name, footnoteName, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(name, "footnote", StringComparison.OrdinalIgnoreCase)))
+                    || ClaimsWriterAlias("Footnote", footnoteCreation)))
                 { footnoteCreation = null; }
                 if (endnoteCreation is not null && (string.Equals(id, endnoteId, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(name, endnoteName, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(name, "endnote", StringComparison.OrdinalIgnoreCase)))
+                    || ClaimsWriterAlias("Endnote", endnoteCreation)))
                 { endnoteCreation = null; }
+
+                // A distinct, canonical Writer paragraph style can coexist with the
+                // native insertion role. A style already supplying that role needs no alias.
+                bool ClaimsWriterAlias(string alias, TextStyleDefinition creation)
+                    => string.Equals(name, alias, StringComparison.OrdinalIgnoreCase)
+                        && (name != alias || definition is not { Key: { Paragraph: true, Scope: TextStyleScope.Named } }
+                            || definition == creation);
             }
 
             async Task WriteNoteCreationAsync(string id, string name, string kind, TextStyleDefinition parent)
