@@ -414,7 +414,8 @@ public sealed class NamedParagraphTabTests
     [Theory]
     [InlineData("direct", 9, true)]
     [InlineData("ancestor", 9, true)]
-    [InlineData("partial", 9, false)]
+    [InlineData("partial", 9, true)]
+    [InlineData("reset-right", 9, true)]
     [InlineData("partial-right", 9, true)]
     [InlineData("partial-first", 9, true)]
     [InlineData("ancestor", -9, false)]
@@ -429,6 +430,7 @@ public sealed class NamedParagraphTabTests
         {
             "direct" => completeGroup,
             "partial" => """fo:text-indent="0pt" """,
+            "reset-right" => """fo:margin-right="0pt" """,
             "partial-right" => """fo:margin-right="25pt" """,
             "partial-first" => """fo:text-indent="13pt" """,
             _ => ""
@@ -469,17 +471,17 @@ public sealed class NamedParagraphTabTests
         Assert.Equal(Id(leaf), Binding(Paragraph(doc, "leaf")));
         Assert.Equal(Id(leaf), Binding(Paragraph(doc, "cell")));
         AssertStops(owner);
-        if (ownership == "partial-right")
+        if (ownership is "partial-right" or "reset-right")
         {
             var attribute = Assert.Single(Assert.IsType<XElement>(Indent(owner)).Attributes());
             Assert.Equal(W + "right", attribute.Name);
-            Assert.Equal("500", attribute.Value);
+            Assert.Equal(ownership == "reset-right" ? "0" : "500", attribute.Value);
         }
-        else if (ownership == "partial-first")
+        else if (ownership is "partial-first" or "partial")
         {
             var attribute = Assert.Single(Assert.IsType<XElement>(Indent(owner)).Attributes());
             Assert.Equal(W + "firstLine", attribute.Name);
-            Assert.Equal("260", attribute.Value);
+            Assert.Equal(ownership == "partial" ? "0" : "260", attribute.Value);
         }
         else if (inherits && ownership != "direct") { Assert.Null(Indent(owner)); }
         else { AssertIndent(owner); }
@@ -510,7 +512,8 @@ public sealed class NamedParagraphTabTests
         {
             var element = Indent(node);
             Assert.Equal("720", (string?)element?.Attribute(W + "left"));
-            Assert.Equal(ownership == "partial-right" ? "500" : "360", (string?)element?.Attribute(W + "right"));
+            Assert.Equal(ownership switch { "reset-right" => "0", "partial-right" => "500", _ => "360" },
+                (string?)element?.Attribute(W + "right"));
             var expected = ownership switch { "partial" => 0, "partial-first" => 13, _ => firstLine };
             Assert.Equal(expected is < 0 ? "180" : null, (string?)element?.Attribute(W + "hanging"));
             Assert.Equal(expected is >= 0 ? (20 * expected.Value).ToString(System.Globalization.CultureInfo.InvariantCulture) : null,
