@@ -13,6 +13,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private const string UsEnglishLocale = "409";
     internal const string BritishEnglishLocale = "809";
     internal const string CanadianEnglishLocale = "1009";
+    internal const string IrishEnglishLocale = "1809";
     internal const string FrenchLocale = "40C";
     internal const string SpanishLocale = "C0A";
     internal const string MexicanSpanishLocale = "80A";
@@ -93,7 +94,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             {
                 BritishEnglishLocale => "£",
                 CanadianEnglishLocale or MexicanSpanishLocale => "$",
-                FrenchLocale => "€",
+                FrenchLocale or IrishEnglishLocale => "€",
                 JapaneseLocale => "￥",
                 _ => null
             }
@@ -764,6 +765,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 {
                     (BritishEnglishLocale, "0" or "0.00" or "#,##0.00") => "\"£\"" + signMask,
                     (CanadianEnglishLocale or MexicanSpanishLocale, "0.00" or "#,##0.00") => "\"$\"" + signMask,
+                    (IrishEnglishLocale, "0.00" or "#,##0.00") => "\"€\"" + signMask,
                     (FrenchLocale, "0") => "0\" \"\"€\"",
                     (JapaneseLocale, "0" or "#,##0") => "\"￥\"" + signMask,
                     _ => null
@@ -774,7 +776,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             };
             if (body is null || regionalCurrencySymbol is not null && (signMaps == 0 ? volatileDiagnostic is null : sectionColor != NumberSectionColor.Red))
             { return null; }
-            var currencyZeroPartner = regionalCurrencySymbol is "€" or "￥";
+            var currencyZeroPartner = regionalCurrencySymbol is not null && locale is (FrenchLocale or JapaneseLocale);
             if (decimalSignMask && (kind is (NumberFormatKind.Number or NumberFormatKind.Percentage) || currencyZeroPartner)
                 && signMaps == 0 && signColors <= 1 && volatileDiagnostic is not null)
             {
@@ -1324,7 +1326,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "en-au" => "C09",
             "en-ca" => CanadianEnglishLocale,
             "en-nz" => "1409",
-            "en-ie" => "1809",
+            "en-ie" => IrishEnglishLocale,
             "en-za" => "1C09",
             "en-jm" => "2009",
             "en-bz" => "2809",

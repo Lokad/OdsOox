@@ -360,6 +360,19 @@ public sealed class SpreadsheetNumberFormatTests
         AssertNamedCurrencySignPair("es", "MX", "MXN", precision, positiveGrouped, negativeGrouped, "MX", "$",
             negativeLanguage, negativeCountry, "$", red, expected);
 
+    [Theory]
+    [InlineData("2", false, false, "en", "IE", "€", true, """[$€-1809]0.00;[RED]\([$€-1809]0.00\)""")]
+    [InlineData("2", true, true, "en", "IE", "€", true, """[$€-1809]#,##0.00;[RED]\([$€-1809]#,##0.00\)""")]
+    [InlineData("2", false, true, "en", "IE", "€", true, null)]
+    [InlineData("2", false, false, "fr", "FR", "€", true, null)]
+    [InlineData("2", false, false, "en", "GB", "£", true, null)]
+    [InlineData("0", false, false, "en", "IE", "€", true, null)]
+    [InlineData("2", false, false, "en", "IE", "€", false, null)]
+    public Task NamedIrishEuroSignPairRequiresMatchingCentsAndCurrencyTags(string precision, bool positiveGrouped,
+        bool negativeGrouped, string negativeLanguage, string negativeCountry, string negativeSymbol, bool red, string? expected) =>
+        AssertNamedCurrencySignPair("en", "IE", "EUR", precision, positiveGrouped, negativeGrouped, "IE", "€",
+            negativeLanguage, negativeCountry, negativeSymbol, red, expected);
+
     private static async Task AssertNamedCurrencySignPair(string language, string country, string unit, string precision, bool positiveGrouped,
         bool negativeGrouped, string positiveCountry, string positiveSymbol, string negativeLanguage, string negativeCountry, string negativeSymbol, bool red,
         string? expected)
