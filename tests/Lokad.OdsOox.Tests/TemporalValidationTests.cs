@@ -249,6 +249,46 @@ public sealed class TemporalValidationTests
         });
     }
 
+    [Theory]
+    [InlineData("time", ">", "greaterThan", ".D$2", true, true, "-1", "ROW('Entry'!$A$2)")]
+    [InlineData("date", ">", "greaterThan", ".$B4", false, true, "NA()", "COLUMN('Entry'!$B$1)")]
+    [InlineData("time", ">", "greaterThan", ".D$2", false, false, "NA()", "")]
+    [InlineData("date", "<=", "lessThanOrEqual", ".$B4", true, true, "0", "")]
+    public async Task CalcStrictLowerBoundTracksQualifiedSingleAxes(string kind, string symbol, string operation,
+        string sourceRef, bool allowEmpty, bool calcProducer, string blankBound, string trackerFormula)
+    {
+        var rule = Rule("Interval", kind, symbol + $"[{sourceRef}]", allowEmpty ? "true" : "false", "Entry.D4");
+        var rows = "<table:table-row table:number-rows-repeated=\"3\"/>" + BoundCell("Interval", false);
+        using var source = SpreadsheetStyleTests.Package("", "",
+            $"<table:content-validations>{rule}</table:content-validations>" + SpreadsheetValidationTests.Table(rows));
+        if (calcProducer)
+        {
+            MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        }
+        await SpreadsheetCommentTests.Check(source, zip =>
+        {
+            var ns = SpreadsheetPrintTests.S;
+            var target = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+            Assert.Equal(kind, (string?)target.Attribute("type"));
+            Assert.Equal(operation, (string?)target.Attribute("operator"));
+            var formula = Assert.Single(target.Elements(ns + "formula1")).Value;
+            if (trackerFormula.Length == 0)
+            {
+                Assert.DoesNotContain("_OdsOoxTemporal", formula);
+                Assert.Null(zip.GetEntry("xl/worksheets/sheet2.xml"));
+                return;
+            }
+
+            Assert.Equal(allowEmpty ? "1" : "0", (string?)target.Attribute("allowBlank"));
+            const string caller = "INDIRECT(ADDRESS(ROW(),COLUMN(),4))";
+            Assert.StartsWith($"IF(ISBLANK({caller}),{blankBound},IF(ISTEXT(", formula);
+            Assert.Contains($",{caller},IFERROR(INDEX(", formula);
+            Assert.InRange(formula.Length + 1, 1, 255);
+            var helper = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml");
+            Assert.Equal(trackerFormula, Assert.Single(helper.Descendants(ns + "f")).Value);
+        });
+    }
+
     [Fact]
     public async Task GroupedRelativeTimeIntervalUsesHiddenLiveAddressesOnTheExistingTrackerSheet()
     {

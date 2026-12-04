@@ -19,7 +19,11 @@ internal sealed partial class SpreadsheetValidations
 
     private bool IsTemporalTracker(string operation, OpenFormula.LocalValidationOffset offset)
     {
-        if (operation is not ("lessThan" or "greaterThanOrEqual")) { return false; }
+        if (operation == "greaterThan")
+        {
+            if (!calcProducer || !SupportsDefaultCalendarA1TemporalTracker) { return false; }
+        }
+        else if (operation is not ("lessThan" or "greaterThanOrEqual")) { return false; }
         return offset switch
         {
             { FixedRow: true, Row: > 0, FixedColumn: false, Column: 0 } => operation == "lessThan" || SupportsDefaultCalendarA1TemporalTracker,
@@ -44,16 +48,17 @@ internal sealed partial class SpreadsheetValidations
         var bound = offset.FixedRow
             ? "INDEX($A$1:$XFD$1048576," + axis + ",COLUMN())"
             : "INDEX($A$1:$XFD$1048576,ROW()," + axis + ")";
-        var lessThan = operation == "lessThan";
-        var formula = lessThan ? GuardTextBound(bound) : $"IF(ISNA({bound}),0,{bound})";
+        var rejectsText = operation is "lessThan" or "greaterThan";
+        var formula = rejectsText ? GuardTextBound(bound) : $"IF(ISNA({bound}),0,{bound})";
         var limit = 255 - CurrentValidationCell.Length - blankBound.Length - "IF(ISBLANK(),,)".Length;
         if (SupportsDefaultCalendarA1TemporalTracker)
         {
             // Calc compares error-valued bounds as zero in this profile.
-            // Retain the original tracker when a longer guard exceeds the native limit.
+            // Retain legacy trackers when their longer guards exceed the native limit.
             var errorAsZero = $"IFERROR({bound},0)";
-            var normalized = lessThan ? GuardTextBound(errorAsZero) : errorAsZero;
+            var normalized = rejectsText ? GuardTextBound(errorAsZero) : errorAsZero;
             if (normalized.Length <= limit) { formula = normalized; }
+            else if (operation == "greaterThan") { return null; }
         }
         if (formula.Length > limit) { return null; }
         if (!known)
