@@ -110,6 +110,46 @@ public sealed class SpreadsheetShapeConversionTests
     internal static string Rectangle(string text) => "<draw:rect draw:style-name=\"G\" svg:width=\"2cm\" svg:height=\"1cm\"><text:p>" + text + "</text:p></draw:rect>";
 
     [Theory]
+    [InlineData("solid", true)]
+    [InlineData("none", false)]
+    public async Task LossyAutomaticRectangleTextKeepsAnIndependentFixedRun(string fill, bool automatic)
+    {
+        using var input = Source("""
+            <draw:rect draw:style-name="Contrast" svg:width="4cm" svg:height="1cm">
+              <text:p>Automatic<text:span text:style-name="Fixed">Fixed</text:span></text:p>
+            </draw:rect>
+            """, $"""
+            <style:style style:name="Contrast" style:family="graphic">
+              <style:graphic-properties draw:fill="{fill}" draw:fill-color="#171717" draw:stroke="none"/>
+              <style:text-properties style:use-window-font-color="true"/>
+            </style:style>
+            <style:style style:name="Fixed" style:family="text"><style:text-properties fo:color="#2877b0"/></style:style>
+            """, false);
+        using var strict = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, strict,
+            new(UnsupportedContentHandling.Strict), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("fixed RGB or black", error.Diagnostic.Message, StringComparison.Ordinal);
+
+        input.Position = 0;
+        using var lossy = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, lossy, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        var warning = Assert.Single(sink.Diagnostics);
+        Assert.Equal(automatic ? "Automatic shape text color uses the native default, which may become fixed after an editor save."
+            : error.Diagnostic.Message, warning.Message);
+        await SpreadsheetFormulaTests.Validate(lossy);
+        using var zip = new ZipArchive(lossy, ZipArchiveMode.Read, true);
+        var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
+        var a = SpreadsheetImageTests.A;
+        string? Fill(XElement? runFormat) => (string?)runFormat?.Element(a + "solidFill")?.Element(a + "srgbClr")?.Attribute("val");
+        Assert.All(drawing.Descendants(a + "defRPr"), r => Assert.Equal(automatic ? null : "000000", Fill(r)));
+        Assert.Equal(new[] { ("Automatic", automatic ? null : "000000"), ("Fixed", "2877B0") },
+            drawing.Descendants(a + "r").Select(r => (r.Element(a + "t")!.Value, Fill(r.Element(a + "rPr")))));
+    }
+
+    [Theory]
     [InlineData("none", false, true)]
     [InlineData("screen", false, false)]
     [InlineData("printer", false, false)]

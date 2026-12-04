@@ -1277,6 +1277,10 @@ anchors and repeats. Solid or absent fills and strokes retain RGB, opacity
 and width. Unqualified default paint and elliptical corners require loss
 permission. Excel retains editable corner guides. Calc can render them differently.
 
+With loss permission, automatic labels on fixed, opaque, ungrouped worksheet
+rectangles can use the native fill-dependent text color. Explicit label RGB
+stays fixed. Calc can turn the automatic color into a fixed color on resave.
+
 Open arcs, chords and sectors need both angles in degrees, grads or radians.
 Missing angles require loss permission and omission of the shape and label.
 Distinct endpoints that collapse at 1/60000 degree and known collapsed bounds

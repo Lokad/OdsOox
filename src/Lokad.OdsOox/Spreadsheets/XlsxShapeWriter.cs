@@ -16,6 +16,10 @@ internal static class XlsxShapeWriter
         var underlineWarning = false;
         var hasLabel = shape.Paragraphs.Any(paragraph => paragraph.Text.Length != 0);
         var shapeUnderline = hasLabel ? FixedUnderline(shape.Font.Latin) : null;
+        var automaticShapeColor = hasLabel && !grouped && !shape.TextBox && drawing.Start is null
+            && drawing.Width > 0 && drawing.Height > 0 && shape.Preset == "rect" && shape.CornerRadius is null
+            && shape.Format is { Fill: "solid", FillColor: not null, FillOpacity: null or 100000, Stroke: "none" }
+            && IsUnboundAutomaticColor(shape.Font.Latin);
         if (!hasLabel && shape.Font.Latin.UnderlineColor is not (null or "auto")) { ReportUnderlineLoss(); }
         await Start(Xdr, "sp").ConfigureAwait(false); await Start(Xdr, "nvSpPr").ConfigureAwait(false);
         await XlsxDrawingWriter.WriteIdentityAsync(writer, placement).ConfigureAwait(false);
@@ -57,7 +61,7 @@ internal static class XlsxShapeWriter
             if (shape.DefaultRightToLeft is { } defaults) { await Attr("rtl", defaults ? "1" : "0").ConfigureAwait(false); }
             if (shape.DefaultAlignment is { } alignment) { await Attr("algn", Alignment(alignment, shape.DefaultRightToLeft == true)).ConfigureAwait(false); }
             await Punctuation(shape.DefaultHangingPunctuation).ConfigureAwait(false);
-            await Font("defRPr", shape.Font.Latin, null, shapeUnderline, null).ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
+            await Font("defRPr", shape.Font.Latin, null, shapeUnderline, null, automaticShapeColor).ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
             if (shape.Paragraphs.Count == 0)
             {
                 var language = InsertionLanguage(shape.Font.Languages);
@@ -67,10 +71,10 @@ internal static class XlsxShapeWriter
                     await Start(A, "pPr").ConfigureAwait(false);
                     await Punctuation(shape.DefaultHangingPunctuation).ConfigureAwait(false);
                     await TabStops(shape.InsertionTabStops).ConfigureAwait(false);
-                    if (language is not null) { await Font("defRPr", shape.Font.Latin, language, null, shapeUnderline).ConfigureAwait(false); }
+                    if (language is not null) { await Font("defRPr", shape.Font.Latin, language, null, shapeUnderline, false).ConfigureAwait(false); }
                     await End().ConfigureAwait(false);
                 }
-                await Font("endParaRPr", shape.Font.Latin, language, null, shapeUnderline).ConfigureAwait(false); await End().ConfigureAwait(false);
+                await Font("endParaRPr", shape.Font.Latin, language, null, shapeUnderline, false).ConfigureAwait(false); await End().ConfigureAwait(false);
             }
             var previous = TextScript.Latin;
             foreach (var paragraph in shape.Paragraphs)
@@ -85,7 +89,8 @@ internal static class XlsxShapeWriter
                 // A paragraph-wide tag would also apply to runs with no authored language.
                 var emptyLanguage = paragraph.Text.Length == 0 ? InsertionLanguage(paragraph.Font.Languages) : null;
                 var paragraphUnderline = paragraph.Text.Length == 0 ? null : FixedUnderline(paragraph.Font.Latin);
-                await Font("defRPr", paragraph.Font.Latin, emptyLanguage, paragraphUnderline, shapeUnderline).ConfigureAwait(false); await End().ConfigureAwait(false);
+                var automaticParagraphColor = automaticShapeColor && IsUnboundAutomaticColor(paragraph.Font.Latin);
+                await Font("defRPr", paragraph.Font.Latin, emptyLanguage, paragraphUnderline, shapeUnderline, automaticShapeColor).ConfigureAwait(false); await End().ConfigureAwait(false);
                 if (paragraph.Runs.Count == 0) { await Text(0, paragraph.Text.Length, paragraph.Font).ConfigureAwait(false); }
                 else
                 {
@@ -93,7 +98,7 @@ internal static class XlsxShapeWriter
                     { await Text(run.Start, run.Length, styles.ShapeFonts(paragraph.Font, run.Font)).ConfigureAwait(false); }
                 }
                 await Font("endParaRPr", paragraph.Font.Latin, emptyLanguage ?? paragraph.Font.Languages?.Select(previous).Value,
-                    paragraphUnderline, paragraphUnderline).ConfigureAwait(false);
+                    paragraphUnderline, paragraphUnderline, automaticShapeColor).ConfigureAwait(false);
                 await End().ConfigureAwait(false);
 
                 async Task Text(int start, int length, FontSet fonts)
@@ -111,12 +116,18 @@ internal static class XlsxShapeWriter
                             var next = paragraph.Text.IndexOf('\n', start, stop - start); var count = (next < 0 ? stop : next) - start;
                             if (count != 0)
                             {
-                                await Start(A, "r").ConfigureAwait(false); await Font("rPr", selected, language.Value, FixedUnderline(selected), paragraphUnderline).ConfigureAwait(false); await Start(A, "t").ConfigureAwait(false);
+                                await Start(A, "r").ConfigureAwait(false);
+                                await Font("rPr", selected, language.Value, FixedUnderline(selected), paragraphUnderline, automaticParagraphColor).ConfigureAwait(false);
+                                await Start(A, "t").ConfigureAwait(false);
                                 await writer.WriteStringAsync(paragraph.Text.Substring(start, count)).ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
                             }
                             start += count;
                             if (next >= 0)
-                            { await Start(A, "br").ConfigureAwait(false); await Font("rPr", selected, language.Value, FixedUnderline(selected), paragraphUnderline).ConfigureAwait(false); await End().ConfigureAwait(false); start++; }
+                            {
+                                await Start(A, "br").ConfigureAwait(false);
+                                await Font("rPr", selected, language.Value, FixedUnderline(selected), paragraphUnderline, automaticParagraphColor).ConfigureAwait(false);
+                                await End().ConfigureAwait(false); start++;
+                            }
                         }
                         previous = segment.Script;
                     }
@@ -220,10 +231,16 @@ internal static class XlsxShapeWriter
             underlineWarning = true;
         }
 
-        async Task Font(string kind, FontSpec font, string? language, string? underline, string? inheritedUnderline)
+        async Task Font(string kind, FontSpec font, string? language, string? underline, string? inheritedUnderline, bool automaticColor)
         {
+            var omitTextFill = automaticColor && IsUnboundAutomaticColor(font);
             if (font.AutomaticColor == true && !automaticWarning)
-            { context.Unsupported("Automatic shape text color has no qualified native selector; fixed RGB or black is retained."); automaticWarning = true; }
+            {
+                context.Unsupported(omitTextFill && context.AllowsLossy
+                    ? "Automatic shape text color uses the native default, which may become fixed after an editor save."
+                    : "Automatic shape text color has no qualified native selector; fixed RGB or black is retained.");
+                automaticWarning = true;
+            }
             await Start(A, kind).ConfigureAwait(false);
             if (language is not null) { await Attr("lang", language).ConfigureAwait(false); }
             // The enabled threshold covers the supported 1–409 pt sizes. Excel treats zero as off.
@@ -233,7 +250,7 @@ internal static class XlsxShapeWriter
             await Attr("u", font.Underline switch
             { "none" => "none", "double" => "dbl", _ => font.BoldShapeUnderline ? "heavy" : "sng" }).ConfigureAwait(false);
             await Attr("strike", font.Strike ? "sngStrike" : "noStrike").ConfigureAwait(false);
-            await DrawingShapeWriter.WriteSolidAsync(writer, font.Color ?? "000000", 100000).ConfigureAwait(false);
+            if (!omitTextFill) { await DrawingShapeWriter.WriteSolidAsync(writer, font.Color ?? "000000", 100000).ConfigureAwait(false); }
             if (underline is not null)
             {
                 await Start(A, "uFill").ConfigureAwait(false);
@@ -258,6 +275,8 @@ internal static class XlsxShapeWriter
             await End().ConfigureAwait(false);
         }
     }
+
+    private static bool IsUnboundAutomaticColor(FontSpec font) => font is { AutomaticColor: true, Color: null };
 
     private static string Alignment(string alignment, bool rightToLeft) => alignment switch
     {
