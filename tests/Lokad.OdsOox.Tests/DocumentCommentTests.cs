@@ -216,6 +216,41 @@ public sealed class DocumentCommentTests
     }
 
     [Fact]
+    public async Task TwoSeparatedRepliesInsideTheirRootKeepIndependentRanges()
+    {
+        var root = Annotation("root", "<dc:creator>Root</dc:creator>", "<text:p>Root body.</text:p>");
+        var first = Reply("first", "First");
+        var second = Reply("second", "Second");
+        const string firstEnd = """<office:annotation-end office:name="first"/>""";
+        const string secondEnd = """<office:annotation-end office:name="second"/>""";
+        const string rootEnd = """<office:annotation-end office:name="root"/>""";
+        using var source = Source("<text:p>" + root + "Lead " + first + "one" + firstEnd
+            + " gap " + second + "two" + secondEnd + " tail" + rootEnd + "</text:p>");
+        await DocumentOutputAssertions.Inspect(await Convert(source), path =>
+        {
+            var annotations = DocumentAnnotations.Read(path);
+            Assert.Empty(annotations.Errors);
+            AssertRange("Root", 0, 21);
+            AssertRange("First", 5, 8);
+            AssertRange("Second", 13, 16);
+            using var zip = ZipFile.OpenRead(path);
+            AssertOpenThreadLinks(zip, ["First", "Second"]);
+
+            void AssertRange(string author, int start, int end)
+            {
+                var comment = Assert.Single(annotations.Annotations, candidate => candidate.Author == author);
+                Assert.Equal(new DocumentPosition(0, start), comment.Start);
+                Assert.Equal(new DocumentPosition(0, end), comment.End);
+            }
+        });
+
+        static string Reply(string name, string author) =>
+            Annotation(name, $"<dc:creator>{author}</dc:creator>", "<text:p>Reply body.</text:p>")
+                .Replace("<office:annotation", """<office:annotation xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" loext:parent-name="root" """,
+                    StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ASharedPointReplyKeepsBothReferencesAndTheExactRootIdentity()
     {
         using var source = Source(PointReply("ordinary"));
