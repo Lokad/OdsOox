@@ -3,7 +3,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal readonly record struct TableCellLayout(bool VerticallyAligned, bool SupportsNamedIndents, long Width, long Height);
+internal readonly record struct TableCellLayout(bool VerticallyAligned, bool SupportsNamedIndents, long NamedTabWidth, long Width, long Height);
 
 internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocument, int availableWidth, int namedIndentBodyWidth,
     DocumentRevisions? revisions, bool? rowHeightIncludesBorders,
@@ -233,8 +233,13 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                 var widthBound = gridFits ? width ?? 0 : span == columns.Count && width is null ? tableWidth : 0;
                 var supportsNamedIndents = namedIndentGrid && !header && !repeated && !cellRepeated && span == 1 && height == 1
                     && rowHeight is null && cellFormat.Vertical is null or "top";
-                var layout = new TableCellLayout(cellFormat.Vertical is "center" or "bottom", supportsNamedIndents,
-                    widthBound - Inset(cellFormat.PaddingLeft, cellFormat.Left ?? format.Left) - Inset(cellFormat.PaddingRight, cellFormat.Right ?? format.Right),
+                var horizontalInsets = Inset(cellFormat.PaddingLeft, cellFormat.Left ?? format.Left)
+                    + Inset(cellFormat.PaddingRight, cellFormat.Right ?? format.Right);
+                var namedTabWidth = supportsNamedIndents && columns.Count == 1 && format.Alignment == "left"
+                    && format.LeftMargin is null or 0 && width is > 0 && width <= namedIndentBodyWidth
+                    ? width.Value - horizontalInsets : 0;
+                var layout = new TableCellLayout(cellFormat.Vertical is "center" or "bottom", supportsNamedIndents, namedTabWidth,
+                    widthBound - horizontalInsets,
                     height == 1 ? (rowHeight?.Twips ?? 0) - Inset(cellFormat.PaddingTop, cellFormat.Top ?? format.Top)
                         - Inset(cellFormat.PaddingBottom, cellFormat.Bottom ?? format.Bottom) : 0);
                 await StartCellAsync(painted, span, height > 1 ? "restart" : null, width).ConfigureAwait(false);
