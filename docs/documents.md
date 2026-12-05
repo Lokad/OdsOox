@@ -763,8 +763,10 @@ saved before that insertion.
 A qualified named `text:default-style-name` supplies new paragraphs through Footnote Text or Endnote
 Text, alongside distinct existing Writer Footnote or Endnote paragraph styles. Native name conflicts
 or incompatible parent layout leave native insertion behavior. Contextual spacing for new notes
-needs loss permission. Writer can retain direct spacing after a named-style edit and can differ
-in DOCX citation size and endnote pagination.
+needs loss permission. After a noncontextual creation style, a named contextual continuation
+qualifies with positive margins above and below and no explicit next style. Word follows later
+named-style edits. Writer can keep direct spacing on saved note paragraphs, starting with the
+second consecutive continuation in this profile. DOCX citation size and endnote pagination can differ.
 A named style that adds only an exact line height keeps that height editable in direct note
 continuation paragraphs, including one plain named child. The first, numbered paragraph keeps
 its direct line spacing.

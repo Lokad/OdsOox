@@ -279,7 +279,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             async Task WriteNoteCreationAsync(string id, string name, string kind, TextStyleDefinition parent)
             {
                 context.Part = "styles.xml";
-                if (styles.ParagraphFormat(parent).Paragraph.ContextualSpacing == true)
+                var contextualCreation = styles.ParagraphFormat(parent).Paragraph.ContextualSpacing == true;
+                if (contextualCreation)
                 {
                     context.Unsupported($"Writer can retain direct spacing on previously inserted {kind}s after a later edit to the named creation style.");
                 }
@@ -289,10 +290,18 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Value(writer, "name", name).ConfigureAwait(false);
                 await Value(writer, "basedOn", parent.Id).ConfigureAwait(false);
                 if (styles.NextParagraphStyle(parent) is { } next && next != parent
-                    && styles.ParagraphFormat(next) is { ControlsLayout: false, ListStyle: null, DefaultOutline: null,
-                        Paragraph.ContextualSpacing: not true })
+                    && styles.ParagraphFormat(next) is { ControlsLayout: false, ListStyle: null, DefaultOutline: null } format)
                 {
-                    await WriteNextStyleAsync(next).ConfigureAwait(false);
+                    if (format.Paragraph.ContextualSpacing != true)
+                    {
+                        await WriteNextStyleAsync(next).ConfigureAwait(false);
+                    }
+                    else if (!contextualCreation && next.Next is null && !next.UsesDirectMargins
+                        && next.Patch.Paragraph is { ContextualSpacing: true, Before: > 0, After: > 0 })
+                    {
+                        context.Unsupported($"Writer can retain direct spacing from the second consecutive continuation paragraph of an already saved {kind} after a later edit to its named continuation style.");
+                        await Value(writer, "next", next.Id).ConfigureAwait(false);
+                    }
                 }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }

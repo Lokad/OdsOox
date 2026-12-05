@@ -47,6 +47,74 @@ public sealed class NextParagraphStyleTests(NextParagraphStyleFixture fixture) :
     }
 
     [Theory]
+    [InlineData("footnote", "FootnoteText", true, false)]
+    [InlineData("endnote", "EndnoteText", true, false)]
+    [InlineData("footnote", "FootnoteText", false, false)]
+    [InlineData("endnote", "EndnoteText", true, true)]
+    public async Task NoteInsertionUsesTheNamedContextualContinuationWithLossPermission(
+        string kind, string roleId, bool pairedMargins, bool changesStyleAgain)
+    {
+        var bottom = pairedMargins ? "fo:margin-bottom=\"18pt\"" : "";
+        var next = changesStyleAgain ? "style:next-style-name=\"Create\"" : "";
+        var named = $"""
+            <style:style style:name="Create" style:family="paragraph" style:next-style-name="Follow">
+                <style:text-properties fo:font-size="20pt"/>
+            </style:style>
+            <style:style style:name="Follow" style:family="paragraph" {next}>
+                <style:paragraph-properties style:contextual-spacing="true" fo:margin-top="12pt" {bottom}/>
+                <style:text-properties fo:font-size="12pt"/>
+            </style:style>
+            <text:notes-configuration text:note-class="{kind}" text:default-style-name="Create"/>
+            """;
+        var qualifies = pairedMargins && !changesStyleAgain;
+        using var input = Package(named, "", "<text:p>future note</text:p>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var message = $"Writer can retain direct spacing from the second consecutive continuation paragraph of an already saved {kind} after a later edit to its named continuation style.";
+        if (qualifies)
+        {
+            using var strict = new MemoryStream();
+            var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+            var error = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.Convert(
+                input, strict, budget, strictSink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            var refusal = Assert.Single(strictSink.Diagnostics);
+            Assert.Equal(ConversionDiagnosticSeverity.Error, refusal.Severity);
+            Assert.Equal(ConversionDiagnosticCode.UnsupportedContent, refusal.Code);
+            Assert.Equal("styles.xml", refusal.Part);
+            Assert.Equal(message, refusal.Message);
+            Assert.Equal(0, budget.Current);
+            input.Position = 0;
+        }
+
+        using var output = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await TextDocumentConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        if (qualifies)
+        {
+            var warning = Assert.Single(sink.Diagnostics);
+            Assert.Equal(ConversionDiagnosticSeverity.Warning, warning.Severity);
+            Assert.Equal(ConversionDiagnosticCode.UnsupportedContent, warning.Code);
+            Assert.Equal("styles.xml", warning.Part);
+            Assert.Equal(message, warning.Message);
+        }
+        else { Assert.Empty(sink.Diagnostics); }
+
+        var bytes = output.ToArray();
+        await Inspect(bytes, _ => { });
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var styles = TextDocumentConversionTests.Read(zip, "word/styles.xml");
+        string? Id(XElement item) => (string?)item.Attribute(W + "styleId");
+        var role = Assert.Single(styles.Descendants(W + "style"), item => Id(item) == roleId);
+        var continuation = Style(styles, "Follow");
+        var companion = Style(styles, "Follow (contextual spacing)");
+        Assert.Equal(Id(Style(styles, "Create")), (string?)role.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal(qualifies ? Id(continuation) : null, (string?)role.Element(W + "next")?.Attribute(W + "val"));
+        Assert.Equal(Id(companion), (string?)Style(styles, "Create").Element(W + "next")?.Attribute(W + "val"));
+        Assert.Equal("1", (string?)continuation.Element(W + "pPr")?.Element(W + "contextualSpacing")?.Attribute(W + "val"));
+    }
+
+    [Theory]
     [InlineData("missing", "")]
     [InlineData("", "")]
     [InlineData("B", "<style:style style:name=\"B\" style:family=\"text\"/>")]
