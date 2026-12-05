@@ -196,13 +196,23 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
         context.Sheet = sheet;
         var depth = xml.Reader.Depth;
         var row = 1;
+        int? hiddenOutline = null;
         List<HiddenRows>? spans = null;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
-            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { break; }
+            if (reader.NodeType == XmlNodeType.EndElement)
+            {
+                if (reader.Depth == depth) { break; }
+                if (reader.Depth == hiddenOutline) { hiddenOutline = null; }
+            }
             if (reader.NodeType != XmlNodeType.Element) { continue; }
             if (xml.Is(Table, "table-rows") || xml.Is(Table, "table-header-rows")) { continue; }
+            if (xml.Is(Table, "table-row-group"))
+            {
+                if (!reader.IsEmptyElement && OdsTextTokens.IsCollapsedOutlineGroup(reader, context)) { hiddenOutline ??= reader.Depth; }
+                continue;
+            }
             if (reader.Depth == depth + 1 && sheet is not null && xml.Is(Table, "named-expressions"))
             { await lookupNames.ReadAsync(xml, sheet).ConfigureAwait(false); continue; }
             if (xml.Is(Table, "table-row"))
@@ -211,7 +221,7 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
                 if (repeat > MaxRows - row + 1)
                 { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The sheet exceeds the XLSX row bound."); }
                 var visibility = reader.GetAttribute("visibility", Table);
-                if (sheet is not null && (visibility is "collapse" or "filter"))
+                if (sheet is not null && (visibility is "collapse" or "filter" || hiddenOutline is not null))
                 {
                     if (spans is null)
                     {

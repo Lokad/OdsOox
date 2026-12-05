@@ -182,6 +182,10 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         var rowNumber = 1;
         var declaredColumns = 0;
         var rowsStarted = false;
+        var rowGroups = 0;
+        var columnGroups = 0;
+        int? hiddenRowGroup = null;
+        int? hiddenColumnGroup = null;
         int? headerRowDepth = null;
         int? headerColumnDepth = null;
         var headerRowStart = 0;
@@ -193,6 +197,19 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             if (reader.NodeType == XmlNodeType.EndElement)
             {
                 if (reader.Depth == depth) { break; }
+                if (reader.NamespaceURI == Table)
+                {
+                    if (reader.LocalName == "table-row-group")
+                    {
+                        rowGroups--;
+                        if (reader.Depth == hiddenRowGroup) { hiddenRowGroup = null; }
+                    }
+                    else if (reader.LocalName == "table-column-group")
+                    {
+                        columnGroups--;
+                        if (reader.Depth == hiddenColumnGroup) { hiddenColumnGroup = null; }
+                    }
+                }
                 if (reader.Depth == headerRowDepth)
                 {
                     if (rowNumber > headerRowStart) { sheets.SetPrintTitles(sheet, new(headerRowStart, rowNumber - 1), true); }
@@ -206,7 +223,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             }
             else if (xml.Is(Table, "table-row"))
             {
-                if (headerColumnDepth is not null) { context.Invalid("A column header container cannot contain rows."); }
+                if (headerColumnDepth is not null || columnGroups != 0) { context.Invalid("A column container cannot contain rows."); }
                 if (!rowsStarted)
                 {
                     await StartRowsAsync().ConfigureAwait(false);
@@ -214,12 +231,14 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 }
                 var repeat = Repetitions(reader.GetAttribute("number-rows-repeated", Table), MaxRows);
                 if (repeat > MaxRows - rowNumber + 1) { FormatLimit("The sheet exceeds the XLSX row bound."); }
-                var hidden = ReadVisibility(reader.GetAttribute("visibility", Table), filter?.CoversRows(rowNumber, repeat) == true);
+                var hidden = ReadVisibility(reader.GetAttribute("visibility", Table), filter?.CoversRows(rowNumber, repeat) == true)
+                    || hiddenRowGroup is not null;
                 var layoutName = reader.GetAttribute("style-name", Table);
                 var layout = styles.Layout(StyleFamily.Row, layoutName);
                 geometry.AddBreaks(rowNumber, repeat, layout, true);
                 var defaultStyle = ReadDefaultStyle(xml);
-                var format = new RowFormat(hidden, layoutName is null ? null : layout.Height, defaultStyle, layoutName is null ? null : layout.Optimal);
+                var format = new RowFormat(hidden, layoutName is null ? null : layout.Height, defaultStyle,
+                    layoutName is null ? null : layout.Optimal, Math.Min(rowGroups, 7));
                 viewport?.Rows(repeat, hidden, layout.Height);
                 xml.CheckAttributes((Table, "number-rows-repeated"), (Table, "visibility"), (Table, "style-name"), (Table, "default-cell-style-name"));
                 using var row = new RowBuffer(budget, context);
@@ -255,10 +274,10 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             }
             else if (xml.Is(Table, "table-column"))
             {
-                if (rowsStarted || headerRowDepth is not null) { context.Invalid("Column declarations must precede rows."); }
+                if (rowsStarted || headerRowDepth is not null || rowGroups != 0) { context.Invalid("Column declarations must precede rows."); }
                 var repeat = Repetitions(reader.GetAttribute("number-columns-repeated", Table), MaxColumns);
                 if (repeat > MaxColumns - declaredColumns) { FormatLimit("The sheet exceeds the XLSX column bound."); }
-                var hidden = ReadVisibility(reader.GetAttribute("visibility", Table), false);
+                var hidden = ReadVisibility(reader.GetAttribute("visibility", Table), false) || hiddenColumnGroup is not null;
                 var (layout, width) = styles.ColumnLayout(reader.GetAttribute("style-name", Table));
                 geometry.AddBreaks(declaredColumns + 1, repeat, layout, false);
                 CheckColumnSizing(layout);
@@ -271,6 +290,30 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 declaredColumns += repeat;
                 xml.CheckAttributes((Table, "number-columns-repeated"), (Table, "visibility"), (Table, "style-name"), (Table, "default-cell-style-name"));
                 await RequireEmptyAsync(xml).ConfigureAwait(false);
+            }
+            else if (xml.Is(Table, "table-row-group"))
+            {
+                if (headerColumnDepth is not null || columnGroups != 0) { context.Invalid("A column container cannot contain row outlines."); }
+                var collapsed = OdsTextTokens.IsCollapsedOutlineGroup(reader, context);
+                xml.CheckAttributes((Table, "display"));
+                context.Unsupported("Row outlines retain grouped cells, initial visibility and up to seven native levels. Separate group boundaries and collapse controls may differ.");
+                if (!reader.IsEmptyElement)
+                {
+                    rowGroups++;
+                    if (collapsed) { hiddenRowGroup ??= reader.Depth; }
+                }
+            }
+            else if (xml.Is(Table, "table-column-group"))
+            {
+                if (rowsStarted || headerRowDepth is not null || rowGroups != 0) { context.Invalid("Column outlines must precede rows."); }
+                var collapsed = OdsTextTokens.IsCollapsedOutlineGroup(reader, context);
+                xml.CheckAttributes((Table, "display"));
+                context.Unsupported("Column outline controls are omitted; column definitions and their initial visibility are retained.");
+                if (!reader.IsEmptyElement)
+                {
+                    columnGroups++;
+                    if (collapsed) { hiddenColumnGroup ??= reader.Depth; }
+                }
             }
             else if (xml.Is(Table, "table-header-rows"))
             {

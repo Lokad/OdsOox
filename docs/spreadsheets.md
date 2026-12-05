@@ -1880,7 +1880,7 @@ are outside the profile.
 
 Table, master and page layouts inherit within their declaring part. Absolute same-sheet
 unions keep all print cells. Page settings retain paper size, orientation, margins, order,
-centering, grid, headings, end comments, first-page numbering and contiguous print titles.
+centering, grid, headings, end comments, first-page numbering and contiguous top and left print titles.
 Margins default to zero, or 2 cm in a referenced Calc layout without workbook defaults.
 Exact Calc decimal-inch sizes identify A2–A6, ISO B4/B5, JIS B5/B6, C3–C6, C65, DL and
 #9–#11 envelopes. Exact standard measurements also identify #9–#12 and #14 envelopes.
@@ -1913,6 +1913,10 @@ frozen and movable panes and other preview splits use active-pane scrolling with
 Zoom defaults to 100%, or 60% in preview, and warns outside 10–400% before clamping. Fixed
 heights cover rows and empty ranges. Dynamic fitting and conflicting view and print-zero flags
 require loss permission.
+
+With loss permission, grouped rows keep their cells, formulas, initial visibility and up to
+seven native outline levels. Separate group boundaries and collapse controls can differ.
+Grouped columns keep their definitions and initial visibility. Their outline controls are omitted.
 
 Hidden sheets keep cells and references. A hidden saved tab yields to the next visible tab or
 nearest preceding one. With no saved tab, the first visible sheet opens. With loss permission,

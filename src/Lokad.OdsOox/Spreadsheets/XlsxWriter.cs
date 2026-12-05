@@ -244,7 +244,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
 
     public bool HasRowOutput(RowBuffer row, RowFormat format, SheetGeometry geometry)
     {
-        if (format.Hidden || format.Height is not null || format.Optimal is not null) { return true; }
+        if (format.Hidden || format.Height is not null || format.Optimal is not null || format.OutlineLevel != 0) { return true; }
         if (styles.RowFormat(format.Style) is not null) { return true; }
         foreach (var cell in row.Cells)
         {
@@ -268,7 +268,8 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         // All fields in these empty rows are invariant numbers or fixed markup.
         // Preserve the explicit row elements so that the sheet default cannot own their height.
         const string prefix = "<row r=\"";
-        var suffix = "\" ht=\"" + height.ToString("R", CultureInfo.InvariantCulture) + "\" customHeight=\"1\" />";
+        var outline = format.OutlineLevel == 0 ? "" : " outlineLevel=\"" + Invariant(format.OutlineLevel) + "\"";
+        var suffix = "\" ht=\"" + height.ToString("R", CultureInfo.InvariantCulture) + "\" customHeight=\"1\"" + outline + " />";
         var buffer = row.GetWriteBuffer();
         var maximumRowLength = prefix.Length + SheetGeometry.MaxRows.ToString(CultureInfo.InvariantCulture).Length + suffix.Length;
         var written = 0;
@@ -328,6 +329,8 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         await writer.WriteStartElementAsync(null, "row", Main).ConfigureAwait(false);
         await writer.WriteAttributeStringAsync(null, "r", null, Invariant(number)).ConfigureAwait(false);
         if (format.Hidden) { await writer.WriteAttributeStringAsync(null, "hidden", null, "1").ConfigureAwait(false); }
+        if (format.OutlineLevel != 0)
+        { await writer.WriteAttributeStringAsync(null, "outlineLevel", null, Invariant(format.OutlineLevel)).ConfigureAwait(false); }
         if (format.Height is { } height)
         {
             await writer.WriteAttributeStringAsync(null, "ht", null, height.ToString("R", CultureInfo.InvariantCulture)).ConfigureAwait(false);

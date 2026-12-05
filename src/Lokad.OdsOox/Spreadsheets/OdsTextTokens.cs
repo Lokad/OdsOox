@@ -43,6 +43,13 @@ internal static class OdsTextTokens
         }
     }
 
+    public static bool IsCollapsedOutlineGroup(XmlReader reader, ConversionContext context)
+    {
+        if (reader.GetAttribute("display", OdfPackage.Table) is not { } value) { return false; }
+        if (!OdfLexical.TryBoolean(value.Trim(), out var display)) { context.Invalid("The outline group display flag is invalid."); }
+        return !display;
+    }
+
     public static int Repetitions(string? value, int maximum, ConversionContext context)
     {
         if (value is null) { return 1; }
