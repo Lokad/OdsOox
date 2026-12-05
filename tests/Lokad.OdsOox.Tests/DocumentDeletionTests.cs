@@ -1150,6 +1150,54 @@ public sealed class DocumentDeletionTests
         Assert.Contains("cannot retain the note and its body", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("footnote", true)]
+    [InlineData("endnote", true)]
+    [InlineData("footnote", false)]
+    public async Task HistoricalNotePicturesFollowTheRestoredNoteStory(string family, bool inline)
+    {
+        var picture = TextDocumentImageTests.Frame("svg:width=\"30pt\" svg:height=\"18pt\"");
+        if (!inline) { picture = picture.Replace("as-char", "paragraph", StringComparison.Ordinal); }
+        var note = TextDocumentNoteTests.Note(family, "1", "<text:p>Before " + picture + " after.</text:p>", "");
+        var body = Content("<text:p>Before <text:change text:change-id='d'/> after.</text:p>",
+            Deletion($"<text:p>Removed {note} together.</text:p>"), null);
+        using var source = TextDocumentImageTests.ImagePackage(body, TextDocumentImageTests.InlineStyle, "", TextDocumentImageTests.Png, "image/png");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        await DocumentOutputAssertions.Inspect(output, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            if (!inline)
+            {
+                var deletion = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "del"));
+                Assert.Contains("Removed", string.Concat(deletion.Descendants(W + "delText").Select(text => text.Value)), StringComparison.Ordinal);
+                Assert.Null(zip.GetEntry($"word/{family}s.xml"));
+                return;
+            }
+
+            var paragraph = ReadHistoricalNoteParagraph(zip, family);
+            Assert.Equal("Before  after.", Text(paragraph));
+            XNamespace a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+            XNamespace wp = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
+            XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+            XNamespace opc = "http://schemas.openxmlformats.org/package/2006/relationships";
+            var placement = Assert.Single(paragraph.Descendants(wp + "inline"));
+            var id = (string?)Assert.Single(placement.Descendants(a + "blip")).Attribute(r + "embed");
+            Assert.NotNull(id);
+            var extent = Assert.Single(placement.Elements(wp + "extent"));
+            Assert.Equal("381000", (string?)extent.Attribute("cx"));
+            Assert.Equal("228600", (string?)extent.Attribute("cy"));
+            var instructions = Read(zip, $"word/_rels/{family}s.xml.rels").Descendants(opc + "Relationship");
+            var link = Assert.Single(instructions, relation => (string?)relation.Attribute("Id") == id);
+            var media = "word/" + (string?)link.Attribute("Target");
+            using var bytes = Assert.IsType<ZipArchiveEntry>(zip.GetEntry(media)).Open();
+            Assert.Equal(SHA256.HashData(TextDocumentImageTests.Png), SHA256.HashData(bytes));
+            Assert.Empty(Read(zip, "word/document.xml").Descendants(a + "blip"));
+        });
+        var message = inline ? "numbering later notes" : "cannot retain the note and its body";
+        Assert.Single(sink.Diagnostics, item => item.Message.Contains(message, StringComparison.Ordinal));
+    }
+
     private static XElement ReadHistoricalNoteParagraph(ZipArchive zip, string family)
     {
         var deletion = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "del"));

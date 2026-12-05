@@ -13,7 +13,72 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
 {
     public const string Draw = OdtGraphicStyleReader.Draw;
     private const string Svg = OdtGraphicStyleReader.Svg;
+    private static readonly (string Namespace, string Name)[] ImageAttributes =
+        [(DocumentLinks.Xlink, "href"), (DocumentLinks.Xlink, "type"), (DocumentLinks.Xlink, "show"),
+         (DocumentLinks.Xlink, "actuate"), (Draw, "mime-type")];
+
     public bool HasPossiblePictureClipping { get; private set; }
+
+    public static async Task<bool> ReadHistoricalPictureAsync(XmlPart xml)
+    {
+        var reader = xml.Reader;
+        if (reader.IsEmptyElement || reader.GetAttribute("anchor-type", OdfPackage.Text) != "as-char"
+            || reader.GetAttribute("width", Svg) is null || reader.GetAttribute("height", Svg) is null
+            || xml.FirstUnsupportedAttribute((Draw, "name"), (Draw, "style-name"), (Draw, "z-index"),
+                (OdfPackage.Text, "anchor-type"), (Svg, "width"), (Svg, "height")) is not null)
+        { return false; }
+
+        var depth = reader.Depth;
+        var image = false;
+        var title = false;
+        var description = false;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { return image; }
+            if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { return false; }
+            if (reader.NodeType != XmlNodeType.Element) { continue; }
+            if (!image && xml.Is(Draw, "image"))
+            {
+                if (reader.GetAttribute("href", DocumentLinks.Xlink) is not { } href
+                    || !href.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+                    || reader.GetAttribute("mime-type", Draw) is not (null or "image/png")
+                    || !EmbeddedImageLink(reader) || xml.FirstUnsupportedAttribute(ImageAttributes) is not null
+                    || !await ReadLeafAsync(false).ConfigureAwait(false))
+                { return false; }
+                image = true;
+            }
+            else if (!title && xml.Is(Svg, "title"))
+            {
+                if (xml.FirstUnsupportedAttribute() is not null || !await ReadLeafAsync(true).ConfigureAwait(false)) { return false; }
+                title = true;
+            }
+            else if (!description && xml.Is(Svg, "desc"))
+            {
+                if (xml.FirstUnsupportedAttribute() is not null || !await ReadLeafAsync(true).ConfigureAwait(false)) { return false; }
+                description = true;
+            }
+            else { return false; }
+        }
+        return false;
+
+        async Task<bool> ReadLeafAsync(bool text)
+        {
+            if (reader.IsEmptyElement) { return true; }
+            var childDepth = reader.Depth;
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == childDepth) { return true; }
+                if (reader.NodeType == XmlNodeType.Element || !text && reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+                { return false; }
+            }
+            return false;
+        }
+    }
+
+    private static bool EmbeddedImageLink(XmlReader reader)
+        => reader.GetAttribute("type", DocumentLinks.Xlink) is null or "simple"
+            && reader.GetAttribute("show", DocumentLinks.Xlink) is null or "embed"
+            && reader.GetAttribute("actuate", DocumentLinks.Xlink) is null or "onLoad";
     public Task<WordDrawingFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, int? pageLimit, WordParagraph? equationParagraph, bool textBoxBlock)
         => ReadAsync(xml, paragraph, pageLimit, false, equationParagraph, textBoxBlock);
     public Task<WordDrawingFrame?> ReadGroupedAsync(XmlPart xml) => ReadAsync(xml, new(), null, true, null, false);
@@ -110,9 +175,7 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                             Admit(href.Length * 8L);
                             candidate = images.Reference(href);
                             if (candidate is not null && declared is not null && declared != candidate.Media) { context.Invalid("An image element and its manifest disagree on media type."); }
-                            if (reader.GetAttribute("type", DocumentLinks.Xlink) is not (null or "simple")
-                                || reader.GetAttribute("show", DocumentLinks.Xlink) is not (null or "embed")
-                                || reader.GetAttribute("actuate", DocumentLinks.Xlink) is not (null or "onLoad"))
+                            if (!EmbeddedImageLink(reader))
                             { context.Unsupported("This embedded image link behavior is omitted."); candidate = null; }
                             representations.Add(candidate);
                         }
@@ -120,7 +183,7 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
                         // placeholders can use the unclipped frame size instead.
                         if (observePictureClipping && (candidate is null || candidate.Metrics.HasAnimationControl))
                         { HasPossiblePictureClipping = true; }
-                        xml.CheckAttributes((DocumentLinks.Xlink, "href"), (DocumentLinks.Xlink, "type"), (DocumentLinks.Xlink, "show"), (DocumentLinks.Xlink, "actuate"), (Draw, "mime-type"));
+                        xml.CheckAttributes(ImageAttributes);
                         if (!reader.IsEmptyElement)
                         {
                             var imageDepth = reader.Depth;

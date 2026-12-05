@@ -937,7 +937,8 @@ bookmarks. Direct text cross-references to live body bookmark ranges and direct 
 for document-wide strings keep their bindings. Direct citation references to surviving notes
 remain live in Word. Writer can keep the saved citation and discard its field on DOCX reopen.
 Direct decimal page counts in restored notes update with pagination. Word can save a
-provisional page count before layout. Unresolved cross-references and formula displays keep their saved text. Custom marks contain one to ten UTF-16 units without
+provisional page count before layout. Direct inline PNG pictures keep their own note
+relationships and editable dimensions. Unresolved cross-references and formula displays keep their saved text. Custom marks contain one to ten UTF-16 units without
 whitespace or control characters. References, bodies and text share one review action. Word can count pending automatic notes when
 numbering later notes. Writer can lose custom marks when reopening ODT history or keep
 them as separate text in DOCX. References to its ambiguous historical note placeholder

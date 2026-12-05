@@ -199,7 +199,13 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
             {
                 if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == textDepth) { return true; }
                 if (reader.NodeType != XmlNodeType.Element) { continue; }
-                if (!allowInline || reader.NamespaceURI != OdfPackage.Text) { return false; }
+                if (!allowInline) { return false; }
+                if (reader.Depth == textDepth + 1 && xml.Is(OdtFrameReader.Draw, "frame"))
+                {
+                    if (!await OdtFrameReader.ReadHistoricalPictureAsync(xml).ConfigureAwait(false)) { return false; }
+                    continue;
+                }
+                if (reader.NamespaceURI != OdfPackage.Text) { return false; }
                 switch (reader.LocalName)
                 {
                     case "span" when reader.Depth <= textDepth + 2
