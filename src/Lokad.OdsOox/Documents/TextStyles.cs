@@ -807,6 +807,25 @@ internal sealed class TextStyles : IDisposable
                     && outerBridge.Patch == WordStyleFormat.Empty)
             && UseNamedTabs(definition, format);
 
+    public bool UseNamedNoteEmphasis(TextStyleDefinition? definition, WordRunFormat format)
+    {
+        if (definition is not { Key.Scope: TextStyleScope.Named, NamedTabOwner: { } owner,
+                Patch.Run: { Bold: true, Italic: true, Color: not null } local }
+            || definition.Parent != owner.Key.Name
+            || SourceDefault.Run is { Bold: true } or { Italic: true }
+            || format is not { Shadow: null, Outline: null, Relief: null, Combination.Active.Mode: null,
+                AutomaticColor: false, Opacity: null or 100000 }
+            || format.Opacity != local.Opacity) { return false; }
+        // Native style bold and italic toggle. An already emphatic ancestor would
+        // change the initial rendering when the direct run overrides are removed.
+        for (var parent = owner; parent is not null; parent = FindNamed(true, parent.Parent))
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (parent.Patch.Run is { Bold: true } or { Italic: true }) { return false; }
+        }
+        return true;
+    }
+
     public bool StyleInheritsNamedTabs(TextStyleDefinition definition) => definition.UsesInheritedNamedTabs
         || definition.HasPlainNamedTabPath && definition.NamedTabOwner is { UsesNamedTabPath: true } owner
             && !ReferenceEquals(definition, owner);

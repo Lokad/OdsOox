@@ -288,7 +288,9 @@ indents, other partial overrides and replacement sets stay direct.
 Footnote and endnote continuation paragraphs can inherit all three positive indents and
 an outer-margin left stop without a leader, optionally followed by a centered stop with a
 dot leader. The named tab owner follows the indent owner through one or two plain named
-bridge styles. Its immediate child can set bold, italic or opaque text color.
+bridge styles. Its immediate child can set bold, italic or opaque text color. Plain Latin text follows edits to
+all three when the child sets them together and ancestor styles have no bold or italic.
+Explicit inline formatting stays direct.
 
 Word permits 64 records per set including clears, within ±22 inches after resolution. Paragraph
 defaults can select the outer margin with `text:relative-tab-stop-position` and set the global

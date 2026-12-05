@@ -28,11 +28,13 @@ internal sealed partial class WordParagraph : IDisposable
     private RevisionSource? formatting;
     private string? style;
     private WordRunFormat? bufferedFont;
+    private bool useNamedEmphasis;
+    private bool bufferedNamedEmphasis;
     private string? bufferedStyle;
     private WordHyperlink? link;
     private WordHyperlink? bufferedLink;
     private WordHyperlink? openLink;
-    private (WordRunFormat Font, string? Style, WordHyperlink? Link)? pendingSpace;
+    private (WordRunFormat Font, string? Style, WordHyperlink? Link, bool NamedEmphasis)? pendingSpace;
     private bool content;
     private bool fragmentWritten;
     private bool fragmentRawSpace;
@@ -151,7 +153,7 @@ internal sealed partial class WordParagraph : IDisposable
             using var history = new WordParagraph(writer, sourceFont, paragraphDefault, textDefault, trackScripts, bindStyles, revisions, source, links, combinationIds, budget, context);
             history.hiddenTextLineHeight = hiddenTextLineHeight.ForNestedContent();
             history.style = sourceStyle; history.link = sourceLink; history.content = sourceContent && precedingRawSpace != RawSpaceState.Written; history.textScript = sourceScript;
-            if (precedingRawSpace == RawSpaceState.Trimmed) { history.pendingSpace = (sourceFont, sourceStyle, sourceLink); }
+            if (precedingRawSpace == RawSpaceState.Trimmed) { history.pendingSpace = (sourceFont, sourceStyle, sourceLink, false); }
             await write(history).ConfigureAwait(false); await history.FinishAsync().ConfigureAwait(false);
             hiddenTextLineHeight.ObserveOpaqueContent(history.hiddenTextLineHeight.HasHiddenText);
         }
@@ -330,7 +332,7 @@ internal sealed partial class WordParagraph : IDisposable
                                 int read;
                                 while (reader.NodeType is XmlNodeType.Text or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace
                                     && (read = await reader.ReadValueChunkAsync(characters, 0, characters.Length).ConfigureAwait(false)) != 0)
-                                { await LiteralAsync(characters.AsMemory(0, read)).ConfigureAwait(false); }
+                                { await LiteralAsync(characters.AsMemory(0, read), false).ConfigureAwait(false); }
                             }
                             else if (token != "t") { await TokenAsync(token, false).ConfigureAwait(false); }
                         }
@@ -388,19 +390,19 @@ internal sealed partial class WordParagraph : IDisposable
         for (var index = 0; index < text.Length; index++)
         {
             if (text[index] is not (' ' or '\t' or '\r' or '\n')) { continue; }
-            await LiteralAsync(text.AsMemory(start, index - start)).ConfigureAwait(false);
+            await LiteralAsync(text.AsMemory(start, index - start), UseNamedEmphasisHere).ConfigureAwait(false);
             if (deletion is not null && content) { fragmentRawSpace = true; }
-            if (content && pendingSpace is null) { pendingSpace = (EffectiveFont, style, link); }
+            if (content && pendingSpace is null) { pendingSpace = (EffectiveFont, style, link, UseNamedEmphasisHere); }
             start = index + 1;
         }
-        await LiteralAsync(text.AsMemory(start)).ConfigureAwait(false);
+        await LiteralAsync(text.AsMemory(start), UseNamedEmphasisHere).ConfigureAwait(false);
     }
 
-    private async Task LiteralAsync(ReadOnlyMemory<char> text)
+    private async Task LiteralAsync(ReadOnlyMemory<char> text, bool useEmphasis)
     {
         if (text.Length == 0) { return; }
         await FlushSpaceAsync().ConfigureAwait(false);
-        await AppendAsync(text, EffectiveFont, style, link).ConfigureAwait(false);
+        await AppendAsync(text, EffectiveFont, style, link, useEmphasis).ConfigureAwait(false);
         content = true;
     }
 
@@ -413,7 +415,7 @@ internal sealed partial class WordParagraph : IDisposable
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var length = (int)Math.Min(count, spaces.Length);
-            await AppendAsync(spaces.AsMemory(0, length), EffectiveFont, style, link).ConfigureAwait(false);
+            await AppendAsync(spaces.AsMemory(0, length), EffectiveFont, style, link, UseNamedEmphasisHere).ConfigureAwait(false);
             count -= length;
         }
         content = true;
@@ -434,7 +436,8 @@ internal sealed partial class WordParagraph : IDisposable
         if (token == "br") { pendingNoteNumberGap = false; }
         await StartRunAsync().ConfigureAwait(false);
         var history = authored ? PriorRun(PreviousRunFont(), false) : null;
-        await WritePropertiesAsync(effective, style, 0, false, null, false, history).ConfigureAwait(false);
+        await WritePropertiesAsync(token == "tab" && UseNamedEmphasisHere ? InheritEmphasis(effective) : effective,
+            style, 0, false, null, false, history).ConfigureAwait(false);
         await DocxWriter.Start(writer, token).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await EndRunAsync().ConfigureAwait(false);
@@ -483,7 +486,7 @@ internal sealed partial class WordParagraph : IDisposable
         {
             guideParagraph.style = guideStyle;
             guideParagraph.rubyText = true;
-            await guideParagraph.LiteralAsync(guide.AsMemory()).ConfigureAwait(false);
+            await guideParagraph.LiteralAsync(guide.AsMemory(), false).ConfigureAwait(false);
             await guideParagraph.FinishAsync().ConfigureAwait(false);
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -496,7 +499,7 @@ internal sealed partial class WordParagraph : IDisposable
             baseParagraph.content = continued;
             baseParagraph.textScript = textScript;
             await writeBase(baseParagraph).ConfigureAwait(false);
-            if (baseParagraph.pendingSpace is { } trailing) { pendingSpace = (trailing.Font, trailing.Style, link); }
+            if (baseParagraph.pendingSpace is { } trailing) { pendingSpace = (trailing.Font, trailing.Style, link, false); }
             await baseParagraph.FinishAsync().ConfigureAwait(false);
             hiddenTextLineHeight.ObserveOpaqueContent(guideFont.Hidden == true || baseParagraph.hiddenTextLineHeight.HasHiddenText);
             textScript = baseParagraph.textScript;
@@ -585,7 +588,7 @@ internal sealed partial class WordParagraph : IDisposable
         content = true;
     }
 
-    public Task FieldCharactersAsync(string value) => LiteralAsync(value.AsMemory());
+    public Task FieldCharactersAsync(string value) => LiteralAsync(value.AsMemory(), false);
 
     public async Task BeginIndexAsync(WordField field)
     {
@@ -621,11 +624,11 @@ internal sealed partial class WordParagraph : IDisposable
     {
         if (pendingSpace is not { } pending) { return; }
         pendingSpace = null;
-        await AppendAsync(" ".AsMemory(), pending.Font, pending.Style, pending.Link).ConfigureAwait(false);
+        await AppendAsync(" ".AsMemory(), pending.Font, pending.Style, pending.Link, pending.NamedEmphasis).ConfigureAwait(false);
         await FlushMarkersAsync(RawSpaceState.Written).ConfigureAwait(false);
     }
 
-    private async Task AppendAsync(ReadOnlyMemory<char> text, WordRunFormat value, string? id, WordHyperlink? hyperlink)
+    private async Task AppendAsync(ReadOnlyMemory<char> text, WordRunFormat value, string? id, WordHyperlink? hyperlink, bool useEmphasis)
     {
         if (checkAutomaticIndent) { CheckAutomaticIndentText(value, id is not null || hyperlink is not null); }
         var combination = value.Combination.Active;
@@ -653,7 +656,7 @@ internal sealed partial class WordParagraph : IDisposable
             text = text[(await ReadKumimojiAsync(text, value, id, hyperlink).ConfigureAwait(false))..];
         }
         if (nativeCombination is not null && combinedLatinLetters >= 0) { ObserveCombinationText(text.Span); }
-        if (!text.IsEmpty) { await AppendRunAsync(text, value, id, hyperlink).ConfigureAwait(false); }
+        if (!text.IsEmpty) { await AppendRunAsync(text, value, id, hyperlink, useEmphasis).ConfigureAwait(false); }
     }
 
     public void TrackAutomaticIndent()
@@ -686,12 +689,14 @@ internal sealed partial class WordParagraph : IDisposable
         }
     }
 
-    private async Task AppendRunAsync(ReadOnlyMemory<char> text, WordRunFormat value, string? id, WordHyperlink? hyperlink)
+    private async Task AppendRunAsync(ReadOnlyMemory<char> text, WordRunFormat value, string? id, WordHyperlink? hyperlink, bool useEmphasis)
     {
-        if (bufferedFont != value || bufferedStyle != id || !ReferenceEquals(bufferedLink, hyperlink))
+        if (bufferedFont != value || bufferedStyle != id || !ReferenceEquals(bufferedLink, hyperlink)
+            || bufferedNamedEmphasis != useEmphasis)
         {
             await FlushRunAsync().ConfigureAwait(false);
             bufferedFont = value;
+            bufferedNamedEmphasis = useEmphasis;
             bufferedStyle = id;
             bufferedLink = hyperlink;
         }
@@ -819,7 +824,11 @@ internal sealed partial class WordParagraph : IDisposable
                 previousRun = prior;
             }
             var history = PriorRun(previousRun, script == TextScript.Complex && previousComplex);
-            await WritePropertiesAsync(format.ForTextCase(text, context), id, 0, false, nativeCombination,
+            var emitted = format.ForTextCase(text, context);
+            if (bufferedNamedEmphasis && script == TextScript.Latin
+                && OdfTextScript.Next(text, TextScript.Latin, context) == (text.Length, TextScript.Latin))
+            { emitted = InheritEmphasis(emitted); }
+            await WritePropertiesAsync(emitted, id, 0, false, nativeCombination,
                 script == TextScript.Complex && complex, history).ConfigureAwait(false);
             await DocxWriter.Start(writer, deletion is null || deletion.Moved ? "t" : "delText").ConfigureAwait(false);
             await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
@@ -1080,6 +1089,12 @@ internal sealed partial class WordParagraph : IDisposable
         return new((revisions ?? throw new InvalidOperationException("Formatting history requires its owner.")).Next(source),
             prior.Font, prior.Style, complexScript) { StyleOnly = source.StyleOnlyHistory || source.PriorInsertion is not null };
     }
+
+    public void UseNamedEmphasis() => useNamedEmphasis = true;
+
+    private bool UseNamedEmphasisHere => useNamedEmphasis && frames.Count == 0;
+    private static WordRunFormat InheritEmphasis(WordRunFormat value)
+        => value with { Bold = null, Italic = null, Color = null, AutomaticColor = null, Opacity = null };
 
     private WordRunFormat EffectiveFont => (style is null ? paragraphDefault : textDefault).Overlay(font);
 }

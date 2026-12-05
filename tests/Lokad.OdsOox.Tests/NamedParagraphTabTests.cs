@@ -345,25 +345,56 @@ public sealed class NamedParagraphTabTests
     {
         const string noteBody = """
             <text:p text:style-name="Emphasis">numbered<text:tab/>right</text:p>
-            <text:p text:style-name="Emphasis">continuation<text:tab/>right</text:p>
+            <text:p text:style-name="Emphasis">continuation <text:span text:style-name="Matching">fixed</text:span> tail <text:span text:style-name="Reset">reset</text:span><text:tab/>right</text:p>
             <text:p text:style-name="Size">size<text:tab/>right</text:p>
             """;
+        const string directText = """
+            <style:style style:name="Matching" style:family="text">
+              <style:text-properties fo:font-weight="bold" fo:font-style="italic" fo:color="#9e184d"/>
+            </style:style>
+            <style:style style:name="Reset" style:family="text">
+              <style:text-properties fo:font-weight="normal" fo:font-style="normal" fo:color="#284329"/>
+            </style:style>
+            """;
         var note = TextDocumentNoteTests.Note(kind, "1", noteBody, "");
-        using var source = Package("<text:p>call" + note + "</text:p>", "", Named(FixedCellTabStyles + TabEmphasisStyles));
+        using var source = Package("<text:p>call" + note + "</text:p>", directText, Named(FixedCellTabStyles + TabEmphasisStyles));
         using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
         var styles = Read(zip, "word/styles.xml");
         var emphasis = Style(styles, "Emphasis");
         var story = Read(zip, $"word/{part}.xml");
-        var continuation = Paragraph(story, "continuation");
+        var continuation = Assert.Single(story.Descendants(W + "p"),
+            paragraph => paragraph.Descendants(W + "t").Any(text => text.Value.Trim() == "continuation"));
         Assert.Equal(Id(emphasis), Binding(continuation));
         Assert.Empty(TabStops(emphasis));
         Assert.Empty(TabStops(continuation));
         Assert.Null(continuation.Element(W + "pPr")?.Element(W + "ind"));
 
+        foreach (var token in new[] { "continuation", "tail", "right" })
+        {
+            var properties = Properties(continuation, token);
+            Assert.Null(properties.Element(W + "b"));
+            Assert.Null(properties.Element(W + "i"));
+            Assert.Null(properties.Element(W + "color"));
+        }
+        CheckEmphasis(emphasis.Element(W + "rPr")!, "1", "9E184D");
+        CheckEmphasis(Properties(continuation, "fixed"), "1", "9E184D");
+        CheckEmphasis(Properties(continuation, "reset"), "0", "284329");
+        CheckEmphasis(Properties(Paragraph(story, "numbered"), "numbered"), "1", "9E184D");
+
         foreach (var direct in new[] { Paragraph(story, "numbered"), Paragraph(story, "size") })
         {
             Assert.Equal(["left:1440", "center:3360"], TabStops(direct));
             Assert.Equal("180", (string?)direct.Element(W + "pPr")?.Element(W + "ind")?.Attribute(W + "firstLine"));
+        }
+
+        static XElement Properties(XElement paragraph, string token) =>
+            Assert.Single(paragraph.Elements(W + "r"), run => run.Element(W + "t")?.Value.Trim() == token).Element(W + "rPr")!;
+
+        static void CheckEmphasis(XElement properties, string enabled, string color)
+        {
+            Assert.Equal(enabled, (string?)properties.Element(W + "b")?.Attribute(W + "val"));
+            Assert.Equal(enabled, (string?)properties.Element(W + "i")?.Attribute(W + "val"));
+            Assert.Equal(color, (string?)properties.Element(W + "color")?.Attribute(W + "val"));
         }
     }
 

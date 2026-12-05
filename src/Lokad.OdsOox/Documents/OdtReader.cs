@@ -942,6 +942,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         if ((moveFrom ?? moveTo) is { } fence) { await fence.StartMoveRangeAsync(writer).ConfigureAwait(false); }
         await continuation.StartAsync(writer, revision, first: true, columnBreak, context).ConfigureAwait(false);
         using var paragraph = new WordParagraph(writer, paragraphFont, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, ParagraphRevisions, deletionBody, links, combinationIds, budget, context);
+        if (ordinaryNoteContinuation && usesNamedTabs && markFont is null && styles.UseNamedNoteEmphasis(definition, format.Run))
+        { paragraph.UseNamedEmphasis(); }
         TrackLineHeightSettings(paragraph, continuation.Format.Run, continuation.MarkFont?.Font,
             continuation.List?.VisibleLabel == true || continuation.HasHiddenMark || revision is not null);
         if (!textBoxStory)

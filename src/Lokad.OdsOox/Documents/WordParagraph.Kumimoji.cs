@@ -53,7 +53,7 @@ internal sealed partial class WordParagraph
         if (combine) { nativeCombination = WordTextCombination.Kumimoji(combinationIds.Next(), characters.Count, kumimojiSize); }
         foreach (var character in characters)
         {
-            await AppendRunAsync(character.Value.ToString().AsMemory(), character.Format, character.Style, character.Link).ConfigureAwait(false);
+            await AppendRunAsync(character.Value.ToString().AsMemory(), character.Format, character.Style, character.Link, false).ConfigureAwait(false);
         }
         await FlushRunAsync().ConfigureAwait(false);
         nativeCombination = null;
