@@ -275,31 +275,20 @@ requires loss permission. Writer treats it as column keeping and moves the line 
 #### Tabs
 
 Custom stops replace inherited sets, including with an empty set. The leading indent is the
-default origin. Unindented LTR body paragraphs keep editable left, center and right stops
-through a named owner, an immediate named child or a plain named chain. This profile supports
-no leader, dot leaders, and with an explicit outer-margin origin, hyphen, underscore and middle-dot.
+default origin. The following named-style profiles keep stops editable.
 
-For outer-margin tabs, a non-root owner can inherit its positive leading indent from its
-immediate non-root named parent or set it directly. Intermediate and descendant styles can
-be empty or set only bold, italic or opaque text color. Bold and italic resets stay local.
-Right and first-line indents stay editable as a complete group. The owner can override either
-or both with nonnegative values when an ancestor supplies all three positive indents. Hanging
-indents, other partial overrides and replacement sets stay direct.
+| Paragraph | Stops and inheritance |
+| --- | --- |
+| Unindented LTR body | Left, center and right stops through the owner, its immediate named child or a plain named chain, with no leader or a dot leader. An explicit outer-margin origin also allows hyphen, underscore and middle-dot. |
+| Indented body with outer-margin stops | A non-root owner sets its positive leading indent or inherits it from its immediate non-root named parent. Intermediate styles and descendants can set only bold, italic or opaque color. Bold and italic resets stay local. Right and first-line indents remain editable in a complete group. The owner can override either or both with nonnegative values when an ancestor supplies three positive indents. Hanging indents, other partial overrides and replacement sets stay direct. |
+| Footnote or endnote continuation | Three positive indents and an outer-margin left stop without a leader, optionally followed by a centered dot-leader stop. The tab owner follows the indent owner through one or two plain named styles. Its immediate child can set bold, italic or opaque color. Plain Latin text follows edits to all three properties when the child sets them together and ancestors have no bold or italic. A new note can inherit both stops and all three indents on Return into its ordinary repeating successor. Inline formatting stays direct. |
 
-Footnote and endnote continuation paragraphs can inherit all three positive indents and
-an outer-margin left stop without a leader, optionally followed by a centered stop with a
-dot leader. The named tab owner follows the indent owner through one or two plain named
-bridge styles. Its immediate child can set bold, italic or opaque text color. Plain Latin text follows edits to
-all three when the child sets them together and ancestor styles have no bold or italic.
-An ordinary repeating successor can inherit the paired stops and all three indents when
-first used by Return in a new note. Explicit inline formatting stays direct.
-
-Word permits 64 records per set including clears, within ±22 inches after resolution. Paragraph
-defaults can select the outer margin with `text:relative-tab-stop-position` and set the global
-interval with `style:tab-stop-distance`. The ODF 1.4 position setting overrides a conflicting
-legacy flag with a warning. Ordinary styles ignore both attributes. The default graphic style's
-`loext:tab-stop-distance="0"` uses the global interval for drawing labels. Cell-default intervals,
-other placements and positive extension values need loss permission.
+Word allows 64 records per set, including clears, within ±22 inches after resolution.
+Paragraph defaults select the outer margin with `text:relative-tab-stop-position` and set
+the global interval with `style:tab-stop-distance`. The ODF 1.4 position wins over a
+conflicting legacy flag with a warning. Ordinary styles ignore both attributes. The default
+graphic style's `loext:tab-stop-distance="0"` uses the global interval for drawing labels.
+Cell-default intervals, other placements and positive extension values need loss permission.
 
 `TabOverflow` applies to custom stops. `TabOverMargin` and `TabOverSpacing` also apply to automatic
 stops. These settings require loss permission even if a later edit activates them. Zero intervals
