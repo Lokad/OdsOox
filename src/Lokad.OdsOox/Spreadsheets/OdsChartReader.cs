@@ -1243,7 +1243,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var automaticClusteredColumns = worksheetDateColumn && qualifiedPlotAttributes && !plotVertical
                     && grouping == ChartGrouping.Standard && !manualPosition && !manualSize
                     && style?.HasThreeDimensionalProperty != true && style?.BlankMode is (null or ChartBlankMode.Gap);
-                qualifiedDateColumnPlot = automaticClusteredColumns && lineSeriesStart is null
+                qualifiedDateColumnPlot = automaticClusteredColumns && !smooth
                     && secondaryXAxis is null && secondaryYAxis is null;
                 qualifiedSecondaryColumnPlot = automaticClusteredColumns && style?.HasBarAxisGrouping != true
                     && secondaryXAxis is null && HasDefaultColumnSpacing(yAxis?.Style) && HasDefaultColumnSpacing(secondaryYAxis?.Style);
