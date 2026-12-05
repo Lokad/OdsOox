@@ -84,11 +84,13 @@ internal sealed partial class OpenFormula
 
         var scope = new LetScope("_xlpm.numeric.", nested: false);
         var number = scope.Bind("raw", input);
-        var mapped = MapCriteriaAreaCount(range, bounds, position =>
+        var mapped = MapCriteriaAreaCount(range, bounds, indices =>
         {
+            var position = $"INDEX({range},{indices})";
             var entry = new LetScope(scope.Prefix, nested: false);
             var sample = entry.Bind("value", position);
-            return entry.Finish(BareNumericCriteriaMatch(sample, number), logical: false, out _);
+            var match = entry.Finish(BareNumericCriteriaMatch(sample, number), logical: false, out _);
+            return SkipBlankCriteriaCell(position, match);
         });
         var excel = scope.Finish($"IF(ISERROR({number}),{number},{GuardCriteriaReference(references, mapped)})", logical: false, out _);
         var expression = GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF({CalcRegexAvailable},{calc},{excel})");
@@ -107,12 +109,8 @@ internal sealed partial class OpenFormula
         const string column = "_xlpm.numeric.column";
         var horizontal = bounds.First.Row == bounds.Last.Row;
         var rectangle = !horizontal && bounds.First.Column != bounds.Last.Column;
-        var position = horizontal ? $"INDEX({range},1,{row})"
-            : $"INDEX({range},{row},{(rectangle ? column : "1")})";
-
-        // Query the live reference for blankness before binding its value.
-        // An absent cell would otherwise materialize as zero.
-        var mapped = Count(row, horizontal ? "COLUMNS" : "ROWS", $"IF(ISBLANK({position}),0,{match(position)})");
+        var indices = horizontal ? $"1,{row}" : $"{row},{(rectangle ? column : "1")}";
+        var mapped = Count(row, horizontal ? "COLUMNS" : "ROWS", match(indices));
         // Each column produces a scalar count. Neither MAP needs a vector as long as the area.
         return rectangle ? Count(column, "COLUMNS", mapped) : mapped;
 
@@ -122,6 +120,10 @@ internal sealed partial class OpenFormula
             return $"SUM(_xlfn.MAP(_xlfn.SEQUENCE({dimension}({range})),{point}))";
         }
     }
+
+    // Query the live reference before reading the value, which would materialize an absent cell as zero.
+    private static string SkipBlankCriteriaCell(string position, string value)
+        => $"IF(ISBLANK({position}),0,{value})";
 
     private string? TryCompileCertifiedTextNumericCountIf(MappedCall call, string range, FormulaArea bounds)
     {
@@ -158,12 +160,14 @@ internal sealed partial class OpenFormula
         var spelling = new LetScope(scope.Prefix, nested: false);
         var text = spelling.Bind("text", $$"""IF({{raw}}<0,"-","")&IF({{kind}}=1,{{integers}},{{fractions}})""");
 
-        var mapped = MapCriteriaAreaCount(range, bounds, position =>
+        var mapped = MapCriteriaAreaCount(range, bounds, indices =>
         {
+            var position = $"INDEX({range},{indices})";
             var entry = new LetScope("_xlpm.numeric.", nested: false);
             var sample = entry.Bind("value", position);
             var fromText = $"IF(ISTEXT({sample}),--EXACT({sample},{text}),0)";
-            return entry.Finish(TypedNumericCriteriaMatch(sample, raw, fromText), logical: false, out _);
+            var match = entry.Finish(TypedNumericCriteriaMatch(sample, raw, fromText), logical: false, out _);
+            return SkipBlankCriteriaCell(position, match);
         });
         var count = spelling.Finish(mapped, logical: false, out _);
         var native = NativeCall(call.Name, [range, "\"=\"" + "&" + criterion.Input]);
@@ -209,15 +213,21 @@ internal sealed partial class OpenFormula
     {
         var count = offset == 0;
         if (call.Name is not ("COUNTIFS" or "SUMIFS" or "AVERAGEIFS")
-            || call.Arguments.Count != offset + 4 || !IsCalcWorksheetFormula()
-            || !IsLocalCriteriaVector(call.Arguments[offset], out var height)
-            || !IsLocalCriteriaVector(call.Arguments[offset + 2], out var secondHeight) || secondHeight != height
+            || call.Arguments.Count != offset + 4 || !IsCalcWorksheetFormula())
+        { return null; }
+
+        var firstArea = call.Arguments[offset];
+        var secondArea = call.Arguments[offset + 2];
+        var columns = IsLocalCriteriaVector(firstArea, out var height)
+            && IsLocalCriteriaVector(secondArea, out var secondHeight) && secondHeight == height;
+        var bounds = count && !columns ? AlignedCriteriaArea(firstArea, secondArea) : null;
+        if (!columns && bounds is null
             || !count && (!IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) || valueHeight != height)
             || ReadBareNumericCriterion(call, offset + 1) is not { } first
             || ReadBareNumericCriterion(call, offset + 3) is not { } second)
         { return null; }
 
-        var range = count ? basis : TokenText(call.Arguments[offset]);
+        var range = count ? basis : TokenText(firstArea);
         var other = TokenText(call.Arguments[offset + 2]);
         var scope = new LetScope("_xlpm.numeric.", nested: false);
         var firstNumber = scope.Bind("first", first.Input);
@@ -226,22 +236,31 @@ internal sealed partial class OpenFormula
         const string sample = "_xlpm.numeric.value";
         const string threshold = "_xlpm.numeric.raw";
         var match = scope.Bind("match", FutureCall("LAMBDA", [sample, threshold, BareNumericCriteriaMatch(sample, threshold)]));
-        var point = FutureCall("LAMBDA", [row, $"IF({Match(range, firstNumber)},{Match(other, secondNumber)},0)"]);
-        var mapped = $"_xlfn.MAP(_xlfn.SEQUENCE(ROWS({range})),{point})";
         var valueReference = $"ISREF({basis})";
         var size = $"ROWS({range})=ROWS({other})";
         var calcReferences = $"ISREF({first.Reference}),ISREF({second.Reference})";
-        var result = $"SUM({mapped})";
+        string result;
+        if (bounds is { } area)
+        {
+            size = $"AND({size},COLUMNS({range})=COLUMNS({other}))";
+            result = MapCriteriaAreaCount(range, area, PairAt);
+        }
+        else
+        {
+            var point = FutureCall("LAMBDA", [row, PairAt(row + ",1")]);
+            var mapped = $"_xlfn.MAP(_xlfn.SEQUENCE(ROWS({range})),{point})";
+            if (count) { result = $"SUM({mapped})"; }
+            else
+            {
+                var mask = scope.Bind("selected", mapped);
+                result = "_xlfn.LET(" + CompileCriteriaGroupReduction(call.Name, mask, basis, "_xlpm.val") + ")";
+                size = $"AND({size},ROWS({basis})=ROWS({range}))";
+                calcReferences += "," + valueReference;
+            }
+        }
         var native = NativeCall(call.Name, count
             ? [range, first.Input, other, second.Input]
             : [basis, range, first.Input, other, second.Input]);
-        if (!count)
-        {
-            var mask = scope.Bind("selected", mapped);
-            result = "_xlfn.LET(" + CompileCriteriaGroupReduction(call.Name, mask, basis, "_xlpm.val") + ")";
-            size = $"AND({size},ROWS({basis})=ROWS({range}))";
-            calcReferences += "," + valueReference;
-        }
         var rendered = scope.Finish(result, logical: false, out _);
         var sized = $$"""IF({{size}},{{rendered}},VALUE("range size"))""";
         if (!count) { sized = GuardCriteriaReference(valueReference, sized); }
@@ -255,11 +274,24 @@ internal sealed partial class OpenFormula
         context.Unsupported($"The XLSX {call.Name} retains two live numeric equality criteria. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.");
         return expression;
 
-        string Match(string area, string number)
+        string PairAt(string indices)
+            => $"IF({Match(range, firstNumber, indices)},{Match(other, secondNumber, indices)},0)";
+
+        string Match(string area, string number, string indices)
         {
-            var position = $"INDEX({area},{row},1)";
-            return $"IF(ISBLANK({position}),0,{match}({position},{number}))";
+            var position = $"INDEX({area},{indices})";
+            return SkipBlankCriteriaCell(position, $"{match}({position},{number})");
         }
+    }
+
+    private FormulaArea? AlignedCriteriaArea((int Start, int End) first, (int Start, int End) second)
+    {
+        if (!IsDirectLocalCriteriaArea(first) || !IsDirectLocalCriteriaArea(second)
+            || tokens[Unwrap(first).Start].Area is not { } left || !IsForwardCriteriaArea(left)
+            || tokens[Unwrap(second).Start].Area is not { } right || !IsForwardCriteriaArea(right))
+        { return null; }
+        return left.Last.Row - left.First.Row == right.Last.Row - right.First.Row
+            && left.Last.Column - left.First.Column == right.Last.Column - right.First.Column ? left : null;
     }
 
     private string? TryCompileMixedLiveNumericCriteria(MappedCall call, int offset, string basis)

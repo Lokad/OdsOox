@@ -526,6 +526,52 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("[.B2:.D2]", "[.B4:.D4]", "B2:D2", "B4:D4", "1,_xlpm.numeric.row")]
+    [InlineData("[.B2:.D3]", "[.B4:.D5]", "B2:D3", "B4:D5", "_xlpm.numeric.row,_xlpm.numeric.column")]
+    [InlineData("[.B2:.D3]", "[.B4:.C6]", "B2:D3", "B4:C6", "")]
+    [InlineData("[.B2]", "[.B4]", "B2", "B4", "")]
+    public async Task CalcCountIfsPairsAlignedCriteriaCellsAcrossWorksheetAxes(
+        string first, string second, string firstCells, string secondCells, string indices)
+    {
+        using var input = Input($"COUNTIFS({first};N([.H2]);{second};N([.H3]))");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        using var refused = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, refused,
+            new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(193, refused.Length);
+
+        input.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        var message = Assert.Single(strict.Diagnostics).Message;
+        Assert.Equal(message, Assert.Single(lossy.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        if (indices.Length != 0)
+        {
+            Assert.Contains("retains two live numeric equality criteria", message);
+            var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+            Assert.Equal("array", (string?)formula.Attribute("t"));
+            Assert.Contains($"AND(ROWS({firstCells})=ROWS({secondCells}),COLUMNS({firstCells})=COLUMNS({secondCells}))", formula.Value);
+            Assert.Contains($"IF(ISBLANK(INDEX({firstCells},{indices})),0", formula.Value);
+            Assert.Contains($"IF(ISBLANK(INDEX({secondCells},{indices})),0", formula.Value);
+            Assert.Contains($"SUM(_xlfn.MAP(_xlfn.SEQUENCE(COLUMNS({firstCells}))", formula.Value);
+        }
+        else
+        {
+            Assert.Contains("dynamic criteria are omitted", message);
+            Assert.Null(cell.Element(S + "f"));
+        }
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("SUMIFS", "[.A2:.A9]", true)]
     [InlineData("AVERAGEIFS", "[.A2:.A9]", true)]
     [InlineData("AVERAGEIFS", "[.A2:.A8]", false)]
