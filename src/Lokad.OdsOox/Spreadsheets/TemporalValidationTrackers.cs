@@ -91,11 +91,15 @@ internal sealed partial class SpreadsheetValidations
         }
         var trackCalcCorners = calcProducer && SupportsDefaultCalendarA1TemporalTracker;
         return IsOutsideCornerTemporalPair(lower, upper) && (operation == "between" || allowEmpty || trackCalcCorners)
-            || trackCalcCorners && IsOutsideCornerTemporalPair(upper, lower);
+            || trackCalcCorners && (IsOutsideCornerTemporalPair(upper, lower)
+                || IsCrossedCornerTemporalPair(lower, upper) || IsCrossedCornerTemporalPair(upper, lower));
     }
 
     private static bool IsOutsideCornerTemporalPair(OpenFormula.LocalValidationOffset first, OpenFormula.LocalValidationOffset second)
         => first is { Row: < 0, Column: < 0 } && second is { Row: > 0, Column: > 0 };
+
+    private static bool IsCrossedCornerTemporalPair(OpenFormula.LocalValidationOffset first, OpenFormula.LocalValidationOffset second)
+        => first is { Row: < 0, Column: > 0 } && second is { Row: > 0, Column: < 0 };
 
     private static bool IsOpposedSameRowTemporalInterval(OpenFormula.LocalValidationOffset lower,
         OpenFormula.LocalValidationOffset upper, string operation)
@@ -113,24 +117,30 @@ internal sealed partial class SpreadsheetValidations
             || origin.Row != binding.FirstRow || origin.Column != binding.FirstColumn
             || !origin.Sheet.Equals(sheet, StringComparison.OrdinalIgnoreCase))
         { return null; }
-        var reversedCorners = calcProducer && SupportsDefaultCalendarA1TemporalTracker
-            && IsOutsideCornerTemporalPair(second.Offset, first.Offset);
+        var trackCalcCorners = calcProducer && SupportsDefaultCalendarA1TemporalTracker;
+        var reversedCorners = trackCalcCorners && (IsOutsideCornerTemporalPair(second.Offset, first.Offset)
+            || IsCrossedCornerTemporalPair(second.Offset, first.Offset));
         if (reversedCorners) { (first, second) = (second, first); }
+
+        var crossedCorners = trackCalcCorners && IsCrossedCornerTemporalPair(first.Offset, second.Offset);
         if (!FitsGroupedTemporalRange(condition.Type, first, binding)
             || origin.Row + first.Offset.Row < 1 || origin.Column + first.Offset.Column < 1
-            || binding.LastRow + second.Offset.Row > SheetGeometry.MaxRows || binding.LastColumn + second.Offset.Column > SheetGeometry.MaxColumns)
+            || binding.LastRow + second.Offset.Row > SheetGeometry.MaxRows || binding.LastColumn + second.Offset.Column > SheetGeometry.MaxColumns
+            || crossedCorners && (origin.Column + second.Offset.Column < 1
+                || binding.LastColumn + first.Offset.Column > SheetGeometry.MaxColumns))
         { return null; }
         var blankDeniedCorners = condition.Operator == "notBetween" && !binding.Rule.AllowEmpty
             && first.Offset is { Row: < 0, Column: < 0 };
-        if (reversedCorners || blankDeniedCorners)
+        if (reversedCorners || blankDeniedCorners || crossedCorners)
         {
             var height = binding.LastRow - binding.FirstRow;
             var width = binding.LastColumn - binding.FirstColumn;
             var overlapsRows = second.Offset.Row <= height;
-            var overlapsColumns = second.Offset.Column <= width;
-            // Each translated bound stays outside the recipient rectangle in the newly tracked edge cases.
+            var overlapsColumns = Math.Abs(second.Offset.Column) <= width;
+            // Each translated bound stays outside the recipient rectangle for crossed corners and edge cases.
             if (overlapsRows && overlapsColumns
-                || (overlapsRows || overlapsColumns) && -first.Offset.Row <= height && -first.Offset.Column <= width)
+                || (crossedCorners || overlapsRows || overlapsColumns)
+                    && -first.Offset.Row <= height && Math.Abs(first.Offset.Column) <= width)
             { return null; }
         }
         var owner = workbook.IndexOfSheet(sheet);
