@@ -181,6 +181,15 @@ heading levels, local sizes and spacing survive, and the faces follow the
 editable Heading style. Writer's document-wide built-in style policy remains
 diagnosed.
 
+The same Writer configuration keeps unused Quotations and First Line Indent
+available when their native parent styles qualify. Quotations follows Normal
+for typography and keeps equal side insets and local spacing. Body Text First
+Indent keeps its local indent and follows Body Text for typography and spacing in
+Word, including after saving and reopening. Writer keeps the indent, line spacing
+and inherited face on the converted paragraphs. After a Body Text margin edit,
+those paragraphs can retain their initial vertical margins when reopened in Writer.
+Existing competing style names keep ownership of their roles.
+
 Faces and direct script-specific names carry roman, swiss, modern, script, decorative
 and fixed or variable pitch hints. Direct hints need a name on the same element.
 Matching names merge complementary hints. Conflicts keep the first native hint or

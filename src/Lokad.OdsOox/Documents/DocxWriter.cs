@@ -114,8 +114,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         foreach (var part in properties.Parts)
         { await WritePartAsync("docProps/" + part.Name + ".xml", writer => properties.WriteAsync(writer, part.Name)).ConfigureAwait(false); }
         tables.PrepareWordNames(budget);
-        var writerHeadings = settings.KeepsWriterBuiltInStyleDefaults && source.HasWriterBuiltInStyleProfile
-            ? WriterHeadingDefaults.TryBind(styles, numbering) : null;
+        var writerStyleDefaults = settings.KeepsWriterBuiltInStyleDefaults && source.HasWriterBuiltInStyleProfile;
+        var writerHeadings = writerStyleDefaults ? WriterHeadingDefaults.TryBind(styles, numbering) : null;
         await WritePartAsync("word/styles.xml", async writer =>
         {
             var sourcePart = context.Part; context.Part = styles.DefaultSourcePart;
@@ -239,6 +239,15 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 { await ContextualStyleAsync(definition.Id, styles.WordContextualName(definition), next).ConfigureAwait(false); }
             }
             if (writerHeadings is { } headings) { await WriteWriterHeadingsAsync(writer, headings).ConfigureAwait(false); }
+            if (writerStyleDefaults)
+            {
+                foreach (var style in WriterBodyFormattingDefaults.Select(styles, context.CancellationToken))
+                {
+                    await StartWriterEditingStyleAsync(writer, style.Id, style.Name, style.ParentId, null).ConfigureAwait(false);
+                    await WriteParagraphPropertiesAsync(writer, null, style.Format, null, null, styles.RelativeTabs, context).ConfigureAwait(false);
+                    await writer.WriteEndElementAsync().ConfigureAwait(false);
+                }
+            }
             for (var level = 0; level < source.IndexEntryStyles.Count; level++)
             {
                 if (source.IndexEntryStyles[level] is not { } entry) { continue; }
@@ -943,14 +952,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         async Task WriteStyle(string id, string name, WordParagraphFormat paragraph, WordListParagraph? list, int size, bool bold, bool italic)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            await Start(writer, "style").ConfigureAwait(false);
-            await Attribute(writer, "type", "paragraph").ConfigureAwait(false);
-            await Attribute(writer, "styleId", id).ConfigureAwait(false);
-            await Value(writer, "name", name).ConfigureAwait(false);
-            await Value(writer, "basedOn", headings.Parent).ConfigureAwait(false);
-            await Value(writer, "next", headings.Next).ConfigureAwait(false);
-            await Start(writer, "qFormat").ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
+            await StartWriterEditingStyleAsync(writer, id, name, headings.Parent, headings.Next).ConfigureAwait(false);
             await WriteParagraphPropertiesAsync(writer, null, paragraph, list, null, styles.RelativeTabs, context).ConfigureAwait(false);
             var fontSize = new OdtFontSize(size, FontSizeKind.Absolute);
             await WriteStyleRunPropertiesAsync(writer, new()
@@ -960,6 +962,18 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             }).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
+    }
+
+    private static async Task StartWriterEditingStyleAsync(XmlWriter writer, string id, string name, string parent, string? next)
+    {
+        await Start(writer, "style").ConfigureAwait(false);
+        await Attribute(writer, "type", "paragraph").ConfigureAwait(false);
+        await Attribute(writer, "styleId", id).ConfigureAwait(false);
+        await Value(writer, "name", name).ConfigureAwait(false);
+        await Value(writer, "basedOn", parent).ConfigureAwait(false);
+        if (next is not null) { await Value(writer, "next", next).ConfigureAwait(false); }
+        await Start(writer, "qFormat").ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
     private Task WriteStyleRunPropertiesAsync(XmlWriter writer, WordRunFormat format)

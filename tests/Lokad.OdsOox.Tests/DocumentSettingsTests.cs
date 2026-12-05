@@ -69,6 +69,61 @@ public sealed class DocumentSettingsTests
     }
 
     [Theory]
+    [InlineData("writer-default.odt", "ordinary")]
+    [InlineData("writer-odf13.odt", "quote-collision")]
+    [InlineData("writer-default.odt", "disabled")]
+    public async Task OrdinaryBodyEditingStylesKeepTheirLocalGeometryAndNamedParents(string sourceName, string policy)
+    {
+        using var source = Copy(await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "fixtures", "producer", sourceName)));
+        if (policy == "disabled")
+        {
+            Change(source, "settings.xml", settings => Assert.Single(settings.Descendants(C + "config-item"),
+                item => (string?)item.Attribute(C + "name") == "StylesNoDefault").Value = "true");
+        }
+        else if (policy == "quote-collision")
+        {
+            XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+            XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+            Change(source, "styles.xml", styles => Assert.Single(styles.Descendants(office + "styles")).Add(
+                new XElement(style + "style", new XAttribute(style + "name", "CustomQuoted"),
+                    new XAttribute(style + "display-name", "Quotations"), new XAttribute(style + "family", "paragraph"))));
+        }
+
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(source, UnsupportedContentHandling.AllowLossy, diagnostics);
+        Assert.Single(diagnostics.Diagnostics, item => item.Message.Contains("StylesNoDefault", StringComparison.Ordinal));
+        using var package = new ZipArchive(new MemoryStream(output));
+        var styles = TextDocumentConversionTests.Read(package, "word/styles.xml").Root!;
+        string? Value(XElement? node, string key) => (string?)node?.Element(W + key)?.Attribute(W + "val");
+        XElement? Named(string id) => styles.Elements(W + "style").SingleOrDefault(style => (string?)style.Attribute(W + "styleId") == id);
+        string? Owner(string name) => (string?)Assert.Single(styles.Elements(W + "style"), style => Value(style, "name") == name).Attribute(W + "styleId");
+        var quote = Named("WriterQuotations");
+        var first = Named("BodyTextFirstIndent");
+        Assert.Null(Named("WriterHangingIndent"));
+        if (policy == "ordinary")
+        {
+            Assert.NotNull(quote);
+            Assert.Equal(Owner("Normal"), Value(quote, "basedOn"));
+            var paragraph = quote.Element(W + "pPr");
+            Assert.Equal("567", (string?)paragraph?.Element(W + "ind")?.Attribute(W + "left"));
+            Assert.Equal("567", (string?)paragraph?.Element(W + "ind")?.Attribute(W + "right"));
+            Assert.Equal("283", (string?)paragraph?.Element(W + "spacing")?.Attribute(W + "after"));
+            Assert.Null(quote.Element(W + "rPr"));
+        }
+        else { Assert.Null(quote); }
+        if (policy != "disabled")
+        {
+            Assert.NotNull(first);
+            Assert.Equal(Owner("Body Text"), Value(first, "basedOn"));
+            var paragraph = first.Element(W + "pPr");
+            Assert.Equal("283", (string?)paragraph?.Element(W + "ind")?.Attribute(W + "firstLine"));
+            Assert.Null(paragraph?.Element(W + "spacing"));
+            Assert.Null(first.Element(W + "rPr"));
+        }
+        else { Assert.Null(first); }
+    }
+
+    [Theory]
     [InlineData(null, "0")]
     [InlineData("footnote", "false")]
     [InlineData("endnote", " 1 ")]
