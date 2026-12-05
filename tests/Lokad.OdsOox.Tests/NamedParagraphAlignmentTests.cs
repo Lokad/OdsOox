@@ -405,6 +405,64 @@ public sealed class NamedParagraphAlignmentTests
     }
 
     [Theory]
+    [InlineData("left", false, false, true)]
+    [InlineData("left", false, true, true)]
+    [InlineData("left", true, false, false)]
+    [InlineData("right", false, false, false)]
+    public async Task NamedPhysicalRightKeepsLocalSpacingAndIndependentLeftReset(
+        string resetAlignment, bool contextual, bool childFirst, bool inherits)
+    {
+        const string prefix = """
+            <style:style style:name="Owner" style:family="paragraph">
+              <style:paragraph-properties fo:text-align="right" style:writing-mode="lr-tb"/>
+            </style:style>
+            <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner"/>
+            """;
+        var named = prefix + $"""
+            <style:style style:name="Spaced" style:family="paragraph" style:parent-style-name="Owner">
+              <style:paragraph-properties fo:margin-top="8pt" fo:margin-bottom="5pt" style:contextual-spacing="{(contextual ? "true" : "false")}"/>
+            </style:style>
+            <style:style style:name="Reset" style:family="paragraph" style:parent-style-name="Owner">
+              <style:paragraph-properties fo:text-align="{resetAlignment}"/>
+            </style:style>
+            <style:style style:name="ResetChild" style:family="paragraph" style:parent-style-name="Reset"/>
+            """;
+        const string spacedText = """<text:p text:style-name="Spaced">spaced</text:p>""";
+        const string resetText = """<text:p text:style-name="ResetChild">reset child</text:p>""";
+        var body = childFirst ? spacedText + resetText + Body : Body + resetText + spacedText;
+        using var source = Package(body, "", Styles(named));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var doc = Read(zip, "word/document.xml");
+        var owner = Style(styles, "Owner");
+        var child = Style(styles, "Child");
+        var spaced = Style(styles, "Spaced");
+        var reset = Style(styles, "Reset");
+        var resetChild = Style(styles, "ResetChild");
+        var local = spaced.Element(W + "pPr");
+        Assert.Equal("right", Value(owner, "jc"));
+        Assert.Equal(resetAlignment, Value(reset, "jc"));
+        Assert.Equal(Id(owner), Parent(child));
+        Assert.Equal(Id(owner), Parent(spaced));
+        Assert.Equal(Id(owner), Parent(reset));
+        Assert.Equal(Id(reset), Parent(resetChild));
+        Assert.Equal("160", (string?)local?.Element(W + "spacing")?.Attribute(W + "before"));
+        Assert.Equal("100", (string?)local?.Element(W + "spacing")?.Attribute(W + "after"));
+        Assert.Equal(contextual ? "1" : "0", Value(spaced, "contextualSpacing"));
+        Assert.All(new[] { child, spaced, Paragraph(doc, "owner"), Paragraph(doc, "child"), Paragraph(doc, "spaced") },
+            node => Assert.Equal(inherits ? null : "right", Value(node, "jc")));
+        if (!contextual)
+        {
+            Assert.Equal(Id(spaced), Value(Paragraph(doc, "spaced"), "pStyle"));
+            Assert.Equal(inherits ? null : "0", Value(Paragraph(doc, "spaced"), "contextualSpacing"));
+        }
+        Assert.Equal(Id(resetChild), Value(Paragraph(doc, "reset child"), "pStyle"));
+        if (resetAlignment == "left") { Assert.Null(Value(Paragraph(doc, "reset child"), "jc")); }
+
+        static string? Parent(XElement style) => (string?)style.Element(W + "basedOn")?.Attribute(W + "val");
+    }
+
+    [Theory]
     [InlineData("right", false, true)]
     [InlineData("right", true, false)]
     [InlineData("end", false, false)]
