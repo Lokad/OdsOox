@@ -603,6 +603,8 @@ public sealed class LineHeightTests
                 <text:p text:style-name="Fixed">marked paragraph</text:p>
                 <text:p text:style-name="Fixed">owner<text:line-break/>next line</text:p>
                 <text:p text:style-name="Child">child<text:line-break/>next line</text:p>
+                <text:p text:style-name="MarginChild">child margin<text:line-break/>next line</text:p>
+                <text:p text:style-name="MarginLocal">masked margin</text:p>
                 <text:p text:style-name="Grandchild">grandchild</text:p>
                 <text:p text:style-name="Local">local override</text:p>
                 <text:p text:style-name="Proportional">proportional</text:p>
@@ -614,6 +616,12 @@ public sealed class LineHeightTests
                 <style:paragraph-properties {attribute}="18pt"/>
               </style:style>
               <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Fixed"/>
+              <style:style style:name="MarginChild" style:family="paragraph" style:parent-style-name="Fixed">
+                <style:paragraph-properties fo:margin-top="8pt" fo:margin-bottom="0pt" style:contextual-spacing="false"/>
+              </style:style>
+              <style:style style:name="MarginLocal" style:family="paragraph" style:parent-style-name="Fixed">
+                <style:paragraph-properties fo:margin-top="8pt" fo:margin-bottom="0pt" style:contextual-spacing="false" {attribute}="21pt"/>
+              </style:style>
               <style:style style:name="Grandchild" style:family="paragraph" style:parent-style-name="Child"/>
               <style:style style:name="Local" style:family="paragraph" style:parent-style-name="Fixed">
                 <style:paragraph-properties {attribute}="21pt"/>
@@ -631,6 +639,7 @@ public sealed class LineHeightTests
         var styles = Read(zip, "word/styles.xml");
         var owner = FindStyle(styles, "Fixed");
         var child = FindStyle(styles, "Child");
+        var marginChild = FindStyle(styles, "MarginChild");
         var ownerId = (string?)owner.Attribute(W + "styleId");
         var childId = (string?)child.Attribute(W + "styleId");
         Assert.Equal(ownerId, (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
@@ -638,13 +647,23 @@ public sealed class LineHeightTests
         Assert.Equal(rule, Line(owner, "lineRule"));
         Assert.Null(Line(child, "line"));
 
+        Assert.Equal(ownerId, (string?)marginChild.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Null(Line(marginChild, "line"));
+        Assert.Equal("160", Line(marginChild, "before"));
+        Assert.Equal("0", (string?)marginChild.Element(W + "pPr")?.Element(W + "contextualSpacing")?.Attribute(W + "val"));
+
         var story = Assert.Single(Read(zip, $"word/{part}.xml").Descendants(W + note), n => n.Attribute(W + "type") is null);
         var paragraphs = story.Elements(W + "p").ToArray();
         Assert.Equal([ownerId, childId], paragraphs.Skip(1).Take(2)
             .Select(p => (string?)p.Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val")));
-        Assert.Equal(["360", null, null, "360", "420", "300"], paragraphs.Select(p => Line(p, "line")));
-        Assert.Equal([rule, null, null, rule, rule, "auto"], paragraphs.Select(p => Line(p, "lineRule")));
-        Assert.All(paragraphs.Skip(1).Take(2), paragraph => Assert.Single(paragraph.Descendants(W + "br")));
+        Assert.Equal(["360", null, null, null, "420", "360", "420", "300"], paragraphs.Select(p => Line(p, "line")));
+        Assert.Equal([rule, null, null, null, rule, rule, rule, "auto"], paragraphs.Select(p => Line(p, "lineRule")));
+        Assert.All(paragraphs.Skip(1).Take(3), paragraph => Assert.Single(paragraph.Descendants(W + "br")));
+        Assert.Equal((string?)marginChild.Attribute(W + "styleId"),
+            (string?)paragraphs[3].Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val"));
+        Assert.Null(paragraphs[3].Element(W + "pPr")?.Element(W + "spacing"));
+        Assert.Null(paragraphs[3].Element(W + "pPr")?.Element(W + "contextualSpacing"));
+        Assert.Equal("0", (string?)paragraphs[4].Element(W + "pPr")?.Element(W + "contextualSpacing")?.Attribute(W + "val"));
 
         static string? Line(XElement item, string attribute) =>
             (string?)item.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + attribute);

@@ -840,9 +840,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 || definition.InheritsNamedLine && nativeBase.LineSpacing == minimum)
             && markFont is null && layouts.SingleSection && layouts.Final?.Page.LinePitch is null
             && TextStyles.SupportsNamedLineGeometry(format);
+        var inheritsNamedNoteMargins = false;
         var inheritsNamedLine = inheritsNamedMinimum
             || ordinaryNoteContinuation && !pages.HasUnmappedPageWritingMode && markFont is null && layouts.Final?.Page.LinePitch is null
-                && nativeBase.LineSpacing == format.Paragraph.LineSpacing && styles.UseNamedNoteLine(definition, format)
+                && nativeBase.LineSpacing == format.Paragraph.LineSpacing && styles.UseNamedNoteLine(definition, format, out inheritsNamedNoteMargins)
             || (ordinaryBody || ordinaryTextBox) && format.Paragraph.LineSpacing is { } namedLine
             && (ordinaryBody || namedLine.Rule == WordLineSpacingRule.Exact)
             && (definition is { AuthorsInheritableLineHeight: true } && definition.Patch.Paragraph.LineSpacing == namedLine
@@ -883,6 +884,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 && nativeBase.KeepLines == true && styles.UseNamedKeepLines(definition, format),
             NamedAlignment = namedAlignment,
             UsesNamedTabs = usesNamedTabs,
+            InheritsNamedNoteMargins = inheritsNamedNoteMargins,
             HasLocalGlyphAlignment = nativeDefinition != definition && definition?.Patch.Paragraph.GlyphAlignment is not null,
             ExtendedCommentId = currentComment is { } comment && comment.ExtendedParagraph == xml.ParagraphPosition ? comment.Id : null
         };
@@ -1687,6 +1689,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         public bool UsesNamedKeepLines { get; init; }
         public NamedAlignmentUse NamedAlignment { get; init; }
         public bool UsesNamedTabs { get; init; }
+        public bool InheritsNamedNoteMargins { get; init; }
         public bool HasLocalGlyphAlignment { get; init; }
         public int? ExtendedCommentId { get; init; }
         public bool HasHiddenMark => MarkFont is { Authored: true, Font.Hidden: true };
@@ -1697,6 +1700,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if (first && ExtendedCommentId is { } commentId)
             { await DocxWriter.WriteCommentParagraphIdAsync(writer, commentId).ConfigureAwait(false); }
             var paragraph = InheritsNamedLine ? Format.Paragraph with { LineSpacing = null } : Format.Paragraph;
+            // Writer imports a direct contextual reset as direct vertical margins.
+            if (InheritsNamedNoteMargins) { paragraph = paragraph with { ContextualSpacing = null }; }
             if (UseStyleIndents) { paragraph = paragraph with { Left = null, Right = null, FirstLine = null }; }
             if (UsesNamedKeepNext) { paragraph = paragraph with { KeepNext = null }; }
             if (UsesNamedKeepLines) { paragraph = paragraph with { KeepLines = null }; }

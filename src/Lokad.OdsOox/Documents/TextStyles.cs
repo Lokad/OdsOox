@@ -652,17 +652,22 @@ internal sealed class TextStyles : IDisposable
         }
     }
 
-    public bool UseNamedNoteLine(TextStyleDefinition? definition, WordStyleFormat format)
+    public bool UseNamedNoteLine(TextStyleDefinition? definition, WordStyleFormat format, out bool inheritsMargins)
     {
+        inheritsMargins = false;
         if (definition is not { Key.Scope: TextStyleScope.Named }
             || format.Paragraph.LineSpacing is not { HasCompetingLeading: false } line)
         { return false; }
-        var owner = definition is { InheritsNamedLine: true, PlainNamedLineChild: true } && definition.Patch == WordStyleFormat.Empty
+        var local = definition.Patch.Paragraph;
+        var hasMarginPair = definition.PlainNamedLineChild
+            && local is { Before: > 0, After: 0, ContextualSpacing: false };
+        var owner = definition.PlainNamedLineChild && (hasMarginPair
+            || definition.InheritsNamedLine && definition.Patch == WordStyleFormat.Empty)
             ? FindNamed(true, definition.Parent) : definition;
         if (owner is null || owner.Patch != WordStyleFormat.Empty with { Paragraph = new() { LineSpacing = line } })
         { return false; }
         var ancestor = FindNamed(true, owner.Parent);
-        return line.Rule switch
+        var useNamedLine = line.Rule switch
         {
             WordLineSpacingRule.Exact => definition.HasNamedFixedLineChain && owner.AuthorsInheritableLineHeight
                 && ancestor is not { HasNamedFixedLineChain: true },
@@ -670,6 +675,12 @@ internal sealed class TextStyles : IDisposable
                 && (ancestor is null || ParagraphFormat(ancestor).Paragraph.LineSpacing?.Rule is null or WordLineSpacingRule.Auto),
             _ => false
         };
+        if (useNamedLine && hasMarginPair)
+        {
+            definition.InheritsNamedLine = true;
+            inheritsMargins = true;
+        }
+        return useNamedLine;
     }
 
     public bool UseNamedKeepNext(TextStyleDefinition? definition, WordStyleFormat format)
