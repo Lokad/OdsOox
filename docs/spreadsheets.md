@@ -1591,6 +1591,10 @@ empty style sections and preserve the generator as a workbook application proper
   or spans. Stacks and axis titles require loss permission.
 - **2-D bubbles** require equally sized X, Y and size ranges, and later series can reuse the first
   domains. Bubbles need both coordinates and a positive size. Solid fills and outlines survive.
+  In a two-series chart-local bubble, one Y range can be entirely blank when its X and size
+  ranges are complete and the other series has a plotted point.
+  Excel keeps the blank slots through save and reopen. When Excel automation reassigns the
+  Y array, its next save can write #N/A at the remaining blank positions.
   A worksheet-linked or chart-local series can show just its title above or at the center
   of each bubble. Point captions, other fields and positions, point paint, separate
   categories and alternate blank policies require loss permission.

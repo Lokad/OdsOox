@@ -267,20 +267,37 @@ public sealed class SpreadsheetBubbleChartTests(SpreadsheetBubbleChartFixture fi
         var target = SpreadsheetConversionTests.ReadXml(zip, XlsxChart);
         var plot = Assert.Single(target.Descendants(C + "bubbleChart"));
         var series = plot.Elements(C + "ser").ToArray();
-        Assert.Equal(new[] { (1, "31") }, Points(series[0], "xVal"));
-        Assert.Equal(new[] { (0, "20") }, Points(series[0], "yVal"));
-        Assert.Equal(new[] { (0, "0"), (1, "-16") }, Points(series[0], "bubbleSize"));
-        Assert.Equal(new[] { (0, "16") }, Points(series[1], "bubbleSize"));
+        Assert.Equal(new[] { (1, "31") }, LocalPoints(series[0], "xVal"));
+        Assert.Equal(new[] { (0, "20") }, LocalPoints(series[0], "yVal"));
+        Assert.Equal(new[] { (0, "0"), (1, "-16") }, LocalPoints(series[0], "bubbleSize"));
+        Assert.Equal(new[] { (0, "16") }, LocalPoints(series[1], "bubbleSize"));
         Assert.Equal("gap", (string?)Assert.Single(target.Descendants(C + "dispBlanksAs")).Attribute("val"));
         Assert.Equal("0", (string?)plot.Element(C + "showNegBubbles")?.Attribute("val"));
         Assert.All(series, item => Assert.Equal("0", (string?)item.Element(C + "invertIfNegative")?.Attribute("val")));
+    }
 
-        static IEnumerable<(int Index, string Value)> Points(XElement item, string role)
-        {
-            var vector = Assert.Single(Assert.Single(item.Elements(C + role)).Elements(C + "numLit"));
-            Assert.Equal(2, (int?)vector.Element(C + "ptCount")?.Attribute("val"));
-            return vector.Elements(C + "pt").Select(point => ((int)point.Attribute("idx")!, Assert.Single(point.Elements(C + "v")).Value));
-        }
+    [Fact]
+    public async Task LocalBubbleKeepsAWhollyBlankYRoleAndItsIndependentSeries()
+    {
+        using var source = await LocalBubbleAsync("empty-y");
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, XlsxChart);
+        var series = Assert.Single(chart.Descendants(C + "bubbleChart")).Elements(C + "ser").ToArray();
+        Assert.Equal(2, series.Length);
+        Assert.Empty(chart.Descendants(C + "f"));
+        Assert.Empty(LocalPoints(series[0], "yVal"));
+        Assert.Equal(new[] { (0, "12"), (1, "31") }, LocalPoints(series[0], "xVal"));
+        Assert.Equal(new[] { (0, "9"), (1, "-16") }, LocalPoints(series[0], "bubbleSize"));
+        Assert.Equal(new[] { (0, "57"), (1, "63") }, LocalPoints(series[1], "yVal"));
+    }
+
+    private static IEnumerable<(int Index, string Value)> LocalPoints(XElement item, string role)
+    {
+        var vector = Assert.Single(Assert.Single(item.Elements(C + role)).Elements(C + "numLit"));
+        Assert.Equal(2, (int?)vector.Element(C + "ptCount")?.Attribute("val"));
+        return vector.Elements(C + "pt").Select(point => ((int)point.Attribute("idx")!, Assert.Single(point.Elements(C + "v")).Value));
     }
 
     [Theory]
@@ -288,7 +305,9 @@ public sealed class SpreadsheetBubbleChartTests(SpreadsheetBubbleChartFixture fi
     [InlineData("y-title")]
     [InlineData("text-size")]
     [InlineData("empty-x")]
-    [InlineData("empty-y")]
+    [InlineData("both-y-empty")]
+    [InlineData("empty-y-and-size-gap")]
+    [InlineData("empty-y-no-control-bubble")]
     [InlineData("empty-size")]
     [InlineData("custom-categories")]
     public async Task UnqualifiedLocalBubbleOmissionDoesNotInventIndependentRoleBindings(string profile)
@@ -354,12 +373,18 @@ public sealed class SpreadsheetBubbleChartTests(SpreadsheetBubbleChartFixture fi
         }
 
         var sparse = profile == "gaps-and-signed-sizes";
+        var emptyY = profile is "empty-y" or "both-y-empty" or "empty-y-and-size-gap" or "empty-y-no-control-bubble";
         var firstSize = profile == "text-size" ? "unknown" : sparse ? "0" : "9";
+        var secondSize = emptyY || sparse ? "-16" : "16";
+        var firstControlSize = profile == "empty-y-no-control-bubble" ? "-16" : "16";
+        var secondControlSize = profile == "empty-y-no-control-bubble" ? "0" : "25";
         root.Add(new XElement(Table + "table", new XAttribute(Table + "name", "local-table"),
             Row(false, "", "Series1", "Series2", "Portfolio A", "Series4", "Series5", "Portfolio B"),
-            Row(true, "1", Cell("x", sparse ? "NaN" : "12"), Cell("y", "20"), Cell("size", firstSize), "18", "57", "16"),
-            Row(true, "2", Cell("x", "31"), Cell("y", sparse ? "NaN" : "39"), Cell("size", sparse ? "-16" : "16"),
-                "33", "63", sparse ? "NaN" : "25")));
+            Row(true, "1", Cell("x", sparse ? "NaN" : "12"), emptyY ? "NaN" : "20", Cell("size", firstSize),
+                "18", profile == "both-y-empty" ? "NaN" : "57", firstControlSize),
+            Row(true, "2", Cell("x", "31"), emptyY || sparse ? "NaN" : "39",
+                Cell("size", profile == "empty-y-and-size-gap" ? "NaN" : secondSize),
+                "33", profile == "both-y-empty" ? "NaN" : "63", sparse ? "NaN" : secondControlSize)));
 
         string Cell(string role, string value) => profile == "empty-" + role ? "NaN" : value;
 

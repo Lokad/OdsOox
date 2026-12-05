@@ -259,6 +259,7 @@ internal sealed partial class OdsChartReader
         var lastPoint = data.PointCount + 1;
         if (data.SeriesByRows || data.SeriesCount != 3 * series.Count || data.SeriesCell(1, 1) != default
             || categories is { } labels && !data.MatchesRange(labels, 1, 2, lastPoint)) { return false; }
+        var emptyYSeries = -1;
         // Calc generates the row numbers and separate X and Y headings. The size column supplies the series title.
         for (var point = 2; point <= lastPoint; point++)
         {
@@ -284,6 +285,7 @@ internal sealed partial class OdsChartReader
             var hasX = false;
             var hasY = false;
             var hasSize = false;
+            var completeXAndSize = true;
             for (var point = 2; point <= lastPoint; point++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -294,11 +296,28 @@ internal sealed partial class OdsChartReader
                 hasX |= xCell.Text is not null;
                 hasY |= yCell.Text is not null;
                 hasSize |= sizeCell.Text is not null;
+                completeXAndSize &= xCell.Text is not null && sizeCell.Text is not null;
             }
-            // A wholly empty vector can lose its editable role on XLSX reopen.
-            if (!hasX || !hasY || !hasSize) { return false; }
+            if (!hasX || !hasSize) { return false; }
+            if (!hasY)
+            {
+                if (series.Count != 2 || emptyYSeries >= 0 || !completeXAndSize) { return false; }
+                emptyYSeries = i;
+            }
         }
-        return true;
+        if (emptyYSeries < 0) { return true; }
+
+        // Only one empty Y role is qualified, with a drawable point in the other series.
+        var otherX = 3 * (1 - emptyYSeries) + 2;
+        for (var point = 2; point <= lastPoint; point++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (data.SeriesCell(point, otherX).Text is not null && data.SeriesCell(point, otherX + 1).Text is not null
+                && data.SeriesCell(point, otherX + 2).Text is { } size
+                && double.TryParse(size, NumberStyles.Float, CultureInfo.InvariantCulture, out var area) && area > 0)
+            { return true; }
+        }
+        return false;
 
         static bool IsGeneratedHeading(ChartLocalCell cell, int index) => cell is { Numeric: false, Text: { } text }
             && text.StartsWith("Series", StringComparison.Ordinal) && IsGeneratedLocalIndex(text.AsSpan(6), index);
