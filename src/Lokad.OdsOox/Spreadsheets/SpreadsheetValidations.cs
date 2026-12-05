@@ -286,7 +286,6 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             && basis is not null && OpenFormula.ReadNameAliasBasis(basis) is { } timeBasis
             && formulas.ValidationSourceSheet(timeBasis) is { } timeRecipient
             && AbsoluteOperandOwner(first, lower) is { } timeFirst && AbsoluteOperandOwner(second, upper) is { } timeSecond
-            && !string.Equals(timeFirst, timeSecond, StringComparison.OrdinalIgnoreCase)
             && !string.Equals(timeFirst, timeRecipient, StringComparison.OrdinalIgnoreCase)
             && !string.Equals(timeSecond, timeRecipient, StringComparison.OrdinalIgnoreCase)
             ? timeRecipient : null;

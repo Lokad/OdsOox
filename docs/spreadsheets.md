@@ -1807,11 +1807,11 @@ across sheets and persist after reopening.
   within native formula limits.
 - Grouped time intervals qualify for copy tracking with two fully relative same-row bounds.
 - With loss permission and automatic Calc A1-compatible calculation, a
-  multi-row TIME group can take fully fixed bounds from two other sheets
-  in either supported calendar.
-  The bounds stay live through copies, renames and structural edits. A deleted
-  bound counts as zero, and the surviving bound remains editable. Physical blanks
-  follow the authored policy. Excel can reject error-valued inputs that Calc accepts.
+  multi-row TIME group can take two distinct, fully fixed cells from one or two
+  other sheets in either supported calendar. The bounds stay live through copies,
+  renames and structural edits. Deleted bounds count as zero, and a surviving
+  bound remains editable. Physical blanks follow the authored policy. Excel can
+  reject error-valued inputs that Calc accepts.
 
 Grouped TIME and default-calendar DATE intervals track row and column insertions
 with automatic calculation, two fully relative bounds and the first group cell

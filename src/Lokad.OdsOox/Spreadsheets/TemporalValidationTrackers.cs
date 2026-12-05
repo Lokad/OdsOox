@@ -258,7 +258,8 @@ internal sealed partial class SpreadsheetValidations
         if (binding.FirstRow == binding.LastRow
             || !string.Equals(condition.FixedTimeIntervalRecipient, sheet, StringComparison.OrdinalIgnoreCase)
             || condition.First is not ReferencedValidationOperand { Source: ReferencedValidationSource { Expression: { } first } }
-            || condition.Second is not ReferencedValidationOperand { Source: ReferencedValidationSource { Expression: { } second } })
+            || condition.Second is not ReferencedValidationOperand { Source: ReferencedValidationSource { Expression: { } second } }
+            || string.Equals(first, second, StringComparison.Ordinal))
         {
             return null;
         }

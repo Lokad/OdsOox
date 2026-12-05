@@ -1524,6 +1524,7 @@ public sealed class TemporalValidationTests
     [InlineData(false, true, true)]
     [InlineData(true, true, true)]
     [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
     [InlineData(false, false, true)]
     public async Task CalcFixedForeignTimeIntervalsShareLiveNumericBoundsAndKeepTheDateControl(
         bool date1904, bool calcProducer, bool foreignPair)
@@ -1548,7 +1549,7 @@ public sealed class TemporalValidationTests
         {
             MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
         }
-        var selected = calcProducer && foreignPair;
+        var selected = calcProducer;
         const string message = "Excel and Calc can disagree on whether a stored error is allowed in a recipient cell of this TIME validation.";
         using var budget = new TrackingBudget(8 * 1024 * 1024);
         var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
@@ -1597,8 +1598,10 @@ public sealed class TemporalValidationTests
         Assert.Equal($"IF(ISBLANK({x}),NA(),{different}_OdsOox.T00001L))", rules[1].Element(ns + "formula1")?.Value);
         Assert.Equal(different + "_OdsOox.T00001H)", rules[1].Element(ns + "formula2")?.Value);
         var helper = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet4.xml");
-        const string bounds = "IFERROR(0+'High'!$D$4,0),IFERROR(0+'Low'!$B$3,0)";
-        Assert.Equal([$"MIN({bounds})", $"MAX({bounds})", "ISTEXT('High'!$D$4)+ISTEXT('Low'!$B$3)"],
+        var firstBound = foreignPair ? "'High'!$D$4" : "'Low'!$B$3";
+        var secondBound = foreignPair ? "'Low'!$B$3" : "'Low'!$D$4";
+        var bounds = $"IFERROR(0+{firstBound},0),IFERROR(0+{secondBound},0)";
+        Assert.Equal([$"MIN({bounds})", $"MAX({bounds})", $"ISTEXT({firstBound})+ISTEXT({secondBound})"],
             helper.Descendants(ns + "f").Select(node => node.Value));
         var book = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
         var names = book.Descendants(ns + "definedName")
@@ -1606,6 +1609,31 @@ public sealed class TemporalValidationTests
         Assert.Equal(["'_OdsOoxTemporal'!$D$1", "'_OdsOoxTemporal'!$E$1", "'_OdsOoxTemporal'!$F$1"],
             names.Select(node => node.Value));
         Assert.All(names, node => Assert.Equal("1", (string?)node.Attribute("hidden")));
+    }
+
+    [Theory]
+    [InlineData("[$Entry.$B$4]")]
+    [InlineData("[$Clock.$B$3]")]
+    public async Task ForeignTimeIntervalsKeepRecipientAndIdenticalEndpointFallbacks(string second)
+    {
+        const string clock = """
+            <table:table table:name="Clock"><table:table-row><table:table-cell/></table:table-row></table:table>
+            """;
+        var bounds = Rule("ClockRange", "time", $"-is-between([$Clock.$B$3],{second})", "true", "Entry.D1");
+        var rows = BoundCell("ClockRange", true) + BoundCell("ClockRange", true);
+        using var source = SpreadsheetStyleTests.Package("", "",
+            $"<table:content-validations>{bounds}</table:content-validations>"
+            + SpreadsheetValidationTests.Table(rows) + clock);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        await SpreadsheetCommentTests.Check(source, zip =>
+        {
+            var ns = SpreadsheetPrintTests.S;
+            var target = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+            Assert.Equal("time", (string?)target.Attribute("type"));
+            Assert.Equal("0", (string?)target.Attribute("allowBlank"));
+            Assert.DoesNotContain("_OdsOox.T", target.Value);
+            Assert.Null(zip.GetEntry("xl/worksheets/sheet3.xml"));
+        });
     }
 
     [Theory]
