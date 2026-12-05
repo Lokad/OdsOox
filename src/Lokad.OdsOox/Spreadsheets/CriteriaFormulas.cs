@@ -79,7 +79,7 @@ internal sealed partial class OpenFormula
         var input = criterion.Input;
         var expression = GuardCriteriaReference($"ISREF({criterion.Reference})",
             $"IF(ISERROR({input}),{input},{result})");
-        return FinishLiveOrderedReduction(call.Name, expression);
+        return FinishLiveOrderedReduction(call.Name, expression, singlePair: false);
     }
 
     private string? TryCompileLiveCellCriterion(MappedCall call, string range, string values, FormulaArea bounds, FormulaArea? sumBounds)
@@ -142,12 +142,14 @@ internal sealed partial class OpenFormula
         var separateAverageValues = call.Name == "AVERAGEIFS";
         var average = call.Name == "AVERAGEIF" || separateAverageValues;
         var implicitSum = call.Name == "SUMIF" && call.Arguments.Count == 2;
-        var prefix = average || implicitSum ? "_xlpm.c." : "_xlpm.criteria.";
+        var separateSum = call.Name == "SUMIFS" && call.Arguments.Count == 3;
+        var separateValues = separateAverageValues || separateSum;
+        var prefix = average || implicitSum || separateSum ? "_xlpm.c." : "_xlpm.criteria.";
         var scope = new LetScope(CalendarPrefix(call, prefix, nested: true), nested: true);
         var raw = scope.Bind("raw", input);
         var rendered = scope.Bind("t.text", BindCalcNumberText(scope, "t.", raw, pointwise: false, out var integral));
 
-        var threshold = scope.Bind(separateAverageValues ? "l" : "threshold", BindOrderedCriteriaThreshold(scope, raw, rendered, integral));
+        var threshold = scope.Bind(separateValues ? "l" : "threshold", BindOrderedCriteriaThreshold(scope, raw, rendered, integral));
         var valid = scope.Bind("valid", NumericCriteriaKey(range));
         var key = scope.Bind("key", $"IF({valid},IFERROR({range}*1,0),0)");
         // The shared comparison bindings are pointwise on these numeric operands.
@@ -158,13 +160,13 @@ internal sealed partial class OpenFormula
         var result = implicitSum
             // A numeric match selects the same live value. Text, blanks and cell errors never match.
             ? CompensatedNumericReduction(scope.Bind("samples", $$"""IF({{mask}},{{values}},"")"""), "_xlpm.a", average: false)
-            : average
-                ? CompileLiveOrderedAverage(scope, mask, values, separateAverageValues)
+            : average || separateSum
+                ? CompileLiveOrderedValueReduction(scope, mask, values, separateValues, average)
                 : CompileCriteriaResult(call.Name, mask, values, nesting: 1);
         return scope.Finish(call, result);
     }
 
-    private static string CompileLiveOrderedAverage(LetScope scope, string mask, string values, bool separateValues)
+    private static string CompileLiveOrderedValueReduction(LetScope scope, string mask, string values, bool separateValues, bool average)
     {
         // Calc counts selected logicals as 1/0, and returns the first selected
         // cell error before reducing its compensated sum.
@@ -172,7 +174,7 @@ internal sealed partial class OpenFormula
         // With separate value cells, a matching row can contain a value error.
         var position = separateValues ? SelectedErrorPosition(data, values) : $"MATCH(1,--ISERROR({data}),0)";
         var firstError = scope.Bind(separateValues ? "err" : "error", position);
-        return $"IF(ISNA({firstError}),{AggregateAverageExcel(data, "_xlpm.a")},INDEX({data},{firstError},1))";
+        return $"IF(ISNA({firstError}),{CompensatedNumericReduction(data, "_xlpm.a", average)},INDEX({data},{firstError},1))";
     }
 
     private bool VectorLength((int Start, int End) argument, out int length)
@@ -207,6 +209,25 @@ internal sealed partial class OpenFormula
         // The largest doubles round-trip exactly through their dedicated text.
         // The lower path retains the existing formatted and exact-integer rules.
         return $"IF({integral},{raw},IF({upper},IF({exact},{raw},2*VALUE({half})),VALUE({rendered})))";
+    }
+
+    private string? TryCompileSingleOrderedCriteria(MappedCall call, string values)
+    {
+        if (call.Name is not ("SUMIFS" or "AVERAGEIFS") || call.Arguments.Count != 3 || !IsCalcWorksheetFormula()
+            || !IsLocalCriteriaVector(call.Arguments[0], out var valueHeight)
+            || !IsLocalCriteriaVector(call.Arguments[1], out var criteriaHeight) || criteriaHeight != valueHeight
+            || ReadLiveOrderedCriterion(call, 2) is not { } criterion || criterion.Reference.Contains('!'))
+        { return null; }
+
+        var range = TokenText(call.Arguments[1]);
+        var native = NativeCall(call.Name, [values, range, criterion.Text]);
+        var excel = CompileLiveOrderedCriteriaResult(call, range, values, criterion.Comparison, criterion.Input, null);
+        excel = $$"""IF(ROWS({{values}})=ROWS({{range}}),{{excel}},VALUE("range size"))""";
+        var results = GuardCriteriaReference($"AND(ISREF({values}),ISREF({range}))",
+            $"IF({CalcRegexAvailable},{native},{excel})");
+        var input = criterion.Input;
+        var expression = GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF(ISERROR({input}),{input},{results})");
+        return FinishLiveOrderedReduction(call.Name, expression, singlePair: true);
     }
 
     private string? TryCompileCombinedOrderedCriteria(MappedCall call, int first, string values)
@@ -254,7 +275,7 @@ internal sealed partial class OpenFormula
         var input = criterion.Input;
         var expression = GuardCriteriaReference($"ISREF({criterion.Reference})",
             $"IF(ISERROR({input}),{input},IF({CalcRegexAvailable},{native},{excel}))");
-        if (call.Name == "AVERAGEIFS") { return FinishLiveOrderedReduction(call.Name, expression); }
+        if (call.Name == "AVERAGEIFS") { return FinishLiveOrderedReduction(call.Name, expression, singlePair: false); }
         CheckNesting(expression, call.Name);
         context.Unsupported(call.Name is MinIfs or MaxIfs
             ? "The XLSX MINIFS or MAXIFS formula retains #REF! for a deleted criteria range. Calc can reopen the ODS with Err:504 for that range. Lossy conversion retains the live criteria."
@@ -367,13 +388,15 @@ internal sealed partial class OpenFormula
         // MATCH does not find a scalar error mask after a live range shrinks to one row.
         => $"IF(ROWS({values})=1,IF(ISERROR({data}),1,#N/A),MATCH(1,--ISERROR({data}),0))";
 
-    private string? FinishLiveOrderedReduction(string name, string expression)
+    private string? FinishLiveOrderedReduction(string name, string expression, bool singlePair)
     {
         // The compensated branch can exceed the bound at long grid coordinates.
         // Retain the established cache-only path before changing formula state.
         if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
         arrayFormula = true;
-        context.Unsupported($"The XLSX {name} formula retains #REF! for a deleted criteria range. Calc can reopen the ODS with Err:504 for that range. Lossy conversion retains the live criteria.");
+        context.Unsupported(singlePair
+            ? $"The XLSX {name} formula retains #REF! for a deleted criteria or value range. Calc can reopen the ODS with Err:504 for a deleted criteria range. For unequal ranges Excel uses #VALUE! and Calc reports Err:502. Lossy conversion retains the live criterion."
+            : $"The XLSX {name} formula retains #REF! for a deleted criteria range. Calc can reopen the ODS with Err:504 for that range. Lossy conversion retains the live criteria.");
         return expression;
     }
 
@@ -406,7 +429,11 @@ internal sealed partial class OpenFormula
             || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
         var basis = StaticArea(call.Arguments[0]);
         if (basis is null) { return null; }
-        if (wholeCell && TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text) is { } ordered) { return ordered; }
+        if (wholeCell)
+        {
+            if (TryCompileSingleOrderedCriteria(call, basis.Value.Text) is { } singlePair) { return singlePair; }
+            if (TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text) is { } ordered) { return ordered; }
+        }
         var bounds = CriteriaBounds(basis.Value.Area);
         var predicates = new List<string>((call.Arguments.Count - first) / 2); var nesting = 0;
         for (var index = first; index < call.Arguments.Count; index += 2)

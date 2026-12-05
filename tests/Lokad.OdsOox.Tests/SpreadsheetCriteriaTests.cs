@@ -541,6 +541,40 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Equal(0, budget.Current);
     }
 
+    [Theory]
+    [InlineData("SUMIFS")]
+    [InlineData("AVERAGEIFS")]
+    public async Task CalcKeepsOneOrderedCriterionWithSeparateValueCellsLive(string name)
+    {
+        using var input = Input($$"""{{name}}([.B2:.B9];[.A2:.A9];">="&N([.F2]))""");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        using var refused = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, refused,
+            new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("retains the live criterion", Assert.Single(strict.Diagnostics).Message);
+
+        input.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(Assert.Single(strict.Diagnostics).Message, Assert.Single(lossy.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains("IF(ISERROR(N(F2)),N(F2),IF(IFERROR(AND(ISREF(B2:B9),ISREF(A2:A9))", formula.Value);
+        Assert.Contains($$"""{{name}}(B2:B9,A2:A9,">="&N(F2))""", formula.Value);
+        Assert.Contains("IF(ROWS(B2:B9)=ROWS(A2:A9)", formula.Value);
+        Assert.Contains("IF(ROWS(B2:B9)=1,IF(ISERROR(_xlpm.c.0.sv),1,#N/A),MATCH(1,--ISERROR(_xlpm.c.0.sv),0))", formula.Value);
+        Assert.Contains("_xlfn.REDUCE(", formula.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
     [Fact]
     public async Task CalcSumIfKeepsItsImplicitLocalValueRangeLive()
     {
