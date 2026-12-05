@@ -112,6 +112,54 @@ public sealed class SpreadsheetDateLineChartTests
         Assert.Equal(2, target.Descendants(C + "cat").Elements(C + "strRef").Count());
     }
 
+    [Theory]
+    [InlineData("cubic-spline", null, true)]
+    [InlineData("b-spline", null, false)]
+    [InlineData("cubic-spline", "45658", false)]
+    public async Task AnnualDateLineKeepsItsCalendarOnlyForTheQualifiedCubicSpline(
+        string interpolation, string? minimum, bool keepsCalendar)
+    {
+        using var source = await DateLineSourceAsync(interpolation, 1, "years", null, null, minimum, null);
+        const string approximation = "Native chart smoothing approximates the ODF spline.";
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(source));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains(approximation, failure.Diagnostic.Message, StringComparison.Ordinal);
+
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        if (keepsCalendar)
+        {
+            Assert.Single(diagnostics.Diagnostics);
+        }
+        else
+        {
+            Assert.Contains(diagnostics.Diagnostics, item => item.Message.Contains("Text categories are used.", StringComparison.Ordinal));
+        }
+        Assert.Contains(approximation, diagnostics.Diagnostics[0].Message, StringComparison.Ordinal);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var target = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var line = Assert.Single(target.Descendants(C + "lineChart"));
+        Assert.All(line.Descendants(C + "smooth"), entry => Assert.Equal("1", (string?)entry.Attribute("val")));
+        Assert.Equal(3, line.Descendants(C + "smooth").Count());
+        if (keepsCalendar)
+        {
+            var date = Assert.Single(target.Descendants(C + "dateAx"));
+            Assert.Equal("1", (string?)date.Element(C + "majorUnit")?.Attribute("val"));
+            Assert.Equal("years", (string?)date.Element(C + "majorTimeUnit")?.Attribute("val"));
+            Assert.All(line.Descendants(C + "cat"), entry => Assert.Equal("'Trend data'!$A$2:$A$4",
+                entry.Element(C + "numRef")?.Element(C + "f")?.Value));
+        }
+        else
+        {
+            Assert.Empty(target.Descendants(C + "dateAx"));
+            Assert.Single(target.Descendants(C + "catAx"));
+        }
+    }
+
     private static Task<MemoryStream> DateLineSourceAsync(
         string profile, int? majorCount, string? majorUnit, int? minorCount, string? minorUnit,
         string? minimum, string? maximum) => SpreadsheetChartTests.AlterAsync(zip =>
@@ -135,6 +183,14 @@ public sealed class SpreadsheetDateLineChartTests
             document.Descendants(Chart + "regression-curve").Remove();
             styles.Elements(Style + "style").Where(item => (string?)item.Attribute(Style + "name") == "CategoryFit").Remove();
         }
+        if (profile is "cubic-spline" or "b-spline")
+        {
+            var plot = Assert.Single(document.Descendants(Chart + "plot-area"));
+            var plotStyle = Assert.Single(styles.Elements(Style + "style"), item =>
+                (string?)item.Attribute(Style + "name") == (string?)plot.Attribute(Chart + "style-name"));
+            Assert.Single(plotStyle.Elements(Style + "chart-properties")).SetAttributeValue(Chart + "interpolation", profile);
+        }
+
         var axisStyle = Assert.Single(styles.Elements(Style + "style"), item =>
             (string?)item.Attribute(Style + "name") == (string?)axis.Attribute(Chart + "style-name"));
         axisStyle.SetAttributeValue(Style + "data-style-name", "Dates");

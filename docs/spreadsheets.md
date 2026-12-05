@@ -1533,6 +1533,9 @@ empty style sections and preserve the generator as a workbook application proper
   or intervals in whole days, months or years when the source leaves the hidden category mirror
   implicit. The major and minor intervals can be set independently and use the same unit when
   both are fixed. Mixed units and independently visible category axes require loss permission.
+  A single-scale cubic spline can keep its live calendar axis with loss permission when
+  the date bounds and minor spacing are automatic and the major interval is in whole
+  years. Native smoothing approximates the spline.
   Stacked and percentage lines require `chart:treat-empty-cells="use-zero"`. With loss permission,
   other stack policies use zero and rotated lines keep horizontal categories.
 - **Column and line combinations** keep ranges, paint and markers for clustered or stacked columns

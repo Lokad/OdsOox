@@ -172,7 +172,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         public ChartRange? Categories { get; set; }
         public bool CategoriesSeen { get; set; }
     }
-    private enum CurveInterpolation { Straight, Spline, Stepped }
+    private enum CurveInterpolation { Straight, CubicSpline, BSpline, Stepped }
     private readonly record struct CurveStyle(CurveInterpolation? Interpolation, bool? SingleInterval, bool HasOrder);
     private enum MarkerKind { None, Named, Automatic, Image }
     private static readonly string[] AutomaticSymbols =
@@ -549,7 +549,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             {
                 null => (CurveInterpolation?)null,
                 "none" => CurveInterpolation.Straight,
-                "cubic-spline" or "b-spline" => CurveInterpolation.Spline,
+                "cubic-spline" => CurveInterpolation.CubicSpline,
+                "b-spline" => CurveInterpolation.BSpline,
                 "step-start" or "step-end" or "step-center-x" or "step-center-y" => CurveInterpolation.Stepped,
                 _ => InvalidInterpolation()
             };
@@ -1241,9 +1242,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 worksheetSecondaryLine &= !manualPosition && !manualSize;
                 automaticWorksheetScatter = worksheetScatter && qualifiedPlotAttributes && !plotVertical && !manualPosition && !manualSize
                     && style?.HasThreeDimensionalProperty != true;
+                var cubicAnnualDateLine = style?.Curve is { Interpolation: CurveInterpolation.CubicSpline, HasOrder: false }
+                    && secondaryYAxis is null && xAxis?.Style?.Scale is { Minimum: null, Maximum: null }
+                    && dateIntervals is { Major.Unit: ChartDateIntervalUnit.Years, Minor: null };
                 qualifiedDateLinePlot = worksheetSecondaryLine && secondaryXAxis is null
                     && (secondaryYAxis is null || SupportsDualDateIntervals(dateIntervals))
-                    && !smooth && blankMode == ChartBlankMode.Gap;
+                    && (!smooth || cubicAnnualDateLine) && blankMode == ChartBlankMode.Gap;
                 var automaticClusteredColumns = worksheetDateColumn && qualifiedPlotAttributes && !plotVertical
                     && grouping == ChartGrouping.Standard && !manualPosition && !manualSize
                     && style?.HasThreeDimensionalProperty != true && style?.BlankMode is (null or ChartBlankMode.Gap);
@@ -1778,7 +1782,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         bool ResolveSmoothing(CurveStyle curve)
         {
             // At unit resolution ODF joins just the original points, even for a spline.
-            if (curve.Interpolation == CurveInterpolation.Spline && curve.SingleInterval != true)
+            if (curve.Interpolation is CurveInterpolation.CubicSpline or CurveInterpolation.BSpline && curve.SingleInterval != true)
             {
                 xml.Unsupported(localLine ? "Native chart smoothing approximates the ODF spline."
                     : "Native chart smoothing approximates the ODF spline. The worksheet points remain linked.");
