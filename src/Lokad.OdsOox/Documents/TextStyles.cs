@@ -654,14 +654,22 @@ internal sealed class TextStyles : IDisposable
 
     public bool UseNamedNoteLine(TextStyleDefinition? definition, WordStyleFormat format)
     {
-        if (definition is not { Key.Scope: TextStyleScope.Named, HasNamedFixedLineChain: true }
-            || format.Paragraph.LineSpacing is not { Rule: WordLineSpacingRule.Exact, HasCompetingLeading: false } line)
+        if (definition is not { Key.Scope: TextStyleScope.Named }
+            || format.Paragraph.LineSpacing is not { HasCompetingLeading: false } line)
         { return false; }
         var owner = definition is { InheritsNamedLine: true, PlainNamedLineChild: true } && definition.Patch == WordStyleFormat.Empty
             ? FindNamed(true, definition.Parent) : definition;
-        return owner is { AuthorsInheritableLineHeight: true }
-            && FindNamed(true, owner.Parent) is not { HasNamedFixedLineChain: true }
-            && owner.Patch == WordStyleFormat.Empty with { Paragraph = new() { LineSpacing = line } };
+        if (owner is null || owner.Patch != WordStyleFormat.Empty with { Paragraph = new() { LineSpacing = line } })
+        { return false; }
+        var ancestor = FindNamed(true, owner.Parent);
+        return line.Rule switch
+        {
+            WordLineSpacingRule.Exact => definition.HasNamedFixedLineChain && owner.AuthorsInheritableLineHeight
+                && ancestor is not { HasNamedFixedLineChain: true },
+            WordLineSpacingRule.AtLeast => SupportsNamedLineGeometry(format)
+                && (ancestor is null || ParagraphFormat(ancestor).Paragraph.LineSpacing?.Rule is null or WordLineSpacingRule.Auto),
+            _ => false
+        };
     }
 
     public bool UseNamedKeepNext(TextStyleDefinition? definition, WordStyleFormat format)

@@ -769,9 +769,9 @@ positive margin below. The latter requires zero margin after the creation style.
 named-style edits. Writer can retain direct spacing from the second consecutive contextual paragraph
 or from a saved note's last terminal paragraph, then copy terminal spacing on the next Return.
 DOCX citation size and endnote pagination can differ.
-A named style that adds only an exact line height keeps that height editable in direct note
-continuation paragraphs, including one plain named child. The first, numbered paragraph keeps
-its direct line spacing.
+A named style that adds only an exact or minimum line height keeps it editable in direct note
+continuations, including one plain named child. The first, numbered paragraph keeps its direct
+line spacing.
 
 - `NoGapAfterNoteNumber=true` keeps native spacing. Lossy conversion can drop the automatic
   gap and preserve the note, indent and authored whitespace. `FootnoteInColumnToPageEnd` uses

@@ -586,7 +586,16 @@ public sealed class LineHeightTests
     [Theory]
     [InlineData("footnote", "footnotes")]
     [InlineData("endnote", "endnotes")]
-    public async Task NamedExactHeightRemainsEditableInDirectNoteContinuations(string note, string part)
+    public Task NamedExactHeightRemainsEditableInDirectNoteContinuations(string note, string part) =>
+        AssertNamedNoteHeight(note, part, "fo:line-height", "exact");
+
+    [Theory]
+    [InlineData("footnote", "footnotes")]
+    [InlineData("endnote", "endnotes")]
+    public Task NamedMinimumHeightRemainsEditableInDirectNoteContinuations(string note, string part) =>
+        AssertNamedNoteHeight(note, part, "style:line-height-at-least", "atLeast");
+
+    private static async Task AssertNamedNoteHeight(string note, string part, string attribute, string rule)
     {
         using var input = TextDocumentConversionTests.Package($"""
             <text:p>call<text:note text:note-class="{note}"><text:note-citation>1</text:note-citation>
@@ -596,21 +605,21 @@ public sealed class LineHeightTests
                 <text:p text:style-name="Child">child<text:line-break/>next line</text:p>
                 <text:p text:style-name="Grandchild">grandchild</text:p>
                 <text:p text:style-name="Local">local override</text:p>
-                <text:p text:style-name="Minimum">minimum</text:p>
+                <text:p text:style-name="Proportional">proportional</text:p>
               </text:note-body></text:note></text:p>
             """, "",
-            """
+            $"""
             <office:styles>
               <style:style style:name="Fixed" style:family="paragraph">
-                <style:paragraph-properties fo:line-height="18pt"/>
+                <style:paragraph-properties {attribute}="18pt"/>
               </style:style>
               <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Fixed"/>
               <style:style style:name="Grandchild" style:family="paragraph" style:parent-style-name="Child"/>
               <style:style style:name="Local" style:family="paragraph" style:parent-style-name="Fixed">
-                <style:paragraph-properties fo:line-height="21pt"/>
+                <style:paragraph-properties {attribute}="21pt"/>
               </style:style>
-              <style:style style:name="Minimum" style:family="paragraph">
-                <style:paragraph-properties style:line-height-at-least="18pt"/>
+              <style:style style:name="Proportional" style:family="paragraph">
+                <style:paragraph-properties fo:line-height="125%"/>
               </style:style>
             </office:styles>
             <office:automatic-styles><style:page-layout style:name="Layout"/></office:automatic-styles>
@@ -626,15 +635,15 @@ public sealed class LineHeightTests
         var childId = (string?)child.Attribute(W + "styleId");
         Assert.Equal(ownerId, (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
         Assert.Equal("360", Line(owner, "line"));
-        Assert.Equal("exact", Line(owner, "lineRule"));
+        Assert.Equal(rule, Line(owner, "lineRule"));
         Assert.Null(Line(child, "line"));
 
         var story = Assert.Single(Read(zip, $"word/{part}.xml").Descendants(W + note), n => n.Attribute(W + "type") is null);
         var paragraphs = story.Elements(W + "p").ToArray();
         Assert.Equal([ownerId, childId], paragraphs.Skip(1).Take(2)
             .Select(p => (string?)p.Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val")));
-        Assert.Equal(["360", null, null, "360", "420", "360"], paragraphs.Select(p => Line(p, "line")));
-        Assert.Equal(["exact", null, null, "exact", "exact", "atLeast"], paragraphs.Select(p => Line(p, "lineRule")));
+        Assert.Equal(["360", null, null, "360", "420", "300"], paragraphs.Select(p => Line(p, "line")));
+        Assert.Equal([rule, null, null, rule, rule, "auto"], paragraphs.Select(p => Line(p, "lineRule")));
         Assert.All(paragraphs.Skip(1).Take(2), paragraph => Assert.Single(paragraph.Descendants(W + "br")));
 
         static string? Line(XElement item, string attribute) =>
