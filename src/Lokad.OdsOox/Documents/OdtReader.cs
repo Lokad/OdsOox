@@ -1286,7 +1286,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         && !stylesDocument && !textBoxStory && !suppressIdentities && CurrentRevisions.WritesWrappedDeletion(xml.Position)
                         && (noteBody is null ? reader.Depth == 4 && cellDepth == 0
                             : reader.Depth == noteChangeMarkerDepth && cellDepth == 1);
-                    if (!wrappedDeletion) { BeginParagraphLink(xml, paragraph); }
+                    if (!wrappedDeletion) { BeginParagraphLink(xml, paragraph, continuation is { OrdinaryBody: true }); }
                     anchorDepth = reader.Depth;
                     if (reader.IsEmptyElement)
                     {
@@ -1441,7 +1441,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         return spaces;
     }
 
-    private void BeginParagraphLink(XmlPart xml, WordParagraph paragraph)
+    private void BeginParagraphLink(XmlPart xml, WordParagraph paragraph, bool ordinaryBody)
     {
         var reader = xml.Reader;
         var hyperlink = links.ReadHyperlink(xml, paragraph.GroupedDeletionAllowsLinkFields);
@@ -1450,7 +1450,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         { context.Unsupported("A separate visited-link style has no native run mapping; the ordinary link style is retained."); }
         xml.CheckAttributes((DocumentLinks.Xlink, "href"), (DocumentLinks.Xlink, "type"), (DocumentLinks.Xlink, "actuate"), (DocumentLinks.Xlink, "show"),
             (OdfPackage.Office, "title"), (OdfPackage.Office, "target-frame-name"), (OdfPackage.Text, "style-name"), (OdfPackage.Text, "visited-style-name"));
-        paragraph.EnterLink(reader.Depth, style is null ? WordStyleFormat.Empty.Run : styles.Format(style).Run, style?.Id, hyperlink);
+        var format = style is null ? WordStyleFormat.Empty.Run : styles.Format(style).Run;
+        if (ordinaryBody && HasWriterBuiltInStyleProfile && style is not null
+            && hyperlink is { Relationship: not null, Anchor: null, HistoricalField: null }
+            && styles.UseWriterHyperlinkStyle(style, format))
+        { hyperlink.PaintStyle = style; }
+        paragraph.EnterLink(reader.Depth, format, style?.Id, hyperlink);
     }
 
     private static bool IsChangeMarker(XmlPart xml) => xml.Reader.NodeType == XmlNodeType.Element && xml.Reader.NamespaceURI == OdfPackage.Text && xml.Reader.LocalName is "change" or "change-start" or "change-end";

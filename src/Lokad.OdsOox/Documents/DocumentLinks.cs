@@ -7,6 +7,7 @@ internal sealed record WordHyperlink(string? Relationship, string? Anchor, strin
 {
     public bool Emitted { get; set; }
     public WordField? HistoricalField { get; init; }
+    public TextStyleDefinition? PaintStyle { get; set; }
 }
 
 internal sealed record DocumentBookmark(string Name, int Id, bool Range)

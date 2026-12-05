@@ -455,6 +455,9 @@ internal sealed class TextStyles : IDisposable
     private Dictionary<string, string>? repairedWordNames;
     private TextStyleDefinition? writerBodyText;
     private TextStyleDefinition? writerStandard;
+    private TextStyleDefinition? writerHyperlink;
+    private bool writerHyperlinkNameChecked;
+    private const string NativeHyperlinkName = "Hyperlink";
     private bool writerStandardSingleSpacing;
     private bool hasNamedParagraphDisplayAliases;
     private bool? declaredRelativeTabs;
@@ -915,10 +918,33 @@ internal sealed class TextStyles : IDisposable
                 Paragraph: { Left: 283, FirstLine: 0, Direction: not ParagraphDirection.RightToLeft, Borders: null } }
             && format.Run.Font is { Length: <= 31 } font && ParagraphFormat(owner).Run.Font == font;
 
+    public bool UseWriterHyperlinkStyle(TextStyleDefinition definition, WordRunFormat format)
+    {
+        if (definition is not { StylesDocument: true, Key: { Scope: TextStyleScope.Named, Family: TextStyleFamily.Character, Name: "Internet_20_link" },
+                DisplayName: "Internet link", Parent: null, FontAliases.Any: false }
+            || format is not { Color: not null, AutomaticColor: false, Opacity: 100000,
+                Underline: { Pattern: OdfLinePattern.Solid, Type: null or OdfLineType.Single,
+                    Bold: not true, WordsOnly: not true, Color: null or "auto" } }
+            || format != WordStyleFormat.Empty.Run with
+                { Color = format.Color, AutomaticColor = false, Opacity = format.Opacity, Underline = format.Underline })
+        { return false; }
+        if (writerHyperlinkNameChecked) { return writerHyperlink == definition; }
+        writerHyperlinkNameChecked = true;
+        foreach (var existing in Definitions)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (WordName(existing).Equals(NativeHyperlinkName, StringComparison.OrdinalIgnoreCase))
+            { return false; }
+        }
+        writerHyperlink = definition;
+        return true;
+    }
+
     public bool InheritsWriterStandardSingleSpacing(TextStyleDefinition? value) => writerStandardSingleSpacing && value == writerStandard;
 
     public string WordName(TextStyleDefinition value) => value == writerStandard ? WriterBodyTextStyle.NormalName
         : value == writerBodyText ? WriterBodyTextStyle.NativeName
+        : value == writerHyperlink ? NativeHyperlinkName
         : repairedWordNames?.GetValueOrDefault(value.Id) ?? value.DisplayName;
     public string WordAsianName(TextStyleDefinition? value) => value is null ? "Default" + WordStyleNames.AsianSuffix
         : repairedWordNames?.GetValueOrDefault(DocxWriter.AsianStyleId(value.Id)) ?? value.DisplayName + WordStyleNames.AsianSuffix;

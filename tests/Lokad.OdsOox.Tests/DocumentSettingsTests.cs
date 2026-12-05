@@ -237,6 +237,59 @@ public sealed class DocumentSettingsTests
     }
 
     [Theory]
+    [InlineData("writer-default.odt", false)]
+    [InlineData("writer-odf13.odt", true)]
+    public async Task DeclaredWriterInternetLinkKeepsNamedPaintUnlessNativeRoleIsOccupied(string sourceName, bool occupied)
+    {
+        using var source = Copy(await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "fixtures", "producer", sourceName)));
+        XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        XNamespace text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+        XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+        XNamespace lo = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
+        XNamespace xlink = "http://www.w3.org/1999/xlink";
+        const string ordinary = "Internet_20_link", visited = "Visited_20_Internet_20_Link", direct = "ExplicitLinkPaint";
+        const string url = "https://example.invalid/writer-link-style";
+        Change(source, "styles.xml", styles =>
+        {
+            var named = Assert.Single(styles.Descendants(office + "styles"));
+            named.Add(Paint(ordinary, "Internet link", "#682382", "single"),
+                Paint(visited, "Visited Internet Link", "#6e571b", "single"), Paint(direct, direct, "#126550", "double"));
+            if (occupied) { named.Add(Paint("MyLinkStyle", "Hyperlink", "#ffffff", "single")); }
+        });
+        Change(source, "content.xml", content => Assert.Single(content.Descendants(office + "text")).Add(
+            new XElement(text + "p", Link("Owned ordinary link")),
+            new XElement(text + "p", Link(new XElement(text + "span", new XAttribute(text + "style-name", direct), "Owned direct link")))));
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(source, UnsupportedContentHandling.AllowLossy, diagnostics);
+        Assert.Equal(2, diagnostics.Diagnostics.Count(item => item.Message.Contains("separate visited-link style", StringComparison.Ordinal)));
+        using var package = new ZipArchive(new MemoryStream(output));
+        var declarations = TextDocumentConversionTests.Read(package, "word/styles.xml").Root!.Elements(W + "style");
+        string? Value(XElement element, string property) => (string?)element.Element(W + property)?.Attribute(W + "val");
+        var named = Assert.Single(declarations, item => Value(item, "name") == (occupied ? "Internet link" : "Hyperlink"));
+        var links = TextDocumentConversionTests.Read(package, "word/document.xml").Descendants(W + "hyperlink");
+        XElement ForText(string value) => Assert.IsType<XElement>(Assert.Single(links,
+            link => link.Descendants(W + "t").Any(node => node.Value == value)).Descendants(W + "rPr").Single());
+        var owned = ForText("Owned ordinary link");
+        var explicitPaint = ForText("Owned direct link");
+        Assert.Equal((string?)named.Attribute(W + "styleId"), Value(owned, "rStyle"));
+        Assert.Equal(occupied ? "682382" : null, Value(owned, "color"));
+        Assert.Equal(occupied ? "single" : null, Value(owned, "u"));
+        Assert.Equal("682382", Value(Assert.IsType<XElement>(named.Element(W + "rPr")), "color"));
+        Assert.Equal("126550", Value(explicitPaint, "color"));
+        Assert.Equal("double", Value(explicitPaint, "u"));
+        Assert.Single(TextDocumentConversionTests.Read(package, "word/_rels/document.xml.rels").Root!.Elements(),
+            item => (string?)item.Attribute("Target") == url);
+        XElement Paint(string name, string display, string color, string line) => new(style + "style",
+            new XAttribute(style + "name", name), new XAttribute(style + "display-name", display), new XAttribute(style + "family", "text"),
+            new XElement(style + "text-properties", new XAttribute(fo + "color", color), new XAttribute(lo + "opacity", "100%"),
+                new XAttribute(style + "text-underline-style", "solid"), new XAttribute(style + "text-underline-width", "auto"), new XAttribute(style + "text-underline-type", line),
+                new XAttribute(style + "text-underline-color", "font-color")));
+        XElement Link(object content) => new(text + "a", new XAttribute(xlink + "type", "simple"), new XAttribute(xlink + "href", url),
+            new XAttribute(text + "style-name", ordinary), new XAttribute(text + "visited-style-name", visited), content);
+    }
+
+    [Theory]
     [InlineData(null, "0")]
     [InlineData("footnote", "false")]
     [InlineData("endnote", " 1 ")]

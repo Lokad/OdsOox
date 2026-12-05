@@ -844,6 +844,12 @@ internal sealed partial class WordParagraph : IDisposable
                 if (bufferedNamedEmphasis) { emitted = InheritEmphasis(emitted); }
                 if (inheritsFace) { emitted = emitted with { Font = null }; }
             }
+            if (bufferedLink?.PaintStyle is { Resolved.Run: { } linkPaint } linkStyle && id == linkStyle.Id
+                && nativeCombination is null && emitted.Shadow is null && emitted.Relief is null && emitted.Outline is not true
+                && (emitted.Color, emitted.AutomaticColor, emitted.Opacity) == (linkPaint.Color, linkPaint.AutomaticColor, linkPaint.Opacity)
+                && emitted.Underline with { Type = emitted.Underline.Type ?? OdfLineType.Single }
+                    == linkPaint.Underline with { Type = linkPaint.Underline.Type ?? OdfLineType.Single })
+            { emitted = emitted with { Color = null, AutomaticColor = null, Opacity = null, Underline = default }; }
             await WritePropertiesAsync(emitted, id, 0, false, nativeCombination,
                 script == TextScript.Complex && complex, history).ConfigureAwait(false);
             await DocxWriter.Start(writer, deletion is null || deletion.Moved ? "t" : "delText").ConfigureAwait(false);

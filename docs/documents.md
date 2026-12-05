@@ -430,6 +430,10 @@ supported on-request/new/replace behavior. Repeated destinations share
 relationships. Relative links escaping the source package are rebased to the
 target package. Conversion opens no targets.
 
+Ordinary Writer body links with a declared Internet Link style keep opaque color
+and single underlining editable in Word’s Hyperlink style. Explicit span paint
+stays separate.
+
 Point and range bookmarks support forward links and overlapping or
 cross-paragraph ranges within one story. Safe ASCII names through 40 characters
 stay intact. Other names and collisions get deterministic names with internal
