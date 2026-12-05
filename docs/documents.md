@@ -349,6 +349,7 @@ master-style group with no paragraph default for the property.
 | Property | Additional requirements |
 | --- | --- |
 | Center or physical right | Unindented LTR and plain child. An explicit LTR owner may have positive side margins and a first line at or right of the body’s left edge. Plain named chains inherit alignment and indents. Center inherits direction. Right keeps explicit direction. |
+| Justify | Ordinary unindented left-to-right paragraphs and their plain immediate named children follow the named alignment. |
 | Physical-left reset | Unindented LTR and plain child, with a qualified physical-right ancestor through plain named styles. |
 | Logical start or end | Unindented. Plain named styles inherit alignment and direction from an explicit LTR or RTL owner. A terminal automatic style can keep explicit direction with both vertical margins set and contextual spacing off. |
 | `fo:keep-with-next` | Active on the owner. |

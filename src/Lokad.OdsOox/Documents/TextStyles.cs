@@ -1137,7 +1137,7 @@ internal sealed class TextStyles : IDisposable
                 if (patch.Paragraph.Alignment is { } alignment)
                 {
                     if (namedAlignmentOwner is not null) { namedAlignmentOwner.HasNamedAlignmentOverride = true; }
-                    var startsAlignment = inheritedAlignment is null && (alignment is "center" or "right"
+                    var startsAlignment = inheritedAlignment is null && (alignment is "center" or "right" or "both"
                         || patch.Paragraph.HasLogicalAlignment
                             && patch.Paragraph.Direction is ParagraphDirection.LeftToRight or ParagraphDirection.RightToLeft);
                     // A physical left reset can own its plain child across an unchanged named right chain.
@@ -1252,7 +1252,7 @@ internal sealed class TextStyles : IDisposable
         && format.Paragraph is { Tabs: null, Left: null or 0, Right: null or 0, FirstLine: null or 0 } paragraph
         && (paragraph.HasLogicalAlignment
             ? paragraph.Direction is ParagraphDirection.LeftToRight or ParagraphDirection.RightToLeft
-            : paragraph is { Alignment: "center" or "left" or "right", Direction: not ParagraphDirection.RightToLeft });
+            : paragraph is { Alignment: "center" or "left" or "right" or "both", Direction: not ParagraphDirection.RightToLeft });
 
     private static bool OwnsNamedAlignmentIndents(WordParagraphFormat local, WordStyleFormat format)
         => local is { Alignment: "center" or "right", Direction: ParagraphDirection.LeftToRight,

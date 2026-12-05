@@ -35,6 +35,38 @@ public sealed class NamedParagraphAlignmentTests
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task JustifiedBodyParagraphsKeepTheirNamedOwnerWithAPlainChild(bool masked, bool rightToLeft)
+    {
+        var alignment = "fo:text-align=\"justify\"" + (rightToLeft ? " style:writing-mode=\"rl-tb\"" : "");
+        var named = Named.Replace("fo:text-align=\"center\" fo:line-height=\"18pt\"", alignment, StringComparison.Ordinal);
+        if (masked)
+        {
+            named = named.Replace("""style:parent-style-name="Owner"/>""", """
+                style:parent-style-name="Owner"><style:paragraph-properties fo:text-align="center"/></style:style>
+                """, StringComparison.Ordinal);
+        }
+        const string body = Body + """<text:h text:style-name="Child" text:outline-level="1">heading</text:h>""";
+        using var source = Package(body, "", Styles(named));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var document = Read(zip, "word/document.xml");
+        var owner = Style(styles, "Owner");
+        var child = Style(styles, "Child");
+        var childAlign = masked ? "center" : rightToLeft ? "both" : null;
+        Assert.Equal("both", Value(owner, "jc"));
+        Assert.Equal(Id(owner), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal(Id(owner), Value(Paragraph(document, "owner"), "pStyle"));
+        Assert.Equal(Id(child), Value(Paragraph(document, "child"), "pStyle"));
+        Assert.Equal(childAlign, Value(child, "jc"));
+        Assert.Equal(childAlign, Value(Paragraph(document, "child"), "jc"));
+        Assert.Equal(masked || rightToLeft ? "both" : null, Value(Paragraph(document, "owner"), "jc"));
+        Assert.Equal(masked ? "center" : "both", Value(Paragraph(document, "heading"), "jc"));
+    }
+
+    [Theory]
     [InlineData("center", "0pt", true)]
     [InlineData("right", "0pt", true)]
     [InlineData("center", "6pt", true)]
