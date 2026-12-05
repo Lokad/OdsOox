@@ -20,7 +20,7 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
     [Fact]
     public async Task ScatterSeriesShareAnAutomaticXScaleAcrossSeparateValueAxes()
     {
-        using var source = await WithDualScatterAsync(false, null);
+        using var source = await WithDualScatterAsync(null, null, null, null);
         using var output = await SpreadsheetFormulaTests.Convert(source);
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
@@ -45,7 +45,7 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
     [Fact]
     public async Task SecondaryScatterKeepsItsOwnWorksheetXDomain()
     {
-        using var source = await WithDualScatterAsync(false, "'Chart data'.B2:B4");
+        using var source = await WithDualScatterAsync(null, null, null, "'Chart data'.B2:B4");
         using var output = await SpreadsheetFormulaTests.Convert(source);
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
@@ -54,18 +54,44 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
         Assert.Equal(new[] { "'Chart data'!$A$2:$A$4", "'Chart data'!$B$2:$B$4" }, xReferences);
     }
 
-    [Theory]
-    [InlineData(true, null)]
-    [InlineData(false, "'Chart data'.B2:B3")]
-    public async Task SecondaryScatterRejectsFixedXAndUnpairedCoordinates(bool fixedScale, string? secondaryXRange)
+    [Fact]
+    public async Task SecondaryScatterKeepsFixedVisibleXScaleWithIndependentDomains()
     {
-        using var source = await WithDualScatterAsync(fixedScale, secondaryXRange);
+        using var source = await WithDualScatterAsync("-7", "28", "7", "'Chart data'.B2:B4");
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var axes = chart.Descendants(NativeChart + "valAx").ToArray();
+        var visible = axes[0];
+        var mirror = axes[2];
+        Assert.Equal("b", (string?)visible.Element(NativeChart + "axPos")?.Attribute("val"));
+        Assert.Equal("-7", Bound(visible, "min"));
+        Assert.Equal("28", Bound(visible, "max"));
+        Assert.Equal("7", (string?)visible.Element(NativeChart + "majorUnit")?.Attribute("val"));
+        Assert.Equal("1", (string?)mirror.Element(NativeChart + "delete")?.Attribute("val"));
+        Assert.Null(Bound(mirror, "min"));
+        Assert.Null(Bound(mirror, "max"));
+        Assert.Null(mirror.Element(NativeChart + "majorUnit"));
+
+        static string? Bound(XElement axis, string field)
+            => (string?)axis.Element(NativeChart + "scaling")?.Element(NativeChart + field)?.Attribute("val");
+    }
+
+    [Theory]
+    [InlineData("20", "5", null)]
+    [InlineData(null, null, "'Chart data'.B2:B3")]
+    public async Task SecondaryScatterRejectsPartialXScaleAndUnpairedCoordinates(
+        string? maximum, string? interval, string? secondaryXRange)
+    {
+        using var source = await WithDualScatterAsync(null, maximum, interval, secondaryXRange);
         var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(source));
         Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
         Assert.Contains("A secondary scatter value axis requires", failure.Diagnostic.Message, StringComparison.Ordinal);
     }
 
-    private static Task<MemoryStream> WithDualScatterAsync(bool fixedScale, string? secondaryXRange)
+    private static Task<MemoryStream> WithDualScatterAsync(
+        string? minimum, string? maximum, string? interval, string? secondaryXRange)
         => SpreadsheetChartTests.AlterAsync(zip =>
         {
             const string part = "Chart1/content.xml";
@@ -76,7 +102,10 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
             category.Remove();
             var styles = Assert.Single(chart.Descendants(Office + "automatic-styles"));
             var xStyle = Assert.Single(styles.Elements(Style + "style"), item => (string?)item.Attribute(Style + "name") == "Axis");
-            if (fixedScale) { Assert.Single(xStyle.Elements(Style + "chart-properties")).SetAttributeValue(Chart + "maximum", "20"); }
+            var scale = Assert.Single(xStyle.Elements(Style + "chart-properties"));
+            scale.SetAttributeValue(Chart + "minimum", minimum);
+            scale.SetAttributeValue(Chart + "maximum", maximum);
+            scale.SetAttributeValue(Chart + "interval-major", interval);
             Assert.Single(chart.Descendants(Chart + "series"), item => (string?)item.Attribute(Chart + "style-name") == "Third").Remove();
             Assert.Single(styles.Elements(Style + "style"), item => (string?)item.Attribute(Style + "name") == "Third").Remove();
             var primaryStyle = Assert.Single(styles.Elements(Style + "style"), item => (string?)item.Attribute(Style + "name") == "First");

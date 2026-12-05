@@ -1548,8 +1548,9 @@ empty style sections and preserve the generator as a workbook application proper
 - **Lines and XY scatter** accept unequal lengths. Lines can number categories implicitly. Scatter
   uses numeric axes and separate X and Y ranges, with optional reuse of the first X range.
   Two worksheet-linked scatter series can use shared or independent X ranges and separate value
-  axes. Each series has one X value per Y value. The plot uses automatic layout and X scaling,
-  with an implicit hidden numeric X mirror.
+  axes. Each series has one X value per Y value. The plot uses automatic layout with an implicit
+  hidden X axis. The visible X scale can stay automatic or specify both linear bounds and
+  a positive major interval. Minor spacing remains automatic.
   Unstacked lines and scatter allow gaps, connections or zeros for blanks, defaulting to gaps
   and connections respectively. Automatic worksheet-linked unstacked lines can use two independent value
   axes. Primary series precede secondary series, and both groups use one equally sized category
