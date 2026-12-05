@@ -33,7 +33,7 @@ public sealed class SpreadsheetDateLineChartTests
     public async Task DateAxisSharesLiveNumericCategoriesAcrossLineSeries(
         int? majorCount, string? majorUnit, int? minorCount, string? minorUnit)
     {
-        using var source = await DateLineSourceAsync("qualified", majorCount, majorUnit, minorCount, minorUnit, null, null);
+        using var source = await DateLineSourceAsync("qualified", majorCount, majorUnit, minorCount, minorUnit, null, null, null);
         using var output = await SpreadsheetFormulaTests.Convert(source);
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
@@ -66,7 +66,7 @@ public sealed class SpreadsheetDateLineChartTests
     [InlineData("45658", "45669")]
     public async Task DateAxisKeepsIndependentFixedEndpoints(string? minimum, string? maximum)
     {
-        using var source = await DateLineSourceAsync("qualified", 2, "days", null, null, minimum, maximum);
+        using var source = await DateLineSourceAsync("qualified", 2, "days", null, null, minimum, maximum, null);
         using var output = await SpreadsheetFormulaTests.Convert(source);
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
@@ -93,7 +93,7 @@ public sealed class SpreadsheetDateLineChartTests
         string profile, string message, int? majorCount, string? majorUnit, int? minorCount, string? minorUnit)
     {
         using var source = await DateLineSourceAsync(profile, majorCount, majorUnit, minorCount, minorUnit,
-            profile == "fractional bounds" ? "45658.5" : null, null);
+            profile == "fractional bounds" ? "45658.5" : null, null, null);
         var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(source));
         Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
         Assert.Contains(message, failure.Diagnostic.Message, StringComparison.Ordinal);
@@ -119,7 +119,22 @@ public sealed class SpreadsheetDateLineChartTests
     public async Task AnnualDateLineKeepsItsCalendarOnlyForTheQualifiedCubicSpline(
         string interpolation, string? minimum, bool keepsCalendar)
     {
-        using var source = await DateLineSourceAsync(interpolation, 1, "years", null, null, minimum, null);
+        using var source = await DateLineSourceAsync(interpolation, 1, "years", null, null, minimum, null, null);
+        await AssertCubicCalendarAsync(source, keepsCalendar, "years", null);
+    }
+
+    [Theory]
+    [InlineData("months", true)]
+    [InlineData(null, false)]
+    [InlineData("days", false)]
+    public async Task MonthlyCubicLineRequiresAnExplicitMonthBase(string? baseUnit, bool keepsCalendar)
+    {
+        using var source = await DateLineSourceAsync("cubic-spline", 1, "months", null, null, null, null, baseUnit);
+        await AssertCubicCalendarAsync(source, keepsCalendar, "months", baseUnit);
+    }
+
+    private static async Task AssertCubicCalendarAsync(MemoryStream source, bool keepsCalendar, string majorUnit, string? baseUnit)
+    {
         const string approximation = "Native chart smoothing approximates the ODF spline.";
         var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(source));
         Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
@@ -149,7 +164,8 @@ public sealed class SpreadsheetDateLineChartTests
         {
             var date = Assert.Single(target.Descendants(C + "dateAx"));
             Assert.Equal("1", (string?)date.Element(C + "majorUnit")?.Attribute("val"));
-            Assert.Equal("years", (string?)date.Element(C + "majorTimeUnit")?.Attribute("val"));
+            Assert.Equal(majorUnit, (string?)date.Element(C + "majorTimeUnit")?.Attribute("val"));
+            Assert.Equal(baseUnit, (string?)date.Element(C + "baseTimeUnit")?.Attribute("val"));
             Assert.All(line.Descendants(C + "cat"), entry => Assert.Equal("'Trend data'!$A$2:$A$4",
                 entry.Element(C + "numRef")?.Element(C + "f")?.Value));
         }
@@ -162,7 +178,7 @@ public sealed class SpreadsheetDateLineChartTests
 
     private static Task<MemoryStream> DateLineSourceAsync(
         string profile, int? majorCount, string? majorUnit, int? minorCount, string? minorUnit,
-        string? minimum, string? maximum) => SpreadsheetChartTests.AlterAsync(zip =>
+        string? minimum, string? maximum, string? baseTimeUnit) => SpreadsheetChartTests.AlterAsync(zip =>
     {
         var document = SpreadsheetConversionTests.ReadXml(zip, ChartPart);
         var category = Assert.Single(document.Descendants(Chart + "categories"));
@@ -172,6 +188,7 @@ public sealed class SpreadsheetDateLineChartTests
         if (majorCount.HasValue || majorUnit is not null || minorCount.HasValue || minorUnit is not null)
         {
             axis.AddFirst(new XElement(CalcChart + "date-scale",
+                baseTimeUnit is not null ? new XAttribute(Chart + "base-time-unit", baseTimeUnit) : null,
                 majorCount.HasValue ? new XAttribute(Chart + "major-interval-value", majorCount.Value) : null,
                 majorUnit is not null ? new XAttribute(Chart + "major-interval-unit", majorUnit) : null,
                 minorCount.HasValue ? new XAttribute(Chart + "minor-interval-value", minorCount.Value) : null,

@@ -92,7 +92,8 @@ internal enum ChartDateIntervalUnit : byte { Days, Months, Years }
 
 internal readonly record struct ChartDateInterval(int Count, ChartDateIntervalUnit Unit);
 
-internal readonly record struct ChartDateIntervals(ChartDateInterval? Major, ChartDateInterval? Minor);
+internal readonly record struct ChartDateIntervals(ChartDateInterval? Major, ChartDateInterval? Minor,
+    ChartDateIntervalUnit? BaseUnit);
 internal readonly record struct ChartAxis(ChartGridlines Gridlines, bool Reversed, ChartLabelPosition LabelPosition, ChartAxisScale Scale,
     ChartAxisCrossing Crossing)
 {
@@ -1153,6 +1154,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var qualifiedDateColumnPlot = false;
         var qualifiedSecondaryColumnPlot = false;
         var worksheetSecondaryLine = false;
+        var worksheetCubicLine = false;
         var automaticWorksheetScatter = false;
         var hasStockVolume = false;
         await ChildrenAsync(xml, async () =>
@@ -1228,6 +1230,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     && style?.HasThreeDimensionalProperty != true;
                 worksheetSecondaryLine = worksheetLine && qualifiedPlotAttributes && !plotVertical && !groupedLine
                     && style?.HasThreeDimensionalProperty != true;
+                worksheetCubicLine = worksheetLine
+                    && style?.Curve is { Interpolation: CurveInterpolation.CubicSpline, HasOrder: false };
                 var outer = ReadPlotRectangle();
                 await ChildrenAsync(xml, PlotChildAsync).ConfigureAwait(false);
                 if (bars && !chartLocal && !automaticLegendLayout) { CompleteLegendPaint(plainLegendPlot); }
@@ -1242,12 +1246,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 worksheetSecondaryLine &= !manualPosition && !manualSize;
                 automaticWorksheetScatter = worksheetScatter && qualifiedPlotAttributes && !plotVertical && !manualPosition && !manualSize
                     && style?.HasThreeDimensionalProperty != true;
-                var cubicAnnualDateLine = style?.Curve is { Interpolation: CurveInterpolation.CubicSpline, HasOrder: false }
-                    && secondaryYAxis is null && xAxis?.Style?.Scale is { Minimum: null, Maximum: null }
-                    && dateIntervals is { Major.Unit: ChartDateIntervalUnit.Years, Minor: null };
+                var cubicCalendarLine = worksheetCubicLine && secondaryYAxis is null
+                    && xAxis?.Style?.Scale is { Minimum: null, Maximum: null }
+                    && (dateIntervals is { Major.Unit: ChartDateIntervalUnit.Years, Minor: null, BaseUnit: null }
+                        or { Major.Unit: ChartDateIntervalUnit.Months, Minor: null, BaseUnit: ChartDateIntervalUnit.Months });
                 qualifiedDateLinePlot = worksheetSecondaryLine && secondaryXAxis is null
                     && (secondaryYAxis is null || SupportsDualDateIntervals(dateIntervals))
-                    && (!smooth || cubicAnnualDateLine) && blankMode == ChartBlankMode.Gap;
+                    && (!smooth || cubicCalendarLine) && blankMode == ChartBlankMode.Gap;
                 var automaticClusteredColumns = worksheetDateColumn && qualifiedPlotAttributes && !plotVertical
                     && grouping == ChartGrouping.Standard && !manualPosition && !manualSize
                     && style?.HasThreeDimensionalProperty != true && style?.BlankMode is (null or ChartBlankMode.Gap);
@@ -2349,14 +2354,18 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         var unsupportedInterval = worksheetDateColumn
                             ? "A column date axis supports automatic spacing or positive whole-day, whole-month or whole-year intervals."
                             : "A line date axis supports automatic spacing or positive whole-day, whole-month or whole-year intervals.";
+                        var baseTimeUnit = reader.GetAttribute("base-time-unit", Chart);
                         if ((worksheetLine || worksheetDateColumn)
                             && TryReadDateInterval("major-interval-unit", "major-interval-value", out var major)
                             && TryReadDateInterval("minor-interval-unit", "minor-interval-value", out var minor)
                             && (major.HasValue || minor.HasValue)
+                            && (baseTimeUnit is null || baseTimeUnit == "months" && worksheetCubicLine
+                                && major is { Unit: ChartDateIntervalUnit.Months } && minor is null
+                                && blankMode == ChartBlankMode.Gap && axis.Style?.Scale is { Minimum: null, Maximum: null })
                             && xml.FirstUnsupportedAttribute((Chart, "major-interval-unit"), (Chart, "major-interval-value"),
-                                (Chart, "minor-interval-unit"), (Chart, "minor-interval-value")) is null)
+                                (Chart, "minor-interval-unit"), (Chart, "minor-interval-value"), (Chart, "base-time-unit")) is null)
                         {
-                            dateIntervals = new(major, minor);
+                            dateIntervals = new(major, minor, baseTimeUnit is null ? null : ChartDateIntervalUnit.Months);
                             await ChildrenAsync(xml, () =>
                             {
                                 qualifiedDateIntervals = false;

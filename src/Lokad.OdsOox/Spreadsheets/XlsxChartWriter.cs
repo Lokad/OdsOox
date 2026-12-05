@@ -600,6 +600,8 @@ internal static class XlsxChartWriter
                 await Value("lblOffset", "100").ConfigureAwait(false);
                 if (axis.DateIntervals is { } intervals)
                 {
+                    if (intervals.BaseUnit is { } baseUnit)
+                    { await Value("baseTimeUnit", DateTimeUnit(baseUnit)).ConfigureAwait(false); }
                     if (intervals.Major is { } major)
                     {
                         await Value("majorUnit", Number(major.Count)).ConfigureAwait(false);
