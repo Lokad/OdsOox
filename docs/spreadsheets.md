@@ -1103,6 +1103,11 @@ blanks, text and range errors, and
 checks a criterion error before `#REF!` for a deleted range. The explicit `"="&N(cell)`
 form keeps its cached result with loss permission.
 
+With loss permission, standalone Calc `COUNTIFS` pairs two bare `N(local cell)`
+criteria over equal-height direct local columns with the same typed equality.
+It checks each threshold before its own range, in reverse authored order.
+Excel uses `#VALUE!` for unequal ranges where Calc reports `Err:502`.
+
 An ordered live criterion joins `"<"`, `"<="`, `">"` or `">="` with `N(cell)`.
 Blank and text thresholds become zero. Comparisons use Calc's rendered precision,
 including the upper finite scientific decade, and approximate outside exact integers
