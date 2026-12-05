@@ -21,10 +21,14 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     internal const string SwedishLocale = "41D";
     internal const string NetherlandsDutchLocale = "413";
     private const string HebrewLocale = "40D";
+    private const string HindiIndiaLocale = "439";
+    private const string BengaliIndiaLocale = "445";
     internal const string BengaliBangladeshLocale = "845";
     internal const string GroupedTakaPrefix = "\"৳\"#,##0.00";
     internal const string GroupedTakaSuffix = "#,##0.00\" \"\"৳\"";
     internal const string UngroupedTakaPrefix = "\"৳\"0.00";
+    internal const string UngroupedRupeePrefix = "\"₹\"0.00";
+    internal const string UngroupedRupeeSuffix = "0.00\" \"\"₹\"";
     internal const string JapaneseLocale = "411";
     internal const string ItalianLocale = "410";
     internal const string GermanLocale = "407";
@@ -58,6 +62,17 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
 
     internal static bool IsRegionalDecimalSignLocale(string? locale) =>
         locale is FrenchLocale or GermanLocale or SpanishLocale or ItalianLocale or NetherlandsDutchLocale;
+
+    internal static string? IndicAccountingLocalePrefix(string? locale) => locale switch
+    {
+        HindiIndiaLocale => "[$-4000439]",
+        BengaliIndiaLocale => "[$-5000445]",
+        BengaliBangladeshLocale => "[$-5000845]",
+        _ => null
+    };
+
+    internal static string IndicAccountingNumericZero(string locale) =>
+        locale == BengaliBangladeshLocale ? GroupedTakaPrefix : UngroupedRupeePrefix;
 
     public async Task ReadAsync(XmlPart xml, StyleScope scope)
     {
@@ -123,9 +138,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var namedSwedishKrona = locale == SwedishLocale && regionalCurrencySymbol is not null;
         var arabicFractionSignProfile = !chart && scope == StyleScope.Named && locale == SaudiArabicLocale
             && digits == DigitSystem.ArabicIndic && kind == NumberFormatKind.Number && selection.Name is null;
-        var takaSignProfile = !chart && scope == StyleScope.Named && locale == BengaliBangladeshLocale
-            && kind == NumberFormatKind.Currency && digits == DigitSystem.Bengali && selection.Name is null;
-        var signProfile = takaSignProfile || arabicFractionSignProfile || !chart && (englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
+        var indicAccountingLocale = IndicAccountingLocalePrefix(locale) is not null;
+        var indicAccountingCurrency = !chart && scope == StyleScope.Named && indicAccountingLocale
+            && kind == NumberFormatKind.Currency && digits is (DigitSystem.Bengali or DigitSystem.Devanagari) && selection.Name is null;
+        var signProfile = indicAccountingCurrency || arabicFractionSignProfile || !chart && (englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
             || kind == NumberFormatKind.Currency && (locale == UsEnglishLocale || regionalCurrencySymbol is not null)
             || regionalSignLocale && kind == NumberFormatKind.Number || regionalDecimalSignProfile)
             && selection.Name is null && digits == DigitSystem.Western;
@@ -509,8 +525,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     {
                         var condition = xml.Reader.GetAttribute("condition", Style);
                         var hasExplicitSigns = textSectionsProfile || englishSignLocale && kind == NumberFormatKind.Number
-                            || NamedZeroDashPicture() || NamedTakaNumericZeroPicture();
-                        if (signProfile && !takaSignProfile && condition == "value()>=0") { nonnegativeStyle = target; }
+                            || NamedZeroDashPicture() || NamedIndicAccountingNumericZeroPicture();
+                        if (signProfile && !indicAccountingCurrency && condition == "value()>=0") { nonnegativeStyle = target; }
                         else if (condition == "value()>=1" && scope == StyleScope.Named && signProfile && locale == UsEnglishLocale
                             && kind == NumberFormatKind.Number && signMask == SpreadsheetNumberFormats.ThresholdFractionMask
                             && volatileDiagnostic is null && signMaps == 0 && signColors == 1 && sectionColor == NumberSectionColor.Red
@@ -664,8 +680,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             if (token.Field != '\0') { previous = token.Field; }
         }
         var mainCode = result.ToString();
-        var takaPartner = ReadTakaPartner();
-        var takaMappedZero = NamedTakaNumericZeroPicture() && signMaps == 2 && positiveStyle is not null && negativeStyle is not null;
+        var indicAccountingPartner = ReadIndicAccountingPartner();
+        var indicAccountingMappedZero = NamedIndicAccountingNumericZeroPicture() && signMaps == 2 && positiveStyle is not null && negativeStyle is not null;
         if (thaiEraLong is { } longEra)
         {
             const string date = "\" \"yyyy\"-\"mm\"-\"dd";
@@ -692,7 +708,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             }
             else { Unsupported(UnsupportedDigitSystem); }
         }
-        else if (digits is (DigitSystem.Devanagari or DigitSystem.Bengali or DigitSystem.Gujarati) && takaPartner is null && !takaMappedZero)
+        else if (digits is (DigitSystem.Devanagari or DigitSystem.Bengali or DigitSystem.Gujarati) && indicAccountingPartner is null && !indicAccountingMappedZero)
         {
             var literalCurrency = $"\"{indicCurrencySymbol}\"";
             var qualifiedCurrency = explicitIndicCurrencySymbol
@@ -784,7 +800,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             }
             else { zeroCode = zeroPicture.ToString(); }
         }
-        var signStyle = takaPartner ?? SignStyle();
+        var signStyle = indicAccountingPartner ?? SignStyle();
         if (signStyle is null)
         {
             if (blankWholeFraction && fractionDisplayLoss && signMaps == 0 && signColors == 0
@@ -860,24 +876,27 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         bool IsGroupedSignFraction(string mask) => englishSignLocale && mask is ("#,##0 ??/??" or "#,##0 ???/???");
 
         bool NamedZeroDashPicture() => !chart && scope == StyleScope.Named && selection.Name is null && fill is null
-            && ((locale is FrenchLocale or JapaneseLocale || locale == BengaliBangladeshLocale && digits == DigitSystem.Western)
+            && ((locale is FrenchLocale or JapaneseLocale || indicAccountingLocale && digits == DigitSystem.Western)
                 && kind == NumberFormatKind.Number && tokens.Count == 1 && tokens[0].Code == "\"–\""
                 || namedSwedishKrona && digits == DigitSystem.Western && regionalCurrencySymbols == 1
                 && tokens.Count == 2 && tokens[0].Code == "\"– \"" && tokens[1].Code == "\"kr\"");
 
-        bool NamedTakaNumericZeroPicture() => takaSignProfile && explicitIndicCurrencySymbol && fill is null
+        bool NamedIndicAccountingNumericZeroPicture() => indicAccountingCurrency && explicitIndicCurrencySymbol && fill is null
             && volatileDiagnostic is null && signColors == 0 && !omittedFields && context.WarningsReported == initialWarnings
-            && tokens.Count == 2 && tokens[0].Code == "\"৳\"" && tokens[1].Code == "#,##0.00";
+            && tokens.Count == 2 && (locale == BengaliBangladeshLocale
+                ? tokens[0].Code == "\"৳\"" && tokens[1].Code == "#,##0.00"
+                : tokens[0].Code == "\"₹\"" && tokens[1].Code == "0.00");
 
-        NumberSignStyle? ReadTakaPartner()
+        NumberSignStyle? ReadIndicAccountingPartner()
         {
-            if (!takaSignProfile || !explicitIndicCurrencySymbol || fill is not null || volatileDiagnostic is null
+            if (!indicAccountingCurrency || locale is null || !explicitIndicCurrencySymbol || fill is not null || volatileDiagnostic is null
                 || signMaps != 0 || signColors > 1 || omittedFields || context.WarningsReported != initialWarnings) { return null; }
             var body = sectionColor == NumberSectionColor.None ? mainCode
                 : mainCode.StartsWith("\"(\"", StringComparison.Ordinal) && mainCode.EndsWith("\")\"", StringComparison.Ordinal)
                     ? mainCode[3..^3] : null;
-            if (body is not (GroupedTakaPrefix or GroupedTakaSuffix or UngroupedTakaPrefix)) { return null; }
-            return new(body, BengaliBangladeshLocale, null, sectionColor, context.Part, volatileDiagnostic, null)
+            if (body is not (GroupedTakaPrefix or GroupedTakaSuffix or UngroupedTakaPrefix or UngroupedRupeePrefix or UngroupedRupeeSuffix))
+            { return null; }
+            return new(body, locale, null, sectionColor, context.Part, volatileDiagnostic, null)
             {
                 Section = sectionColor == NumberSectionColor.Red ? NumberSignSection.Negative : NumberSignSection.Positive
             };
@@ -896,7 +915,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 var sectionsMatch = textSectionsProfile
                     ? zeroStyle is not null && signMaps == 3 && textFields == 1 && fill is null
                         && tokens.All(token => token.Field == 't' || token.Code.StartsWith('"'))
-                    : signMaps == 2 && (takaMappedZero || NamedZeroDashPicture() || simpleZeroPicture && locale is not (FrenchLocale or JapaneseLocale));
+                    : signMaps == 2 && (indicAccountingMappedZero || NamedZeroDashPicture() || simpleZeroPicture && locale is not (FrenchLocale or JapaneseLocale));
                 if (positiveStyle is null || negativeStyle is null || !sectionsMatch || signColors != 0 || volatileDiagnostic is not null)
                 { return null; }
                 return new("", locale, null, NumberSectionColor.None, context.Part, null, null)
@@ -1166,7 +1185,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
 
     private static string? IndicCurrencySymbol(string? locale) => locale switch
     {
-        "439" or "44E" or "445" => "₹",
+        HindiIndiaLocale or "44E" or BengaliIndiaLocale => "₹",
         BengaliBangladeshLocale => "৳",
         _ => null
     };
@@ -1209,9 +1228,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         if (!chart && style == "short" && (kind is NumberFormatKind.Number or NumberFormatKind.Percentage or NumberFormatKind.Date or NumberFormatKind.Time
             || kind == NumberFormatKind.Currency && IndicCurrencySymbol(locale) is not null))
         {
-            if (format == "\u0967" && (locale == "439" && Matches("hi", "IN") || locale == "44E" && Matches("mr", "IN")
+            if (format == "\u0967" && (locale == HindiIndiaLocale && Matches("hi", "IN") || locale == "44E" && Matches("mr", "IN")
                 || locale == "461" && Matches("ne", "NP"))) { return DigitSystem.Devanagari; }
-            if (format == "\u09e7" && (locale == "445" && Matches("bn", "IN") || locale == BengaliBangladeshLocale && Matches("bn", "BD")))
+            if (format == "\u09e7" && (locale == BengaliIndiaLocale && Matches("bn", "IN") || locale == BengaliBangladeshLocale && Matches("bn", "BD")))
             { return DigitSystem.Bengali; }
             if (kind is (NumberFormatKind.Date or NumberFormatKind.Time) && format == "\u0ae7" && locale == "447" && Matches("gu", "IN"))
             { return DigitSystem.Gujarati; }

@@ -871,6 +871,35 @@ public sealed class SpreadsheetNumberFormatTests
             Amount(positiveGrouped, positiveSuffix), Amount(negativeGrouped, negativeSuffix), red, expected, null, transliteration);
     }
 
+    [Theory]
+    [InlineData("hi", "prefix", false, """[$-4000439]\₹0.00;[RED][$-4000439]"(₹"0.00\);\–""")]
+    [InlineData("bn", "prefix", false, """[$-5000445]\₹0.00;[RED][$-5000445]"(₹"0.00\);\–""")]
+    [InlineData("hi", "suffix", false, """[$-4000439]0.00" ₹";[RED][$-4000439]\(0.00" ₹)";\–""")]
+    [InlineData("bn", "suffix", false, """[$-5000445]0.00" ₹";[RED][$-5000445]\(0.00" ₹)";\–""")]
+    [InlineData("hi", "prefix", true, """[$-4000439]\₹0.00;[RED][$-4000439]"(₹"0.00\);[$-4000439]\₹0.00""")]
+    [InlineData("bn", "prefix", true, """[$-5000445]\₹0.00;[RED][$-5000445]"(₹"0.00\);[$-5000445]\₹0.00""")]
+    [InlineData("hi", "mixed", false, null)]
+    [InlineData("bn", "grouped", false, null)]
+    [InlineData("bn", "suffix", true, null)]
+    [InlineData("mr", "prefix", false, null)]
+    public Task IndicRupeeSectionsRequireMatchingUngroupedAmountsAndExactZero(string language, string placement,
+        bool numericZero, string? expected)
+    {
+        var digit = language == "bn" ? "১" : "१";
+        var transliteration = $"""
+             number:transliteration-format="{digit}" number:transliteration-language="{language}"
+             number:transliteration-country="IN" number:transliteration-style="short"
+            """;
+        var symbol = $"""<number:currency-symbol number:language="{language}" number:country="IN">₹</number:currency-symbol>""";
+        var number = $"""<number:number number:decimal-places="2" number:grouping="{(placement == "grouped" ? "true" : "false")}"/>""";
+        const string space = "<number:text> </number:text>";
+        var positive = placement == "suffix" ? number + space + symbol : symbol + number;
+        var negative = placement == "mixed" ? space + positive : positive;
+        var zero = numericZero ? ("currency", positive, transliteration) : ("number", "<number:text>–</number:text>", "");
+        return AssertMappedZeroDash((language, "IN", numericZero ? "INR" : null), "currency", zero,
+            positive, negative, true, expected, null, transliteration);
+    }
+
     private static async Task AssertMappedZeroDash((string Language, string Country, string? Unit) locale,
         (string Family, string Fields) zero, string positiveAmount, string negativeAmount, bool red, string? expected, string? displayLoss = null)
     {
