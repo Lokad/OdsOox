@@ -178,6 +178,8 @@ fixed/variable pitch hints. Direct hints need a name on the same property elemen
 Matching names merge complementary hints. Conflicts keep the first native hint or
 alias with loss permission. System-family selection requires loss permission. An exact simple
 Writer content duplicate with no content-style font bindings adds no second warning.
+A named Writer paragraph's Asian or complex-script system hint also shares the
+face warning when its alias, family and pitch repeat the referenced declaration.
 A usable embedded font can supply a blank or omitted family. Otherwise a missing family needs loss
 permission and falls back to direct or inherited selection.
 

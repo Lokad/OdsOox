@@ -320,7 +320,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     }
 
     public (WordRunFormat Format, TextFontAliases Aliases, WordHyphenation Hyphenation) ReadText(
-        XmlPart xml, bool document, bool relativeSizes, bool paragraph, bool defaultGraphic, bool defaultParagraph)
+        XmlPart xml, bool document, bool namedStyle, bool paragraph, bool defaultGraphic, bool defaultParagraph)
     {
         var hyphenation = new WordHyphenation();
         if (xml.Reader.GetAttribute("hyphenate", Fo) is { } automaticHyphenation)
@@ -350,8 +350,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         var format = new WordRunFormat
         {
             Hidden = ReadHidden(xml.Reader),
-            Size = FontSize(xml.Reader, "", relativeSizes), AsianSize = FontSize(xml.Reader, "-asian", relativeSizes),
-            ComplexSize = FontSize(xml.Reader, "-complex", relativeSizes),
+            Size = FontSize(xml.Reader, "", namedStyle), AsianSize = FontSize(xml.Reader, "-asian", namedStyle),
+            ComplexSize = FontSize(xml.Reader, "-complex", namedStyle),
             LatinLanguage = TextLanguage.Read(xml.Reader, "", nonePair, context),
             AsianLanguage = TextLanguage.Read(xml.Reader, "-asian", nonePair, context),
             ComplexLanguage = TextLanguage.Read(xml.Reader, "-complex", nonePair, context)
@@ -491,7 +491,13 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
 
         void ReadHints(string? family, string? alias, string suffix)
         {
-            var hints = FontHints.ReadText(xml, suffix, true, context);
+            // The referenced Writer face already reports an identical system selector.
+            var repeatedSystemHint = document && namedStyle && paragraph && suffix.Length != 0 && alias is not null
+                && xml.Reader.GetAttribute("font-family-generic" + suffix, Style) == "system"
+                && xml.Reader.GetAttribute("font-family" + suffix, Style) is { } declared
+                && xml.Reader.GetAttribute("font-pitch" + suffix, Style) is { } pitch
+                && styles.MatchesPlainSystemFontFace(alias, declared, pitch);
+            var hints = FontHints.ReadText(xml, suffix, document: true, reportUnmapped: !repeatedSystemHint, context);
             if (family is null || hints is null) { return; }
             if (alias is not null && styles.FontName(document, alias) is { } named && !FontHints.MatchNames(family, named, context)) { return; }
             styles.AddFontHints(family, hints.Value);

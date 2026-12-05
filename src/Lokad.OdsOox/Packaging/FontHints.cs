@@ -28,14 +28,14 @@ internal readonly record struct FontHints(FontFamilyKind? Family, string? Pitch)
             or "font-family-generic-asian" or "font-pitch-asian" or "font-family-generic-complex" or "font-pitch-complex";
 
     // Null means no active direct hint group; a present group can have no supported mapped values.
-    public static FontHints? ReadText(XmlPart xml, string suffix, bool document, ConversionContext context)
+    public static FontHints? ReadText(XmlPart xml, string suffix, bool document, bool reportUnmapped, ConversionContext context)
     {
         const string style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
         const string fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
         var generic = xml.Reader.GetAttribute("font-family-generic" + suffix, style);
         var pitch = xml.Reader.GetAttribute("font-pitch" + suffix, style);
         var active = xml.Reader.GetAttribute("font-family" + suffix, suffix.Length == 0 ? fo : style) is not null;
-        var hints = ReadValues(generic, pitch, active, document, active, reportUnmapped: true, context);
+        var hints = ReadValues(generic, pitch, active, document, active, reportUnmapped, context);
         return active && (generic is not null || pitch is not null) ? hints : null;
     }
 

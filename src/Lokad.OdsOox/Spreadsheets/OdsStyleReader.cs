@@ -515,7 +515,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
 
         FontProfile ReadHints(FontProfile profile, string suffix)
         {
-            var hints = FontHints.ReadText(xml, suffix, false, context);
+            var hints = FontHints.ReadText(xml, suffix, document: false, reportUnmapped: true, context);
             var directName = hints is null ? null : profile.Name;
             var family = hints?.Family;
             if (profile.Alias is { } alias && (directName is not null || styles.HasUnboundFontFaces))

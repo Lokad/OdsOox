@@ -96,6 +96,68 @@ public sealed class FontHintTests
         Assert.True(source.CanRead && output.CanWrite);
     }
 
+    [Theory]
+    [InlineData("-asian")]
+    [InlineData("-complex")]
+    public async Task RepeatedWriterScriptFontHintKeepsOnlyTheDeclaredFaceDiagnostic(string suffix)
+    {
+        using var source = WriterScriptHint(suffix, "Arial", "variable", "Witness", "system", named: true, writer: true);
+        using var omission = WriterScriptHint(suffix, "Arial", "variable", "Witness", null, named: true, writer: true);
+        var sourceSink = new SpreadsheetConversionTests.DiagnosticSink();
+        var omissionSink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(await Convert(omission, true, UnsupportedContentHandling.AllowLossy, omissionSink),
+            await Convert(source, true, UnsupportedContentHandling.AllowLossy, sourceSink));
+        var diagnostic = Assert.Single(sourceSink.Diagnostics);
+        Assert.Equal(Assert.Single(omissionSink.Diagnostics), diagnostic);
+        Assert.Equal("styles.xml", diagnostic.Part);
+        Assert.Contains("System generic font selection", diagnostic.Message);
+
+        source.Position = 0;
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, true, UnsupportedContentHandling.Strict, strict));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(diagnostic.Message, Assert.Single(strict.Diagnostics).Message);
+        Assert.Equal(diagnostic.Part, error.Diagnostic.Part);
+    }
+
+    [Theory]
+    [InlineData("-asian", "Liberation Serif", "variable", "Witness", true, true)]
+    [InlineData("-asian", "Arial", "fixed", "Witness", true, true)]
+    [InlineData("-complex", "Arial", "variable", null, true, true)]
+    [InlineData("-complex", "Arial", "variable", "Witness", false, true)]
+    [InlineData("-asian", "Arial", "variable", "Witness", true, false)]
+    [InlineData("", "Arial", "variable", "Witness", true, true)]
+    public async Task DistinctOrUnqualifiedWriterScriptHintsKeepTheirOwnDiagnostic(
+        string suffix, string family, string pitch, string? alias, bool named, bool writer)
+    {
+        using var source = WriterScriptHint(suffix, family, pitch, alias, "system", named, writer);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await Convert(source, true, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(2, sink.Diagnostics.Count(diagnostic => diagnostic.Message.Contains("System generic font selection", StringComparison.Ordinal)));
+    }
+
+    private static MemoryStream WriterScriptHint(string suffix, string family, string pitch, string? alias, string? generic,
+        bool named, bool writer)
+    {
+        const string face = """
+            <office:font-face-decls><style:font-face style:name="Witness" svg:font-family="Arial"
+              style:font-family-generic="system" style:font-pitch="variable"/></office:font-face-decls>
+            """;
+        var section = named ? "styles" : "automatic-styles";
+        var familyNamespace = suffix.Length == 0 ? "fo" : "style";
+        var aliasHint = alias is null ? "" : $" style:font-name{suffix}=\"{alias}\"";
+        var genericHint = generic is null ? "" : $" style:font-family-generic{suffix}=\"{generic}\"";
+        var style = $"""
+            <office:{section}><style:style style:name="Report" style:family="paragraph">
+              <style:text-properties {familyNamespace}:font-family{suffix}="{family}" style:font-pitch{suffix}="{pitch}"{aliasHint}{genericHint}/>
+            </style:style></office:{section}>
+            """;
+        var body = named ? """<text:p text:style-name="Report">Script label</text:p>""" : "<text:p>Script label</text:p>";
+        var input = TextDocumentConversionTests.Package(body, "", face + style);
+        if (writer) { MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>"); }
+        return input;
+    }
+
     private static MemoryStream WriterFontDuplicate(bool bodyText, string family, string automatic, string? contentGeneric)
     {
         const string stylesFace = """
