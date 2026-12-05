@@ -47,6 +47,76 @@ public sealed class NextParagraphStyleTests(NextParagraphStyleFixture fixture) :
     }
 
     [Theory]
+    [InlineData("footnote", "FootnoteText", false, false)]
+    [InlineData("endnote", "EndnoteText", false, false)]
+    [InlineData("footnote", "FootnoteText", true, false)]
+    [InlineData("endnote", "EndnoteText", false, true)]
+    public async Task NoteInsertionRetainsNamedTabAndIndentOwnersInAnUnusedContinuation(
+        string kind, string roleId, bool masked, bool roleCollision)
+    {
+        var local = masked ? """<style:paragraph-properties fo:margin-right="13pt"/>""" : "";
+        var collision = roleCollision ? """<style:style style:name="Existing" style:display-name="Endnote Text" style:family="paragraph"/>""" : "";
+        var named = $"""
+            <office:styles>
+                <style:default-style style:family="paragraph">
+                    <style:paragraph-properties text:relative-tab-stop-position="false"/>
+                </style:default-style>
+                <style:style style:name="Standard" style:family="paragraph"/>
+                <style:style style:name="Create" style:family="paragraph" style:next-style-name="Follow">
+                    <style:text-properties fo:font-size="20pt"/>
+                </style:style>
+                <style:style style:name="Indents" style:family="paragraph" style:parent-style-name="Standard">
+                    <style:paragraph-properties fo:margin-left="14.4pt" fo:margin-right="7.2pt" fo:text-indent="3.6pt"/>
+                </style:style>
+                <style:style style:name="Bridge" style:family="paragraph" style:parent-style-name="Indents"/>
+                <style:style style:name="Tabs" style:family="paragraph" style:parent-style-name="Bridge">
+                    <style:paragraph-properties><style:tab-stops>
+                        <style:tab-stop style:position="144pt"/>
+                        <style:tab-stop style:position="330pt" style:type="center" style:leader-text="."/>
+                    </style:tab-stops></style:paragraph-properties>
+                </style:style>
+                <style:style style:name="Follow" style:family="paragraph" style:parent-style-name="Tabs">{local}</style:style>
+                {collision}
+                <text:notes-configuration text:note-class="{kind}" text:default-style-name="Create"/>
+            </office:styles>
+            <office:automatic-styles><style:page-layout style:name="Layout"/></office:automatic-styles>
+            <office:master-styles><style:master-page style:name="Page" style:page-layout-name="Layout"/></office:master-styles>
+            """;
+        using var input = TextDocumentConversionTests.Package("<text:p>future note</text:p>", "", named);
+        var bytes = await TextDocumentConversionTests.ConvertBytes(input);
+        await Inspect(bytes, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var styles = TextDocumentConversionTests.Read(zip, "word/styles.xml");
+            var follows = Style(styles, "Follow");
+            var tabOwner = Style(styles, "Tabs");
+            var bridge = Style(styles, "Bridge");
+            var indentOwner = Style(styles, "Indents");
+            var qualifies = !masked && !roleCollision;
+            Assert.Equal("288", (string?)Indent(indentOwner)?.Attribute(W + "left"));
+            Assert.Equal("144", (string?)Indent(indentOwner)?.Attribute(W + "right"));
+            Assert.Equal("72", (string?)Indent(indentOwner)?.Attribute(W + "firstLine"));
+            Assert.Equal(["2880", "6600"], tabOwner.Descendants(W + "tab").Select(t => (string?)t.Attribute(W + "pos")));
+            Assert.Equal(qualifies ? [] : ["2880", "6600"], follows.Descendants(W + "tab").Select(t => (string?)t.Attribute(W + "pos")));
+            Assert.All(new[] { follows, tabOwner, bridge }, style =>
+                Assert.Equal(qualifies ? null : "288", (string?)Indent(style)?.Attribute(W + "left")));
+            if (masked) { Assert.Equal("260", (string?)Indent(follows)?.Attribute(W + "right")); }
+
+            if (roleCollision)
+            {
+                Assert.DoesNotContain(styles.Descendants(W + "style"), item => (string?)item.Attribute(W + "styleId") == roleId);
+            }
+            else
+            {
+                var role = Assert.Single(styles.Descendants(W + "style"), item => (string?)item.Attribute(W + "styleId") == roleId);
+                Assert.Equal((string?)follows.Attribute(W + "styleId"), (string?)role.Element(W + "next")?.Attribute(W + "val"));
+            }
+        });
+
+        static XElement? Indent(XElement style) => style.Element(W + "pPr")?.Element(W + "ind");
+    }
+
+    [Theory]
     [InlineData("footnote", "FootnoteText", true, false)]
     [InlineData("endnote", "EndnoteText", true, false)]
     [InlineData("footnote", "FootnoteText", false, false)]

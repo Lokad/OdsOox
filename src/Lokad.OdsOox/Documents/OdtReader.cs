@@ -102,6 +102,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     public DocumentVariables Variables { get; } = new(links, budget, context);
     public bool HasProtectedSections => layouts.HasProtectedSections;
     public bool HasNativeTextCombinations => combinationIds.Any;
+    public bool SupportsNewNoteTabs => layouts.SingleSection && layouts.Final?.Page.LinePitch is null
+        && !pages.HasUnmappedPageWritingMode;
     public IReadOnlyList<DocumentIndexEntryStyle?> IndexEntryStyles => indexes.EntryStyles;
     public bool PageWideFootnotes { get; private set; }
     private DocumentNote? noteBody;
@@ -1978,6 +1980,32 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             || HasInteractingDrawings && settings.AddFrameOffsets == true
                 && (hasTextRelativeDrawing || hasParagraphRelativeThroughDrawing && settings.AddVerticalFrameOffsets == true);
 
+    public void ReportNewNoteTabPlacement()
+    {
+        var additional = tabPlacement & ~unqualifiedTabPlacement;
+        if (additional == TabPlacementPolicy.None) { return; }
+        var part = context.Part;
+        context.Part = package.Contains("settings.xml") ? "settings.xml" : "content.xml";
+        try { ReportTabPlacement(additional); }
+        finally { context.Part = part; }
+    }
+
+    private void ReportTabPlacement(TabPlacementPolicy policy)
+    {
+        if ((policy & TabPlacementPolicy.Overflow) != 0)
+        {
+            context.Unsupported("TabOverflow can change line breaks at custom tab stops. Lossy conversion retains the tabs and uses native Word layout.");
+        }
+        if ((policy & TabPlacementPolicy.OverMargin) != 0)
+        {
+            context.Unsupported("TabOverMargin can change how tabs lay out at the page margin. Lossy conversion retains the tabs and uses native Word layout.");
+        }
+        if ((policy & TabPlacementPolicy.OverSpacing) != 0)
+        {
+            context.Unsupported("TabOverSpacing can change how tabs lay out inside a paragraph's end indent. Lossy conversion retains the tabs and uses native Word layout.");
+        }
+    }
+
     public bool FinishLayoutSettings(DocumentSettings settings, bool modernLayout)
     {
         var alignFloatingCellsAtTop = !modernLayout && CanAlignFloatingCellsAtTop;
@@ -2011,18 +2039,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             {
                 context.Unsupported("IgnoreTabsAndBlanksForLineCalculation can change line metrics. Lossy conversion retains the authored text, whitespace and formatting with native Word line height.");
             }
-            if ((unqualifiedTabPlacement & TabPlacementPolicy.Overflow) != 0)
-            {
-                context.Unsupported("TabOverflow can change line breaks at custom tab stops. Lossy conversion retains the tabs and uses native Word layout.");
-            }
-            if ((unqualifiedTabPlacement & TabPlacementPolicy.OverMargin) != 0)
-            {
-                context.Unsupported("TabOverMargin can change how tabs lay out at the page margin. Lossy conversion retains the tabs and uses native Word layout.");
-            }
-            if ((unqualifiedTabPlacement & TabPlacementPolicy.OverSpacing) != 0)
-            {
-                context.Unsupported("TabOverSpacing can change how tabs lay out inside a paragraph's end indent. Lossy conversion retains the tabs and uses native Word layout.");
-            }
+            ReportTabPlacement(unqualifiedTabPlacement);
             if (hasUnqualifiedTableRowKeep)
             {
                 context.Unsupported(tableRowKeep == false

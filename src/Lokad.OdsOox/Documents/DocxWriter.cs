@@ -140,12 +140,30 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             const string footnoteName = "footnote text", endnoteName = "endnote text";
             var footnoteCreation = notes.FootnoteCreation;
             var endnoteCreation = notes.EndnoteCreation;
+            if (footnoteCreation is not null || endnoteCreation is not null)
+            {
+                foreach (var definition in styles.Definitions)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    CheckNoteStyleCollision(definition.Id, styles.WordName(definition), definition);
+                }
+                foreach (var table in tables.Instances)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    CheckNoteStyleCollision(table.Id, table.Name, null);
+                }
+            }
+            if (source.SupportsNewNoteTabs)
+            {
+                var footnoteTabs = KeepNoteContinuationTabs(footnoteCreation);
+                var endnoteTabs = KeepNoteContinuationTabs(endnoteCreation);
+                if (footnoteTabs || endnoteTabs) { source.ReportNewNoteTabPlacement(); }
+            }
             foreach (var definition in styles.Definitions)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 context.Part = definition.Part;
                 var name = styles.WordName(definition);
-                CheckNoteStyleCollision(definition.Id, name, definition);
                 await Start(writer, "style").ConfigureAwait(false);
                 await Attribute(writer, "type", definition.Key.Paragraph ? "paragraph" : "character").ConfigureAwait(false);
                 await Attribute(writer, "styleId", definition.Id).ConfigureAwait(false);
@@ -242,7 +260,6 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             }
             foreach (var table in tables.Instances)
             {
-                CheckNoteStyleCollision(table.Id, table.Name, null);
                 await Start(writer, "style").ConfigureAwait(false);
                 await Attribute(writer, "type", "table").ConfigureAwait(false);
                 await Attribute(writer, "styleId", table.Id).ConfigureAwait(false);
@@ -256,6 +273,17 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             { await WriteNoteCreationAsync(endnoteId, endnoteName, "endnote", endnoteCreation).ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             context.Part = sourcePart;
+
+            bool KeepNoteContinuationTabs(TextStyleDefinition? creation)
+            {
+                if (creation is null || styles.ParagraphFormat(creation).Paragraph.ContextualSpacing == true
+                    || styles.NextParagraphStyle(creation) is not { Next: null } continuation
+                    || continuation == creation || continuation.Patch != WordStyleFormat.Empty)
+                { return false; }
+                var format = styles.ParagraphFormat(continuation);
+                // The style may be first used when Enter creates a note continuation.
+                return format.Paragraph.Tabs is { Count: 2 } && styles.UseNamedBridgedTabs(continuation, format);
+            }
 
             void CheckNoteStyleCollision(string id, string name, TextStyleDefinition? definition)
             {
