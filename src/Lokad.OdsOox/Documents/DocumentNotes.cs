@@ -155,7 +155,7 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
                 var label = reader.GetAttribute("label", OdfPackage.Text);
                 // Word reads at most ten UTF-16 units as one custom mark.
                 if (label is not null && (label.Length is 0 or > 10 || label.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
-                    || !await ReadPlainAsync().ConfigureAwait(false))
+                    || !await ReadTextAsync(false).ConfigureAwait(false))
                 { return HistoricalNoteKinds.None; }
                 kind = label is null ? HistoricalNoteKinds.Automatic : HistoricalNoteKinds.Custom;
             }
@@ -178,20 +178,33 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
                 if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == bodyDepth) { return hasParagraph; }
                 if (reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) { continue; }
                 if (!xml.Is(OdfPackage.Text, "p") || xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is not null
-                    || !await ReadPlainAsync().ConfigureAwait(false)) { return false; }
+                    || !await ReadTextAsync(true).ConfigureAwait(false)) { return false; }
                 hasParagraph = true;
             }
             return false;
         }
 
-        async Task<bool> ReadPlainAsync()
+        async Task<bool> ReadTextAsync(bool allowInline)
         {
             if (reader.IsEmptyElement) { return true; }
             var textDepth = reader.Depth;
             while (await xml.ReadAsync().ConfigureAwait(false))
             {
                 if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == textDepth) { return true; }
-                if (reader.NodeType == XmlNodeType.Element) { return false; }
+                if (reader.NodeType != XmlNodeType.Element) { continue; }
+                if (!allowInline || reader.NamespaceURI != OdfPackage.Text) { return false; }
+                switch (reader.LocalName)
+                {
+                    case "span" when reader.GetAttribute("style-name", OdfPackage.Text) is not null
+                        && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null:
+                        if (!await ReadTextAsync(false).ConfigureAwait(false)) { return false; }
+                        break;
+                    case "s" when reader.IsEmptyElement && xml.FirstUnsupportedAttribute((OdfPackage.Text, "c")) is null:
+                    case "tab" or "line-break" when reader.IsEmptyElement && xml.FirstUnsupportedAttribute() is null:
+                        break;
+                    default:
+                        return false;
+                }
             }
             return false;
         }

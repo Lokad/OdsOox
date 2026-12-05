@@ -564,11 +564,50 @@ public sealed class DocumentDeletionTests
         Assert.Contains("numbering later notes", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("footnote")]
+    [InlineData("endnote")]
+    public async Task HistoricalNotePreservesDirectTextStyleAndInlineSpacing(string family)
+    {
+        const string styles = """
+            <style:style style:name="Accent" style:family="text">
+              <style:text-properties fo:color="#245fc9" fo:font-weight="bold"/>
+            </style:style>
+            """;
+        const string paragraph = """
+            <text:p><text:span text:style-name="Accent">Marked</text:span><text:s text:c="3"/>space<text:tab/>Tab<text:line-break/>Break</text:p>
+            """;
+        var note = TextDocumentNoteTests.Note(family, "1", paragraph, "");
+        var body = Content("<text:p>Before <text:change text:change-id='d'/>After</text:p>",
+            Deletion($"<text:p>Removed {note}<text:s/>together </text:p>"), null);
+        using var input = Package(body, "", "<office:styles>" + styles + "</office:styles>");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var deletion = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "del"));
+            var reference = Assert.Single(deletion.Descendants(W + (family + "Reference")));
+            var id = (string?)reference.Attribute(W + "id");
+            var historical = Assert.Single(Read(zip, $"word/{family}s.xml").Descendants(W + family),
+                candidate => (string?)candidate.Attribute(W + "id") == id);
+            var noteParagraph = Assert.Single(historical.Elements(W + "p"));
+            Assert.Equal("Marked   space\tTab\nBreak", Text(noteParagraph));
+            var accent = Assert.Single(noteParagraph.Descendants(W + "t"), element => element.Value == "Marked");
+            var styleId = (string?)accent.Parent?.Element(W + "rPr")?.Element(W + "rStyle")?.Attribute(W + "val");
+            Assert.NotNull(styleId);
+            var style = Assert.Single(Read(zip, "word/styles.xml").Descendants(W + "style"),
+                candidate => (string?)candidate.Attribute(W + "styleId") == styleId);
+            Assert.Equal("245FC9", (string?)style.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val"));
+            Assert.NotNull(style.Element(W + "rPr")?.Element(W + "b"));
+        });
+        Assert.Contains("numbering later notes", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task UnqualifiedHistoricalNoteKeepsTheSurroundingDeletion()
     {
         var note = TextDocumentNoteTests.Note("footnote", "1",
-            "<text:p>First block</text:p><text:p>Line<text:line-break/>break</text:p>", "");
+            "<text:p>First block</text:p><text:p>Named<text:bookmark text:name='historical'/> point</text:p>", "");
         using var input = Source("<text:p>Before <text:change text:change-id='d'/>After</text:p>",
             Deletion($"<text:p>Removed {note}<text:s/>together </text:p>"), null);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
