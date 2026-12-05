@@ -100,6 +100,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var arabic = IsArabicLocale(locale);
         var digits = ReadDigits(xml.Reader, locale, kind.Value);
         var thaiTime = digits == DigitSystem.Thai && kind == NumberFormatKind.Time;
+        var burmeseTime = digits == DigitSystem.Burmese && kind == NumberFormatKind.Time;
         var thaiNumeric = digits == DigitSystem.Thai && !thaiDate && !thaiTime;
         var indicCurrencySymbol = kind == NumberFormatKind.Currency && digits is DigitSystem.Devanagari or DigitSystem.Bengali
             ? IndicCurrencySymbol(locale) : null;
@@ -644,7 +645,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             else { Unsupported(UnsupportedDigitSystem); }
         }
         else if (digits == DigitSystem.Thai && !thaiTime) { Unsupported("Thai numerals in a style without date fields have no qualified mapping; Western digits are used."); }
-        else if (digits == DigitSystem.Burmese) { locale = "10010455"; } // Burmese numerals, Gregorian calendar, Myanmar locale.
+        else if (digits == DigitSystem.Burmese && !burmeseTime) { locale = "10010455"; } // Burmese numerals, Gregorian calendar, Myanmar locale.
         else if (locale is not null && (digits == DigitSystem.ArabicIndic || hasDateField && (arabic || locale == HebrewLocale)))
         {
             // A Hijri weekday has the Gregorian name in this locale. The native calendar applies to the whole picture.
@@ -697,21 +698,22 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             }
             else { Unsupported(UnsupportedEra); }
         }
-        if (thaiTime)
+        if (thaiTime || burmeseTime)
         {
             const string clock = "hh\":\"mm\":\"ss";
             const string milliseconds = clock + ".000";
+            const string elapsedHours = "[hh]\":\"mm\":\"ss";
             const string leadingPeriod = "AM/PM\" \"";
             const string trailingPeriod = "\" \"AM/PM";
-            var meridiem = truncate && mainCode is (leadingPeriod + clock or clock + trailingPeriod
+            var meridiem = thaiTime && truncate && mainCode is (leadingPeriod + clock or clock + trailingPeriod
                 or leadingPeriod + milliseconds or milliseconds + trailingPeriod);
-            if ((meridiem || mainCode is (clock or milliseconds or "[hh]\":\"mm\":\"ss" or "[hh]\":\"mm\":\"ss.000"
-                or "[mm]\":\"ss" or "[mm]\":\"ss.000" or "[ss].000"))
+            if ((mainCode is (clock or milliseconds or elapsedHours or elapsedHours + ".000")
+                || meridiem || thaiTime && mainCode is ("[mm]\":\"ss" or "[mm]\":\"ss.000" or "[ss].000"))
                 && fill is null && !omittedFields && context.WarningsReported == initialWarnings)
             {
                 mainCode = mainCode.Replace("\":\"", @"\:", StringComparison.Ordinal);
                 if (meridiem) { mainCode = mainCode.Replace("\" \"", @"\ ", StringComparison.Ordinal); }
-                locale = ThaiNumeralLocale;
+                locale = thaiTime ? ThaiNumeralLocale : "10000455";
             }
             else { Unsupported(UnsupportedDigitSystem); }
         }
@@ -1227,6 +1229,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         && (country is null || string.Equals(country, "MM", StringComparison.OrdinalIgnoreCase))))
             { return format == "\u1041" ? DigitSystem.Burmese : DigitSystem.Western; }
         }
+        if (!chart && locale == MyanmarLocale && kind == NumberFormatKind.Time && format == "\u1041"
+            && style == "short" && Matches("my", "MM"))
+        { return DigitSystem.Burmese; }
         if (!chart && format == "\uff11" && style == "short"
             && (locale == JapaneseLocale && kind is (NumberFormatKind.Date or NumberFormatKind.Time) && Matches("ja", "JP")
                 || locale == TaiwaneseLocale && Matches("zh", "TW") && (kind == NumberFormatKind.Date

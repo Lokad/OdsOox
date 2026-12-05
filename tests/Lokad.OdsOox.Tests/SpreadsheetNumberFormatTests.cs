@@ -194,15 +194,40 @@ public sealed class SpreadsheetNumberFormatTests
             transliterationCountry, "short", expected, qualified);
     }
 
-    private static async Task AssertThaiTimePicture(bool truncate, string fields, string transliterationCountry,
+    [Theory]
+    [InlineData(true, "0", "MM", """[$-10000455]hh\:mm\:ss""", true)]
+    [InlineData(true, "3", "MM", """[$-10000455]hh\:mm\:ss.000""", true)]
+    [InlineData(false, "0", "MM", """[$-10000455][hh]\:mm\:ss""", true)]
+    [InlineData(false, "3", "MM", """[$-10000455][hh]\:mm\:ss.000""", true)]
+    [InlineData(true, "2", "MM", """[$-455]hh":"mm":"ss.00""", false)]
+    [InlineData(true, null, "MM", """[$-455]hh":"mm""", false)]
+    [InlineData(true, "0", "TH", """[$-455]hh":"mm":"ss""", false)]
+    public Task BurmeseTimePicturesRequireExplicitDigitsAndQualifiedSeconds(bool truncate, string? precision,
+        string transliterationCountry, string expected, bool qualified)
+    {
+        const string clock = """
+            <number:hours number:style="long"/><number:text>:</number:text>
+            <number:minutes number:style="long"/>
+            """;
+        var seconds = precision is null ? "" : $"""
+            <number:text>:</number:text><number:seconds number:style="long" number:decimal-places="{precision}"/>
+            """;
+        return AssertExplicitTimePicture(("my", "MM", "၁"), truncate, clock + seconds, transliterationCountry, "short", expected, qualified);
+    }
+
+    private static Task AssertThaiTimePicture(bool truncate, string fields, string transliterationCountry,
         string transliterationStyle, string expected, bool qualified)
+        => AssertExplicitTimePicture(("th", "TH", "๑"), truncate, fields, transliterationCountry, transliterationStyle, expected, qualified);
+
+    private static async Task AssertExplicitTimePicture((string Language, string Country, string Digit) locale,
+        bool truncate, string fields, string transliterationCountry, string transliterationStyle, string expected, bool qualified)
     {
         const string unsupported = "This numeral transliteration has no qualified mapping; Western digits are used.";
         var styles = $"""
             <office:automatic-styles>
-              <number:time-style style:name="N" number:language="th" number:country="TH"
-                  number:truncate-on-overflow="{(truncate ? "true" : "false")}" number:transliteration-format="๑"
-                  number:transliteration-language="th" number:transliteration-country="{transliterationCountry}"
+              <number:time-style style:name="N" number:language="{locale.Language}" number:country="{locale.Country}"
+                  number:truncate-on-overflow="{(truncate ? "true" : "false")}" number:transliteration-format="{locale.Digit}"
+                  number:transliteration-language="{locale.Language}" number:transliteration-country="{transliterationCountry}"
                   number:transliteration-style="{transliterationStyle}">
                 {fields}
               </number:time-style>
