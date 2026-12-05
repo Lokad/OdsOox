@@ -55,6 +55,7 @@ internal sealed record PrintLayout
     public uint? Scale { get; init; }
     public uint? FitWidth { get; init; }
     public uint? FitHeight { get; init; }
+    public bool FitTwoPages { get; init; }
     public PrintStart? Start { get; init; }
     public PrintStoryArea? Header { get; init; }
     public PrintStoryArea? Footer { get; init; }
@@ -68,7 +69,9 @@ internal sealed record PrintLayout
         Headings = child.Headings ?? Headings, Grid = child.Grid ?? Grid, Annotations = child.Annotations ?? Annotations, Zeros = child.Zeros ?? Zeros,
         Scale = child.Scale ?? (child.FitWidth is not null || child.FitHeight is not null ? null : Scale),
         FitWidth = child.FitWidth ?? (child.Scale is not null ? null : FitWidth),
-        FitHeight = child.FitHeight ?? (child.Scale is not null ? null : FitHeight), Start = child.Start ?? Start,
+        FitHeight = child.FitHeight ?? (child.Scale is not null ? null : FitHeight),
+        FitTwoPages = child.FitTwoPages || (child.Scale is null && child.FitWidth is null && child.FitHeight is null && FitTwoPages),
+        Start = child.Start ?? Start,
         Header = child.Header is null ? Header : Header?.Overlay(child.Header) ?? child.Header,
         Footer = child.Footer is null ? Footer : Footer?.Overlay(child.Footer) ?? child.Footer
     };
@@ -395,8 +398,14 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
                 else if (ns == Style && name == "scale-to-pages")
                 {
                     scaling |= 2; var count = Count(value, false, context);
-                    if (count != 1) { context.Unsupported("A total-page limit above one cannot be encoded as independent horizontal/vertical limits; native scaling remains at 100 percent."); patch = patch with { Scale = 100 }; }
-                    else { patch = patch with { FitWidth = 1, FitHeight = 1 }; }
+                    if (count == 1) { patch = patch with { FitWidth = 1, FitHeight = 1 }; }
+                    else
+                    {
+                        context.Unsupported(count == 2
+                            ? "A two-page total has no independent native axis mapping. A qualified single-column print area fits one page wide and two tall; other layouts retain 100 percent."
+                            : "A total-page limit above one cannot be encoded as independent horizontal/vertical limits; native scaling remains at 100 percent.");
+                        patch = patch with { Scale = 100, FitTwoPages = count == 2 };
+                    }
                 }
                 else if (ns == Style && name is "scale-to-X" or "scale-to-Y")
                 { scaling |= 4; var count = Count(value, false, context); patch = name == "scale-to-X" ? patch with { FitWidth = count } : patch with { FitHeight = count }; }

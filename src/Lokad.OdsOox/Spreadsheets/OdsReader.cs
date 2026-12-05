@@ -122,7 +122,13 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                     enabled = enabled.Trim(); if (enabled is not ("true" or "false" or "1" or "0")) { context.Invalid("A table print flag is invalid."); }
                     if (enabled is "false" or "0") { context.Unsupported("Excluding a visible worksheet from workbook printing has no native mapping; the sheet remains printable."); }
                 }
-                SpreadsheetPrintAreas.Read(xml.Reader.GetAttribute("print-ranges", Table), sheets.Names[index - 1], sheets, index, budget, context);
+                var singleColumn = SpreadsheetPrintAreas.Read(xml.Reader.GetAttribute("print-ranges", Table),
+                    sheets.Names[index - 1], sheets, index, budget, context);
+                if (singleColumn && (enabled is null or "true" or "1")
+                    && print is { Layout: { FitTwoPages: true, Annotations: not true }, Orientation: "portrait", Paper: 1 }
+                    && print.Stories?.ReservesHeader(print.Layout.Header) != true
+                    && print.Stories?.ReservesFooter(print.Layout.Footer) != true)
+                { print = print with { Layout = print.Layout with { FitWidth = 1, FitHeight = 2 } }; }
                 var protection = SheetProtection.Read(xml, context);
                 xml.CheckAttributes((Table, "name"), (Table, "style-name"), (Table, "print-ranges"), (Table, "print"),
                     (Table, "protected"), (Table, "protection-key"), (Table, "protection-key-digest-algorithm"),

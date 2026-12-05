@@ -197,6 +197,34 @@ public sealed class SpreadsheetPrintTests
         });
     }
 
+    [Theory]
+    [InlineData(Letter, "A1:A104", "", true)]
+    [InlineData(Letter, "A1:B104", "", false)]
+    [InlineData(Letter, "A1:A50 A51:A104", "", false)]
+    [InlineData(Letter, null, "", false)]
+    [InlineData(Letter, "A1:A104", "style:print=\"annotations objects charts drawings zero-values\"", false)]
+    [InlineData("fo:page-width=\"21cm\" fo:page-height=\"29.7cm\"", "A1:A104", "", false)]
+    public async Task TwoPageTotalKeepsDiagnosedFittingOnlyForItsQualifiedPrintArea(string paper, string? range, string other, bool fit)
+    {
+        var attributes = range is null ? "" : $"table:print-ranges=\"{range}\"";
+        using var source = Input($"{paper} style:scale-to-pages=\"2\" {other}", attributes, "");
+        await Reject(source, ConversionFailure.UnsupportedContent);
+        source.Position = 0;
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        var diagnostic = Assert.Single(sink.Diagnostics);
+        Assert.Equal("styles.xml", diagnostic.Part);
+        Assert.Contains("two-page total", diagnostic.Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var sheet = Sheet(zip); var setup = sheet.Element(S + "pageSetup");
+        Assert.Equal(fit ? "1" : "0", (string?)sheet.Element(S + "sheetPr")?.Element(S + "pageSetUpPr")?.Attribute("fitToPage"));
+        Assert.Equal(fit ? "1" : null, (string?)setup?.Attribute("fitToWidth"));
+        Assert.Equal(fit ? "2" : null, (string?)setup?.Attribute("fitToHeight"));
+        Assert.Equal("100", (string?)setup?.Attribute("scale"));
+        Assert.Equal(0, budget.Current);
+    }
+
     [Fact]
     public async Task PrintOptionsAndTablePageNumberOverrideTheirInheritedPageLayout()
     {
