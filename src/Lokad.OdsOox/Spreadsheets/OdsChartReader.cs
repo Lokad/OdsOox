@@ -1104,6 +1104,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var worksheetLinked = link == "..";
         var worksheetLine = worksheetLinked && line;
         var worksheetDateColumn = worksheetLinked && bars;
+        var worksheetScatter = worksheetLinked && scatter;
         var requiresAutomaticLegendLayout = numericX || area || radar;
         var supportsLegendPaint = worksheetLinked && (line || bars || requiresAutomaticLegendLayout) || chartLocal && (bars || area || circular);
         var localTable = false;
@@ -1151,6 +1152,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var qualifiedDateColumnPlot = false;
         var qualifiedSecondaryColumnPlot = false;
         var worksheetSecondaryLine = false;
+        var automaticWorksheetScatter = false;
         var hasStockVolume = false;
         await ChildrenAsync(xml, async () =>
         {
@@ -1237,6 +1239,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         Vertical: null, Grouping: null }
                     && style.DataLabel == default && style.Graphic == default;
                 worksheetSecondaryLine &= !manualPosition && !manualSize;
+                automaticWorksheetScatter = worksheetScatter && qualifiedPlotAttributes && !plotVertical && !manualPosition && !manualSize
+                    && style?.HasThreeDimensionalProperty != true;
                 qualifiedDateLinePlot = worksheetSecondaryLine && secondaryXAxis is null
                     && (secondaryYAxis is null || SupportsDualDateIntervals(dateIntervals))
                     && !smooth && blankMode == ChartBlankMode.Gap;
@@ -1472,6 +1476,16 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             return null;
         }
         if (line && secondarySeriesStart is not null && dateCategory && dateCategoryFormat is null) { return null; }
+        if (worksheetScatter && secondaryYAxis is not null
+            && (!automaticWorksheetScatter || smooth || secondarySeriesStart != 1 || series.Count != 2
+                || xAxis is null || xAxis.Reversed || (xAxis.Style?.Scale ?? default) != default
+                || xAxis.Style?.Ticks is { MajorInterval: not null } or { MinorDivisor: not null }
+                || series[0].XCoordinates is not { } sharedX || series[1].XCoordinates is not { } alternateX
+                || !sharedX.RefersToSameCells(alternateX) || series.Exists(item => item.Values.Count != sharedX.Count)))
+        {
+            context.Unsupported("A secondary scatter value axis requires automatic layout and X scaling, one primary series followed by one secondary series, and a shared X range with one value per point. The chart is omitted.");
+            return null;
+        }
         if (secondarySeriesStart is null && (secondaryYAxis is not null || secondaryXAxis is not null))
         {
             context.Unsupported(worksheetSecondaryLine
@@ -2253,7 +2267,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         && priceStyle.Scale is { Logarithmic: false, Minimum: not null, Maximum: not null }
                         && priceStyle is { Visible: not false, ShowLabels: not false, Reversed: not true,
                             Crossing.Kind: ChartCrossingKind.Automatic or ChartCrossingKind.Maximum };
-                    if ((!bars || horizontalBars) && !fixedStockAxis && !worksheetSecondaryLine || other is not null)
+                    if ((!bars || horizontalBars) && !fixedStockAxis && !worksheetSecondaryLine
+                        && !(worksheetScatter && !isX) || other is not null)
                     {
                         valid = false;
                         await OmitAsync(xml, "The chart has an unsupported additional axis.").ConfigureAwait(false);
@@ -2261,7 +2276,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     }
                     Admit(checked(256 + 2L * name.Length));
                 }
-                var axis = new ChartAxisSource(bars || radar || bubble || stock || worksheetSecondaryLine ? name : null);
+                var axis = new ChartAxisSource(bars || radar || bubble || stock || worksheetSecondaryLine || worksheetScatter ? name : null);
                 if (secondary)
                 {
                     if (isX) { secondaryXAxis = axis; } else { secondaryYAxis = axis; }
@@ -2380,6 +2395,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var attachedAxis = reader.GetAttribute("attached-axis", Chart);
             var usesSecondaryAxis = attachedAxis is not null && attachedAxis == secondaryYAxis?.Name;
             var secondaryLine = worksheetSecondaryLine && secondaryYAxis is not null;
+            var secondaryScatter = worksheetScatter && secondaryYAxis is not null;
             var secondaryColumn = worksheetDateColumn && !horizontalBars && grouping == ChartGrouping.Standard
                 && seriesKind == SpreadsheetChartKind.Bar && usesSecondaryAxis;
             var earlierSecondaryColumns = bars && secondarySeriesStart is not null && lineSeriesStart is null;
@@ -2388,9 +2404,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var stockPrice = stock && hasStockVolume && seriesKind == kind && usesSecondaryAxis;
             // Calc writes circle series for ring charts. The enclosing plot makes them concentric rings.
             var compatibleSeries = volume || overlay || seriesKind == kind || (doughnut && seriesKind == SpreadsheetChartKind.Pie);
-            if (!compatibleSeries || attachedAxis is not null && (!(bars || radar || bubble || stock || secondaryLine) ||
+            if (!compatibleSeries || attachedAxis is not null && (!(bars || radar || bubble || stock || secondaryLine || secondaryScatter) ||
                 attachedAxis == xAxis?.Name || attachedAxis == secondaryXAxis?.Name ||
-                (usesSecondaryAxis ? !overlay && !stockPrice && !secondaryLine && !secondaryColumn : attachedAxis != yAxis?.Name)))
+                (usesSecondaryAxis ? !overlay && !stockPrice && !secondaryLine && !secondaryScatter && !secondaryColumn : attachedAxis != yAxis?.Name)))
             { valid = false; await OmitAsync(xml, "Mixed series and explicit alternate axes are unsupported.").ConfigureAwait(false); return; }
             if (secondaryColumn && series.Count == 0 || earlierSecondaryColumns && (overlay || !usesSecondaryAxis))
             {

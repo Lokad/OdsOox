@@ -1504,9 +1504,11 @@ empty style sections and preserve the generator as a workbook application proper
   percentage grouping. Blanks default to zero, with gaps allowed in overlapping areas. Rotation,
   gaps in stacks and connecting across blanks require loss permission.
 - **Lines and XY scatter** accept unequal lengths. Lines can number categories implicitly. Scatter
-  uses numeric axes and separate X and Y ranges, with optional reuse of the first X range. Unstacked
-  lines and scatter allow gaps, connections or zeros for blanks, defaulting to gaps and connections
-  respectively. Automatic worksheet-linked unstacked lines can use two independent value
+  uses numeric axes and separate X and Y ranges, with optional reuse of the first X range.
+  Two worksheet-linked scatter series can share one automatically scaled X range while keeping
+  separate value axes. The plot uses automatic layout and an implicit hidden numeric X mirror.
+  Unstacked lines and scatter allow gaps, connections or zeros for blanks, defaulting to gaps
+  and connections respectively. Automatic worksheet-linked unstacked lines can use two independent value
   axes. Primary series precede secondary series, and both groups use one equally sized category
   range through a hidden category mirror. A source-linked date range can use automatic spacing
   or intervals in whole days, months or years when the source leaves the hidden category mirror

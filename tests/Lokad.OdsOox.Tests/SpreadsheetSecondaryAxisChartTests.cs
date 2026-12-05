@@ -12,8 +12,85 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
     private const string Source = "secondary-column-line-chart.ods.xml";
     private static readonly XNamespace NativeChart = "http://schemas.openxmlformats.org/drawingml/2006/chart";
     private static readonly XNamespace Chart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
+    private static readonly XNamespace Office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+    private static readonly XNamespace Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
     private static readonly XNamespace Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
     private static readonly XNamespace Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+
+    [Fact]
+    public async Task ScatterSeriesShareAnAutomaticXScaleAcrossSeparateValueAxes()
+    {
+        using var source = await WithDualScatterAsync(false, false);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var plot = Assert.Single(chart.Descendants(NativeChart + "plotArea"));
+        Assert.Empty(plot.Elements(NativeChart + "catAx"));
+        var axes = plot.Elements(NativeChart + "valAx").ToArray();
+        Assert.Equal(new[] { "b", "l", "t", "r" }, axes.Select(x => Value(x, "axPos")));
+        Assert.Equal(new[] { "0", "0", "1", "0" }, axes.Select(x => Value(x, "delete")));
+        Assert.Equal(new[] { "2", "1", "4", "3" }, axes.Select(x => Value(x, "crossAx")));
+        Assert.Equal(new[] { null, "0", null, "500" }, axes.Select(x => Value(x.Element(NativeChart + "scaling")!, "min")));
+        var series = plot.Elements(NativeChart + "scatterChart").ToArray();
+        Assert.Equal(2, series.Length);
+        Assert.Equal(new[] { "1", "2" }, series[0].Elements(NativeChart + "axId").Select(x => (string?)x.Attribute("val")));
+        Assert.Equal(new[] { "3", "4" }, series[1].Elements(NativeChart + "axId").Select(x => (string?)x.Attribute("val")));
+        Assert.All(series, x => Assert.Equal("'Chart data'!$A$2:$A$4",
+            Assert.Single(x.Elements(NativeChart + "ser")).Element(NativeChart + "xVal")?.Element(NativeChart + "numRef")?.Element(NativeChart + "f")?.Value));
+
+        static string? Value(XElement node, string key) => (string?)node.Element(NativeChart + key)?.Attribute("val");
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task SecondaryScatterRequiresOneSharedAutomaticXRange(bool fixedScale, bool separateRange)
+    {
+        using var source = await WithDualScatterAsync(fixedScale, separateRange);
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(source));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("A secondary scatter value axis requires", failure.Diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    private static Task<MemoryStream> WithDualScatterAsync(bool fixedScale, bool separateRange)
+        => SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            const string part = "Chart1/content.xml";
+            var chart = SpreadsheetConversionTests.ReadXml(zip, part);
+            Assert.Single(chart.Descendants(Chart + "chart")).SetAttributeValue(Chart + "class", "chart:scatter");
+            var category = Assert.Single(chart.Descendants(Chart + "categories"));
+            Assert.IsType<XElement>(category.Parent).SetAttributeValue(Chart + "name", "frequency");
+            category.Remove();
+            var styles = Assert.Single(chart.Descendants(Office + "automatic-styles"));
+            var xStyle = Assert.Single(styles.Elements(Style + "style"), item => (string?)item.Attribute(Style + "name") == "Axis");
+            if (fixedScale) { Assert.Single(xStyle.Elements(Style + "chart-properties")).SetAttributeValue(Chart + "maximum", "20"); }
+            Assert.Single(chart.Descendants(Chart + "series"), item => (string?)item.Attribute(Chart + "style-name") == "Third").Remove();
+            Assert.Single(styles.Elements(Style + "style"), item => (string?)item.Attribute(Style + "name") == "Third").Remove();
+            var primaryStyle = Assert.Single(styles.Elements(Style + "style"), item => (string?)item.Attribute(Style + "name") == "First");
+            var paint = Assert.Single(primaryStyle.Elements(Style + "graphic-properties"));
+            paint.SetAttributeValue(Draw + "fill", null);
+            paint.SetAttributeValue(Draw + "fill-color", null);
+            var series = chart.Descendants(Chart + "series").ToArray();
+            Assert.Equal(2, series.Length);
+            foreach (var role in series) { role.SetAttributeValue(Chart + "class", "chart:scatter"); }
+            series[0].AddFirst(new XElement(Chart + "domain", new XAttribute(Table + "cell-range-address", "'Chart data'.A2:A4")));
+            if (separateRange)
+            {
+                series[1].AddFirst(new XElement(Chart + "domain", new XAttribute(Table + "cell-range-address", "'Chart data'.B2:B4")));
+            }
+            SpreadsheetChartTests.Write(zip, part, chart);
+            var content = SpreadsheetConversionTests.ReadXml(zip, "content.xml");
+            var data = Assert.Single(content.Descendants(Table + "table"), item => (string?)item.Attribute(Table + "name") == "Chart data");
+            foreach (var (row, value) in data.Elements(Table + "table-row").Skip(1).Zip(new[] { "1", "3", "8" }))
+            {
+                var cell = row.Elements(Table + "table-cell").First();
+                cell.SetAttributeValue(Office + "string-value", null);
+                cell.SetAttributeValue(Office + "value-type", "float");
+                cell.SetAttributeValue(Office + "value", value);
+            }
+            SpreadsheetChartTests.Write(zip, "content.xml", content);
+        }, Source);
 
     [Fact]
     public Task SecondaryLineOnThePrimaryScaleFailsOnlyLayout()

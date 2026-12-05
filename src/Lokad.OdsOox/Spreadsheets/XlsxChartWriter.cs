@@ -94,9 +94,9 @@ internal static class XlsxChartWriter
         }
         if (chart.SecondaryAxis is { } alternate)
         {
-            var categoryMirror = new ChartAxis(default, chart.XAxis.Reversed, ChartLabelPosition.Hidden, default, default)
+            var horizontalMirror = new ChartAxis(default, chart.XAxis.Reversed, ChartLabelPosition.Hidden, default, default)
             { Hidden = true };
-            await AxisAsync("catAx", "3", "4", "t", categoryMirror).ConfigureAwait(false);
+            await AxisAsync(scatter ? "valAx" : "catAx", "3", "4", "t", horizontalMirror).ConfigureAwait(false);
             await AxisAsync("valAx", "4", "3", "r", alternate.Axis).ConfigureAwait(false);
         }
         if (chart.PlotWallFill != default)
