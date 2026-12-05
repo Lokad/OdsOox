@@ -33,6 +33,45 @@ public sealed class SpreadsheetNoteStartMarkerTests
     }
 
     [Theory]
+    [InlineData(Block, "0.35mm", "2.1mm", false, "12600", "block", "medium", "medium")]
+    [InlineData(Block, "0.8mm", "2.4mm", false, "28800", "block", "medium", "medium")]
+    [InlineData(Diamond, "0.8mm", "4mm", true, "28800", "diamond", "wide", "long")]
+    [InlineData(Block, "0.8mm", "2.35mm", false, "28800", null, null, null)]
+    [InlineData(Block, "0.00001mm", "2.1mm", false, null, null, null, null)]
+    public async Task ExistingNoteStrokeAndStartMarkerRequireBothQualifiedWidths(string declaration, string width,
+        string markerWidth, bool centered, string? weight, string? arrow, string? arrowWidth, string? arrowLength)
+    {
+        var properties = $"""
+            draw:marker-start="Arrow" draw:marker-start-width="{markerWidth}" draw:marker-start-center="{(centered ? "true" : "false")}"
+            svg:stroke-width="{width}"
+            """;
+        using var source = Source(declaration, properties);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var mode = arrow is null ? UnsupportedContentHandling.AllowLossy : UnsupportedContentHandling.Strict;
+        await SpreadsheetConverter.ConvertAsync(source, output, new(mode), budget, sink, CancellationToken.None);
+        if (arrow is null)
+        {
+            Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Part == "styles.xml"
+                && diagnostic.Message.EndsWith("}marker.", StringComparison.Ordinal));
+        }
+        else { Assert.Empty(sink.Diagnostics); }
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var shape = Assert.Single(SpreadsheetCommentTests.Shapes(zip).Descendants(Vml + "shape"));
+        if (weight is null) { Assert.Empty(shape.Elements(Vml + "stroke")); }
+        else
+        {
+            var stroke = Assert.Single(shape.Elements(Vml + "stroke"));
+            Assert.Equal(weight, (string?)stroke.Attribute("weight"));
+            Assert.Equal(arrow, (string?)stroke.Attribute("startarrow"));
+            Assert.Equal(arrowWidth, (string?)stroke.Attribute("startarrowwidth"));
+            Assert.Equal(arrowLength, (string?)stroke.Attribute("startarrowlength"));
+        }
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("default")]
     [InlineData("named")]
     [InlineData("other-width")]

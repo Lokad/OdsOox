@@ -1660,9 +1660,11 @@ require loss permission. With multiple notes on a cell, only the first survives.
   Stroke opacity has its own diagnostic. Disabled outlines leave visibility and
   shadows independent. VML shadows use Cartesian points. Excel rounds shadow
   opacity to a 16-bit fraction. Calc can ignore shadows.
-- **Markers.** Styles exclusive to existing notes keep 2.10 mm uncentered block and
-  3.50 mm centered diamond starts on solid black zero-width strokes. Shared or
-  default declarations, disabled markers, and other geometry or widths require loss permission.
+- **Markers.** Styles exclusive to existing notes keep solid black stroke and start marker
+  pairs. A zero-width stroke supports a 2.10 mm block or 3.50 mm diamond. A 0.35 mm
+  stroke supports a 2.10 mm block. A 0.80 mm stroke supports a 2.40 mm block or
+  4.00 mm diamond. Blocks are uncentered and diamonds centered. Shared or default
+  declarations, disabled markers, and other geometry or widths require loss permission.
   Excel keeps marker line properties through edits and reopening. PDF print can
   omit marker geometry.
 - **Fills.** Solid RGB keeps 0%, 25%, 50%, 75% or 100% opacity. Bound styles can inherit

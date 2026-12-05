@@ -96,13 +96,12 @@ internal sealed class NoteStartMarkers(IMemoryBudget budget, ConversionContext c
         if (reader.GetAttribute("marker-start", Draw) is not { Length: > 0 } marker
             || reader.GetAttribute("marker-start-center", Draw) is not { } center
             || !OdfLexical.TryBoolean(center, out var centered)
-            || !ReadWidth(reader.GetAttribute("marker-start-width", Draw), centered)
             || reader.GetAttribute("marker-end", Draw) is not null
             || reader.GetAttribute("stroke", Draw) is not (null or "solid")
-            || reader.GetAttribute("stroke-width", Svg) is { } width && !IsZero(width)
             || !string.Equals(reader.GetAttribute("stroke-color", Svg), "#000000", StringComparison.OrdinalIgnoreCase)
             || reader.GetAttribute("stroke-opacity", Svg) is not null
-            || reader.GetAttribute("mirror", Style) is not null)
+            || reader.GetAttribute("mirror", Style) is not null
+            || !MatchesWidth(reader.GetAttribute("marker-start-width", Draw), reader.GetAttribute("stroke-width", Svg), centered, out var strokeWidth))
         { return false; }
 
         if (styles?.TryGetValue(style, out var existing) == true) { existing.Shared = true; return false; }
@@ -112,7 +111,7 @@ internal sealed class NoteStartMarkers(IMemoryBudget budget, ConversionContext c
         styles ??= new(StringComparer.Ordinal);
         definitions ??= new(StringComparer.Ordinal);
         if (!definitions.TryGetValue(marker, out var definition)) { definitions.Add(marker, definition = new()); }
-        styles.Add(style, new(definition, centered ? NoteStartMarker.Diamond : NoteStartMarker.Block, !parent) { Shared = earlyStyleReference });
+        styles.Add(style, new(definition, centered ? NoteStartMarker.Diamond : NoteStartMarker.Block, strokeWidth, !parent) { Shared = earlyStyleReference });
         return true;
     }
 
@@ -177,8 +176,9 @@ internal sealed class NoteStartMarkers(IMemoryBudget budget, ConversionContext c
         return true;
     }
 
-    public NoteStartMarker? Get(string? name)
-        => name is not null && styles?.TryGetValue(name, out var use) == true && Admits(use) ? use.Marker : null;
+    public NoteStartMarker? Get(string? name, long? strokeWidth)
+        => name is not null && styles?.TryGetValue(name, out var use) == true && Admits(use)
+            && use.StrokeWidth == (strokeWidth ?? 0L) ? use.Marker : null;
 
     public bool AdmitsLocalDeclaration(string? name)
         => !graphicDefaults && name is not null && styles?.TryGetValue(name, out var use) == true
@@ -204,12 +204,29 @@ internal sealed class NoteStartMarkers(IMemoryBudget budget, ConversionContext c
 
     private ConversionContext Probe => probe ??= new(UnsupportedContentHandling.Strict, QuietDiagnostics.Instance, context.CancellationToken);
 
-    private bool ReadWidth(string? value, bool centered)
+    private bool MatchesWidth(string? markerWidth, string? lineWidth, bool centered, out long strokeWidth)
     {
+        strokeWidth = 0;
         try
         {
-            return OdfDrawingLength.TryReadValue(value, Probe, out var emu, "A marker width")
-                && decimal.Round(emu / 360m, 0, MidpointRounding.AwayFromZero) == (centered ? 350 : 210);
+            if (lineWidth is not null)
+            {
+                if (!OdfDrawingLength.TryReadValue(lineWidth, Probe, out var lineEmu, "A marker stroke width") || lineEmu < 0)
+                { return false; }
+                strokeWidth = (long)decimal.Round(lineEmu, 0, MidpointRounding.AwayFromZero);
+                if (lineEmu > 0 && HundredthMillimeters(strokeWidth) == 0) { return false; }
+            }
+            // Native arrow width follows the stroke above the editor's hairline floor.
+            var expected = (HundredthMillimeters(strokeWidth), centered) switch
+            {
+                (0, false) or (35, false) => 210,
+                (0, true) => 350,
+                (80, false) => 240,
+                (80, true) => 400,
+                _ => 0
+            };
+            return expected != 0 && OdfDrawingLength.TryReadValue(markerWidth, Probe, out var markerEmu, "A marker width")
+                && HundredthMillimeters(markerEmu) == expected;
         }
         catch (ConversionException error) when (error.Failure is ConversionFailure.InvalidInput or ConversionFailure.UnsupportedInput)
         {
@@ -218,13 +235,7 @@ internal sealed class NoteStartMarkers(IMemoryBudget budget, ConversionContext c
         }
     }
 
-    private bool IsZero(string value)
-    {
-        var text = value.AsSpan().Trim();
-        return OdfLexical.LengthUnit(text) != OdfLengthUnit.Unknown
-            && OdfLexical.SignedDecimal(text[..^2], context.CancellationToken) == DecimalSyntax.Valid
-            && text[..^2].IndexOfAnyExcept("0.+-") < 0;
-    }
+    private static decimal HundredthMillimeters(decimal emu) => decimal.Round(emu / 360m, 0, MidpointRounding.AwayFromZero);
 
     private static bool HasOtherMarkerAttributes(XmlReader reader)
     {
@@ -255,10 +266,11 @@ internal sealed class NoteStartMarkers(IMemoryBudget budget, ConversionContext c
         probe = null;
     }
 
-    private sealed class Use(Definition definition, NoteStartMarker marker, bool directStroke)
+    private sealed class Use(Definition definition, NoteStartMarker marker, long strokeWidth, bool directStroke)
     {
         public Definition Definition { get; } = definition;
         public NoteStartMarker Marker { get; } = marker;
+        public long StrokeWidth { get; } = strokeWidth;
         public bool DirectStroke { get; } = directStroke;
         public bool Seen { get; set; }
         public bool Shared { get; set; }
