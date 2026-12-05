@@ -588,7 +588,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 { context.Unsupported("Tracked-change declarations in this secondary story have no qualified mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
                 else
                 {
-                    await CurrentRevisions.ReadDefinitionsAsync(xml, styles).ConfigureAwait(false);
+                    await CurrentRevisions.ReadDefinitionsAsync(xml, styles, links).ConfigureAwait(false);
                     if (pageRevisions is not null && pageRevisions.TrackChanges != (revisionProtectionEnablesTracking || Revisions.TrackChanges == true))
                     {
                         context.Unsupported("The page story has a different future change recording policy. Word keeps the document-wide recording setting and preserves the mapped history.");

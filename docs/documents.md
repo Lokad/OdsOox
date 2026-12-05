@@ -872,10 +872,10 @@ add a caret paragraph to an empty story.
 ### Stacked changes
 
 An inline deletion used once can retain an earlier insertion when Writer records both
-attributions in one change region. Plain text qualifies, as does text mixed with direct
-named spans in the main story or a surviving note. Each span in the mixed sequence needs
-non-whitespace text. Rejecting the deletion exposes the insertion as a separate review.
-Other attachments need loss permission to omit earlier history.
+attributions in one change region. In the main story or a surviving note, the deleted
+content can be plain text with wholly contained bookmark ranges or text with direct named
+spans. Mixed spans need non-whitespace text. Rejecting the deletion exposes the insertion
+as a separate review. Other attachments need loss permission to omit earlier history.
 
 A formatting range with a saved prior text style can retain an earlier insertion in the
 same record. A missing prior style fails. A once-used inline deletion can also keep

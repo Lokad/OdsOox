@@ -111,6 +111,40 @@ public sealed class DocumentDeletionTests
     }
 
     [Theory]
+    [InlineData("document", "")]
+    [InlineData("footnote", "1")]
+    [InlineData("endnote", "i")]
+    public async Task EarlierInsertionInADeletionKeepsTheEntireBookmarkRange(string story, string citation)
+    {
+        const string historical = "<text:p>Cut <text:bookmark-start text:name='Saved Name'/>marked phrase"
+            + "<text:bookmark-end text:name='Saved Name'/> ends. </text:p>";
+        const string date = "2026-11-16T12:00:00Z";
+        var definitions = StackedDeletion(historical) + Definition("a", "Alice", date) + Definition("b", "Alice", date);
+        var paragraph = "<text:p>Before " + Start("a") + "Added " + End("a") + "<text:change text:change-id='d'/>"
+            + Start("b") + "Last " + End("b") + "After.</text:p>";
+        var inBody = story == "document";
+        var body = inBody ? paragraph : "<text:p>Call" + TextDocumentNoteTests.Note(story, citation, paragraph, "") + " tail.</text:p>";
+        using var input = Source(body, definitions, null);
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(input), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var active = Read(zip, inBody ? "word/document.xml" : "word/" + story + "s.xml");
+            var deletion = Assert.Single(active.Descendants(W + "del"));
+            Assert.Equal("Zoë 🧮", deletion.Attribute(W + "author")?.Value);
+            Assert.Equal(W + "ins", deletion.Parent?.Name);
+            Assert.Equal("Alice", deletion.Parent?.Attribute(W + "author")?.Value);
+
+            var start = Assert.Single(deletion.Elements(W + "bookmarkStart"));
+            var end = Assert.Single(deletion.Elements(W + "bookmarkEnd"));
+            Assert.Equal("OdsOox1", (string?)start.Attribute(W + "name"));
+            Assert.Equal((string?)start.Attribute(W + "id"), (string?)end.Attribute(W + "id"));
+            Assert.Equal("Cut ", string.Concat(start.ElementsBeforeSelf().Select(item => item.Value)));
+            Assert.Equal("marked phrase", string.Concat(start.ElementsAfterSelf().TakeWhile(item => item != end).Select(item => item.Value)));
+            Assert.Equal(" ends. ", string.Concat(end.ElementsAfterSelf().Select(item => item.Value)));
+        });
+    }
+
+    [Theory]
     [InlineData("footnote", "1")]
     [InlineData("endnote", "i")]
     public Task EarlierInsertionInAStyledNoteDeletionKeepsItsRunAndBothAuthors(string kind, string citation)

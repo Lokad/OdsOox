@@ -518,7 +518,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         state.Previous = null;
     }
 
-    public async Task ReadDefinitionsAsync(XmlPart xml, TextStyles styles)
+    public async Task ReadDefinitionsAsync(XmlPart xml, TextStyles styles, DocumentLinks links)
     {
         if (!observed || read) { context.Invalid("Tracked definitions are not in their indexed document scope."); }
         read = true; var tracking = xml.Reader.GetAttribute("track-changes", OdfPackage.Text);
@@ -531,7 +531,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
-            if (xml.Is(OdfPackage.Text, "changed-region")) { await RegionAsync(xml, styles).ConfigureAwait(false); }
+            if (xml.Is(OdfPackage.Text, "changed-region")) { await RegionAsync(xml, styles, links).ConfigureAwait(false); }
             else if (xml.Reader.NodeType == XmlNodeType.Element) { context.Unsupported("This tracked-change definition is omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
             else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in tracked definitions."); }
         }
@@ -630,7 +630,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                 && range.PreviousFormatting is { } style && style.Style == prior.PreviousFormatting?.Style;
     }
 
-    private async Task RegionAsync(XmlPart xml, TextStyles styles)
+    private async Task RegionAsync(XmlPart xml, TextStyles styles, DocumentLinks links)
     {
         var name = ResolveName(xml.Reader.GetAttribute("id", Xml) ?? xml.Reader.GetAttribute("id", OdfPackage.Text));
         xml.CheckAttributes((Xml, "id"), (OdfPackage.Text, "id"));
@@ -652,7 +652,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                             var earlier = source;
                             source = await DeletionAsync(xml, name, styles).ConfigureAwait(false);
                             if (source.Deletion is { Count: 1, NumberedItem: null } styled
-                                && await SupportsStackedDeletionAsync(styled, StackedDeletionBody.StyledFormatting).ConfigureAwait(false))
+                                && await SupportsStackedDeletionAsync(styled, StackedDeletionBody.StyledFormatting, links).ConfigureAwait(false))
                             { source.PriorFormatting = earlier; }
                             else { context.Unsupported("Earlier formatting on a deletion with nonplain or block content is omitted."); }
                             continue;
@@ -667,7 +667,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         var insertion = await InlineAttributionAsync(xml, false, false).ConfigureAwait(false);
                         if (formattedInsertion || source.Deletion is { Count: 1, NumberedItem: null } body
                             && await SupportsStackedDeletionAsync(body, aliases[name].PointScope == PointScope.StyledParagraph
-                                ? StackedDeletionBody.PlainOrStyled : StackedDeletionBody.Plain).ConfigureAwait(false))
+                                ? StackedDeletionBody.PlainOrStyled : StackedDeletionBody.Plain, links).ConfigureAwait(false))
                         { source.PriorInsertion = insertion; }
                         else { context.Unsupported("Earlier insertion history on a nonplain or block deletion is omitted."); }
                         continue;
@@ -822,7 +822,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
 
     private enum StackedDeletionBody { Plain, PlainOrStyled, StyledFormatting }
 
-    private async Task<bool> SupportsStackedDeletionAsync(DeletedParagraphs body, StackedDeletionBody kind)
+    private async Task<bool> SupportsStackedDeletionAsync(DeletedParagraphs body, StackedDeletionBody kind, DocumentLinks links)
     {
         await using var replay = new XmlPart(body.Source.Open(), budget, context, body.Source.Positions);
         await replay.ReadAsync().ConfigureAwait(false);
@@ -834,14 +834,14 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                 && (kind switch
                 {
                     StackedDeletionBody.Plain => await ReadPlainDeletedTextAsync(replay).ConfigureAwait(false),
-                    StackedDeletionBody.PlainOrStyled => await ReadStyledInsertionHistoryAsync(replay).ConfigureAwait(false),
+                    StackedDeletionBody.PlainOrStyled => await ReadStyledInsertionHistoryAsync(replay, links).ConfigureAwait(false),
                     _ => await ReadFormattingHistoryAsync(replay).ConfigureAwait(false),
                 });
         }
         return false;
     }
 
-    private static async Task<bool> ReadStyledInsertionHistoryAsync(XmlPart xml)
+    private static async Task<bool> ReadStyledInsertionHistoryAsync(XmlPart xml, DocumentLinks links)
     {
         var reader = xml.Reader;
         if (reader.IsEmptyElement) { return false; }
@@ -849,6 +849,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         var spans = 0;
         var plainText = false;
         var plainContent = false;
+        var hasBookmark = false;
         var whitespaceSpan = false;
         var spanText = false;
         var spanContent = false;
@@ -858,6 +859,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             {
                 if (reader.Depth == depth)
                 {
+                    if (hasBookmark) { return spans == 0 && plainContent; }
                     // Retain the single whitespace-only span previously admitted on its own.
                     return whitespaceSpan ? spans == 1 && !plainText : spans != 0 || plainContent;
                 }
@@ -867,7 +869,10 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             }
             if (reader.NodeType == XmlNodeType.Element)
             {
-                if (reader.Depth != depth + 1 || !IsNamedTextSpan(xml)) { return false; }
+                if (reader.Depth != depth + 1) { return false; }
+                if (reader.IsEmptyElement && DocumentLinks.IsBookmarkToken(xml) && links.DeletedBookmark(xml) is { Range: true })
+                { hasBookmark = true; continue; }
+                if (!IsNamedTextSpan(xml)) { return false; }
                 spans++;
                 spanText = false;
                 spanContent = false;
