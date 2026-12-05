@@ -13,11 +13,74 @@ public sealed class SpreadsheetBubbleChartTests(SpreadsheetBubbleChartFixture fi
     private const string XlsxChart = "xl/charts/chart1.xml";
     private static readonly XNamespace C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
     private static readonly XNamespace Chart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
+    private static readonly XNamespace Office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+    private static readonly XNamespace Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
     private static readonly XNamespace Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
 
     private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private static readonly XNamespace Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
     private static readonly XNamespace Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+
+    [Fact]
+    public async Task WorksheetBubbleCaptionShowsOnlyItsLinkedSeriesTitle()
+    {
+        using var source = await WithSeriesCaptionAsync(false, false, false);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, XlsxChart);
+        var plot = Assert.Single(chart.Descendants(C + "bubbleChart"));
+        var series = plot.Elements(C + "ser").ToArray();
+        var caption = Assert.Single(series[0].Elements(C + "dLbls"));
+        Assert.Equal("1", Value(caption, "showSerName"));
+        Assert.Equal("0", Value(caption, "showVal"));
+        Assert.Equal("0", Value(caption, "showBubbleSize"));
+        Assert.Equal("0", Value(caption, "showCatName"));
+        Assert.Equal("t", Value(caption, "dLblPos"));
+        Assert.Empty(caption.Elements(C + "dLbl"));
+        Assert.All(series.Skip(1), item => Assert.Empty(item.Elements(C + "dLbls")));
+        Assert.Equal("'Scores'!$C$1", series[0].Element(C + "tx")?.Element(C + "strRef")?.Element(C + "f")?.Value);
+        Assert.Equal("'Scores'!$A$2:$A$5", NumericFormula(series[0], "xVal"));
+        Assert.Equal("'Scores'!$B$2:$B$5", NumericFormula(series[0], "yVal"));
+        Assert.Equal("'Scores'!$C$2:$C$5", NumericFormula(series[0], "bubbleSize"));
+
+        static string? Value(XElement element, string key) => (string?)element.Element(C + key)?.Attribute("val");
+        static string? NumericFormula(XElement series, string field) => series.Element(C + field)?.Element(C + "numRef")?.Element(C + "f")?.Value;
+    }
+
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    public async Task UnqualifiedBubbleCaptionsStillRequireLossPermission(bool includesSize, bool pointOverride, bool missingLinkedTitle)
+    {
+        using var source = await WithSeriesCaptionAsync(includesSize, pointOverride, missingLinkedTitle);
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(source));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("Bubble chart data labels are omitted.", failure.Diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    private static Task<MemoryStream> WithSeriesCaptionAsync(bool includesSize, bool pointOverride, bool missingLinkedTitle)
+        => SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            var chart = SpreadsheetConversionTests.ReadXml(zip, OdsChart);
+            var first = chart.Descendants(Chart + "series").First();
+            var styles = Assert.Single(chart.Descendants(Office + "automatic-styles"));
+            var seriesStyle = Assert.Single(styles.Elements(Style + "style"), item =>
+                (string?)item.Attribute(Style + "name") == (string?)first.Attribute(Chart + "style-name"));
+            seriesStyle.AddFirst(new XElement(Style + "chart-properties",
+                new XAttribute(Chart + "data-label-series", "true"), new XAttribute(Chart + "data-label-number", includesSize ? "value" : "none"),
+                new XAttribute(Chart + "label-position", "top")));
+            if (pointOverride)
+            {
+                styles.Add(new XElement(Style + "style", new XAttribute(Style + "name", "PointCaptionOff"),
+                    new XAttribute(Style + "family", "chart"),
+                    new XElement(Style + "chart-properties", new XAttribute(Chart + "data-label-series", "false"))));
+                first.Add(new XElement(Chart + "data-point", new XAttribute(Chart + "style-name", "PointCaptionOff")));
+            }
+            if (missingLinkedTitle) { first.SetAttributeValue(Chart + "label-cell-address", null); }
+            SpreadsheetChartTests.Write(zip, OdsChart, chart);
+        }, Source);
 
     [Theory]
     [InlineData("bottom", "b", false)]

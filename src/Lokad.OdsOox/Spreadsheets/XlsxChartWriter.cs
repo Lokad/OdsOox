@@ -252,7 +252,7 @@ internal static class XlsxChartWriter
                         }
                     }
                 }
-                await DataLabelsAsync(series).ConfigureAwait(false);
+                await DataLabelsAsync(series, bubble).ConfigureAwait(false);
                 foreach (var trendline in series.Trendlines ?? [])
                 {
                     context.CancellationToken.ThrowIfCancellationRequested();
@@ -677,7 +677,7 @@ internal static class XlsxChartWriter
             }
         }
 
-        async Task DataLabelsAsync(ChartSeries series)
+        async Task DataLabelsAsync(ChartSeries series, bool bubble)
         {
             var seriesLabel = series.DataLabel;
             if (!seriesLabel.HasCaptionSettings
@@ -747,6 +747,8 @@ internal static class XlsxChartWriter
                 await Value("showCatName", Enabled(ChartLabelFields.Category)).ConfigureAwait(false);
                 await Value("showSerName", Enabled(ChartLabelFields.Series)).ConfigureAwait(false);
                 await Value("showPercent", Enabled(ChartLabelFields.Percent)).ConfigureAwait(false);
+                // Excel enables size captions on a bubble label when the flag is absent.
+                if (bubble) { await Value("showBubbleSize", "0").ConfigureAwait(false); }
                 await Start("separator").ConfigureAwait(false);
                 await writer.WriteStringAsync(label.Separator ?? " ").ConfigureAwait(false);
                 await End().ConfigureAwait(false);

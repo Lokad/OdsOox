@@ -2452,6 +2452,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 { valid = false; xml.Unsupported("This stock chart's volume series requires an opaque column fill without an outline."); }
             }
             var dataLabel = volume ? plotLabel : BindDataLabel(seriesStyle).Inherit(plotLabel);
+            var bubblePointCaption = false;
             // A series flag takes precedence over the legacy scatter plot default and graphic stroke visibility.
             var lineVisibility = connected || overlay ? seriesStyle?.Lines ?? (hideScatterLines ? false : null) : null;
             var dash = localLine && grouping == ChartGrouping.Standard ? seriesStyle?.Graphic.Stroke.Dash ?? default : default;
@@ -2590,8 +2591,14 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 sharedBubbleY ??= bubbleY;
                 bubbleSizes = range;
                 range = y;
-                ReportBubbleLabelLoss(dataLabel);
-                dataLabel = default;
+                var keepsSeriesName = worksheetLinked && label.HasValue && !bubblePointCaption
+                    && seriesStyle?.DataLabel.Fields == ChartLabelFields.Series
+                    && dataLabel is { Fields: ChartLabelFields.Series, Text: null, Position: null or "t" };
+                if (!keepsSeriesName)
+                {
+                    ReportBubbleLabelLoss(dataLabel);
+                    dataLabel = default;
+                }
             }
             if (stock && (dataLabel != default || points is not null)) { valid = false; }
             CheckLabelFormat(dataLabel);
@@ -2628,6 +2635,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             {
                 if (bubble)
                 {
+                    bubblePointCaption |= withinRange > 0 && pointLabel.HasCaptionSettings;
                     ReportBubbleLabelLoss(pointLabel);
                     return;
                 }
