@@ -115,6 +115,79 @@ public sealed class NextParagraphStyleTests(NextParagraphStyleFixture fixture) :
     }
 
     [Theory]
+    [InlineData("footnote", "FootnoteText", 0, 0, false)]
+    [InlineData("endnote", "EndnoteText", 0, 0, false)]
+    [InlineData("footnote", "FootnoteText", 6, 0, false)]
+    [InlineData("endnote", "EndnoteText", 0, 6, false)]
+    [InlineData("footnote", "FootnoteText", 0, 0, true)]
+    public async Task NoteInsertionUsesANamedContextualStepBeforeAnOrdinaryTerminalStyle(
+        string kind, string roleId, int creationAfter, int terminalBefore, bool terminalContextual)
+    {
+        var named = $"""
+            <style:style style:name="Create" style:family="paragraph" style:next-style-name="Follow">
+                <style:paragraph-properties fo:margin-bottom="{creationAfter}pt"/>
+                <style:text-properties fo:font-size="20pt"/>
+            </style:style>
+            <style:style style:name="Follow" style:family="paragraph" style:next-style-name="Tail">
+                <style:paragraph-properties style:contextual-spacing="true" fo:margin-top="12pt" fo:margin-bottom="18pt"/>
+                <style:text-properties fo:font-size="12pt"/>
+            </style:style>
+            <style:style style:name="Tail" style:family="paragraph">
+                <style:paragraph-properties style:contextual-spacing="{(terminalContextual ? "true" : "false")}" fo:margin-top="{terminalBefore}pt" fo:margin-bottom="8pt"/>
+                <style:text-properties fo:font-size="10pt"/>
+            </style:style>
+            <text:notes-configuration text:note-class="{kind}" text:default-style-name="Create"/>
+            """;
+        using var input = Package(named, "", "<text:p>future note</text:p>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var qualifies = creationAfter == 0 && terminalBefore == 0 && !terminalContextual;
+        var message = $"Writer can retain direct spacing on the last paragraph of a saved {kind} and copy it to a new paragraph after a later edit to the named terminal style.";
+        if (qualifies)
+        {
+            using var strict = new MemoryStream();
+            var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+            var error = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.Convert(
+                input, strict, budget, strictSink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            var refusal = Assert.Single(strictSink.Diagnostics);
+            Assert.Equal(ConversionDiagnosticSeverity.Error, refusal.Severity);
+            Assert.Equal(ConversionDiagnosticCode.UnsupportedContent, refusal.Code);
+            Assert.Equal("styles.xml", refusal.Part);
+            Assert.Equal(message, refusal.Message);
+            Assert.Equal(0, budget.Current);
+            input.Position = 0;
+        }
+
+        using var output = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await TextDocumentConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        if (qualifies)
+        {
+            var warning = Assert.Single(sink.Diagnostics);
+            Assert.Equal(ConversionDiagnosticSeverity.Warning, warning.Severity);
+            Assert.Equal(ConversionDiagnosticCode.UnsupportedContent, warning.Code);
+            Assert.Equal("styles.xml", warning.Part);
+            Assert.Equal(message, warning.Message);
+        }
+        else { Assert.Empty(sink.Diagnostics); }
+
+        var bytes = output.ToArray();
+        await Inspect(bytes, _ => { });
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var styles = TextDocumentConversionTests.Read(zip, "word/styles.xml");
+        string? Id(XElement item) => (string?)item.Attribute(W + "styleId");
+        var role = Assert.Single(styles.Descendants(W + "style"), item => Id(item) == roleId);
+        var continuation = Style(styles, "Follow");
+        var contextual = Style(styles, "Follow (contextual spacing)");
+        var terminal = Style(styles, terminalContextual ? "Tail (contextual spacing)" : "Tail");
+        Assert.Equal(qualifies ? Id(continuation) : null, (string?)role.Element(W + "next")?.Attribute(W + "val"));
+        Assert.Equal(Id(contextual), (string?)Style(styles, "Create").Element(W + "next")?.Attribute(W + "val"));
+        Assert.Equal(Id(terminal), (string?)continuation.Element(W + "next")?.Attribute(W + "val"));
+        Assert.Null(terminal.Element(W + "next"));
+    }
+
+    [Theory]
     [InlineData("missing", "")]
     [InlineData("", "")]
     [InlineData("B", "<style:style style:name=\"B\" style:family=\"text\"/>")]

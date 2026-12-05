@@ -279,8 +279,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             async Task WriteNoteCreationAsync(string id, string name, string kind, TextStyleDefinition parent)
             {
                 context.Part = "styles.xml";
-                var contextualCreation = styles.ParagraphFormat(parent).Paragraph.ContextualSpacing == true;
-                if (contextualCreation)
+                var creation = styles.ParagraphFormat(parent).Paragraph;
+                if (creation.ContextualSpacing == true)
                 {
                     context.Unsupported($"Writer can retain direct spacing on previously inserted {kind}s after a later edit to the named creation style.");
                 }
@@ -296,11 +296,25 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     {
                         await WriteNextStyleAsync(next).ConfigureAwait(false);
                     }
-                    else if (!contextualCreation && next.Next is null && !next.UsesDirectMargins
+                    else if (creation.ContextualSpacing != true && !next.UsesDirectMargins
                         && next.Patch.Paragraph is { ContextualSpacing: true, Before: > 0, After: > 0 })
                     {
-                        context.Unsupported($"Writer can retain direct spacing from the second consecutive continuation paragraph of an already saved {kind} after a later edit to its named continuation style.");
-                        await Value(writer, "next", next.Id).ConfigureAwait(false);
+                        if (next.Next is null)
+                        {
+                            context.Unsupported($"Writer can retain direct spacing from the second consecutive continuation paragraph of an already saved {kind} after a later edit to its named continuation style.");
+                            await Value(writer, "next", next.Id).ConfigureAwait(false);
+                        }
+                        // Writer adds adjacent margins where Word takes the maximum. At
+                        // every step one adjoining margin is zero, and contextual spacing
+                        // applies only to the single intermediate paragraph.
+                        else if (creation.After.GetValueOrDefault() == 0
+                            && styles.NextParagraphStyle(next) is { Next: null, UsesDirectMargins: false } terminal
+                            && terminal.Patch.Paragraph is { ContextualSpacing: false, Before: 0, After: > 0 }
+                            && styles.ParagraphFormat(terminal) is { ControlsLayout: false, ListStyle: null, DefaultOutline: null })
+                        {
+                            context.Unsupported($"Writer can retain direct spacing on the last paragraph of a saved {kind} and copy it to a new paragraph after a later edit to the named terminal style.");
+                            await Value(writer, "next", next.Id).ConfigureAwait(false);
+                        }
                     }
                 }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
