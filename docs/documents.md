@@ -191,6 +191,10 @@ face on converted paragraphs. After a Body Text margin edit, the paragraphs
 can retain their initial vertical margins when reopened in Writer. Competing
 style names keep ownership of their roles.
 
+A declared ordinary Writer Text body indent style with no local run formatting
+keeps the Western face inherited from Body Text in unstyled body text. Directly
+styled text and East Asian and complex-script runs use their explicit formatting.
+
 Faces and direct script-specific names carry roman, swiss, modern, script, decorative
 and fixed or variable pitch hints. Direct hints need a name on the same element.
 Matching names merge complementary hints. Conflicts keep the first native hint or

@@ -29,6 +29,7 @@ internal sealed partial class WordParagraph : IDisposable
     private string? style;
     private WordRunFormat? bufferedFont;
     private bool useNamedEmphasis;
+    private bool useNamedBodyFace;
     private bool bufferedNamedEmphasis;
     private string? bufferedStyle;
     private WordHyperlink? link;
@@ -834,9 +835,13 @@ internal sealed partial class WordParagraph : IDisposable
             }
             var history = PriorRun(previousRun, script == TextScript.Complex && previousComplex);
             var emitted = format.ForTextCase(text, context);
-            if (bufferedNamedEmphasis && script == TextScript.Latin
+            var inheritsFace = useNamedBodyFace && id is null && bufferedLink is null && nativeCombination is null;
+            if ((bufferedNamedEmphasis || inheritsFace) && script == TextScript.Latin
                 && OdfTextScript.Next(text, TextScript.Latin, context) == (text.Length, TextScript.Latin))
-            { emitted = InheritEmphasis(emitted); }
+            {
+                if (bufferedNamedEmphasis) { emitted = InheritEmphasis(emitted); }
+                if (inheritsFace) { emitted = emitted with { Font = null }; }
+            }
             await WritePropertiesAsync(emitted, id, 0, false, nativeCombination,
                 script == TextScript.Complex && complex, history).ConfigureAwait(false);
             await DocxWriter.Start(writer, deletion is null || deletion.Moved ? "t" : "delText").ConfigureAwait(false);
@@ -1109,6 +1114,7 @@ internal sealed partial class WordParagraph : IDisposable
     }
 
     public void UseNamedEmphasis() => useNamedEmphasis = true;
+    public void UseNamedBodyFace() => useNamedBodyFace = true;
 
     private bool UseNamedEmphasisHere => useNamedEmphasis && frames.Count == 0;
     private static WordRunFormat InheritEmphasis(WordRunFormat value)

@@ -895,6 +895,15 @@ internal sealed class TextStyles : IDisposable
     public void UseWriterStandardName(TextStyleDefinition standard, bool keepSingleSpacingLive)
     { writerStandard = standard; writerStandardSingleSpacing = keepSingleSpacingLive; }
 
+    public bool InheritsWriterBodyFace(TextStyleDefinition? definition, WordStyleFormat format)
+        => writerBodyText is { StylesDocument: true } owner
+            && definition is { StylesDocument: true, Key: { Scope: TextStyleScope.Named, Paragraph: true, Name: WriterBodyFormattingDefaults.BodyIndentSourceKey },
+                DisplayName: WriterBodyFormattingDefaults.BodyIndentSourceName, Parent: WriterBodyTextStyle.SourceKey, FontAliases.Any: false }
+            && definition.Patch.Run == WordStyleFormat.Empty.Run
+            && format is { ControlsLayout: false, ListStyle: null, DefaultOutline: null,
+                Paragraph: { Left: 283, FirstLine: 0, Direction: not ParagraphDirection.RightToLeft, Borders: null } }
+            && format.Run.Font is { Length: <= 31 } font && ParagraphFormat(owner).Run.Font == font;
+
     public bool InheritsWriterStandardSingleSpacing(TextStyleDefinition? value) => writerStandardSingleSpacing && value == writerStandard;
 
     public string WordName(TextStyleDefinition value) => value == writerStandard ? WriterBodyTextStyle.NormalName

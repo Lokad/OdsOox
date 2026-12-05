@@ -138,6 +138,57 @@ public sealed class DocumentSettingsTests
     }
 
     [Theory]
+    [InlineData("writer-default.odt", false)]
+    [InlineData("writer-odf13.odt", true)]
+    public async Task DeclaredWriterBodyIndentKeepsOnlyInheritedWesternFaceEditable(string sourceName, bool localFace)
+    {
+        using var source = Copy(await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "fixtures", "producer", sourceName)));
+        XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        XNamespace text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+        XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+        const string role = "Text_20_body_20_indent", direct = "BodyFaceDirect";
+        Change(source, "styles.xml", styles =>
+        {
+            var named = Assert.Single(styles.Descendants(office + "styles"));
+            var child = new XElement(style + "style", new XAttribute(style + "name", role),
+                new XAttribute(style + "display-name", "Text body indent"), new XAttribute(style + "family", "paragraph"),
+                new XAttribute(style + "parent-style-name", "Text_20_body"), new XAttribute(style + "class", "text"),
+                new XElement(style + "paragraph-properties", new XAttribute(fo + "margin-left", "0.499cm"),
+                    new XAttribute(fo + "text-indent", "0in"), new XAttribute(style + "auto-text-indent", "false")));
+            if (localFace) { child.Add(new XElement(style + "text-properties", new XAttribute(fo + "font-family", "'Liberation Serif'"))); }
+            named.Add(child, new XElement(style + "style", new XAttribute(style + "name", direct),
+                new XAttribute(style + "family", "text"),
+                new XElement(style + "text-properties", new XAttribute(fo + "font-family", "'Liberation Mono'"))));
+        });
+        Change(source, "content.xml", content => Assert.Single(content.Descendants(office + "text")).Add(
+            new XElement(text + "p", new XAttribute(text + "style-name", role), "Inherited owner 世界"),
+            new XElement(text + "p", new XAttribute(text + "style-name", role),
+                new XElement(text + "span", new XAttribute(text + "style-name", direct), "Explicit face"))));
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(source, UnsupportedContentHandling.AllowLossy, diagnostics);
+        Assert.Single(diagnostics.Diagnostics, item => item.Message.Contains("StylesNoDefault", StringComparison.Ordinal));
+        using var package = new ZipArchive(new MemoryStream(output));
+        var declarations = TextDocumentConversionTests.Read(package, "word/styles.xml").Root!.Elements(W + "style");
+        string? Value(XElement element, string property) => (string?)element.Element(W + property)?.Attribute(W + "val");
+        var owner = Assert.Single(declarations, item => Value(item, "name") == "Body Text");
+        var childStyle = Assert.Single(declarations, item => Value(item, "name") == "Text body indent");
+        Assert.Equal((string?)owner.Attribute(W + "styleId"), Value(childStyle, "basedOn"));
+        Assert.Equal(localFace ? "Liberation Serif" : null, WesternFace(childStyle));
+        Assert.Equal("NSimSun", (string?)childStyle.Element(W + "rPr")?.Element(W + "rFonts")?.Attribute(W + "eastAsia"));
+        var roleId = (string?)childStyle.Attribute(W + "styleId");
+        var runs = TextDocumentConversionTests.Read(package, "word/document.xml").Descendants(W + "p")
+            .Where(item => item.Element(W + "pPr")?.Element(W + "pStyle") is { } binding && (string?)binding.Attribute(W + "val") == roleId)
+            .SelectMany(item => item.Elements(W + "r"));
+        XElement ForText(string value) => Assert.Single(runs, run => ((string?)run.Element(W + "t"))?.Contains(value, StringComparison.Ordinal) == true);
+        Assert.Equal(localFace ? "Liberation Serif" : null, WesternFace(ForText("Inherited owner")));
+        Assert.Equal("Liberation Mono", WesternFace(ForText("Explicit face")));
+        Assert.Equal("NSimSun", (string?)ForText("世界").Element(W + "rPr")?.Element(W + "rFonts")?.Attribute(W + "eastAsia"));
+        Assert.NotNull(ForText("Inherited owner").Element(W + "rPr")?.Element(W + "sz"));
+        string? WesternFace(XElement item) => (string?)item.Element(W + "rPr")?.Element(W + "rFonts")?.Attribute(W + "ascii");
+    }
+
+    [Theory]
     [InlineData(null, "0")]
     [InlineData("footnote", "false")]
     [InlineData("endnote", " 1 ")]

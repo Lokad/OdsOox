@@ -2,6 +2,9 @@ namespace Lokad.OdsOox;
 
 internal static class WriterBodyFormattingDefaults
 {
+    internal const string BodyIndentSourceKey = "Text_20_body_20_indent";
+    internal const string BodyIndentSourceName = "Text body indent";
+
     internal readonly record struct Style(string Id, string Name, string ParentId, WordParagraphFormat Format);
 
     private static readonly WordParagraphFormat Quotations = new()
@@ -43,7 +46,7 @@ internal static class WriterBodyFormattingDefaults
             { overlaps.Quote = true; }
             if (Matches(name, "First line indent") || Matches(name, "First_20_line_20_indent") || Matches(name, "Body Text First Indent"))
             { overlaps.FirstLine = true; }
-            if (Matches(name, "Text body indent") || Matches(name, "Text_20_body_20_indent") || Matches(name, "Body Text Indent"))
+            if (Matches(name, BodyIndentSourceName) || Matches(name, BodyIndentSourceKey) || Matches(name, "Body Text Indent"))
             { overlaps.BodyIndent = true; }
         }
 

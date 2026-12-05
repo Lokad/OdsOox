@@ -231,6 +231,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 if (styleRun != WordStyleFormat.Empty.Run)
                 {
                     styleRun ??= definition.Key.Paragraph ? format.Run : format.Run.ForStyle();
+                    if (source.HasWriterBuiltInStyleProfile && styles.InheritsWriterBodyFace(definition, format))
+                    { styleRun = styleRun with { Font = null }; }
                     await WriteStyleRunPropertiesAsync(writer, styleRun).ConfigureAwait(false);
                 }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
