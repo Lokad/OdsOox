@@ -222,8 +222,12 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
     {
         foreach (var character in title)
         {
-            if (character is not (>= ' ' and <= '~' or >= 'À' and <= 'Ö' or >= 'Ø' and <= 'ö' or >= 'ø' and <= 'ÿ'))
-            { return false; }
+            if (character is >= ' ' and <= '~' or >= 'À' and <= 'Ö' or >= 'Ø' and <= 'ö' or >= 'ø' and <= 'ÿ'
+                or '–' or '—' or '“' or '”' or '…')
+            { continue; }
+            if ((character is >= '\u0100' and <= '\u024F' or >= '\u1E00' and <= '\u1EFF') && char.IsLetter(character))
+            { continue; }
+            return false;
         }
         return true;
     }
