@@ -245,13 +245,74 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
         }
     }
 
-    private static MemoryStream JapaneseFullwidthPicture(string family, string fields) => WithNumberDefinition($"""
+    [Theory]
+    [InlineData("""
+        <number:year number:style="long"/><number:text>年</number:text>
+        <number:month number:style="long"/><number:text>月</number:text>
+        <number:day number:style="long"/><number:text>日</number:text>
+        """, """[$-1D000411]yyyy\年mm\月dd\日""", true)]
+    [InlineData("""
+        <number:year number:style="long"/><number:text>年</number:text>
+        <number:month/><number:text>月</number:text><number:day/><number:text>日</number:text>
+        """, """[$-1D000411]yyyy\年m\月d\日""", true)]
+    [InlineData("""
+        <number:era number:calendar="gengou" number:style="long"/><number:year number:calendar="gengou"/>
+        <number:text>年</number:text><number:month number:calendar="gengou" number:style="long"/>
+        <number:text>月</number:text><number:day number:calendar="gengou" number:style="long"/><number:text>日</number:text>
+        """, """[$-1D030411]ggge\年mm\月dd\日""", true)]
+    [InlineData("""
+        <number:year number:calendar="gregorian" number:style="long"/><number:text>年</number:text>
+        <number:month number:calendar="gengou" number:style="long"/><number:text>月</number:text>
+        <number:day number:calendar="gengou" number:style="long"/><number:text>日</number:text>
+        """, "[$-411]yyyy\"年\"mm\"月\"dd\"日\"", false)]
+    [InlineData("""
+        <number:era number:calendar="gengou" number:style="long"/><number:year number:calendar="gengou"/>
+        <number:text>年</number:text><number:month number:style="long"/>
+        <number:text>月</number:text><number:day number:style="long"/><number:text>日</number:text>
+        """, "[$-411]ggge\"年\"mm\"月\"dd\"日\"", false)]
+    public async Task JapaneseFullwidthDateLiteralsKeepTypedDatesInOneCalendar(string fields, string expected, bool qualified)
+    {
+        const string sheet = """
+            <table:table table:name="Locale"><table:table-row>
+              <table:table-cell table:style-name="Cell" office:value-type="date" office:date-value="2019-04-30"/>
+              <table:table-cell table:style-name="Cell" office:value-type="date" office:date-value="2019-05-01" table:formula="of:=[.A1]+1"/>
+            </table:table-row></table:table>
+            """;
+        using var source = JapaneseFullwidthPicture("date", fields, sheet);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (!qualified)
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(source, output,
+                new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Equal(0, output.Length);
+            Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+            source.Position = 0;
+            sink.Diagnostics.Clear();
+        }
+        await SpreadsheetConverter.ConvertAsync(source, output, new(qualified ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy),
+            budget, sink, CancellationToken.None);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.Equal(expected, (string?)Assert.Single(SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml")
+            .Descendants(S + "numFmt")).Attribute("formatCode"));
+        var cells = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml").Descendants(S + "c").ToArray();
+        Assert.Equal(new[] { "43585", "43586" }, cells.Select(c => (string?)c.Element(S + "v")));
+        Assert.All(cells, cell => Assert.Equal("n", (string?)cell.Attribute("t")));
+        Assert.Equal("A1+1", cells[1].Element(S + "f")?.Value);
+        if (qualified) { Assert.Empty(sink.Diagnostics); }
+        else { Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal); }
+        Assert.Equal(0, budget.Current);
+    }
+
+    private static MemoryStream JapaneseFullwidthPicture(string family, string fields, string? content = null) => WithNumberDefinition($"""
         <number:{family}-style style:name="N" number:language="ja" number:country="JP"
           number:transliteration-format="１" number:transliteration-language="ja"
           number:transliteration-country="JP" number:transliteration-style="short">
           {fields}
         </number:{family}-style>
-        """);
+        """, content);
 
     [Theory]
     [InlineData("gregorian", "TW", true)]
@@ -502,7 +563,7 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
         return WithNumberDefinition(definition);
     }
 
-    private static MemoryStream WithNumberDefinition(string definition)
+    private static MemoryStream WithNumberDefinition(string definition, string? content = null)
     {
         var styles = $"""
             <office:automatic-styles>
@@ -515,7 +576,7 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
               <table:table-cell table:style-name="Cell" office:value-type="float" office:value="1234.5678"/>
             </table:table-row></table:table>
             """;
-        return SpreadsheetStyleTests.Package("", styles, table);
+        return SpreadsheetStyleTests.Package("", styles, content ?? table);
     }
 }
 

@@ -676,8 +676,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var fullwidthLocale = (locale, kind, mainCode) switch
             {
                 (JapaneseLocale, NumberFormatKind.Time, "hh\":\"mm\":\"ss") => "1D000411",
-                (JapaneseLocale, NumberFormatKind.Date, "yyyy\"-\"mm\"-\"dd") when japaneseGregorianOnly => "1D000411",
-                (JapaneseLocale, NumberFormatKind.Date, "ggge\"/\"mm\"/\"dd") when japaneseGengouOnly => "1D030411",
+                (JapaneseLocale, NumberFormatKind.Date, "yyyy\"-\"mm\"-\"dd" or "yyyy\"年\"mm\"月\"dd\"日\"" or "yyyy\"年\"m\"月\"d\"日\"")
+                    when japaneseGregorianOnly => "1D000411",
+                (JapaneseLocale, NumberFormatKind.Date, "ggge\"/\"mm\"/\"dd" or "ggge\"年\"mm\"月\"dd\"日\"")
+                    when japaneseGengouOnly => "1D030411",
                 (TaiwaneseLocale, NumberFormatKind.Date, "yyyy\"-\"mm\"-\"dd") when explicitGregorianOnly => "23000404",
                 (TaiwaneseLocale, NumberFormatKind.Time, "hh\":\"mm\":\"ss" or "AM/PM\" \"hh\":\"mm\":\"ss") => "23000404",
                 _ => null
@@ -688,6 +690,11 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 {
                     mainCode = kind == NumberFormatKind.Date ? @"yyyy\-mm\-dd"
                         : mainCode.Replace("\":\"", @"\:", StringComparison.Ordinal).Replace("\" \"", @"\ ", StringComparison.Ordinal);
+                }
+                else if (locale == JapaneseLocale && kind == NumberFormatKind.Date && mainCode.EndsWith("\"日\"", StringComparison.Ordinal))
+                {
+                    mainCode = mainCode.Replace("\"年\"", @"\年", StringComparison.Ordinal)
+                        .Replace("\"月\"", @"\月", StringComparison.Ordinal).Replace("\"日\"", @"\日", StringComparison.Ordinal);
                 }
                 locale = fullwidthLocale;
             }
