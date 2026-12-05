@@ -58,6 +58,10 @@ internal sealed partial class SpreadsheetValidations
         {
             context.Cell = XlsxWriter.Address(binding.FirstColumn, binding.FirstRow);
             context.Unsupported($"The named rectangular validation list '{DisplayName()}' requires a {FixedProjectionReserve}-entry Calc reserve for native membership. If the source grows beyond the reserve, Calc treats nonempty entries as invalid.");
+            if (matchEmpty && rectangle.WorksheetAlias)
+            {
+                context.Unsupported($"Excel can make different membership decisions for Boolean values, the numbers zero and one, and stored errors in the named rectangular validation list '{DisplayName()}'.");
+            }
             var box = rectangle.Scope is { } owner ? $"{OpenFormula.QuoteSheet(owner)}!{rectangle.Name}" : rectangle.Name;
             projection = RegisterFixedProjection(box, rectangle.LocalProjectionBox, filter: null,
                 emptyRecipient: matchEmpty ? CurrentValidationCell : null);

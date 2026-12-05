@@ -1521,6 +1521,57 @@ public sealed class SpreadsheetValidationSourceTests
     }
 
     [Theory]
+    [InlineData("no", true)]
+    [InlineData("none", false)]
+    public async Task BlankAllowedWorksheetAliasProjectsEmptySlotsOnlyForCalcHiddenLists(string display, bool matchEmpty)
+    {
+        using var original = SpreadsheetStyleTests.Package("", "", $"""
+            <table:content-validations>
+              <table:content-validation table:name="Alias" table:display-list="{display}" table:allow-empty-cell="true"
+                table:base-cell-address="$Entry.$A$1" table:condition="of:cell-content-is-in-list(ZChoices)"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:content-validation-name="Alias"/>
+            </table:table-row><table:named-expressions>
+              <table:named-range table:name="Candidates" table:base-cell-address="$Data.$A$1" table:cell-range-address="$Data.$A$1:.$B$2"/>
+              <table:named-expression table:name="ZChoices" table:base-cell-address="$Entry.$A$1" table:expression="Candidates"/>
+            </table:named-expressions></table:table>
+            <table:table table:name="Data"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:named-expressions>
+              <table:named-range table:name="Candidates" table:cell-range-address="$Data.$C$1:.$D$2"/>
+              <table:named-expression table:name="ZChoices" table:base-cell-address="$Entry.$A$1" table:expression="Candidates"/>
+            </table:named-expressions>
+            """);
+        MetadataTestPackages.WithMetadata(original, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        await SpreadsheetPrintTests.Reject(original, ConversionFailure.UnsupportedContent);
+        original.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(original, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(matchEmpty ? 2 : 1, sink.Diagnostics.Count);
+        Assert.Contains("'Entry!ZChoices' requires a 256-entry Calc reserve", sink.Diagnostics[0].Message, StringComparison.Ordinal);
+        if (matchEmpty)
+        {
+            Assert.Equal("Excel can make different membership decisions for Boolean values, the numbers zero and one, and stored errors in the named rectangular validation list 'Entry!ZChoices'.",
+                sink.Diagnostics[1].Message);
+        }
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName")
+            .ToDictionary(n => ((string?)n.Attribute("localSheetId"), (string?)n.Attribute("name")), n => n.Value);
+        Assert.Equal("'Entry'!Candidates", names[("0", "ZChoices")]);
+        Assert.Equal("'Entry'!ZChoices", names[(null, "_OdsOox.ValidationFixed1.Box")]);
+        Assert.Equal("Candidates", names[(null, "ZChoices")]);
+        var rule = SpreadsheetPrintTests.Sheet(zip).Descendants(X14 + "dataValidation").Single();
+        Assert.Equal("1", (string?)rule.Attribute("allowBlank"));
+        Assert.Equal("1", (string?)rule.Attribute("showDropDown"));
+        var formula = rule.Element(X14 + "formula1")?.Element(Xm + "f")?.Value;
+        Assert.NotNull(formula);
+        Assert.Equal(matchEmpty, formula.Contains("INDIRECT(ADDRESS(ROW(),COLUMN(),4))", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("Choices", "$Other.$A$1:.$A$3")]
     [InlineData("Choices", "$Other.$A1:.$B$2")]
     [InlineData("Missing", "$Other.$A$1:.$B$2")]
