@@ -288,6 +288,12 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Attribute(writer, "styleId", id).ConfigureAwait(false);
                 await Value(writer, "name", name).ConfigureAwait(false);
                 await Value(writer, "basedOn", parent.Id).ConfigureAwait(false);
+                if (styles.NextParagraphStyle(parent) is { } next && next != parent
+                    && styles.ParagraphFormat(next) is { ControlsLayout: false, ListStyle: null, DefaultOutline: null,
+                        Paragraph.ContextualSpacing: not true })
+                {
+                    await WriteNextStyleAsync(next).ConfigureAwait(false);
+                }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
 

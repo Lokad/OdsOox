@@ -16,6 +16,37 @@ public sealed class NextParagraphStyleTests(NextParagraphStyleFixture fixture) :
     { await fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "next-paragraph-style"))); }
 
     [Theory]
+    [InlineData("footnote", "FootnoteText", "Follow")]
+    [InlineData("endnote", "EndnoteText", "Follow")]
+    [InlineData("footnote", "FootnoteText", "Create")]
+    public async Task NoteInsertionRoleKeepsItsDistinctNamedContinuation(string kind, string roleId, string next)
+    {
+        var named = $"""
+            <style:style style:name="Create" style:family="paragraph" style:next-style-name="{next}">
+                <style:text-properties fo:font-size="20pt"/>
+            </style:style>
+            <style:style style:name="Follow" style:family="paragraph">
+                <style:text-properties fo:font-size="12pt"/>
+            </style:style>
+            <text:notes-configuration text:note-class="{kind}" text:default-style-name="Create"/>
+            """;
+        using var input = Package(named, "", "<text:p>future note</text:p>");
+        var bytes = await TextDocumentConversionTests.ConvertBytes(input);
+        await Inspect(bytes, _ => { });
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var styles = TextDocumentConversionTests.Read(zip, "word/styles.xml");
+        string? Id(XElement item) => (string?)item.Attribute(W + "styleId");
+        XElement NamedStyle(string name) =>
+            Assert.Single(styles.Descendants(W + "style"), item => (string?)item.Element(W + "name")?.Attribute(W + "val") == name);
+        var parent = NamedStyle("Create");
+        var continuation = NamedStyle("Follow");
+        var role = Assert.Single(styles.Descendants(W + "style"), item => Id(item) == roleId);
+        Assert.Equal(Id(parent), (string?)role.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal(next == "Follow" ? Id(continuation) : null, (string?)role.Element(W + "next")?.Attribute(W + "val"));
+        Assert.Equal(next == "Follow" ? Id(continuation) : Id(parent), (string?)parent.Element(W + "next")?.Attribute(W + "val"));
+    }
+
+    [Theory]
     [InlineData("missing", "")]
     [InlineData("", "")]
     [InlineData("B", "<style:style style:name=\"B\" style:family=\"text\"/>")]
