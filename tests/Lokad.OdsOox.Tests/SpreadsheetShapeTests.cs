@@ -112,7 +112,9 @@ public sealed class SpreadsheetShapeConversionTests
     [Theory]
     [InlineData(true, "0%", true)]
     [InlineData(false, "0%", false)]
-    [InlineData(true, "25%", false)]
+    [InlineData(true, "25%", true)]
+    [InlineData(true, "99%", true)]
+    [InlineData(true, "100%", false)]
     public async Task CalcRectangleGradientKeepsOnlyMatchedFullEndpointPaint(bool matchingInsertion, string border, bool supported)
     {
         const string draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
@@ -158,7 +160,8 @@ public sealed class SpreadsheetShapeConversionTests
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(input, lossy, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
         Assert.Contains(sink.Diagnostics, item => item.Message == failure.Diagnostic.Message);
-        Assert.Equal(supported, sink.Diagnostics.Any(item => item.Message.Contains("named gradient palette", StringComparison.Ordinal)));
+        Assert.Equal(supported && border == "0%", sink.Diagnostics.Any(item => item.Message.Contains("named gradient palette", StringComparison.Ordinal)));
+        Assert.Equal(supported && border != "0%", sink.Diagnostics.Any(item => item.Message.Contains("retain the flat fill border", StringComparison.Ordinal)));
         await SpreadsheetFormulaTests.Validate(lossy);
         using var zip = new ZipArchive(lossy, ZipArchiveMode.Read, true);
         var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
@@ -173,7 +176,8 @@ public sealed class SpreadsheetShapeConversionTests
         var gradient = Assert.Single(drawing.Descendants(a + "gradFill"));
         Assert.Equal("0", (string?)gradient.Attribute("rotWithShape"));
         Assert.Equal("3300000", (string?)gradient.Element(a + "lin")?.Attribute("ang"));
-        Assert.Equal(new (string?, string?)[] { ("0", "EB1A3D"), ("100000", "0938D0") },
+        var start = border switch { "25%" => "25000", "99%" => "99000", _ => "0" };
+        Assert.Equal(new (string?, string?)[] { (start, "EB1A3D"), ("100000", "0938D0") },
             gradient.Descendants(a + "gs").Select(stop => ((string?)stop.Attribute("pos"), (string?)stop.Element(a + "srgbClr")?.Attribute("val"))));
     }
 

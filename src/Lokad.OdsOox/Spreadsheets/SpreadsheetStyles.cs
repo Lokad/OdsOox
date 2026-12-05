@@ -105,6 +105,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private readonly ConversionContext context;
     private Dictionary<string, DrawingLinearGradient?>? linearGradients;
     private bool reportedLinearGradient;
+    private bool reportedLinearGradientBorder;
     private readonly IMemoryReservation reservation;
     private readonly Dictionary<StyleKey, Definition> definitions = [];
     private bool defaultHasActiveRasterColor;
@@ -234,8 +235,15 @@ internal sealed class SpreadsheetStyles : IDisposable
         return linearGradients.GetValueOrDefault(name);
     }
 
-    public void ReportLinearGradient()
+    public void ReportLinearGradient(bool hasBorder)
     {
+        if (hasBorder)
+        {
+            if (reportedLinearGradientBorder) { return; }
+            context.Unsupported("The editable worksheet rectangle uses its first linear gradient stop to retain the flat fill border. The independent border setting, named palette and reusable insertion paint are omitted.");
+            reportedLinearGradientBorder = true;
+            return;
+        }
         if (reportedLinearGradient) { return; }
         context.Unsupported("The editable worksheet rectangle retains its linear gradient stops and angle. The named gradient palette and reusable insertion paint are omitted.");
         reportedLinearGradient = true;

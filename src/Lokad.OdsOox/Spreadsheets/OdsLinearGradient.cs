@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml;
 
 namespace Lokad.OdsOox;
@@ -11,7 +12,10 @@ internal static class OdsLinearGradient
     public static async Task<DrawingLinearGradient?> ReadAsync(XmlPart xml)
     {
         var reader = xml.Reader;
-        if (reader.GetAttribute("style", Draw) != "linear" || reader.GetAttribute("border", Draw) != "0%"
+        var border = reader.GetAttribute("border", Draw).AsSpan();
+        if (reader.GetAttribute("style", Draw) != "linear" || border.Length < 2 || border[^1] != '%'
+            || border[0] == '0' && border.Length != 2
+            || !int.TryParse(border[..^1], NumberStyles.None, CultureInfo.InvariantCulture, out var borderPercent) || borderPercent > 99
             || reader.GetAttribute("start-intensity", Draw) != "100%" || reader.GetAttribute("end-intensity", Draw) != "100%"
             || !OdfLexical.TryRgbColor(reader.GetAttribute("start-color", Draw), out var start)
             || !OdfLexical.TryRgbColor(reader.GetAttribute("end-color", Draw), out var end)
@@ -48,6 +52,7 @@ internal static class OdsLinearGradient
             count++;
             await xml.SkipElementAsync().ConfigureAwait(false);
         }
-        return valid && count == 2 ? new(start, end, (4500 - (int)tenths) % 3600 * 6000) : null;
+        // Calc's flat border becomes the region preceding the first native gradient stop.
+        return valid && count == 2 ? new(start, end, (4500 - (int)tenths) % 3600 * 6000, borderPercent * 1000) : null;
     }
 }

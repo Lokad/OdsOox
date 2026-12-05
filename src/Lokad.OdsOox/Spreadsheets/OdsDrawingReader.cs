@@ -595,7 +595,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                 && styles.MatchRectangleGradient(graphicStyle, paragraphStyle) is { } gradient)
             {
                 format = format with { LinearGradient = gradient };
-                styles.ReportLinearGradient();
+                styles.ReportLinearGradient(gradient.StartPosition != 0);
             }
             var autoGrowHeight = textBox && !grouped && column == 0 && end is null && width is > 0 && height is > 0
                 && !relativeSize && transformText is null && !explicitBoxSizing && !style.HasUnsupportedTextBoxSizing

@@ -1325,8 +1325,9 @@ permission. Excel retains editable corner guides. Calc can render them different
 
 Lossy conversion preserves an editable two-color linear gradient on a plain,
 fixed worksheet rectangle when Calc saved matching drawing and insertion
-paint. The colors and angle remain editable. The named gradient palette and
-reusable insertion paint are omitted and diagnosed.
+paint. The colors and angle remain editable. A whole-percent flat fill border
+below 100% becomes the first stop position. The independent border setting,
+named gradient palette and reusable insertion paint are omitted and diagnosed.
 
 With loss permission, automatic labels on fixed, opaque, ungrouped worksheet
 rectangles can use the native fill-dependent text color. Explicit label RGB

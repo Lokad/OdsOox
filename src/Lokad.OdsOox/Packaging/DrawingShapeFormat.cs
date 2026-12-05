@@ -1,6 +1,6 @@
 namespace Lokad.OdsOox;
 
-internal readonly record struct DrawingLinearGradient(string StartColor, string EndColor, int Angle);
+internal readonly record struct DrawingLinearGradient(string StartColor, string EndColor, int Angle, int StartPosition);
 
 internal sealed record DrawingShapeFormat
 {

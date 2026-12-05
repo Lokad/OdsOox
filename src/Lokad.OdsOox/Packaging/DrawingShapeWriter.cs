@@ -80,7 +80,7 @@ internal static class DrawingShapeWriter
         await Start(writer, "gradFill").ConfigureAwait(false);
         await Attr(writer, "rotWithShape", "0").ConfigureAwait(false);
         await Start(writer, "gsLst").ConfigureAwait(false);
-        await StopAsync(0, fill.StartColor).ConfigureAwait(false);
+        await StopAsync(fill.StartPosition, fill.StartColor).ConfigureAwait(false);
         await StopAsync(100000, fill.EndColor).ConfigureAwait(false);
         await End(writer).ConfigureAwait(false);
         await Start(writer, "lin").ConfigureAwait(false);
