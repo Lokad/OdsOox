@@ -185,7 +185,7 @@ internal sealed partial class SpreadsheetFormulas
             Dictionary<int, string>? omittedNames)
         {
             if (relativeNameRanges is null) { return; }
-            Dictionary<int, (int SourceSheet, int Recipient, int SecondRecipient)>? horizontalUses = null;
+            Dictionary<int, (int SourceSheet, int Recipient, bool Shared)>? horizontalUses = null;
             IMemoryReservation? useMemory = null;
             try
             {
@@ -226,15 +226,15 @@ internal sealed partial class SpreadsheetFormulas
                         if (horizontalUses?.TryGetValue(index, out var earlier) == true)
                         {
                             if (earlier.Recipient < 0 || earlier.Recipient == recipient) { continue; }
-                            if (recipient < 0 || earlier.SecondRecipient >= 0 && earlier.SecondRecipient != recipient)
-                            { horizontalUses[index] = (sourceSheet, -1, -1); }
-                            else { horizontalUses[index] = (sourceSheet, earlier.Recipient, recipient); }
+                            horizontalUses[index] = recipient < 0
+                                ? (sourceSheet, -1, false)
+                                : (sourceSheet, earlier.Recipient, true);
                             continue;
                         }
                         var bytes = checked(4096 + ((horizontalUses?.Count ?? 0) + 1L) * 128);
                         useMemory ??= context.Reserve(budget, bytes);
                         if (useMemory.Bytes < bytes) { context.Grow(useMemory, bytes); }
-                        (horizontalUses ??= []).Add(index, (sourceSheet, recipient, -1));
+                        (horizontalUses ??= []).Add(index, (sourceSheet, recipient, false));
                     }
                 }
                 if (horizontalUses is null) { return; }
@@ -243,11 +243,10 @@ internal sealed partial class SpreadsheetFormulas
                 {
                     context.CancellationToken.ThrowIfCancellationRequested();
                     var range = relativeNameRanges[index];
-                    var shared = use.SecondRecipient >= 0;
                     var callerIsEndpoint = range.First.Column == 0 && range.Last.Column > 0
                         || range.First.Column < 0 && range.Last.Column == 0;
-                    if (use.Recipient < 0 || shared && !callerIsEndpoint
-                        || lookupNames.OrdinaryNameBlocksHorizontalList(definitions[index].Name, shared))
+                    if (use.Recipient < 0 || use.Shared && !callerIsEndpoint
+                        || lookupNames.OrdinaryNameBlocksHorizontalList(definitions[index].Name, use.Shared))
                     { continue; }
                     Place(index, OpenFormula.ListRangeWithQualifiedColumnCaller(range, sheets.Names[use.SourceSheet]));
                 }
@@ -255,7 +254,7 @@ internal sealed partial class SpreadsheetFormulas
             finally { useMemory?.Dispose(); }
         }
 
-        void ExcludeDependentNames(Dictionary<int, (int SourceSheet, int Recipient, int SecondRecipient)> horizontalUses,
+        void ExcludeDependentNames(Dictionary<int, (int SourceSheet, int Recipient, bool Shared)> horizontalUses,
             IEnumerable<OffsetNameBinding[]>? computedBindings, Dictionary<int, string>? omittedNames)
         {
             // An unsupported local shadow can be absent from an AllowLossy workbook.

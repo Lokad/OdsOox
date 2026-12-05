@@ -608,25 +608,29 @@ public sealed class SpreadsheetValidationSourceTests
     [InlineData("two-computed-index", false)]
     [InlineData("two-compound-global", false)]
     [InlineData("two-positive-left-offset", false)]
-    [InlineData("three-recipients", false)]
+    [InlineData("three-recipients", true)]
+    [InlineData("three-left-disjoint", true)]
+    [InlineData("three-left-nested", false)]
     public Task CrossSheetHorizontalWorkbookListChecksSharedRecipientAndConsumerScope(string scenario, bool qualified)
         => AssertCrossSheetHorizontalWorkbookListScope(scenario, qualified);
 
     private static async Task AssertCrossSheetHorizontalWorkbookListScope(string scenario, bool qualified)
     {
-        var extendsLeft = scenario.StartsWith("two-left-", StringComparison.Ordinal);
+        var threeRecipients = scenario.StartsWith("three-", StringComparison.Ordinal);
+        var extendsLeft = scenario.StartsWith("two-left-", StringComparison.Ordinal)
+            || scenario.StartsWith("three-left-", StringComparison.Ordinal);
         var extra = scenario switch
         {
             "shared-recipient" => ("Other", "Entry", "PermitBlank"),
             "different-lookup-base" => ("Other", "Entry", "Extra"),
             "same-sheet" => ("Source", "Source", "Extra"),
             "other-recipient" => ("Other", "Other", "Extra"),
-            _ when scenario.StartsWith("two-", StringComparison.Ordinal) || scenario == "three-recipients" => ("Peer", "Peer", "Extra"),
+            _ when scenario.StartsWith("two-", StringComparison.Ordinal) || threeRecipients => ("Peer", "Peer", "Extra"),
             "authored-alias" => ("Other", "Other", "Extra"),
             _ => ("", "", ""),
         };
         var extraRule = extra.Item3 == "Extra"
-            ? Rule("Extra", extra.Item2, scenario == "authored-alias" ? "Alias" : "Choices", false) : "";
+            ? Rule("Extra", extra.Item2, scenario == "authored-alias" ? "Alias" : "Choices", false, "A") : "";
         var alias = scenario switch
         {
             "authored-alias" => """
@@ -643,7 +647,8 @@ public sealed class SpreadsheetValidationSourceTests
             "two-consumers" or "two-left-consumers" => FormulaCell("SUM(cHoIcEs)") + FormulaCell("INDEX(cHoIcEs;1;3)"),
             "two-nested" or "two-left-nested" => FormulaCell("SUM(cHoIcEs)+1"),
             "two-computed-index" => FormulaCell("INDEX(cHoIcEs;1;1+2)"),
-            "three-recipients" => Cell("Third"),
+            "three-left-nested" => Cell("Third") + FormulaCell("SUM(cHoIcEs)+1"),
+            _ when threeRecipients => Cell("Third"),
             "qualified-shadow" => FormulaCell("SUM('Shadow'.cHoIcEs)"),
             _ => extra.Item1 == "Other" ? Cell(extra.Item3) : "<table:table-cell/>",
         };
@@ -655,13 +660,15 @@ public sealed class SpreadsheetValidationSourceTests
             """;
         using var input = SpreadsheetStyleTests.Package("", "", $$"""
             <table:content-validations>
-              {{Rule("PermitBlank", "Entry", "Choices", true)}}
-              {{Rule("RejectBlank", "Entry", "Choices", false)}}
-              {{Rule("ShadowRule", "Shadow", "Choices", false)}}
+              {{Rule("PermitBlank", "Entry", "Choices", true, "A")}}
+              {{Rule("RejectBlank", "Entry", "Choices", false, "A")}}
+              {{Rule("ShadowRule", "Shadow", "Choices", false, "A")}}
               {{extraRule}}
-              {{(scenario == "three-recipients" ? Rule("Third", "Other", "Choices", false) : "")}}
+              {{(threeRecipients ? Rule("Third", "Other", "Choices", false, "A") : "")}}
+              {{(scenario == "three-left-disjoint" ? Rule("Disjoint", "Entry", "Choices", true, "E") : "")}}
             </table:content-validations>
-            {{Sheet("Entry", Cell("PermitBlank") + Cell("RejectBlank"), "")}}
+            {{Sheet("Entry", Cell("PermitBlank") + Cell("RejectBlank")
+              + (scenario == "three-left-disjoint" ? """<table:table-cell table:number-columns-repeated="2"/>""" + Cell("Disjoint") : ""), "")}}
             {{Sheet("Source", extra.Item1 == "Source" ? Cell(extra.Item3) : "<table:table-cell/>", "")}}
             {{Sheet("Shadow", shadowCells, shadow)}}
             {{Sheet("Other", otherCells, "")}}
@@ -692,7 +699,17 @@ public sealed class SpreadsheetValidationSourceTests
                 n => (string?)n.Attribute("name") == "Choices" && (string?)n.Attribute("localSheetId") == "2").Value);
             Assert.Single(names, n => (string?)n.Attribute("localSheetId") == "2" && n.Value == "'Shadow'!Choices");
             var entry = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "dataValidation").ToArray();
-            Assert.Equal(["1", "0"], entry.Select(rule => (string?)rule.Attribute("allowBlank")));
+            Assert.Equal(scenario == "three-left-disjoint" ? ["1", "0", "1"] : ["1", "0"],
+                entry.Select(rule => (string?)rule.Attribute("allowBlank")));
+            if (scenario == "three-left-disjoint")
+            {
+                Assert.Equal(["A2", "B2", "E2"], entry.Select(rule => (string?)rule.Attribute("sqref")));
+            }
+            if (threeRecipients)
+            {
+                AssertRecipient(4, "Other");
+                AssertRecipient(5, "Peer");
+            }
             if (scenario is "compound-global" or "two-compound-global")
             {
                 Assert.Equal("SUM(cHoIcEs)", Assert.Single(names, n => (string?)n.Attribute("name") == "Total").Value);
@@ -702,12 +719,7 @@ public sealed class SpreadsheetValidationSourceTests
                 var other = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet4.xml");
                 var peer = scenario is "two-consumers" or "two-left-consumers";
                 if (peer) { Assert.Equal(["SUM(cHoIcEs)", "INDEX(cHoIcEs,1,3)"], other.Descendants(S + "f").Select(f => f.Value)); }
-                var worksheet = peer ? SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet5.xml") : other;
-                var operand = Assert.Single(worksheet.Descendants(S + "formula1")).Value;
-                var prefix = peer ? "'Peer'!" : "'Other'!";
-                var recipient = Assert.Single(names, n => operand == prefix + (string?)n.Attribute("name"));
-                Assert.Equal(peer ? "4" : "3", (string?)recipient.Attribute("localSheetId"));
-                Assert.Equal("Choices", recipient.Value);
+                AssertRecipient(peer ? 5 : 4, peer ? "Peer" : "Other");
             }
             if (scenario is "ordinary-other" or "ordinary-shadow" or "qualified-shadow")
             {
@@ -716,11 +728,20 @@ public sealed class SpreadsheetValidationSourceTests
                 Assert.Equal(scenario == "qualified-shadow" ? "SUM('Shadow'!cHoIcEs)" : "SUM(cHoIcEs)",
                     Assert.Single(worksheet.Descendants(S + "f")).Value);
             }
+            void AssertRecipient(int worksheetIndex, string name)
+            {
+                var sheet = SpreadsheetFormulaTests.Read(zip, $"xl/worksheets/sheet{worksheetIndex}.xml");
+                var operand = Assert.Single(sheet.Descendants(S + "formula1")).Value;
+                var recipient = Assert.Single(names, n => operand == $"'{name}'!" + (string?)n.Attribute("name"));
+                Assert.Equal((worksheetIndex - 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    (string?)recipient.Attribute("localSheetId"));
+                Assert.Equal("Choices", recipient.Value);
+            }
         });
 
-        static string Rule(string name, string basis, string list, bool blanks)
+        static string Rule(string name, string basis, string list, bool blanks, string column)
             => $"""
-                <table:content-validation table:name="{name}" table:base-cell-address="${basis}.$A$2"
+                <table:content-validation table:name="{name}" table:base-cell-address="${basis}.${column}$2"
                   table:allow-empty-cell="{(blanks ? "true" : "false")}" table:condition="of:cell-content-is-in-list({list})"/>
                 """;
 
