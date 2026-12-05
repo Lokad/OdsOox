@@ -1208,6 +1208,10 @@ omitted qualifiers follow the caller. Reference-form `INDEX` supports cells, rec
 axes. Guarded `INDEX` and `OFFSET` return `#REF!` if relative coordinates leave the grid.
 Relative sheet displacement and relative 3-D areas are unsupported.
 
+An ordinary Calc worksheet formula can keep a local alias bound to an earlier
+local name for a fixed rectangle on another worksheet, even when a workbook
+name has the same spelling as the alias target.
+
 `OFFSET` anchors can be local or workbook names, including forward references. A hidden worksheet
 can preserve a shadowed workbook name while keeping authored sheet counts and indices. Ambiguous
 workbook fallback from an explicitly qualified sheet and dependencies on omitted anchors require

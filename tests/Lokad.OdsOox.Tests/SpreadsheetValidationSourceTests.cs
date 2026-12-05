@@ -1572,6 +1572,50 @@ public sealed class SpreadsheetValidationSourceTests
     }
 
     [Theory]
+    [InlineData(true, false, true, true, "'Peer'!AFirstBand")]
+    [InlineData(true, true, true, true, "AFirstBand")]
+    [InlineData(false, false, true, true, "AFirstBand")]
+    [InlineData(true, false, false, true, "AFirstBand")]
+    [InlineData(true, false, true, false, "AFirstBand")]
+    public async Task OrdinaryCalcWorksheetValidationAliasesKeepEarlierLocalTargets(bool calc, bool forward, bool consumed,
+        bool shadowed, string aliasBody)
+    {
+        const string terminal = """<table:named-range table:name="AFirstBand" table:cell-range-address="$Data.$A$1:.$B$2"/>""";
+        const string alias = """<table:named-expression table:name="ZAliasChoices" table:base-cell-address="$Peer.$A$1" table:expression="AFirstBand"/>""";
+        const string workbookName = """<table:named-range table:name="AFirstBand" table:cell-range-address="$Data.$C$1:.$D$2"/>""";
+        using var input = SpreadsheetStyleTests.Package("", "", $"""
+            <table:table table:name="Peer"><table:table-row>
+              <table:table-cell {(consumed ? """table:formula="of:=INDEX(ZAliasChoices;1;1)" office:value-type="string" office:string-value="peer" """ : "")}/>
+            </table:table-row><table:named-expressions>
+              {(forward ? alias + terminal : terminal + alias)}
+            </table:named-expressions></table:table>
+            <table:table table:name="Data"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:named-expressions>{(shadowed ? workbookName : "")}</table:named-expressions>
+            """);
+        if (calc) { MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>"); }
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Empty(sink.Diagnostics);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        var names = book.Descendants(S + "definedName")
+            .ToDictionary(n => ((string?)n.Attribute("localSheetId"), (string?)n.Attribute("name")), n => n.Value);
+        Assert.Equal(aliasBody, names[("0", "ZAliasChoices")]);
+        Assert.Equal("'Data'!$A$1:$B$2", names[("0", "AFirstBand")]);
+        if (shadowed) { Assert.Equal("'Data'!$C$1:$D$2", names[(null, "AFirstBand")]); }
+        Assert.Equal(2, book.Descendants(S + "sheet").Count());
+        if (consumed)
+        {
+            var cell = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "c").Single();
+            Assert.Equal("INDEX(ZAliasChoices,1,1)", cell.Element(S + "f")?.Value);
+            Assert.Equal("peer", cell.Element(S + "v")?.Value);
+        }
+    }
+
+    [Theory]
     [InlineData("Choices", "$Other.$A$1:.$A$3")]
     [InlineData("Choices", "$Other.$A1:.$B$2")]
     [InlineData("Missing", "$Other.$A$1:.$B$2")]

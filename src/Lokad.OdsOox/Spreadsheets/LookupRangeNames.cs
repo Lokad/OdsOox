@@ -62,15 +62,26 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
 
     public bool ContainsWorksheet(string name) => local.ContainsKey(name);
 
-    public void ObserveOrdinaryName(string name, string? scope, bool directListConsumer)
+    public void ObserveOrdinaryName(string name, string? scope, bool directListConsumer, bool rebaseLocalAlias)
     {
-        if (local.Count < 2 || !global.TryGetValue(name, out var workbook) || workbook.OrdinaryUse == OrdinaryNameUse.Other) { return; }
+        if (local.Count < 2) { return; }
+        var hasWorkbookName = global.TryGetValue(name, out var workbook);
+        if (!rebaseLocalAlias && (!hasWorkbookName || workbook.OrdinaryUse == OrdinaryNameUse.Other)) { return; }
         if (scope is not null && local.TryGetValue(scope, out var owner) && owner.Names is { } entries
             && entries.TryGetValue(name, out var shadow))
         {
-            if (shadow.OrdinaryUse == OrdinaryNameUse.None) { entries[name] = shadow with { OrdinaryUse = OrdinaryNameUse.Other }; }
+            // Excel can resolve an unqualified local alias body against the workbook shadow.
+            if (rebaseLocalAlias && shadow.Dependency is { Selector: false, Used: false, Targets: [{ Sheet: null } anchor] } dependency
+                && global.ContainsKey(anchor.Name) && entries.TryGetValue(anchor.Name, out var target)
+                && target.Order < shadow.Order && target.FixedRangeSheet is { } sourceSheet
+                && !StringComparer.OrdinalIgnoreCase.Equals(sourceSheet, owner.Name)
+                && DependencyTarget(dependency, anchor).Order == target.Order)
+            { Use(shadow); }
+            if (hasWorkbookName && workbook.OrdinaryUse != OrdinaryNameUse.Other && shadow.OrdinaryUse == OrdinaryNameUse.None)
+            { entries[name] = shadow with { OrdinaryUse = OrdinaryNameUse.Other }; }
             return;
         }
+        if (!hasWorkbookName || workbook.OrdinaryUse == OrdinaryNameUse.Other) { return; }
         var use = directListConsumer ? OrdinaryNameUse.DirectListConsumer : OrdinaryNameUse.Other;
         if (workbook.OrdinaryUse != use) { global[name] = workbook with { OrdinaryUse = use }; }
     }

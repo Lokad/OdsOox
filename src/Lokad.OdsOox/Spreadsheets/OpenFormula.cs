@@ -994,7 +994,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             // Retain a possible workbook reference even if later lowering drops the operand.
             var directListConsumer = sheet is null && !explicitName && DirectHorizontalListConsumer(source.AsSpan(position));
             lookupNames.ObserveOrdinaryName(identifier, sheet is { Length: > 0 } ? sheet : namedDefinition ? null : context.Sheet,
-                directListConsumer);
+                directListConsumer, rebaseLocalAlias: sheet is null && IsCalcWorksheetFormula());
             if (namedDefinition && !validationRange)
             { namedAlias = (tokens.Count, new(identifier, sheet is { Length: > 0 } ? sheet : null)); }
             Add(namedReferenceSelector && sheet is not { Length: > 0 } && ReferenceOperand() == ReferenceOperandRole.None
