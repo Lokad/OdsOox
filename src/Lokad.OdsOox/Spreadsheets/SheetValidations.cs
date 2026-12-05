@@ -127,7 +127,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
                 {
                     if (definitions.BindFilteredValidationList(range, filtered, automaticCalculation) is { } binding) { Add(binding); }
                 }
-                else if (source?.FixedNamedRectangle is { } named)
+                else if (source?.FixedNamedRange is { } named)
                 {
                     if (definitions.BindNamedFixedProjection(range, named, automaticCalculation) is { } binding) { Add(binding); }
                 }

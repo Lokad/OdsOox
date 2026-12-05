@@ -147,12 +147,15 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
     public bool IsUnshadowedFixedValidationVector(string name)
         => lookupNames.IsUnshadowedFixedValidationVector(name);
 
-    public NamedValidationRectangle? FixedValidationRectangle(string name, string? sheet, bool allowChainedWorkbookAlias)
+    public NamedValidationRange? FixedValidationVector(string name, string? sheet)
+        => lookupNames.FixedValidationVector(name, sheet);
+
+    public NamedValidationRange? FixedValidationRectangle(string name, string? sheet, bool allowChainedWorkbookAlias)
         => lookupNames.FixedValidationRectangle(name, sheet, allowChainedWorkbookAlias);
 
     public string? ValidationSourceSheet(string name) => lookupNames.CanonicalWorksheetName(name);
 
-    public void UseFixedValidationAlias(NamedValidationRectangle rectangle)
+    public void UseFixedValidationAlias(NamedValidationRange rectangle)
         => lookupNames.UseFixedValidationAlias(rectangle);
 
     public bool TryValidationBase(string? source, out string? sheet)

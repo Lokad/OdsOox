@@ -91,7 +91,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         // Calc writes "no" for a hidden dropdown, including in its ODF 1.3 save.
         var requiresFixedProjection = false;
         if (displayList == "none" && allowEmpty && condition?.First is ReferencedValidationOperand
-            { Source: ReferencedValidationSource { FixedNamedRectangle: { ChainedWorkbookAlias: true } namedChain } })
+            { Source: ReferencedValidationSource { FixedNamedRange: { ChainedWorkbookAlias: true } namedChain } })
         {
             requiresFixedProjection = CanSeparateForeignEmptySlots(namedChain.FixedSourceSheet);
         }
@@ -101,7 +101,8 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             requiresFixedProjection = reference is { FixedRectangularList: true, RectangularList: { } rectangle }
                 && FitsFixedProjection(ListAxis.Columns(rectangle).At(1).Length, ListAxis.Rows(rectangle).At(1).Length)
                 && (!allowEmpty || CanSeparateForeignEmptySlots(rectangle.Sheet))
-                || allowEmpty && reference.FixedNamedRectangle is { Cells: <= FixedProjectionReserve } named
+                || allowEmpty && reference.FixedNamedRange is { } named
+                    && named.Cells <= (named.Vector ? FixedVectorReserve : FixedProjectionReserve)
                     && CanSeparateForeignEmptySlots(named.FixedSourceSheet);
             if (requiresFixedProjection || reference.HiddenCallerBand is not null
                 || reference.ListRange is { IsVector: true, HasRelativeAxes: false, Sheet: { } sourceSheet,
@@ -109,7 +110,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
                 && formulas.ValidationSourceSheet(sourceSheet) is not null
                 || !allowEmpty && (reference is { Kind: ValidationFormulaKind.ListReference, Scoped: true, Expression: { } identifier }
                     && formulas.IsUnshadowedFixedValidationVector(identifier)
-                    || reference.FixedNamedRectangle is { LocalProjectionBox: false, Cells: <= FixedProjectionReserve }))
+                    || reference.FixedNamedRange is { LocalProjectionBox: false, Cells: <= FixedProjectionReserve }))
             { displayList = "none"; }
         }
         if (displayList is not (null or "none" or "unsorted" or "sort-ascending")) { context.Invalid("The validation list-display mode is invalid."); }

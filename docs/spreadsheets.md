@@ -1841,13 +1841,18 @@ Relative sheet displacement and multi-sheet areas require loss permission.
 
 | List source | Binding and copy behavior |
 | --- | --- |
-| Hidden absolute vectors and cells | Direct absolute vectors accept ODF `none` or Calc `no` with producer metadata. With blanks denied, Calc `no` also covers unshadowed workbook names bound to absolute cells and vectors. |
+| Hidden absolute vectors and cells | Direct absolute vectors accept ODF `none` or Calc `no` with producer metadata. With blanks denied, Calc `no` also covers unshadowed workbook names bound to absolute cells and vectors. With blanks allowed, a Calc-hidden unshadowed workbook name can bind to a fixed row or column on another worksheet with loss permission. |
 | Hidden caller-row or caller-column vectors | With Calc `no` and blanks denied, the caller follows an implicit local span with fixed columns or rows. Fixed-band edits and deletion follow the original sheet. An active shown rule sharing the original column band with a caller-row vector keeps both direct ranges with loss permission. |
 | Inline `TRANSPOSE` with producer Calc `no` | One direct absolute vector of at least two cells. With an explicit base and blanks denied, a fixed absolute rectangle on an explicit sheet uses the lossy projection. Showing the list can expose different item order and captions. |
 | Rectangles | With automatic calculation, `TOCOL` flattens rows into a hidden column. Numbers display in General. Direct caller-sheet copies need destination coverage. Explicit sources stay fixed. Computed lists can keep the original sheet. |
 | Fixed rectangles with loss permission | Tracks insertions in fully absolute rectangles with up to 256 initial cells. Supports direct ranges on explicit sheets, unshadowed workbook and worksheet-local names, unshadowed one-hop workbook aliases and one-hop aliases to direct rectangles within their sheet scope. Identical direct sources share a projection. Copied names follow range edits or alias rebinding. Other recognized fixed bindings are omitted with a diagnostic. |
 | Workbook-named vector with fixed sheet and column | Two relative row endpoints follow the validated row on the source or another binding sheet, including copies within it. Name edits and renames stay live. |
 | Workbook-named vector with fixed source row | Two relative column endpoints follow copies. Source-row edits stay live in a single-sheet workbook or when one other sheet uses the direct name. Receiving sheets can share it across distinct rules and disjoint bases when each caller's column is either range endpoint. Direct worksheet `SUM` and scalar `INDEX` stay live. Retargeting the name preserves the list when the relative column offsets are retained. Other shared consumers and aliases use ordinary mapping. |
+
+A Calc-hidden named vector that allows blanks keeps the editable workbook name
+and follows edits to its foreign source. The projection reserves 16,384 entries.
+Excel can reject eligible Booleans, zero, one and entered errors. Growth beyond
+the reserve invalidates nonempty entries.
 
 A Calc-hidden direct rectangle can allow blanks when its declared base and
 its fixed source are on different worksheets and calculation uses A1-compatible

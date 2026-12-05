@@ -9,10 +9,11 @@ internal readonly record struct LookupRangeDefinition(LookupRangeBounds? Bounds,
     public bool ScalarDatabaseResult { get; init; }
     public bool ComputedReference { get; init; }
 }
-internal readonly record struct NamedValidationRectangle(string Name, long Cells, bool LocalProjectionBox, string? Scope,
+internal readonly record struct NamedValidationRange(string Name, long Cells, bool LocalProjectionBox, string? Scope,
     string? FixedSourceSheet, bool WorksheetAlias)
 {
     public bool ChainedWorkbookAlias { get; init; }
+    public bool Vector { get; init; }
 }
 internal readonly record struct WorkbookRangeAlias(string Worksheet, string Name, string Target);
 
@@ -252,7 +253,19 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
             && binding.Range.Bounds is { Rows: 1 } or { Columns: 1 }
             && ContainsWorksheet(sheet) && !HasLocalName(name);
 
-    public NamedValidationRectangle? FixedValidationRectangle(string name, string? caller, bool allowChainedWorkbookAlias)
+    public NamedValidationRange? FixedValidationVector(string name, string? caller)
+    {
+        if (caller is null || !global.TryGetValue(name, out var binding)
+            || binding.FixedRangeSheet is not { } sheet
+            || string.Equals(sheet, caller, StringComparison.OrdinalIgnoreCase)
+            || binding.Range.Bounds is not { } bounds
+            || bounds is not ({ Rows: 1, Columns: > 1 } or { Rows: > 1, Columns: 1 })
+            || !ContainsWorksheet(sheet) || HasLocalName(name)) { return null; }
+        return new(binding.Name, (long)bounds.Rows * bounds.Columns, LocalProjectionBox: false, Scope: null,
+            FixedSourceSheet: sheet, WorksheetAlias: false) { Vector = true };
+    }
+
+    public NamedValidationRange? FixedValidationRectangle(string name, string? caller, bool allowChainedWorkbookAlias)
     {
         caller ??= FirstWorksheet;
         if (caller is null || !local.TryGetValue(caller, out var scope)) { return null; }
@@ -292,7 +305,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
             : null;
     }
 
-    public void UseFixedValidationAlias(NamedValidationRectangle rectangle)
+    public void UseFixedValidationAlias(NamedValidationRange rectangle)
     {
         if (rectangle.Scope is { } scope && local[scope].Names?.TryGetValue(rectangle.Name, out var binding) == true)
         {
@@ -302,7 +315,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         }
     }
 
-    private NamedValidationRectangle? ValidationRectangle(NameEntry binding, NameEntry source, string? scope)
+    private NamedValidationRange? ValidationRectangle(NameEntry binding, NameEntry source, string? scope)
     {
         // Keep the authored binding so edits to independent names remain independent.
         if (source.FixedRangeSheet is not { } sheet || !ContainsWorksheet(sheet)

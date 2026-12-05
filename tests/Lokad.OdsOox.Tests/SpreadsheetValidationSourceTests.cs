@@ -336,7 +336,6 @@ public sealed class SpreadsheetValidationSourceTests
     [InlineData("$Other.$A$1", false, false, "LibreOffice/26.8.2.2", "'Other'!$A$1")]
     [InlineData("$Other.$A$1", true, false, "LibreOffice/26.8.2.2", null)]
     [InlineData("$Other.$A$1", false, true, "LibreOffice/26.8.2.2", null)]
-    [InlineData("$Other.$A$1:.$A$3", true, false, "LibreOffice/26.8.2.2", null)]
     [InlineData("$Other.$A$1:.$A$3", false, true, "LibreOffice/26.8.2.2", null)]
     [InlineData("$Other.$A1:.$A3", false, false, "LibreOffice/26.8.2.2", null)]
     [InlineData("$Other.$A$1:.$B$3", false, false, "LibreOffice/26.8.2.2", null)]
@@ -1449,6 +1448,66 @@ public sealed class SpreadsheetValidationSourceTests
         Assert.Contains("INDIRECT(ADDRESS(ROW(),COLUMN(),4))", formulas[0]);
         Assert.Contains("_OdsOox.ValidationFixed2.Slots", formulas[1]);
         Assert.DoesNotContain("INDIRECT", formulas[1]);
+    }
+
+    [Theory]
+    [InlineData("B1:C1", "Other", true)]
+    [InlineData("B1:B2", "Other", true)]
+    [InlineData("B1:B16385", "Other", false)]
+    [InlineData("B1:C1", "Entry", false)]
+    public async Task HiddenCalcBlankAllowedNamedVectorUsesTheForeignProjection(string extent, string owner, bool mapped)
+    {
+        var endpoints = extent.Split(':');
+        static string Absolute(string address) => $"${address[0]}${address[1..]}";
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:content-validations>
+              <table:content-validation table:name="Rule" table:display-list="no" table:allow-empty-cell="true"
+                table:base-cell-address="$Entry.$A$1" table:condition="of:cell-content-is-in-list(Choices)"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:content-validation-name="Rule"/>
+              <table:table-cell table:formula="of:=INDEX(Choices;1;1)" office:value-type="float" office:value="2"/>
+            </table:table-row></table:table>
+            <table:table table:name="Other"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:named-expressions>
+              <table:named-range table:name="Choices" table:cell-range-address="${{owner}}.{{Absolute(endpoints[0])}}:.{{Absolute(endpoints[1])}}"/>
+            </table:named-expressions>
+            """);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        if (!mapped)
+        {
+            await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput);
+            return;
+        }
+
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        var warning = Assert.Single(sink.Diagnostics).Message;
+        Assert.Contains("reserves 16384 entries", warning, StringComparison.Ordinal);
+        Assert.Contains("Excel can reject eligible Boolean values", warning, StringComparison.Ordinal);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName")
+            .ToDictionary(n => (string)n.Attribute("name")!, n => n.Value);
+        Assert.Equal($"'Other'!{Absolute(endpoints[0])}:{Absolute(endpoints[1])}", names["Choices"]);
+        Assert.Equal("Choices", names["_OdsOox.ValidationFixed1.Box"]);
+        var worksheet = SpreadsheetPrintTests.Sheet(zip);
+        Assert.Equal("INDEX(Choices,1,1)", Assert.Single(worksheet.Descendants(S + "f")).Value);
+        var rule = Assert.Single(worksheet.Descendants(X14 + "dataValidation"));
+        Assert.Equal("list", (string?)rule.Attribute("type"));
+        Assert.Equal("1", (string?)rule.Attribute("allowBlank"));
+        Assert.Equal("1", (string?)rule.Attribute("showDropDown"));
+        var formula = rule.Element(X14 + "formula1")?.Element(Xm + "f")?.Value;
+        Assert.StartsWith("OFFSET(_OdsOox.ValidationFixed1.Slots,", formula, StringComparison.Ordinal);
+        Assert.Contains("INDIRECT", formula);
+        var projected = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet3.xml").Descendants(S + "f").ToArray();
+        Assert.Equal(2, projected.Count(f => f.Value.StartsWith("_xlfn.EXPAND(_xlfn.TOCOL(", StringComparison.Ordinal)
+            && ((string?)f.Attribute("ref"))?.EndsWith("16384", StringComparison.Ordinal) == true));
+        Assert.Contains(projected, f => f.Value == "F1>16384");
     }
 
     [Theory]

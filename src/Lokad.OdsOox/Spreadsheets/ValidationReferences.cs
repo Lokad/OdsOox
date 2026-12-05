@@ -76,7 +76,7 @@ internal sealed class ReferencedValidationSource(string name, string? expression
     public ValidationRelativeDate? RelativeDate { get; set; }
     public ValidationListRange? RectangularList { get; set; }
     public bool FixedRectangularList { get; set; }
-    public NamedValidationRectangle? FixedNamedRectangle { get; set; }
+    public NamedValidationRange? FixedNamedRange { get; set; }
     public IReadOnlyList<ValidationListRange>? ProjectedListRanges { get; set; }
     public bool HasRelativeProjection { get; set; }
     public IReadOnlyList<string>? ProjectedPositions { get; set; }
@@ -159,10 +159,12 @@ internal sealed partial class SpreadsheetValidations
         {
             var allowBlankChain = allowEmpty && !formulas.UsesR1C1StringReferences && basis is not null
                 && OpenFormula.ReadNameAliasBasis(basis) is not null;
-            var rectangle = formulas.FixedValidationRectangle(identifier, reference.Basis,
+            var namedRange = formulas.FixedValidationRectangle(identifier, reference.Basis,
                 allowChainedWorkbookAlias: calcHidden && !allowEmpty || (calcHidden || standardHiddenChain) && allowBlankChain);
-            reference.FixedNamedRectangle = standardHiddenChain && rectangle is { ChainedWorkbookAlias: true, Cells: > FixedProjectionReserve }
-                ? null : rectangle;
+            if (namedRange is null && calcHidden && allowBlankChain)
+            { namedRange = formulas.FixedValidationVector(identifier, reference.Basis); }
+            reference.FixedNamedRange = standardHiddenChain && namedRange is { ChainedWorkbookAlias: true, Cells: > FixedProjectionReserve }
+                ? null : namedRange;
         }
         if (calcHidden && !allowEmpty && reference.ListRange is { IsCallerBand: true }
             && body.StartsWith("[.", StringComparison.Ordinal) && body.IndexOf(':') is var separator

@@ -5,6 +5,7 @@ namespace Lokad.OdsOox;
 internal sealed partial class SpreadsheetValidations
 {
     private const int FixedProjectionReserve = 256;
+    private const int FixedVectorReserve = 16_384;
     private const int FixedProjectionColumns = 4;
     private const int FixedProjectionFirstColumn = 4;
     private const int FixedProjectionEmptyOffset = 1;
@@ -34,61 +35,70 @@ internal sealed partial class SpreadsheetValidations
             var end = XlsxWriter.ColumnName(columns.Last);
             var box = $"{sourceSheet}!${start}${Invariant(rows.First)}:${end}${Invariant(rows.Last)}";
             projection = RegisterFixedProjection(box, localBox: false, filter: null,
-                emptyRecipient: matchEmpty ? CurrentValidationCell : null, stabilizeCalc: false);
+                emptyRecipient: matchEmpty ? CurrentValidationCell : null, stabilizeCalc: false, vector: false);
             sources.Add(key, projection);
         }
 
         return new(binding, projection.Rule) { UsesExtendedList = true };
     }
 
-    public BoundValidation? BindNamedFixedProjection(ValidationRange binding, NamedValidationRectangle rectangle, bool automaticCalculation)
+    public BoundValidation? BindNamedFixedProjection(ValidationRange binding, NamedValidationRange source, bool automaticCalculation)
     {
-        if (!automaticCalculation || rectangle.Cells > FixedProjectionReserve)
+        var reserve = source.Vector ? FixedVectorReserve : FixedProjectionReserve;
+        if (!automaticCalculation || source.Cells > reserve)
         {
             context.Cell = XlsxWriter.Address(binding.FirstColumn, binding.FirstRow);
             var reason = !automaticCalculation ? "requires automatic calculation"
-                : $"exceeds the {FixedProjectionReserve}-entry initial Calc reserve";
-            context.Unsupported($"The named rectangular validation list '{DisplayName()}' {reason}; its binding is omitted.");
+                : $"exceeds the {reserve}-entry initial Calc reserve";
+            var shape = source.Vector ? "vector" : "rectangular";
+            context.Unsupported($"The named {shape} validation list '{DisplayName()}' {reason}; its binding is omitted.");
             return null;
         }
         // The case-insensitive name resolver supplies the authored spelling of both key parts.
         var matchEmpty = binding.Rule.RequiresFixedProjection && binding.Rule.AllowEmpty;
-        var stabilizeCalc = matchEmpty && rectangle.ChainedWorkbookAlias;
-        var key = (rectangle.Scope, rectangle.Name, matchEmpty);
+        var stabilizeCalc = matchEmpty && source.ChainedWorkbookAlias;
+        var key = (source.Scope, source.Name, matchEmpty);
         if (namedFixedProjections is null || !namedFixedProjections.TryGetValue(key, out var projection))
         {
             context.Cell = XlsxWriter.Address(binding.FirstColumn, binding.FirstRow);
             var editorDifferences = stabilizeCalc
                 ? " Excel can make different membership decisions for Boolean values, the numbers zero and one, and stored errors."
-                : rectangle.ChainedWorkbookAlias
+                : source.ChainedWorkbookAlias
                     ? " After retargeting to a larger rectangle, newly addressed entries may require saving and reopening in Calc."
                         + " Excel can accept physically blank cells and can make different membership decisions for Boolean values,"
                         + " the numbers zero and one, and stored errors."
                     : "";
-            context.Unsupported($"The named rectangular validation list '{DisplayName()}' requires a {FixedProjectionReserve}-entry Calc reserve for native membership. If the source grows beyond the reserve, Calc treats nonempty entries as invalid.{editorDifferences}");
-            if (matchEmpty && rectangle.WorksheetAlias)
+            if (source.Vector)
+            {
+                context.Unsupported($"The named vector validation list '{DisplayName()}' reserves {FixedVectorReserve} entries. Excel can reject eligible Boolean values, zero, one, and error values entered in a validated cell. Growth beyond the reserve invalidates nonempty entries.");
+            }
+            else
+            {
+                context.Unsupported($"The named rectangular validation list '{DisplayName()}' requires a {FixedProjectionReserve}-entry Calc reserve for native membership. If the source grows beyond the reserve, Calc treats nonempty entries as invalid.{editorDifferences}");
+            }
+            if (matchEmpty && source.WorksheetAlias)
             {
                 context.Unsupported($"Excel can make different membership decisions for Boolean values, the numbers zero and one, and stored errors in the named rectangular validation list '{DisplayName()}'.");
             }
-            var box = rectangle.Scope is { } owner ? $"{OpenFormula.QuoteSheet(owner)}!{rectangle.Name}" : rectangle.Name;
-            projection = RegisterFixedProjection(box, rectangle.LocalProjectionBox, filter: null,
-                emptyRecipient: matchEmpty ? CurrentValidationCell : null, stabilizeCalc);
-            formulas.UseFixedValidationAlias(rectangle);
+            var box = source.Scope is { } owner ? $"{OpenFormula.QuoteSheet(owner)}!{source.Name}" : source.Name;
+            projection = RegisterFixedProjection(box, source.LocalProjectionBox, filter: null,
+                emptyRecipient: matchEmpty ? CurrentValidationCell : null, stabilizeCalc, source.Vector);
+            formulas.UseFixedValidationAlias(source);
             (namedFixedProjections ??= []).Add(key, projection);
         }
         return new(binding, projection.Rule) { UsesExtendedList = true };
 
-        string DisplayName() => rectangle.Scope is { } scope ? $"{scope}!{rectangle.Name}" : rectangle.Name;
+        string DisplayName() => source.Scope is { } scope ? $"{scope}!{source.Name}" : source.Name;
     }
 
     private FixedProjection RegisterFixedProjection(string box, bool localBox, FilteredValidationList? filter,
-        string? emptyRecipient, bool stabilizeCalc)
+        string? emptyRecipient, bool stabilizeCalc, bool vector)
     {
         // Charge the plan, lookup, named ranges, and transient formula text. The
         // reserve is an array extent, with one serialized formula.
         Retain(384 + box.Length + (emptyRecipient is null ? 0 : 256 + emptyRecipient.Length));
         var name = "_OdsOox.ValidationFixed" + Invariant(fixedProjections.Count + 1);
-        var projection = new FixedProjection(box, name, localBox, filter, emptyRecipient, stabilizeCalc);
+        var projection = new FixedProjection(box, name, localBox, filter, emptyRecipient, stabilizeCalc, vector);
         fixedProjections.Add(projection);
         return projection;
     }
@@ -166,7 +176,14 @@ internal sealed partial class SpreadsheetValidations
                         // Expose the original empty slots only to recipients that evaluate to empty.
                         var masked = $"_xlfn.TOCOL(IF(IFERROR({box}=\"\",FALSE()),NA(),{box}))";
                         var unmasked = XlsxWriter.ColumnName(projection.Column + FixedProjectionEmptyOffset);
-                        if (projection.StabilizeCalc)
+                        if (projection.Vector)
+                        {
+                            await WriteProjectedArrayAsync(writer, column, FixedVectorReserve,
+                                PadVectorInCalc(masked, box), true).ConfigureAwait(false);
+                            await WriteProjectedArrayAsync(writer, unmasked, FixedVectorReserve,
+                                PadVectorInCalc(ProjectedListFormula(box), box), true).ConfigureAwait(false);
+                        }
+                        else if (projection.StabilizeCalc)
                         {
                             // Keep the Calc array at its reserved height through name edits.
                             // Excel keeps the original unpadded spills and rule.
@@ -190,10 +207,11 @@ internal sealed partial class SpreadsheetValidations
                 else if (row == 2)
                 {
                     // The native row bound also applies to Excel's dynamic spill.
-                    await WriteFixedProjectionFormulaAsync(writer, scalar + "2",
-                        $"OR({scalar}1>{Invariant(SheetGeometry.MaxRows)},AND({scalar}3,{scalar}1>{Invariant(FixedProjectionReserve)}))").ConfigureAwait(false);
+                    var overflow = projection.Vector ? $"{scalar}1>{Invariant(FixedVectorReserve)}"
+                        : $"OR({scalar}1>{Invariant(SheetGeometry.MaxRows)},AND({scalar}3,{scalar}1>{Invariant(FixedProjectionReserve)}))";
+                    await WriteFixedProjectionFormulaAsync(writer, scalar + "2", overflow).ConfigureAwait(false);
                 }
-                else
+                else if (!projection.Vector)
                 {
                     await WriteFixedProjectionFormulaAsync(writer, scalar + "3", OpenFormula.CalcRegexAvailable).ConfigureAwait(false);
                 }
@@ -202,6 +220,9 @@ internal sealed partial class SpreadsheetValidations
         }
         return lastRow;
     }
+
+    private static string PadVectorInCalc(string spill, string box)
+        => $"_xlfn.EXPAND({spill},MAX(ROWS({box})*COLUMNS({box}),IF({OpenFormula.CalcRegexAvailable},{Invariant(FixedVectorReserve)},0)),1,\"\")";
 
     private static string StableCalcSpill(string spill, string scalar)
         => $"IF({scalar}3,_xlfn.VSTACK({spill},IF(_xlfn.SEQUENCE(MAX(1,{Invariant(FixedProjectionReserve)}-{scalar}1))>0,\"\",\"\")),{spill})";
@@ -215,10 +236,11 @@ internal sealed partial class SpreadsheetValidations
     }
 
     private sealed class FixedProjection(string box, string name, bool localBox, FilteredValidationList? filter,
-        string? emptyRecipient, bool stabilizeCalc)
+        string? emptyRecipient, bool stabilizeCalc, bool vector)
     {
         public string Box { get; } = box;
         public bool StabilizeCalc { get; } = stabilizeCalc;
+        public bool Vector { get; } = vector;
         public bool LocalBox { get; } = localBox;
         public string Name { get; } = name;
         public FilteredValidationList? Filter { get; } = filter;
