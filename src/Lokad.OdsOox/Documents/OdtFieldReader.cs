@@ -133,7 +133,14 @@ internal sealed class OdtFieldReader(DocumentLinks links, DocumentTemporalStyles
             { context.Unsupported("Adjusted/adjacent page fields require page-existence checks; their cached display is retained."); mapped = false; }
             xml.CheckAttributes((OdfPackage.Text, "fixed"), (OdfPackage.Text, "select-page"), (OdfPackage.Text, "page-adjust"), (OdtStyleReader.Style, "num-format"), (OdtStyleReader.Style, "num-letter-sync"));
         }
-        else { xml.CheckAttributes((OdtStyleReader.Style, "num-format"), (OdtStyleReader.Style, "num-letter-sync")); }
+        else
+        {
+            xml.CheckAttributes((OdtStyleReader.Style, "num-format"), (OdtStyleReader.Style, "num-letter-sync"));
+            if (historicalNote && mapped)
+            {
+                context.Unsupported("Word can save a provisional page count in a restored note before layout. The field updates when the document is paginated.");
+            }
+        }
         return mapped ? new((page ? "PAGE" : "NUMPAGES") + formatSwitch + " \\* MERGEFORMAT", locked) : null;
     }
 

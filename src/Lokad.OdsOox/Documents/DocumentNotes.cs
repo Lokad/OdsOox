@@ -215,6 +215,9 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
                         && reader.GetAttribute("reference-format", OdfPackage.Text) == "text"
                         && xml.FirstUnsupportedAttribute((OdfPackage.Text, "ref-name"), (OdfPackage.Text, "reference-format")) is null:
                     case "note-ref" when reader.Depth == textDepth + 1 && IsSimpleHistoricalNoteReference(xml):
+                    case "page-count" when reader.Depth == textDepth + 1
+                        && reader.GetAttribute("num-format", OdtStyleReader.Style) == "1"
+                        && xml.FirstUnsupportedAttribute((OdtStyleReader.Style, "num-format")) is null:
                         if (!await ReadTextAsync(false).ConfigureAwait(false)) { return false; }
                         break;
                     case "s" when reader.IsEmptyElement && xml.FirstUnsupportedAttribute((OdfPackage.Text, "c")) is null:

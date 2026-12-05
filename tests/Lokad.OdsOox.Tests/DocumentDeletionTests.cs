@@ -1101,6 +1101,55 @@ public sealed class DocumentDeletionTests
         Assert.Single(sink.Diagnostics, item => item.Message.Contains(diagnostic, StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("footnote")]
+    [InlineData("endnote")]
+    public async Task HistoricalNoteRetainsLiveDecimalPageCount(string family)
+    {
+        const string fields = """
+            <text:p>Total <text:page-count style:num-format="1">4</text:page-count>.</text:p>
+            """;
+        var note = TextDocumentNoteTests.Note(family, "1", fields, "");
+        using var source = Source("<text:p>Before <text:change text:change-id='d'/> after.</text:p>",
+            Deletion($"<text:p>Removed {note} together.</text:p>"), null);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        await DocumentOutputAssertions.Inspect(output, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var paragraph = ReadHistoricalNoteParagraph(zip, family);
+            Assert.Equal("Total 4.", Text(paragraph));
+            Assert.Equal(@"NUMPAGES \* Arabic \* MERGEFORMAT", Assert.Single(paragraph.Descendants(W + "instrText")).Value.Trim());
+            Assert.Empty(Read(zip, "word/document.xml").Descendants(W + "instrText"));
+            Assert.DoesNotContain(paragraph.Descendants(W + "fldChar"), field => field.Attribute(W + "fldLock") is not null);
+        });
+        Assert.Equal(2, sink.Diagnostics.Count);
+        Assert.Contains(sink.Diagnostics, item => item.Message.Contains("numbering later notes", StringComparison.Ordinal));
+        Assert.Contains(sink.Diagnostics, item => item.Message.Contains("provisional page count", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("page-number", "style:num-format='1' text:select-page='current'")]
+    [InlineData("page-count", "style:num-format='i'")]
+    public async Task UnqualifiedHistoricalNotePaginationLeavesTheSurroundingDeletion(string field, string attributes)
+    {
+        var note = TextDocumentNoteTests.Note("footnote", "1",
+            $"<text:p>Note <text:{field} {attributes}>iv</text:{field}>.</text:p>", "");
+        using var source = Source("<text:p>Before <text:change text:change-id='d'/> after.</text:p>",
+            Deletion($"<text:p>Removed {note} together.</text:p>"), null);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        await DocumentOutputAssertions.Inspect(output, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var deletion = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "del"));
+            Assert.Contains("Removed", string.Concat(deletion.Descendants(W + "delText").Select(text => text.Value)), StringComparison.Ordinal);
+            Assert.Empty(deletion.Descendants(W + "footnoteReference"));
+            Assert.Null(zip.GetEntry("word/footnotes.xml"));
+        });
+        Assert.Contains("cannot retain the note and its body", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
     private static XElement ReadHistoricalNoteParagraph(ZipArchive zip, string family)
     {
         var deletion = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "del"));
