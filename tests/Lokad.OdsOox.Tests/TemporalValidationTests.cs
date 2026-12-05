@@ -365,7 +365,11 @@ public sealed class TemporalValidationTests
     [InlineData("time", ".A2", ".G6", false, false)]
     [InlineData("date", ".A2", ".G5", true, false)]
     [InlineData("time", ".A2", ".E6", true, false)]
-    [InlineData("date", ".G6", ".A2", true, false)]
+    [InlineData("date", ".G6", ".A2", true, true)]
+    [InlineData("time", ".G6", ".A2", true, true)]
+    [InlineData("date", ".G6", ".A2", false, false)]
+    [InlineData("date", ".G5", ".A2", true, false)]
+    [InlineData("time", ".E6", ".A2", true, false)]
     public async Task BlankDeniedOutsideDiagonalCalcIntervalsKeepBothBoundsLive(string type, string firstBound,
         string secondBound, bool calcProducer, bool tracked)
     {

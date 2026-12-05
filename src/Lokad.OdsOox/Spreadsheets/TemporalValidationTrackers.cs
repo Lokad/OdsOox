@@ -89,9 +89,16 @@ internal sealed partial class SpreadsheetValidations
             var below = lower.Row > 0 && canTrackBothBlankPolicies;
             return lower.Row < upper.Row && (above || below);
         }
-        return lower.Row < 0 && lower.Column < 0 && upper is { Row: > 0, Column: > 0 }
-            && (operation == "between" || allowEmpty || calcProducer && SupportsDefaultCalendarA1TemporalTracker);
+        var blankDeniedCalc = IsBlankDeniedCalcTemporalInterval(operation, allowEmpty);
+        return IsOutsideCornerTemporalPair(lower, upper) && (operation == "between" || allowEmpty || blankDeniedCalc)
+            || blankDeniedCalc && IsOutsideCornerTemporalPair(upper, lower);
     }
+
+    private bool IsBlankDeniedCalcTemporalInterval(string operation, bool allowEmpty)
+        => operation == "notBetween" && !allowEmpty && calcProducer && SupportsDefaultCalendarA1TemporalTracker;
+
+    private static bool IsOutsideCornerTemporalPair(OpenFormula.LocalValidationOffset first, OpenFormula.LocalValidationOffset second)
+        => first is { Row: < 0, Column: < 0 } && second is { Row: > 0, Column: > 0 };
 
     private static bool IsOpposedSameRowTemporalInterval(OpenFormula.LocalValidationOffset lower,
         OpenFormula.LocalValidationOffset upper, string operation)
@@ -106,8 +113,15 @@ internal sealed partial class SpreadsheetValidations
             || condition.Type == "date" && !formulas.DateCalendarSupported
                 && (!formulas.Date1904 || formulas.UsesR1C1StringReferences
                     || !IsOpposedSameRowTemporalInterval(first.Offset, second.Offset, condition.Operator))
-            || !FitsGroupedTemporalRange(condition.Type, first, binding) || origin.Row != binding.FirstRow || origin.Column != binding.FirstColumn
-            || !origin.Sheet.Equals(sheet, StringComparison.OrdinalIgnoreCase)
+            || origin.Row != binding.FirstRow || origin.Column != binding.FirstColumn
+            || !origin.Sheet.Equals(sheet, StringComparison.OrdinalIgnoreCase))
+        { return null; }
+        if (IsBlankDeniedCalcTemporalInterval(condition.Operator, binding.Rule.AllowEmpty)
+            && IsOutsideCornerTemporalPair(second.Offset, first.Offset))
+        {
+            (first, second) = (second, first);
+        }
+        if (!FitsGroupedTemporalRange(condition.Type, first, binding)
             || origin.Row + first.Offset.Row < 1 || origin.Column + first.Offset.Column < 1
             || binding.LastRow + second.Offset.Row > SheetGeometry.MaxRows || binding.LastColumn + second.Offset.Column > SheetGeometry.MaxColumns)
         { return null; }
