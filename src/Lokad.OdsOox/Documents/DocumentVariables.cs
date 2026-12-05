@@ -41,6 +41,7 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
         long frameBytes = 65536;
         long pendingBytes = 0;
         long deletedGetterBytes = 0;
+        int? deletedNoteDepth = null;
         XmlSourcePosition deletedParagraphPosition = default;
         var eligibleDeletedParagraph = false;
         var styledDeletedParagraph = false;
@@ -52,6 +53,7 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
             if (r.NodeType == XmlNodeType.EndElement)
             {
                 if (r.Depth == rootDepth) { break; }
+                if (r.Depth == deletedNoteDepth) { deletedNoteDepth = null; }
                 if (frames[^1].Depth != r.Depth) { continue; }
                 if (frames[^1].Kind == Kind.DeletedParagraph && eligibleDeletedParagraph && deletedGetters is { Count: > 0 }
                     && (!styledDeletedParagraph || !hasDeletedBookmarks && !hasDeletedComment))
@@ -95,7 +97,9 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
                 }
                 var deletedText = parent is Kind.DeletedParagraph or Kind.DeletedSpan;
                 var ordinaryDeletedGetter = deletedText && IsOrdinaryUserGetter(xml);
-                if (ordinaryDeletedGetter)
+                if (deletedText && !r.IsEmptyElement && xml.Is(OdfPackage.Text, "note")) { deletedNoteDepth = r.Depth; }
+                var historicalNoteGetter = deletedNoteDepth is not null && xml.Is(OdfPackage.Text, "user-field-get");
+                if (ordinaryDeletedGetter || historicalNoteGetter)
                 {
                     var name = r.GetAttribute("name", OdfPackage.Text);
                     if (name is null) { context.Invalid("A variable use requires its preceding declaration."); }
@@ -108,7 +112,7 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
                         (pendingHistoricalNames ??= new(StringComparer.Ordinal)).Add(name);
                         canonicalName = name;
                     }
-                    if (eligibleDeletedParagraph && (deletedGetters is null || !deletedGetters.Contains(canonicalName)))
+                    if (ordinaryDeletedGetter && eligibleDeletedParagraph && (deletedGetters is null || !deletedGetters.Contains(canonicalName)))
                     {
                         var required = 128 + 64L * ((deletedGetters?.Count ?? 0) + 1L);
                         if (required > deletedGetterBytes)

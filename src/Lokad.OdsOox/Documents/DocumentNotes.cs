@@ -201,6 +201,11 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
                         break;
                     case "a" when reader.Depth == textDepth + 1 && DocumentLinks.IsSimpleHistoryLink(xml):
                         break;
+                    case "user-field-get" when reader.Depth == textDepth + 1
+                        && reader.GetAttribute("display", OdfPackage.Text) is null or "value" or "formula"
+                        && xml.FirstUnsupportedAttribute((OdfPackage.Text, "name"), (OdfPackage.Text, "display")) is null:
+                        if (!await ReadTextAsync(false).ConfigureAwait(false)) { return false; }
+                        break;
                     case "s" when reader.IsEmptyElement && xml.FirstUnsupportedAttribute((OdfPackage.Text, "c")) is null:
                     case "tab" or "line-break" when reader.IsEmptyElement && xml.FirstUnsupportedAttribute() is null:
                         break;

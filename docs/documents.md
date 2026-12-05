@@ -923,7 +923,8 @@ need loss permission.
 With loss permission, a once-used inline body deletion can keep footnotes and endnotes
 alongside plain text or direct named text spans. Note paragraphs keep two levels of named
 text spans, explicit spaces, tabs, line breaks, direct HTTP(S) links and links to retained
-bookmarks. Custom marks must contain one to ten UTF-16 units without whitespace or control characters. References,
+bookmarks. Direct getters for document-wide strings keep their bindings. Formula displays
+keep their saved text. Custom marks contain one to ten UTF-16 units without whitespace or control characters. References,
 bodies and text share one review action. Word can count pending automatic notes when
 numbering later notes. Writer can lose custom marks when reopening ODT history or keep
 them as separate text in DOCX. References to its ambiguous historical note placeholder

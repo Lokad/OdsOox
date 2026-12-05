@@ -530,6 +530,62 @@ public sealed class DocumentDeletionTests
     }
 
     [Theory]
+    [InlineData("footnote", false)]
+    [InlineData("endnote", false)]
+    [InlineData("footnote", true)]
+    public async Task DeletedNoteGettersUseTheFollowingDeclaration(string kind, bool formulaDisplay)
+    {
+        const string declaration = """
+            <text:user-field-decls>
+              <text:user-field-decl text:name="ReviewLabel" office:value-type="string" office:string-value="Amber"/>
+            </text:user-field-decls>
+            """;
+        const string live = "<text:p>Live <text:user-field-get text:name='ReviewLabel'>Amber</text:user-field-get>"
+            + "<text:change text:change-id='d'/> after.</text:p>";
+        var display = formulaDisplay ? " text:display='formula'" : "";
+        var note = TextDocumentNoteTests.Note(kind, "1",
+            $"<text:p>Historical <text:user-field-get text:name='ReviewLabel'{display}>Amber</text:user-field-get></text:p>", "");
+        using var source = Source(declaration + live, Deletion($"<text:p>Released {note} here.</text:p>"), null);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        await DocumentOutputAssertions.Inspect(output, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            const string getter = @"DOCVARIABLE ""ReviewLabel"" \* MERGEFORMAT";
+            Assert.Equal(getter, Assert.Single(document.Descendants(W + "instrText")).Value.Trim());
+            var deletion = Assert.Single(document.Descendants(W + "del"));
+            var reference = Assert.Single(deletion.Descendants(W + (kind + "Reference")));
+            var noteId = (string?)reference.Attribute(W + "id");
+            var historical = Assert.Single(Read(zip, $"word/{kind}s.xml").Descendants(W + kind),
+                item => (string?)item.Attribute(W + "id") == noteId);
+            Assert.Equal("Historical Amber", string.Concat(historical.Descendants(W + "t").Select(run => run.Value)));
+            var noteFields = historical.Descendants(W + "instrText");
+            if (formulaDisplay) { Assert.Empty(noteFields); }
+            else { Assert.Equal(getter, Assert.Single(noteFields).Value.Trim()); }
+            var value = Assert.Single(Read(zip, "word/settings.xml").Descendants(W + "docVar"));
+            Assert.Equal("ReviewLabel", (string?)value.Attribute(W + "name"));
+            Assert.Equal("Amber", (string?)value.Attribute(W + "val"));
+        });
+        Assert.Contains(sink.Diagnostics, item => item.Message.Contains("numbering later notes", StringComparison.Ordinal));
+        Assert.Equal(formulaDisplay, sink.Diagnostics.Any(item => item.Message.Contains("formula-display", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task ADeletedNoteGetterStillRequiresItsDeclaration()
+    {
+        var note = TextDocumentNoteTests.Note("endnote", "i",
+            "<text:p><text:user-field-get text:name='Missing'>Historical</text:user-field-get></text:p>", "");
+        using var source = Source("<text:p>Live <text:change text:change-id='d'/></text:p>",
+            Deletion($"<text:p>Released {note}</text:p>"), null);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+        Assert.Contains("preceding declaration", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("footnote")]
     [InlineData("endnote")]
     public async Task AStyledDeletionKeepsTheAutomaticNoteInTheSameRevision(string kind)
