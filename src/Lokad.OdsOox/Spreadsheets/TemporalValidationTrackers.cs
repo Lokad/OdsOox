@@ -101,13 +101,13 @@ internal sealed partial class SpreadsheetValidations
                 || IsCrossedCornerTemporalPair(lower, upper) || IsCrossedCornerTemporalPair(upper, lower));
     }
 
-    private bool IsOpposedSameRowTimeNotBetween(string type, string operation,
+    private bool IsSameRowTimeNotBetween(string type, string operation,
         ValidationOperand first, ValidationOperand second)
         => type == "time" && operation == "notBetween" && calcProducer
             && SupportsDefaultCalendarA1TemporalTracker
-            && first is LocalValidationOperand { Offset: var left }
-            && second is LocalValidationOperand { Offset: var right }
-            && (AreOpposedSameRowBounds(left, right) || AreOpposedSameRowBounds(right, left));
+            && first is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: 0, Column: not 0 } left }
+            && second is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: 0, Column: not 0 } right }
+            && left.Column != right.Column;
 
     private static bool IsOutsideCornerTemporalPair(OpenFormula.LocalValidationOffset first, OpenFormula.LocalValidationOffset second)
         => first is { Row: < 0, Column: < 0 } && second is { Row: > 0, Column: > 0 };
@@ -146,12 +146,16 @@ internal sealed partial class SpreadsheetValidations
             { return null; }
             if (verticalDate1904 && first.Offset.Row > second.Offset.Row) { (first, second) = (second, first); }
         }
-        var trackHorizontalTime = IsOpposedSameRowTimeNotBetween(condition.Type, condition.Operator, first, second);
+        var trackHorizontalTime = IsSameRowTimeNotBetween(condition.Type, condition.Operator, first, second);
         if (trackHorizontalTime)
         {
-            if (first.Offset.Column > 0) { (first, second) = (second, first); }
+            if (first.Offset.Column > second.Offset.Column) { (first, second) = (second, first); }
             var width = binding.LastColumn - binding.FirstColumn;
-            if (width == 0 || -first.Offset.Column <= width || second.Offset.Column <= width) { return null; }
+            var firstColumn = first.Offset.Column;
+            var secondColumn = second.Offset.Column;
+            // Each translated bound stays outside the group and the other bound band.
+            if (width == 0 || Math.Abs(firstColumn) <= width || Math.Abs(secondColumn) <= width
+                || secondColumn - firstColumn <= width) { return null; }
         }
         var trackCalcCorners = calcProducer && SupportsDefaultCalendarA1TemporalTracker;
         var reversedCorners = trackCalcCorners && (IsOutsideCornerTemporalPair(second.Offset, first.Offset)
