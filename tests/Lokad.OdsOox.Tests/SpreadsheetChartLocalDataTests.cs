@@ -652,7 +652,7 @@ public sealed class SpreadsheetChartLocalDataTests
     public async Task ChartLocalRadarKeepsTypedLiteralsAndDiagnosesCalcResave(string kind, bool reverse,
         string nativeStyle, string categoryDirection, string valueDirection)
     {
-        using var source = await LocalRadarAsync(kind, reverse, false);
+        using var source = await LocalRadarAsync(kind, reverse, null);
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(32 * 1024 * 1024);
         var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
@@ -689,17 +689,48 @@ public sealed class SpreadsheetChartLocalDataTests
     [Fact]
     public async Task ChartLocalRadarWithNamedMarkersKeepsTheOmissionDiagnostic()
     {
-        using var source = await LocalRadarAsync("radar", false, true);
+        using var source = await LocalRadarAsync("radar", false, "connected");
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(32 * 1024 * 1024);
         var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
-        Assert.Contains("qualified unmarked series", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Contains("only named markers and no lines", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read);
         Assert.Null(zip.GetEntry("xl/charts/chart1.xml"));
     }
 
-    private static async Task<MemoryStream> LocalRadarAsync(string kind, bool reverse, bool marked)
+    [Fact]
+    public async Task ChartLocalRadarKeepsDisconnectedSquareAndDiamondSeries()
+    {
+        using var source = await LocalRadarAsync("radar", false, "points");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains("Calc can reverse the category order", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var plot = Assert.Single(chart.Descendants(C + "radarChart"));
+        Assert.Empty(plot.Descendants(C + "f"));
+        Assert.Collection(plot.Elements(C + "ser"),
+            first => CheckSeries(first, "square", "285BC4", ["10", "72.125", "15"]),
+            second => CheckSeries(second, "diamond", "C45228", ["8", "13", "14"]));
+        Assert.Equal(0, budget.Current);
+
+        void CheckSeries(XElement series, string symbol, string color, string[] values)
+        {
+            Assert.NotNull(series.Element(C + "spPr")?.Element(A + "ln")?.Element(A + "noFill"));
+            var marker = Assert.IsType<XElement>(series.Element(C + "marker"));
+            Assert.Equal(symbol, (string?)marker.Element(C + "symbol")?.Attribute("val"));
+            Assert.Equal("6", (string?)marker.Element(C + "size")?.Attribute("val"));
+            Assert.Equal(color, (string?)marker.Element(C + "spPr")?.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+            Assert.Equal(new[] { "Q1", "Edited quarter", "Q3" }, Points(series, "strLit"));
+            Assert.Equal(values, Points(series, "numLit"));
+        }
+    }
+
+    private static async Task<MemoryStream> LocalRadarAsync(string kind, bool reverse, string? markerMode)
     {
         var source = await LocalChartAsync("Plan", "72.125", "complete");
         try
@@ -718,10 +749,10 @@ public sealed class SpreadsheetChartLocalDataTests
                 {
                     series[i].SetAttributeValue(OdfChart + "class", "chart:" + kind);
                     var style = SpreadsheetChartTests.StyleProperties(doc, series[i], "RadarSeries" + i);
-                    if (marked)
+                    if (markerMode is not null)
                     {
                         style.SetAttributeValue(OdfChart + "symbol-type", "named-symbol");
-                        style.SetAttributeValue(OdfChart + "symbol-name", "diamond");
+                        style.SetAttributeValue(OdfChart + "symbol-name", markerMode == "points" && i == 0 ? "square" : "diamond");
                         style.SetAttributeValue(OdfChart + "symbol-width", "6pt");
                         style.SetAttributeValue(OdfChart + "symbol-height", "6pt");
                     }
@@ -733,8 +764,14 @@ public sealed class SpreadsheetChartLocalDataTests
                     }
                     else
                     {
+                        var color = markerMode == "points" && i == 1 ? "#c45228" : "#285bc4";
                         graphic.SetAttributeValue(Svg + "stroke-width", "0.08cm");
-                        graphic.SetAttributeValue(Svg + "stroke-color", "#285bc4");
+                        graphic.SetAttributeValue(Svg + "stroke-color", color);
+                        if (markerMode == "points")
+                        {
+                            graphic.SetAttributeValue(Draw + "stroke", "none");
+                            graphic.SetAttributeValue(Draw + "fill-color", color);
+                        }
                     }
                     Assert.IsType<XElement>(style.Parent).Add(graphic);
                 }

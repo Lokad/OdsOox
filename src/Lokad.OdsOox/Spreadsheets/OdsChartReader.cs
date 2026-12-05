@@ -1397,7 +1397,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                                 : localBubble
                                     ? "A chart-local bubble chart requires automatic layout and independent typed X, Y and size ranges with a number in each role. The chart is omitted."
                                     : localRadar
-                                        ? "A chart-local radar chart requires automatic layout, qualified unmarked series, and complete typed local categories, labels and values. The chart is omitted."
+                                        ? "A chart-local radar chart requires automatic layout, qualified series without markers or with only named markers and no lines, and complete typed local categories, labels and values. The chart is omitted."
                                         : "A chart-local table requires a qualified bar or column layout and typed local categories, series labels and values. The chart is omitted.");
                 return null;
             }
@@ -1640,9 +1640,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (!localArea || qualifiedLocalAreaPlot)
             && (!localRadar || qualifiedLocalRadarPlot
                 && HasSupportedLocalNumericAxisFormat(yAxis?.Style, allowOptionalAndRegionalPictures: false, allowGroupedDecimals: true, out _)
-                && series.TrueForAll(item => item.Points is null && item.Marker.Symbol is null && (filledRadar
-                    ? item.Fill is { Color: not null, Opacity: null, Visible: not false } && item.Stroke.Visible == false
-                    : item.Stroke is { Color: not null, Width: > 0, Opacity: null, Visible: not false })))
+                && (filledRadar ? series.TrueForAll(item => item.Points is null && item.Marker.Symbol is null
+                    && item.Fill is { Color: not null, Opacity: null, Visible: not false } && item.Stroke.Visible == false)
+                    : series.TrueForAll(item => item.Points is null && item.Marker.Symbol is null
+                        && item.Stroke is { Color: not null, Width: > 0, Opacity: null, Visible: not false })
+                        || series.TrueForAll(item => item.Points is null && item.Marker is { Symbol: not null, Color: not null }
+                            && item.Stroke.Visible == false)))
             && (!localLine || qualifiedLocalLinePlot && series.TrueForAll(item => grouping == ChartGrouping.Standard
                 ? item.Points is null || item.Points.All(point => point.MarkerInheritsSeriesPaint)
                 : item.Points is null && item.Marker.Symbol is null))
@@ -1726,6 +1729,17 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             const decimal emuPerPoint = 12700m;
             var grid = decimal.Round(points * emuPerPoint / hundredthMillimeter, 0, MidpointRounding.AwayFromZero);
             return points is >= 2 and <= 72 && (width == points || width == grid * hundredthMillimeter / emuPerPoint);
+        }
+
+        string? LocalRadarMarkerColor(ChartStyle? style)
+        {
+            if (!localRadar || !lineRadar || style is not { Marker: { Kind: MarkerKind.Named, Name: "square" or "diamond" },
+                Graphic: { Stroke: { Kind: "none", Color: { } stroke, Opacity: null },
+                    Fill: { Kind: null or "solid", Color: { } fill, Opacity: null } } }
+                || !HasSupportedLocalMarker(style.Marker)
+                || !OdfLexical.TryRgbColor(stroke, out var strokeColor) || !OdfLexical.TryRgbColor(fill, out var fillColor)
+                || !string.Equals(strokeColor, fillColor, StringComparison.OrdinalIgnoreCase)) { return null; }
+            return fillColor;
         }
 
         bool HasQualifiedLocalPercentAxis() =>
@@ -2124,7 +2138,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 if (style.Graphic.Stroke != default && (use & ~strokedShapes) != 0)
                 { context.Unsupported("Chart stroke formatting requires gridlines or Cartesian series or circular series or data points."); }
                 var filledShapes = circular ? StyleUse.Series | StyleUse.Point : supportsSeriesFill ? StyleUse.Series : StyleUse.None;
-                if (style.Graphic.Fill != default && (use & ~(filledShapes | StyleUse.Wall | StyleUse.Legend | StyleUse.StockBody | StyleUse.StockVolume)) != 0)
+                if (style.Graphic.Fill != default && (use != StyleUse.Series || LocalRadarMarkerColor(style) is null)
+                    && (use & ~(filledShapes | StyleUse.Wall | StyleUse.Legend | StyleUse.StockBody | StyleUse.StockVolume)) != 0)
                 { context.Unsupported("Chart fill formatting requires a bar, column, area, filled radar, circular or bubble series or a circular data point."); }
                 if ((style.DataStyle is not null || style.LinkNumberFormat.HasValue)
                     && !(use == StyleUse.StockVolume && style.LinkNumberFormat != false)
@@ -2481,15 +2496,17 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             // A series flag takes precedence over the legacy scatter plot default and graphic stroke visibility.
             var lineVisibility = connected || overlay ? seriesStyle?.Lines ?? (hideScatterLines ? false : null) : null;
             var dash = localLine && grouping == ChartGrouping.Standard ? seriesStyle?.Graphic.Stroke.Dash ?? default : default;
+            var markerStyle = (seriesStyle?.Marker ?? default).Inherit(plotMarker);
+            var radarMarkerColor = seriesStyle?.Marker == markerStyle ? LocalRadarMarkerColor(seriesStyle) : null;
             var stroke = seriesStyle is null ? new ChartStroke(null, null, null, lineVisibility)
+                : radarMarkerColor is not null ? ReadStroke(seriesStyle.Graphic.Stroke with { Color = null }, null, default)
                 : lineVisibility.HasValue || dash != default ? ReadStroke(seriesStyle.Graphic.Stroke, lineVisibility, dash)
                 : seriesStyle.NativeStroke ??= ReadStroke(seriesStyle.Graphic.Stroke, null, default);
             var fill = seriesStyle is null || overlay || !supportsSeriesFill && !volume ? default : seriesStyle.NativeFill ??= ReadFill(seriesStyle.Graphic.Fill);
             var supportsTrendlinesAndValueErrors = overlay || scatter || (line || bars) && grouping == ChartGrouping.Standard;
-            var markerStyle = (seriesStyle?.Marker ?? default).Inherit(plotMarker);
-            if (localRadar && markerStyle.Kind is not (null or MarkerKind.None)) { valid = false; }
+            if (localRadar && markerStyle.Kind is not (null or MarkerKind.None) && radarMarkerColor is null) { valid = false; }
             var seriesSupportsMarkers = supportsMarkers || overlay;
-            var marker = seriesSupportsMarkers ? ResolveMarker(markerStyle, series.Count, stroke.Color) : default;
+            var marker = seriesSupportsMarkers ? ResolveMarker(markerStyle, series.Count, radarMarkerColor ?? stroke.Color) : default;
             if (localScatter)
             {
                 var graphic = seriesStyle?.Graphic ?? default;
