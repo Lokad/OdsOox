@@ -1111,18 +1111,19 @@ below 2^53. Excel can flush subnormal inputs to zero.
 | Calc `SUMIF` with omitted values, and Calc `AVERAGEIF` | With loss permission, one direct local column supplies criteria and values. The implicit sum uses compensated summation and returns zero for no matches. |
 | `COUNTIFS`, `SUMIFS`, `AVERAGEIFS` and Calc extrema aliases | With loss permission, one ordered threshold and one numeric literal over equal-height direct local columns. `AVERAGEIFS` supports either criterion order and propagates selected errors after a one-row shrink. |
 | Calc `SUMIFS`, `AVERAGEIFS`, `MINIFS`, `MAXIFS` | With loss permission, one or two ordered thresholds over equal-height direct local criteria and value columns. |
-| Calc `COUNTIFS` with two ordered thresholds | With loss permission, equal-height direct local criteria columns. |
+| Calc `COUNTIFS` and `SUMIFS` | With loss permission, three ordered thresholds over equal-height direct local criteria columns. `COUNTIFS` also supports two thresholds. `SUMIFS` needs an equal-height direct local value column. |
 
-Ordered Calc averages, implicit sums, and single- or two-threshold Calc sums and extrema
+Ordered Calc averages, implicit sums, direct-column sums and supported extrema
 skip text and blanks and count logicals as 1/0. The ordered averages, implicit sums and
-direct-column sums with one or two live thresholds use compensated summation. Averages
+direct-column sums use compensated summation. Averages
 give `#DIV/0!` with no matched number or logical, and extrema give zero. Averages and the
-single- or two-threshold sums and extrema propagate the first selected value error, including
+direct-column sums and extrema propagate the first selected value error, including
 after a one-row shrink in the direct column profiles.
 
 Single-threshold Calc sums, averages and extrema check a threshold error before deleted
-or unequal ranges. Two ordered thresholds are checked in reverse authored order, with
-each threshold error before its own missing range. Excel gives `#VALUE!` for unequal
+or unequal ranges. Multiple ordered thresholds are checked in reverse authored order, with
+each threshold error before its own missing range. With three criteria, a size mismatch
+between the last two criteria ranges precedes an error in the first threshold. Excel gives `#VALUE!` for unequal
 ranges where Calc gives `Err:502`. Deleted criteria give `#REF!` in XLSX. Calc can reopen
 deleted criteria in the ordered profiles above as `Err:504`. Generated formulas must fit
 the XLSX size and nesting limits.

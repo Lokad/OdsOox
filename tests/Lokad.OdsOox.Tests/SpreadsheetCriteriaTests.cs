@@ -480,6 +480,67 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Equal(0, budget.Current);
     }
 
+    [Theory]
+    [InlineData("COUNTIFS", "", false)]
+    [InlineData("SUMIFS", "[.A2:.A9];", true)]
+    public async Task CalcKeepsThreeOrderedThresholdsLive(string name, string values, bool sum)
+    {
+        using var input = Input($$"""{{name}}({{values}}[.B2:.B9];">="&N([.H2]);[.C2:.C9];"<="&N([.H3]);[.D2:.D9];">"&N([.H4]))""");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        using var refused = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, refused,
+            new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("retains three live ordered criteria", Assert.Single(strict.Diagnostics).Message);
+
+        input.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(Assert.Single(strict.Diagnostics).Message, Assert.Single(lossy.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.True(formula.Value.Length <= 8192);
+        Assert.Contains("IF(ISERROR(N(H4)),N(H4),IF(ISREF(D2:D9)", formula.Value);
+        Assert.Contains("IF(ISERROR(N(H3)),N(H3),IF(ISREF(C2:C9),IF(ROWS(C2:C9)=ROWS(D2:D9),IF(IFERROR(ISREF(H2)", formula.Value);
+        Assert.Equal(3, formula.Value.Split("_xlpm.matcher(", StringSplitOptions.None).Length - 1);
+        Assert.Contains(sum ? "_xlfn.REDUCE(" : "SUMPRODUCT(_xlpm.sel)", formula.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData("""SUMIFS([.$XFA$990000:.$XFA$999999];[.$XFB$990000:.$XFB$999999];">="&N([.$XFD$1048574]);[.$XFC$990000:.$XFC$999999];"<="&N([.$XFD$1048575]);[.$XFD$990000:.$XFD$999999];">"&N([.$XFD$1048576]))""")]
+    [InlineData("""COUNTIFS([.B2:.B9];">="&N([.H2]);[.C2:.C9];"<="&N([.H3]);[.D2:.D9];">"&N([.H4]);[.E2:.E9];"<"&N([.H5]))""")]
+    public async Task CalcKeepsUnqualifiedOrderedThresholdCountsAndLengthsCached(string formula)
+    {
+        using var input = Input(formula);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        using var refused = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, refused,
+            new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("dynamic criteria are omitted", Assert.Single(strict.Diagnostics).Message);
+
+        input.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Equal(Assert.Single(strict.Diagnostics).Message, Assert.Single(lossy.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Null(cell.Element(S + "f"));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
     [Fact]
     public async Task CalcAverageIfsAtThePreviousFormulaLimitKeepsBothThresholdsLive()
     {

@@ -459,7 +459,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         && IsOrderedCriterionPosition(criteria))
                     {
                         if (calcProducer && criteria.Name is "COUNTIFS" or "SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs)
-                        { criteria.EarlierLiveNumericCriterion = criteria.LiveNumericCriterion; }
+                        {
+                            if (criteria.Arguments.Count is 5 or 6)
+                            { criteria.FirstLiveNumericCriterion = criteria.EarlierLiveNumericCriterion; }
+                            criteria.EarlierLiveNumericCriterion = criteria.LiveNumericCriterion;
+                        }
                         criteria.LiveNumericCriterion = (call.Opening, tokens[Unwrap(numeric).Start].Text);
                     }
                     if (countLogicalCondition is { } liveCondition && ReadWorksheetCountLogicalNumber(call, rendered) is { } liveNumber)

@@ -154,11 +154,12 @@ internal sealed partial class OpenFormula
         return expression;
     }
 
-    private static bool IsOrderedCriterionPosition(MappedCall call) => call.Name switch
+    private bool IsOrderedCriterionPosition(MappedCall call) => call.Name switch
     {
         "COUNTIF" or "SUMIF" or "AVERAGEIF" => call.Arguments.Count == 1,
-        "COUNTIFS" => call.Arguments.Count is 1 or 3,
-        "SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs => call.Arguments.Count is 2 or 4,
+        "COUNTIFS" => call.Arguments.Count is 1 or 3 || calcProducer && call.Arguments.Count == 5,
+        "SUMIFS" => call.Arguments.Count is 2 or 4 || calcProducer && call.Arguments.Count == 6,
+        "AVERAGEIFS" or MinIfs or MaxIfs => call.Arguments.Count is 2 or 4,
         _ => false
     };
 
@@ -172,6 +173,7 @@ internal sealed partial class OpenFormula
         { return null; }
         var position = start + 2;
         var site = call.LiveNumericCriterion?.Opening == position ? call.LiveNumericCriterion : call.EarlierLiveNumericCriterion;
+        if (site?.Opening != position) { site = call.FirstLiveNumericCriterion; }
         if (site is not { } live || live.Opening != position) { return null; }
         var op = tokens[start].Text;
         var input = tokens[start + 2].Text;
@@ -296,7 +298,7 @@ internal sealed partial class OpenFormula
         if (calcProducer && liveFirst && call.Name is "COUNTIFS" or "SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs
             && ReadLiveOrderedCriterion(call, first + 3) is { } second)
         {
-            return TryCompilePairedLiveOrderedCriteria(call, first, values, criterion, second);
+            return TryCompileLiveOrderedCriteriaGroup(call, first, values, criterion, second, null);
         }
         var literal = call.Arguments[liveFirst ? first + 3 : first + 1];
         if (!TryNumericLiteral(literal, out _)) { return null; }
@@ -330,6 +332,22 @@ internal sealed partial class OpenFormula
         return expression;
     }
 
+    private string? TryCompileThreeLiveOrderedCriteria(MappedCall call, int offset, string values)
+    {
+        if (call.Name is not ("COUNTIFS" or "SUMIFS") || call.Arguments.Count != offset + 6
+            || !IsCalcWorksheetFormula()
+            || !IsLocalCriteriaVector(call.Arguments[offset], out var height)
+            || !IsLocalCriteriaVector(call.Arguments[offset + 2], out var secondHeight) || secondHeight != height
+            || !IsLocalCriteriaVector(call.Arguments[offset + 4], out var thirdHeight) || thirdHeight != height
+            || offset != 0 && (!IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) || valueHeight != height)
+            || ReadLiveOrderedCriterion(call, offset + 1) is not { } first || first.Reference.Contains('!')
+            || ReadLiveOrderedCriterion(call, offset + 3) is not { } second
+            || ReadLiveOrderedCriterion(call, offset + 5) is not { } third || third.Reference.Contains('!'))
+        { return null; }
+
+        return TryCompileLiveOrderedCriteriaGroup(call, offset, values, first, second, (TokenText(call.Arguments[offset + 4]), third));
+    }
+
     private static string NativeCriteriaName(string function) => function switch
     {
         MinIfs => "_xlfn.MINIFS",
@@ -337,7 +355,8 @@ internal sealed partial class OpenFormula
         _ => function
     };
 
-    private string? TryCompilePairedLiveOrderedCriteria(MappedCall call, int offset, string values, LiveOrderedCriterion first, LiveOrderedCriterion second)
+    private string? TryCompileLiveOrderedCriteriaGroup(MappedCall call, int offset, string values, LiveOrderedCriterion first,
+        LiveOrderedCriterion second, (string Range, LiveOrderedCriterion Criterion)? third)
     {
         if (second.Reference.Contains('!')) { return null; }
         var hasValues = offset != 0;
@@ -351,7 +370,10 @@ internal sealed partial class OpenFormula
         const string inclusive = "_xlpm.inclimit";
         const string matcher = "_xlpm.matcher";
         const string selected = "_xlpm.sel";
-        var scope = new LetScope(CalendarPrefix(call, "_xlpm.c.", nested: true), nested: true);
+        // A standalone third comparator lives in one private LAMBDA. Its bindings
+        // need no invocation index, leaving room for longer worksheet addresses.
+        var prefix = third is null ? CalendarPrefix(call, "_xlpm.c.", nested: true) : "_xlpm.c.";
+        var scope = new LetScope(prefix, nested: true);
         var raw = scope.Bind("raw", rawParameter);
         var rendered = scope.Bind("t.text", BindCalcNumberText(scope, "t.", raw, pointwise: false, out var integral));
         var threshold = scope.Bind("threshold", BindOrderedCriteriaThreshold(scope, raw, rendered, integral));
@@ -363,7 +385,9 @@ internal sealed partial class OpenFormula
         var reduction = hasValues
             ? CompilePairedOrderedReduction(call.Name, selected, values, data)
             : $"SUMPRODUCT({selected})";
-        var excel = $"_xlfn.LET({matcher},{predicate},{selected},{Match(firstRange, first)}*{Match(secondRange, second)},{reduction})";
+        var masks = $"{Match(firstRange, first)}*{Match(secondRange, second)}";
+        if (third is { } last) { masks += $"*{Match(last.Range, last.Criterion)}"; }
+        var excel = $"_xlfn.LET({matcher},{predicate},{selected},{masks},{reduction})";
         var size = hasValues ? $",ROWS({values})=ROWS({firstRange})" : "";
         excel = $$"""IF(AND(ROWS({{firstRange}})=ROWS({{secondRange}}){{size}}),{{excel}},VALUE("range size"))""";
         var firstReference = $"ISREF({firstRange})";
@@ -371,19 +395,37 @@ internal sealed partial class OpenFormula
         var references = hasValues ? $"AND({firstReference},{valueReference})" : firstReference;
         excel = $"IF({references},{excel},{ReferenceErrorFormula})";
         var nativeName = NativeCriteriaName(call.Name);
-        var native = NativeCall(nativeName, hasValues
-            ? [values, firstRange, first.Text, secondRange, second.Text]
-            : [firstRange, first.Text, secondRange, second.Text]);
+        var native = third is { } lastPair
+            ? NativeCall(nativeName, hasValues
+                ? [values, firstRange, first.Text, secondRange, second.Text, lastPair.Range, lastPair.Criterion.Text]
+                : [firstRange, first.Text, secondRange, second.Text, lastPair.Range, lastPair.Criterion.Text])
+            : NativeCall(nativeName, hasValues
+                ? [values, firstRange, first.Text, secondRange, second.Text]
+                : [firstRange, first.Text, secondRange, second.Text]);
         var result = excel;
-        if (!nativePriority)
+        if (!nativePriority && third is null)
         {
             var calc = hasValues ? GuardCriteriaReference(valueReference, native) : native;
             result = $"IF({CalcRegexAvailable},{calc},{excel})";
         }
         // Each live threshold error precedes its own range failure, in reverse authored order.
-        var expression = PreserveError(second,
-            $"IF(ISREF({secondRange}),{PreserveError(first, result)},{ReferenceErrorFormula})");
-        if (nativePriority)
+        var afterSecond = PreserveError(first, result);
+        if (third is { } thirdPair)
+        {
+            // Calc discovers a second/third extent mismatch before it examines the first threshold.
+            afterSecond = $$"""IF(ROWS({{secondRange}})=ROWS({{thirdPair.Range}}),{{afterSecond}},VALUE("range size"))""";
+        }
+        var expression = PreserveError(second, $"IF(ISREF({secondRange}),{afterSecond},{ReferenceErrorFormula})");
+        if (third is { } finalPair)
+        {
+            expression = PreserveError(finalPair.Criterion,
+                $"IF(ISREF({finalPair.Range}),{expression},{ReferenceErrorFormula})");
+            // Use Calc's own traversal while its value range remains available.
+            // Deleted value ranges need the guarded fallback after reopen.
+            var calc = hasValues ? $"IFERROR(AND({CalcRegexAvailable},{valueReference}),FALSE())" : CalcRegexAvailable;
+            expression = $"IF({calc},{native},{expression})";
+        }
+        else if (nativePriority)
         {
             // Let Calc order missing criteria and threshold errors natively. Keep the explicit
             // reference fallback when a deleted value range can reopen as an unknown function.
@@ -392,7 +434,9 @@ internal sealed partial class OpenFormula
         if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
         arrayFormula = true;
         var name = call.Name is MinIfs or MaxIfs ? nativeName[6..] : nativeName;
-        context.Unsupported(nativePriority
+        context.Unsupported(third is not null
+            ? $"The XLSX {name} retains three live ordered criteria. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502."
+            : nativePriority
             ? $"An XLSX {name} with a deleted criteria range can produce #REF! or give priority to a live threshold error. Calc can reopen the ODS with Err:504. For unequal ranges Excel uses #VALUE! and Calc reports Err:502. Lossy conversion retains both live criteria."
             : $"The XLSX {call.Name} formula retains #REF! for a deleted criteria range and #VALUE! for unequal ranges. Calc can reopen the ODS with Err:504 and reports Err:502 for unequal ranges. Lossy conversion retains both live criteria.");
         return expression;
@@ -485,6 +529,7 @@ internal sealed partial class OpenFormula
         if (wholeCell)
         {
             if (TryCompileSingleOrderedCriteria(call, basis.Value.Text) is { } singlePair) { return singlePair; }
+            if (TryCompileThreeLiveOrderedCriteria(call, first, basis.Value.Text) is { } three) { return three; }
             if (TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text) is { } ordered) { return ordered; }
         }
         var bounds = CriteriaBounds(basis.Value.Area);

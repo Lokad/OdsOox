@@ -14,6 +14,7 @@ internal sealed partial class OpenFormula
         public int PrefixLength { get; } = prefixLength;
         public (int Opening, string Reference)? LiveNumericCriterion { get; set; }
         public (int Opening, string Reference)? EarlierLiveNumericCriterion { get; set; }
+        public (int Opening, string Reference)? FirstLiveNumericCriterion { get; set; }
         public int? StackEagerFrom { get; set; }
         public bool LaterLogicalErrorInspector { get; init; }
         public bool FinanceIndex { get; init; }
