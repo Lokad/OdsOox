@@ -102,7 +102,7 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
     }
 
     public async Task WriteAsync(XmlPart xml, XmlWriter writer, Func<XmlPart, XmlWriter, WordListParagraph?, string?, Task> paragraph,
-        Func<XmlPart, XmlWriter, Task> table, bool suppressIdentities)
+        Func<XmlPart, XmlWriter, Task> table, bool suppressIdentities, bool historicalNote)
     {
         numbering.AdmitScratch(64 * 1024);
         var frames = new List<Frame>(MaximumLevels);
@@ -167,7 +167,8 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
                         }
                         frame.State.Counter.HasNumber = true;
                     }
-                    var layout = numbered ? numbering.Numbering(frame.Pattern, counters, bindUncountedAncestors: false)
+                    var layout = numbered ? numbering.Numbering(frame.Pattern, counters, bindUncountedAncestors: false,
+                        historicalItemRestart: historicalNote && frame.Restart is not null)
                         : new WordListParagraph(null, frame.Level, frame.Pattern.Levels[frame.Level].Layout);
                     frame.HasRestart |= headingRestart;
                     var deletionListStyle = !heading && !frame.HasRestart && frame.Level == 0

@@ -624,7 +624,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             else if (xml.Is(OdfPackage.Text, "list"))
             {
                 if (cellDepth == 0) { bodyBlockSeen = true; }
-                await lists.WriteAsync(xml, writer, WriteListParagraphAsync, WriteTableAsync, suppressIdentities).ConfigureAwait(false);
+                await lists.WriteAsync(xml, writer, WriteListParagraphAsync, WriteTableAsync, suppressIdentities,
+                    historicalNote: noteBody?.Historical == true).ConfigureAwait(false);
             }
             else if (xml.Is(OdfPackage.Table, "table"))
             {

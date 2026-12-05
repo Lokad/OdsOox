@@ -382,12 +382,13 @@ internal sealed class TextNumbering : IDisposable
         return instance;
     }
 
-    public WordListParagraph Numbering(WordListPattern pattern, IReadOnlyList<ListCounter> counters, bool bindUncountedAncestors)
+    public WordListParagraph Numbering(WordListPattern pattern, IReadOnlyList<ListCounter> counters,
+        bool bindUncountedAncestors, bool historicalItemRestart)
     {
         var level = counters.Count - 1;
         var counter = counters[level];
         var instance = counter.Domain.Current;
-        var reusable = instance is not null && instance.Pattern.Equals(pattern);
+        var reusable = !historicalItemRestart && instance is not null && instance.Pattern.Equals(pattern);
         if (instance is not null)
         {
             for (var index = 0; index < level && reusable; index++)
@@ -448,6 +449,9 @@ internal sealed class TextNumbering : IDisposable
                 }
             }
             if (labelWarning is not null) { context.Unsupported(labelWarning); }
+            // Writer needs the complete level along with the start override in restored note stories.
+            if (historicalItemRestart)
+            { overrides[level] = (overrides[level] ?? pattern.Levels[level]) with { Start = counter.Value }; }
             long retainedText = 0;
             foreach (var definition in overrides) { retainedText = checked(retainedText + (definition?.Text.Length ?? 0)); }
             Admit(checked(4096 + retainedText * 4));

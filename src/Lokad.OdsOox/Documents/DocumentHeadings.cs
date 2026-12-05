@@ -69,7 +69,8 @@ internal sealed class DocumentHeadings(TextNumbering numbering, IMemoryBudget bu
         {
             active.Add(counters[index]);
         }
-        return (level, numbering.Numbering(pattern, active, bindUncountedAncestors: numbering.UseOldNumbering));
+        return (level, numbering.Numbering(pattern, active, bindUncountedAncestors: numbering.UseOldNumbering,
+            historicalItemRestart: false));
     }
 
     public void Dispose() => memory.Dispose();

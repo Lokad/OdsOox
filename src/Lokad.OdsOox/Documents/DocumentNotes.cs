@@ -214,7 +214,8 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
                 if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == listDepth) { return hasItem; }
                 if (reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) { continue; }
                 if (!xml.Is(OdfPackage.Text, "list-item") || reader.IsEmptyElement
-                    || xml.FirstUnsupportedAttribute() is not null || !await ReadItemAsync(level).ConfigureAwait(false)) { return false; }
+                    || xml.FirstUnsupportedAttribute((OdfPackage.Text, "start-value")) is not null
+                    || !await ReadItemAsync(level).ConfigureAwait(false)) { return false; }
                 hasItem = true;
             }
             return false;
@@ -229,17 +230,17 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
             {
                 if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == itemDepth) { return hasParagraph; }
                 if (reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) { continue; }
-                if (!hasParagraph)
+                if (xml.Is(OdfPackage.Text, "p"))
                 {
                     if (!await ReadParagraphAsync().ConfigureAwait(false)) { return false; }
                     hasParagraph = true;
                 }
-                else
+                else if (hasParagraph && !hasSublist && xml.Is(OdfPackage.Text, "list"))
                 {
-                    if (hasSublist || !xml.Is(OdfPackage.Text, "list")
-                        || !await ReadListAsync(level + 1).ConfigureAwait(false)) { return false; }
+                    if (!await ReadListAsync(level + 1).ConfigureAwait(false)) { return false; }
                     hasSublist = true;
                 }
+                else { return false; }
             }
             return false;
         }

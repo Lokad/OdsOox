@@ -816,6 +816,77 @@ public sealed class DocumentDeletionTests
         else { Assert.Contains("numbering later notes", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal); }
     }
 
+    [Fact]
+    public async Task HistoricalNoteListsKeepUnnumberedContinuationsAndRestarts()
+    {
+        const string styles = """
+            <office:styles>
+              <text:list-style style:name="Decimal">
+                <text:list-level-style-number text:level="1" style:num-format="1" style:num-suffix="."/>
+                <text:list-level-style-number text:level="2" style:num-format="1" style:num-suffix="."/>
+              </text:list-style>
+            </office:styles>
+            """;
+        const string body = """
+            <text:list text:style-name="Decimal">
+              <text:list-item>
+                <text:p>First item</text:p>
+                <text:p>Continuation</text:p>
+                <text:list>
+                  <text:list-item><text:p>First nested item</text:p></text:list-item>
+                  <text:list-item text:start-value="3"><text:p>Restarted nested item</text:p></text:list-item>
+                </text:list>
+              </text:list-item>
+              <text:list-item text:start-value="7"><text:p>Restarted outer item</text:p></text:list-item>
+            </text:list>
+            """;
+        var note = TextDocumentNoteTests.Note("footnote", "1", body, "");
+        var content = Content("<text:p>Before <text:change text:change-id='d'/> after</text:p>",
+            Deletion($"<text:p>Removed {note}</text:p>"), null);
+        using var input = Package(content, "", styles);
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy,
+            new SpreadsheetConversionTests.DiagnosticSink()), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            var deletion = Assert.Single(document.Descendants(W + "del"));
+            var id = (string?)Assert.Single(deletion.Descendants(W + "footnoteReference")).Attribute(W + "id");
+            var footnote = Assert.Single(Read(zip, "word/footnotes.xml").Descendants(W + "footnote"),
+                n => (string?)n.Attribute(W + "id") == id);
+            var paragraphs = footnote.Elements(W + "p").ToArray();
+            Assert.Equal(new[] { "First item", "Continuation", "First nested item", "Restarted nested item", "Restarted outer item" },
+                paragraphs.Select(Text));
+            Assert.Empty(paragraphs[1].Descendants(W + "numPr"));
+            var numbering = Read(zip, "word/numbering.xml");
+            Assert.Equal(1, StartAt(paragraphs[0], 0, restarted: false));
+            Assert.Equal(1, StartAt(paragraphs[2], 1, restarted: false));
+            Assert.Equal(3, StartAt(paragraphs[3], 1, restarted: true));
+            Assert.Equal(7, StartAt(paragraphs[4], 0, restarted: true));
+
+            int? StartAt(XElement paragraph, int level, bool restarted)
+            {
+                var properties = Assert.Single(paragraph.Descendants(W + "numPr"));
+                Assert.Equal(level, (int?)properties.Element(W + "ilvl")?.Attribute(W + "val"));
+                var numId = (string?)properties.Element(W + "numId")?.Attribute(W + "val");
+                var instance = Assert.Single(numbering.Descendants(W + "num"), n => (string?)n.Attribute(W + "numId") == numId);
+                var levelOverride = instance.Elements(W + "lvlOverride").SingleOrDefault(n => (int?)n.Attribute(W + "ilvl") == level);
+                if (levelOverride?.Element(W + "startOverride") is { } startOverride)
+                {
+                    var value = (int?)startOverride.Attribute(W + "val");
+                    if (restarted)
+                    { Assert.Equal(value, (int?)levelOverride.Element(W + "lvl")?.Element(W + "start")?.Attribute(W + "val")); }
+                    return value;
+                }
+                Assert.False(restarted);
+                var abstractId = (string?)instance.Element(W + "abstractNumId")?.Attribute(W + "val");
+                var definition = Assert.Single(numbering.Descendants(W + "abstractNum"),
+                    n => (string?)n.Attribute(W + "abstractNumId") == abstractId);
+                return (int?)Assert.Single(definition.Elements(W + "lvl"),
+                    n => (int?)n.Attribute(W + "ilvl") == level).Element(W + "start")?.Attribute(W + "val");
+            }
+        });
+    }
+
     [Theory]
     [InlineData(2)]
     [InlineData(9)]

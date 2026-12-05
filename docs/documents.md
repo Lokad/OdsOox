@@ -971,9 +971,9 @@ need loss permission.
 With loss permission, a once-used inline body deletion can keep footnotes and endnotes
 alongside plain text or direct named text spans. A named span can wrap one note anchor.
 When a separate note-reference style applies, the anchor keeps the span's formatting directly.
-Deleted note bodies retain named numbered and bulleted lists with one paragraph per
-item. An item can contain one nested list that inherits the same style, up to nine
-levels. Note paragraphs keep two levels of named text spans, explicit spaces, tabs,
+Deleted note bodies retain named numbered and bulleted lists, unnumbered continuation
+paragraphs and explicit numbering restarts. An item can contain one nested list that
+inherits the same style, up to nine levels. Note paragraphs keep two levels of named text spans, explicit spaces, tabs,
 line breaks, direct HTTP(S) links and links to retained bookmarks. Direct text cross-references to live body bookmark ranges and direct getters
 for document-wide strings keep their bindings. Direct citation references to surviving notes
 remain live in Word. Writer can keep the saved citation and discard its field on DOCX reopen.
