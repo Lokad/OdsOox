@@ -620,6 +620,57 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("MINIFS", "[.A2:.A4]", "[.B2:.B4]", "[.C2:.C4]", "column")]
+    [InlineData("MAXIFS", "[.A2:.A4]", "[.C2:.C4]", "[.B2:.B4]", "column")]
+    [InlineData("MAXIFS", "[.A2:.C2]", "[.A4:.C4]", "[.A6:.C6]", "area")]
+    [InlineData("MINIFS", "[.A2:.C3]", "[.A6:.C7]", "[.A4:.C5]", "area")]
+    [InlineData("MAXIFS", "[.A2:.C3]", "[.A4:.C5]", "[.A6:.C7]", "area")]
+    [InlineData("MINIFS", "[.A2:.B4]", "[.A6:.C7]", "[.A9:.C10]", "unequal")]
+    [InlineData("MAXIFS", "[.A2]", "[.A4]", "[.A6]", "dynamic")]
+    public async Task CalcPairedNumericExtremaKeepTypedAlignedSelectedValues(
+        string function, string values, string first, string second, string profile)
+    {
+        using var input = Input($"COM.MICROSOFT.{function}({values};{first};N([.H2]);{second};N([.H3]))");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        using var refused = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, refused,
+            new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(193, refused.Length);
+
+        input.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        var message = Assert.Single(strict.Diagnostics).Message;
+        Assert.Equal(message, Assert.Single(lossy.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        if (profile is "column" or "area")
+        {
+            Assert.StartsWith($"The XLSX {function} retains two live numeric equality criteria.", message);
+            var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+            Assert.Equal("array", (string?)formula.Attribute("t"));
+            Assert.Contains($"_xlfn.{function}(", formula.Value);
+            Assert.Contains("MATCH(1,--ISERROR(_xlpm.val),0)", formula.Value);
+            Assert.Contains("IF(ISERROR(_xlpm.val),_xlpm.val,", formula.Value);
+            Assert.Contains(profile == "area"
+                ? "_xlfn.MAP(_xlfn.SEQUENCE(_xlpm.numeric.size,1,0)"
+                : "_xlfn.MAP(_xlfn.SEQUENCE(ROWS(", formula.Value);
+        }
+        else
+        {
+            Assert.Contains(profile == "unequal" ? "Multiple-criteria ranges must have identical" : "dynamic criteria are omitted", message);
+            Assert.Null(cell.Element(S + "f"));
+        }
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("SUMIFS", "[.A2:.A9]", true)]
     [InlineData("AVERAGEIFS", "[.A2:.A9]", true)]
     [InlineData("AVERAGEIFS", "[.A2:.A8]", false)]

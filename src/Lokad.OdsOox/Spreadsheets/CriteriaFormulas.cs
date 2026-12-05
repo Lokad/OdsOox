@@ -212,7 +212,7 @@ internal sealed partial class OpenFormula
     private string? TryCompilePairedBareNumericCriteria(MappedCall call, int offset, string basis)
     {
         var count = offset == 0;
-        if (call.Name is not ("COUNTIFS" or "SUMIFS" or "AVERAGEIFS")
+        if (call.Name is not ("COUNTIFS" or "SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs)
             || call.Arguments.Count != offset + 4 || !IsCalcWorksheetFormula())
         { return null; }
 
@@ -263,7 +263,8 @@ internal sealed partial class OpenFormula
             }
         }
         if (!count) { calcReferences += "," + valueReference; }
-        var native = NativeCall(call.Name, count
+        var nativeName = NativeCriteriaName(call.Name);
+        var native = NativeCall(nativeName, count
             ? [range, first.Input, other, second.Input]
             : [basis, range, first.Input, other, second.Input]);
         var rendered = scope.Finish(result, logical: false, out _);
@@ -278,7 +279,8 @@ internal sealed partial class OpenFormula
         arrayFormula = true;
         var limit = !count && bounds is not null
             ? " A matching area with more than 1,048,576 positions after an edit also returns #VALUE!." : "";
-        context.Unsupported($"The XLSX {call.Name} retains two live numeric equality criteria. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.{limit}");
+        var name = call.Name is MinIfs or MaxIfs ? nativeName[6..] : nativeName;
+        context.Unsupported($"The XLSX {name} retains two live numeric equality criteria. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.{limit}");
         return expression;
 
         bool HasPairedValueArea()
@@ -297,12 +299,14 @@ internal sealed partial class OpenFormula
             const string point = "_xlpm.numeric.point";
             const string data = "_xlpm.val";
             var indices = $"MOD({point},{rows})+1,INT({point}/{rows})+1";
-            // Calc visits columns first for the numeric fold and the first selected error.
+            // Calc visits columns first for the first selected error and the numeric fold.
             // Keep the MAP binding with the criterion matcher so Calc can reopen its invocation.
             var value = SelectedCriteriaValues(PairAt(indices), $"INDEX({basis},{indices})");
             var item = FutureCall("LAMBDA", [point, value]);
             scope.BindName(data, $"_xlfn.MAP(_xlfn.SEQUENCE({total},1,0),{item})");
-            return $"_xlfn.LET({CompileSelectedCriteriaSumOrAverage(call.Name, data, data)})";
+            return call.Name is MinIfs or MaxIfs
+                ? CompileSelectedExtremum(call.Name, data, data, "_xlpm.firsterr")
+                : $"_xlfn.LET({CompileSelectedCriteriaSumOrAverage(call.Name, data, data)})";
         }
 
         string PairAt(string indices)
@@ -500,7 +504,7 @@ internal sealed partial class OpenFormula
         var mask = BindOrderedCriteriaMatch(scope, range, comparison, input, separateValues);
         if (fixedPredicate is not null) { mask = $"({mask})*({fixedPredicate})"; }
         var result = separateExtremum
-            ? CompileLiveOrderedExtremum(call.Name, values, scope.Bind("samples", SelectedCriteriaValues(mask, values)), "_xlpm.firsterr")
+            ? CompileSelectedExtremum(call.Name, values, scope.Bind("samples", SelectedCriteriaValues(mask, values)), "_xlpm.firsterr")
             : implicitSum
             // A numeric match selects the same live value. Text, blanks and cell errors never match.
             ? CompensatedNumericReduction(scope.Bind("samples", $$"""IF({{mask}},{{values}},"")"""), "_xlpm.a", average: false)
@@ -768,7 +772,7 @@ internal sealed partial class OpenFormula
         var sample = SelectedCriteriaValues(mask, values);
         if (function is MinIfs or MaxIfs)
         {
-            return $"{data},{sample},{CompileLiveOrderedExtremum(function, values, data, "_xlpm.firsterr")}";
+            return $"{data},{sample},{CompileSelectedExtremum(function, values, data, "_xlpm.firsterr")}";
         }
 
         return $"{data},{sample},{CompileSelectedCriteriaSumOrAverage(function, values, data)}";
@@ -785,7 +789,7 @@ internal sealed partial class OpenFormula
     private static string SelectedCriteriaValues(string mask, string values)
         => $$"""IF({{mask}},IF(ISBLANK({{values}}),"",{{values}}),"")""";
 
-    private static string CompileLiveOrderedExtremum(string function, string values, string data, string firstError)
+    private static string CompileSelectedExtremum(string function, string values, string data, string firstError)
     {
         // Excel can collapse a singleton to a scalar. Read its error directly
         // and keep excluded text out of a scalar call to MIN/MAX.
