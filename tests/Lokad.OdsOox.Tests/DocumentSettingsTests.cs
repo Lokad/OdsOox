@@ -189,6 +189,54 @@ public sealed class DocumentSettingsTests
     }
 
     [Theory]
+    [InlineData("writer-default.odt", false, "1.4173in")]
+    [InlineData("writer-odf13.odt", true, "1.4173in")]
+    [InlineData("writer-odf13.odt", false, "0in")]
+    public async Task DeclaredWriterHangingIndentKeepsOnlyItsAbsoluteLeftStopEditable(string sourceName, bool relative, string position)
+    {
+        using var source = Copy(await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "fixtures", "producer", sourceName)));
+        XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        XNamespace text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+        XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+        const string role = "Hanging_20_indent", marker = "Hanging marker";
+        Change(source, "settings.xml", settings => Assert.Single(settings.Descendants(C + "config-item"),
+            item => (string?)item.Attribute(C + "name") == "TabsRelativeToIndent").Value = relative ? "true" : "false");
+        Change(source, "styles.xml", styles => Assert.Single(styles.Descendants(office + "styles")).Add(
+            new XElement(style + "style", new XAttribute(style + "name", role),
+                new XAttribute(style + "display-name", "Hanging indent"), new XAttribute(style + "family", "paragraph"),
+                new XAttribute(style + "parent-style-name", "Text_20_body"), new XAttribute(style + "class", "text"),
+                new XElement(style + "paragraph-properties", new XAttribute(fo + "margin-left", "0.3937in"),
+                    new XAttribute(fo + "text-indent", "-0.1965in"), new XAttribute(style + "auto-text-indent", "false"),
+                    new XElement(style + "tab-stops", new XElement(style + "tab-stop", new XAttribute(style + "position", position)))))));
+        Change(source, "content.xml", content => Assert.Single(content.Descendants(office + "text")).Add(
+            new XElement(text + "p", new XAttribute(text + "style-name", role), "Invoice A-2026", new XElement(text + "tab"), marker)));
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(source, UnsupportedContentHandling.AllowLossy, diagnostics);
+        if (relative)
+        { Assert.Contains(diagnostics.Diagnostics, item => item.Message.Contains("indent-relative automatic tab grid", StringComparison.Ordinal)); }
+        using var package = new ZipArchive(new MemoryStream(output));
+        var declarations = TextDocumentConversionTests.Read(package, "word/styles.xml").Root!.Elements(W + "style");
+        string? Value(XElement element, string property) => (string?)element.Element(W + property)?.Attribute(W + "val");
+        var named = Assert.Single(declarations, item => Value(item, "name") == "Hanging indent");
+        var namedProperties = Assert.IsType<XElement>(named.Element(W + "pPr"));
+        var namedTabs = Assert.IsType<XElement>(namedProperties.Element(W + "tabs"));
+        var paragraph = Assert.Single(TextDocumentConversionTests.Read(package, "word/document.xml").Descendants(W + "p"),
+            item => item.Descendants(W + "t").Any(run => (string?)run == marker));
+        var directProperties = Assert.IsType<XElement>(paragraph.Element(W + "pPr"));
+        Assert.Equal((string?)named.Attribute(W + "styleId"), Value(directProperties, "pStyle"));
+        Assert.Equal(namedProperties.Element(W + "ind")?.ToString(), directProperties.Element(W + "ind")?.ToString());
+        Assert.Single(paragraph.Elements(W + "r").Elements(W + "tab"));
+        if (!relative && position != "0in")
+        {
+            Assert.Null(directProperties.Element(W + "tabs"));
+            Assert.Contains(namedTabs.Elements(W + "tab"),
+                stop => (string?)stop.Attribute(W + "val") == "left" && (string?)stop.Attribute(W + "pos") == "2041");
+        }
+        else { Assert.Equal(namedTabs.ToString(), directProperties.Element(W + "tabs")?.ToString()); }
+    }
+
+    [Theory]
     [InlineData(null, "0")]
     [InlineData("footnote", "false")]
     [InlineData("endnote", " 1 ")]

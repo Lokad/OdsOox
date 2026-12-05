@@ -195,6 +195,10 @@ A declared ordinary Writer Text body indent style with no local run formatting
 keeps the Western face inherited from Body Text in unstyled body text. Directly
 styled text and East Asian and complex-script runs use their explicit formatting.
 
+A declared ordinary Writer Hanging Indent keeps one absolute, unled left tab stop
+on the named style when the stop follows the leading indent. Existing body
+paragraphs follow edits to that stop.
+
 Faces and direct script-specific names carry roman, swiss, modern, script, decorative
 and fixed or variable pitch hints. Direct hints need a name on the same element.
 Matching names merge complementary hints. Conflicts keep the first native hint or

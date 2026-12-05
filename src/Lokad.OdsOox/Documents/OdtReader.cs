@@ -895,7 +895,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 && nativeBase.KeepLines == true && styles.UseNamedKeepLines(definition, format),
             NamedAlignment = namedAlignment,
             UsesNamedGridSnap = usesNamedGridSnap,
-            UsesNamedTabs = usesNamedTabs,
+            UsesNamedTabs = usesNamedTabs || ordinaryBody && !pages.HasUnmappedPageWritingMode && HasWriterBuiltInStyleProfile
+                && WriterBodyFormattingDefaults.KeepsAbsoluteHangingTab(styles, definition, format),
             InheritsNamedContextualSpacing = inheritsNamedNoteMargins || inheritsNamedGridMargins,
             HasLocalGlyphAlignment = nativeDefinition != definition && definition?.Patch.Paragraph.GlyphAlignment is not null,
             ExtendedCommentId = currentComment is { } comment && comment.ExtendedParagraph == xml.ParagraphPosition ? comment.Id : null

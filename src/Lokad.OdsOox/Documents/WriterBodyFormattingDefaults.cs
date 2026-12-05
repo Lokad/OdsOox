@@ -13,6 +13,18 @@ internal static class WriterBodyFormattingDefaults
     private static readonly WordParagraphFormat FirstLine = new() { Left = 0, FirstLine = 283 };
     private static readonly WordParagraphFormat LeadingIndent = new() { Left = 283, FirstLine = 0 };
 
+    public static bool KeepsAbsoluteHangingTab(TextStyles styles, TextStyleDefinition? definition, WordStyleFormat format)
+        => !styles.RelativeTabs
+            && definition is { Key: { Scope: TextStyleScope.Named, Paragraph: true, Name: "Hanging_20_indent" },
+                StylesDocument: true, DisplayName: "Hanging indent", Parent: WriterBodyTextStyle.SourceKey }
+            && styles.LookupNamed(true, WriterBodyTextStyle.SourceKey) is { StylesDocument: true } owner
+            && styles.WordName(owner) == WriterBodyTextStyle.NativeName
+            && format is { ControlsLayout: false, ListStyle: null, DefaultOutline: null,
+                Paragraph: { Left: 567, FirstLine: -283, Right: null or 0, Alignment: null or "left" or "start",
+                    Direction: not ParagraphDirection.RightToLeft, Borders: null,
+                    Tabs: [{ Alignment: "left", Leader: "none", Position: > 567 }] } }
+            && ReferenceEquals(format.Paragraph.Tabs, definition.Patch.Paragraph.Tabs);
+
     public static IEnumerable<Style> Select(TextStyles styles, CancellationToken cancellationToken)
     {
         var overlaps = (Quote: false, FirstLine: false, BodyIndent: false);
