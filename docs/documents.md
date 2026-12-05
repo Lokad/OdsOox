@@ -917,9 +917,9 @@ point on acceptance. Dangling references, crossing markers and other variable bi
 need loss permission.
 
 With loss permission, a once-used inline body deletion can keep footnotes and endnotes
-alongside plain text or direct named text spans. Note paragraphs and their direct named
-text spans can contain explicit spaces, tabs and line breaks. Custom marks must contain one to ten UTF-16 units
-without whitespace or control characters. References,
+alongside plain text or direct named text spans. Note paragraphs keep two levels of named
+text spans, explicit spaces, tabs, line breaks and direct HTTP(S) links. Custom marks must
+contain one to ten UTF-16 units without whitespace or control characters. References,
 bodies and text share one review action. Word can count pending automatic notes when
 numbering later notes. Writer can lose custom marks when reopening ODT history or keep
 them as separate text in DOCX. References to its ambiguous historical note placeholder

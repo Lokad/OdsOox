@@ -632,6 +632,83 @@ public sealed class DocumentDeletionTests
         Assert.Contains("numbering later notes", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task HistoricalNoteNestedTextStylesKeepTheOuterEmphasis()
+    {
+        const string styles = """
+            <office:styles>
+              <style:style style:name="Accent" style:family="text">
+                <style:text-properties fo:color="#245fc9" fo:font-weight="bold"/>
+              </style:style>
+              <style:style style:name="Inner" style:family="text">
+                <style:text-properties fo:color="#9e184d" fo:font-style="italic"/>
+              </style:style>
+            </office:styles>
+            """;
+        const string paragraph = """
+            <text:p><text:span text:style-name="Accent">First <text:span text:style-name="Inner">nested</text:span> last</text:span></text:p>
+            """;
+        var note = TextDocumentNoteTests.Note("footnote", "1", paragraph, "");
+        var body = Content("<text:p>Before <text:change text:change-id='d'/>After</text:p>",
+            Deletion($"<text:p>Removed {note}<text:s/>together </text:p>"), null);
+        using var input = Package(body, "", styles);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var noteParagraph = ReadHistoricalNoteParagraph(zip, "footnote");
+            Assert.Equal("First nested last", Text(noteParagraph));
+            var runs = noteParagraph.Elements(W + "r").Where(run => run.Element(W + "t") is not null).ToArray();
+            Assert.Equal(3, runs.Length);
+            var parent = runs[0].Element(W + "rPr");
+            var inner = runs[1].Element(W + "rPr");
+            Assert.NotNull(parent);
+            Assert.NotNull(inner);
+            Assert.True(XNode.DeepEquals(parent, runs[2].Element(W + "rPr")));
+            Assert.NotNull(inner.Element(W + "b"));
+            Assert.Contains(Read(zip, "word/styles.xml").Descendants(W + "style"), native =>
+                (string?)native.Attribute(W + "styleId") == (string?)inner.Element(W + "rStyle")?.Attribute(W + "val")
+                && (string?)native.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val") == "9E184D"
+                && native.Element(W + "rPr")?.Element(W + "i") is not null);
+        });
+        Assert.Contains("numbering later notes", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task HistoricalNoteWebLinksKeepSeparateStoryRelationships()
+    {
+        const string footTarget = "https://example.invalid/ref#foot";
+        const string endTarget = "http://example.invalid/ref#end";
+        var foot = TextDocumentNoteTests.Note("footnote", "1",
+            $"<text:p>See <text:a xlink:type='simple' xlink:href='{footTarget}'>foot</text:a></text:p>", "");
+        var end = TextDocumentNoteTests.Note("endnote", "i",
+            $"<text:p>See <text:a xlink:actuate='onRequest' xlink:href='{endTarget}'>end</text:a></text:p>", "");
+        using var input = Source("<text:p>Before <text:change text:change-id='d'/>After</text:p>",
+            Deletion($"<text:p>Removed {foot}<text:s/>with {end}</text:p>"), null);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            XNamespace package = "http://schemas.openxmlformats.org/package/2006/relationships";
+            XNamespace relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+            foreach (var (family, caption, target) in new[] { ("footnote", "foot", footTarget), ("endnote", "end", endTarget) })
+            {
+                var note = ReadHistoricalNoteParagraph(zip, family);
+                Assert.Equal($"See {caption}", Text(note));
+                var link = Assert.Single(note.Descendants(W + "hyperlink"), anchor => Text(anchor) == caption);
+                var binding = (string?)link.Attribute(relationships + "id");
+                Assert.NotNull(binding);
+                var relation = Assert.Single(Read(zip, $"word/_rels/{family}s.xml.rels").Descendants(package + "Relationship"),
+                    item => (string?)item.Attribute("Id") == binding);
+                Assert.Equal(target, (string?)relation.Attribute("Target"));
+                Assert.Equal("External", (string?)relation.Attribute("TargetMode"));
+                Assert.DoesNotContain(Read(zip, "word/_rels/document.xml.rels").Descendants(package + "Relationship"),
+                    item => (string?)item.Attribute("Target") == target);
+            }
+        });
+        Assert.Contains("numbering later notes", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
     private static XElement ReadHistoricalNoteParagraph(ZipArchive zip, string family)
     {
         var deletion = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "del"));
