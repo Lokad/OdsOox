@@ -188,49 +188,88 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private string? TryCompileMixedLiveNumericCountIfs(MappedCall call, string firstRange)
+    private string? TryCompileMixedLiveNumericCriteria(MappedCall call, int offset, string basis)
     {
-        if (call.Name != "COUNTIFS" || call.Arguments.Count != 4 || !IsCalcWorksheetFormula()
-            || !IsLocalCriteriaVector(call.Arguments[0], out var height)
-            || !IsLocalCriteriaVector(call.Arguments[2], out var secondHeight) || secondHeight != height)
+        var count = offset == 0;
+        if (call.Name is not ("COUNTIFS" or "SUMIFS" or "AVERAGEIFS") || call.Arguments.Count != offset + 4
+            || !IsCalcWorksheetFormula()
+            || !IsLocalCriteriaVector(call.Arguments[offset], out var height)
+            || !IsLocalCriteriaVector(call.Arguments[offset + 2], out var secondHeight) || secondHeight != height
+            || !count && (!IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) || valueHeight != height))
         { return null; }
 
-        var equality = ReadBareNumericCriterion(call, 1);
+        var equality = ReadBareNumericCriterion(call, offset + 1);
         var equalityFirst = equality is not null;
-        equality ??= ReadBareNumericCriterion(call, 3);
+        equality ??= ReadBareNumericCriterion(call, offset + 3);
         if (equality is not { } exact
-            || ReadLiveOrderedCriterion(call, equalityFirst ? 3 : 1) is not { } ordered
+            || ReadLiveOrderedCriterion(call, offset + (equalityFirst ? 3 : 1)) is not { } ordered
             || ordered.Reference.Contains('!'))
         { return null; }
 
-        var secondRange = TokenText(call.Arguments[2]);
+        var firstRange = count ? basis : TokenText(call.Arguments[offset]);
+        var secondRange = TokenText(call.Arguments[offset + 2]);
         var (exactRange, orderedRange) = equalityFirst ? (firstRange, secondRange) : (secondRange, firstRange);
+        var reduction = count
+            ? CompileMixedLiveNumericCount(exactRange, exact.Input, orderedRange, ordered)
+            : CompileMixedLiveNumericReduction(call.Name, basis, exactRange, exact.Input, orderedRange, ordered);
+        var size = $"ROWS({firstRange})=ROWS({secondRange})";
+        if (!count) { size = $"AND({size},ROWS({basis})=ROWS({firstRange}))"; }
+        var sized = $$"""IF({{size}},{{reduction}},VALUE("range size"))""";
+        if (!count) { sized = GuardCriteriaReference($"ISREF({basis})", sized); }
+        var exactPair = (exact.Input, exact.Reference, Range: exactRange);
+        var orderedPair = (ordered.Input, ordered.Reference, Range: orderedRange);
+        var (first, last) = equalityFirst ? (exactPair, orderedPair) : (orderedPair, exactPair);
+        var excel = GuardLiveNumericCriterion(last.Input, last.Reference, last.Range,
+            GuardLiveNumericCriterion(first.Input, first.Reference, first.Range, sized));
+        var firstText = equalityFirst ? exact.Input : ordered.Text;
+        var lastText = equalityFirst ? ordered.Text : exact.Input;
+        var native = NativeCall(call.Name, count
+            ? [firstRange, firstText, secondRange, lastText]
+            : [basis, firstRange, firstText, secondRange, lastText]);
+        var valueReference = count ? "" : $",ISREF({basis})";
+        var calc = $"IFERROR(AND({CalcRegexAvailable},ISREF({first.Reference}),ISREF({last.Reference}){valueReference}),FALSE())";
+        var expression = $"IF({calc},{native},{excel})";
+        if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
+        arrayFormula = true;
+        context.Unsupported($"The XLSX {call.Name} retains one live numeric equality and one live ordered criterion. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.");
+        return expression;
+    }
+
+    private static string CompileMixedLiveNumericCount(string exactRange, string equality, string orderedRange, LiveOrderedCriterion ordered)
+    {
         var scope = new LetScope("_xlpm.criteria.", nested: false);
         var orderedMask = BindOrderedCriteriaMatch(scope, orderedRange, ordered.Comparison, ordered.Input, separateValues: false);
         const string row = "_xlpm.numeric.row";
         var entry = new LetScope("_xlpm.numeric.", nested: false);
         var position = $"INDEX({exactRange},{row},1)";
         var sample = entry.Bind("value", position);
-        var number = scope.Bind("equals", exact.Input);
+        var number = scope.Bind("equals", equality);
         var typed = entry.Finish(BareNumericCriteriaMatch(sample, number), logical: false, out _);
         var point = FutureCall("LAMBDA", [row, $"IF(ISBLANK({position}),0,{typed})"]);
         var exactMask = $"_xlfn.MAP(_xlfn.SEQUENCE(ROWS({exactRange})),{point})";
-        var reduction = scope.Finish($"SUMPRODUCT(({orderedMask})*({exactMask}))", logical: false, out _);
+        return scope.Finish($"SUMPRODUCT(({orderedMask})*({exactMask}))", logical: false, out _);
+    }
 
-        var sized = $$"""IF(ROWS({{firstRange}})=ROWS({{secondRange}}),{{reduction}},VALUE("range size"))""";
-        var exactPair = (exact.Input, exact.Reference, Range: exactRange);
-        var orderedPair = (ordered.Input, ordered.Reference, Range: orderedRange);
-        var (first, last) = equalityFirst ? (exactPair, orderedPair) : (orderedPair, exactPair);
-        var excel = GuardLiveNumericCriterion(last.Input, last.Reference, last.Range,
-            GuardLiveNumericCriterion(first.Input, first.Reference, first.Range, sized));
-        var native = NativeCall(call.Name, [firstRange, equalityFirst ? exact.Input : ordered.Text,
-            secondRange, equalityFirst ? ordered.Text : exact.Input]);
-        var calc = $"IFERROR(AND({CalcRegexAvailable},ISREF({first.Reference}),ISREF({last.Reference})),FALSE())";
-        var expression = $"IF({calc},{native},{excel})";
-        if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
-        arrayFormula = true;
-        context.Unsupported("The XLSX COUNTIFS retains one live numeric equality and one live ordered criterion. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.");
-        return expression;
+    private static string CompileMixedLiveNumericReduction(string function, string values, string exactRange, string equality,
+        string orderedRange, LiveOrderedCriterion ordered)
+    {
+        // Keep the equality operand numeric. Only the ordered criterion passes through Calc's decimal spelling.
+        var scope = new LetScope("_xlpm.", nested: false);
+        var raw = scope.Bind("raw", ordered.Input);
+        var rendered = scope.Bind("t.text", BindCalcNumberText(scope, "t.", raw, pointwise: false, out var integral));
+        var threshold = scope.Bind("threshold", BindOrderedCriteriaThreshold(scope, raw, rendered, integral));
+        const string key = "_xlpm.key";
+        const string bound = "_xlpm.bound";
+        var compare = new LetScope(scope.Prefix, nested: false);
+        var (available, difference) = BindComparisonDifference(compare, key, bound, unscaledComparison: false, out var sign);
+        var signed = compare.Finish($"IF({available},{difference},{sign}-SIGN({bound}))", logical: false, out _);
+        var compareNumbers = scope.Bind("match", FutureCall("LAMBDA", [key, bound, signed]));
+        var mask = scope.Bind("sel", $"{Match(exactRange, equality, "=")}*{Match(orderedRange, threshold, ordered.Comparison)}");
+        var result = CompileCriteriaGroupReduction(function, mask, values, "_xlpm.val");
+        return scope.Finish("_xlfn.LET(" + result + ")", logical: false, out _);
+
+        string Match(string range, string numeric, string comparison)
+            => $"IF({NumericCriteriaKey(range)},--({compareNumbers}(IFERROR({range}*1,0),{numeric}){comparison}0),0)";
     }
 
     private static string GuardLiveNumericCriterion(string input, string reference, string range, string value)
@@ -664,7 +703,7 @@ internal sealed partial class OpenFormula
         if (wholeCell)
         {
             if (TryCompilePairedBareNumericCriteria(call, first, basis.Value.Text) is { } equality) { return equality; }
-            if (TryCompileMixedLiveNumericCountIfs(call, basis.Value.Text) is { } mixed) { return mixed; }
+            if (TryCompileMixedLiveNumericCriteria(call, first, basis.Value.Text) is { } mixed) { return mixed; }
             if (TryCompileSingleOrderedCriteria(call, basis.Value.Text) is { } singlePair) { return singlePair; }
             if (TryCompileThreeLiveOrderedCriteria(call, first, basis.Value.Text) is { } three) { return three; }
             if (TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text) is { } ordered) { return ordered; }
