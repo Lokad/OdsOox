@@ -102,6 +102,7 @@ internal readonly record struct ChartAxis(ChartGridlines Gridlines, bool Reverse
     public ChartTicks Ticks { get; init; }
     public bool Hidden { get; init; }
     public bool IsDate { get; init; }
+    public bool NumberFormatSourceLinked { get; init; }
     public ChartDateIntervals? DateIntervals { get; init; }
 }
 internal readonly record struct SecondaryChartAxis(ChartAxis Axis, int FirstSeries);
@@ -1456,7 +1457,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             || secondarySeriesStart != 1 || series.Count != 2))
         {
             context.Unsupported(dateCategory
-                ? "A dual-scale column date axis requires an automatic clustered plot with one series per axis, default spacing, overlapping axis groups, a shared source-linked calendar range, automatic spacing or whole intervals in one unit, and an implicit hidden category mirror. The chart is omitted."
+                ? "A dual-scale column date axis requires an automatic clustered plot with one series per axis, default spacing, overlapping axis groups, a shared worksheet calendar range with a linked or fixed date format, automatic spacing or whole intervals in one unit, and an implicit hidden category mirror. The chart is omitted."
                 : "A secondary column axis requires an automatic clustered worksheet plot with one series per axis, shared text categories, default spacing and overlapping axis groups. The chart is omitted.");
             return null;
         }
@@ -1498,7 +1499,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var xFormat = numericX ? AxisFormat(xAxis?.Style, null) : dateCategoryFormat;
         var yFormat = circular ? null : AxisFormat(yAxis?.Style, grouping == ChartGrouping.PercentStacked ? "0%" : null);
         var primaryX = BuildAxis(xAxis, numericX, xFormat, false) with
-        { IsDate = dateCategoryFormat is not null, DateIntervals = dateCategoryFormat is not null ? dateIntervals : null };
+        {
+            IsDate = dateCategoryFormat is not null,
+            NumberFormatSourceLinked = dateCategoryFormat is not null && xAxis?.Style?.LinkNumberFormat == true,
+            DateIntervals = dateCategoryFormat is not null ? dateIntervals : null
+        };
         var primaryY = BuildAxis(yAxis, true, yFormat, false);
         SecondaryChartAxis? alternate = null;
         if (secondarySeriesStart is { } first && secondaryYAxis is { } secondaryValue)
@@ -1550,8 +1555,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             var datePlot = qualifiedDateLinePlot || qualifiedDateColumnPlot
                 || dualColumns && qualifiedSecondaryColumnPlot && SupportsDualDateIntervals(dateIntervals);
-            if (!dateCategory || !qualifiedDateIntervals || xAxis?.Style is not
-                { DataStyle: { } name, LinkNumberFormat: true, Scale: { Logarithmic: false, Minimum: null, Maximum: null },
+            var formatLink = xAxis?.Style?.LinkNumberFormat;
+            if (!dateCategory || !qualifiedDateIntervals || formatLink is null || formatLink == false && !dualColumns
+                || xAxis?.Style is not { DataStyle: { } name, Scale: { Logarithmic: false, Minimum: null, Maximum: null },
                     Ticks: { MajorInterval: null, MinorDivisor: null } }
                 || numberFormats?.FindDefinition(new(false, name)) is not { Kind: NumberFormatKind.Date, Picture: { ExtendedCode: null } picture }
                 || !hasStockVolume && (!datePlot || categories is not { IsRectangle: false } dates

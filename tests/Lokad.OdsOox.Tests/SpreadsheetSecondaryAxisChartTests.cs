@@ -341,7 +341,7 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
             "years" => ("years", "3", "months", "1"),
             "whole months" => ("months", "3", "months", "1"),
             "monthly minor only" => (null, null, "months", "2"),
-            "yearly pair" => ("years", "2", "years", "1"),
+            "yearly pair" or "yearly detached format" => ("years", "2", "years", "1"),
             "yearly major only" => ("years", "2", null, null),
             "yearly minor only" => (null, null, "years", "2"),
             _ => default
@@ -358,12 +358,28 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
         if (profile == "authored mirror") { AddCategoryMirror(chart, false).Attribute(calc + "axis-type")?.Remove(); }
         var style = chart.Descendants(Style + "style").Single(item => (string?)item.Attribute(Style + "name") == "Axis");
         style.SetAttributeValue(Style + "data-style-name", "Calendar");
-        Assert.Single(style.Elements(Style + "chart-properties"))
-            .SetAttributeValue(Chart + "link-data-style-to-source", profile != "detached format");
-        style.AddBeforeSelf(new XElement(number + "date-style", new XAttribute(Style + "name", "Calendar"),
-            new XElement(number + "year", new XAttribute(number + "style", "long")), new XElement(number + "text", "-"),
-            new XElement(number + "month", new XAttribute(number + "style", "long")), new XElement(number + "text", "-"),
-            new XElement(number + "day", new XAttribute(number + "style", "long"))));
+        var detached = profile is "detached format" or "yearly detached format";
+        var axisProperties = Assert.Single(style.Elements(Style + "chart-properties"));
+        axisProperties.SetAttributeValue(Chart + "link-data-style-to-source", !detached);
+        if (profile == "fixed date bounds")
+        {
+            axisProperties.SetAttributeValue(Chart + "minimum", "45658");
+            axisProperties.SetAttributeValue(Chart + "maximum", "45669");
+        }
+        var year = new XElement(number + "year", new XAttribute(number + "style", "long"));
+        var dateStyle = new XElement(number + "date-style", new XAttribute(Style + "name", "Calendar"));
+        if (detached)
+        {
+            dateStyle.Add(new XElement(number + "month", new XAttribute(number + "textual", "true")),
+                new XElement(number + "text", " "), year);
+        }
+        else
+        {
+            dateStyle.Add(year, new XElement(number + "text", "-"),
+                new XElement(number + "month", new XAttribute(number + "style", "long")), new XElement(number + "text", "-"),
+                new XElement(number + "day", new XAttribute(number + "style", "long")));
+        }
+        style.AddBeforeSelf(dateStyle);
         SpreadsheetChartTests.Write(zip, part, chart);
 
         var sheet = SpreadsheetConversionTests.ReadXml(zip, "content.xml");
@@ -456,8 +472,29 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
     }
 
     [Theory]
+    [InlineData("detached format", null)]
+    [InlineData("yearly detached format", "years")]
+    public async Task DualColumnCalendarKeepsAnIndependentDateCaptionFormat(string profile, string? timeUnit)
+    {
+        using var source = await WithDualCalendarAsync(profile, MakeDualColumns);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var date = Assert.Single(chart.Descendants(NativeChart + "dateAx"));
+        var format = Assert.Single(date.Elements(NativeChart + "numFmt"));
+        Assert.Equal("0", (string?)format.Attribute("sourceLinked"));
+        Assert.Equal("mmm\" \"yyyy", (string?)format.Attribute("formatCode"));
+        Assert.Equal(timeUnit, (string?)date.Element(NativeChart + "majorTimeUnit")?.Attribute("val"));
+        Assert.Equal(timeUnit, (string?)date.Element(NativeChart + "minorTimeUnit")?.Attribute("val"));
+        Assert.Equal(2, chart.Descendants(NativeChart + "barChart").Count());
+        Assert.All(chart.Descendants(NativeChart + "cat"), categories =>
+            Assert.Equal("'Chart data'!$A$2:$A$4", categories.Element(NativeChart + "numRef")?.Element(NativeChart + "f")?.Value));
+    }
+
+    [Theory]
     [InlineData("years")]
-    [InlineData("detached format")]
+    [InlineData("fixed date bounds")]
     public async Task UnqualifiedDualColumnDatesKeepTheChartOmissionDiagnostic(string profile)
     {
         using var source = await WithDualCalendarAsync(profile, MakeDualColumns);

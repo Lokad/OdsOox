@@ -1480,9 +1480,10 @@ empty style sections and preserve the generator as a workbook application proper
   paint, which defaults to light blue with black outlines. Rectangular categories keep editable
   levels when every value series uses one direction and matches their point count.
   Automatic worksheet-linked clustered columns can use one series per value axis with shared
-  text or source-linked date categories and default spacing. Primary columns come first. The two
-  groups overlap at each category and keep separate value scales. The date axis uses an implicit
-  hidden mirror. Major and minor spacing can independently be automatic or fixed in whole days,
+  text or date categories and default spacing. Primary columns come first. The two groups overlap
+  at each category and keep separate value scales. The date axis uses an implicit hidden mirror.
+  Date captions can use the worksheet format or their own fixed date format. Major and minor
+  spacing can independently be automatic or fixed in whole days,
   months or years, with the same unit when both are fixed. Mixed units, authored side-by-side
   separation and other dual-axis layouts require loss permission.
 - **Areas** use categories at tick marks, solid fills and outlines, and overlapping, stacked or

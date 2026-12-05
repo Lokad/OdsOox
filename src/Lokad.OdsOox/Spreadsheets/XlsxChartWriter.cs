@@ -555,7 +555,7 @@ internal static class XlsxChartWriter
             if (axis.Title is { } title) { await TitleAsync(title).ConfigureAwait(false); }
             if (axis.NumberFormat is { } numberFormat)
             {
-                await NumberFormatAsync(numberFormat, axis.IsDate).ConfigureAwait(false);
+                await NumberFormatAsync(numberFormat, axis.NumberFormatSourceLinked).ConfigureAwait(false);
             }
             await TickMarkAsync("majorTickMark", axis.Ticks.Major).ConfigureAwait(false);
             await TickMarkAsync("minorTickMark", axis.Ticks.Minor).ConfigureAwait(false);
