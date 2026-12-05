@@ -235,7 +235,9 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                     && rowHeight is null && cellFormat.Vertical is null or "top";
                 var horizontalInsets = Inset(cellFormat.PaddingLeft, cellFormat.Left ?? format.Left)
                     + Inset(cellFormat.PaddingRight, cellFormat.Right ?? format.Right);
-                var namedTabWidth = supportsNamedIndents && format.Alignment == "left"
+                var tabGridAlignment = format.Alignment == "left"
+                    || format.Alignment == "center" && columns.Count > 1 && format.Width <= namedIndentBodyWidth;
+                var namedTabWidth = supportsNamedIndents && tabGridAlignment
                     && format.LeftMargin is null or 0 && width is > 0 && width <= namedIndentBodyWidth
                     ? width.Value - horizontalInsets : 0;
                 var layout = new TableCellLayout(cellFormat.Vertical is "center" or "bottom", supportsNamedIndents, namedTabWidth,

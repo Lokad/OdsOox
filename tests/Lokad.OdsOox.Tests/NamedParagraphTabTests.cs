@@ -251,7 +251,15 @@ public sealed class NamedParagraphTabTests
     }
 
     [Fact]
-    public async Task FixedGridKeepsNamedTabsOnlyInTheFittingCell()
+    public Task FixedGridKeepsNamedTabsOnlyInTheFittingCell() => AssertFixedGrid("left", 300, true);
+
+    [Theory]
+    [InlineData(300, true)]
+    [InlineData(500, false)]
+    public Task CenteredFixedGridKeepsNamedTabsWhenTheTableAndCellFit(int wideWidth, bool inherits) =>
+        AssertFixedGrid("center", wideWidth, inherits);
+
+    private static async Task AssertFixedGrid(string alignment, int wideWidth, bool inherits)
     {
         const string body = """
             <table:table table:style-name="Fixed">
@@ -263,12 +271,12 @@ public sealed class NamedParagraphTabTests
               </table:table-row>
             </table:table>
             """;
-        const string table = """
+        var table = $"""
             <style:style style:name="Fixed" style:family="table">
-              <style:table-properties table:align="left" style:width="450pt"/>
+              <style:table-properties table:align="{alignment}" style:width="{wideWidth + 150}pt"/>
             </style:style>
             <style:style style:name="Wide" style:family="table-column">
-              <style:table-column-properties style:column-width="300pt"/>
+              <style:table-column-properties style:column-width="{wideWidth}pt"/>
             </style:style>
             <style:style style:name="Narrow" style:family="table-column">
               <style:table-column-properties style:column-width="150pt"/>
@@ -283,10 +291,11 @@ public sealed class NamedParagraphTabTests
         var narrow = Paragraph(doc, "narrow");
         Assert.Equal(Id(child), Binding(wide));
         Assert.Equal(Id(child), Binding(narrow));
-        Assert.Empty(TabStops(child));
-        Assert.Empty(TabStops(wide));
-        Assert.Null(wide.Element(W + "pPr")?.Element(W + "ind"));
-        Assert.Equal(["left:1440", "center:3360"], TabStops(narrow));
+        string[] stops = ["left:1440", "center:3360"];
+        Assert.Equal(inherits ? [] : stops, TabStops(child));
+        Assert.Equal(inherits ? [] : stops, TabStops(wide));
+        Assert.Equal(inherits ? null : "180", (string?)wide.Element(W + "pPr")?.Element(W + "ind")?.Attribute(W + "firstLine"));
+        Assert.Equal(stops, TabStops(narrow));
         Assert.Equal("180", (string?)narrow.Element(W + "pPr")?.Element(W + "ind")?.Attribute(W + "firstLine"));
     }
 

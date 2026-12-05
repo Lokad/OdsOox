@@ -486,8 +486,9 @@ conditional styles and broader heading references remain outside the profile.
   contiguous leading headers, fills, padding and basic borders stay native. Fixed widths
   support weights. Fixed and minimum heights inherit separately. Optimal rows grow from their
   minima. Heights max out at 31,680 twips. Fixed heights round to at least one twip.
-  In direct paragraphs of qualified left-aligned, fixed-width body tables, named absolute
-  tabs and inherited indents stay editable when the stops fit the individual cell.
+  In direct paragraphs of qualified fixed-width body tables, named absolute tabs and inherited
+  indents stay editable when the stops fit the cell. This covers left-aligned tables and centered
+  tables with multiple absolute columns whose total width fits the body.
   An immediate named child can keep local bold, italic or opaque text color while
   inheriting those tab stops and indents.
 
