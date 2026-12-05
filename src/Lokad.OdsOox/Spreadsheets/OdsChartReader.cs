@@ -1127,6 +1127,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var qualifiedLocalScatterPlot = false;
         var qualifiedLocalBubblePlot = false;
         var qualifiedLocalRadarPlot = false;
+        var explicitLocalRadarGap = false;
         ChartBlankMode? localScatterBlankMode = null;
         var stackedLocalAreaByRows = false;
         var horizontalBars = false;
@@ -1292,6 +1293,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     && style?.BlankMode is (null or ChartBlankMode.Gap);
                 qualifiedLocalRadarPlot = localRadar && !unknownLocalOrientation && rowSeriesStyle is null
                     && plainLegendPlot && style?.HasThreeDimensionalProperty != true && !manualPosition && !manualSize;
+                explicitLocalRadarGap = qualifiedLocalRadarPlot && lineRadar && style?.BlankMode == ChartBlankMode.Gap;
                 localScatterBlankMode = style?.BlankMode;
                 manualLayout = ManualLayout(rectangle, coordinateRegion.HasValue, manualPosition, manualSize);
             }
@@ -1659,7 +1661,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 : localBubble ? (xAxis?.CategoriesSeen != true || categories is not null) && MatchesLocalBubbleData(localData, categories, series)
                 : MatchesLocalData(localData, categories, series, nonnegativeValues: grouping == ChartGrouping.PercentStacked,
                     allowMissingValues: localLine || sparseClusteredLocalBarPlot
-                        || qualifiedLocalBarPlot && grouping != ChartGrouping.Standard));
+                        || qualifiedLocalBarPlot && grouping != ChartGrouping.Standard,
+                    allowSingleInteriorGap: explicitLocalRadarGap && series.Count == 2 && series[0].Marker.Symbol is not null
+                        && series[0].Stroke.Visible != false && localData.PointCount >= 4));
 
         bool HasLocalBubbleAxis(ChartAxisSource? axis) => axis is not null && (axis.Style?.DataStyle is not { } name
             || numberFormats?.FindDefinition(new(false, name)) is

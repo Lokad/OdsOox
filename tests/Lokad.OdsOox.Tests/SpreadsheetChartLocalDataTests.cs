@@ -762,6 +762,72 @@ public sealed class SpreadsheetChartLocalDataTests
         }
     }
 
+    [Theory]
+    [InlineData("leave-gap", 2, null, true)]
+    [InlineData("use-zero", 2, null, false)]
+    [InlineData("ignore", 2, null, false)]
+    [InlineData(null, 2, null, false)]
+    [InlineData("leave-gap", 1, null, false)]
+    [InlineData("leave-gap", 4, null, false)]
+    [InlineData("leave-gap", 2, 3, false)]
+    public async Task ChartLocalRadarKeepsOneExplicitInteriorGap(string? blanks, int firstGap, int? secondGap, bool retained)
+    {
+        using var source = await LocalRadarAsync("radar", false, "points-connected");
+        using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
+        {
+            var doc = SpreadsheetConversionTests.ReadXml(zip, Part);
+            var plot = Assert.Single(doc.Descendants(OdfChart + "plot-area"));
+            var plotStyle = SpreadsheetChartTests.StyleProperties(doc, plot, "RadarGap");
+            plotStyle.SetAttributeValue(OdfChart + "treat-empty-cells", blanks);
+            foreach (var range in plot.Descendants().Attributes().Where(a => a.Name == OdfChart + "values-cell-range-address"
+                || a.Name == Table + "cell-range-address"))
+            { range.Value = range.Value[..^1] + "5"; }
+            var table = Assert.Single(doc.Descendants(Table + "table"));
+            var rows = table.Descendants(Table + "table-row").ToArray();
+            Assert.Equal(4, rows.Length);
+            var fourth = new XElement(rows[3]);
+            Assert.Single(fourth.Elements(Table + "table-cell").First().Elements(Text + "p")).Value = "Q4";
+            rows[3].AddAfterSelf(fourth);
+            SetGap(firstGap == 4 ? fourth : rows[firstGap]);
+            if (secondGap is { } index) { SetGap(rows[index]); }
+            SpreadsheetChartTests.Write(zip, Part, doc);
+        }
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        var warning = Assert.Single(diagnostics.Diagnostics).Message;
+        if (!retained)
+        {
+            Assert.Contains("The chart is omitted", warning, StringComparison.Ordinal);
+            using var omitted = new ZipArchive(output, ZipArchiveMode.Read);
+            Assert.Null(omitted.GetEntry("xl/charts/chart1.xml"));
+            return;
+        }
+        Assert.Contains("Calc can reverse the category order", warning, StringComparison.Ordinal);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var workbook = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(workbook, "xl/charts/chart1.xml");
+        Assert.Empty(chart.Descendants(C + "f"));
+        Assert.Equal("gap", (string?)Assert.Single(chart.Descendants(C + "dispBlanksAs")).Attribute("val"));
+        var series = chart.Descendants(C + "ser").ToArray();
+        Assert.Equal(2, series.Length);
+        Assert.Equal(new[] { "Q1", "Edited quarter", "Q3", "Q4" }, Points(series[0], "strLit"));
+        var values = Assert.Single(series[0].Descendants(C + "numLit"));
+        Assert.Equal("4", (string?)values.Element(C + "ptCount")?.Attribute("val"));
+        Assert.Equal(new[] { "0", "2", "3" }, values.Elements(C + "pt").Select(point => (string?)point.Attribute("idx")));
+        Assert.Equal(new[] { "8", "13", "14", "14" }, Points(series[1], "numLit"));
+
+        static void SetGap(XElement row)
+        {
+            var cell = row.Elements(Table + "table-cell").ElementAt(1);
+            cell.SetAttributeValue(Office + "value", "NaN");
+            Assert.Single(cell.Elements(Text + "p")).Value = "NaN";
+        }
+    }
+
     private static async Task<MemoryStream> LocalRadarAsync(string kind, bool reverse, string? markerMode)
     {
         var source = await LocalChartAsync("Plan", "72.125", "complete");

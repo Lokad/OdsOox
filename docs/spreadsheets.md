@@ -1517,6 +1517,8 @@ name starts its row. XLSX retains the bindings and the editor chooses the displa
   marker-only plots keep editable square or diamond markers of equal width and height.
   Connected series retain separately editable solid lines with the same initial color as their markers.
   Calc recolors both when the series color changes. An Excel line-color edit can leave marker paint unchanged.
+  With explicit gaps, two connected marked series can keep one interior blank value across at
+  least four categories. The blank breaks the connecting line at that spoke.
   These plots require loss permission because Calc can reverse the spokes on XLSX resave.
   The initial spoke order and editable values survive conversion.
 - **Local areas** use zero for empty cells. Row-oriented stacks require explicit
