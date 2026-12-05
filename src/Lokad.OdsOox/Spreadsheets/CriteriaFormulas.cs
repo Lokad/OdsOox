@@ -280,8 +280,9 @@ internal sealed partial class OpenFormula
         var compare = $"IF({available},SIGN({difference}),SIGN({key})-SIGN({threshold}))";
         var mask = scope.Finish($"IF({valid},--({direction}*{compare}>={inclusive}),0)", logical: false, out _);
         var predicate = FutureCall("LAMBDA", [valid, key, rawParameter, direction, inclusive, mask]);
+        var data = call.Name is MinIfs or MaxIfs ? scope.Prefix + "samples" : "_xlpm.val";
         var reduction = hasValues
-            ? CompilePairedOrderedReduction(call.Name, selected, values, scope.Prefix + "samples")
+            ? CompilePairedOrderedReduction(call.Name, selected, values, data)
             : $"SUMPRODUCT({selected})";
         var excel = $"_xlfn.LET({matcher},{predicate},{selected},{Match(firstRange, first)}*{Match(secondRange, second)},{reduction})";
         var size = hasValues ? $",ROWS({values})=ROWS({firstRange})" : "";
@@ -323,11 +324,12 @@ internal sealed partial class OpenFormula
 
     private static string CompilePairedOrderedReduction(string function, string mask, string values, string data)
     {
-        const string firstError = "_xlpm.firsterr";
+        var isExtremum = function is MinIfs or MaxIfs;
+        var firstError = isExtremum ? "_xlpm.firsterr" : "_xlpm.err";
         var sample = $$"""{{data}},IF({{mask}},IF(ISBLANK({{values}}),"",{{values}}),"")""";
-        var lookup = $"{firstError},MATCH(1,--ISERROR({data}),0)";
+        var match = $"MATCH(1,--ISERROR({data}),0)";
         var found = $"INDEX({data},{firstError},1)";
-        if (function is MinIfs or MaxIfs)
+        if (isExtremum)
         {
             // Excel can collapse a singleton to a scalar. Read its error directly
             // and keep excluded text out of a scalar call to MIN/MAX.
@@ -335,12 +337,14 @@ internal sealed partial class OpenFormula
             var single = AggregateNumericValues(data, "0");
             var multiple = AggregateNumericValues(data, "\"\"");
             return $"{sample},IF(ROWS({values})=1,IF(ISERROR({data}),{data},{single}),"
-                + $"_xlfn.LET({lookup},IF(ISNA({firstError}),{extremum}({multiple}),{found})))";
+                + $"_xlfn.LET({firstError},{match},IF(ISNA({firstError}),{extremum}({multiple}),{found})))";
         }
 
-        // Read the first selected error before reducing the numeric and logical samples.
+        // MATCH does not find a scalar error mask after a live range shrinks to one row.
+        // Return its position explicitly so the existing INDEX keeps the selected error.
+        var position = $"IF(ROWS({values})=1,IF(ISERROR({data}),1,#N/A),{match})";
         var reduction = CompensatedNumericReduction(data, "_xlpm.a", average: function == "AVERAGEIFS");
-        return $"{sample},{lookup},IF(ISNA({firstError}),{reduction},{found})";
+        return $"{sample},{firstError},{position},IF(ISNA({firstError}),{reduction},{found})";
     }
 
     private string? FinishLiveOrderedAverage(string name, string expression)

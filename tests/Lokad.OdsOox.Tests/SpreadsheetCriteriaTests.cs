@@ -334,7 +334,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Equal("999", cell.Element(S + "v")?.Value);
         Assert.Contains("""SUMIFS(C2:C9,A2:A9,">="&N(F2),B2:B9,"<="&N(F3))""", formula.Value);
         Assert.Contains("ROWS(C2:C9)=ROWS(A2:A9)", formula.Value);
-        Assert.Contains("MATCH(1,--ISERROR(_xlpm.c.0.samples),0)", formula.Value);
+        Assert.Contains("IF(ROWS(C2:C9)=1,IF(ISERROR(_xlpm.val),1,#N/A),MATCH(1,--ISERROR(_xlpm.val),0))", formula.Value);
+        Assert.Contains("INDEX(_xlpm.val,_xlpm.err,1)", formula.Value);
         Assert.Contains("_xlfn.REDUCE(", formula.Value);
         Assert.Contains("IF(_xlpm.an=0,0,", formula.Value);
         Assert.Equal(0, budget.Current);
@@ -387,7 +388,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Equal("999", cell.Element(S + "v")?.Value);
         Assert.StartsWith("IF(IFERROR(AND(IFERROR(_xlfn.ORG.LIBREOFFICE.REGEX", formula.Value, StringComparison.Ordinal);
         Assert.Contains(""",ISREF(C2:C9)),FALSE()),AVERAGEIFS(C2:C9,A2:A9,">="&N(F2),B2:B9,"<="&N(F3)),IF(""", formula.Value);
-        Assert.Contains("MATCH(1,--ISERROR(_xlpm.c.0.samples),0)", formula.Value);
+        Assert.Contains("IF(ROWS(C2:C9)=1,IF(ISERROR(_xlpm.val),1,#N/A),MATCH(1,--ISERROR(_xlpm.val),0))", formula.Value);
+        Assert.Contains("INDEX(_xlpm.val,_xlpm.err,1)", formula.Value);
         Assert.Contains("_xlfn.REDUCE(", formula.Value);
         Assert.Contains("IF(_xlpm.an=0,#DIV/0!,", formula.Value);
         Assert.Contains("/_xlpm.an", formula.Value);
@@ -472,6 +474,26 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
         Assert.Null(cell.Element(S + "f"));
         Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
+    public async Task CalcAverageIfsAtThePreviousFormulaLimitKeepsBothThresholdsLive()
+    {
+        const string source = """AVERAGEIFS([.C99:.C106];[.A2:.A9];">="&N([.F1048569]);[.B2:.B9];"<="&N([.$XFA$1048569]))""";
+        using var input = Input(source);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Contains("retains both live criteria", Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        var retained = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)retained.Attribute("t"));
+        Assert.Equal(8172, retained.Value.Length);
         Assert.Equal(0, budget.Current);
     }
 
