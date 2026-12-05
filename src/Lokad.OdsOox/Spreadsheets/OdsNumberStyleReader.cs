@@ -462,13 +462,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 {
-                    if ((signProfile || textSectionsProfile || CurrencyZeroDashPicture()) && xml.Reader.IsEmptyElement && xml.Is(Style, "map")
+                    if ((signProfile || textSectionsProfile || NamedZeroDashPicture()) && xml.Reader.IsEmptyElement && xml.Is(Style, "map")
                         && xml.Reader.GetAttribute("apply-style-name", Style) is { Length: > 0 } target
                         && xml.FirstUnsupportedAttribute((Style, "condition"), (Style, "apply-style-name")) is null)
                     {
                         var condition = xml.Reader.GetAttribute("condition", Style);
                         var hasExplicitSigns = textSectionsProfile || englishSignLocale && kind == NumberFormatKind.Number
-                            || CurrencyZeroDashPicture();
+                            || NamedZeroDashPicture();
                         if (signProfile && condition == "value()>=0") { nonnegativeStyle = target; }
                         else if (condition == "value()>=1" && scope == StyleScope.Named && signProfile && locale == UsEnglishLocale
                             && kind == NumberFormatKind.Number && signMask == SpreadsheetNumberFormats.ThresholdFractionMask
@@ -725,7 +725,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         if (numericFields == 0 && tokens.All(t => t.Field == '\0'))
         {
             // An unbound zero map still has the numeric fallback of the rejected format.
-            outputKind = omittedFields || signStyle?.Sections is not null && CurrencyZeroDashPicture()
+            outputKind = omittedFields || signStyle?.Sections is not null && NamedZeroDashPicture()
                 ? NumberFormatKind.Number : NumberFormatKind.Literal;
         }
         var picture = mainCode.Length == 0 ? new NumberFormatPicture(omittedFields ? "General" : ";;;", null)
@@ -766,7 +766,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
 
         bool IsGroupedSignFraction(string mask) => englishSignLocale && mask is ("#,##0 ??/??" or "#,##0 ???/???");
 
-        bool CurrencyZeroDashPicture() => !chart && locale is (FrenchLocale or JapaneseLocale) && kind == NumberFormatKind.Number
+        bool NamedZeroDashPicture() => !chart && locale is (FrenchLocale or JapaneseLocale) && kind == NumberFormatKind.Number
             && scope == StyleScope.Named && selection.Name is null && tokens.Count == 1 && tokens[0].Code == "\"–\"";
 
         NumberSignStyle? SignStyle()
@@ -782,7 +782,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 var sectionsMatch = textSectionsProfile
                     ? zeroStyle is not null && signMaps == 3 && textFields == 1 && fill is null
                         && tokens.All(token => token.Field == 't' || token.Code.StartsWith('"'))
-                    : simpleZeroPicture && signMaps == 2 && (locale is not (FrenchLocale or JapaneseLocale) || CurrencyZeroDashPicture());
+                    : simpleZeroPicture && signMaps == 2 && (locale is not (FrenchLocale or JapaneseLocale) || NamedZeroDashPicture());
                 if (positiveStyle is null || negativeStyle is null || !sectionsMatch || signColors != 0 || volatileDiagnostic is not null)
                 { return null; }
                 return new("", locale, null, NumberSectionColor.None, context.Part, null, null)
@@ -810,6 +810,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     (JapaneseLocale, "0" or "#,##0") => "\"￥\"" + signMask,
                     _ => null
                 },
+                NumberFormatKind.Percentage when locale == FrenchLocale && scope == StyleScope.Named
+                    && signMaps == 0 && volatileDiagnostic is not null
+                    && mainCode is (SpreadsheetNumberFormats.FrenchSpacedPercentage or "\"(\"" + SpreadsheetNumberFormats.FrenchSpacedPercentage + "\")\"")
+                    => SpreadsheetNumberFormats.FrenchSpacedPercentage,
                 NumberFormatKind.Percentage => signMask + "%",
                 NumberFormatKind.Number => signMask,
                 _ => null

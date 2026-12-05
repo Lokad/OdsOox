@@ -680,7 +680,7 @@ public sealed class SpreadsheetNumberFormatTests
         const string amount = """<number:number number:decimal-places="0"/><number:text> </number:text>""";
         const string positive = amount + """<number:currency-symbol number:language="fr" number:country="FR">€</number:currency-symbol>""";
         var negative = amount + $"""<number:currency-symbol number:language="{(negativeCountry == "FR" ? "fr" : "de")}" number:country="{negativeCountry}">€</number:currency-symbol>""";
-        return AssertCurrencyZeroDash(("fr", "FR", "EUR"), zeroText, positive, negative, red,
+        return AssertMappedZeroDash(("fr", "FR", "EUR"), zeroText, positive, negative, red,
             qualified ? """0\ [$€-40C];[RED]\(0\ [$€-40C]\);\–""" : null);
     }
 
@@ -699,24 +699,41 @@ public sealed class SpreadsheetNumberFormatTests
             <number:currency-symbol number:language="ja" number:country="JP">{symbol}</number:currency-symbol>
             <number:number number:decimal-places="{precision}" number:grouping="{(grouped ? "true" : "false")}"/>
             """;
-        return AssertCurrencyZeroDash(("ja", "JP", "JPY"), zeroText, Amount(positiveGrouped, "￥"),
+        return AssertMappedZeroDash(("ja", "JP", "JPY"), zeroText, Amount(positiveGrouped, "￥"),
             Amount(negativeGrouped, negativeSymbol), red, expected);
     }
 
-    private static async Task AssertCurrencyZeroDash((string Language, string Country, string Unit) locale,
-        string zeroText, string positiveAmount, string negativeAmount, bool red, string? expected)
+    [Theory]
+    [InlineData("–", " ", 2, true, true)]
+    [InlineData("—", " ", 2, true, false)]
+    [InlineData("–", "", 2, true, false)]
+    [InlineData("–", "\u00a0", 2, true, false)]
+    [InlineData("–", " ", 3, true, false)]
+    [InlineData("–", " ", 2, false, false)]
+    public Task NamedFrenchPercentageSignBranchesKeepTheExactZeroDash(string zeroText, string separator,
+        int negativePrecision, bool red, bool qualified)
     {
+        const string displayLoss = "Excel uses its configured decimal and grouping separators in this regional sign picture.";
+        string Amount(int precision) => $"""<number:number number:decimal-places="{precision}"/><number:text>{separator}%</number:text>""";
+        return AssertMappedZeroDash(("fr", "FR", null), zeroText, Amount(2), Amount(negativePrecision), red,
+            qualified ? """[$-40C]0.00\ %;[RED]\(0.00\ %\);\–""" : null, displayLoss);
+    }
+
+    private static async Task AssertMappedZeroDash((string Language, string Country, string? Unit) locale,
+        string zeroText, string positiveAmount, string negativeAmount, bool red, string? expected, string? displayLoss = null)
+    {
+        var family = locale.Unit is null ? "percentage" : "currency";
         var paint = red ? """<style:text-properties fo:color="#ff0000"/>""" : "";
         var named = $"""
             <office:styles>
-              <number:currency-style style:name="Positive" style:volatile="true" number:language="{locale.Language}" number:country="{locale.Country}">
+              <number:{family}-style style:name="Positive" style:volatile="true" number:language="{locale.Language}" number:country="{locale.Country}">
                 {positiveAmount}
-              </number:currency-style>
-              <number:currency-style style:name="Negative" style:volatile="true" number:language="{locale.Language}" number:country="{locale.Country}">
+              </number:{family}-style>
+              <number:{family}-style style:name="Negative" style:volatile="true" number:language="{locale.Language}" number:country="{locale.Country}">
                 {paint}<number:text>(</number:text>
                 {negativeAmount}
                 <number:text>)</number:text>
-              </number:currency-style>
+              </number:{family}-style>
               <number:number-style style:name="Zero" number:language="{locale.Language}" number:country="{locale.Country}">
                 <number:text>{zeroText}</number:text>
                 <style:map style:condition="value()&gt;0" style:apply-style-name="Positive"/>
@@ -729,25 +746,28 @@ public sealed class SpreadsheetNumberFormatTests
               <style:style style:name="Money" style:family="table-cell" style:data-style-name="Zero"/>
             </office:automatic-styles>
             """;
+        var typed = locale.Unit is { } unit ? $"""office:value-type="currency" office:currency="{unit}" """
+            : """office:value-type="float" """;
         using var source = SpreadsheetStyleTests.Package(named, automatic, Table($"""
-            <table:table-cell table:style-name="Money" office:value-type="currency" office:currency="{locale.Unit}" office:value="0.125"/>
-            <table:table-cell table:style-name="Money" office:value-type="currency" office:currency="{locale.Unit}" office:value="-0.125" table:formula="of:=-[.A1]"/>
-            <table:table-cell table:style-name="Money" office:value-type="currency" office:currency="{locale.Unit}" office:value="0" table:formula="of:=[.A1]+[.B1]"/>
+            <table:table-cell table:style-name="Money" {typed} office:value="0.125"/>
+            <table:table-cell table:style-name="Money" {typed} office:value="-0.125" table:formula="of:=-[.A1]"/>
+            <table:table-cell table:style-name="Money" {typed} office:value="0" table:formula="of:=[.A1]+[.B1]"/>
             """));
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        if (expected is null)
+        if (expected is null || displayLoss is not null)
         {
             var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(
                 source, output, budget, sink, CancellationToken.None));
             Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
             Assert.Equal(0, output.Length);
-            Assert.NotEmpty(sink.Diagnostics);
+            if (expected is not null) { Assert.Equal(displayLoss, Assert.Single(sink.Diagnostics).Message); }
+            else { Assert.NotEmpty(sink.Diagnostics); }
             source.Position = 0;
             sink.Diagnostics.Clear();
         }
-        await SpreadsheetConverter.ConvertAsync(source, output, new(expected is not null ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy),
+        await SpreadsheetConverter.ConvertAsync(source, output, new(expected is not null && displayLoss is null ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy),
             budget, sink, CancellationToken.None);
         Assert.Equal(0, budget.Current);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read);
@@ -757,12 +777,18 @@ public sealed class SpreadsheetNumberFormatTests
         Assert.All(cells, cell =>
         {
             Assert.Equal("n", (string?)cell.Attribute("t"));
-            Assert.Equal(locale.Unit, (string?)cell.Descendants(SourceData + "scalar").Single().Attribute(Office + "currency"));
+            if (locale.Unit is not null)
+            { Assert.Equal(locale.Unit, (string?)cell.Descendants(SourceData + "scalar").Single().Attribute(Office + "currency")); }
             if (expected is not null) { Assert.Equal(expected, Code(zip, cell)); }
             else { Assert.DoesNotContain(';', Code(zip, cell)); }
         });
-        if (expected is not null) { Assert.Empty(sink.Diagnostics); }
-        else { Assert.NotEmpty(sink.Diagnostics); }
+        if (expected is null)
+        {
+            Assert.NotEmpty(sink.Diagnostics);
+            Assert.DoesNotContain(sink.Diagnostics, diagnostic => diagnostic.Message == displayLoss);
+        }
+        else if (displayLoss is null) { Assert.Empty(sink.Diagnostics); }
+        else { Assert.Equal(displayLoss, Assert.Single(sink.Diagnostics).Message); }
     }
 
     [Fact]

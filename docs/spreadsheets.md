@@ -107,6 +107,8 @@ currency codes. Omitted decimal precision uses native General and can display di
   require loss permission in differential formats.
 - With loss permission, named de-DE, es-ES, fr-FR, it-IT and nl-NL fixed-precision decimal and
   percentage pairs keep a matching nonnegative picture and red parenthesized negatives.
+  French ungrouped two-decimal percentages can show an en dash at exact zero and keep
+  one ordinary space before `%` in both sign sections.
   Grouped pictures with one required whole digit allow optional fractional digits after at least
   one required fractional digit. A decimal pair can share a suffix of a space and ASCII letters,
   with an optional degree sign before the letters. German two-decimal pairs also keep

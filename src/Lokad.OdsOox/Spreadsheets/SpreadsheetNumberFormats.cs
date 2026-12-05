@@ -36,6 +36,8 @@ internal sealed record NumberSignStyle(string Mask, string LocaleId, string? Non
 internal sealed class SpreadsheetNumberFormats : IDisposable
 {
     private const string FrenchEuroUnit = "\\ [$€-40C]";
+    internal const string FrenchSpacedPercentage = "0.00\" \"%";
+    private const string RegionalSeparatorLoss = "Excel uses its configured decimal and grouping separators in this regional sign picture.";
     private const string JapaneseYenUnit = "[$￥-411]";
     public const string UnsupportedFormatProperty = "Conditional, colored or extended number-format properties are not implemented.";
     public const string ThresholdFractionMask = "# ??/??";
@@ -155,7 +157,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 var quote = sign.NegativeBody is not null ? sign.Mask.IndexOf('"') : -1;
                 var numericMask = quote >= 0 ? sign.Mask.AsSpan(0, quote) : sign.Mask.AsSpan();
                 if (numericMask.IndexOfAnyExcept("0#,.") < 0)
-                { displayLoss = "Excel uses its configured decimal and grouping separators in this regional sign picture."; }
+                { displayLoss = RegionalSeparatorLoss; }
             }
             if (displayLoss is not null && (differentMasks || sign.Color != NumberSectionColor.Red
                 || nonnegative is not { Color: NumberSectionColor.None, VolatileDiagnostic: not null })) { continue; }
@@ -247,19 +249,29 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         }
         var positivePicture = positive.Picture.StandardCode.AsSpan(prefix.Length);
         var negativePicture = negative.Picture.StandardCode.AsSpan(prefix.Length);
-        var frenchEuroZero = sign.LocaleId == OdsNumberStyleReader.FrenchLocale;
-        var currencyZeroDash = frenchEuroZero || sign.LocaleId == OdsNumberStyleReader.JapaneseLocale;
-        if (currencyZeroDash)
+        var french = sign.LocaleId == OdsNumberStyleReader.FrenchLocale;
+        var localeZeroDash = french || sign.LocaleId == OdsNumberStyleReader.JapaneseLocale;
+        if (localeZeroDash)
         {
             var mask = positiveSign.Mask;
-            var qualifiedMask = frenchEuroZero ? mask == "0" : mask is "0" or "#,##0";
-            if (positive.Kind != NumberFormatKind.Currency || !qualifiedMask || negativeSign.Mask != mask
-                || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red
+            if (negativeSign.Mask != mask || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red
                 || sections.Zero is not null || standalone != "\"–\"") { return; }
-            prefix = "";
-            var amount = frenchEuroZero ? mask + FrenchEuroUnit : JapaneseYenUnit + mask;
-            positivePicture = amount;
-            negativePicture = "\\(" + amount + "\\)";
+            if (french && positive.Kind == NumberFormatKind.Percentage && positivePicture.SequenceEqual(FrenchSpacedPercentage)
+                && negativePicture.SequenceEqual("\"(\"" + FrenchSpacedPercentage + "\")\""))
+            {
+                positivePicture = @"0.00\ %";
+                negativePicture = @"\(0.00\ %\)";
+                Report(sign, RegionalSeparatorLoss);
+            }
+            else
+            {
+                var qualifiedMask = french ? mask == "0" : mask is "0" or "#,##0";
+                if (positive.Kind != NumberFormatKind.Currency || !qualifiedMask) { return; }
+                prefix = "";
+                var amount = french ? mask + FrenchEuroUnit : JapaneseYenUnit + mask;
+                positivePicture = amount;
+                negativePicture = "\\(" + amount + "\\)";
+            }
             zero = "\\–";
         }
         var zeroColor = (zeroSign?.Color ?? NumberSectionColor.None).Token();
@@ -267,7 +279,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         if (composite.Length > 255) { return; }
         Admit(composite.Length);
         sign.Composite = composite;
-        sign.WorksheetOnlyComposite = currencyZeroDash || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
+        sign.WorksheetOnlyComposite = localeZeroDash || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
             || zeroColor.Length != 0 || percentageZero;
         sign.CompositeKind = positive.Kind;
         HasCompositeTextSections |= sign.TextAffixes is not null;
