@@ -585,12 +585,7 @@ public sealed class DocumentDeletionTests
         await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink), path =>
         {
             using var zip = ZipFile.OpenRead(path);
-            var deletion = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "del"));
-            var reference = Assert.Single(deletion.Descendants(W + (family + "Reference")));
-            var id = (string?)reference.Attribute(W + "id");
-            var historical = Assert.Single(Read(zip, $"word/{family}s.xml").Descendants(W + family),
-                candidate => (string?)candidate.Attribute(W + "id") == id);
-            var noteParagraph = Assert.Single(historical.Elements(W + "p"));
+            var noteParagraph = ReadHistoricalNoteParagraph(zip, family);
             Assert.Equal("Marked   space\tTab\nBreak", Text(noteParagraph));
             var accent = Assert.Single(noteParagraph.Descendants(W + "t"), element => element.Value == "Marked");
             var styleId = (string?)accent.Parent?.Element(W + "rPr")?.Element(W + "rStyle")?.Attribute(W + "val");
@@ -601,6 +596,50 @@ public sealed class DocumentDeletionTests
             Assert.NotNull(style.Element(W + "rPr")?.Element(W + "b"));
         });
         Assert.Contains("numbering later notes", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task HistoricalNoteWhitespaceInsideNamedTextSpanKeepsRunStyle()
+    {
+        const string styles = """
+            <office:styles>
+              <style:style style:name="NoteAccent" style:family="text">
+                <style:text-properties fo:color="#245fc9"/>
+              </style:style>
+            </office:styles>
+            """;
+        const string paragraph = """
+            <text:p><text:span text:style-name="NoteAccent">Marked<text:s text:c="3"/>space<text:tab/>Tab<text:line-break/>Break</text:span></text:p>
+            """;
+        var note = TextDocumentNoteTests.Note("footnote", "1", paragraph, "");
+        var body = Content("<text:p>Before <text:change text:change-id='d'/>After</text:p>",
+            Deletion($"<text:p>Removed {note}<text:s/>together </text:p>"), null);
+        using var input = Package(body, "", styles);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var noteParagraph = ReadHistoricalNoteParagraph(zip, "footnote");
+            Assert.Equal("Marked   space\tTab\nBreak", Text(noteParagraph));
+            var runs = noteParagraph.Elements(W + "r").Where(run => run.Elements().Any(element =>
+                element.Name == W + "t" || element.Name == W + "tab" || element.Name == W + "br")).ToArray();
+            Assert.Equal("Marked   space\tTab\nBreak", string.Concat(runs.Select(Text)));
+            var accent = Assert.Single(Read(zip, "word/styles.xml").Descendants(W + "style"),
+                style => (string?)style.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val") == "245FC9");
+            Assert.All(runs, run => Assert.Equal((string?)accent.Attribute(W + "styleId"),
+                (string?)run.Element(W + "rPr")?.Element(W + "rStyle")?.Attribute(W + "val")));
+        });
+        Assert.Contains("numbering later notes", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    private static XElement ReadHistoricalNoteParagraph(ZipArchive zip, string family)
+    {
+        var deletion = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "del"));
+        var reference = Assert.Single(deletion.Descendants(W + (family + "Reference")));
+        var id = (string?)reference.Attribute(W + "id");
+        var historical = Assert.Single(Read(zip, $"word/{family}s.xml").Descendants(W + family),
+            candidate => (string?)candidate.Attribute(W + "id") == id);
+        return Assert.Single(historical.Elements(W + "p"));
     }
 
     [Fact]

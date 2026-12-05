@@ -195,9 +195,9 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
                 if (!allowInline || reader.NamespaceURI != OdfPackage.Text) { return false; }
                 switch (reader.LocalName)
                 {
-                    case "span" when reader.GetAttribute("style-name", OdfPackage.Text) is not null
+                    case "span" when reader.Depth == textDepth + 1
+                        && reader.GetAttribute("style-name", OdfPackage.Text) is not null
                         && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null:
-                        if (!await ReadTextAsync(false).ConfigureAwait(false)) { return false; }
                         break;
                     case "s" when reader.IsEmptyElement && xml.FirstUnsupportedAttribute((OdfPackage.Text, "c")) is null:
                     case "tab" or "line-break" when reader.IsEmptyElement && xml.FirstUnsupportedAttribute() is null:
