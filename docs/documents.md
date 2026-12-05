@@ -150,46 +150,46 @@ permission and keep supported text and formatting.
 ### Styles and fonts
 
 Named parents resolve within their family. Automatic styles and aliases resolve in
-their declaring part, with font alias fallback from content.xml to styles.xml.
+their declaring part. Font aliases fall back from content.xml to styles.xml.
 Missing references, duplicates and inheritance cycles fail.
 
-Named paragraph next styles allow forward references and cycles, including self-links.
-An omitted link continues the same style. Automatic paragraphs use their common parent's
-link. Explicit automatic or nonparagraph links require loss permission. Named paragraph
-styles keep parent links and inherited vertical margins unless an explicit reset or local
-automatic margin applies. Most other properties use resolved values.
+Named paragraph next styles allow forward references, cycles and self-links. Omitted
+links continue the same style. Automatic paragraphs use their common parent's link.
+Explicit automatic or nonparagraph links require loss permission. Named paragraphs
+keep parent links and inherited vertical margins, subject to explicit resets and
+local automatic margins. Most other properties resolve during conversion.
 
-Word style names need 1–253 UTF-16 units, with no surrounding whitespace, tabs, carriage
-returns or ASCII commas. Invalid names and exact duplicate named paragraph labels require
-loss permission. The matching source key or first declaration keeps a duplicated label.
-Generated names obey the same limits and keep bindings. Table captions keep authored names.
-Writer's canonical `Heading`, `List`, `Caption` and `Index` classes use native style
-identities. Qualified `Text body` based on `Standard` maps to Word's `Body Text` for
-paragraphs, next-style links and named TOC selections. Conflicting names, contextual spacing,
-automatic child styles or ambiguous declaration order require loss permission for this
-class. Writer’s empty canonical `Standard` maps to Word’s built-in `Normal` when the
-document has no competing style name or TOC and the default geometry qualifies.
-The paragraph default may declare zero before and after margins with 100% line spacing.
-Directly bound ordinary body paragraphs inherit that line spacing from the native style.
-Local line spacing, other default geometry and named classes follow their existing rules.
+Word style names use 1–253 UTF-16 units and exclude surrounding whitespace, tabs,
+carriage returns and ASCII commas. Invalid names and exact duplicate named paragraph
+labels require loss permission. The matching source key or first declaration keeps
+the label. Generated names respect those limits and preserve bindings. Table
+captions keep authored names.
 
-Faces and direct script-specific names carry roman, swiss, modern, script, decorative and
-fixed/variable pitch hints. Direct hints need a name on the same property element.
+Word uses native identities for Writer's canonical `Heading`, `List`, `Caption`
+and `Index` classes. Qualified `Text body` based on `Standard` maps to `Body Text`
+in paragraphs, next-style links and named TOC selections. Name conflicts, contextual
+spacing, automatic child styles and ambiguous declaration order require loss permission.
+Empty canonical `Standard` maps to Word's `Normal` with qualified default geometry
+and no competing style name or TOC. A zero-margin paragraph default can set 100%
+line spacing, inherited by ordinary body paragraphs bound directly to `Normal`.
+
+Faces and direct script-specific names carry roman, swiss, modern, script, decorative
+and fixed or variable pitch hints. Direct hints need a name on the same element.
 Matching names merge complementary hints. Conflicts keep the first native hint or
-alias with loss permission. System-family selection requires loss permission. An exact simple
-Writer content duplicate with no content-style font bindings adds no second warning.
-A named Writer paragraph's Asian or complex-script system hint also shares the
-face warning when its alias, family and pitch repeat the referenced declaration.
-A usable embedded font can supply a blank or omitted family. Otherwise a missing family needs loss
-permission and falls back to direct or inherited selection.
+alias with loss permission. System-family selection requires loss permission.
+Exact simple Writer content duplicates without content-style font bindings share one
+warning. A named paragraph's Asian or complex-script system hint shares the face
+warning when alias, family and pitch match. An embedded font can supply a blank or
+omitted family. Otherwise direct or inherited selection requires loss permission.
 
-Embedded static TrueType and CFF OpenType keep bytes, aliases, permissions, subsets and
-regular/bold/italic/bold-italic bindings. The font supplies missing family names, linking
-flags and character maps. Explicit descriptors must agree. Container bounds and checksums
-are validated without decoding glyphs. Unused assets stay unbound. Identical alternatives
-share a binding. Competing files survive with a selection warning. Variable/CFF2 fonts,
-collections, web-font containers, unsupported descriptors and fonts lacking a Unicode family
-or Unicode/symbol map require omission. Editors can rewrite fonts on save.
+Embedded static TrueType and CFF OpenType keep bytes, aliases, permissions, subsets
+and regular/bold/italic/bold-italic bindings. The font supplies missing family names,
+linking flags and character maps. Explicit descriptors must agree. Bounds and
+checksums are validated without decoding glyphs. Unused assets stay unbound,
+identical alternatives share a binding, and competing files keep a selection
+warning. Variable/CFF2 fonts, collections, web fonts, unsupported descriptors and
+fonts without a Unicode family or Unicode/symbol map are omitted. Editors can
+rewrite fonts on save.
 
 ### Character and paragraph formatting
 
