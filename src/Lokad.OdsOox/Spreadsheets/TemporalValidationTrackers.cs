@@ -19,7 +19,7 @@ internal sealed partial class SpreadsheetValidations
 
     private bool IsTemporalTracker(string operation, OpenFormula.LocalValidationOffset offset)
     {
-        if (operation == "greaterThan")
+        if (operation is "greaterThan" or "equal" or "notEqual")
         {
             if (!calcProducer || !SupportsDefaultCalendarA1TemporalTracker) { return false; }
         }
@@ -56,9 +56,12 @@ internal sealed partial class SpreadsheetValidations
             // Calc compares error-valued bounds as zero in this profile.
             // Retain legacy trackers when their longer guards exceed the native limit.
             var errorAsZero = $"IFERROR({bound},0)";
-            var normalized = rejectsText ? GuardTextBound(errorAsZero) : errorAsZero;
+            // Against a text bound every numeric recipient is unequal.
+            var normalized = operation is "equal" or "notEqual"
+                ? $"IF(ISTEXT({bound}),--({CurrentValidationCell}=0),{errorAsZero})"
+                : rejectsText ? GuardTextBound(errorAsZero) : errorAsZero;
             if (normalized.Length <= limit) { formula = normalized; }
-            else if (operation == "greaterThan") { return null; }
+            else if (operation is "greaterThan" or "equal" or "notEqual") { return null; }
         }
         if (formula.Length > limit) { return null; }
         if (!known)

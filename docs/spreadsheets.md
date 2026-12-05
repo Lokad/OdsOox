@@ -1766,11 +1766,13 @@ and follow the destination sheet on copy. The relative axis uses the caller's
 coordinate. Less-than can fix the row and rejects numbers against text bounds.
 Greater-than-or-equal can fix the column and treats `#N/A` bounds as zero.
 With the default calendar and A1-compatible calculation, either comparison
-can fix either axis. Calc greater-than also qualifies on either fixed axis
-with zero displacement on the relative axis. Its guard rejects numbers
-against text bounds. These profiles use zero for error bounds when the guard
-fits 255 characters. The original less-than and greater-than-or-equal guards
-remain available at that limit. Other mixed offsets use native references.
+can fix either axis. Calc greater-than, equal and not-equal also qualify on
+either fixed axis with zero displacement on the relative axis. Greater-than
+rejects numbers against text bounds. Equality treats numbers as unequal to
+text, including formula-produced empty text. These profiles use zero for
+error bounds when the guard fits 255 characters. The original less-than and
+greater-than-or-equal guards remain available at that limit. Other mixed
+offsets use native references.
 
 A live list uses one area or supported name, including relative, whole-axis and
 cross-sheet references. Cells and vectors use inline ranges when they fit.
