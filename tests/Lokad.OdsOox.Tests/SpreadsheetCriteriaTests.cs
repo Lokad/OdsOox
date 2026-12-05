@@ -483,7 +483,17 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [Theory]
     [InlineData("COUNTIFS", "", false)]
     [InlineData("SUMIFS", "[.A2:.A9];", true)]
-    public async Task CalcKeepsThreeOrderedThresholdsLive(string name, string values, bool sum)
+    public Task CalcKeepsThreeOrderedThresholdsLive(string name, string values, bool sum)
+        => AssertThreeOrderedThresholdsLive(name, values, sum ? "_xlfn.REDUCE(" : "SUMPRODUCT(_xlpm.sel)");
+
+    [Theory]
+    [InlineData("AVERAGEIFS", "/_xlpm.an")]
+    [InlineData("COM.MICROSOFT.MINIFS", "MIN(IF(ISNUMBER(_xlpm.c.samples)")]
+    [InlineData("COM.MICROSOFT.MAXIFS", "MAX(IF(ISNUMBER(_xlpm.c.samples)")]
+    public Task CalcKeepsThreeOrderedAverageAndExtremaThresholdsLive(string name, string reducer)
+        => AssertThreeOrderedThresholdsLive(name, "[.A2:.A9];", reducer);
+
+    private static async Task AssertThreeOrderedThresholdsLive(string name, string values, string reducer)
     {
         using var input = Input($$"""{{name}}({{values}}[.B2:.B9];">="&N([.H2]);[.C2:.C9];"<="&N([.H3]);[.D2:.D9];">"&N([.H4]))""");
         MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
@@ -510,13 +520,14 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Contains("IF(ISERROR(N(H4)),N(H4),IF(ISREF(D2:D9)", formula.Value);
         Assert.Contains("IF(ISERROR(N(H3)),N(H3),IF(ISREF(C2:C9),IF(ROWS(C2:C9)=ROWS(D2:D9),IF(IFERROR(ISREF(H2)", formula.Value);
         Assert.Equal(3, formula.Value.Split("_xlpm.matcher(", StringSplitOptions.None).Length - 1);
-        Assert.Contains(sum ? "_xlfn.REDUCE(" : "SUMPRODUCT(_xlpm.sel)", formula.Value);
+        Assert.Contains(reducer, formula.Value);
         Assert.Equal(0, budget.Current);
     }
 
     [Theory]
     [InlineData("""SUMIFS([.$XFA$990000:.$XFA$999999];[.$XFB$990000:.$XFB$999999];">="&N([.$XFD$1048574]);[.$XFC$990000:.$XFC$999999];"<="&N([.$XFD$1048575]);[.$XFD$990000:.$XFD$999999];">"&N([.$XFD$1048576]))""")]
     [InlineData("""COUNTIFS([.B2:.B9];">="&N([.H2]);[.C2:.C9];"<="&N([.H3]);[.D2:.D9];">"&N([.H4]);[.E2:.E9];"<"&N([.H5]))""")]
+    [InlineData("""AVERAGEIFS([.$XFA$990000:.$XFA$999999];[.$XFB$990000:.$XFB$999999];">="&N([.$XFD$1048574]);[.$XFC$990000:.$XFC$999999];"<="&N([.$XFD$1048575]);[.$XFD$990000:.$XFD$999999];">"&N([.$XFD$1048576]))""")]
     public async Task CalcKeepsUnqualifiedOrderedThresholdCountsAndLengthsCached(string formula)
     {
         using var input = Input(formula);

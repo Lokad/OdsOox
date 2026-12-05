@@ -172,8 +172,7 @@ internal sealed partial class OpenFormula
     {
         "COUNTIF" or "SUMIF" or "AVERAGEIF" => call.Arguments.Count == 1,
         "COUNTIFS" => call.Arguments.Count is 1 or 3 || calcProducer && call.Arguments.Count == 5,
-        "SUMIFS" => call.Arguments.Count is 2 or 4 || calcProducer && call.Arguments.Count == 6,
-        "AVERAGEIFS" or MinIfs or MaxIfs => call.Arguments.Count is 2 or 4,
+        "SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs => call.Arguments.Count is 2 or 4 || calcProducer && call.Arguments.Count == 6,
         _ => false
     };
 
@@ -348,7 +347,7 @@ internal sealed partial class OpenFormula
 
     private string? TryCompileThreeLiveOrderedCriteria(MappedCall call, int offset, string values)
     {
-        if (call.Name is not ("COUNTIFS" or "SUMIFS") || call.Arguments.Count != offset + 6
+        if (call.Name is not ("COUNTIFS" or "SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs) || call.Arguments.Count != offset + 6
             || !IsCalcWorksheetFormula()
             || !IsLocalCriteriaVector(call.Arguments[offset], out var height)
             || !IsLocalCriteriaVector(call.Arguments[offset + 2], out var secondHeight) || secondHeight != height
@@ -397,7 +396,7 @@ internal sealed partial class OpenFormula
         var predicate = FutureCall("LAMBDA", [valid, key, rawParameter, direction, inclusive, mask]);
         var data = call.Name is MinIfs or MaxIfs ? scope.Prefix + "samples" : "_xlpm.val";
         var reduction = hasValues
-            ? CompilePairedOrderedReduction(call.Name, selected, values, data)
+            ? CompileOrderedCriteriaGroupReduction(call.Name, selected, values, data)
             : $"SUMPRODUCT({selected})";
         var masks = $"{Match(firstRange, first)}*{Match(secondRange, second)}";
         if (third is { } last) { masks += $"*{Match(last.Range, last.Criterion)}"; }
@@ -466,7 +465,7 @@ internal sealed partial class OpenFormula
             => GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF(ISERROR({criterion.Input}),{criterion.Input},{other})");
     }
 
-    private static string CompilePairedOrderedReduction(string function, string mask, string values, string data)
+    private static string CompileOrderedCriteriaGroupReduction(string function, string mask, string values, string data)
     {
         var sample = SelectedCriteriaValues(mask, values);
         if (function is MinIfs or MaxIfs)
