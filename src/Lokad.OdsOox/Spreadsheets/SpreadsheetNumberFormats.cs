@@ -23,6 +23,7 @@ internal sealed record NumberSignStyle(string Mask, string LocaleId, string? Non
     public bool DirectColorReported { get; set; }
     public bool WorksheetOnlyComposite { get; set; }
     public bool ThresholdAtOne { get; init; }
+    public char CurrencyPrefixSpace { get; init; }
     public bool DifferentialLossReported { get; set; }
     public string? Composite { get; set; }
     public NumberFormatKind? CompositeKind { get; set; }
@@ -151,9 +152,11 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             if (sign.NonnegativeStyle is not { } target) { continue; }
             var reference = new NumberStyleReference(sign.Part == "styles.xml", target);
             if (FindDefinition(reference) is not { Sign: { NonnegativeStyle: null, Section: NumberSignSection.None or NumberSignSection.Positive, Sections: null } nonnegative } partner
-                || partner.Kind != definition.Kind || nonnegative.LocaleId != sign.LocaleId) { continue; }
+                || partner.Kind != definition.Kind || nonnegative.LocaleId != sign.LocaleId
+                || nonnegative.CurrencyPrefixSpace != sign.CurrencyPrefixSpace) { continue; }
             var differentMasks = nonnegative.Mask != sign.Mask;
-            var displayLoss = FractionSignDisplayLoss(sign.LocaleId, sign.Mask);
+            var displayLoss = (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.BrazilianPortugueseLocale)
+                ? RegionalSeparatorLoss : FractionSignDisplayLoss(sign.LocaleId, sign.Mask);
             if ((definition.Kind, sign.LocaleId, sign.Mask) is (NumberFormatKind.Currency, OdsNumberStyleReader.SwissGermanLocale, "#,##0.00"))
             {
                 displayLoss = "Excel uses its configured grouping separator in this Swiss franc sign picture.";
@@ -195,6 +198,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 (NumberFormatKind.Currency, OdsNumberStyleReader.GermanLocale) => ("", "\\ [$€-407]"),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.JapaneseLocale) => (JapaneseYenUnit, ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.SwissGermanLocale) => (@"[$CHF-807]\ ", ""),
+                (NumberFormatKind.Currency, OdsNumberStyleReader.BrazilianPortugueseLocale) => ($@"[$R$-416]\{sign.CurrencyPrefixSpace}", ""),
                 (NumberFormatKind.Currency, _) => ("[$$-409]", ""),
                 _ => ("", "")
             };

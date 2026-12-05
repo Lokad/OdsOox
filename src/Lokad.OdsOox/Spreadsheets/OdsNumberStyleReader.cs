@@ -17,6 +17,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     internal const string FrenchLocale = "40C";
     internal const string SpanishLocale = "C0A";
     internal const string MexicanSpanishLocale = "80A";
+    internal const string BrazilianPortugueseLocale = "416";
     internal const string NetherlandsDutchLocale = "413";
     private const string HebrewLocale = "40D";
     internal const string JapaneseLocale = "411";
@@ -101,6 +102,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 FrenchLocale or GermanLocale or IrishEnglishLocale => "€",
                 JapaneseLocale => "￥",
                 SwissGermanLocale => "CHF",
+                BrazilianPortugueseLocale => "R$",
                 _ => null
             }
             : null;
@@ -819,6 +821,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 && (signMaps != 1 || sectionColor != NumberSectionColor.Red)) { return null; }
             if ((fractionDisplayLoss || regionalDecimalSignProfile && decimalSignMask)
                 && signMaps == 0 && volatileDiagnostic is null) { return null; }
+            var currencyPrefixSpace = locale == BrazilianPortugueseLocale && kind == NumberFormatKind.Currency
+                ? mainCode.Contains('\u00a0') ? '\u00a0' : ' '
+                : '\0';
             var body = kind switch
             {
                 NumberFormatKind.Currency when usdSymbols == 1 => "\"$\"" + signMask,
@@ -828,6 +833,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     (CanadianEnglishLocale or MexicanSpanishLocale, "0.00" or "#,##0.00") => "\"$\"" + signMask,
                     (IrishEnglishLocale, "0.00" or "#,##0.00") => "\"€\"" + signMask,
                     (SwissGermanLocale, "0.00" or "#,##0.00") => "\"CHF\"\" \"" + signMask,
+                    (BrazilianPortugueseLocale, "0.00" or "#,##0.00") => $"\"R$\"\"{currencyPrefixSpace}\"{signMask}",
                     (FrenchLocale, "0") or (GermanLocale, "0.00" or "#,##0.00") => signMask + "\" \"\"€\"",
                     (JapaneseLocale, "0" or "#,##0") => "\"￥\"" + signMask,
                     _ => null
@@ -884,11 +890,18 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var suffix = unit is not null;
             var mask = suffix ? signMask + "\"" + unit + "\"" : signMask;
             if (signMaps == 0 && signColors == 0 && (mainCode == body || suffix))
-            { return new(mask, signLocale, null, NumberSectionColor.None, context.Part, volatileDiagnostic, null); }
+            {
+                return new(mask, signLocale, null, NumberSectionColor.None, context.Part, volatileDiagnostic, null)
+                    { CurrencyPrefixSpace = currencyPrefixSpace };
+            }
             if (signMaps == 1 && signColors <= 1 && volatileDiagnostic is null && (mainCode == "\"(\"" + body + "\")\"" || suffix))
             {
                 return new(mask, signLocale, nonnegativeStyle, sectionColor, context.Part, null, suffix ? signMask + "\"" + unit + ")\"" : null)
-                    { WorksheetOnlyComposite = blankWholeFraction || regionalCurrencySymbol is not null, ThresholdAtOne = thresholdAtOne };
+                {
+                    WorksheetOnlyComposite = blankWholeFraction || regionalCurrencySymbol is not null,
+                    ThresholdAtOne = thresholdAtOne,
+                    CurrencyPrefixSpace = currencyPrefixSpace
+                };
             }
             return ReadStandaloneZeroSection();
 
@@ -1469,7 +1482,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "nl-be" => "813",
             "nl-nl" => NetherlandsDutchLocale,
             "pl-pl" => "415",
-            "pt-br" => "416",
+            "pt-br" => BrazilianPortugueseLocale,
             "pt-pt" => "816",
             "ro-md" => "818",
             "ro-ro" => "418",
