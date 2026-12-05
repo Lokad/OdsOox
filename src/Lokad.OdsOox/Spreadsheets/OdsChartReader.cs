@@ -1490,10 +1490,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (!automaticWorksheetScatter || smooth || secondarySeriesStart != 1 || series.Count != 2
                 || xAxis is null || xAxis.Reversed || (xAxis.Style?.Scale ?? default) != default
                 || xAxis.Style?.Ticks is { MajorInterval: not null } or { MinorDivisor: not null }
-                || series[0].XCoordinates is not { } sharedX || series[1].XCoordinates is not { } alternateX
-                || !sharedX.RefersToSameCells(alternateX) || series.Exists(item => item.Values.Count != sharedX.Count)))
+                || series[0].XCoordinates is not { } primaryDomain || primaryDomain.Count != series[0].Values.Count
+                || series[1].XCoordinates is not { } alternateDomain || alternateDomain.Count != series[1].Values.Count))
         {
-            context.Unsupported("A secondary scatter value axis requires automatic layout and X scaling, one primary series followed by one secondary series, and a shared X range with one value per point. The chart is omitted.");
+            context.Unsupported("A secondary scatter value axis requires automatic layout and X scaling, one primary series followed by one secondary series, and one X value per Y value in each series. The chart is omitted.");
             return null;
         }
         if (secondarySeriesStart is null && (secondaryYAxis is not null || secondaryXAxis is not null))

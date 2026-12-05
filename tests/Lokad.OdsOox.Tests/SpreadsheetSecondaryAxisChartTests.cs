@@ -20,7 +20,7 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
     [Fact]
     public async Task ScatterSeriesShareAnAutomaticXScaleAcrossSeparateValueAxes()
     {
-        using var source = await WithDualScatterAsync(false, false);
+        using var source = await WithDualScatterAsync(false, null);
         using var output = await SpreadsheetFormulaTests.Convert(source);
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
@@ -42,18 +42,30 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
         static string? Value(XElement node, string key) => (string?)node.Element(NativeChart + key)?.Attribute("val");
     }
 
-    [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public async Task SecondaryScatterRequiresOneSharedAutomaticXRange(bool fixedScale, bool separateRange)
+    [Fact]
+    public async Task SecondaryScatterKeepsItsOwnWorksheetXDomain()
     {
-        using var source = await WithDualScatterAsync(fixedScale, separateRange);
+        using var source = await WithDualScatterAsync(false, "'Chart data'.B2:B4");
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var xReferences = chart.Descendants(NativeChart + "xVal").Select(x => x.Descendants(NativeChart + "f").Single().Value);
+        Assert.Equal(new[] { "'Chart data'!$A$2:$A$4", "'Chart data'!$B$2:$B$4" }, xReferences);
+    }
+
+    [Theory]
+    [InlineData(true, null)]
+    [InlineData(false, "'Chart data'.B2:B3")]
+    public async Task SecondaryScatterRejectsFixedXAndUnpairedCoordinates(bool fixedScale, string? secondaryXRange)
+    {
+        using var source = await WithDualScatterAsync(fixedScale, secondaryXRange);
         var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(source));
         Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
         Assert.Contains("A secondary scatter value axis requires", failure.Diagnostic.Message, StringComparison.Ordinal);
     }
 
-    private static Task<MemoryStream> WithDualScatterAsync(bool fixedScale, bool separateRange)
+    private static Task<MemoryStream> WithDualScatterAsync(bool fixedScale, string? secondaryXRange)
         => SpreadsheetChartTests.AlterAsync(zip =>
         {
             const string part = "Chart1/content.xml";
@@ -75,9 +87,9 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
             Assert.Equal(2, series.Length);
             foreach (var role in series) { role.SetAttributeValue(Chart + "class", "chart:scatter"); }
             series[0].AddFirst(new XElement(Chart + "domain", new XAttribute(Table + "cell-range-address", "'Chart data'.A2:A4")));
-            if (separateRange)
+            if (secondaryXRange is not null)
             {
-                series[1].AddFirst(new XElement(Chart + "domain", new XAttribute(Table + "cell-range-address", "'Chart data'.B2:B4")));
+                series[1].AddFirst(new XElement(Chart + "domain", new XAttribute(Table + "cell-range-address", secondaryXRange)));
             }
             SpreadsheetChartTests.Write(zip, part, chart);
             var content = SpreadsheetConversionTests.ReadXml(zip, "content.xml");
