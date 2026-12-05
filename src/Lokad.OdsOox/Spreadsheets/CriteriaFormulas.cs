@@ -33,6 +33,7 @@ internal sealed partial class OpenFormula
         if (wholeCell && call.Name is ("AVERAGEIF" or "SUMIF")
             && TryCompileLiveOrderedImplicitReduction(call, reference) is { } implicitReduction) { return implicitReduction; }
         if (wholeCell && TryCompileLiveOrderedCriteria(call, reference, sum) is { } ordered) { return ordered; }
+        if (wholeCell && TryCompileLiveNumericEquality(call, reference) is { } equality) { return equality; }
         if (wholeCell && TryCompileLiveCellCriterion(call, reference, sum, bounds, sumBounds) is { } live) { return live; }
         var predicate = CriteriaPredicate(call.Arguments[1], reference, out var predicateDepth);
         if (predicate is null) { return null; }
@@ -61,6 +62,47 @@ internal sealed partial class OpenFormula
         var excel = CompileLiveOrderedCriteriaResult(call, range, values, comparison, input, null);
         var expression = $"IF({CalcRegexAvailable},{native},IF(ISERROR({input}),{input},{excel}))";
         CheckNesting(expression, call.Name);
+        return expression;
+    }
+
+    private string? TryCompileLiveNumericEquality(MappedCall call, string range)
+    {
+        if (call.Name != "COUNTIF" || !IsCalcWorksheetFormula()
+            || !IsLocalCriteriaVector(call.Arguments[0], out _))
+        { return null; }
+
+        var (start, end) = Unwrap(call.Arguments[1]);
+        if (end != start + 1 || call.LiveNumericCriterion is not { } criterion
+            || criterion.Opening != start || criterion.Reference.Contains('!'))
+        { return null; }
+
+        // Passing N(cell) as a number ignores text in the range. Concatenating
+        // an equals sign makes Calc match the number's rendered spelling too.
+        var input = tokens[start].Text;
+        var native = NativeCall(call.Name, [range, input]);
+        var references = $"ISREF({range})";
+        var calc = $"IF(ISERROR({input}),{input},{GuardCriteriaReference(references, native)})";
+
+        var scope = new LetScope("_xlpm.numeric.", nested: false);
+        var number = scope.Bind("raw", input);
+        const string row = "_xlpm.numeric.row";
+        var position = $"INDEX({range},{row},1)";
+        var entry = new LetScope(scope.Prefix, nested: false);
+        var sample = entry.Bind("value", position);
+        var comparison = new LetScope("_xlpm.numeric.pair.", nested: false);
+        var (available, difference) = BindComparisonDifference(comparison, $"{sample}*1", number,
+            unscaledComparison: false, out var sign);
+        var numeric = comparison.Finish($"--IF({available},{difference}=0,{sign}=SIGN({number}))", logical: false, out _);
+        var typed = entry.Finish($"IF(OR(ISNUMBER({sample}),ISLOGICAL({sample})),{numeric},0)", logical: false, out _);
+
+        // Query the live reference for blankness before binding its value.
+        // An absent cell would otherwise materialize as zero.
+        var point = FutureCall("LAMBDA", [row, $"IF(ISBLANK({position}),0,{typed})"]);
+        var mapped = $"SUM(_xlfn.MAP(_xlfn.SEQUENCE(ROWS({range})),{point}))";
+        var excel = scope.Finish($"IF(ISERROR({number}),{number},{GuardCriteriaReference(references, mapped)})", logical: false, out _);
+        var expression = GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF({CalcRegexAvailable},{calc},{excel})");
+        if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
+        arrayFormula = true;
         return expression;
     }
 

@@ -1097,6 +1097,7 @@ below 2^53. Excel can flush subnormal inputs to zero.
 
 | Standalone live profiles | Scope |
 | --- | --- |
+| Numeric equality in Calc `COUNTIF` | A direct local column and `N(local cell)` as the criterion. Compares numeric values and logicals, skips blanks, text and range errors, and preserves a criterion error before a deleted range. A removed range gives `#REF!`. |
 | Ordered `COUNTIF`, `SUMIF` | Direct column vectors. An explicit `SUMIF` value vector needs equal height. |
 | Ordered Calc `SUMIF` with omitted values | With loss permission, one editable ordered threshold over a direct local column that supplies both criteria and values. The compensated sum includes selected logicals as 1/0, and returns zero for no matches. |
 | Wildcard `COUNTIF`, `SUMIF` | With loss permission, one editable local criterion cell in whole-cell wildcard mode. Criteria and explicit sum areas are bounded and local, with matching shapes. Native matching and coercion follow the editor. |

@@ -541,6 +541,53 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Equal(0, budget.Current);
     }
 
+    [Fact]
+    public async Task CalcCountIfKeepsANumericCellCriterionLive()
+    {
+        using var input = Input("COUNTIF([.A2:.A3];N([.F2]))");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Empty(sink.Diagnostics);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        var expression = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)expression.Attribute("t"));
+        Assert.Contains("IF(ISERROR(N(F2)),N(F2),IF(IFERROR(ISREF(A2:A3),FALSE()),COUNTIF(A2:A3,N(F2))", expression.Value);
+        Assert.Contains("SUM(_xlfn.MAP(_xlfn.SEQUENCE(ROWS(A2:A3)),_xlfn.LAMBDA(", expression.Value);
+        Assert.Contains("IF(ISBLANK(INDEX(A2:A3,_xlpm.numeric.row,1)),0,", expression.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
+    public async Task CalcCountIfKeepsConcatenatedEqualityCached()
+    {
+        using var input = Input("""COUNTIF([.A2:.A3];"="&N([.F2]))""");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var refused = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, refused,
+            new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("dynamic criteria are omitted", Assert.Single(sink.Diagnostics).Message);
+
+        input.Position = 0;
+        using var output = new MemoryStream();
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Equal(Assert.Single(sink.Diagnostics).Message, Assert.Single(lossy.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Null(cell.Element(S + "f"));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
     [Theory]
     [InlineData("SUMIFS")]
     [InlineData("AVERAGEIFS")]
