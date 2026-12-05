@@ -709,6 +709,60 @@ public sealed class DocumentDeletionTests
         Assert.Contains("numbering later notes", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("#review target", true, true)]
+    [InlineData("#review%20target", true, true)]
+    [InlineData("#missing", true, false)]
+    [InlineData("../other.odt#review%20target", false, false)]
+    public async Task HistoricalNoteLinksCanFollowALiveBookmark(string href, bool keepsNote, bool keepsDestination)
+    {
+        const string main = """
+            <text:p><text:bookmark-start text:name="review target"/>Read me<text:bookmark-end text:name="review target"/></text:p>
+            <text:p>Before <text:change text:change-id="d"/>After</text:p>
+            """;
+        var note = TextDocumentNoteTests.Note("footnote", "1",
+            $"<text:p>See <text:a xlink:type='simple' xlink:href='{href}'>the target</text:a></text:p>", "");
+        using var input = Source(main, Deletion($"<text:p>Removed {note}<text:s/>together </text:p>"), null);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            if (!keepsNote)
+            {
+                Assert.Empty(document.Descendants(W + "footnoteReference"));
+                return;
+            }
+
+            var paragraph = ReadHistoricalNoteParagraph(zip, "footnote");
+            Assert.Equal("See the target", Text(paragraph));
+            if (!keepsDestination)
+            {
+                Assert.Empty(paragraph.Descendants(W + "hyperlink"));
+                return;
+            }
+
+            var bookmark = Assert.Single(document.Descendants(W + "bookmarkStart"));
+            var bookmarkEnd = Assert.Single(document.Descendants(W + "bookmarkEnd"));
+            Assert.Equal((string?)bookmark.Attribute(W + "id"), (string?)bookmarkEnd.Attribute(W + "id"));
+            Assert.Equal("Read me", string.Concat(bookmark.ElementsAfterSelf().TakeWhile(element => element != bookmarkEnd).Select(element => element.Value)));
+            var link = Assert.Single(paragraph.Descendants(W + "hyperlink"));
+            Assert.Equal("the target", Text(link));
+            Assert.Equal((string?)bookmark.Attribute(W + "name"), (string?)link.Attribute(W + "anchor"));
+            Assert.Null(zip.GetEntry("word/_rels/footnotes.xml.rels"));
+        });
+        if (!keepsNote)
+        {
+            Assert.Contains("cannot retain the note and its body", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("numbering later notes", StringComparison.Ordinal));
+            Assert.Equal(!keepsDestination, sink.Diagnostics.Any(diagnostic =>
+                diagnostic.Message.Contains("no preserved bookmark target", StringComparison.Ordinal)));
+        }
+    }
+
     private static XElement ReadHistoricalNoteParagraph(ZipArchive zip, string family)
     {
         var deletion = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "del"));

@@ -204,7 +204,8 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
                         && reader.GetAttribute("actuate", DocumentLinks.Xlink) is null or "onRequest"
                         && reader.GetAttribute("href", DocumentLinks.Xlink) is { } href
                         && (href.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-                            || href.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                            || href.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                            || href.Length > 1 && href[0] == '#')
                         && xml.FirstUnsupportedAttribute((DocumentLinks.Xlink, "href"), (DocumentLinks.Xlink, "type"),
                             (DocumentLinks.Xlink, "actuate"), (OdfPackage.Text, "style-name"),
                             (OdfPackage.Text, "visited-style-name")) is null:
