@@ -330,7 +330,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
 
             bool KeepNoteContinuationTabs(TextStyleDefinition? creation)
             {
-                if (OrdinaryNoteContinuation(creation) is not { } continuation || continuation.Patch != WordStyleFormat.Empty)
+                if (OrdinaryNoteContinuation(creation) is not { } continuation || continuation == continuation.NamedTabOwner)
                 { return false; }
                 var format = styles.ParagraphFormat(continuation);
                 // The style may be first used when Enter creates a note continuation.

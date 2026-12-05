@@ -53,19 +53,28 @@ public sealed class NextParagraphStyleTests(NextParagraphStyleFixture fixture) :
     [InlineData("endnote", "EndnoteText", false, true)]
     public Task NoteInsertionRetainsNamedTabAndIndentOwnersInAnUnusedContinuation(
         string kind, string roleId, bool masked, bool roleCollision)
-        => VerifyFutureNoteTabOwners(kind, roleId, masked, roleCollision, paired: true, relative: false);
+        => VerifyFutureNoteTabOwners(kind, roleId, masked, roleCollision, paired: true, relative: false, emphasis: false);
 
     [Theory]
     [InlineData("footnote", "FootnoteText", false)]
     [InlineData("endnote", "EndnoteText", false)]
     [InlineData("footnote", "FootnoteText", true)]
     public Task NoteInsertionKeepsASingleAbsoluteStopAndNamedIndents(string kind, string roleId, bool relative)
-        => VerifyFutureNoteTabOwners(kind, roleId, masked: false, roleCollision: false, paired: false, relative: relative);
+        => VerifyFutureNoteTabOwners(kind, roleId, masked: false, roleCollision: false, paired: false, relative: relative, emphasis: false);
+
+    [Theory]
+    [InlineData("footnote", "FootnoteText", false)]
+    [InlineData("endnote", "EndnoteText", false)]
+    [InlineData("footnote", "FootnoteText", true)]
+    public Task NoteInsertionKeepsNamedTabsAndIndentsWithLocalEmphasis(string kind, string roleId, bool masked)
+        => VerifyFutureNoteTabOwners(kind, roleId, masked, roleCollision: false, paired: true, relative: false, emphasis: true);
 
     private static async Task VerifyFutureNoteTabOwners(
-        string kind, string roleId, bool masked, bool roleCollision, bool paired, bool relative)
+        string kind, string roleId, bool masked, bool roleCollision, bool paired, bool relative, bool emphasis)
     {
         var local = masked ? """<style:paragraph-properties fo:margin-right="13pt"/>""" : "";
+        if (emphasis)
+        { local += """<style:text-properties fo:font-weight="bold" fo:font-style="italic" fo:color="#5d1b42"/>"""; }
         var collision = roleCollision ? """<style:style style:name="Existing" style:display-name="Endnote Text" style:family="paragraph"/>""" : "";
         var secondStop = paired ? """<style:tab-stop style:position="330pt" style:type="center" style:leader-text="."/>""" : "";
         var origin = relative ? "true" : "false";
@@ -102,6 +111,13 @@ public sealed class NextParagraphStyleTests(NextParagraphStyleFixture fixture) :
             using var zip = ZipFile.OpenRead(path);
             var styles = TextDocumentConversionTests.Read(zip, "word/styles.xml");
             var follows = Style(styles, "Follow");
+            if (emphasis)
+            {
+                var run = follows.Element(W + "rPr");
+                Assert.Equal("1", (string?)run?.Element(W + "b")?.Attribute(W + "val"));
+                Assert.Equal("1", (string?)run?.Element(W + "i")?.Attribute(W + "val"));
+                Assert.Equal("5D1B42", (string?)run?.Element(W + "color")?.Attribute(W + "val"));
+            }
             var tabOwner = Style(styles, "Tabs");
             var bridge = Style(styles, "Bridge");
             var indentOwner = Style(styles, "Indents");
