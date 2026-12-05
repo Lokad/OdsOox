@@ -214,7 +214,7 @@ internal sealed partial class OpenFormula
             || !IsLocalCriteriaVector(call.Arguments[first + 2], out var secondHeight) || secondHeight != height
             || first == 1 && (!IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) || valueHeight != height))
         { return null; }
-        if (call.Name is "COUNTIFS" or "SUMIFS" or "AVERAGEIFS" && calcProducer && liveFirst
+        if (calcProducer && liveFirst && call.Name is "COUNTIFS" or "SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs
             && ReadLiveOrderedCriterion(call, first + 3) is { } second)
         {
             return TryCompilePairedLiveOrderedCriteria(call, first, values, criterion, second);
@@ -228,13 +228,7 @@ internal sealed partial class OpenFormula
         var fixedPredicate = CriteriaPredicate(literal, other, out _);
         var excel = CompileLiveOrderedCriteriaResult(call, range, values, criterion.Comparison, criterion.Input, fixedPredicate);
         var literalText = TokenText(literal);
-        var nativeName = call.Name switch
-        {
-            MinIfs => "_xlfn.MINIFS",
-            MaxIfs => "_xlfn.MAXIFS",
-            _ => call.Name
-        };
-        var native = NativeCall(nativeName, first == 0
+        var native = NativeCall(NativeCriteriaName(call.Name), first == 0
             ? [firstRange, liveFirst ? criterion.Text : literalText, secondRange, liveFirst ? literalText : criterion.Text]
             : [values, firstRange, liveFirst ? criterion.Text : literalText, secondRange, liveFirst ? literalText : criterion.Text]);
 
@@ -257,11 +251,18 @@ internal sealed partial class OpenFormula
         return expression;
     }
 
+    private static string NativeCriteriaName(string function) => function switch
+    {
+        MinIfs => "_xlfn.MINIFS",
+        MaxIfs => "_xlfn.MAXIFS",
+        _ => function
+    };
+
     private string? TryCompilePairedLiveOrderedCriteria(MappedCall call, int offset, string values, LiveOrderedCriterion first, LiveOrderedCriterion second)
     {
         if (second.Reference.Contains('!')) { return null; }
         var hasValues = offset != 0;
-        var average = call.Name == "AVERAGEIFS";
+        var nativePriority = call.Name is "AVERAGEIFS" or MinIfs or MaxIfs;
         var firstRange = TokenText(call.Arguments[offset]);
         var secondRange = TokenText(call.Arguments[offset + 2]);
         const string valid = "_xlpm.keyvalid";
@@ -280,21 +281,22 @@ internal sealed partial class OpenFormula
         var mask = scope.Finish($"IF({valid},--({direction}*{compare}>={inclusive}),0)", logical: false, out _);
         var predicate = FutureCall("LAMBDA", [valid, key, rawParameter, direction, inclusive, mask]);
         var reduction = hasValues
-            ? CompilePairedOrderedReduction(selected, values, scope.Prefix + "samples", average)
+            ? CompilePairedOrderedReduction(call.Name, selected, values, scope.Prefix + "samples")
             : $"SUMPRODUCT({selected})";
         var excel = $"_xlfn.LET({matcher},{predicate},{selected},{Match(firstRange, first)}*{Match(secondRange, second)},{reduction})";
         var size = hasValues ? $",ROWS({values})=ROWS({firstRange})" : "";
         var reference = hasValues ? $",ISREF({values})" : "";
         excel = $$"""IF(AND(ROWS({{firstRange}})=ROWS({{secondRange}}){{size}}),{{excel}},VALUE("range size"))""";
         excel = GuardCriteriaReference($"AND(ISREF({firstRange}),ISREF({secondRange}){reference})", excel);
-        var native = NativeCall(call.Name, hasValues
+        var nativeName = NativeCriteriaName(call.Name);
+        var native = NativeCall(nativeName, hasValues
             ? [values, firstRange, first.Text, secondRange, second.Text]
             : [firstRange, first.Text, secondRange, second.Text]);
         var valueReference = hasValues ? $"ISREF({values})" : "";
-        var calc = average ? ReferenceErrorFormula : hasValues ? GuardCriteriaReference(valueReference, native) : native;
+        var calc = nativePriority ? ReferenceErrorFormula : hasValues ? GuardCriteriaReference(valueReference, native) : native;
         // The last authored threshold error leads the fallback, even with unequal ranges.
         var expression = PreserveError(second, PreserveError(first, $"IF({CalcRegexAvailable},{calc},{excel})"));
-        if (average)
+        if (nativePriority)
         {
             // Let Calc order missing criteria and threshold errors natively. Keep the explicit
             // reference fallback when a deleted value range can reopen as an unknown function.
@@ -302,8 +304,9 @@ internal sealed partial class OpenFormula
         }
         if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
         arrayFormula = true;
-        context.Unsupported(average
-            ? "An XLSX AVERAGEIFS with a deleted criteria range can produce #REF! or give priority to a live threshold error. Calc can reopen the ODS with Err:504. For unequal ranges Excel uses #VALUE! and Calc reports Err:502. Lossy conversion retains both live criteria."
+        var name = call.Name is MinIfs or MaxIfs ? nativeName[6..] : nativeName;
+        context.Unsupported(nativePriority
+            ? $"An XLSX {name} with a deleted criteria range can produce #REF! or give priority to a live threshold error. Calc can reopen the ODS with Err:504. For unequal ranges Excel uses #VALUE! and Calc reports Err:502. Lossy conversion retains both live criteria."
             : $"The XLSX {call.Name} formula retains #REF! for a deleted criteria range and #VALUE! for unequal ranges. Calc can reopen the ODS with Err:504 and reports Err:502 for unequal ranges. Lossy conversion retains both live criteria.");
         return expression;
 
@@ -318,11 +321,26 @@ internal sealed partial class OpenFormula
             => GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF(ISERROR({criterion.Input}),{criterion.Input},{other})");
     }
 
-    private static string CompilePairedOrderedReduction(string mask, string values, string data, bool average)
+    private static string CompilePairedOrderedReduction(string function, string mask, string values, string data)
     {
-        // Read the first selected error before folding the numeric and logical samples.
         const string firstError = "_xlpm.firsterr";
-        return $$"""{{data}},IF({{mask}},IF(ISBLANK({{values}}),"",{{values}}),""),{{firstError}},MATCH(1,--ISERROR({{data}}),0),IF(ISNA({{firstError}}),{{CompensatedNumericReduction(data, "_xlpm.a", average)}},INDEX({{data}},{{firstError}},1))""";
+        var sample = $$"""{{data}},IF({{mask}},IF(ISBLANK({{values}}),"",{{values}}),"")""";
+        var lookup = $"{firstError},MATCH(1,--ISERROR({data}),0)";
+        var found = $"INDEX({data},{firstError},1)";
+        if (function is MinIfs or MaxIfs)
+        {
+            // Excel can collapse a singleton to a scalar. Read its error directly
+            // and keep excluded text out of a scalar call to MIN/MAX.
+            var extremum = function == MinIfs ? "MIN" : "MAX";
+            var single = AggregateNumericValues(data, "0");
+            var multiple = AggregateNumericValues(data, "\"\"");
+            return $"{sample},IF(ROWS({values})=1,IF(ISERROR({data}),{data},{single}),"
+                + $"_xlfn.LET({lookup},IF(ISNA({firstError}),{extremum}({multiple}),{found})))";
+        }
+
+        // Read the first selected error before reducing the numeric and logical samples.
+        var reduction = CompensatedNumericReduction(data, "_xlpm.a", average: function == "AVERAGEIFS");
+        return $"{sample},{lookup},IF(ISNA({firstError}),{reduction},{found})";
     }
 
     private string? FinishLiveOrderedAverage(string name, string expression)

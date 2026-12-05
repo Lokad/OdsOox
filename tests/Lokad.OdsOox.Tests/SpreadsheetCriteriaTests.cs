@@ -423,6 +423,59 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("MINIFS", "MIN")]
+    [InlineData("MAXIFS", "MAX")]
+    public async Task CalcExtremaKeepPairedOrderedCriteriaAndExplicitSingletonResults(string function, string reduction)
+    {
+        using var input = Input($$"""COM.MICROSOFT.{{function}}([.C2:.C9];[.A2:.A9];">="&N([.F2]);[.B2:.B9];"<="&N([.F3]))""");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Contains($"An XLSX {function} with a deleted criteria range", Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.StartsWith("IF(IFERROR(AND(IFERROR(_xlfn.ORG.LIBREOFFICE.REGEX", formula.Value, StringComparison.Ordinal);
+        Assert.Contains($$"""_xlfn.{{function}}(C2:C9,A2:A9,">="&N(F2),B2:B9,"<="&N(F3))""", formula.Value);
+        Assert.Contains("MATCH(1,--ISERROR(_xlpm.c.0.samples),0)", formula.Value);
+        Assert.Contains("IF(ROWS(C2:C9)=1,IF(ISERROR(_xlpm.c.0.samples),_xlpm.c.0.samples,IF(ISNUMBER(_xlpm.c.0.samples)+ISLOGICAL(_xlpm.c.0.samples),_xlpm.c.0.samples*1,0)),_xlfn.LET(", formula.Value);
+        Assert.Contains($"IF(ISNA(_xlpm.firsterr),{reduction}(IF(", formula.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
+    public async Task CalcPairedExtremumOutsideTheLocalColumnProfileKeepsItsCache()
+    {
+        const string message = "Criteria expressions require a literal number, logical value or string; dynamic criteria are omitted.";
+        using var input = Input("""COM.MICROSOFT.MAXIFS([.C2:.C9];[.A2:.A9];">="&N([.F2]);[.B2:.B9];"<="&N([$Other.$F$3]))""");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        using var refused = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, refused,
+            new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(message, Assert.Single(strict.Diagnostics).Message);
+
+        input.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Equal(message, Assert.Single(lossy.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Null(cell.Element(S + "f"));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("""AVERAGEIF([.A2:.A9];">="&N([.F2]))""", true)]
     [InlineData("""AVERAGEIF([.A2:.A9];">="&N([.F2]);[.B2:.B9])""", false)]
     public async Task OrderedAverageIfKeepsOnlyTheImplicitValueAreaEditable(string source, bool editable)
