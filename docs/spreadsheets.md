@@ -109,7 +109,8 @@ currency codes. Omitted decimal precision uses native General and can display di
   percentage pairs keep a matching nonnegative picture and red parenthesized negatives.
   Grouped pictures with one required whole digit allow optional fractional digits after at least
   one required fractional digit. A decimal pair can share a suffix of a space and ASCII letters,
-  with an optional degree sign before the letters.
+  with an optional degree sign before the letters. German two-decimal pairs also keep
+  grouped ` m²` and ungrouped ` m³` suffixes.
 - Qualified en-US and en-GB decimal and percentage sections keep black, blue, cyan, green,
   magenta, red, white or yellow independently of the cell font. The palette and percentage zero
   pictures require loss permission in differential formats. A fourth section accepts one text

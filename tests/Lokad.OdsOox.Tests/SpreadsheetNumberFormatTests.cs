@@ -1755,6 +1755,14 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData("es", "ES", "C0A", 2, 2, true, true, "#ff0000", " kg", " g", false)]
     [InlineData("nl", "NL", "413", 4, 2, true, true, "#ff0000", " kWh", " KWh", false)]
     [InlineData("it", "IT", "410", 2, 2, true, true, "#ff0000", " m/s", " m/s", false)]
+    [InlineData("de", "DE", "407", 2, 2, true, true, "#ff0000", " m²", " m²", true)]
+    [InlineData("de", "DE", "407", 2, 2, false, true, "#ff0000", " m³", " m³", true)]
+    [InlineData("de", "DE", "407", 2, 2, true, true, "#ff0000", " m³", " m²", false)]
+    [InlineData("de", "DE", "407", 2, 2, true, true, "#ff0000", " m⁴", " m⁴", false)]
+    [InlineData("de", "DE", "407", 2, 2, false, true, "#ff0000", " m²", " m²", false)]
+    [InlineData("de", "DE", "407", 2, 2, true, true, "#ff0000", " m³", " m³", false)]
+    [InlineData("de", "DE", "407", 3, 3, true, true, "#ff0000", " m²", " m²", false)]
+    [InlineData("es", "ES", "C0A", 2, 2, true, true, "#ff0000", " m²", " m²", false)]
     public Task RegionalMeasurementPairsRequireNamedMatchingUnitSuffixes(string language, string country, string locale,
         int decimals, int minimumDecimals, bool grouped, bool named, string rgb, string negativeUnit, string nonnegativeUnit, bool qualified)
     {

@@ -892,6 +892,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     suffix = suffix[..^1];
                 }
                 if (suffix.Length < 2 || suffix[0] != ' ') { return null; }
+                if (locale == GermanLocale && (signMask == "#,##0.00" && suffix is " m²"
+                    || signMask == "0.00" && suffix is " m³")) { return suffix.ToString(); }
                 var symbol = suffix[(suffix[1] == '°' ? 2 : 1)..];
                 if (symbol.IsEmpty) { return null; }
                 foreach (var character in symbol)
