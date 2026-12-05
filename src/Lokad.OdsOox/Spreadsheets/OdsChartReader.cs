@@ -1488,11 +1488,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         if (line && secondarySeriesStart is not null && dateCategory && dateCategoryFormat is null) { return null; }
         if (worksheetScatter && secondaryYAxis is not null
             && (!automaticWorksheetScatter || smooth || secondarySeriesStart != 1 || series.Count != 2
-                || xAxis is null || xAxis.Reversed || !SupportsDualScatterXScale(xAxis.Style)
+                || xAxis is null || xAxis.Reversed
+                || xAxis.Style is { Scale.Logarithmic: true } or { Ticks.MinorDivisor: not null }
                 || series[0].XCoordinates is not { } primaryDomain || primaryDomain.Count != series[0].Values.Count
                 || series[1].XCoordinates is not { } alternateDomain || alternateDomain.Count != series[1].Values.Count))
         {
-            context.Unsupported("A secondary scatter value axis requires automatic layout, one primary series followed by one secondary series, and one X value per Y value in each series. The linear X scale must be automatic, have two fixed bounds, or have one fixed bound with a major interval. The chart is omitted.");
+            context.Unsupported("A secondary scatter value axis requires automatic layout, one primary series followed by one secondary series, and one X value per Y value in each series. The visible X scale must be linear and forward with automatic minor spacing. The chart is omitted.");
             return null;
         }
         if (secondarySeriesStart is null && (secondaryYAxis is not null || secondaryXAxis is not null))
@@ -1547,19 +1548,6 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         };
 
         static bool HasDefaultColumnSpacing(ChartStyle? style) => style?.GapWidth is (null or 100) && style?.Overlap is (null or 0);
-
-        static bool SupportsDualScatterXScale(ChartStyle? style)
-        {
-            var scale = style?.Scale ?? default;
-            var ticks = style?.Ticks ?? default;
-            if (scale.Logarithmic || ticks.MinorDivisor is not null) { return false; }
-            return (scale.Minimum, scale.Maximum) switch
-            {
-                ({ } minimum, { } maximum) => minimum < maximum,
-                (null, null) => ticks.MajorInterval is null,
-                _ => ticks.MajorInterval is > 0
-            };
-        }
 
         static bool SupportsDualDateIntervals(ChartDateIntervals? intervals)
         {
