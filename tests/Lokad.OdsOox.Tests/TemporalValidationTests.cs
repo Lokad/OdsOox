@@ -363,13 +363,15 @@ public sealed class TemporalValidationTests
     [InlineData("time", ".A2", ".G6", true, true)]
     [InlineData("date", ".A2", ".G6", false, false)]
     [InlineData("time", ".A2", ".G6", false, false)]
-    [InlineData("date", ".A2", ".G5", true, false)]
-    [InlineData("time", ".A2", ".E6", true, false)]
     [InlineData("date", ".G6", ".A2", true, true)]
     [InlineData("time", ".G6", ".A2", true, true)]
     [InlineData("date", ".G6", ".A2", false, false)]
-    [InlineData("date", ".G5", ".A2", true, false)]
-    [InlineData("time", ".E6", ".A2", true, false)]
+    [InlineData("date", ".G5", ".A2", true, true)]
+    [InlineData("date", ".A2", ".G5", true, true)]
+    [InlineData("date", ".E5", ".A2", true, false)]
+    [InlineData("time", ".E6", ".A2", true, true)]
+    [InlineData("time", ".A2", ".E6", true, true)]
+    [InlineData("time", ".E6", ".C3", true, false)]
     public async Task BlankDeniedOutsideDiagonalCalcIntervalsKeepBothBoundsLive(string type, string firstBound,
         string secondBound, bool calcProducer, bool tracked)
     {
@@ -401,7 +403,14 @@ public sealed class TemporalValidationTests
             Assert.Contains("MAX(IFERROR(0+INDIRECT(_OdsOox.T00001,0),0),IFERROR(0+INDIRECT(_OdsOox.T00002,0),0))", formulas[1]);
             Assert.All(formulas, value => Assert.InRange(value.Length + 1, 1, 255));
             var helpers = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml").Descendants(ns + "v");
-            Assert.Equal(["R[-2]C[-3]", "R[2]C[3]"], helpers.Select(v => v.Value));
+            var positiveBound = firstBound == ".A2" ? secondBound : firstBound;
+            var expectedOffset = positiveBound switch
+            {
+                ".G5" => "R[1]C[3]",
+                ".E6" => "R[2]C[1]",
+                _ => "R[2]C[3]"
+            };
+            Assert.Equal(["R[-2]C[-3]", expectedOffset], helpers.Select(v => v.Value));
         });
     }
 
@@ -414,8 +423,9 @@ public sealed class TemporalValidationTests
     [InlineData("time", "not-between", true, ".G6", true, true)]
     [InlineData("date", "between", true, ".G6", false, false)]
     [InlineData("time", "not-between", true, ".G6", false, false)]
-    [InlineData("date", "between", true, ".E6", true, false)]
-    [InlineData("time", "between", false, ".G5", true, false)]
+    [InlineData("date", "between", true, ".E6", true, true)]
+    [InlineData("date", "between", true, ".E5", true, false)]
+    [InlineData("time", "between", false, ".G5", true, true)]
     public async Task ReversedDiagonalCalcIntervalsPreserveTheQualifiedBlankPolicy(string type, string operation,
         bool allow, string firstBound, bool calcProducer, bool tracked)
     {
@@ -447,7 +457,13 @@ public sealed class TemporalValidationTests
             Assert.Contains("MAX(IFERROR(0+INDIRECT(_OdsOox.T00001,0),0),IFERROR(0+INDIRECT(_OdsOox.T00002,0),0))", formulas[1]);
             Assert.All(formulas, value => Assert.InRange(value.Length + 1, 1, 255));
             var helpers = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml").Descendants(ns + "v");
-            Assert.Equal(["R[-2]C[-3]", "R[2]C[3]"], helpers.Select(v => v.Value));
+            var expectedOffset = firstBound switch
+            {
+                ".G5" => "R[1]C[3]",
+                ".E6" => "R[2]C[1]",
+                _ => "R[2]C[3]"
+            };
+            Assert.Equal(["R[-2]C[-3]", expectedOffset], helpers.Select(v => v.Value));
         });
     }
 

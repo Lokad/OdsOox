@@ -122,10 +122,17 @@ internal sealed partial class SpreadsheetValidations
         { return null; }
         var blankDeniedCorners = condition.Operator == "notBetween" && !binding.Rule.AllowEmpty
             && first.Offset is { Row: < 0, Column: < 0 };
-        if ((reversedCorners || blankDeniedCorners)
-            && (second.Offset.Row <= binding.LastRow - binding.FirstRow
-                || second.Offset.Column <= binding.LastColumn - binding.FirstColumn))
-        { return null; }
+        if (reversedCorners || blankDeniedCorners)
+        {
+            var height = binding.LastRow - binding.FirstRow;
+            var width = binding.LastColumn - binding.FirstColumn;
+            var overlapsRows = second.Offset.Row <= height;
+            var overlapsColumns = second.Offset.Column <= width;
+            // Each translated bound stays outside the recipient rectangle in the newly tracked edge cases.
+            if (overlapsRows && overlapsColumns
+                || (overlapsRows || overlapsColumns) && -first.Offset.Row <= height && -first.Offset.Column <= width)
+            { return null; }
+        }
         var owner = workbook.IndexOfSheet(sheet);
         if (owner < 0) { throw new InvalidOperationException("The temporal validation owner is unknown."); }
         var lower = new TemporalAddress(owner, origin.Row, origin.Column, origin.Row + first.Offset.Row, origin.Column + first.Offset.Column);
