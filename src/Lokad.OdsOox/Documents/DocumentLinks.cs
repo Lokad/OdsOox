@@ -377,9 +377,18 @@ internal sealed class DocumentLinks : IDisposable
                 if (kind == Grammar.Note) { observeNote(xml); }
                 if (xml.Is(OdfPackage.Text, "note") && reader.GetAttribute("id", OdfPackage.Text) is { } noteId)
                 {
-                    Admit(2048 + noteId.Length * 8L);
-                    if (!noteTargets.TryAdd(noteId, new(reader.GetAttribute("note-class", OdfPackage.Text) ?? "", kind == Grammar.Note)))
-                    { context.Invalid("A source note identity is duplicated."); }
+                    var placeholder = writer && !story && parent == Grammar.DeletedParagraph
+                        && noteId == DocumentNotes.WriterHistoricalPlaceholder;
+                    if (noteTargets.TryGetValue(noteId, out var prior))
+                    {
+                        if (!placeholder || !prior.HistoricalPlaceholder) { context.Invalid("A source note identity is duplicated."); }
+                        prior.AmbiguousHistoricalPlaceholder = true;
+                    }
+                    else
+                    {
+                        Admit(2048 + noteId.Length * 8L);
+                        noteTargets.Add(noteId, new(reader.GetAttribute("note-class", OdfPackage.Text) ?? "", kind == Grammar.Note, placeholder));
+                    }
                 }
                 if (parent is Grammar.Paragraph or Grammar.Inline && xml.Is(OdfPackage.Text, "note-ref") && reader.GetAttribute("ref-name", OdfPackage.Text) is { } noteName)
                 {
@@ -903,7 +912,7 @@ internal sealed class DocumentLinks : IDisposable
         if (name is not null)
         {
             if (noteClass is null && bookmarks.TryGetValue(name, out var bookmark) && bookmark.Eligible) { return bookmark.NativeName; }
-            if (noteClass is not null && noteTargets.TryGetValue(name, out var note))
+            if (noteClass is not null && noteTargets.TryGetValue(name, out var note) && !note.AmbiguousHistoricalPlaceholder)
             {
                 if (note.Class != noteClass) { context.Invalid("A note reference class differs from its source note."); }
                 if (note.Bookmark is { } target) { return target.NativeName; }
@@ -1031,10 +1040,12 @@ internal sealed class DocumentLinks : IDisposable
 
     public void Dispose() { scratch.Dispose(); retained.Dispose(); }
     internal enum Grammar { Body, Block, Index, List, Item, Table, Row, Cell, Paragraph, Inline, Ruby, Note, Comment, Omitted, History, HistoricalRegion, HistoricalDeletion, DeletedParagraph }
-    private sealed class NoteTarget(string noteClass, bool eligible)
+    private sealed class NoteTarget(string noteClass, bool eligible, bool historicalPlaceholder)
     {
         public string Class { get; } = noteClass;
         public bool Eligible { get; } = eligible;
+        public bool HistoricalPlaceholder { get; } = historicalPlaceholder;
+        public bool AmbiguousHistoricalPlaceholder { get; set; }
         public DocumentBookmark? Bookmark { get; set; }
         public bool Repeated { get; set; }
     }

@@ -12,6 +12,7 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
 {
     private static readonly NoteSettings DefaultFootnote = new("decimal", 1, "continuous", null, null, null);
     private static readonly NoteSettings DefaultEndnote = new("lowerRoman", 1, "continuous", null, null, null);
+    public const string WriterHistoricalPlaceholder = "ftn0";
     private readonly bool writerOffsets = generator?.StartsWith("LibreOffice/", StringComparison.Ordinal) == true;
     private readonly IMemoryReservation memory = context.Reserve(budget, 0);
     private readonly Dictionary<XmlSourcePosition, List<DocumentNote>> notes = [];
@@ -177,12 +178,15 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
         }
     }
 
-    public async Task<DocumentNote> ReadAsync(XmlPart xml, bool suppress)
+    public async Task<DocumentNote> ReadAsync(XmlPart xml, bool suppress, bool historical)
     {
         var r = xml.Reader; var position = xml.NotePosition;
         var endnote = Class(r.GetAttribute("note-class", OdfPackage.Text));
         var identity = r.GetAttribute("id", OdfPackage.Text);
-        if (identity is not null && identities.TryGetValue(identity, out var prior) && prior != position) { context.Invalid("A source note identity is duplicated."); }
+        // Writer reuses this placeholder for separate notes kept inside a deletion.
+        // The source position still owns the body and its distinct native reference.
+        var bindsIdentity = !(historical && writerOffsets && identity == WriterHistoricalPlaceholder);
+        if (bindsIdentity && identity is not null && identities.TryGetValue(identity, out var prior) && prior != position) { context.Invalid("A source note identity is duplicated."); }
         xml.CheckAttributes((OdfPackage.Text, "note-class"), (OdfPackage.Text, "id"));
         var depth = r.Depth; var citation = false; var body = false; string? mark = null;
         if (!r.IsEmptyElement)
@@ -217,7 +221,7 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
         var note = new DocumentNote(++count, endnote, position, mark, suppress);
         if (!notes.TryGetValue(position, out var found)) { found = []; notes.Add(position, found); }
         found.Add(note);
-        if (identity is not null) { identities.TryAdd(identity, position); }
+        if (bindsIdentity && identity is not null) { identities.TryAdd(identity, position); }
         if (endnote) { Endnotes = true; } else { footnoteBodies = true; }
         return note;
     }

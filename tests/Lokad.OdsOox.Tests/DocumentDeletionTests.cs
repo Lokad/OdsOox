@@ -373,6 +373,100 @@ public sealed class DocumentDeletionTests
         Assert.Contains("numbering later notes", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("footnote", "footnote", "footnote", true)]
+    [InlineData("endnote", "endnote", "endnote", true)]
+    [InlineData("footnote", "endnote", "footnote", true)]
+    [InlineData("footnote", "endnote", "endnote", false)]
+    public async Task MultipleAutomaticNotesKeepTheirOrderAndBodiesInOneDeletion(string first, string second, string third, bool writer)
+    {
+        string[] kinds = [first, second, third];
+        var runs = kinds.Select((kind, index) => TextDocumentNoteTests.Note(kind, "1", $"<text:p>Historical body {index + 1}</text:p>",
+            writer ? "text:id='ftn0'" : $"text:id='history{index + 1}'"));
+        var deleted = "<text:p>Start " + string.Join(" between ", runs) + " end</text:p>";
+        using var input = Source("<text:p>Live <text:change text:change-id='d'/>text</text:p>", Deletion(deleted), null);
+        if (writer) { MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>"); }
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            var revision = Assert.Single(document.Descendants(W + "del"));
+            var references = revision.Descendants().Where(node => node.Name == W + "footnoteReference" || node.Name == W + "endnoteReference").ToArray();
+            Assert.Equal(kinds.Select(kind => W + (kind + "Reference")), references.Select(node => node.Name));
+            Assert.Equal("Start  between  between  end", string.Concat(revision.Descendants(W + "delText").Select(run => run.Value)));
+            for (var index = 0; index < references.Length; index++)
+            {
+                var id = (string?)references[index].Attribute(W + "id");
+                var kind = kinds[index];
+                var history = Assert.Single(Read(zip, $"word/{kind}s.xml").Descendants(W + kind),
+                    note => (string?)note.Attribute(W + "id") == id);
+                Assert.Equal($"Historical body {index + 1}", Assert.Single(history.Descendants(W + "t")).Value);
+            }
+        });
+        Assert.Contains("pending deleted notes when numbering later notes", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false, "ftn0", false)]
+    [InlineData(true, "arbitrary", false)]
+    [InlineData(true, "ftn0", true)]
+    public async Task DuplicateNoteIdsOutsideWriterHistoryPlaceholdersFail(bool writer, string name, bool liveCollision)
+    {
+        var note = TextDocumentNoteTests.Note("footnote", "1", "<text:p>Body</text:p>", $"text:id='{name}'");
+        var body = "<text:p>Live <text:change text:change-id='d'/>text" + (liveCollision ? note : "") + "</text:p>";
+        var deletion = Deletion("<text:p>Start " + note + (liveCollision ? "" : note) + " end</text:p>");
+        using var input = Source(body, deletion, null);
+        if (writer) { MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>"); }
+        var error = await Assert.ThrowsAsync<ConversionException>(() => DocumentInsertionBoundaryTests.Convert(input,
+            UnsupportedContentHandling.AllowLossy, new SpreadsheetConversionTests.DiagnosticSink()));
+        Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+        Assert.Contains("source note identity is duplicated", error.Diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnAmbiguousWriterHistoricalPlaceholderKeepsTheReferenceCache()
+    {
+        const string attributes = "text:id='ftn0'";
+        const string reference = "<text:note-ref text:ref-name='ftn0' text:note-class='endnote' text:reference-format='text'>Cached citation</text:note-ref>";
+        var footnote = TextDocumentNoteTests.Note("footnote", "1", "<text:p>First body</text:p>", attributes);
+        var endnote = TextDocumentNoteTests.Note("endnote", "1", "<text:p>Second body</text:p>", attributes);
+        using var input = Source($"<text:p>Live <text:change text:change-id='d'/>{reference}</text:p>",
+            Deletion($"<text:p>Start {footnote} mid {endnote} end</text:p>"), null);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            Assert.Single(document.Descendants(W + "footnoteReference"));
+            Assert.Single(document.Descendants(W + "endnoteReference"));
+            Assert.Contains("Cached citation", document.Descendants(W + "t").Select(run => run.Value));
+            Assert.Empty(document.Descendants(W + "instrText"));
+        });
+        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("no preserved target", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ACustomMarkPreventsPartialPreservationOfAHistoricalNoteGroup()
+    {
+        var first = TextDocumentNoteTests.Note("footnote", "1", "<text:p>Automatic body</text:p>", "");
+        var second = TextDocumentNoteTests.Note("endnote", "*", "<text:p>Custom body</text:p>", "");
+        using var input = Source("<text:p>Live <text:change text:change-id='d'/>text</text:p>",
+            Deletion($"<text:p>Start {first} middle {second} end</text:p>"), null);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            Assert.Empty(document.Descendants(W + "footnoteReference"));
+            Assert.Empty(document.Descendants(W + "endnoteReference"));
+            Assert.Equal("Start middle end", string.Concat(document.Descendants(W + "delText").Select(run => run.Value)));
+        });
+        Assert.Equal(2, sink.Diagnostics.Count(diagnostic =>
+            diagnostic.Message.Contains("have no qualified mapping and are omitted", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public async Task AHistoricalNoteCreatesTheNotePartWithoutAnyLiveReferences()
     {

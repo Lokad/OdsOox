@@ -174,6 +174,7 @@ internal sealed partial class WordParagraph : IDisposable
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             GroupedDeletionParagraph = null;
             GroupedDeletionAllowsStyledGetters = false;
+            GroupedDeletionAllowsNotes = false;
             CrossingComments = null;
         }
     }
@@ -181,9 +182,11 @@ internal sealed partial class WordParagraph : IDisposable
     public bool GroupedDeletion => GroupedDeletionParagraph.HasValue;
     public XmlSourcePosition? GroupedDeletionParagraph { get; private set; }
     public bool GroupedDeletionAllowsStyledGetters { get; private set; }
+    public bool GroupedDeletionAllowsNotes { get; private set; }
     public CrossingCommentStarts? CrossingComments { get; private set; }
 
-    public async Task BeginGroupedDeletionAsync(XmlSourcePosition paragraph, CrossingCommentStarts? crossingComments, bool allowsStyledGetters)
+    public async Task BeginGroupedDeletionAsync(XmlSourcePosition paragraph, CrossingCommentStarts? crossingComments,
+        bool allowsStyledGetters, bool allowsNotes)
     {
         if (deletion is null || revisions is null || GroupedDeletion)
         { throw new InvalidOperationException("The grouped deletion requires one owned historical fragment."); }
@@ -191,6 +194,7 @@ internal sealed partial class WordParagraph : IDisposable
         await revisions.Next(deletion).StartAsync(writer).ConfigureAwait(false);
         GroupedDeletionParagraph = paragraph;
         GroupedDeletionAllowsStyledGetters = allowsStyledGetters;
+        GroupedDeletionAllowsNotes = allowsNotes;
         CrossingComments = crossingComments;
     }
 

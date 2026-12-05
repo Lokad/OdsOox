@@ -1480,11 +1480,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         OmitPriorFormatting();
                         priorFormatting = null;
                     }
-                    var historicalNote = plainHistoricalFragment && source.PointUses == 1 && !source.Moved
+                    var historicalNotes = plainHistoricalFragment && source.PointUses == 1 && !source.Moved
                         && source.PriorInsertion is null && source.PriorFormatting is null && CurrentRevisions.ActiveCount == 0
-                        && !current.Format.ControlsLayout && body.HistoricalNote.HasValue;
+                        && !current.Format.ControlsLayout && body.HistoricalNotes;
                     await paragraph.DeletedAsync(source, history => WriteDeletedInlineAsync(source, body, writer, history, current, position,
-                        plainHistoricalFragment, crossing, interior, priorInsertion, priorFormatting, historicalNote)).ConfigureAwait(false);
+                        plainHistoricalFragment, crossing, interior, priorInsertion, priorFormatting, historicalNotes)).ConfigureAwait(false);
                 }
             }
             else if ((source.Kind == "insertion" || source.PreviousFormatting is not null) && paragraph is not null)
@@ -1580,7 +1580,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private async Task WriteDeletedInlineAsync(RevisionSource source, DeletedParagraphs body, XmlWriter writer, WordParagraph history,
         ParagraphContinuation current, XmlSourcePosition position, bool plainHistoricalFragment, CrossingCommentStarts? crossingComments,
-        ParagraphContinuation? interior, RevisionAttribution? priorInsertion, RevisionSource? priorFormatting, bool historicalNote)
+        ParagraphContinuation? interior, RevisionAttribution? priorInsertion, RevisionSource? priorFormatting, bool historicalNotes)
     {
         var previous = deletionBody; deletionBody = source;
         try
@@ -1607,13 +1607,15 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     var leading = properties.Format.Paragraph.LeadingIndent(properties.List, true, context);
                     if (priorInsertion is not null || priorFormatting is not null)
                     {
-                        await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, null, false).ConfigureAwait(false);
+                        await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, null, allowsStyledGetters: false, allowsNotes: false).ConfigureAwait(false);
                         if (priorFormatting is not null) { await history.RevisionAsync(priorFormatting, false).ConfigureAwait(false); }
                     }
-                    else if (historicalNote)
+                    else if (historicalNotes)
                     {
-                        context.Unsupported("Word can count a pending deleted note when numbering later notes. Lossy conversion retains the note and its body in the deletion.");
-                        await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, null, false).ConfigureAwait(false);
+                        context.Unsupported(body.Source.Positions.Notes.Count == 1
+                            ? "Word can count a pending deleted note when numbering later notes. Lossy conversion retains the note and its body in the deletion."
+                            : "Word can count pending deleted notes when numbering later notes. Lossy conversion retains the notes and their bodies in the deletion.");
+                        await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, null, allowsStyledGetters: false, allowsNotes: true).ConfigureAwait(false);
                     }
                     else if (plainHistoricalFragment)
                     {
@@ -1644,7 +1646,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         var standaloneGetters = getters && !needsBookmarks && !needsComment;
                         if (crossingComments.HasValue || pointWithGetter || comment && !needsGetter
                             || standaloneGetters || bookmarks && (!needsGetters || getters))
-                        { await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, crossingComments, standaloneGetters).ConfigureAwait(false); }
+                        { await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, crossingComments, standaloneGetters, allowsNotes: false).ConfigureAwait(false); }
                     }
                     await WriteParagraphContentAsync(xml, writer, history, properties.Format.Paragraph, leading, null, false).ConfigureAwait(false);
                     index++;
@@ -1721,8 +1723,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private async Task WriteParagraphNoteAsync(XmlPart xml, WordParagraph paragraph)
     {
-        var historical = deletionBody is not null && paragraph.GroupedDeletionParagraph.HasValue
-            && deletionBody.Deletion?.HistoricalNote == xml.NotePosition;
+        var historical = deletionBody is not null && paragraph.GroupedDeletionAllowsNotes;
         if (deletionBody is not null && !historical || stylesDocument || noteBody is not null || commentBody)
         {
             context.Unsupported("Notes inside headers/footers, comments or other notes have no qualified mapping and are omitted.");
@@ -1745,7 +1746,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 }
             }
             var target = historical ? null : links.NoteBookmark(xml, suppressIdentities);
-            var note = await Notes.ReadAsync(xml, suppressIdentities).ConfigureAwait(false);
+            var note = await Notes.ReadAsync(xml, suppressIdentities, historical).ConfigureAwait(false);
             var reference = styles.FindNamed(false, Notes.Settings(note.Endnote).ReferenceStyle);
             if (target is not null) { await paragraph.BookmarkAsync(target, false).ConfigureAwait(false); }
             await paragraph.NoteAsync(note, reference is null ? new() : styles.Format(reference).Run, reference?.Id, false).ConfigureAwait(false);
