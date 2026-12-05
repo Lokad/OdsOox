@@ -700,15 +700,20 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         }
         if (thaiTime || burmeseTime)
         {
-            const string clock = "hh\":\"mm\":\"ss";
+            const string clockMinutes = """hh":"mm""";
+            const string elapsedMinutes = """[hh]":"mm""";
+            const string seconds = "\":\"ss";
+            const string clock = clockMinutes + seconds;
             const string milliseconds = clock + ".000";
-            const string elapsedHours = "[hh]\":\"mm\":\"ss";
+            const string elapsedHours = elapsedMinutes + seconds;
             const string leadingPeriod = "AM/PM\" \"";
             const string trailingPeriod = "\" \"AM/PM";
-            var meridiem = thaiTime && truncate && mainCode is (leadingPeriod + clock or clock + trailingPeriod
-                or leadingPeriod + milliseconds or milliseconds + trailingPeriod);
+            var meridiem = truncate && (thaiTime && mainCode is (leadingPeriod + clock or clock + trailingPeriod
+                or leadingPeriod + milliseconds or milliseconds + trailingPeriod)
+                || burmeseTime && mainCode is (clockMinutes + trailingPeriod or clock + trailingPeriod or milliseconds + trailingPeriod));
             if ((mainCode is (clock or milliseconds or elapsedHours or elapsedHours + ".000")
-                || meridiem || thaiTime && mainCode is ("[mm]\":\"ss" or "[mm]\":\"ss.000" or "[ss].000"))
+                || meridiem || thaiTime && mainCode is ("[mm]\":\"ss" or "[mm]\":\"ss.000" or "[ss].000")
+                || burmeseTime && mainCode is (clockMinutes or elapsedMinutes))
                 && fill is null && !omittedFields && context.WarningsReported == initialWarnings)
             {
                 mainCode = mainCode.Replace("\":\"", @"\:", StringComparison.Ordinal);

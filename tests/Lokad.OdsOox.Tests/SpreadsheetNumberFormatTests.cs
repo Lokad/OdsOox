@@ -200,7 +200,6 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(false, "0", "MM", """[$-10000455][hh]\:mm\:ss""", true)]
     [InlineData(false, "3", "MM", """[$-10000455][hh]\:mm\:ss.000""", true)]
     [InlineData(true, "2", "MM", """[$-455]hh":"mm":"ss.00""", false)]
-    [InlineData(true, null, "MM", """[$-455]hh":"mm""", false)]
     [InlineData(true, "0", "TH", """[$-455]hh":"mm":"ss""", false)]
     public Task BurmeseTimePicturesRequireExplicitDigitsAndQualifiedSeconds(bool truncate, string? precision,
         string transliterationCountry, string expected, bool qualified)
@@ -213,6 +212,37 @@ public sealed class SpreadsheetNumberFormatTests
             <number:text>:</number:text><number:seconds number:style="long" number:decimal-places="{precision}"/>
             """;
         return AssertExplicitTimePicture(("my", "MM", "၁"), truncate, clock + seconds, transliterationCountry, "short", expected, qualified);
+    }
+
+    [Theory]
+    [InlineData(true, "long", null, null, """[$-10000455]hh\:mm""", true)]
+    [InlineData(false, "long", null, null, """[$-10000455][hh]\:mm""", true)]
+    [InlineData(true, "long", null, false, """[$-10000455]hh\:mm\ AM/PM""", true)]
+    [InlineData(true, "long", "0", false, """[$-10000455]hh\:mm\:ss\ AM/PM""", true)]
+    [InlineData(true, "long", "3", false, """[$-10000455]hh\:mm\:ss.000\ AM/PM""", true)]
+    [InlineData(true, "long", "2", false, """[$-455]hh":"mm":"ss.00" "AM/PM""", false)]
+    [InlineData(true, "long", "0", true, """[$-455]AM/PM" "hh":"mm":"ss""", false)]
+    [InlineData(true, "short", null, null, """[$-455]h":"mm""", false)]
+    [InlineData(true, "short", "0", false, """[$-455]h":"mm":"ss" "AM/PM""", false)]
+    public Task BurmeseTimePicturesRetainPaddedMinutesAndTrailingMeridiem(bool truncate, string hourWidth,
+        string? precision, bool? leadingPeriod, string expected, bool qualified)
+    {
+        var clock = $"""
+            <number:hours number:style="{hourWidth}"/><number:text>:</number:text>
+            <number:minutes number:style="long"/>
+            """;
+        var seconds = precision is null ? "" : $"""
+            <number:text>:</number:text><number:seconds number:style="long" number:decimal-places="{precision}"/>
+            """;
+        const string period = "<number:am-pm/>";
+        const string space = "<number:text> </number:text>";
+        var fields = leadingPeriod switch
+        {
+            true => period + space + clock + seconds,
+            false => clock + seconds + space + period,
+            null => clock + seconds
+        };
+        return AssertExplicitTimePicture(("my", "MM", "၁"), truncate, fields, "MM", "short", expected, qualified);
     }
 
     private static Task AssertThaiTimePicture(bool truncate, string fields, string transliterationCountry,
