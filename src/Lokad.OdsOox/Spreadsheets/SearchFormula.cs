@@ -2,8 +2,9 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
-    private string? CompileSearch(MappedCall call, bool atEnd)
+    private string? CompileSearch(MappedCall call, bool atEnd, out (string Native, string Position)? fallbackPosition)
     {
+        fallbackPosition = null;
         if (call.Arguments.Count is < 2 or > 3 || call.Arguments.Take(2).Any(argument => argument.Start == argument.End)) { Invalid(); }
         if (!ScalarArguments(call)) { return null; }
         var (first, last) = Unwrap(call.Arguments[0]);
@@ -39,7 +40,11 @@ internal sealed partial class OpenFormula
         }
 
         string? guarded = null;
-        if (atEnd && call.Opening == 0 && frames.Count == 1 && !namedDefinition && !validationRange && !validationScalar
+        string? deferred = null;
+        var direct = atEnd && call.Opening == 0 && frames.Count == 1;
+        var fallback = call.Opening == 1 && frames.Count == 2
+            && frames[^1] is { Opening: 0, Separators: 0 } && tokens[0].Text == "IFERROR(";
+        if ((direct || fallback) && !namedDefinition && !validationRange && !validationScalar
             && !InArrayCalculation() && MatchingSyntax != FormulaMatchSyntax.RegularExpression
             && (literalNeedle || DirectReference(call.Arguments[0])) && DirectReference(call.Arguments[1])
             && (!hasStart || DirectReference(call.Arguments[2])))
@@ -58,10 +63,15 @@ internal sealed partial class OpenFormula
                 var versionTwo = Utf16Search(args.Pattern, args.Text, args.Start, versionOne: false, scalarWildcard: useScalarWildcard);
                 var translated = DispatchUtf16Search(native, WithReferenceErrors(searchStart, Render(searchStart, versionOne)),
                     WithReferenceErrors(searchStart, Render(searchStart, versionTwo)));
-                if (Fits(translated) && FitsNesting(translated)) { guarded = translated; }
+                if (Fits(translated) && FitsNesting(translated))
+                {
+                    if (direct) { guarded = translated; }
+                    else { deferred = translated; }
+                }
             }
         }
-        var expression = guarded ?? Render(start, null);
+        var expression = direct && guarded is not null ? guarded : Render(start, null);
+        if (deferred is not null) { fallbackPosition = (expression, deferred); }
         CheckNesting(expression, "SEARCH");
         return expression;
 

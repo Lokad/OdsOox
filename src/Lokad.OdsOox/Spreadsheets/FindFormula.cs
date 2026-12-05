@@ -222,16 +222,23 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private string? TryCompileFindFallback(Frame frame, ReadOnlySpan<char> remaining)
+    private string? TryCompileTextPositionFallback(Frame frame, ReadOnlySpan<char> remaining,
+        (string Native, string Position)? search)
     {
-        // The entire first argument must be the one completed FIND token.
+        // The entire first argument must be the one completed FIND or SEARCH token.
         if (frame is not { Opening: 0, Separators: 1, Start: 3 } || tokens[0].Text != "IFERROR("
-            || tokens[1].GeneratedLet is not { FindInputs.FallbackPosition: { } result } program
-            || !remaining.Trim(" \t\r\n").IsEmpty || program.Declarations.Count > MaxLetBindings
+            || !remaining.Trim(" \t\r\n").IsEmpty
             || !TrySignedNumericLiteral((frame.Start, tokens.Count), out _))
         { return null; }
+        string primary;
+        if (search is { } position && ReferenceEquals(tokens[1].Text, position.Native))
+        { primary = position.Position; }
+        else if (tokens[1].GeneratedLet is { FindInputs.FallbackPosition: { } result } program
+            && program.Declarations.Count <= MaxLetBindings)
+        { primary = RenderProgram(program with { Result = result }); }
+        else { return null; }
         var fallback = Argument((frame.Start, tokens.Count));
-        var expression = $"IFERROR({RenderProgram(program with { Result = result })},{fallback})";
+        var expression = $"IFERROR({primary},{fallback})";
         return expression.Length <= MaxFormulaLength && FitsNesting(expression) ? expression : null;
     }
 

@@ -66,7 +66,12 @@ public sealed class SearchFormulaTests
     [InlineData(true, false, "SEARCH(\"b\";[.C1];[.D1])", "SEARCH(", false, false)]
     [InlineData(false, false, "SEARCH(NA();[.C1];[.D1])", "_xlfn.LET(", false, false)]
     [InlineData(false, false, "SEARCH([.B1:.B1];[.C1];[.D1])", "_xlfn.LET(", false, false)]
-    [InlineData(false, false, "IFERROR(SEARCH(\"b\";[.C1];[.D1]);0)", "IFERROR(SEARCH(", false, false)]
+    [InlineData(false, false, "IFERROR(SEARCH(\"b\";[.C1];[.D1]);0)", "IFERROR(IF(IF(", true, false)]
+    [InlineData(false, true, "IFERROR(SEARCH([.B1];[.C1]);-11)", "IFERROR(IF(IF(", false, true)]
+    [InlineData(false, true, "IFERROR(SEARCH(\"?b\";[.C1];[.D1]);999)", "IFERROR(IF(IF(", true, true)]
+    [InlineData(false, false, "IFERROR(SEARCH(\"b\";[.C1];[.D1]);[.E1])", "IFERROR(SEARCH(", false, false)]
+    [InlineData(false, false, "IFERROR(SEARCH(\"b\";[.C1];[.D1])+1;0)", "IFERROR(SEARCH(", false, false)]
+    [InlineData(false, false, "IFERROR(SEARCH(\"b\";[.C1];[.D1]);0)+1", "IFERROR(SEARCH(", false, false)]
     public async Task OrdinaryReferenceSearchKeepsOperandPrecedence(bool regex, bool wildcard, string source, string prefix,
         bool explicitGuard, bool scalarWildcard)
     {
@@ -88,7 +93,7 @@ public sealed class SearchFormulaTests
             Assert.StartsWith(prefix, formula, StringComparison.Ordinal);
             Assert.Equal(explicitGuard, formula.Contains("SEARCH(\"x\",\"x\",0),IF(ISERROR(C1),C1,", StringComparison.Ordinal));
             Assert.Equal(explicitGuard, formula.Contains("IF(ISTEXT(D1),IF(TRIM(D1)=\"TRUE\",1,IF(TRIM(D1)=\"FALSE\",0,D1)),D1))", StringComparison.Ordinal));
-            Assert.Equal(prefix == "IF(IF(", formula.Contains("LEN(_xlfn.UNICHAR(128512))=2", StringComparison.Ordinal));
+            Assert.Equal(prefix.Contains("IF(IF(", StringComparison.Ordinal), formula.Contains("LEN(_xlfn.UNICHAR(128512))=2", StringComparison.Ordinal));
             Assert.Equal(scalarWildcard, formula.Contains("_xlfn.REGEXEXTRACT(", StringComparison.Ordinal));
             if (scalarWildcard)
             {
