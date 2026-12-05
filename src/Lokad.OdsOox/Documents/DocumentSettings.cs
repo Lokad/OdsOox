@@ -26,6 +26,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool? TabsRelativeToIndent { get; private set; }
     public TabPlacementPolicy TabPlacement { get; private set; }
     public bool? InvertBorderSpacing { get; private set; }
+    public bool KeepsWriterBuiltInStyleDefaults { get; private set; }
     public bool? SingleColumnBreakAsPageBreak { get; private set; }
     public bool FootnotesAtPageEnd { get; private set; }
     public bool SeparateEndnotePages { get; private set; }
@@ -229,6 +230,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "TabOverMargin") => Property.TabOverMargin,
                     (Group.Configuration, "TabOverSpacing") => Property.TabOverSpacing,
                     (Group.Configuration, "InvertBorderSpacing") => Property.InvertBorderSpacing,
+                    (Group.Configuration, "StylesNoDefault") => Property.WriterStyleDefaults,
                     (Group.Configuration, "TreatSingleColumnBreakAsPageBreak") => Property.SingleColumnBreakAsPageBreak,
                     (Group.Configuration, "FootnoteInColumnToPageEnd") => Property.FootnotesAtPageEnd,
                     (Group.Configuration, "ContinuousEndnotes") => Property.ContinuousEndnotes,
@@ -304,6 +306,9 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     await xml.SkipElementAsync().ConfigureAwait(false);
                     continue;
                 }
+                // The global style-pool policy still has no native equivalent.
+                if (property == Property.WriterStyleDefaults)
+                { xml.Unsupported("This text-document setting has no preservation mapping and is omitted."); }
                 var index = (int)property;
                 if (seen[index]) { context.Invalid("A document settings property is duplicated."); }
                 seen[index] = true;
@@ -562,6 +567,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                         // content; hideMark would also shrink ordinary empty cells.
                         if (!value) { context.Unsupported("CollapseEmptyCellPara=false is not implemented; native cell-paragraph collapsing is retained."); }
                         break;
+                    case Property.WriterStyleDefaults: KeepsWriterBuiltInStyleDefaults = !value; break;
                     case Property.WordTrailingBlanks:
                         // Word-compatible alignment and underlining already use the native
                         // defaults. wrapTrailSpaces controls a different line-breaking policy.
@@ -713,7 +719,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         EmbeddedDatabaseName, DatabaseDataSource, DatabaseCommand, DatabaseCommandType, ApplyUserData,
         RedlineProtectionKey, SaveVersionOnClose, SaveThumbnail, ProtectBookmarks, ProtectFields, RevisionRoot,
         RevisionSession, FormerLineSpacing, ShrinkFirstLine, LegacySmallCaps, TableCellParagraphSpacing,
-        TableCellLineSpacing, AlignTabStopPosition, SingleColumnBreakAsPageBreak, UpdateFromTemplate, SaveGlobalDocumentLinks,
+        TableCellLineSpacing, AlignTabStopPosition, SingleColumnBreakAsPageBreak, UpdateFromTemplate, SaveGlobalDocumentLinks, WriterStyleDefaults,
         FootnotesAtPageEnd, ContinuousEndnotes, EmptyListSuffix, LinkUpdateMode, LabelDocument, OldNumbering,
         IgnoreNumberedFirstLineIndent, ConsiderWrapPosition, LegacyOutlineNumbering, LegacyPrinterMetrics, ApplyParagraphMarkFormatToNumbering,
         InheritParagraphLabelDecorations, ListLabelAlignmentIgnoresDirection, TabAtListIndent,

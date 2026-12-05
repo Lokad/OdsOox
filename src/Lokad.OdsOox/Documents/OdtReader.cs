@@ -102,6 +102,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     public DocumentVariables Variables { get; } = new(links, budget, context);
     public bool HasProtectedSections => layouts.HasProtectedSections;
     public bool HasNativeTextCombinations => combinationIds.Any;
+    public bool HasWriterBuiltInStyleProfile => properties.Generator?.StartsWith("LibreOffice/26.8.", StringComparison.Ordinal) == true;
     public bool SupportsNewNoteGeometry => layouts.SingleSection && layouts.Final?.Page.LinePitch is null
         && !pages.HasUnmappedPageWritingMode;
     public bool SupportsNewNoteMinimumLine => SupportsNewNoteGeometry && !layouts.MultipleColumns;

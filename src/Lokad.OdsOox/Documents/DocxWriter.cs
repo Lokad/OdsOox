@@ -114,6 +114,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         foreach (var part in properties.Parts)
         { await WritePartAsync("docProps/" + part.Name + ".xml", writer => properties.WriteAsync(writer, part.Name)).ConfigureAwait(false); }
         tables.PrepareWordNames(budget);
+        var writerHeadings = settings.KeepsWriterBuiltInStyleDefaults && source.HasWriterBuiltInStyleProfile
+            ? WriterHeadingDefaults.TryBind(styles, numbering) : null;
         await WritePartAsync("word/styles.xml", async writer =>
         {
             var sourcePart = context.Part; context.Part = styles.DefaultSourcePart;
@@ -236,6 +238,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 if (styles.HasContextualVariant(definition))
                 { await ContextualStyleAsync(definition.Id, styles.WordContextualName(definition), next).ConfigureAwait(false); }
             }
+            if (writerHeadings is { } headings) { await WriteWriterHeadingsAsync(writer, headings).ConfigureAwait(false); }
             for (var level = 0; level < source.IndexEntryStyles.Count; level++)
             {
                 if (source.IndexEntryStyles[level] is not { } entry) { continue; }
@@ -502,7 +505,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         }
         if (numbering.HasParts)
         {
-            await WritePartAsync("word/numbering.xml", writer => new WordNumberingWriter(numbering, context).WriteAsync(writer)).ConfigureAwait(false);
+            await WritePartAsync("word/numbering.xml", writer => new WordNumberingWriter(numbering, writerHeadings, context).WriteAsync(writer)).ConfigureAwait(false);
             if (numbering.HasPictureBullets)
             {
                 await WritePartAsync("word/_rels/numbering.xml.rels", async writer =>
@@ -911,6 +914,53 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
 
     public static async Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, ConversionContext context)
         => await WriteRunPropertiesAsync(writer, format, style, 0, false, null, false, context).ConfigureAwait(false);
+
+    private async Task WriteWriterHeadingsAsync(XmlWriter writer, WriterHeadingDefaults headings)
+    {
+        // The ordinary Writer heading pool has local size and spacing; its font still follows Heading.
+        for (var level = 0; level < WriterHeadingDefaults.LevelCount; level++)
+        {
+            var (size, before, after, italic) = level switch
+            {
+                0 => (36, 240, 120, false),
+                1 => (32, 200, 120, false),
+                2 => (28, 140, 120, false),
+                3 => (26, 120, 120, true),
+                4 => (24, 120, 60, false),
+                5 => (24, 60, 60, true),
+                6 => (20, 60, 60, false),
+                7 => (20, 60, 60, true),
+                _ => (18, 60, 60, false)
+            };
+            await WriteStyle(WriterHeadingDefaults.HeadingId(level), WriterHeadingDefaults.HeadingName(level),
+                new() { OutlineLevel = level, Before = before, After = after },
+                new(headings.NumberingId, level, headings.Outline.Levels[level].Layout), size, true, italic).ConfigureAwait(false);
+        }
+        await WriteStyle("Title", "Title", new() { Alignment = "center" }, null, 56, true, false).ConfigureAwait(false);
+        await WriteStyle("Subtitle", "Subtitle", new() { Alignment = "center", Before = 60, After = 120 },
+            null, 36, false, false).ConfigureAwait(false);
+
+        async Task WriteStyle(string id, string name, WordParagraphFormat paragraph, WordListParagraph? list, int size, bool bold, bool italic)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            await Start(writer, "style").ConfigureAwait(false);
+            await Attribute(writer, "type", "paragraph").ConfigureAwait(false);
+            await Attribute(writer, "styleId", id).ConfigureAwait(false);
+            await Value(writer, "name", name).ConfigureAwait(false);
+            await Value(writer, "basedOn", headings.Parent).ConfigureAwait(false);
+            await Value(writer, "next", headings.Next).ConfigureAwait(false);
+            await Start(writer, "qFormat").ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+            await WriteParagraphPropertiesAsync(writer, null, paragraph, list, null, styles.RelativeTabs, context).ConfigureAwait(false);
+            var fontSize = new OdtFontSize(size, FontSizeKind.Absolute);
+            await WriteStyleRunPropertiesAsync(writer, new()
+            {
+                Size = fontSize, ComplexSize = fontSize, Bold = bold ? true : null, ComplexBold = bold ? true : null,
+                Italic = italic ? true : null, ComplexItalic = italic ? true : null
+            }).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+    }
 
     private Task WriteStyleRunPropertiesAsync(XmlWriter writer, WordRunFormat format)
     {

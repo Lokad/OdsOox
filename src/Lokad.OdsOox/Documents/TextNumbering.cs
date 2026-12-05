@@ -369,6 +369,12 @@ internal sealed class TextNumbering : IDisposable
         return historical.Id;
     }
 
+    public int BindUnusedOutline(WordListPattern pattern)
+    {
+        Admit(1024);
+        return AddInstance(pattern, [], [], []).Id;
+    }
+
     private WordNumberingInstance AddInstance(WordListPattern pattern, int[] starts, int?[] ancestors, WordListLevel?[] overrides)
     {
         var instance = new WordNumberingInstance(instances.Count + 1, pattern.Id, pattern, starts, ancestors, overrides);

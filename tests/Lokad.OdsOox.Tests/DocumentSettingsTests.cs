@@ -14,6 +14,61 @@ public sealed class DocumentSettingsTests
     private static string Expectations => Path.Combine(AppContext.BaseDirectory, "fixtures/features/settings-expectations.json");
 
     [Theory]
+    [InlineData("writer-default.odt", false)]
+    [InlineData("writer-odf13.odt", false)]
+    [InlineData("writer-default.odt", true)]
+    public async Task OrdinaryBuiltInHeadingsKeepTheirEditableOwners(string sourceName, bool disableDefaults)
+    {
+        using var source = Copy(await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "fixtures", "producer", sourceName)));
+        if (disableDefaults)
+        {
+            Change(source, "settings.xml", settings => Assert.Single(settings.Descendants(C + "config-item"),
+                item => (string?)item.Attribute(C + "name") == "StylesNoDefault").Value = "true");
+        }
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(source, UnsupportedContentHandling.AllowLossy, diagnostics);
+        Assert.Single(diagnostics.Diagnostics, item => item.Message.Contains("StylesNoDefault", StringComparison.Ordinal));
+        using var package = new ZipArchive(new MemoryStream(output));
+        var styles = TextDocumentConversionTests.Read(package, "word/styles.xml").Root!;
+        var numbering = TextDocumentConversionTests.Read(package, "word/numbering.xml").Root!;
+        string? Value(XElement? node, string key) => (string?)node?.Element(W + key)?.Attribute(W + "val");
+        XElement? Named(string id) => styles.Elements(W + "style").SingleOrDefault(style => (string?)style.Attribute(W + "styleId") == id);
+        if (disableDefaults)
+        {
+            Assert.Null(Named("Heading1"));
+            Assert.Null(Named("Title"));
+            Assert.Empty(numbering.Descendants(W + "pStyle"));
+            return;
+        }
+
+        string? Owner(string name) => (string?)Assert.Single(styles.Elements(W + "style"), style => Value(style, "name") == name).Attribute(W + "styleId");
+        var heading = Owner("Heading");
+        var body = Owner("Body Text");
+        var active = Assert.Single(numbering.Elements(W + "num"));
+        var levels = Assert.Single(numbering.Elements(W + "abstractNum")).Elements(W + "lvl").ToArray();
+        Assert.Equal(9, levels.Length);
+        for (var level = 0; level < levels.Length; level++)
+        {
+            var id = "Heading" + (char)('1' + level);
+            var style = Assert.IsType<XElement>(Named(id));
+            Assert.Equal(heading, Value(style, "basedOn"));
+            Assert.Equal(body, Value(style, "next"));
+            Assert.Equal(level, (int?)style.Element(W + "pPr")?.Element(W + "outlineLvl")?.Attribute(W + "val"));
+            var list = style.Element(W + "pPr")?.Element(W + "numPr");
+            Assert.Equal((string?)active.Attribute(W + "numId"), Value(list, "numId"));
+            Assert.Equal(id, Value(levels[level], "pStyle"));
+            Assert.Equal("none", Value(levels[level], "numFmt"));
+            Assert.Equal("", Value(levels[level], "lvlText"));
+            Assert.Null(style.Element(W + "rPr")?.Element(W + "rFonts"));
+        }
+        Assert.Equal("36", Value(Named("Heading1")?.Element(W + "rPr"), "sz"));
+        Assert.Equal("1", Value(Named("Heading4")?.Element(W + "rPr"), "i"));
+        Assert.Equal("56", Value(Named("Title")?.Element(W + "rPr"), "sz"));
+        Assert.Null(Named("Title")?.Element(W + "pPr")?.Element(W + "spacing"));
+        Assert.Equal("center", Value(Named("Subtitle")?.Element(W + "pPr"), "jc"));
+    }
+
+    [Theory]
     [InlineData(null, "0")]
     [InlineData("footnote", "false")]
     [InlineData("endnote", " 1 ")]

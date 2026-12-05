@@ -5,7 +5,7 @@ using static Lokad.OdsOox.DocxWriter;
 
 namespace Lokad.OdsOox;
 
-internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionContext context)
+internal sealed class WordNumberingWriter(TextNumbering numbering, WriterHeadingDefaults? writerHeadings, ConversionContext context)
 {
     public async Task WriteAsync(XmlWriter writer)
     {
@@ -56,7 +56,7 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
                 if (instance.OutputOverride(level) is { } definition)
                 {
                     fonts ??= new(instance.Starts.Count);
-                    await WriteLevelAsync(writer, level, definition, instance.IsRightToLeft(level), fonts).ConfigureAwait(false);
+                    await WriteLevelAsync(writer, level, definition, instance.IsRightToLeft(level), fonts, null).ConfigureAwait(false);
                 }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
@@ -98,7 +98,8 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
         var fonts = new Dictionary<(WordRunFormat, WordLabelScripts, string?), WordRunFormat>(pattern.Levels.Count);
         for (var index = 0; index < pattern.Levels.Count; index++)
         {
-            await WriteLevelAsync(writer, index, pattern.Levels[index], false, fonts).ConfigureAwait(false);
+            var paragraphStyle = ReferenceEquals(pattern, writerHeadings?.Outline) ? WriterHeadingDefaults.HeadingId(index) : null;
+            await WriteLevelAsync(writer, index, pattern.Levels[index], false, fonts, paragraphStyle).ConfigureAwait(false);
         }
     }
 
@@ -133,7 +134,7 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
         }
     }
 
-    private async Task WriteLevelAsync(XmlWriter writer, int index, WordListLevel level, bool rightToLeft, Dictionary<(WordRunFormat, WordLabelScripts, string?), WordRunFormat> fonts)
+    private async Task WriteLevelAsync(XmlWriter writer, int index, WordListLevel level, bool rightToLeft, Dictionary<(WordRunFormat, WordLabelScripts, string?), WordRunFormat> fonts, string? paragraphStyle)
     {
         await Start(writer, "lvl").ConfigureAwait(false);
         await Attribute(writer, "ilvl", Invariant(index)).ConfigureAwait(false);
@@ -142,6 +143,7 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
         // decimal-format template preserves affixes and supplementary-plane glyphs.
         var format = level.Format == "bullet" && level.Text.Length != 1 || level.CustomLabel && level.Format == "none" && level.Text.Length != 0 ? "decimal" : level.Format;
         await Value(writer, "numFmt", format).ConfigureAwait(false);
+        if (paragraphStyle is not null) { await Value(writer, "pStyle", paragraphStyle).ConfigureAwait(false); }
         await Value(writer, "suff", level.Layout.Suffix).ConfigureAwait(false);
         await Value(writer, "lvlText", level.Text).ConfigureAwait(false);
         if (level.PictureId is { } pictureId) { await Value(writer, "lvlPicBulletId", Invariant(pictureId)).ConfigureAwait(false); }

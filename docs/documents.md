@@ -174,6 +174,13 @@ Empty canonical `Standard` maps to Word's `Normal` with qualified default geomet
 and no competing style name or TOC. A zero-margin paragraph default can set 100%
 line spacing, inherited by ordinary body paragraphs bound directly to `Normal`.
 
+With loss permission, Writer 26.8 documents with explicit ordinary built-in
+style defaults, matching Heading and Body Text parents, and an unused unnumbered
+outline keep Heading 1–9, Title and Subtitle available for new edits. The
+heading levels, local sizes and spacing survive, and the faces follow the
+editable Heading style. Writer's document-wide built-in style policy remains
+diagnosed.
+
 Faces and direct script-specific names carry roman, swiss, modern, script, decorative
 and fixed or variable pitch hints. Direct hints need a name on the same element.
 Matching names merge complementary hints. Conflicts keep the first native hint or
