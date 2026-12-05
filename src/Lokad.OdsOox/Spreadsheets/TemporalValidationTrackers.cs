@@ -89,13 +89,10 @@ internal sealed partial class SpreadsheetValidations
             var below = lower.Row > 0 && canTrackBothBlankPolicies;
             return lower.Row < upper.Row && (above || below);
         }
-        var blankDeniedCalc = IsBlankDeniedCalcTemporalInterval(operation, allowEmpty);
-        return IsOutsideCornerTemporalPair(lower, upper) && (operation == "between" || allowEmpty || blankDeniedCalc)
-            || blankDeniedCalc && IsOutsideCornerTemporalPair(upper, lower);
+        var trackCalcCorners = calcProducer && SupportsDefaultCalendarA1TemporalTracker;
+        return IsOutsideCornerTemporalPair(lower, upper) && (operation == "between" || allowEmpty || trackCalcCorners)
+            || trackCalcCorners && IsOutsideCornerTemporalPair(upper, lower);
     }
-
-    private bool IsBlankDeniedCalcTemporalInterval(string operation, bool allowEmpty)
-        => operation == "notBetween" && !allowEmpty && calcProducer && SupportsDefaultCalendarA1TemporalTracker;
 
     private static bool IsOutsideCornerTemporalPair(OpenFormula.LocalValidationOffset first, OpenFormula.LocalValidationOffset second)
         => first is { Row: < 0, Column: < 0 } && second is { Row: > 0, Column: > 0 };
@@ -116,17 +113,16 @@ internal sealed partial class SpreadsheetValidations
             || origin.Row != binding.FirstRow || origin.Column != binding.FirstColumn
             || !origin.Sheet.Equals(sheet, StringComparison.OrdinalIgnoreCase))
         { return null; }
-        if (IsBlankDeniedCalcTemporalInterval(condition.Operator, binding.Rule.AllowEmpty)
-            && IsOutsideCornerTemporalPair(second.Offset, first.Offset))
-        {
-            (first, second) = (second, first);
-        }
+        var reversedCorners = calcProducer && SupportsDefaultCalendarA1TemporalTracker
+            && IsOutsideCornerTemporalPair(second.Offset, first.Offset);
+        if (reversedCorners) { (first, second) = (second, first); }
         if (!FitsGroupedTemporalRange(condition.Type, first, binding)
             || origin.Row + first.Offset.Row < 1 || origin.Column + first.Offset.Column < 1
             || binding.LastRow + second.Offset.Row > SheetGeometry.MaxRows || binding.LastColumn + second.Offset.Column > SheetGeometry.MaxColumns)
         { return null; }
-        if (condition.Operator == "notBetween" && !binding.Rule.AllowEmpty
-            && first.Offset is { Row: < 0, Column: < 0 }
+        var blankDeniedCorners = condition.Operator == "notBetween" && !binding.Rule.AllowEmpty
+            && first.Offset is { Row: < 0, Column: < 0 };
+        if ((reversedCorners || blankDeniedCorners)
             && (second.Offset.Row <= binding.LastRow - binding.FirstRow
                 || second.Offset.Column <= binding.LastColumn - binding.FirstColumn))
         { return null; }

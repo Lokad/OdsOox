@@ -406,6 +406,52 @@ public sealed class TemporalValidationTests
     }
 
     [Theory]
+    [InlineData("date", "between", true, ".G6", true, true)]
+    [InlineData("time", "between", true, ".G6", true, true)]
+    [InlineData("date", "between", false, ".G6", true, true)]
+    [InlineData("time", "between", false, ".G6", true, true)]
+    [InlineData("date", "not-between", true, ".G6", true, true)]
+    [InlineData("time", "not-between", true, ".G6", true, true)]
+    [InlineData("date", "between", true, ".G6", false, false)]
+    [InlineData("time", "not-between", true, ".G6", false, false)]
+    [InlineData("date", "between", true, ".E6", true, false)]
+    [InlineData("time", "between", false, ".G5", true, false)]
+    public async Task ReversedDiagonalCalcIntervalsPreserveTheQualifiedBlankPolicy(string type, string operation,
+        bool allow, string firstBound, bool calcProducer, bool tracked)
+    {
+        var interval = Rule("Interval", type, $"-is-{operation}([{firstBound}],[.A2])", allow ? "true" : "false", "Entry.D4");
+        var rows = "<table:table-row table:number-rows-repeated=\"3\"/>" + BoundCell("Interval", true) + BoundCell("Interval", true);
+        using var source = SpreadsheetStyleTests.Package("", "",
+            $"<table:content-validations>{interval}</table:content-validations>" + SpreadsheetValidationTests.Table(rows));
+        if (calcProducer)
+        {
+            MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        }
+        await SpreadsheetCommentTests.Check(source, zip =>
+        {
+            var ns = SpreadsheetPrintTests.S;
+            var target = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+            Assert.Equal(type, (string?)target.Attribute("type"));
+            Assert.Equal(operation == "between" ? operation : "notBetween", (string?)target.Attribute("operator"));
+            Assert.Equal("D4:E5", (string?)target.Attribute("sqref"));
+            Assert.Equal(tracked && allow ? "1" : "0", (string?)target.Attribute("allowBlank"));
+            var formulas = target.Elements().Select(f => f.Value).ToArray();
+            if (!tracked)
+            {
+                Assert.StartsWith("IF(ISBLANK(D4),", formulas[0]);
+                Assert.Null(zip.GetEntry("xl/worksheets/sheet2.xml"));
+                return;
+            }
+            Assert.StartsWith("IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4))),", formulas[0]);
+            Assert.Contains("MIN(IFERROR(0+INDIRECT(_OdsOox.T00001,0),0),IFERROR(0+INDIRECT(_OdsOox.T00002,0),0))", formulas[0]);
+            Assert.Contains("MAX(IFERROR(0+INDIRECT(_OdsOox.T00001,0),0),IFERROR(0+INDIRECT(_OdsOox.T00002,0),0))", formulas[1]);
+            Assert.All(formulas, value => Assert.InRange(value.Length + 1, 1, 255));
+            var helpers = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml").Descendants(ns + "v");
+            Assert.Equal(["R[-2]C[-3]", "R[2]C[3]"], helpers.Select(v => v.Value));
+        });
+    }
+
+    [Theory]
     [InlineData("between", "true", ".D2", ".D3", true)]
     [InlineData("not-between", "false", ".D2", ".D3", true)]
     [InlineData("between", "false", ".D2", ".D3", false)]
