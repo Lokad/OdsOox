@@ -199,6 +199,10 @@ A declared ordinary Writer Hanging Indent keeps one absolute, unled left tab sto
 on the named style when the stop follows the leading indent. Existing body
 paragraphs follow edits to that stop.
 
+Ordinary body text in a declared Writer Preformatted Text style follows the named
+Western face after saving and reopening. Explicit span faces and script-specific
+formatting stay separate.
+
 Faces and direct script-specific names carry roman, swiss, modern, script, decorative
 and fixed or variable pitch hints. Direct hints need a name on the same element.
 Matching names merge complementary hints. Conflicts keep the first native hint or

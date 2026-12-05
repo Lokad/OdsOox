@@ -174,6 +174,9 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         var writerBodyClass = classification is (WriterBodyTextStyle.SourceKey, WriterBodyTextStyle.SourceName, "text")
             && parent == "Standard" && next is null && list is null && outline is null && master is null
             && !styles.HasContextualSpacing && xml.FirstUnsupportedAttribute(NamedAttributes) is null;
+        var writerPreformattedClass = classification is ("Preformatted_20_Text", "Preformatted Text", "html")
+            && parent == "Standard" && next is null && list is null && outline is null && master is null
+            && xml.FirstUnsupportedAttribute(NamedAttributes) is null;
         var writerStandard = writerParagraph && !styles.HasContextualSpacing && WriterBodyTextStyle.IsPlainStandard(xml);
         if ((writerBodyClass || writerStandard) && !writerBodyTextAvailable.HasValue)
         {
@@ -260,6 +263,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             plainAutomaticChild && indentDeclaration == ParagraphIndentDeclaration.MarginPairWithContextualReset,
             plainAutomaticChild && indentDeclaration == ParagraphIndentDeclaration.MarginPairWithContextualResetAndDirection, plainNamedLineChild);
         if (writerBodyClass) { styles.UseWriterBodyTextName(definition); }
+        if (writerPreformattedClass) { styles.UseWriterPreformattedFace(definition); }
         if (writerStandard) { styles.UseWriterStandardName(definition, writerStandardSingleSpacing); }
     }
 

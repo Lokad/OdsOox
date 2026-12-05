@@ -454,6 +454,7 @@ internal sealed class TextStyles : IDisposable
     private long retained;
     private Dictionary<string, string>? repairedWordNames;
     private TextStyleDefinition? writerBodyText;
+    private TextStyleDefinition? writerPreformatted;
     private TextStyleDefinition? writerStandard;
     private TextStyleDefinition? writerHyperlink;
     private bool writerHyperlinkNameChecked;
@@ -917,6 +918,16 @@ internal sealed class TextStyles : IDisposable
             && format is { ControlsLayout: false, ListStyle: null, DefaultOutline: null,
                 Paragraph: { Left: 283, FirstLine: 0, Direction: not ParagraphDirection.RightToLeft, Borders: null } }
             && format.Run.Font is { Length: <= 31 } font && ParagraphFormat(owner).Run.Font == font;
+
+    public void UseWriterPreformattedFace(TextStyleDefinition style) => writerPreformatted = style;
+
+    public bool InheritsWriterPreformattedFace(TextStyleDefinition? definition, WordStyleFormat format)
+        => writerStandard is not null && definition is not null && definition == writerPreformatted
+            && WordName(definition) == definition.DisplayName
+            && definition.Patch.Run.Font is { Length: > 0 and <= 31 } font && format.Run.Font == font
+            && format is { ControlsLayout: false, ListStyle: null, DefaultOutline: null,
+                Paragraph: { Before: 0, After: 0, ContextualSpacing: false, Borders: null,
+                    Direction: not ParagraphDirection.RightToLeft } };
 
     public bool UseWriterHyperlinkStyle(TextStyleDefinition definition, WordRunFormat format)
     {

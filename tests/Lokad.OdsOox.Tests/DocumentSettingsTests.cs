@@ -237,6 +237,54 @@ public sealed class DocumentSettingsTests
     }
 
     [Theory]
+    [InlineData("writer-default.odt", "html", true)]
+    [InlineData("writer-odf13.odt", "text", false)]
+    public async Task DeclaredWriterPreformattedTextKeepsItsWesternFaceEditable(string sourceName, string classification, bool inheritsFace)
+    {
+        using var source = Copy(await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "fixtures", "producer", sourceName)));
+        XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        XNamespace text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+        XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+        const string role = "Preformatted_20_Text", direct = "ExplicitCodeFace", western = "Courier New";
+        Change(source, "styles.xml", styles => Assert.Single(styles.Descendants(office + "styles")).Add(
+            new XElement(style + "style", new XAttribute(style + "name", role),
+                new XAttribute(style + "display-name", "Preformatted Text"), new XAttribute(style + "family", "paragraph"),
+                new XAttribute(style + "parent-style-name", "Standard"), new XAttribute(style + "class", classification),
+                new XElement(style + "paragraph-properties", new XAttribute(fo + "margin-top", "0in"),
+                    new XAttribute(fo + "margin-bottom", "0in"), new XAttribute(style + "contextual-spacing", "false")),
+                new XElement(style + "text-properties", new XAttribute(fo + "font-family", "'Courier New'"),
+                    new XAttribute(style + "font-family-asian", "'Liberation Mono'"),
+                    new XAttribute(style + "font-family-complex", "'Liberation Mono'"), new XAttribute(fo + "font-size", "10pt"))),
+            new XElement(style + "style", new XAttribute(style + "name", direct), new XAttribute(style + "family", "text"),
+                new XElement(style + "text-properties", new XAttribute(fo + "font-family", "'Times New Roman'")))));
+        Change(source, "content.xml", content => Assert.Single(content.Descendants(office + "text")).Add(
+            new XElement(text + "p", new XAttribute(text + "style-name", role), "Preformatted",
+                new XElement(text + "s", new XAttribute(text + "c", 2)), "code",
+                new XElement(text + "span", new XAttribute(text + "style-name", direct), "explicit face")),
+            new XElement(text + "p", new XAttribute(text + "style-name", role), "世界")));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Single(sink.Diagnostics, item => item.Message.Contains("StylesNoDefault", StringComparison.Ordinal));
+        Assert.Single(sink.Diagnostics, item => item.Part == "styles.xml" && item.Message.Contains("style:1.0}class", StringComparison.Ordinal));
+        using var package = new ZipArchive(new MemoryStream(output));
+        var declarations = TextDocumentConversionTests.Read(package, "word/styles.xml").Root!.Elements(W + "style");
+        string? Value(XElement element, string property) => (string?)element.Element(W + property)?.Attribute(W + "val");
+        string? Face(XElement element, string script) => (string?)element.Element(W + "rPr")?.Element(W + "rFonts")?.Attribute(W + script);
+        var named = Assert.Single(declarations, item => Value(item, "name") == "Preformatted Text");
+        Assert.Equal(western, Face(named, "ascii"));
+        var id = (string?)named.Attribute(W + "styleId");
+        var runs = TextDocumentConversionTests.Read(package, "word/document.xml").Descendants(W + "p")
+            .Where(item => item.Element(W + "pPr") is { } properties && Value(properties, "pStyle") == id)
+            .SelectMany(item => item.Elements(W + "r"));
+        XElement ForText(string value) => Assert.Single(runs, run => (string?)run.Element(W + "t") == value);
+        Assert.Equal(inheritsFace ? null : western, Face(ForText("Preformatted  code"), "ascii"));
+        Assert.Equal(inheritsFace ? null : western, Face(ForText("Preformatted  code"), "hAnsi"));
+        Assert.Equal("Times New Roman", Face(ForText("explicit face"), "ascii"));
+        Assert.Equal("Liberation Mono", Face(ForText("世界"), "eastAsia"));
+    }
+
+    [Theory]
     [InlineData("writer-default.odt", false)]
     [InlineData("writer-odf13.odt", true)]
     public async Task DeclaredWriterInternetLinkKeepsNamedPaintUnlessNativeRoleIsOccupied(string sourceName, bool occupied)
