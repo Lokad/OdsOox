@@ -135,13 +135,14 @@ internal sealed partial class OpenFormula
     private string CompileLiveOrderedCriteriaResult(
         MappedCall call, string range, string values, string comparison, string input, string? fixedPredicate)
     {
-        var average = call.Name is "AVERAGEIF" or "AVERAGEIFS";
+        var separateAverageValues = call.Name == "AVERAGEIFS";
+        var average = call.Name == "AVERAGEIF" || separateAverageValues;
         var prefix = average ? "_xlpm.c." : "_xlpm.criteria.";
         var scope = new LetScope(CalendarPrefix(call, prefix, nested: true), nested: true);
         var raw = scope.Bind("raw", input);
         var rendered = scope.Bind("t.text", BindCalcNumberText(scope, "t.", raw, pointwise: false, out var integral));
 
-        var threshold = scope.Bind("threshold", BindOrderedCriteriaThreshold(scope, raw, rendered, integral));
+        var threshold = scope.Bind(separateAverageValues ? "l" : "threshold", BindOrderedCriteriaThreshold(scope, raw, rendered, integral));
         var valid = scope.Bind("valid", NumericCriteriaKey(range));
         var key = scope.Bind("key", $"IF({valid},IFERROR({range}*1,0),0)");
         // The shared comparison bindings are pointwise on these numeric operands.
@@ -150,17 +151,19 @@ internal sealed partial class OpenFormula
         var mask = $"IF({valid},--({compare}),0)";
         if (fixedPredicate is not null) { mask = $"({mask})*({fixedPredicate})"; }
         var result = average
-            ? CompileLiveOrderedAverage(scope, mask, values)
+            ? CompileLiveOrderedAverage(scope, mask, values, separateAverageValues)
             : CompileCriteriaResult(call.Name, mask, values, nesting: 1);
         return scope.Finish(call, result);
     }
 
-    private static string CompileLiveOrderedAverage(LetScope scope, string mask, string values)
+    private static string CompileLiveOrderedAverage(LetScope scope, string mask, string values, bool separateValues)
     {
         // Calc counts selected logicals as 1/0, and returns the first selected
         // cell error before reducing its compensated sum.
-        var data = scope.Bind("samples", $$"""IF({{mask}},IF(ISBLANK({{values}}),"",{{values}}),"")""");
-        var firstError = scope.Bind("error", $"MATCH(1,--ISERROR({data}),0)");
+        var data = scope.Bind(separateValues ? "sv" : "samples", $$"""IF({{mask}},IF(ISBLANK({{values}}),"",{{values}}),"")""");
+        // With separate value cells, a matching row can contain a value error.
+        var position = separateValues ? SelectedErrorPosition(data, values) : $"MATCH(1,--ISERROR({data}),0)";
+        var firstError = scope.Bind(separateValues ? "err" : "error", position);
         return $"IF(ISNA({firstError}),{AggregateAverageExcel(data, "_xlpm.a")},INDEX({data},{firstError},1))";
     }
 
@@ -347,12 +350,14 @@ internal sealed partial class OpenFormula
                 + $"_xlfn.LET({firstError},{match},IF(ISNA({firstError}),{extremum}({multiple}),{found})))";
         }
 
-        // MATCH does not find a scalar error mask after a live range shrinks to one row.
-        // Return its position explicitly so the existing INDEX keeps the selected error.
-        var position = $"IF(ROWS({values})=1,IF(ISERROR({data}),1,#N/A),{match})";
+        var position = SelectedErrorPosition(data, values);
         var reduction = CompensatedNumericReduction(data, "_xlpm.a", average: function == "AVERAGEIFS");
         return $"{sample},{firstError},{position},IF(ISNA({firstError}),{reduction},{found})";
     }
+
+    private static string SelectedErrorPosition(string data, string values)
+        // MATCH does not find a scalar error mask after a live range shrinks to one row.
+        => $"IF(ROWS({values})=1,IF(ISERROR({data}),1,#N/A),MATCH(1,--ISERROR({data}),0))";
 
     private string? FinishLiveOrderedAverage(string name, string expression)
     {

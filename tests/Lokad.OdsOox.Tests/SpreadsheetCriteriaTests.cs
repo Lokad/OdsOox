@@ -277,7 +277,7 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Equal("999", cell.Element(S + "v")?.Value);
         Assert.Contains(native, formula.Value);
         Assert.Contains("""IF(ISBLANK(C1:C3),"",C1:C3),"")""", formula.Value);
-        Assert.Contains("--ISERROR(_xlpm.c.0.samples)", formula.Value);
+        Assert.Contains("IF(ROWS(C1:C3)=1,IF(ISERROR(_xlpm.c.0.sv),1,#N/A),MATCH(1,--ISERROR(_xlpm.c.0.sv),0))", formula.Value);
         Assert.Contains("_xlfn.REDUCE(", formula.Value);
         Assert.Equal(0, budget.Current);
     }
@@ -517,6 +517,27 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         var retained = Assert.IsType<XElement>(cell.Element(S + "f"));
         Assert.Equal("array", (string?)retained.Attribute("t"));
         Assert.Equal(8184, retained.Value.Length);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
+    public async Task CalcAverageIfsAtTheMixedCriterionFormulaLimitKeepsSelectedErrorsLive()
+    {
+        const string source = """AVERAGEIFS([.$XFB$999999:.$XFB$1000006];[.XFA999999:.XFA1000006];">="&N([.$XFA$1048569]);[.$XFC$1048569:.$XFC$1048576];1)""";
+        using var input = Input(source);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Contains("retains the live criteria", Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        var retained = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)retained.Attribute("t"));
+        Assert.Equal(8183, retained.Value.Length);
+        Assert.Contains("IF(ROWS($XFB$999999:$XFB$1000006)=1,IF(ISERROR(_xlpm.c.0.sv),1,#N/A)", retained.Value);
         Assert.Equal(0, budget.Current);
     }
 
