@@ -602,7 +602,9 @@ public sealed class SpreadsheetValidationSourceTests
 
     [Theory]
     [InlineData("two-consumers", true)]
+    [InlineData("two-left-consumers", true)]
     [InlineData("two-nested", false)]
+    [InlineData("two-left-nested", false)]
     [InlineData("two-computed-index", false)]
     [InlineData("two-compound-global", false)]
     [InlineData("two-positive-left-offset", false)]
@@ -612,6 +614,7 @@ public sealed class SpreadsheetValidationSourceTests
 
     private static async Task AssertCrossSheetHorizontalWorkbookListScope(string scenario, bool qualified)
     {
+        var extendsLeft = scenario.StartsWith("two-left-", StringComparison.Ordinal);
         var extra = scenario switch
         {
             "shared-recipient" => ("Other", "Entry", "PermitBlank"),
@@ -637,8 +640,8 @@ public sealed class SpreadsheetValidationSourceTests
         var otherCells = scenario switch
         {
             "ordinary-other" => FormulaCell("SUM(cHoIcEs)"),
-            "two-consumers" => FormulaCell("SUM(cHoIcEs)") + FormulaCell("INDEX(cHoIcEs;1;3)"),
-            "two-nested" => FormulaCell("SUM(cHoIcEs)+1"),
+            "two-consumers" or "two-left-consumers" => FormulaCell("SUM(cHoIcEs)") + FormulaCell("INDEX(cHoIcEs;1;3)"),
+            "two-nested" or "two-left-nested" => FormulaCell("SUM(cHoIcEs)+1"),
             "two-computed-index" => FormulaCell("INDEX(cHoIcEs;1;1+2)"),
             "three-recipients" => Cell("Third"),
             "qualified-shadow" => FormulaCell("SUM('Shadow'.cHoIcEs)"),
@@ -664,7 +667,7 @@ public sealed class SpreadsheetValidationSourceTests
             {{Sheet("Other", otherCells, "")}}
             {{(extra.Item1 == "Peer" ? Sheet("Peer", Cell("Extra"), "") : "")}}
             <table:named-expressions>
-              <table:named-range table:name="Choices" table:base-cell-address="$Entry.$A$2"
+              <table:named-range table:name="Choices" table:base-cell-address="{{(extendsLeft ? "$Entry.$C$2" : "$Entry.$A$2")}}"
                 table:cell-range-address="{{(scenario == "two-positive-left-offset" ? "$Source.B$1:$Source.D$1" : "$Source.A$1:$Source.C$1")}}"/>
               {{alias}}
             </table:named-expressions>
@@ -676,7 +679,13 @@ public sealed class SpreadsheetValidationSourceTests
             var original = Assert.Single(names, n => (string?)n.Attribute("name") == "Choices" && n.Attribute("localSheetId") is null);
             const string fallback = "INDEX('Source'!$A$1:$XFD$1048576,1,COLUMN(!A$1)):INDEX('Source'!$A$1:$XFD$1048576,1,IF(COLUMN(!A$1)+2>16384,16385,COLUMN(!A$1)+2))";
             const string crossSheet = "INDEX('Source'!$1:$1,1,COLUMN('Source'!A$1)):INDEX('Source'!$1:$1,1,IF(COLUMN('Source'!A$1)+2>16384,16385,COLUMN('Source'!A$1)+2))";
-            if (scenario == "two-positive-left-offset")
+            if (extendsLeft)
+            {
+                const string leftFallback = "INDEX('Source'!$A$1:$XFD$1048576,1,IF(COLUMN(!A$1)-2<1,16385,COLUMN(!A$1)-2)):INDEX('Source'!$A$1:$XFD$1048576,1,COLUMN(!A$1))";
+                const string leftCrossSheet = "INDEX('Source'!$1:$1,1,IF(COLUMN('Source'!A$1)-2<1,16385,COLUMN('Source'!A$1)-2)):INDEX('Source'!$1:$1,1,COLUMN('Source'!A$1))";
+                Assert.Equal(qualified ? leftCrossSheet : leftFallback, original.Value);
+            }
+            else if (scenario == "two-positive-left-offset")
             { Assert.StartsWith("INDEX('Source'!$A$1:$XFD$1048576,1,IF(COLUMN(!A$1)+1", original.Value, StringComparison.Ordinal); }
             else { Assert.Equal(qualified ? crossSheet : fallback, original.Value); }
             Assert.Equal("'Shadow'!$B$1:$D$1", Assert.Single(names,
@@ -688,10 +697,10 @@ public sealed class SpreadsheetValidationSourceTests
             {
                 Assert.Equal("SUM(cHoIcEs)", Assert.Single(names, n => (string?)n.Attribute("name") == "Total").Value);
             }
-            if (scenario is "other-recipient" or "two-consumers")
+            if (scenario is "other-recipient" or "two-consumers" or "two-left-consumers")
             {
                 var other = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet4.xml");
-                var peer = scenario == "two-consumers";
+                var peer = scenario is "two-consumers" or "two-left-consumers";
                 if (peer) { Assert.Equal(["SUM(cHoIcEs)", "INDEX(cHoIcEs,1,3)"], other.Descendants(S + "f").Select(f => f.Value)); }
                 var worksheet = peer ? SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet5.xml") : other;
                 var operand = Assert.Single(worksheet.Descendants(S + "formula1")).Value;

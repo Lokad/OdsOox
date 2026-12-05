@@ -244,7 +244,9 @@ internal sealed partial class SpreadsheetFormulas
                     context.CancellationToken.ThrowIfCancellationRequested();
                     var range = relativeNameRanges[index];
                     var shared = use.SecondRecipient >= 0;
-                    if (use.Recipient < 0 || shared && (range.First.Column != 0 || range.Last.Column <= 0)
+                    var callerIsEndpoint = range.First.Column == 0 && range.Last.Column > 0
+                        || range.First.Column < 0 && range.Last.Column == 0;
+                    if (use.Recipient < 0 || shared && !callerIsEndpoint
                         || lookupNames.OrdinaryNameBlocksHorizontalList(definitions[index].Name, shared))
                     { continue; }
                     Place(index, OpenFormula.ListRangeWithQualifiedColumnCaller(range, sheets.Names[use.SourceSheet]));
