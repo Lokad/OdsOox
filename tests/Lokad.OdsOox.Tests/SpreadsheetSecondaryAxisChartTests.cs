@@ -361,11 +361,9 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
         var detached = profile is "detached format" or "yearly detached format";
         var axisProperties = Assert.Single(style.Elements(Style + "chart-properties"));
         axisProperties.SetAttributeValue(Chart + "link-data-style-to-source", !detached);
-        if (profile == "fixed date bounds")
-        {
-            axisProperties.SetAttributeValue(Chart + "minimum", "45658");
-            axisProperties.SetAttributeValue(Chart + "maximum", "45669");
-        }
+        if (profile is "fixed lower date bound" or "fixed date bounds") { axisProperties.SetAttributeValue(Chart + "minimum", "45658"); }
+        if (profile is "fixed upper date bound" or "fixed date bounds") { axisProperties.SetAttributeValue(Chart + "maximum", "45669"); }
+        if (profile == "early date bounds") { axisProperties.SetAttributeValue(Chart + "minimum", "60"); }
         var year = new XElement(number + "year", new XAttribute(number + "style", "long"));
         var dateStyle = new XElement(number + "date-style", new XAttribute(Style + "name", "Calendar"));
         if (detached)
@@ -493,8 +491,29 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
     }
 
     [Theory]
+    [InlineData("fixed lower date bound", "45658", null)]
+    [InlineData("fixed upper date bound", null, "45669")]
+    [InlineData("fixed date bounds", "45658", "45669")]
+    public async Task DualColumnCalendarKeepsAuthoredDateBounds(string profile, string? minimum, string? maximum)
+    {
+        using var source = await WithDualCalendarAsync(profile, MakeDualColumns);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var date = Assert.Single(chart.Descendants(NativeChart + "dateAx"));
+        var scale = Assert.Single(date.Elements(NativeChart + "scaling"));
+        Assert.Equal(minimum, (string?)scale.Element(NativeChart + "min")?.Attribute("val"));
+        Assert.Equal(maximum, (string?)scale.Element(NativeChart + "max")?.Attribute("val"));
+        var mirror = Assert.Single(chart.Descendants(NativeChart + "catAx"));
+        Assert.Equal("1", (string?)mirror.Element(NativeChart + "delete")?.Attribute("val"));
+        Assert.All(chart.Descendants(NativeChart + "cat"), categories =>
+            Assert.Equal("'Chart data'!$A$2:$A$4", categories.Element(NativeChart + "numRef")?.Element(NativeChart + "f")?.Value));
+    }
+
+    [Theory]
     [InlineData("years")]
-    [InlineData("fixed date bounds")]
+    [InlineData("early date bounds")]
     public async Task UnqualifiedDualColumnDatesKeepTheChartOmissionDiagnostic(string profile)
     {
         using var source = await WithDualCalendarAsync(profile, MakeDualColumns);

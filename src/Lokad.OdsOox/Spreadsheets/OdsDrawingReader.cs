@@ -5,7 +5,7 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, PackageImages images, SpreadsheetStyles styles,
-    IMemoryBudget budget, ConversionContext context, OdfWritingMode anchorDirection)
+    bool defaultDateCalendar, IMemoryBudget budget, ConversionContext context, OdfWritingMode anchorDirection)
 {
     public const string Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
     private const string DrawOoo = "http://openoffice.org/2010/draw";
@@ -372,7 +372,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                         continue;
                     }
                     objectSeen = true;
-                    var chartReader = new OdsChartReader(package, budget, memory, owned, context);
+                    var chartReader = new OdsChartReader(package, budget, memory, owned, defaultDateCalendar, context);
                     chart = await chartReader.ReadObjectAsync(xml, sheet).ConfigureAwait(false);
                     owned = checked(owned + (chart?.RetainedBytes ?? 0));
                     // Keep the model charged in the frame while releasing the chart parser's scratch.

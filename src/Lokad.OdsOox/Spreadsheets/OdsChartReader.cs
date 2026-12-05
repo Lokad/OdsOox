@@ -126,7 +126,8 @@ internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartR
 }
 
 // One parser for inline chart documents and chart parts. References remain live workbook ranges.
-internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget budget, IMemoryReservation memory, long frameBytes, ConversionContext context)
+internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget budget, IMemoryReservation memory, long frameBytes,
+    bool defaultDateCalendar, ConversionContext context)
 {
     private const string Chart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
     private const string CalcChart = "http://openoffice.org/2010/chart";
@@ -1498,7 +1499,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
         var xFormat = numericX ? AxisFormat(xAxis?.Style, null) : dateCategoryFormat;
         var yFormat = circular ? null : AxisFormat(yAxis?.Style, grouping == ChartGrouping.PercentStacked ? "0%" : null);
-        var primaryX = BuildAxis(xAxis, numericX, xFormat, false) with
+        var primaryX = BuildAxis(xAxis, numericX || dateCategoryFormat is not null, xFormat, false) with
         {
             IsDate = dateCategoryFormat is not null,
             NumberFormatSourceLinked = dateCategoryFormat is not null && xAxis?.Style?.LinkNumberFormat == true,
@@ -1557,13 +1558,19 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 || dualColumns && qualifiedSecondaryColumnPlot && SupportsDualDateIntervals(dateIntervals);
             var formatLink = xAxis?.Style?.LinkNumberFormat;
             if (!dateCategory || !qualifiedDateIntervals || formatLink is null || formatLink == false && !dualColumns
-                || xAxis?.Style is not { DataStyle: { } name, Scale: { Logarithmic: false, Minimum: null, Maximum: null },
+                || xAxis?.Style is not { DataStyle: { } name, Scale: { Logarithmic: false } scale,
                     Ticks: { MajorInterval: null, MinorDivisor: null } }
+                || (scale.Minimum.HasValue || scale.Maximum.HasValue)
+                    && (!dualColumns || !defaultDateCalendar || !IsDateBound(scale.Minimum) || !IsDateBound(scale.Maximum))
                 || numberFormats?.FindDefinition(new(false, name)) is not { Kind: NumberFormatKind.Date, Picture: { ExtendedCode: null } picture }
                 || !hasStockVolume && (!datePlot || categories is not { IsRectangle: false } dates
                     || series.Exists(item => item.Values.Count != dates.Count || item.Trendlines is not null)))
             { return null; }
             return RetainNumberFormat(picture);
+
+            // With the default epoch the two serial calendars agree from March 1900.
+            static bool IsDateBound(double? value) => value is null || value is >= 61 and <= 2_958_465
+                && value == Math.Truncate(value.Value);
         }
 
         ChartAxis BuildAxis(ChartAxisSource? source, bool numeric, string? format, bool secondary)
@@ -2105,7 +2112,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 if ((style.Layout.AutomaticPosition.HasValue || style.Layout.AutomaticSize.HasValue) && !use.HasFlag(StyleUse.Plot)
                     && !(use == StyleUse.Legend && style.AutomaticLegend is not null))
                 { context.Unsupported("Chart automatic plot position and size require a plot style."); }
-                if (style.Scale != default && (use & numericAxes) == 0)
+                if (style.Scale != default && (use & numericAxes) == 0 && !(dateCategoryFormat is not null && use == StyleUse.XAxis))
                 {
                     context.Unsupported(style.Scale.Logarithmic ? "Logarithmic scaling requires a numeric axis style."
                         : "Chart scale bounds require a numeric axis style.");

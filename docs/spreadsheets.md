@@ -1484,10 +1484,12 @@ empty style sections and preserve the generator as a workbook application proper
   Automatic worksheet-linked clustered columns can use one series per value axis with shared
   text or date categories and default spacing. Primary columns come first. The two groups overlap
   at each category and keep separate value scales. The date axis uses an implicit hidden mirror.
-  Date captions can use the worksheet format or their own fixed date format. Major and minor
-  spacing can independently be automatic or fixed in whole days,
-  months or years, with the same unit when both are fixed. Mixed units, authored side-by-side
-  separation and other dual-axis layouts require loss permission.
+  Date captions can use the worksheet format or their own fixed date format. In the default
+  calendar, either bound can be fixed to a whole date from March 1900 onward. Major and minor
+  spacing can independently be automatic or fixed in whole days, months or years, with the
+  same unit when both are fixed. Automatic tick density depends on the editor’s chart layout,
+  including the space taken by value-axis titles. Mixed units, authored side-by-side separation
+  and other dual-axis layouts require loss permission.
 - **Areas** use categories at tick marks, solid fills and outlines, and overlapping, stacked or
   percentage grouping. Blanks default to zero, with gaps allowed in overlapping areas. Rotation,
   gaps in stacks and connecting across blanks require loss permission.
@@ -1563,8 +1565,8 @@ multi-ring offsets on the outer ring.
   also keep a source-linked date axis with equal ranges. On qualified single-scale lines and
   clustered columns, major and minor spacing can independently be automatic or fixed in
   positive whole days, months or years.
-  A yearly interval keeps its authored unit. Fixed date bounds and other interval units use
-  text categories with loss permission.
+  A yearly interval keeps its authored unit. Fixed date bounds outside the qualified dual-scale
+  column profile and other interval units require loss permission.
   Other category and temporal formats require loss permission, as does replacing an
   incompatible fixed format with linkage. Visible labels sit near the axis or outside either end of the perpendicular scale,
   including reversed scales. Bars and columns hide labels by default. With loss permission,
