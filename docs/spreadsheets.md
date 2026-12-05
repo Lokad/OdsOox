@@ -1453,7 +1453,9 @@ Inline and manifest-declared charts remain editable. Values and series names can
 authored worksheet. Plots include hidden cells by default and can exclude them. Errors stay in their cells.
 
 Manifest-declared bars, columns, automatic lines, areas, scatter, bubble and radar charts, and single-series
-clockwise pies or doughnuts can use an editable chart-local table. Categories and series names use text literals.
+clockwise pies or doughnuts can use an editable chart-local table. An automatic clockwise
+doughnut without a legend can keep two rings from a column-oriented local table when
+the source puts its first series on the outside. Categories and series names use text literals.
 Values use General numeric literals. Qualified ranges use dotted endpoints such as
 `local-table.A2:.A4`. In a row-oriented table, categories occupy the top row and each series
 name starts its row. XLSX retains the bindings and the editor chooses the displayed orientation.

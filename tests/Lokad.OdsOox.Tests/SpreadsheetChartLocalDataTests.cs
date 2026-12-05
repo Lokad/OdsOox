@@ -2070,6 +2070,30 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.Null(zip.GetEntry("xl/charts/chart1.xml"));
     }
 
+    [Fact]
+    public async Task OutsideFirstLocalDoughnutReordersEntireRings()
+    {
+        using var source = await LocalChartAsync("Planned", "72", "ring-outside-first");
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var plot = Assert.Single(chart.Descendants(C + "doughnutChart"));
+        var rings = plot.Elements(C + "ser").ToArray();
+        Assert.Equal(new[] { "Actual", "Planned" }, rings.Select(ring => ring.Element(C + "tx")?.Element(C + "v")?.Value));
+        Assert.Equal(new[] { "8", "13", "14" }, Points(rings[0], "numLit"));
+        Assert.Equal(new[] { "10", "72", "15" }, Points(rings[1], "numLit"));
+        Assert.Equal("3366CC", FirstSliceFill(rings[0]));
+        Assert.Equal("CC6633", FirstSliceFill(rings[1]));
+        Assert.All(rings, ring => Assert.Equal(new[] { "Q1", "Edited quarter", "Q3" }, Points(ring, "strLit")));
+        Assert.Equal("33", plot.Element(C + "holeSize")?.Attribute("val")?.Value);
+        Assert.Empty(chart.Descendants(C + "f"));
+
+        static string? FirstSliceFill(XElement ring) => Assert.Single(ring.Elements(C + "dPt"), point =>
+                (string?)point.Element(C + "idx")?.Attribute("val") == "0")
+            .Element(C + "spPr")?.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val")?.Value;
+    }
+
     private static IEnumerable<string> Points(XElement series, string kind)
         => Assert.Single(series.Descendants(C + kind)).Elements(C + "pt").Select(p => p.Element(C + "v")?.Value ?? "");
 
@@ -2368,7 +2392,27 @@ public sealed class SpreadsheetChartLocalDataTests
                     SpreadsheetChartTests.StyleProperties(document, axis, "CircularDirection").SetAttributeValue(OdfChart + "reverse-direction",
                         mutation == "pie-counterclockwise" ? "false" : "true");
                 }
-                if (mutation != "ring-two-series")
+                if (mutation == "ring-outside-first")
+                {
+                    chart.Elements(OdfChart + "legend").Remove();
+                    var plot = Assert.Single(chart.Elements(OdfChart + "plot-area"));
+                    var layout = SpreadsheetChartTests.StyleProperties(document, plot, "CircularAutomaticPlot");
+                    layout.SetAttributeValue(OdfChart + "auto-position", "true");
+                    layout.SetAttributeValue(OdfChart + "auto-size", "true");
+                    var categoryAxis = Assert.IsType<XElement>(categories.Parent);
+                    SpreadsheetChartTests.StyleProperties(document, categoryAxis, "CircularRingOrder")
+                        .SetAttributeValue(OdfChart + "reverse-direction", "true");
+                    var styles = Assert.Single(document.Descendants(Office + "automatic-styles"));
+                    foreach (var (ring, color) in series.Zip(new[] { "#cc6633", "#3366cc" }))
+                    {
+                        var styleName = "RingPoint" + color[1..];
+                        styles.Add(new XElement(Style + "style", new XAttribute(Style + "name", styleName),
+                            new XAttribute(Style + "family", "chart"), new XElement(Style + "graphic-properties",
+                                new XAttribute(Draw + "fill-color", color))));
+                        ring.Add(new XElement(OdfChart + "data-point", new XAttribute(OdfChart + "style-name", styleName)));
+                    }
+                }
+                else if (mutation != "ring-two-series")
                 {
                     series[1].Remove();
                     var localTable = Assert.Single(chart.Elements(Table + "table"));

@@ -216,7 +216,7 @@ internal static class XlsxChartWriter
                 var index = Number(i);
                 await Value("idx", index).ConfigureAwait(false);
                 await Value("order", index).ConfigureAwait(false);
-                var localSeriesIndex = bubble ? 3 * i + 4 : scatter ? 2 * i + 3 : i + 2;
+                var localSeriesIndex = bubble ? 3 * i + 4 : scatter ? 2 * i + 3 : source + 2;
                 if (localData is not null)
                 {
                     await Start("tx").ConfigureAwait(false);

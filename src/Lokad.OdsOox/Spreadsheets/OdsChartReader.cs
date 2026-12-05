@@ -1630,7 +1630,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             localData is not null && plot && valid
             && (grouping == ChartGrouping.Standard || stackedLocalAreaByRows || qualifiedLocalLinePlot || qualifiedLocalBarPlot)
             && (!localBars || qualifiedLocalBarPlot)
-            && (!circular || clockwiseCircularSlices && series.Count == 1)
+            && (!circular || clockwiseCircularSlices && (series.Count == 1 || doughnut && series.Count == 2
+                && xAxis?.Reversed == true && rowSeriesStyle is null && manualLayout is null && legend is null))
             && (rowSeriesStyle is null or { UsedBy: StyleUse.Plot })
             && (!localArea || qualifiedLocalAreaPlot)
             && (!localRadar || qualifiedLocalRadarPlot
