@@ -2,9 +2,20 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
-    private string? CompileSearch(MappedCall call, bool atEnd, out (string Native, string Position)? fallbackPosition)
+    private string? TryCompileSearchPredicate(Frame frame, ReadOnlySpan<char> remaining,
+        (string Native, string Position)? search)
     {
-        fallbackPosition = null;
+        if (search is not { } position || frame is not { Opening: 0, Separators: 0, Start: 1 }
+            || tokens.Count != 2 || tokens[0].Text != "ISNUMBER(" || !ReferenceEquals(tokens[1].Text, position.Native)
+            || !remaining.Trim(" \t\r\n").IsEmpty)
+        { return null; }
+        var expression = $"ISNUMBER({position.Position})";
+        return expression.Length <= MaxFormulaLength && FitsNesting(expression) ? expression : null;
+    }
+
+    private string? CompileSearch(MappedCall call, bool atEnd, out (string Native, string Position)? deferredPosition)
+    {
+        deferredPosition = null;
         if (call.Arguments.Count is < 2 or > 3 || call.Arguments.Take(2).Any(argument => argument.Start == argument.End)) { Invalid(); }
         if (!ScalarArguments(call)) { return null; }
         var (first, last) = Unwrap(call.Arguments[0]);
@@ -42,9 +53,9 @@ internal sealed partial class OpenFormula
         string? guarded = null;
         string? deferred = null;
         var direct = atEnd && call.Opening == 0 && frames.Count == 1;
-        var fallback = call.Opening == 1 && frames.Count == 2
-            && frames[^1] is { Opening: 0, Separators: 0 } && tokens[0].Text == "IFERROR(";
-        if ((direct || fallback) && !namedDefinition && !validationRange && !validationScalar
+        var composed = call.Opening == 1 && frames.Count == 2
+            && frames[^1] is { Opening: 0, Separators: 0 } && tokens[0].Text is ("IFERROR(" or "ISNUMBER(");
+        if ((direct || composed) && !namedDefinition && !validationRange && !validationScalar
             && !InArrayCalculation() && MatchingSyntax != FormulaMatchSyntax.RegularExpression
             && (literalNeedle || DirectReference(call.Arguments[0])) && DirectReference(call.Arguments[1])
             && (!hasStart || DirectReference(call.Arguments[2])))
@@ -71,7 +82,7 @@ internal sealed partial class OpenFormula
             }
         }
         var expression = direct && guarded is not null ? guarded : Render(start, null);
-        if (deferred is not null) { fallbackPosition = (expression, deferred); }
+        if (deferred is not null) { deferredPosition = (expression, deferred); }
         CheckNesting(expression, "SEARCH");
         return expression;
 

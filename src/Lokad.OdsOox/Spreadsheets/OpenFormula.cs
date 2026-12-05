@@ -148,7 +148,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         WorksheetCountLogicalArgument? firstCountLogical = null;
         WorksheetCountLogicalCondition? countLogicalCondition = null;
         WorksheetCountFallback? worksheetCountFallback = null;
-        (string Native, string Position)? searchFallbackPosition = null;
+        (string Native, string Position)? deferredSearchPosition = null;
         (int Start, int End)? leftCountUnion = null;
         TextJoinBranch? textJoinFirst = null, textJoinSecond = null;
         var hasUnreducedArea = false;
@@ -238,10 +238,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     operand = false;
                     continue;
                 }
-                if (TryCompileTextPositionFallback(frame, source.AsSpan(position + 1), searchFallbackPosition) is { } textPositionFallback)
+                if ((TryCompileSearchPredicate(frame, source.AsSpan(position + 1), deferredSearchPosition)
+                    ?? TryCompileTextPositionFallback(frame, source.AsSpan(position + 1), deferredSearchPosition)) is { } textPositionConsumer)
                 {
                     if (frame.Mapped is not null) { mappedFunctions--; }
-                    ReplaceTail(frame.Opening, textPositionFallback, numeric: false);
+                    ReplaceTail(frame.Opening, textPositionConsumer, numeric: false);
                     position++;
                     operand = false;
                     continue;
@@ -338,7 +339,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "NPV" => CompileNpv(call),
                         "XNPV" => CompileXnpv(call),
                         "FVSCHEDULE" => CompileFutureValueSchedule(call),
-                        "SEARCH" => CompileSearch(call, source.AsSpan(position + 1).Trim(" \t\r\n").IsEmpty, out searchFallbackPosition),
+                        "SEARCH" => CompileSearch(call, source.AsSpan(position + 1).Trim(" \t\r\n").IsEmpty, out deferredSearchPosition),
                         "FIND" => CompileFind(call, source.AsSpan(position + 1).Trim(" \t\r\n").IsEmpty),
                         "TIME" => CompileTime(call),
                         "SUBTOTAL" => CompileSubtotal(call),

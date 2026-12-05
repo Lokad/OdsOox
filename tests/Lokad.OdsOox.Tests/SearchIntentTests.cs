@@ -72,6 +72,12 @@ public sealed class SearchFormulaTests
     [InlineData(false, false, "IFERROR(SEARCH(\"b\";[.C1];[.D1]);[.E1])", "IFERROR(SEARCH(", false, false)]
     [InlineData(false, false, "IFERROR(SEARCH(\"b\";[.C1];[.D1])+1;0)", "IFERROR(SEARCH(", false, false)]
     [InlineData(false, false, "IFERROR(SEARCH(\"b\";[.C1];[.D1]);0)+1", "IFERROR(SEARCH(", false, false)]
+    [InlineData(false, false, "ISNUMBER(SEARCH(\"b\";[.C1];[.D1]))", "ISNUMBER(IF(IF(", true, false)]
+    [InlineData(false, true, "ISNUMBER(SEARCH([.B1];[.C1]))", "ISNUMBER(IF(IF(", false, true)]
+    [InlineData(false, true, "ISNUMBER(SEARCH(\"?b\";[.C1];[.D1]))", "ISNUMBER(IF(IF(", true, true)]
+    [InlineData(false, false, "ISNUMBER(SEARCH(\"b\";[.C1];[.D1])+1)", "ISNUMBER(SEARCH(", false, false)]
+    [InlineData(false, false, "ISNUMBER(SEARCH(\"b\";[.C1];[.D1]))+1", "ISNUMBER(SEARCH(", false, false)]
+    [InlineData(true, false, "ISNUMBER(SEARCH(\"b\";[.C1];[.D1]))", "ISNUMBER(SEARCH(", false, false)]
     public async Task OrdinaryReferenceSearchKeepsOperandPrecedence(bool regex, bool wildcard, string source, string prefix,
         bool explicitGuard, bool scalarWildcard)
     {
