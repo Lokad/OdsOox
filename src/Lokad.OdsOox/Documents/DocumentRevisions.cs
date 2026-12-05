@@ -831,16 +831,41 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             if (xml.Is(OdfPackage.Text, "s") && xml.Reader.IsEmptyElement) { continue; }
             if (IsNamedTextSpan(xml))
             {
-                if (!await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false)) { return HistoricalNoteKinds.None; }
-                continue;
+                if (!await ReadNamedSpanAsync().ConfigureAwait(false)) { return HistoricalNoteKinds.None; }
             }
-            if (!xml.Is(OdfPackage.Text, "note")) { return HistoricalNoteKinds.None; }
-            var kind = await DocumentNotes.ReadSimpleHistoryKindAsync(xml).ConfigureAwait(false);
-            if (kind == HistoricalNoteKinds.None) { return HistoricalNoteKinds.None; }
-            kinds |= kind;
-            notes++;
+            else if (!xml.Is(OdfPackage.Text, "note") || !await ReadNoteAsync().ConfigureAwait(false))
+            { return HistoricalNoteKinds.None; }
         }
         return HistoricalNoteKinds.None;
+
+        async Task<bool> ReadNamedSpanAsync()
+        {
+            var span = xml.Reader.Depth;
+            var hasContent = false;
+            var hasNote = false;
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == span) { return hasContent; }
+                if (xml.Reader.NodeType == XmlNodeType.Element)
+                {
+                    if (xml.Is(OdfPackage.Text, "s") && xml.Reader.IsEmptyElement) { hasContent = true; continue; }
+                    if (hasNote || !xml.Is(OdfPackage.Text, "note") || !await ReadNoteAsync().ConfigureAwait(false))
+                    { return false; }
+                    hasContent = hasNote = true;
+                }
+                else if (!hasContent) { hasContent = await ReadNonWhitespaceAsync(xml).ConfigureAwait(false); }
+            }
+            return false;
+        }
+
+        async Task<bool> ReadNoteAsync()
+        {
+            var kind = await DocumentNotes.ReadSimpleHistoryKindAsync(xml).ConfigureAwait(false);
+            if (kind == HistoricalNoteKinds.None) { return false; }
+            kinds |= kind;
+            notes++;
+            return true;
+        }
     }
 
     private enum StackedDeletionBody { Plain, PlainOrStyled, WrappedLink, StyledFormatting }

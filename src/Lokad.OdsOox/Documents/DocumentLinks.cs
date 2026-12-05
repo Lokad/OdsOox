@@ -347,7 +347,8 @@ internal sealed class DocumentLinks : IDisposable
                         Grammar.History when reader.LocalName == "changed-region" => Grammar.HistoricalRegion,
                         Grammar.HistoricalRegion when reader.LocalName == "deletion" => Grammar.HistoricalDeletion,
                         Grammar.HistoricalDeletion when reader.LocalName == "p" => Grammar.DeletedParagraph,
-                        Grammar.DeletedParagraph when reader.LocalName == "note" => Grammar.HistoricalNote,
+                        Grammar.DeletedParagraph when DocumentRevisions.IsNamedTextSpan(xml) => Grammar.HistoricalNoteSpan,
+                        Grammar.DeletedParagraph or Grammar.HistoricalNoteSpan when reader.LocalName == "note" => Grammar.HistoricalNote,
                         Grammar.HistoricalNote when reader.LocalName == "note-body" => Grammar.HistoricalNoteBody,
                         Grammar.HistoricalNoteBody when reader.LocalName == "p" => Grammar.HistoricalNoteParagraph,
                         _ => kind
@@ -386,7 +387,7 @@ internal sealed class DocumentLinks : IDisposable
                 if (kind == Grammar.Note) { observeNote(xml); }
                 if (xml.Is(OdfPackage.Text, "note") && reader.GetAttribute("id", OdfPackage.Text) is { } noteId)
                 {
-                    var placeholder = writer && !story && parent == Grammar.DeletedParagraph
+                    var placeholder = writer && !story && kind == Grammar.HistoricalNote
                         && noteId == DocumentNotes.WriterHistoricalPlaceholder;
                     if (noteTargets.TryGetValue(noteId, out var prior))
                     {
@@ -1123,7 +1124,7 @@ internal sealed class DocumentLinks : IDisposable
     internal enum Grammar
     {
         Body, Block, Index, List, Item, Table, Row, Cell, Paragraph, Inline, Ruby, Note, Comment, Omitted,
-        History, HistoricalRegion, HistoricalDeletion, DeletedParagraph, HistoricalNote, HistoricalNoteBody, HistoricalNoteParagraph
+        History, HistoricalRegion, HistoricalDeletion, DeletedParagraph, HistoricalNoteSpan, HistoricalNote, HistoricalNoteBody, HistoricalNoteParagraph
     }
     private sealed class NoteTarget(string noteClass, bool eligible, bool historicalPlaceholder)
     {

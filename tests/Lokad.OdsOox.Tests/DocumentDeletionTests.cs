@@ -741,6 +741,61 @@ public sealed class DocumentDeletionTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HistoricalNoteInOneNamedSpanRetainsAnchorFormatting(bool nested)
+    {
+        const string style = """
+            <office:styles>
+              <style:style style:name="Anchor" style:family="text">
+                <style:text-properties fo:color="#663399" fo:font-weight="bold"/>
+              </style:style>
+            </office:styles>
+            """;
+        var identity = nested ? "" : "text:id='ftn0'";
+        var styled = TextDocumentNoteTests.Note("footnote", "1", "<text:p>Styled body</text:p>", identity);
+        var control = TextDocumentNoteTests.Note("endnote", "1", "<text:p>Plain body</text:p>", identity);
+        if (nested) { styled = $"<text:span text:style-name='Anchor'>{styled}</text:span>"; }
+        var body = Content("<text:p>Before <text:change text:change-id='d'/>After</text:p>",
+            Deletion($"<text:p>Removed <text:span text:style-name='Anchor'>{styled}</text:span>"
+                + $"<text:span text:style-name='Anchor'><text:s text:c='2'/>suffix</text:span>{control}</text:p>"), null);
+        using var input = Package(body, "", style);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            if (nested)
+            {
+                Assert.Empty(document.Descendants(W + "footnoteReference"));
+                Assert.Empty(document.Descendants(W + "endnoteReference"));
+                return;
+            }
+
+            var deletion = Assert.Single(document.Descendants(W + "del"));
+            var anchor = Assert.Single(deletion.Descendants(W + "footnoteReference"));
+            Assert.Single(deletion.Descendants(W + "endnoteReference"));
+            Assert.Contains("  suffix", string.Concat(deletion.Descendants(W + "delText").Select(run => run.Value)),
+                StringComparison.Ordinal);
+            var styles = Read(zip, "word/styles.xml");
+            var run = anchor.Parent?.Element(W + "rPr");
+            var styleId = (string?)run?.Element(W + "rStyle")?.Attribute(W + "val");
+            var anchorStyle = Assert.Single(styles.Descendants(W + "style"), s => (string?)s.Attribute(W + "styleId") == styleId);
+            Assert.Equal("663399", (string?)anchorStyle.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val"));
+            Assert.NotNull(anchorStyle.Element(W + "rPr")?.Element(W + "b"));
+            Assert.Equal("Styled body", Text(ReadHistoricalNoteParagraph(zip, "footnote")));
+            Assert.Equal("Plain body", Text(ReadHistoricalNoteParagraph(zip, "endnote")));
+        });
+        if (nested)
+        {
+            Assert.Equal(2, sink.Diagnostics.Count(diagnostic =>
+                diagnostic.Message.Contains("This tracked deletion cannot retain the note and its body.", StringComparison.Ordinal)));
+        }
+        else { Assert.Contains("numbering later notes", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal); }
+    }
+
+    [Theory]
     [InlineData("SpecialMark")]
     [InlineData("two words")]
     [InlineData("")]

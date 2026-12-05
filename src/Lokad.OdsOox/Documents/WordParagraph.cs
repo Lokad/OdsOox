@@ -526,6 +526,8 @@ internal sealed partial class WordParagraph : IDisposable
         if (body) { await DocxWriter.Start(writer, "r").ConfigureAwait(false); }
         else { await StartRunAsync().ConfigureAwait(false); }
         var noteFont = EffectiveFont.Overlay(patch);
+        if (!body && GroupedDeletionAllowsNotes && style is not null && citationStyle is not null && style != citationStyle)
+        { context.Unsupported("A historical note anchor's named character style is stored as direct formatting alongside the native note-reference style."); }
         hiddenTextLineHeight.ObserveOpaqueContent(noteFont.Hidden == true);
         if (note.Mark is null) { RequireOrdinaryText(noteFont); }
         await WritePropertiesAsync(note.Mark is { } label ? noteFont.ForLabel(label, context) : noteFont, citationStyle ?? style, 0, citationStyle is null, null).ConfigureAwait(false);
