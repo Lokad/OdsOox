@@ -427,6 +427,70 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     }
 
     [Theory]
+    [InlineData("ja", "JP", false, 3, true, """[$-1D000411]hh\:mm\:ss.000""", true)]
+    [InlineData("zh", "TW", false, 3, true, """[$-23000404]hh\:mm\:ss.000""", true)]
+    [InlineData("zh", "TW", true, 3, true, """[$-23000404]AM/PM\ hh\:mm\:ss.000""", true)]
+    [InlineData("ja", "JP", true, 3, true, """[$-411]AM/PM" "hh":"mm":"ss.000""", false)]
+    [InlineData("ja", "JP", false, 2, true, """[$-411]hh":"mm":"ss.00""", false)]
+    [InlineData("zh", "TW", false, 3, false, """[$-404][hh]":"mm":"ss.000""", false)]
+    [InlineData("ja", "JP", false, null, true, """[$-411]hh":"mm""", false)]
+    public async Task FullwidthMillisecondWallClocksRequireTheExactPicture(string language, string country,
+        bool meridiem, int? precision, bool truncate, string expected, bool qualified)
+    {
+        const string sheet = """
+            <table:table table:name="Locale"><table:table-row>
+              <table:table-cell table:style-name="Cell" office:value-type="time" office:time-value="PT00H00M42.1875S"/>
+              <table:table-cell table:style-name="Cell" office:value-type="time" office:time-value="PT00H00M52.734375S"
+                table:formula="of:=[.A1]+(0.0001220703125)"/>
+            </table:table-row></table:table>
+            """;
+        const string period = """<number:am-pm/><number:text> </number:text>""";
+        var seconds = precision is { } digits
+            ? $"""<number:text>:</number:text><number:seconds number:style="long" number:decimal-places="{digits}"/>"""
+            : "";
+        using var source = WithNumberDefinition($"""
+            <number:time-style style:name="N" number:language="{language}" number:country="{country}"
+              number:truncate-on-overflow="{(truncate ? "true" : "false")}" number:transliteration-format="１"
+              number:transliteration-language="{language}" number:transliteration-country="{country}" number:transliteration-style="short">
+              {(meridiem ? period : "")}
+              <number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/>
+              {seconds}
+            </number:time-style>
+            """, sheet);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (!qualified)
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(source, output,
+                new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Equal(0, output.Length);
+            Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+            source.Position = 0;
+            sink.Diagnostics.Clear();
+        }
+        await SpreadsheetConverter.ConvertAsync(source, output,
+            new(qualified ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml");
+        var format = Assert.Single(styles.Descendants(S + "numFmt"));
+        Assert.Equal(expected, (string?)format.Attribute("formatCode"));
+        var cells = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml").Descendants(S + "c").ToArray();
+        var xfs = styles.Root!.Element(S + "cellXfs")!.Elements(S + "xf").ToArray();
+        Assert.Equal(new[] { "0.00048828125", "0.0006103515625" }, cells.Select(c => (string?)c.Element(S + "v")));
+        Assert.All(cells, cell =>
+        {
+            Assert.Equal("n", (string?)cell.Attribute("t"));
+            Assert.Equal((string?)format.Attribute("numFmtId"), (string?)xfs[(int)cell.Attribute("s")!].Attribute("numFmtId"));
+        });
+        Assert.Equal("A1+(0.0001220703125)", cells[1].Element(S + "f")?.Value);
+        if (qualified) { Assert.Empty(sink.Diagnostics); }
+        else { Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal); }
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("before", "long", "true", "TW", """[$-23000404]AM/PM\ hh\:mm\:ss""", true)]
     [InlineData("none", "long", "1", "TW", """[$-23000404]hh\:mm\:ss""", true)]
     [InlineData("none", "long", "false", "TW", """[$-404][hh]":"mm":"ss""", false)]
