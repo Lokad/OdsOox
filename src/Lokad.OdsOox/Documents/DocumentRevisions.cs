@@ -753,7 +753,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                     {
                         count = checked(count + 1);
                         if (plain && count == 1 && replay.Is(OdfPackage.Text, "p"))
-                        { plain = await ReadPlainDeletedParagraphAsync(replay).ConfigureAwait(false); }
+                        { plain = await ReadPlainDeletedTextAsync(replay).ConfigureAwait(false); }
                         else
                         {
                             plain = false;
@@ -764,7 +764,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                             if (style is { Key.Scope: TextStyleScope.Named })
                             {
                                 styled = count == 3 ? await ReadEmptyDeletedJoinAsync(replay).ConfigureAwait(false)
-                                    : await ReadPlainDeletedParagraphAsync(replay).ConfigureAwait(false);
+                                    : await ReadPlainDeletedTextAsync(replay).ConfigureAwait(false);
                                 if (styled && count == 2) { inner = style; }
                                 if (styled && count == 3) { join = style; }
                             }
@@ -804,6 +804,11 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return note; }
             if (xml.Reader.NodeType != XmlNodeType.Element) { continue; }
             if (xml.Is(OdfPackage.Text, "s") && xml.Reader.IsEmptyElement) { continue; }
+            if (IsNamedTextSpan(xml))
+            {
+                if (!await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false)) { return null; }
+                continue;
+            }
             if (!xml.Is(OdfPackage.Text, "note") || note.HasValue) { return null; }
             note = xml.NotePosition;
             if (!await DocumentNotes.HasSimpleAutomaticHistoryAsync(xml).ConfigureAwait(false)) { return null; }
@@ -824,7 +829,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                 && replay.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null
                 && (kind switch
                 {
-                    StackedDeletionBody.Plain => await ReadPlainDeletedParagraphAsync(replay).ConfigureAwait(false),
+                    StackedDeletionBody.Plain => await ReadPlainDeletedTextAsync(replay).ConfigureAwait(false),
                     StackedDeletionBody.PlainOrStyled => await ReadStyledInsertionHistoryAsync(replay).ConfigureAwait(false),
                     _ => await ReadFormattingHistoryAsync(replay).ConfigureAwait(false),
                 });
@@ -961,7 +966,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                     if (items == 1)
                     {
                         paragraphStyle = style;
-                        valid = await ReadPlainDeletedParagraphAsync(xml).ConfigureAwait(false);
+                        valid = await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false);
                     }
                     else
                     {
@@ -991,16 +996,16 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         return false;
     }
 
-    private static async Task<bool> ReadPlainDeletedParagraphAsync(XmlPart xml)
+    private static async Task<bool> ReadPlainDeletedTextAsync(XmlPart xml)
     {
         var reader = xml.Reader;
         if (reader.IsEmptyElement) { return false; }
         var depth = reader.Depth;
         return await xml.ReadAsync().ConfigureAwait(false)
-            && await ReadPlainDeletedParagraphBodyAsync(xml, depth).ConfigureAwait(false);
+            && await ReadPlainDeletedTextBodyAsync(xml, depth).ConfigureAwait(false);
     }
 
-    private static async Task<bool> ReadPlainDeletedParagraphBodyAsync(XmlPart xml, int depth)
+    private static async Task<bool> ReadPlainDeletedTextBodyAsync(XmlPart xml, int depth)
     {
         var reader = xml.Reader;
         var plain = true;

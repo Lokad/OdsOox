@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Xml.Linq;
 using Lokad.OdsOox.FixtureTool;
 using static Lokad.OdsOox.Tests.DocumentInsertionTests;
 using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
@@ -329,6 +330,45 @@ public sealed class DocumentDeletionTests
 
             string Text(string id) => string.Concat(Assert.Single(notes.Descendants(W + kind),
                 note => (string?)note.Attribute(W + "id") == id).Descendants(W + "t").Select(run => run.Value));
+        });
+        Assert.Contains("numbering later notes", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("footnote")]
+    [InlineData("endnote")]
+    public async Task AStyledDeletionKeepsTheAutomaticNoteInTheSameRevision(string kind)
+    {
+        var note = TextDocumentNoteTests.Note(kind, "1", "<text:p>Historical body</text:p>", "");
+        var deleted = $"""
+            <text:p>Start <text:span text:style-name="Red">before</text:span>{note}<text:span text:style-name="Green">after</text:span> end</text:p>
+            """;
+        using var input = Package(Content("<text:p>Live <text:change text:change-id='d'/>text</text:p>", Deletion(deleted), null),
+            "", HistoricalBookmarkStyles);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            var revision = Assert.Single(document.Descendants(W + "del"));
+            var reference = Assert.Single(document.Descendants(W + (kind + "Reference")));
+            Assert.Collection(revision.Elements(W + "r"),
+                run => Assert.Equal("Start ", run.Value),
+                run => VerifyInk(run, "before", "B62A33"),
+                run => Assert.Same(reference, Assert.Single(run.Elements(W + (kind + "Reference")))),
+                run => VerifyInk(run, "after", "1C6837"),
+                run => Assert.Equal(" end", run.Value));
+
+            var id = (string?)reference.Attribute(W + "id");
+            var historical = Assert.Single(Read(zip, $"word/{kind}s.xml").Descendants(W + kind),
+                n => (string?)n.Attribute(W + "id") == id);
+            Assert.Equal("Historical body", Assert.Single(historical.Descendants(W + "t")).Value);
+
+            static void VerifyInk(XElement run, string text, string ink)
+            {
+                Assert.Equal(text, Assert.Single(run.Elements(W + "delText")).Value);
+                Assert.Equal(ink, (string?)run.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val"));
+            }
         });
         Assert.Contains("numbering later notes", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
     }

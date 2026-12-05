@@ -912,11 +912,13 @@ ranges keep their endpoints. Word can expose an empty pending range or keep a bo
 point on acceptance. Dangling references, crossing markers and other variable bindings
 need loss permission.
 
-With loss permission, a once-used plain body deletion can keep an automatic footnote or
-endnote with a simple body as one review. Word can count it while pending. A plain inline
-deletion can also keep one interior point comment and one static string getter in either
-order. Word can retain the historical cache after a variable edit and rejection. Writer
-can split the imported deletion into separate actions.
+With loss permission, a once-used inline body deletion can keep an automatic footnote or
+endnote with a simple body alongside plain text or direct named text spans. The note and
+text share one review action. Word can count the note while pending.
+
+A plain deletion can also keep one interior point comment and one static string getter
+in either order. Word can retain the historical cache after a variable edit and rejection.
+Writer can split the imported deletion into separate actions.
 
 ### Recording and fallback
 
