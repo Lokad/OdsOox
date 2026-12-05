@@ -287,6 +287,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         formModeDeclared |= layouts.HasProtectedSections;
         Notes.Separator = pages.FootnoteSeparator;
         styles.MultipleColumns = layouts.MultipleColumns;
+        pages.LineNumbering?.PrepareDormant(styles, layouts.SingleSection && layouts.Final is not null
+            && !layouts.MultipleColumns && !layouts.HasProtectedSections && !contentNeeds.Regions && !contentNeeds.PageSequence
+            && !contentNeeds.NonBodyParagraphs && !contentNeeds.HasTableOrDrawing && !contentNeeds.Lists && !pages.Stories.Any, context);
         if (settings.FootnotesAtPageEnd && Notes.HasBodies(false) && layouts.HasLocalColumns)
         {
             if (layouts.HasMultiColumnPages)

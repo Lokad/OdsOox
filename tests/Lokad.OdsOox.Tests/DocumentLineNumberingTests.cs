@@ -140,6 +140,38 @@ public sealed class DocumentLineNumberingTests
     }
 
     [Theory]
+    [InlineData("writer-default.odt")]
+    [InlineData("writer-odf13.odt")]
+    public async Task DormantWriterSettingsKeepIndependentCaptionAndIndexExclusions(string sourceName)
+    {
+        using var source = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "producer", sourceName));
+        var (output, sink) = await Lossy(source);
+        var fallback = Assert.Single(sink.Diagnostics, item => item.Message.Contains("Clear line-number suppression on Normal", StringComparison.Ordinal));
+        Assert.Equal("styles.xml", fallback.Part);
+        using var zip = new ZipArchive(new MemoryStream(output));
+        var section = Assert.Single(TextDocumentConversionTests.Read(zip, "word/document.xml").Descendants(W + "lnNumType"));
+        Assert.Equal("5", (string?)section.Attribute(W + "countBy"));
+        Assert.Equal("283", (string?)section.Attribute(W + "distance"));
+        Assert.Equal("continuous", (string?)section.Attribute(W + "restart"));
+
+        var styles = TextDocumentConversionTests.Read(zip, "word/styles.xml").Descendants(W + "style").ToArray();
+        XElement Named(string name) => Assert.Single(styles, style => Property(style, "name") == name);
+        static string? Property(XElement style, string name) => (string?)style.Element(W + name)?.Attribute(W + "val");
+        static string? Suppression(XElement style) => Property(Assert.IsType<XElement>(style.Element(W + "pPr")), "suppressLineNumbers");
+        var normal = Named("Normal");
+        var bridge = Named("Line Number Eligible Base");
+        Assert.Equal("1", Suppression(normal));
+        Assert.Equal("0", Suppression(bridge));
+        Assert.Equal((string?)normal.Attribute(W + "styleId"), Property(bridge, "basedOn"));
+        foreach (var name in new[] { "Caption", "Index" })
+        {
+            var exclusion = Named(name);
+            Assert.Equal((string?)bridge.Attribute(W + "styleId"), Property(exclusion, "basedOn"));
+            Assert.Equal("1", Suppression(exclusion));
+        }
+    }
+
+    [Theory]
     [InlineData("text:number-lines=\"true\" text:line-number=\"0\"")]
     [InlineData("text:line-number=\"41\" text:number-lines=\"1\"")]
     public async Task ParagraphLocalRestartsRequireLossPermissionEvenAtZero(string attributes)

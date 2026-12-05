@@ -248,8 +248,11 @@ hides labels and lossy conversion disables numbering.
 
 Loss permission covers local `text:line-number` restarts in explicitly enabled groups, disabled
 configurations, other margins or formats, skipped empty lines, counted text boxes, separators
-and native role collisions. Word drops dormant settings on save and restores defaults on
-re-enable. Editors can paginate and count empty paragraphs differently at section changes.
+and native role collisions. Qualified single-section Writer documents keep their dormant
+interval and offset in an active section with Normal's line numbering suppressed. Clear
+line-number suppression on Normal to resume numbering. Caption and Index remain excluded.
+Other disabled profiles restore native defaults when re-enabled. Editors can paginate and
+count empty paragraphs differently at section changes.
 
 #### Hyphenation
 

@@ -161,6 +161,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             }
             var footnoteRunContinuation = OrdinaryNoteContinuation(footnoteCreation);
             var endnoteRunContinuation = OrdinaryNoteContinuation(endnoteCreation);
+            var lineNumbers = pages.LineNumbering;
             foreach (var definition in styles.Definitions)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -177,10 +178,15 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     format.ValidateTabDelimiters(context);
                     var parent = styles.FindNamed(true, definition.Parent);
                     var inherited = parent is null ? styles.Default : styles.ParagraphFormat(parent);
-                    if (parent is not null) { await Value(writer, "basedOn", parent.Id).ConfigureAwait(false); }
+                    if (parent is not null)
+                    {
+                        var parentId = lineNumbers?.UsesDormantBase(definition) == true ? DocumentLineNumbering.DormantBaseId : parent.Id;
+                        await Value(writer, "basedOn", parentId).ConfigureAwait(false);
+                    }
                     await WriteNextStyleAsync(next).ConfigureAwait(false);
                     var outline = format.NativeOutlineLevel;
                     var paragraph = outline == format.Paragraph.OutlineLevel ? format.Paragraph : format.Paragraph with { OutlineLevel = outline };
+                    if (lineNumbers?.DormantNormal == definition) { paragraph = paragraph with { SuppressLineNumbers = true }; }
                     if (parent is not null)
                     {
                         var local = definition.Patch.Paragraph;
@@ -257,7 +263,24 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
-            if (pages.LineNumbering?.Font is { } lineFont)
+            if (lineNumbers?.DormantNormal is { } normal)
+            {
+                // Word removes a child suppression matching its base style. The explicit eligible
+                // parent keeps the two authored exclusions independent of Normal's temporary suppression.
+                await Start(writer, "style").ConfigureAwait(false);
+                await Attribute(writer, "type", "paragraph").ConfigureAwait(false);
+                await Attribute(writer, "customStyle", "1").ConfigureAwait(false);
+                await Attribute(writer, "styleId", DocumentLineNumbering.DormantBaseId).ConfigureAwait(false);
+                await Value(writer, "name", DocumentLineNumbering.DormantBaseName).ConfigureAwait(false);
+                await Value(writer, "basedOn", normal.Id).ConfigureAwait(false);
+                await Start(writer, "semiHidden").ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+                await Start(writer, "pPr").ConfigureAwait(false);
+                await Value(writer, "suppressLineNumbers", "0").ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            if (lineNumbers?.Font is { } lineFont)
             {
                 context.Part = "styles.xml";
                 await Start(writer, "style").ConfigureAwait(false);

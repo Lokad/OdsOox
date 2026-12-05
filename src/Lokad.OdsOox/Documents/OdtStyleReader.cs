@@ -106,7 +106,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             else if (xml.Is(OdfPackage.Text, "linenumbering-configuration"))
             {
                 if (!document || container != "styles") { context.Invalid("Document line numbering belongs in styles.xml named styles."); }
-                pages.SetLineNumbering(await DocumentLineNumbering.ReadAsync(xml, this, context).ConfigureAwait(false));
+                pages.SetLineNumbering(await DocumentLineNumbering.ReadAsync(xml, this, styles, writer, context).ConfigureAwait(false));
             }
             else if (xml.Is(Style, "page-layout") || xml.Is(Style, "default-page-layout"))
             {
