@@ -434,7 +434,7 @@ public sealed class SpreadsheetNumberFormatTests
     public Task NamedBritishPoundSignPairRequiresMatchingWholeUnitsAndRedNegatives(string precision, bool grouped,
         string positiveCountry, string positiveSymbol, string negativeCountry, string negativeSymbol, bool red, bool qualified) =>
         AssertNamedCurrencySignPair("en", "GB", "GBP", precision, grouped, grouped, positiveCountry, positiveSymbol,
-            "en", negativeCountry, negativeSymbol, red, qualified ? """[$£-809]0;[RED]\([$£-809]0\)""" : null);
+            "en", negativeCountry, negativeSymbol, red, qualified ? """[$£-809]0;[RED]\([$£-809]0\)""" : null, null, null);
 
     [Theory]
     [InlineData(false, false, "GB", "£", """[$£-809]0.00;[RED]\([$£-809]0.00\)""")]
@@ -444,7 +444,7 @@ public sealed class SpreadsheetNumberFormatTests
     public Task NamedBritishPenceSignPairRequiresMatchingMasksAndPoundSigns(bool positiveGrouped, bool negativeGrouped,
         string negativeCountry, string negativeSymbol, string? expected) =>
         AssertNamedCurrencySignPair("en", "GB", "GBP", "2", positiveGrouped, negativeGrouped, "GB", "£",
-            "en", negativeCountry, negativeSymbol, true, expected);
+            "en", negativeCountry, negativeSymbol, true, expected, null, null);
 
     [Theory]
     [InlineData("2", false, false, "CA", true, """[$$-1009]0.00;[RED]\([$$-1009]0.00\)""")]
@@ -456,7 +456,7 @@ public sealed class SpreadsheetNumberFormatTests
     public Task NamedCanadianDollarSignPairRequiresMatchingCentsAndRedNegatives(string precision, bool positiveGrouped,
         bool negativeGrouped, string symbolCountry, bool red, string? expected) =>
         AssertNamedCurrencySignPair("en", "CA", "CAD", precision, positiveGrouped, negativeGrouped, symbolCountry, "$",
-            "en", symbolCountry, "$", red, expected);
+            "en", symbolCountry, "$", red, expected, null, null);
 
     [Theory]
     [InlineData("0", false, false, "￥", true, """[$￥-411]0;[RED]\([$￥-411]0\)""")]
@@ -468,7 +468,7 @@ public sealed class SpreadsheetNumberFormatTests
     public Task NamedJapaneseYenSignPairRequiresMatchingWholeUnitsAndYenSigns(string precision, bool positiveGrouped,
         bool negativeGrouped, string symbol, bool red, string? expected) =>
         AssertNamedCurrencySignPair("ja", "JP", "JPY", precision, positiveGrouped, negativeGrouped, "JP", symbol,
-            "ja", "JP", symbol, red, expected);
+            "ja", "JP", symbol, red, expected, null, null);
 
     [Theory]
     [InlineData("2", false, false, "es", "MX", true, """[$$-80A]0.00;[RED]\([$$-80A]0.00\)""")]
@@ -480,7 +480,7 @@ public sealed class SpreadsheetNumberFormatTests
     public Task NamedMexicanPesoSignPairRequiresMatchingCentsAndCurrencyTags(string precision, bool positiveGrouped,
         bool negativeGrouped, string negativeLanguage, string negativeCountry, bool red, string? expected) =>
         AssertNamedCurrencySignPair("es", "MX", "MXN", precision, positiveGrouped, negativeGrouped, "MX", "$",
-            negativeLanguage, negativeCountry, "$", red, expected);
+            negativeLanguage, negativeCountry, "$", red, expected, null, null);
 
     [Theory]
     [InlineData("2", false, false, "en", "IE", "€", true, """[$€-1809]0.00;[RED]\([$€-1809]0.00\)""")]
@@ -493,23 +493,44 @@ public sealed class SpreadsheetNumberFormatTests
     public Task NamedIrishEuroSignPairRequiresMatchingCentsAndCurrencyTags(string precision, bool positiveGrouped,
         bool negativeGrouped, string negativeLanguage, string negativeCountry, string negativeSymbol, bool red, string? expected) =>
         AssertNamedCurrencySignPair("en", "IE", "EUR", precision, positiveGrouped, negativeGrouped, "IE", "€",
-            negativeLanguage, negativeCountry, negativeSymbol, red, expected);
+            negativeLanguage, negativeCountry, negativeSymbol, red, expected, null, null);
+
+    [Theory]
+    [InlineData("2", false, false, " ", "de", "DE", "€", true, """0.00\ [$€-407];[RED]\(0.00\ [$€-407]\)""")]
+    [InlineData("2", true, true, " ", "de", "DE", "€", true, """#,##0.00\ [$€-407];[RED]\(#,##0.00\ [$€-407]\)""")]
+    [InlineData("2", true, false, " ", "de", "DE", "€", true, null)]
+    [InlineData("3", true, true, " ", "de", "DE", "€", true, null)]
+    [InlineData("2", true, true, "\u00a0", "de", "DE", "€", true, null)]
+    [InlineData("2", true, true, " ", "en", "US", "$", true, null)]
+    [InlineData("2", true, true, " ", "de", "DE", "€", false, null)]
+    public Task NamedGermanEuroSignPairRequiresMatchingCentsAndTrailingCurrency(string precision, bool positiveGrouped,
+        bool negativeGrouped, string separator, string negativeLanguage, string negativeCountry, string negativeCurrency,
+        bool red, string? expected) =>
+        AssertNamedCurrencySignPair("de", "DE", "EUR", precision, positiveGrouped, negativeGrouped, "DE", "€",
+            negativeLanguage, negativeCountry, negativeCurrency, red, expected, separator,
+            "Excel uses its configured decimal and grouping separators in this regional sign picture.");
 
     private static async Task AssertNamedCurrencySignPair(string language, string country, string unit, string precision, bool positiveGrouped,
         bool negativeGrouped, string positiveCountry, string positiveSymbol, string negativeLanguage, string negativeCountry, string negativeSymbol, bool red,
-        string? expected)
+        string? expected, string? trailingSeparator, string? displayLoss)
     {
         const string unsupported = "Conditional, colored or extended number-format properties are not implemented.";
         string Number(bool grouped) => $"""<number:number number:decimal-places="{precision}" number:grouping="{(grouped ? "true" : "false")}"/>""";
+        string Amount(bool grouped, string symbolLanguage, string symbolCountry, string symbolText)
+        {
+            var symbol = $"""<number:currency-symbol number:language="{symbolLanguage}" number:country="{symbolCountry}">{symbolText}</number:currency-symbol>""";
+            return trailingSeparator is null ? symbol + Number(grouped)
+                : Number(grouped) + $"<number:text>{trailingSeparator}</number:text>" + symbol;
+        }
         var paint = red ? """<style:text-properties fo:color="#ff0000"/>""" : "";
         var named = $"""
             <office:styles>
               <number:currency-style style:name="Nonnegative" style:volatile="true" number:language="{language}" number:country="{country}">
-                <number:currency-symbol number:language="{language}" number:country="{positiveCountry}">{positiveSymbol}</number:currency-symbol>{Number(positiveGrouped)}
+                {Amount(positiveGrouped, language, positiveCountry, positiveSymbol)}
               </number:currency-style>
               <number:currency-style style:name="Negative" number:language="{language}" number:country="{country}">
                 {paint}<number:text>(</number:text>
-                <number:currency-symbol number:language="{negativeLanguage}" number:country="{negativeCountry}">{negativeSymbol}</number:currency-symbol>{Number(negativeGrouped)}
+                {Amount(negativeGrouped, negativeLanguage, negativeCountry, negativeSymbol)}
                 <number:text>)</number:text>
                 <style:map style:condition="value()&gt;=0" style:apply-style-name="Nonnegative"/>
               </number:currency-style>
@@ -527,17 +548,18 @@ public sealed class SpreadsheetNumberFormatTests
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        if (expected is null)
+        if (expected is null || displayLoss is not null)
         {
             var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(
                 source, output, budget, sink, CancellationToken.None));
             Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
             Assert.Equal(0, output.Length);
-            Assert.NotEmpty(sink.Diagnostics);
+            if (expected is not null) { Assert.Equal(displayLoss, Assert.Single(sink.Diagnostics).Message); }
+            else { Assert.NotEmpty(sink.Diagnostics); }
             source.Position = 0;
             sink.Diagnostics.Clear();
         }
-        await SpreadsheetConverter.ConvertAsync(source, output, new(expected is not null ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy),
+        await SpreadsheetConverter.ConvertAsync(source, output, new(expected is not null && displayLoss is null ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy),
             budget, sink, CancellationToken.None);
         Assert.Equal(0, budget.Current);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read);
@@ -551,8 +573,13 @@ public sealed class SpreadsheetNumberFormatTests
             if (expected is not null) { Assert.Equal(expected, Code(zip, cell)); }
             else { Assert.DoesNotContain(';', Code(zip, cell)); }
         });
-        if (expected is not null) { Assert.Empty(sink.Diagnostics); }
-        else { Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message == unsupported); }
+        if (expected is null)
+        {
+            Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message == unsupported);
+            Assert.DoesNotContain(sink.Diagnostics, diagnostic => diagnostic.Message == displayLoss);
+        }
+        else if (displayLoss is null) { Assert.Empty(sink.Diagnostics); }
+        else { Assert.Equal(displayLoss, Assert.Single(sink.Diagnostics).Message); }
     }
 
     [Theory]

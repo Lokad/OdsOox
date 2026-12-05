@@ -148,8 +148,9 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 || partner.Kind != definition.Kind || nonnegative.LocaleId != sign.LocaleId) { continue; }
             var differentMasks = nonnegative.Mask != sign.Mask;
             var displayLoss = FractionSignDisplayLoss(sign.LocaleId, sign.Mask);
-            if (displayLoss is null && definition.Kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
-                && OdsNumberStyleReader.IsRegionalDecimalSignLocale(sign.LocaleId))
+            if (displayLoss is null && OdsNumberStyleReader.IsRegionalDecimalSignLocale(sign.LocaleId)
+                && (definition.Kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
+                    || (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.GermanLocale)))
             {
                 var quote = sign.NegativeBody is not null ? sign.Mask.IndexOf('"') : -1;
                 var numericMask = quote >= 0 ? sign.Mask.AsSpan(0, quote) : sign.Mask.AsSpan();
@@ -181,6 +182,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 (NumberFormatKind.Currency, OdsNumberStyleReader.MexicanSpanishLocale) => ("[$$-80A]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.IrishEnglishLocale) => ("[$€-1809]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.FrenchLocale) => ("", FrenchEuroUnit),
+                (NumberFormatKind.Currency, OdsNumberStyleReader.GermanLocale) => ("", "\\ [$€-407]"),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.JapaneseLocale) => (JapaneseYenUnit, ""),
                 (NumberFormatKind.Currency, _) => ("[$$-409]", ""),
                 _ => ("", "")
