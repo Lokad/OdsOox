@@ -40,6 +40,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     public const string UnsupportedFormatProperty = "Conditional, colored or extended number-format properties are not implemented.";
     public const string ThresholdFractionMask = "# ??/??";
     internal const string FixedThirtySecondSignMask = "# ?/32";
+    internal const string GroupedQuarterSignMask = "#,##0 ?/4";
     private const string GroupedVariableFractionDisplayLoss =
         "Excel uses its configured grouping separator and can display zero for small nonzero values in this grouped fraction picture.";
     internal const string AlignedVariableFractionDisplayLoss = "Excel can round small nonzero values differently in this aligned variable fraction picture.";
@@ -57,6 +58,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             or OdsNumberStyleReader.SpanishLocale or OdsNumberStyleReader.ItalianLocale or OdsNumberStyleReader.NetherlandsDutchLocale)) { return null; }
         return mask switch
         {
+            GroupedQuarterSignMask when locale == OdsNumberStyleReader.BritishEnglishLocale =>
+                "Excel uses its configured grouping separator and can round fixed-quarter midpoint captions differently in this grouped fraction picture.",
             // British grouped eighths already have a separate sign-section profile.
             "#,##0 ?/8" or "#,##0 ?/8\" m\"" or "#,##0 ?/8\" ft\"" when locale != OdsNumberStyleReader.BritishEnglishLocale =>
                 "Excel uses its configured grouping separator and can round fixed-eighth midpoint captions differently in this grouped fraction picture.",

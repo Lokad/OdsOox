@@ -160,7 +160,7 @@ Sign pairs share picture and locale unless specified.
 | Fully zero-filled numerators | Two or three digits in mixed and improper en-US, en-GB and fr-FR, or grouped en-US and en-GB. Matching ` ft` in two-digit grouped English or ungrouped mixed British and French pictures. |
 | Worksheet pairs with loss permission | Red parentheses in it-IT improper `??/??` and de-DE grouped `#,##0 ??/??` capped at 99. Named en-US pairs use fixed sixteenths for nonnegative values and red thirty-seconds for negatives. |
 | Named grouped variable worksheet pairs with loss permission | Caps 99 and 999 with red negatives. In de-DE and fr-FR, optional or zero-filled numerators can share ` ft` or ` m`. In en-GB the shared suffix is ` m`, plus ` ft` with three zero-filled digits. In es-ES, it-IT and nl-NL, optional numerators can share ` m`. |
-| Named grouped fixed worksheet pairs with loss permission | In de-DE, en-GB, es-ES, fr-FR, it-IT and nl-NL, `#,##0 ?/16`, `#,##0 ??/32` and `#,##0 ??/64` keep red negatives and optional matching ` ft` or ` m`. The same profile covers `#,##0 ?/8` in all but en-GB. |
+| Named grouped fixed worksheet pairs with loss permission | In de-DE, en-GB, es-ES, fr-FR, it-IT and nl-NL, `#,##0 ?/16`, `#,##0 ??/32` and `#,##0 ??/64` keep red negatives and optional matching ` ft` or ` m`. The same profile covers `#,##0 ?/8` in all but en-GB. British `#,##0 ?/4` also keeps matching unsuffixed sections. |
 
 Ungrouped en-US worksheets keep two blank whole slots in standalone pictures and matching sign
 pairs, with two optional numerator slots for fixed sixteenths. Red negatives in `?? ??/??` and
@@ -179,7 +179,8 @@ grouped sign pictures and suffixes also require loss permission.
 | Other unsupported maxima or padding | Use General, or omit excess padding for a fixed denominator. |
 
 Stored values, caches and units survive display rounding. Midpoints can differ in either en-US
-fixed sign branch and in the grouped fixed profiles. Capped it-IT improper and de-DE or fr-FR
+fixed sign branch and in grouped fixed profiles. Grouped fixed pictures can also pad blank fractions
+differently. Capped it-IT improper and de-DE or fr-FR
 grouped optional pictures may show zero for small nonzero values. Grouped es-ES, it-IT and nl-NL
 variable pairs can also differ at small nonzero values. Excel normalizes typed negative
 zero and can show one fewer zero in a rounded-zero mixed numerator. For `# ??/00`, Excel hides

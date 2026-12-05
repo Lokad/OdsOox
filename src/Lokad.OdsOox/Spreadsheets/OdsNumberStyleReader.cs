@@ -832,7 +832,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         { Section = NumberSignSection.Positive };
                 }
             }
-            var regionalGroupedFixed = fractionDisplayLoss && SpreadsheetNumberFormats.IsNamedRegionalGroupedFixedFraction(locale, signMask);
+            var regionalGroupedFixedWithUnits = fractionDisplayLoss && signMask != SpreadsheetNumberFormats.GroupedQuarterSignMask
+                && SpreadsheetNumberFormats.IsNamedRegionalGroupedFixedFraction(locale, signMask);
             var groupedZeroFilled = fractionDisplayLoss && signMask is ("#,##0 00/??" or "#,##0 000/???");
             var britishGroupedThreeDigitZeroFilled = locale == BritishEnglishLocale && signMask == "#,##0 000/???"
                 && scope == StyleScope.Named && (signMaps == 1 || volatileDiagnostic is not null);
@@ -840,12 +841,12 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 || locale is (BritishEnglishLocale or FrenchLocale) && signMask is ("# ??/??" or "# 00/??")
                 || IsGroupedSignFraction(signMask) || englishSignLocale && signMask == "#,##0 00/??"
                 || locale == FrenchLocale && signMask is ("#,##0 ??/??" or "#,##0 ???/???")
-                || regionalGroupedFixed
+                || regionalGroupedFixedWithUnits
                 || locale == GermanLocale && fractionDisplayLoss && signMask is ("#,##0 ??/??" or "#,##0 ???/???")
                     && scope == StyleScope.Named && (signMaps == 1 || volatileDiagnostic is not null);
             var metres = locale is (FrenchLocale or GermanLocale) && groupedZeroFilled || britishGroupedThreeDigitZeroFilled
                 || (locale, signMask) is (GermanLocale, "#,##0 ???/???")
-                || regionalGroupedFixed
+                || regionalGroupedFixedWithUnits
                 || fractionDisplayLoss && SpreadsheetNumberFormats.IsNamedRegionalGroupedOptionalFraction(locale, signMask)
                 || (locale == BritishEnglishLocale && IsGroupedSignFraction(signMask)
                     || (locale, signMask) is (GermanLocale, "#,##0 ??/??"))
