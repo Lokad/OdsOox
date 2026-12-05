@@ -850,6 +850,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         var plainText = false;
         var plainContent = false;
         var hasBookmark = false;
+        var hasLink = false;
         var whitespaceSpan = false;
         var spanText = false;
         var spanContent = false;
@@ -859,7 +860,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             {
                 if (reader.Depth == depth)
                 {
-                    if (hasBookmark) { return spans == 0 && plainContent; }
+                    if (hasBookmark) { return !hasLink && spans == 0 && plainContent; }
+                    if (hasLink) { return spans == 0; }
                     // Retain the single whitespace-only span previously admitted on its own.
                     return whitespaceSpan ? spans == 1 && !plainText : spans != 0 || plainContent;
                 }
@@ -872,6 +874,12 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                 if (reader.Depth != depth + 1) { return false; }
                 if (reader.IsEmptyElement && DocumentLinks.IsBookmarkToken(xml) && links.DeletedBookmark(xml) is { Range: true })
                 { hasBookmark = true; continue; }
+                if (links.IsStackedHistoryLink(xml))
+                {
+                    if (!await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false)) { return false; }
+                    hasLink = true;
+                    continue;
+                }
                 if (!IsNamedTextSpan(xml)) { return false; }
                 spans++;
                 spanText = false;

@@ -177,6 +177,7 @@ internal sealed partial class WordParagraph : IDisposable
             GroupedDeletionParagraph = null;
             GroupedDeletionAllowsStyledGetters = false;
             GroupedDeletionAllowsNotes = false;
+            GroupedDeletionAllowsLinkFields = false;
             CrossingComments = null;
         }
     }
@@ -185,10 +186,11 @@ internal sealed partial class WordParagraph : IDisposable
     public XmlSourcePosition? GroupedDeletionParagraph { get; private set; }
     public bool GroupedDeletionAllowsStyledGetters { get; private set; }
     public bool GroupedDeletionAllowsNotes { get; private set; }
+    public bool GroupedDeletionAllowsLinkFields { get; private set; }
     public CrossingCommentStarts? CrossingComments { get; private set; }
 
     public async Task BeginGroupedDeletionAsync(XmlSourcePosition paragraph, CrossingCommentStarts? crossingComments,
-        bool allowsStyledGetters, bool allowsNotes)
+        bool allowsStyledGetters, bool allowsNotes, bool allowsLinkFields)
     {
         if (deletion is null || revisions is null || GroupedDeletion)
         { throw new InvalidOperationException("The grouped deletion requires one owned historical fragment."); }
@@ -197,6 +199,7 @@ internal sealed partial class WordParagraph : IDisposable
         GroupedDeletionParagraph = paragraph;
         GroupedDeletionAllowsStyledGetters = allowsStyledGetters;
         GroupedDeletionAllowsNotes = allowsNotes;
+        GroupedDeletionAllowsLinkFields = allowsLinkFields;
         CrossingComments = crossingComments;
     }
 
@@ -571,16 +574,7 @@ internal sealed partial class WordParagraph : IDisposable
         {
             var format = EffectiveFont;
             hiddenTextLineHeight.ObserveOpaqueContent(format.Hidden == true);
-            await FieldMarkerAsync("begin", field).ConfigureAwait(false);
-            await StartRunAsync().ConfigureAwait(false);
-            await WritePropertiesAsync(format, style, 0, false, null).ConfigureAwait(false);
-            await DocxWriter.Start(writer, deletion is null ? "instrText" : "delInstrText").ConfigureAwait(false);
-            await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
-            await writer.WriteStringAsync(" ").ConfigureAwait(false);
-            await writer.WriteStringAsync(field.Instruction).ConfigureAwait(false);
-            await writer.WriteStringAsync(" ").ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false); await EndRunAsync().ConfigureAwait(false);
-            await FieldMarkerAsync("separate", field).ConfigureAwait(false);
+            await WriteFieldStartAsync(field, formatFieldRuns: true).ConfigureAwait(false);
         }
         // ODF's interoperability whitespace rule treats an opaque field as an inline
         // content boundary, including an empty cached result. Its own text is literal.
@@ -603,16 +597,31 @@ internal sealed partial class WordParagraph : IDisposable
     public async Task EndFieldAsync(WordField? field)
     {
         await EndCombinationAsync().ConfigureAwait(false);
-        if (field is not null) { await FieldMarkerAsync("end", field).ConfigureAwait(false); }
+        if (field is not null) { await FieldMarkerAsync("end", field, formatFieldRuns: true).ConfigureAwait(false); }
     }
 
-    private async Task FieldMarkerAsync(string type, WordField field)
+    private async Task WriteFieldStartAsync(WordField field, bool formatFieldRuns)
+    {
+        await FieldMarkerAsync("begin", field, formatFieldRuns).ConfigureAwait(false);
+        await StartRunAsync().ConfigureAwait(false);
+        if (formatFieldRuns) { await WritePropertiesAsync(EffectiveFont, style, 0, false, null).ConfigureAwait(false); }
+        await DocxWriter.Start(writer, deletion is null ? "instrText" : "delInstrText").ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
+        await writer.WriteStringAsync(" ").ConfigureAwait(false);
+        await writer.WriteStringAsync(field.Instruction).ConfigureAwait(false);
+        await writer.WriteStringAsync(" ").ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await EndRunAsync().ConfigureAwait(false);
+        await FieldMarkerAsync("separate", field, formatFieldRuns).ConfigureAwait(false);
+    }
+
+    private async Task FieldMarkerAsync(string type, WordField field, bool formatFieldRuns)
     {
         await StartRunAsync().ConfigureAwait(false);
-        await WritePropertiesAsync(EffectiveFont, style, 0, false, null).ConfigureAwait(false);
+        if (formatFieldRuns) { await WritePropertiesAsync(EffectiveFont, style, 0, false, null).ConfigureAwait(false); }
         await DocxWriter.Start(writer, "fldChar").ConfigureAwait(false);
         await DocxWriter.Attribute(writer, "fldCharType", type).ConfigureAwait(false);
-        if (type == "begin")
+        if (formatFieldRuns && type == "begin")
         {
             if (field.Locked) { await DocxWriter.Attribute(writer, "fldLock", "1").ConfigureAwait(false); }
             await DocxWriter.Attribute(writer, "dirty", field.Locked || !field.Dirty ? "0" : "1").ConfigureAwait(false);
@@ -1000,9 +1009,18 @@ internal sealed partial class WordParagraph : IDisposable
     private async Task SwitchLinkAsync(WordHyperlink? hyperlink)
     {
         if (ReferenceEquals(openLink, hyperlink)) { return; }
-        if (openLink is not null) { await writer.WriteEndElementAsync().ConfigureAwait(false); }
+        if (openLink?.HistoricalField is { } previous)
+        { await FieldMarkerAsync("end", previous, formatFieldRuns: false).ConfigureAwait(false); }
+        else if (openLink is not null) { await writer.WriteEndElementAsync().ConfigureAwait(false); }
         openLink = hyperlink;
         if (hyperlink is null) { return; }
+        if (hyperlink.HistoricalField is { } field)
+        {
+            // A native hyperlink element cannot be a child of a run deletion.
+            await WriteFieldStartAsync(field, formatFieldRuns: false).ConfigureAwait(false);
+            hyperlink.Emitted = true;
+            return;
+        }
         await DocxWriter.Start(writer, "hyperlink").ConfigureAwait(false);
         if (hyperlink.Relationship is { } relationship) { await writer.WriteAttributeStringAsync("r", "id", DocxWriter.Relationships, relationship).ConfigureAwait(false); }
         if (hyperlink.Anchor is { } anchor) { await DocxWriter.Attribute(writer, "anchor", anchor).ConfigureAwait(false); }

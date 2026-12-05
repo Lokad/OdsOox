@@ -874,8 +874,9 @@ add a caret paragraph to an empty story.
 
 An inline deletion used once can retain an earlier insertion when Writer records both
 attributions in one change region. In the main story or a surviving note, the deleted
-content can be plain text with wholly contained bookmark ranges or text with direct named
-spans. Mixed spans need non-whitespace text. Rejecting the deletion exposes the insertion
+content can be plain text with wholly contained bookmark ranges, plain text with direct
+web links or links to live bookmarks, or text with direct named spans. Mixed spans need
+non-whitespace text. Rejecting the deletion restores the links and exposes the insertion
 as a separate review. Other attachments need loss permission to omit earlier history.
 
 A formatting range with a saved prior text style can retain an earlier insertion in the

@@ -1423,7 +1423,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private void BeginParagraphLink(XmlPart xml, WordParagraph paragraph)
     {
         var reader = xml.Reader;
-        var hyperlink = links.ReadHyperlink(xml);
+        var hyperlink = links.ReadHyperlink(xml, paragraph.GroupedDeletionAllowsLinkFields);
         var style = styles.Find(false, reader.GetAttribute("style-name", OdfPackage.Text), stylesDocument);
         if (reader.GetAttribute("visited-style-name", OdfPackage.Text) is { } visited && visited != reader.GetAttribute("style-name", OdfPackage.Text))
         { context.Unsupported("A separate visited-link style has no native run mapping; the ordinary link style is retained."); }
@@ -1613,7 +1613,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     var leading = properties.Format.Paragraph.LeadingIndent(properties.List, true, context);
                     if (priorInsertion is not null || priorFormatting is not null)
                     {
-                        await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, null, allowsStyledGetters: false, allowsNotes: false).ConfigureAwait(false);
+                        await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, null, allowsStyledGetters: false, allowsNotes: false, allowsLinkFields: priorInsertion is not null).ConfigureAwait(false);
                         if (priorFormatting is not null) { await history.RevisionAsync(priorFormatting, false).ConfigureAwait(false); }
                     }
                     else if (historicalNotes != HistoricalNoteKinds.None)
@@ -1628,7 +1628,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         {
                             context.Unsupported("Writer can lose custom note labels when reopening ODT deletion history and can retain labels separately in DOCX text. Lossy conversion keeps the marks and note bodies in the deletion.");
                         }
-                        await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, null, allowsStyledGetters: false, allowsNotes: true).ConfigureAwait(false);
+                        await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, null, allowsStyledGetters: false, allowsNotes: true, allowsLinkFields: false).ConfigureAwait(false);
                     }
                     else if (plainHistoricalFragment)
                     {
@@ -1659,7 +1659,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         var standaloneGetters = getters && !needsBookmarks && !needsComment;
                         if (crossingComments.HasValue || pointWithGetter || comment && !needsGetter
                             || standaloneGetters || bookmarks && (!needsGetters || getters))
-                        { await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, crossingComments, standaloneGetters, allowsNotes: false).ConfigureAwait(false); }
+                        { await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, crossingComments, standaloneGetters, allowsNotes: false, allowsLinkFields: false).ConfigureAwait(false); }
                     }
                     await WriteParagraphContentAsync(xml, writer, history, properties.Format.Paragraph, leading, null, false).ConfigureAwait(false);
                     index++;

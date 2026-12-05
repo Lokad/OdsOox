@@ -6,6 +6,7 @@ namespace Lokad.OdsOox;
 internal sealed record WordHyperlink(string? Relationship, string? Anchor, string? Tooltip, string? Frame)
 {
     public bool Emitted { get; set; }
+    public WordField? HistoricalField { get; init; }
 }
 
 internal sealed record DocumentBookmark(string Name, int Id, bool Range)
@@ -922,7 +923,31 @@ internal sealed class DocumentLinks : IDisposable
         return null;
     }
 
-    public WordHyperlink? ReadHyperlink(XmlPart xml)
+    public static bool IsSimpleHistoryLink(XmlPart xml)
+        => xml.Is(OdfPackage.Text, "a")
+            && xml.Reader.GetAttribute("type", Xlink) is null or "simple"
+            && xml.Reader.GetAttribute("actuate", Xlink) is null or "onRequest"
+            && xml.Reader.GetAttribute("href", Xlink) is { } href
+            && (href.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                || href.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                || href.Length > 1 && href[0] == '#')
+            && xml.FirstUnsupportedAttribute((Xlink, "href"), (Xlink, "type"), (Xlink, "actuate"),
+                (OdfPackage.Text, "style-name"), (OdfPackage.Text, "visited-style-name")) is null;
+
+    public bool IsStackedHistoryLink(XmlPart xml)
+    {
+        if (!IsSimpleHistoryLink(xml) || xml.Reader.GetAttribute("href", Xlink) is not { } href) { return false; }
+        context.Grow(scratch, checked(65536 + href.Length * 8L));
+        if (href[0] == '#')
+        {
+            return bookmarks.TryGetValue(OdfHyperlinkTarget.DecodeFragment(href), out var bookmark) && bookmark.Eligible;
+        }
+        // Quoted field operands cannot contain a literal quote or a field escape.
+        return href.AsSpan().IndexOfAny('"', '\\') < 0 && Uri.TryCreate(href, UriKind.Absolute, out var uri)
+            && uri.Host.Length != 0;
+    }
+
+    public WordHyperlink? ReadHyperlink(XmlPart xml, bool historicalField)
     {
         var relationships = CurrentRelationships;
         var href = xml.Reader.GetAttribute("href", Xlink);
@@ -959,6 +984,7 @@ internal sealed class DocumentLinks : IDisposable
             }
             else if (target.Value.External is { } external)
             {
+                if (historicalField) { return FieldLink($"HYPERLINK \"{external}\""); }
                 if (!relationships.TryGetValue(external, out relationship))
                 {
                     Admit(1024 + external.Length * 8L);
@@ -967,7 +993,11 @@ internal sealed class DocumentLinks : IDisposable
                 }
             }
         }
-        return new(relationship, anchor, tooltip, frame);
+        return historicalField && anchor is not null ? FieldLink($"HYPERLINK \\l \"{anchor}\"")
+            : new(relationship, anchor, tooltip, frame);
+
+        static WordHyperlink FieldLink(string instruction)
+            => new(null, null, null, null) { HistoricalField = new(instruction, false) };
     }
 
     public string? DrawingRelationship(WordHyperlink? link)

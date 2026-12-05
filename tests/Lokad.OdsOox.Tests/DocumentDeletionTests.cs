@@ -145,6 +145,81 @@ public sealed class DocumentDeletionTests
     }
 
     [Theory]
+    [InlineData("document", "")]
+    [InlineData("footnote", "1")]
+    [InlineData("endnote", "i")]
+    public async Task EarlierInsertionInADeletionKeepsBothLinkDestinations(string story, string citation)
+    {
+        const string address = "https://example.test/stacked-review";
+        const string target = """
+            <text:p><text:bookmark-start text:name="live target"/>Target remains<text:bookmark-end text:name="live target"/></text:p>
+            """;
+        const string historical = $"""
+            <text:p>Cut <text:a xlink:type="simple" xlink:href="{address}">web reference</text:a> with
+            <text:a xlink:href="#live%20target">local reference</text:a> ends. </text:p>
+            """;
+        const string date = "2026-11-16T12:00:00Z";
+        var definitions = StackedDeletion(historical) + Definition("a", "Alice", date) + Definition("b", "Alice", date);
+        var paragraph = "<text:p>Before " + Start("a") + "Added " + End("a") + "<text:change text:change-id='d'/>"
+            + Start("b") + "Last " + End("b") + "After.</text:p>";
+        var inBody = story == "document";
+        var body = inBody ? paragraph : "<text:p>Call" + TextDocumentNoteTests.Note(story, citation, paragraph, "") + " tail.</text:p>";
+        using var input = Source(body + target, definitions, null);
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(input), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            var part = inBody ? "document.xml" : story + "s.xml";
+            var active = inBody ? document : Read(zip, "word/" + part);
+            var deletion = Assert.Single(active.Descendants(W + "del"));
+            Assert.Equal("Zoë 🧮", deletion.Attribute(W + "author")?.Value);
+            Assert.Equal(W + "ins", deletion.Parent?.Name);
+            Assert.Equal("Alice", deletion.Parent?.Attribute(W + "author")?.Value);
+            Assert.Empty(deletion.Descendants(W + "hyperlink"));
+
+            var bookmark = Assert.Single(document.Descendants(W + "bookmarkStart"));
+            var anchor = (string?)bookmark.Attribute(W + "name");
+            Assert.NotNull(anchor);
+            Assert.Equal([$" HYPERLINK \"{address}\" ", $" HYPERLINK \\l \"{anchor}\" "],
+                deletion.Descendants(W + "delInstrText").Select(field => field.Value));
+            Assert.Equal(["begin", "separate", "end", "begin", "separate", "end"],
+                deletion.Descendants(W + "fldChar").Select(field => (string?)field.Attribute(W + "fldCharType")));
+            Assert.Equal("Cut web reference with local reference ends. ",
+                string.Concat(deletion.Descendants(W + "delText").Select(run => run.Value)));
+            if (zip.GetEntry($"word/_rels/{part}.rels") is not null)
+            {
+                Assert.DoesNotContain(Read(zip, $"word/_rels/{part}.rels").Descendants(),
+                    relation => (string?)relation.Attribute("Target") == address);
+            }
+        });
+    }
+
+    [Fact]
+    public async Task EarlierInsertionWithARelativeLinkRetainsTheExistingDiagnostic()
+    {
+        const string historical = """
+            <text:p>Cut <text:a xlink:href="../guide.odt">external document</text:a> ends. </text:p>
+            """;
+        const string date = "2026-11-16T12:00:00Z";
+        var definitions = StackedDeletion(historical) + Definition("a", "Alice", date) + Definition("b", "Alice", date);
+        var paragraph = "<text:p>Before " + Start("a") + "Added " + End("a") + "<text:change text:change-id='d'/>"
+            + Start("b") + "Last " + End("b") + "After.</text:p>";
+        using var input = Source(paragraph, definitions, null);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        await DocumentOutputAssertions.Inspect(output, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            var link = Assert.Single(document.Descendants(W + "hyperlink"));
+            var deletion = Assert.Single(link.Elements(W + "del"));
+            Assert.Equal("external document", Assert.Single(deletion.Descendants(W + "delText")).Value);
+            Assert.DoesNotContain(W + "ins", deletion.Ancestors().Select(change => change.Name));
+        });
+        Assert.Contains("Earlier insertion history", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("footnote", "1")]
     [InlineData("endnote", "i")]
     public Task EarlierInsertionInAStyledNoteDeletionKeepsItsRunAndBothAuthors(string kind, string citation)
