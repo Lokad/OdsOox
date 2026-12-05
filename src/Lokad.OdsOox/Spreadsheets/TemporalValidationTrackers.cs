@@ -84,9 +84,10 @@ internal sealed partial class SpreadsheetValidations
         }
         if (lower.Column == 0 && upper.Column == 0)
         {
-            var below = lower.Row > 0 && calcProducer && SupportsDefaultCalendarA1TemporalTracker;
-            var prior = upper.Row < 0 && (operation == "between" ? allowEmpty : !allowEmpty);
-            return lower.Row < upper.Row && (prior || below);
+            var canTrackBothBlankPolicies = calcProducer && SupportsDefaultCalendarA1TemporalTracker;
+            var above = upper.Row < 0 && (canTrackBothBlankPolicies || (operation == "between" ? allowEmpty : !allowEmpty));
+            var below = lower.Row > 0 && canTrackBothBlankPolicies;
+            return lower.Row < upper.Row && (above || below);
         }
         return lower.Row < 0 && lower.Column < 0 && upper is { Row: > 0, Column: > 0 }
             && (operation == "between" || allowEmpty);
