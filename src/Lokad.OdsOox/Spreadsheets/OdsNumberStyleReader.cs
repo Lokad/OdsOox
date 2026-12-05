@@ -29,6 +29,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private const string ThaiLocale = "41E";
     private const string ThaiNumeralLocale = "D00041E";
     private const string ThaiBahtPicture = "[$฿-41E]";
+    private const string UnsupportedEra = "An era field requires an explicit Japanese calendar in ja-JP or a Minguo calendar in zh-TW. The field is omitted.";
     private const string UnsupportedDigitSystem = "This numeral transliteration has no qualified mapping; Western digits are used.";
     private const string NonzeroSection = "[<>0]";
     private static readonly (string Namespace, string Name)[] FractionAttributes =
@@ -151,6 +152,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var buddhistField = false;
         var buddhistYear = false;
         var gregorianYear = false;
+        var thaiBuddhistFieldsOnly = true;
+        bool? thaiEraLong = null;
         var persianField = false;
         var otherCalendarField = false;
         var hijriWeekdayField = false;
@@ -377,6 +380,14 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             null or "short" => false, "long" => true, _ => InvalidStyle()
                         };
                         var calendar = xml.Reader.GetAttribute("calendar", Number);
+                        if (element == "era" && thaiDate && !chart && calendar == "buddhist"
+                            && tokens.Count == 0 && thaiEraLong is null)
+                        {
+                            thaiEraLong = longStyle;
+                            CheckFieldAttributes((Number, "style"), (Number, "calendar"));
+                            await EmptyAsync(xml).ConfigureAwait(false);
+                            continue;
+                        }
                         var dateField = element is "year" or "month" or "day" or "day-of-week";
                         var japaneseEra = calendar == "gengou" && locale == JapaneseLocale && kind == NumberFormatKind.Date;
                         if (digits == DigitSystem.Fullwidth && (dateField || element == "era"))
@@ -392,7 +403,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         var hijriWeekday = arabicHijriDate && calendar == "hijri" && element == "day-of-week";
                         if (element == "era" && !japaneseEra && !minguo)
                         {
-                            Unsupported("An era field requires an explicit Japanese calendar in ja-JP or a Minguo calendar in zh-TW. The field is omitted.");
+                            Unsupported(UnsupportedEra);
                             omittedFields = true;
                             await xml.SkipElementAsync().ConfigureAwait(false);
                             continue;
@@ -407,6 +418,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         }
                         if (thaiDate)
                         {
+                            if (dateField) { thaiBuddhistFieldsOnly &= buddhist; }
                             buddhistField |= buddhist;
                             buddhistYear |= element == "year" && buddhist;
                             gregorianYear |= element == "year" && !buddhist;
@@ -611,6 +623,21 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             if (token.Field != '\0') { previous = token.Field; }
         }
         var mainCode = result.ToString();
+        if (thaiEraLong is { } longEra)
+        {
+            const string date = "\" \"yyyy\"-\"mm\"-\"dd";
+            const string timestamp = date + "\" \"hh\":\"mm\":\"ss";
+            var qualified = mainCode == timestamp && (longEra || digits == DigitSystem.Thai)
+                || mainCode == date && longEra && digits == DigitSystem.Thai;
+            if (qualified && thaiBuddhistFieldsOnly && fill is null && !omittedFields && context.WarningsReported == initialWarnings)
+            {
+                // Excel suppresses the Buddhist era field. The era name is fixed over the supported dates.
+                var era = longEra ? "\"พุทธศักราช\"" : "\"พ.ศ.\"";
+                mainCode = era + mainCode.Replace("\" \"", @"\ ", StringComparison.Ordinal)
+                    .Replace("\"-\"", @"\-", StringComparison.Ordinal).Replace("\":\"", @"\:", StringComparison.Ordinal);
+            }
+            else { Unsupported(UnsupportedEra); }
+        }
         if (thaiTime)
         {
             if (mainCode is ("hh\":\"mm\":\"ss" or "[hh]\":\"mm\":\"ss" or "[hh]\":\"mm\":\"ss.000")

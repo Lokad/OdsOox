@@ -178,6 +178,74 @@ public sealed class SpreadsheetNumberFormatTests
         Assert.Equal(0, budget.Current);
     }
 
+    [Theory]
+    [InlineData(true, true, true, true, "buddhist", """[$-D07041E]"พุทธศักราช"\ yyyy\-mm\-dd\ hh\:mm\:ss""")]
+    [InlineData(true, false, true, true, "buddhist", """[$-D07041E]"พ.ศ."\ yyyy\-mm\-dd\ hh\:mm\:ss""")]
+    [InlineData(false, true, true, true, "buddhist", """[$-107041E]"พุทธศักราช"\ yyyy\-mm\-dd\ hh\:mm\:ss""")]
+    [InlineData(true, true, false, true, "buddhist", """[$-D07041E]"พุทธศักราช"\ yyyy\-mm\-dd""")]
+    [InlineData(true, true, true, true, "gregorian", null)]
+    [InlineData(true, true, true, false, "buddhist", null)]
+    [InlineData(false, false, true, true, "buddhist", null)]
+    public async Task ThaiBuddhistEraPicturesKeepQualifiedLiteralCaptionsAndTypedDates(bool thaiDigits, bool longEra,
+        bool showClock, bool leading, string monthCalendar, string? expected)
+    {
+        const string unsupported = "An era field requires an explicit Japanese calendar in ja-JP or a Minguo calendar in zh-TW. The field is omitted.";
+        const string clock = """
+            <number:text> </number:text><number:hours number:style="long"/><number:text>:</number:text>
+            <number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long"/>
+            """;
+        const string digits = """number:transliteration-format="๑" number:transliteration-language="th" number:transliteration-country="TH" number:transliteration-style="short" """;
+        var era = $"""<number:era number:calendar="buddhist" number:style="{(longEra ? "long" : "short")}"/>""";
+        var styles = $"""
+            <office:automatic-styles>
+              <number:date-style style:name="N" number:language="th" number:country="TH" {(thaiDigits ? digits : "")}>
+                {(leading ? era + "<number:text> </number:text>" : "")}
+                <number:year number:style="long" number:calendar="buddhist"/><number:text>-</number:text>
+                <number:month number:style="long" number:calendar="{monthCalendar}"/><number:text>-</number:text>
+                <number:day number:style="long" number:calendar="buddhist"/>
+                {(showClock ? clock : "")}{(leading ? "" : era)}
+              </number:date-style>
+              <style:style style:name="ThaiDate" style:family="table-cell" style:data-style-name="N"/>
+            </office:automatic-styles>
+            """;
+        const string date = """
+            <table:table-cell table:style-name="ThaiDate" office:value-type="date" office:date-value="2024-02-29T12:00:00"/>
+            """;
+        using var source = SpreadsheetStyleTests.Package("", styles, Table(date));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (expected is null)
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(source, output,
+                new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Equal(0, output.Length);
+            Assert.Equal(unsupported, Assert.Single(sink.Diagnostics).Message);
+            source.Position = 0;
+            sink.Diagnostics.Clear();
+        }
+        await SpreadsheetConverter.ConvertAsync(source, output,
+            new(expected is null ? UnsupportedContentHandling.AllowLossy : UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cell = Cell(zip);
+        Assert.Equal("n", cell.Attribute("t")?.Value);
+        Assert.Equal("45351.5", cell.Element(Main + "v")?.Value);
+        if (expected is null)
+        {
+            var locale = thaiDigits ? "[$-D07041E]" : "[$-107041E]";
+            var prefix = leading ? "\" \"" : "";
+            Assert.Equal(locale + prefix + "yyyy\"-\"mm\"-\"dd\" \"hh\":\"mm\":\"ss", Code(zip, cell));
+            Assert.Equal(unsupported, Assert.Single(sink.Diagnostics).Message);
+        }
+        else
+        {
+            Assert.Equal(expected, Code(zip, cell));
+            Assert.Empty(sink.Diagnostics);
+        }
+        Assert.Equal(0, budget.Current);
+    }
+
     [Fact]
     public async Task NativeThaiBahtTokenKeepsTheMixedScriptFontDiagnostic()
     {
