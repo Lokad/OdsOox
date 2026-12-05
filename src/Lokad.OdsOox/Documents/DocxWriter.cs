@@ -159,6 +159,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 var endnoteTabs = KeepNoteContinuationTabs(endnoteCreation);
                 if (footnoteTabs || endnoteTabs) { source.ReportNewNoteTabPlacement(); }
             }
+            var footnoteRunContinuation = OrdinaryNoteContinuation(footnoteCreation);
+            var endnoteRunContinuation = OrdinaryNoteContinuation(endnoteCreation);
             foreach (var definition in styles.Definitions)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -209,8 +211,13 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     await WriteParagraphPropertiesAsync(writer, null, paragraph, null, inherited.Paragraph, styles.RelativeTabs, null,
                         indent, styles.StylePageBreakBefore(definition), context).ConfigureAwait(false);
                 }
-                var styleRun = definition.Key.Paragraph ? format.Run : format.Run.ForStyle();
-                await WriteStyleRunPropertiesAsync(writer, styleRun).ConfigureAwait(false);
+                var noteRunChild = definition == footnoteCreation || definition == endnoteCreation
+                    || definition == footnoteRunContinuation || definition == endnoteRunContinuation;
+                if (!noteRunChild || !InheritsNoteRun(definition, format))
+                {
+                    var styleRun = definition.Key.Paragraph ? format.Run : format.Run.ForStyle();
+                    await WriteStyleRunPropertiesAsync(writer, styleRun).ConfigureAwait(false);
+                }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
                 if (styles.HasAsianFormatting) { await AsianStyleAsync(definition.Id, styles.WordAsianName(definition), format.Run).ConfigureAwait(false); }
                 if (styles.HasContextualVariant(definition))
@@ -274,11 +281,35 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             context.Part = sourcePart;
 
-            bool KeepNoteContinuationTabs(TextStyleDefinition? creation)
+            TextStyleDefinition? OrdinaryNoteContinuation(TextStyleDefinition? creation)
             {
                 if (creation is null || styles.ParagraphFormat(creation).Paragraph.ContextualSpacing == true
-                    || styles.NextParagraphStyle(creation) is not { Next: null } continuation
-                    || continuation == creation || continuation.Patch != WordStyleFormat.Empty)
+                    || styles.NextParagraphStyle(creation) is not { Next: null } continuation || continuation == creation)
+                { return null; }
+                return continuation;
+            }
+
+            bool InheritsNoteRun(TextStyleDefinition child, WordStyleFormat format)
+            {
+                if (child.Patch != WordStyleFormat.Empty || child.FontAliases.Any
+                    || format is not { ControlsLayout: false, ListStyle: null, DefaultOutline: null }
+                    || format.Paragraph.ContextualSpacing == true
+                    || styles.FindNamed(true, child.Parent) is not { } owner)
+                { return false; }
+                var local = owner.Patch.Run;
+                // Future typed Latin and East Asian text share the native paragraph
+                // size. Leave separate East Asian metrics to the existing-run mapping.
+                return local.Size is { Relative: false } size && local.AsianSize == size
+                    && local.ComplexSize is { Relative: false }
+                    && (local.AsianFont ?? owner.FontAliases.Asian) is not null
+                    && (local.ComplexFont ?? owner.FontAliases.Complex) is not null
+                    && local.AsianLanguage.Value is not null && local.ComplexLanguage.Value is not null
+                    && !format.Run.NeedsAsianFormatting && format.Run.Position is null;
+            }
+
+            bool KeepNoteContinuationTabs(TextStyleDefinition? creation)
+            {
+                if (OrdinaryNoteContinuation(creation) is not { } continuation || continuation.Patch != WordStyleFormat.Empty)
                 { return false; }
                 var format = styles.ParagraphFormat(continuation);
                 // The style may be first used when Enter creates a note continuation.

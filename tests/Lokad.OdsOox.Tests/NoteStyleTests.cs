@@ -54,6 +54,61 @@ public sealed class NoteStyleTests
     }
 
     [Theory]
+    [InlineData("footnote", "1", false, false)]
+    [InlineData("endnote", "i", false, false)]
+    [InlineData("footnote", "1", true, false)]
+    [InlineData("endnote", "i", false, true)]
+    public async Task FutureNoteParagraphsInheritQualifiedNamedScriptFormatting(string kind, string citation,
+        bool localOverride, bool separateAsianSize)
+    {
+        var local = localOverride ? """<style:text-properties style:language-asian="ko" style:country-asian="KR"/>""" : "";
+        var asianSize = separateAsianSize ? 19 : 12;
+        var definitions = $"""
+            <office:styles>
+              <style:style style:name="Owner" style:family="paragraph">
+                <style:text-properties fo:font-family="Liberation Serif" fo:font-size="12pt" fo:color="#233f65"
+                  style:font-family-asian="IPAGothic" style:font-size-asian="{asianSize}pt" style:language-asian="ja" style:country-asian="JP"
+                  style:font-family-complex="DejaVu Sans" style:font-size-complex="17pt" style:language-complex="ar" style:country-complex="SA"/>
+              </style:style>
+              <style:style style:name="Create" style:family="paragraph" style:parent-style-name="Owner" style:next-style-name="Follow"/>
+              <style:style style:name="Follow" style:family="paragraph" style:parent-style-name="Owner">{local}</style:style>
+              <style:style style:name="Peer" style:family="paragraph" style:parent-style-name="Owner"/>
+              <text:notes-configuration text:note-class="{kind}" text:default-style-name="Create"/>
+            </office:styles>
+            """;
+        const string oldBody = """<text:p text:style-name="Peer">existing</text:p>""";
+        using var input = Package("<text:p>call" + Note(kind, citation, oldBody, "") + "</text:p>", "", definitions);
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(input)));
+        var styles = Read(zip, "word/styles.xml");
+        var creation = AssertNoteCreationStyle(styles, kind);
+        var owner = NamedStyle("Owner");
+        var follow = NamedStyle("Follow");
+        var peer = NamedStyle("Peer");
+        var role = Assert.Single(styles.Descendants(W + "style"), n => Id(n) == NoteRoleId(kind));
+        Assert.Equal(Id(follow), (string?)role.Element(W + "next")?.Attribute(W + "val"));
+        Assert.Equal(Id(follow), (string?)creation.Element(W + "next")?.Attribute(W + "val"));
+        Assert.Equal(Id(owner), (string?)creation.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal(Id(owner), (string?)follow.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal("IPAGothic", RunValue(owner, "rFonts", "eastAsia"));
+        Assert.Equal("DejaVu Sans", RunValue(owner, "rFonts", "cs"));
+        Assert.Equal("34", RunValue(owner, "szCs", "val"));
+        Assert.Equal("ar-SA", RunValue(owner, "lang", "bidi"));
+        Assert.Equal("233F65", RunValue(owner, "color", "val"));
+        Assert.Equal(separateAsianSize, creation.Element(W + "rPr") is not null);
+        Assert.Equal(separateAsianSize || localOverride, follow.Element(W + "rPr") is not null);
+        Assert.Equal(localOverride ? "ko-KR" : separateAsianSize ? "ja-JP" : null, RunValue(follow, "lang", "eastAsia"));
+        Assert.Equal("ja-JP", RunValue(peer, "lang", "eastAsia"));
+        var existing = Read(zip, "word/" + kind + "s.xml").Descendants(W + "p").Single(p => p.Descendants(W + "t").Any(t => t.Value == "existing"));
+        Assert.Equal(Id(peer), (string?)existing.Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val"));
+
+        XElement NamedStyle(string name) => Assert.Single(styles.Descendants(W + "style"),
+            n => (string?)n.Element(W + "name")?.Attribute(W + "val") == name);
+        static string? Id(XElement e) => (string?)e.Attribute(W + "styleId");
+        static string? RunValue(XElement e, string element, string attribute) =>
+            (string?)e.Element(W + "rPr")?.Element(W + element)?.Attribute(W + attribute);
+    }
+
+    [Theory]
     [InlineData("footnote")]
     [InlineData("endnote")]
     public async Task ContextualNoteCreationKeepsTheNamedParentWithLossPermission(string kind)

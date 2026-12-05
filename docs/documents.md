@@ -774,6 +774,9 @@ positive margin below. The latter requires zero margin after the creation style.
 named-style edits. Writer can retain direct spacing from the second consecutive contextual paragraph
 or from a saved note's last terminal paragraph, then copy terminal spacing on the next Return.
 DOCX citation size and endnote pagination can differ.
+A plain creation style or its ordinary repeating successor can inherit named script fonts,
+languages, sizes and color when the Latin and East Asian sizes match. Word can render
+newly typed Arabic at the shared size in left-to-right notes.
 A named style that adds only an exact or minimum line height keeps it editable in direct note
 continuations. An immediate child can add a positive top margin and zero bottom margin with
 contextual spacing off. The first, numbered paragraph keeps its direct line spacing.
