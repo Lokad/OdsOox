@@ -57,7 +57,12 @@ internal sealed partial class SpreadsheetValidations
         if (namedFixedProjections is null || !namedFixedProjections.TryGetValue(key, out var projection))
         {
             context.Cell = XlsxWriter.Address(binding.FirstColumn, binding.FirstRow);
-            context.Unsupported($"The named rectangular validation list '{DisplayName()}' requires a {FixedProjectionReserve}-entry Calc reserve for native membership. If the source grows beyond the reserve, Calc treats nonempty entries as invalid.");
+            var editorDifferences = rectangle.ChainedWorkbookAlias
+                ? " After retargeting to a larger rectangle, newly addressed entries may require saving and reopening in Calc."
+                    + " Excel can accept physically blank cells and can make different membership decisions for Boolean values,"
+                    + " the numbers zero and one, and stored errors."
+                : "";
+            context.Unsupported($"The named rectangular validation list '{DisplayName()}' requires a {FixedProjectionReserve}-entry Calc reserve for native membership. If the source grows beyond the reserve, Calc treats nonempty entries as invalid.{editorDifferences}");
             if (matchEmpty && rectangle.WorksheetAlias)
             {
                 context.Unsupported($"Excel can make different membership decisions for Boolean values, the numbers zero and one, and stored errors in the named rectangular validation list '{DisplayName()}'.");

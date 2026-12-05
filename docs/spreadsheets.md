@@ -1854,6 +1854,12 @@ name's scope. True blanks are accepted. Formula-produced empty text qualifies
 when the source contains an empty slot. Editors can differ on errors and Boolean
 coercion.
 
+A Calc list saved with `table:display-list="no"` that denies blanks can use two
+unshadowed workbook aliases leading to one fixed rectangle on another worksheet.
+After retargeting to a larger rectangle, newly addressed entries may require
+saving and reopening in Calc. Excel can accept physically blank cells and
+apply different membership rules to Booleans, zero, one and stored errors.
+
 Excel resizes rectangular spills to the worksheet row limit. When a tracked
 rectangle grows beyond 256 cells, Calc rejects nonempty entries and applies
 the original blank policy. Insertions can affect other projected Calc lists.

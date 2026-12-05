@@ -10,7 +10,10 @@ internal readonly record struct LookupRangeDefinition(LookupRangeBounds? Bounds,
     public bool ComputedReference { get; init; }
 }
 internal readonly record struct NamedValidationRectangle(string Name, long Cells, bool LocalProjectionBox, string? Scope,
-    string? FixedSourceSheet, bool WorksheetAlias);
+    string? FixedSourceSheet, bool WorksheetAlias)
+{
+    public bool ChainedWorkbookAlias { get; init; }
+}
 internal readonly record struct WorkbookRangeAlias(string Worksheet, string Name, string Target);
 
 internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext context) : IDisposable
@@ -249,7 +252,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
             && binding.Range.Bounds is { Rows: 1 } or { Columns: 1 }
             && ContainsWorksheet(sheet) && !HasLocalName(name);
 
-    public NamedValidationRectangle? FixedValidationRectangle(string name, string? caller)
+    public NamedValidationRectangle? FixedValidationRectangle(string name, string? caller, bool allowChainedWorkbookAlias)
     {
         caller ??= FirstWorksheet;
         if (caller is null || !local.TryGetValue(caller, out var scope)) { return null; }
@@ -269,12 +272,24 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         if (!global.TryGetValue(name, out var binding)) { return null; }
 
         var source = binding;
+        var chained = false;
         if (binding.Dependency is { Selector: false, Targets: [{ Sheet: null } target] })
         {
-            if (!global.TryGetValue(target.Name, out source) || source.FixedRangeSheet is null
-                || source.Range.Bounds is not { Rows: > 1, Columns: > 1 } || HasLocalName(target.Name)) { return null; }
+            if (!global.TryGetValue(target.Name, out source)) { return null; }
+            if (source.FixedRangeSheet is null && allowChainedWorkbookAlias
+                && source.Dependency is { Selector: false, Targets: [{ Sheet: null } terminal] })
+            {
+                if (!global.TryGetValue(terminal.Name, out source) || source.FixedRangeSheet is not { } foreign
+                    || string.Equals(foreign, scope.Name, StringComparison.OrdinalIgnoreCase)
+                    || HasLocalName(binding.Name) || HasLocalName(terminal.Name)) { return null; }
+                chained = true;
+            }
+            if (source.FixedRangeSheet is null || source.Range.Bounds is not { Rows: > 1, Columns: > 1 }
+                || HasLocalName(target.Name)) { return null; }
         }
-        return ValidationRectangle(binding, source, null);
+        return ValidationRectangle(binding, source, null) is { } rectangle
+            ? rectangle with { ChainedWorkbookAlias = chained }
+            : null;
     }
 
     public void UseFixedValidationAlias(NamedValidationRectangle rectangle)

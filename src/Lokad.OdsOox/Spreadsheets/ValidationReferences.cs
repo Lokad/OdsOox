@@ -76,7 +76,7 @@ internal sealed class ReferencedValidationSource(string name, string? expression
     public ValidationRelativeDate? RelativeDate { get; set; }
     public ValidationListRange? RectangularList { get; set; }
     public bool FixedRectangularList { get; set; }
-    public NamedValidationRectangle? FixedNamedRectangle { get; init; }
+    public NamedValidationRectangle? FixedNamedRectangle { get; set; }
     public IReadOnlyList<ValidationListRange>? ProjectedListRanges { get; set; }
     public bool HasRelativeProjection { get; set; }
     public IReadOnlyList<string>? ProjectedPositions { get; set; }
@@ -155,6 +155,11 @@ internal sealed partial class SpreadsheetValidations
             ? ValidationFormulaKind.OffsetList : ValidationFormulaKind.ListReference;
         var reference = CompileReference(body, basis, kind);
         if (reference is null) { return null; }
+        if (reference is { Kind: ValidationFormulaKind.ListReference, Scoped: true, Expression: { } identifier })
+        {
+            reference.FixedNamedRectangle = formulas.FixedValidationRectangle(identifier, reference.Basis,
+                allowChainedWorkbookAlias: calcHidden && !allowEmpty);
+        }
         if (calcHidden && !allowEmpty && reference.ListRange is { IsCallerBand: true }
             && body.StartsWith("[.", StringComparison.Ordinal) && body.IndexOf(':') is var separator
             && separator >= 0 && body[separator + 1] == '.' && basis is not null
@@ -211,9 +216,7 @@ internal sealed partial class SpreadsheetValidations
         var reference = new ReferencedValidationSource(name, expression, baseSheet, scoped, kind, predicateAllowEmpty)
         {
             PendingExpression = pending, ListRange = listRange, RectangularList = rectangularList, FixedRectangularList = fixedRectangularList,
-            IsRelativeCellDateValue = kind == ValidationFormulaKind.DateExpression && IsRelativeCellDateValue(body),
-            FixedNamedRectangle = named && kind == ValidationFormulaKind.ListReference && identifier is not null
-                ? formulas.FixedValidationRectangle(identifier, baseSheet) : null
+            IsRelativeCellDateValue = kind == ValidationFormulaKind.DateExpression && IsRelativeCellDateValue(body)
         };
         references.Add(reference);
         if (basis is not null && pending is not null) { CompilePendingExpression(reference, pending, basis); }

@@ -147,8 +147,8 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
     public bool IsUnshadowedFixedValidationVector(string name)
         => lookupNames.IsUnshadowedFixedValidationVector(name);
 
-    public NamedValidationRectangle? FixedValidationRectangle(string name, string? sheet)
-        => lookupNames.FixedValidationRectangle(name, sheet);
+    public NamedValidationRectangle? FixedValidationRectangle(string name, string? sheet, bool allowChainedWorkbookAlias)
+        => lookupNames.FixedValidationRectangle(name, sheet, allowChainedWorkbookAlias);
 
     public string? ValidationSourceSheet(string name) => lookupNames.CanonicalWorksheetName(name);
 

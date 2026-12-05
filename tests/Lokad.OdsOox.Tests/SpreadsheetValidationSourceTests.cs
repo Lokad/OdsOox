@@ -1451,6 +1451,75 @@ public sealed class SpreadsheetValidationSourceTests
         Assert.DoesNotContain("INDIRECT", formulas[1]);
     }
 
+    [Theory]
+    [InlineData("foreign")]
+    [InlineData("blank-allowed")]
+    [InlineData("same-sheet")]
+    [InlineData("shadowed")]
+    [InlineData("cycle")]
+    public async Task HiddenCalcDeniedWorkbookListKeepsBothAliasLinks(string scenario)
+    {
+        var blank = scenario == "blank-allowed" ? "true" : "false";
+        var sheet = scenario == "same-sheet" ? "Entry" : "Other";
+        var terminal = scenario == "cycle" ? "Choices" : "Band";
+        var shadow = scenario == "shadowed" ? """
+            <table:named-expressions>
+              <table:named-range table:name="Selection" table:cell-range-address="$Other.$D$1:.$E$2"/>
+            </table:named-expressions>
+            """ : "";
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:content-validations>
+              <table:content-validation table:name="Deny" table:display-list="no" table:allow-empty-cell="{{blank}}"
+                table:base-cell-address="$Entry.$A$1" table:condition="of:cell-content-is-in-list(Choices)"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:content-validation-name="Deny"/>
+              <table:table-cell table:formula="of:=INDEX(Choices;1;1)" office:value-type="float" office:value="2"/>
+            </table:table-row></table:table>
+            <table:table table:name="Other"><table:table-row><table:table-cell/></table:table-row>{{shadow}}</table:table>
+            <table:named-expressions>
+              <table:named-expression table:name="Choices" table:base-cell-address="$Entry.$A$1" table:expression="Selection"/>
+              <table:named-expression table:name="Selection" table:base-cell-address="$Entry.$A$1" table:expression="{{terminal}}"/>
+              <table:named-range table:name="Band" table:cell-range-address="${{sheet}}.$A$1:.$B$2"/>
+            </table:named-expressions>
+            """);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+
+        if (scenario != "foreign")
+        {
+            await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput);
+            return;
+        }
+
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        var diagnostic = Assert.Single(sink.Diagnostics).Message;
+        Assert.Contains("'Choices' requires a 256-entry Calc reserve", diagnostic, StringComparison.Ordinal);
+        Assert.Contains("may require saving and reopening in Calc", diagnostic, StringComparison.Ordinal);
+        Assert.Contains("Excel can accept physically blank cells", diagnostic, StringComparison.Ordinal);
+        Assert.Contains("the numbers zero and one, and stored errors.", diagnostic, StringComparison.Ordinal);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var nameValues = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName")
+            .ToDictionary(n => (string)n.Attribute("name")!, n => n.Value);
+        Assert.Equal("Selection", nameValues["Choices"]);
+        Assert.Equal("Band", nameValues["Selection"]);
+        Assert.Equal("'Other'!$A$1:$B$2", nameValues["Band"]);
+        Assert.Equal("Choices", nameValues["_OdsOox.ValidationFixed1.Box"]);
+        var worksheet = SpreadsheetPrintTests.Sheet(zip);
+        Assert.Equal("INDEX(Choices,1,1)", Assert.Single(worksheet.Descendants(S + "f")).Value);
+        var rule = Assert.Single(worksheet.Descendants(X14 + "dataValidation"));
+        Assert.Equal("0", (string?)rule.Attribute("allowBlank"));
+        Assert.Equal("1", (string?)rule.Attribute("showDropDown"));
+        var formula = rule.Element(X14 + "formula1")?.Element(Xm + "f")?.Value;
+        Assert.Contains("_OdsOox.ValidationFixed1.Slots", formula);
+        Assert.DoesNotContain("INDIRECT", formula);
+    }
+
     [Fact]
     public async Task HiddenCalcLocalRectanglesKeepBothScopesAndBlankPolicies()
     {
