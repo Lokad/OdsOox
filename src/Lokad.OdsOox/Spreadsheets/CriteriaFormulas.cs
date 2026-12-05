@@ -143,8 +143,9 @@ internal sealed partial class OpenFormula
         var average = call.Name == "AVERAGEIF" || separateAverageValues;
         var implicitSum = call.Name == "SUMIF" && call.Arguments.Count == 2;
         var separateSum = call.Name == "SUMIFS" && call.Arguments.Count == 3;
-        var separateValues = separateAverageValues || separateSum;
-        var prefix = average || implicitSum || separateSum ? "_xlpm.c." : "_xlpm.criteria.";
+        var separateExtremum = call.Name is MinIfs or MaxIfs && call.Arguments.Count == 3;
+        var separateValues = separateAverageValues || separateSum || separateExtremum;
+        var prefix = average || implicitSum || separateSum || separateExtremum ? "_xlpm.c." : "_xlpm.criteria.";
         var scope = new LetScope(CalendarPrefix(call, prefix, nested: true), nested: true);
         var raw = scope.Bind("raw", input);
         var rendered = scope.Bind("t.text", BindCalcNumberText(scope, "t.", raw, pointwise: false, out var integral));
@@ -157,7 +158,9 @@ internal sealed partial class OpenFormula
         var compare = $"IF({available},{difference}{comparison}0,SIGN({key}){comparison}SIGN({threshold}))";
         var mask = $"IF({valid},--({compare}),0)";
         if (fixedPredicate is not null) { mask = $"({mask})*({fixedPredicate})"; }
-        var result = implicitSum
+        var result = separateExtremum
+            ? CompileLiveOrderedExtremum(call.Name, values, scope.Bind("samples", SelectedCriteriaValues(mask, values)), "_xlpm.firsterr")
+            : implicitSum
             // A numeric match selects the same live value. Text, blanks and cell errors never match.
             ? CompensatedNumericReduction(scope.Bind("samples", $$"""IF({{mask}},{{values}},"")"""), "_xlpm.a", average: false)
             : average || separateSum
@@ -170,7 +173,7 @@ internal sealed partial class OpenFormula
     {
         // Calc counts selected logicals as 1/0, and returns the first selected
         // cell error before reducing its compensated sum.
-        var data = scope.Bind(separateValues ? "sv" : "samples", $$"""IF({{mask}},IF(ISBLANK({{values}}),"",{{values}}),"")""");
+        var data = scope.Bind(separateValues ? "sv" : "samples", SelectedCriteriaValues(mask, values));
         // With separate value cells, a matching row can contain a value error.
         var position = separateValues ? SelectedErrorPosition(data, values) : $"MATCH(1,--ISERROR({data}),0)";
         var firstError = scope.Bind(separateValues ? "err" : "error", position);
@@ -213,21 +216,23 @@ internal sealed partial class OpenFormula
 
     private string? TryCompileSingleOrderedCriteria(MappedCall call, string values)
     {
-        if (call.Name is not ("SUMIFS" or "AVERAGEIFS") || call.Arguments.Count != 3 || !IsCalcWorksheetFormula()
+        if (call.Name is not ("SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs) || call.Arguments.Count != 3 || !IsCalcWorksheetFormula()
             || !IsLocalCriteriaVector(call.Arguments[0], out var valueHeight)
             || !IsLocalCriteriaVector(call.Arguments[1], out var criteriaHeight) || criteriaHeight != valueHeight
             || ReadLiveOrderedCriterion(call, 2) is not { } criterion || criterion.Reference.Contains('!'))
         { return null; }
 
         var range = TokenText(call.Arguments[1]);
-        var native = NativeCall(call.Name, [values, range, criterion.Text]);
+        var nativeName = NativeCriteriaName(call.Name);
+        var native = NativeCall(nativeName, [values, range, criterion.Text]);
         var excel = CompileLiveOrderedCriteriaResult(call, range, values, criterion.Comparison, criterion.Input, null);
         excel = $$"""IF(ROWS({{values}})=ROWS({{range}}),{{excel}},VALUE("range size"))""";
         var results = GuardCriteriaReference($"AND(ISREF({values}),ISREF({range}))",
             $"IF({CalcRegexAvailable},{native},{excel})");
         var input = criterion.Input;
         var expression = GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF(ISERROR({input}),{input},{results})");
-        return FinishLiveOrderedReduction(call.Name, expression, singlePair: true);
+        var name = call.Name is MinIfs or MaxIfs ? nativeName[6..] : nativeName;
+        return FinishLiveOrderedReduction(name, expression, singlePair: true);
     }
 
     private string? TryCompileCombinedOrderedCriteria(MappedCall call, int first, string values)
@@ -363,25 +368,31 @@ internal sealed partial class OpenFormula
 
     private static string CompilePairedOrderedReduction(string function, string mask, string values, string data)
     {
-        var isExtremum = function is MinIfs or MaxIfs;
-        var firstError = isExtremum ? "_xlpm.firsterr" : "_xlpm.err";
-        var sample = $$"""{{data}},IF({{mask}},IF(ISBLANK({{values}}),"",{{values}}),"")""";
-        var match = $"MATCH(1,--ISERROR({data}),0)";
-        var found = $"INDEX({data},{firstError},1)";
-        if (isExtremum)
+        var sample = SelectedCriteriaValues(mask, values);
+        if (function is MinIfs or MaxIfs)
         {
-            // Excel can collapse a singleton to a scalar. Read its error directly
-            // and keep excluded text out of a scalar call to MIN/MAX.
-            var extremum = function == MinIfs ? "MIN" : "MAX";
-            var single = AggregateNumericValues(data, "0");
-            var multiple = AggregateNumericValues(data, "\"\"");
-            return $"{sample},IF(ROWS({values})=1,IF(ISERROR({data}),{data},{single}),"
-                + $"_xlfn.LET({firstError},{match},IF(ISNA({firstError}),{extremum}({multiple}),{found})))";
+            return $"{data},{sample},{CompileLiveOrderedExtremum(function, values, data, "_xlpm.firsterr")}";
         }
 
+        const string firstError = "_xlpm.err";
         var position = SelectedErrorPosition(data, values);
         var reduction = CompensatedNumericReduction(data, "_xlpm.a", average: function == "AVERAGEIFS");
-        return $"{sample},{firstError},{position},IF(ISNA({firstError}),{reduction},{found})";
+        return $"{data},{sample},{firstError},{position},IF(ISNA({firstError}),{reduction},INDEX({data},{firstError},1))";
+    }
+
+    private static string SelectedCriteriaValues(string mask, string values)
+        => $$"""IF({{mask}},IF(ISBLANK({{values}}),"",{{values}}),"")""";
+
+    private static string CompileLiveOrderedExtremum(string function, string values, string data, string firstError)
+    {
+        // Excel can collapse a singleton to a scalar. Read its error directly
+        // and keep excluded text out of a scalar call to MIN/MAX.
+        var extremum = function == MinIfs ? "MIN" : "MAX";
+        var single = AggregateNumericValues(data, "0");
+        var multiple = AggregateNumericValues(data, "\"\"");
+        var match = $"MATCH(1,--ISERROR({data}),0)";
+        return $"IF(ROWS({values})=1,IF(ISERROR({data}),{data},{single}),"
+            + $"_xlfn.LET({firstError},{match},IF(ISNA({firstError}),{extremum}({multiple}),INDEX({data},{firstError},1))))";
     }
 
     private static string SelectedErrorPosition(string data, string values)
