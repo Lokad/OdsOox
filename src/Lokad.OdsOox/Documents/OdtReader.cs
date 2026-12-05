@@ -1482,7 +1482,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     }
                     var historicalNotes = plainHistoricalFragment && source.PointUses == 1 && !source.Moved
                         && source.PriorInsertion is null && source.PriorFormatting is null && CurrentRevisions.ActiveCount == 0
-                        && !current.Format.ControlsLayout && body.HistoricalNotes;
+                        && !current.Format.ControlsLayout ? body.HistoricalNotes : HistoricalNoteKinds.None;
                     await paragraph.DeletedAsync(source, history => WriteDeletedInlineAsync(source, body, writer, history, current, position,
                         plainHistoricalFragment, crossing, interior, priorInsertion, priorFormatting, historicalNotes)).ConfigureAwait(false);
                 }
@@ -1580,7 +1580,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private async Task WriteDeletedInlineAsync(RevisionSource source, DeletedParagraphs body, XmlWriter writer, WordParagraph history,
         ParagraphContinuation current, XmlSourcePosition position, bool plainHistoricalFragment, CrossingCommentStarts? crossingComments,
-        ParagraphContinuation? interior, RevisionAttribution? priorInsertion, RevisionSource? priorFormatting, bool historicalNotes)
+        ParagraphContinuation? interior, RevisionAttribution? priorInsertion, RevisionSource? priorFormatting, HistoricalNoteKinds historicalNotes)
     {
         var previous = deletionBody; deletionBody = source;
         try
@@ -1610,11 +1610,18 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, null, allowsStyledGetters: false, allowsNotes: false).ConfigureAwait(false);
                         if (priorFormatting is not null) { await history.RevisionAsync(priorFormatting, false).ConfigureAwait(false); }
                     }
-                    else if (historicalNotes)
+                    else if (historicalNotes != HistoricalNoteKinds.None)
                     {
-                        context.Unsupported(body.Source.Positions.Notes.Count == 1
-                            ? "Word can count a pending deleted note when numbering later notes. Lossy conversion retains the note and its body in the deletion."
-                            : "Word can count pending deleted notes when numbering later notes. Lossy conversion retains the notes and their bodies in the deletion.");
+                        if ((historicalNotes & HistoricalNoteKinds.Automatic) != 0)
+                        {
+                            context.Unsupported(body.Source.Positions.Notes.Count == 1
+                                ? "Word can count a pending deleted note when numbering later notes. Lossy conversion retains the note and its body in the deletion."
+                                : "Word can count pending deleted notes when numbering later notes. Lossy conversion retains the notes and their bodies in the deletion.");
+                        }
+                        if ((historicalNotes & HistoricalNoteKinds.Custom) != 0)
+                        {
+                            context.Unsupported("Writer can lose custom note labels when reopening ODT deletion history and can retain labels separately in DOCX text. Lossy conversion keeps the marks and note bodies in the deletion.");
+                        }
                         await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, null, allowsStyledGetters: false, allowsNotes: true).ConfigureAwait(false);
                     }
                     else if (plainHistoricalFragment)

@@ -447,11 +447,56 @@ public sealed class DocumentDeletionTests
         Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("no preserved target", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public async Task ACustomMarkPreventsPartialPreservationOfAHistoricalNoteGroup()
+    [Theory]
+    [InlineData("*", "TenLetters", false)]
+    [InlineData("§", null, true)]
+    public async Task HistoricalCustomMarksStayLinkedToTheirNoteBodies(string firstMark, string? secondMark, bool automatic)
+    {
+        var first = MarkedHistoricalNote("footnote", firstMark, "First body");
+        var second = secondMark is null ? TextDocumentNoteTests.Note("endnote", "1", "<text:p>Second body</text:p>", "")
+            : MarkedHistoricalNote("endnote", secondMark, "Second body");
+        using var input = Source("<text:p>Live <text:change text:change-id='d'/>text</text:p>",
+            Deletion($"<text:p>Start {first} middle {second} end</text:p>"), null);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => DocumentInsertionBoundaryTests.Convert(input,
+            UnsupportedContentHandling.Strict, strict));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains(automatic ? "numbering later notes" : "Writer can lose custom note labels",
+            Assert.Single(strict.Diagnostics).Message, StringComparison.Ordinal);
+
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            var revision = Assert.Single(document.Descendants(W + "del"));
+            Check("footnote", firstMark, "First body");
+            Check("endnote", secondMark, "Second body");
+
+            void Check(string family, string? mark, string body)
+            {
+                var anchor = Assert.Single(revision.Descendants(W + (family + "Reference")));
+                Assert.Equal(mark is null ? null : "1", (string?)anchor.Attribute(W + "customMarkFollows"));
+                Assert.Equal(mark, anchor.Parent?.Element(W + "delText")?.Value);
+                var id = (string?)anchor.Attribute(W + "id");
+                var note = Assert.Single(Read(zip, $"word/{family}s.xml").Descendants(W + family),
+                    node => (string?)node.Attribute(W + "id") == id);
+                Assert.Equal((mark ?? "") + body, string.Concat(note.Descendants(W + "t").Select(node => node.Value)));
+            }
+        });
+        Assert.Equal(automatic, sink.Diagnostics.Any(diagnostic => diagnostic.Message.Contains("numbering later notes", StringComparison.Ordinal)));
+        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("Writer can lose custom note labels", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("SpecialMark")]
+    [InlineData("two words")]
+    [InlineData("")]
+    public async Task AnUnqualifiedCustomMarkPreventsPartialPreservationOfAHistoricalNoteGroup(string mark)
     {
         var first = TextDocumentNoteTests.Note("footnote", "1", "<text:p>Automatic body</text:p>", "");
-        var second = TextDocumentNoteTests.Note("endnote", "*", "<text:p>Custom body</text:p>", "");
+        var second = MarkedHistoricalNote("endnote", mark, "Custom body");
         using var input = Source("<text:p>Live <text:change text:change-id='d'/>text</text:p>",
             Deletion($"<text:p>Start {first} middle {second} end</text:p>"), null);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
@@ -466,6 +511,9 @@ public sealed class DocumentDeletionTests
         Assert.Equal(2, sink.Diagnostics.Count(diagnostic =>
             diagnostic.Message.Contains("have no qualified mapping and are omitted", StringComparison.Ordinal)));
     }
+
+    private static string MarkedHistoricalNote(string kind, string mark, string body)
+        => $"""<text:note text:note-class="{kind}"><text:note-citation text:label="{mark}">{mark}</text:note-citation><text:note-body><text:p>{body}</text:p></text:note-body></text:note>""";
 
     [Fact]
     public async Task AHistoricalNoteCreatesTheNotePartWithoutAnyLiveReferences()
@@ -489,7 +537,6 @@ public sealed class DocumentDeletionTests
     }
 
     [Theory]
-    [InlineData("*", "<text:p>Custom citation body</text:p>")]
     [InlineData("1", "<text:p>First block</text:p><text:p>Second block</text:p>")]
     public async Task UnqualifiedHistoricalNoteKeepsTheSurroundingDeletion(string citation, string historyBody)
     {

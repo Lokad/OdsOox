@@ -914,12 +914,13 @@ ranges keep their endpoints. Word can expose an empty pending range or keep a bo
 point on acceptance. Dangling references, crossing markers and other variable bindings
 need loss permission.
 
-With loss permission, a once-used inline body deletion can keep automatic footnotes and
-endnotes alongside plain text or direct named text spans. Each note needs a simple body.
-The references, bodies and text share one review action. Word can count pending notes
-when numbering later notes. Writer's repeated historical note placeholder does not bind
-live references. A reference to the ambiguous placeholder keeps its cache with loss
-permission.
+With loss permission, a once-used inline body deletion can keep footnotes and endnotes
+with simple bodies alongside plain text or direct named text spans. Custom marks must
+contain one to ten UTF-16 units without whitespace or control characters. References,
+bodies and text share one review action. Word can count pending automatic notes when
+numbering later notes. Writer can lose custom marks when reopening ODT history or keep
+them as separate text in DOCX. References to its ambiguous historical note placeholder
+keep their caches with loss permission.
 
 A plain deletion can also keep one interior point comment and one static string getter
 in either order. Word can retain the historical cache after a variable edit and rejection.

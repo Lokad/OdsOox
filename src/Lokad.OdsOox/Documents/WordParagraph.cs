@@ -534,7 +534,7 @@ internal sealed partial class WordParagraph : IDisposable
         }
         if (note.Mark is { } mark)
         {
-            await DocxWriter.Start(writer, "t").ConfigureAwait(false);
+            await DocxWriter.Start(writer, deletion is null || body ? "t" : "delText").ConfigureAwait(false);
             await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
             await writer.WriteStringAsync(mark).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
             if (trackScripts) { foreach (var rune in mark.EnumerateRunes()) { textScript = OdfTextScript.Advance(rune, textScript); } }

@@ -29,7 +29,7 @@ internal sealed class RevisionSource(string name, string kind, RevisionAttributi
 internal sealed record DeletedParagraphs(OdtSourceSnapshot Source, int Count, bool PlainTableCell, DeletedNumberedItem? NumberedItem)
 {
     public StyledDeletionInterior? StyledInterior { get; init; }
-    public bool HistoricalNotes { get; init; }
+    public HistoricalNoteKinds HistoricalNotes { get; init; }
 }
 
 internal readonly record struct StyledDeletionInterior(TextStyleDefinition Paragraph, TextStyleDefinition Join);
@@ -718,7 +718,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         var retain = parsed.Supported && parsed.Count != 0;
         if (!retain) { deletedBodies.RemoveAt(deletedBodies.Count - 1); snapshot.Dispose(); }
         var historicalNotes = retain && document is null && parsed.Count == 1 && snapshot.Positions.Notes.Count != 0
-            && await HasSimpleHistoricalNotesAsync(snapshot).ConfigureAwait(false);
+            ? await ReadSimpleHistoricalNotesAsync(snapshot).ConfigureAwait(false) : HistoricalNoteKinds.None;
         return new(name, "deletion", attribution)
         {
             Deletion = retain ? new(snapshot, parsed.Count, parsed.PlainTableCell, parsed.NumberedItem)
@@ -791,30 +791,33 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         }
     }
 
-    private async Task<bool> HasSimpleHistoricalNotesAsync(OdtSourceSnapshot snapshot)
+    private async Task<HistoricalNoteKinds> ReadSimpleHistoricalNotesAsync(OdtSourceSnapshot snapshot)
     {
         await using var xml = new XmlPart(snapshot.Open(), budget, context, snapshot.Positions);
-        if (!await xml.ReadAsync().ConfigureAwait(false)) { return false; }
+        if (!await xml.ReadAsync().ConfigureAwait(false)) { return HistoricalNoteKinds.None; }
         while (await xml.ReadAsync().ConfigureAwait(false) && xml.Reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) { }
-        if (!xml.Is(OdfPackage.Text, "p") || xml.Reader.IsEmptyElement) { return false; }
+        if (!xml.Is(OdfPackage.Text, "p") || xml.Reader.IsEmptyElement) { return HistoricalNoteKinds.None; }
         var depth = xml.Reader.Depth;
         var notes = 0;
+        var kinds = HistoricalNoteKinds.None;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth)
-            { return notes == snapshot.Positions.Notes.Count; }
+            { return notes == snapshot.Positions.Notes.Count ? kinds : HistoricalNoteKinds.None; }
             if (xml.Reader.NodeType != XmlNodeType.Element) { continue; }
             if (xml.Is(OdfPackage.Text, "s") && xml.Reader.IsEmptyElement) { continue; }
             if (IsNamedTextSpan(xml))
             {
-                if (!await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false)) { return false; }
+                if (!await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false)) { return HistoricalNoteKinds.None; }
                 continue;
             }
-            if (!xml.Is(OdfPackage.Text, "note") || !await DocumentNotes.HasSimpleAutomaticHistoryAsync(xml).ConfigureAwait(false))
-            { return false; }
+            if (!xml.Is(OdfPackage.Text, "note")) { return HistoricalNoteKinds.None; }
+            var kind = await DocumentNotes.ReadSimpleHistoryKindAsync(xml).ConfigureAwait(false);
+            if (kind == HistoricalNoteKinds.None) { return HistoricalNoteKinds.None; }
+            kinds |= kind;
             notes++;
         }
-        return false;
+        return HistoricalNoteKinds.None;
     }
 
     private enum StackedDeletionBody { Plain, PlainOrStyled, StyledFormatting }

@@ -8,6 +8,9 @@ internal sealed record DocumentNote(int Id, bool Endnote, XmlSourcePosition Posi
 
 // Retains identities and numbering settings, never complete note bodies. Bodies are
 // replayed from the borrowed package after the main document has been written.
+[Flags]
+internal enum HistoricalNoteKinds { None = 0, Automatic = 1, Custom = 2 }
+
 internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext context, string? generator) : IDisposable
 {
     private static readonly NoteSettings DefaultFootnote = new("decimal", 1, "continuous", null, null, null);
@@ -132,38 +135,44 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
         }
     }
 
-    public static async Task<bool> HasSimpleAutomaticHistoryAsync(XmlPart xml)
+    public static async Task<HistoricalNoteKinds> ReadSimpleHistoryKindAsync(XmlPart xml)
     {
         var reader = xml.Reader;
         if (reader.IsEmptyElement || reader.GetAttribute("note-class", OdfPackage.Text) is not ("footnote" or "endnote")
             || xml.FirstUnsupportedAttribute((OdfPackage.Text, "note-class"), (OdfPackage.Text, "id")) is not null)
-        { return false; }
+        { return HistoricalNoteKinds.None; }
         var depth = reader.Depth;
-        var citation = false;
+        var kind = HistoricalNoteKinds.None;
         var body = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
-            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { return citation && body; }
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { return body ? kind : HistoricalNoteKinds.None; }
             if (reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) { continue; }
-            if (!citation && xml.Is(OdfPackage.Text, "note-citation") && xml.FirstUnsupportedAttribute() is null)
+            if (kind == HistoricalNoteKinds.None && xml.Is(OdfPackage.Text, "note-citation")
+                && xml.FirstUnsupportedAttribute((OdfPackage.Text, "label")) is null
+               )
             {
-                citation = await ReadPlainAsync().ConfigureAwait(false);
-                if (!citation) { return false; }
+                var label = reader.GetAttribute("label", OdfPackage.Text);
+                // Word reads at most ten UTF-16 units as one custom mark.
+                if (label is not null && (label.Length is 0 or > 10 || label.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
+                    || !await ReadPlainAsync().ConfigureAwait(false))
+                { return HistoricalNoteKinds.None; }
+                kind = label is null ? HistoricalNoteKinds.Automatic : HistoricalNoteKinds.Custom;
             }
-            else if (citation && !body && xml.Is(OdfPackage.Text, "note-body") && !reader.IsEmptyElement
+            else if (kind != HistoricalNoteKinds.None && !body && xml.Is(OdfPackage.Text, "note-body") && !reader.IsEmptyElement
                 && xml.FirstUnsupportedAttribute() is null)
             {
                 var bodyDepth = reader.Depth;
                 while (await xml.ReadAsync().ConfigureAwait(false) && reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) { }
                 if (!xml.Is(OdfPackage.Text, "p") || xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is not null
-                    || !await ReadPlainAsync().ConfigureAwait(false)) { return false; }
+                    || !await ReadPlainAsync().ConfigureAwait(false)) { return HistoricalNoteKinds.None; }
                 while (await xml.ReadAsync().ConfigureAwait(false) && reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) { }
-                if (reader.NodeType != XmlNodeType.EndElement || reader.Depth != bodyDepth) { return false; }
+                if (reader.NodeType != XmlNodeType.EndElement || reader.Depth != bodyDepth) { return HistoricalNoteKinds.None; }
                 body = true;
             }
-            else { return false; }
+            else { return HistoricalNoteKinds.None; }
         }
-        return false;
+        return HistoricalNoteKinds.None;
 
         async Task<bool> ReadPlainAsync()
         {
