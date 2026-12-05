@@ -40,8 +40,7 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             if (!image && xml.Is(Draw, "image"))
             {
                 if (reader.GetAttribute("href", DocumentLinks.Xlink) is not { } href
-                    || !href.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
-                    || reader.GetAttribute("mime-type", Draw) is not (null or "image/png")
+                    || !HistoricalRaster(href, reader.GetAttribute("mime-type", Draw))
                     || !EmbeddedImageLink(reader) || xml.FirstUnsupportedAttribute(ImageAttributes) is not null
                     || !await ReadLeafAsync(false).ConfigureAwait(false))
                 { return false; }
@@ -60,6 +59,13 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             else { return false; }
         }
         return false;
+
+        static bool HistoricalRaster(string href, string? media)
+        {
+            if (href.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) { return media is null or "image/png"; }
+            return media is null or "image/jpeg"
+                && (href.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) || href.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase));
+        }
 
         async Task<bool> ReadLeafAsync(bool text)
         {

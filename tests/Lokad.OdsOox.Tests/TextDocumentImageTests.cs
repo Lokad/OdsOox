@@ -289,16 +289,19 @@ public sealed class TextDocumentImageTests
     }
 
     internal static MemoryStream ImagePackage(string content, string automatic, string named, byte[] payload, string media)
+        => ImagePackage(content, automatic, named, payload, media, "Pictures/image.png");
+
+    internal static MemoryStream ImagePackage(string content, string automatic, string named, byte[] payload, string media, string path)
     {
         var output = Package(content, automatic, named);
         using (var zip = new ZipArchive(output, ZipArchiveMode.Update, true))
         {
             var manifest = Read(zip, "META-INF/manifest.xml");
             XNamespace ns = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0";
-            manifest.Root?.Add(new XElement(ns + "file-entry", new XAttribute(ns + "full-path", "Pictures/image.png"), new XAttribute(ns + "media-type", media)));
+            manifest.Root?.Add(new XElement(ns + "file-entry", new XAttribute(ns + "full-path", path), new XAttribute(ns + "media-type", media)));
             (zip.GetEntry("META-INF/manifest.xml") ?? throw new InvalidDataException()).Delete();
             using (var stream = zip.CreateEntry("META-INF/manifest.xml").Open()) { manifest.Save(stream); }
-            using var image = zip.CreateEntry("Pictures/image.png", CompressionLevel.NoCompression).Open();
+            using var image = zip.CreateEntry(path, CompressionLevel.NoCompression).Open();
             image.Write(payload);
         }
         output.Position = 0;

@@ -1154,20 +1154,36 @@ public sealed class DocumentDeletionTests
     [InlineData("footnote", true)]
     [InlineData("endnote", true)]
     [InlineData("footnote", false)]
-    public async Task HistoricalNotePicturesFollowTheRestoredNoteStory(string family, bool inline)
+    public Task HistoricalNotePicturesFollowTheRestoredNoteStory(string family, bool inline)
+        => AssertHistoricalPicture(family, inline, inline, "Pictures/image.png", TextDocumentImageTests.Png, "image/png", null);
+
+    [Theory]
+    [InlineData("footnote", "Pictures/image.jpg", "image/jpeg", true)]
+    [InlineData("endnote", "Pictures/image.jpeg", null, true)]
+    [InlineData("footnote", "Pictures/image.jpg", "image/png", false)]
+    public Task HistoricalJpegPicturesFollowTheRestoredNoteStory(string family, string path, string? declaredMedia, bool restored)
+        => AssertHistoricalPicture(family, true, restored, path, TextDocumentImageTests.Jpeg, "image/jpeg", declaredMedia);
+
+    private static async Task AssertHistoricalPicture(string family, bool inline, bool restored, string path, byte[] payload,
+        string media, string? declaredMedia)
     {
-        var picture = TextDocumentImageTests.Frame("svg:width=\"30pt\" svg:height=\"18pt\"");
+        var picture = TextDocumentImageTests.Frame("svg:width=\"30pt\" svg:height=\"18pt\"")
+            .Replace("Pictures/image.png", path, StringComparison.Ordinal);
         if (!inline) { picture = picture.Replace("as-char", "paragraph", StringComparison.Ordinal); }
+        if (declaredMedia is not null)
+        {
+            picture = picture.Replace("<draw:image ", $"<draw:image draw:mime-type=\"{declaredMedia}\" ", StringComparison.Ordinal);
+        }
         var note = TextDocumentNoteTests.Note(family, "1", "<text:p>Before " + picture + " after.</text:p>", "");
         var body = Content("<text:p>Before <text:change text:change-id='d'/> after.</text:p>",
             Deletion($"<text:p>Removed {note} together.</text:p>"), null);
-        using var source = TextDocumentImageTests.ImagePackage(body, TextDocumentImageTests.InlineStyle, "", TextDocumentImageTests.Png, "image/png");
+        using var source = TextDocumentImageTests.ImagePackage(body, TextDocumentImageTests.InlineStyle, "", payload, media, path);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var output = await DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
         await DocumentOutputAssertions.Inspect(output, path =>
         {
             using var zip = ZipFile.OpenRead(path);
-            if (!inline)
+            if (!restored)
             {
                 var deletion = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "del"));
                 Assert.Contains("Removed", string.Concat(deletion.Descendants(W + "delText").Select(text => text.Value)), StringComparison.Ordinal);
@@ -1191,10 +1207,10 @@ public sealed class DocumentDeletionTests
             var link = Assert.Single(instructions, relation => (string?)relation.Attribute("Id") == id);
             var media = "word/" + (string?)link.Attribute("Target");
             using var bytes = Assert.IsType<ZipArchiveEntry>(zip.GetEntry(media)).Open();
-            Assert.Equal(SHA256.HashData(TextDocumentImageTests.Png), SHA256.HashData(bytes));
+            Assert.Equal(SHA256.HashData(payload), SHA256.HashData(bytes));
             Assert.Empty(Read(zip, "word/document.xml").Descendants(a + "blip"));
         });
-        var message = inline ? "numbering later notes" : "cannot retain the note and its body";
+        var message = restored ? "numbering later notes" : "cannot retain the note and its body";
         Assert.Single(sink.Diagnostics, item => item.Message.Contains(message, StringComparison.Ordinal));
     }
 
