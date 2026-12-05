@@ -126,7 +126,7 @@ internal sealed partial class SpreadsheetValidations
     }
 
     private ValidationCondition? CompileSourceList(ReadOnlySpan<char> source, string? basis, bool allowEmpty,
-        bool calcHidden)
+        bool calcHidden, bool standardHiddenChain)
     {
         context.CancellationToken.ThrowIfCancellationRequested();
         if (!source.EndsWith(")", StringComparison.Ordinal)) { return Unsupported(); }
@@ -157,8 +157,12 @@ internal sealed partial class SpreadsheetValidations
         if (reference is null) { return null; }
         if (reference is { Kind: ValidationFormulaKind.ListReference, Scoped: true, Expression: { } identifier })
         {
-            reference.FixedNamedRectangle = formulas.FixedValidationRectangle(identifier, reference.Basis,
-                allowChainedWorkbookAlias: calcHidden && !allowEmpty);
+            var allowBlankChain = allowEmpty && !formulas.UsesR1C1StringReferences && basis is not null
+                && OpenFormula.ReadNameAliasBasis(basis) is not null;
+            var rectangle = formulas.FixedValidationRectangle(identifier, reference.Basis,
+                allowChainedWorkbookAlias: calcHidden && !allowEmpty || (calcHidden || standardHiddenChain) && allowBlankChain);
+            reference.FixedNamedRectangle = standardHiddenChain && rectangle is { ChainedWorkbookAlias: true, Cells: > FixedProjectionReserve }
+                ? null : rectangle;
         }
         if (calcHidden && !allowEmpty && reference.ListRange is { IsCallerBand: true }
             && body.StartsWith("[.", StringComparison.Ordinal) && body.IndexOf(':') is var separator

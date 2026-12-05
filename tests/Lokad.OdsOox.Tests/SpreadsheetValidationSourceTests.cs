@@ -1454,13 +1454,17 @@ public sealed class SpreadsheetValidationSourceTests
     [Theory]
     [InlineData("foreign")]
     [InlineData("blank-allowed")]
+    [InlineData("blank-allowed-normative")]
+    [InlineData("blank-allowed-same-sheet")]
     [InlineData("same-sheet")]
     [InlineData("shadowed")]
     [InlineData("cycle")]
     public async Task HiddenCalcDeniedWorkbookListKeepsBothAliasLinks(string scenario)
     {
-        var blank = scenario == "blank-allowed" ? "true" : "false";
-        var sheet = scenario == "same-sheet" ? "Entry" : "Other";
+        var allowsBlank = scenario.StartsWith("blank-allowed", StringComparison.Ordinal);
+        var display = scenario == "blank-allowed-normative" ? "none" : "no";
+        var blank = allowsBlank ? "true" : "false";
+        var sheet = scenario.EndsWith("same-sheet", StringComparison.Ordinal) ? "Entry" : "Other";
         var terminal = scenario == "cycle" ? "Choices" : "Band";
         var shadow = scenario == "shadowed" ? """
             <table:named-expressions>
@@ -1469,7 +1473,7 @@ public sealed class SpreadsheetValidationSourceTests
             """ : "";
         using var input = SpreadsheetStyleTests.Package("", "", $$"""
             <table:content-validations>
-              <table:content-validation table:name="Deny" table:display-list="no" table:allow-empty-cell="{{blank}}"
+              <table:content-validation table:name="Deny" table:display-list="{{display}}" table:allow-empty-cell="{{blank}}"
                 table:base-cell-address="$Entry.$A$1" table:condition="of:cell-content-is-in-list(Choices)"/>
             </table:content-validations>
             <table:table table:name="Entry"><table:table-row>
@@ -1485,7 +1489,7 @@ public sealed class SpreadsheetValidationSourceTests
             """);
         MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
 
-        if (scenario != "foreign")
+        if (sheet == "Entry" || scenario is "shadowed" or "cycle")
         {
             await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput);
             return;
@@ -1499,9 +1503,17 @@ public sealed class SpreadsheetValidationSourceTests
         await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
         await SpreadsheetFormulaTests.Validate(output);
         var diagnostic = Assert.Single(sink.Diagnostics).Message;
-        Assert.Contains("'Choices' requires a 256-entry Calc reserve", diagnostic, StringComparison.Ordinal);
-        Assert.Contains("may require saving and reopening in Calc", diagnostic, StringComparison.Ordinal);
-        Assert.Contains("Excel can accept physically blank cells", diagnostic, StringComparison.Ordinal);
+        if (allowsBlank)
+        {
+            Assert.Contains("'Choices' requires a 256-entry Calc reserve", diagnostic, StringComparison.Ordinal);
+            Assert.DoesNotContain("saving and reopening", diagnostic, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains("'Choices' requires a 256-entry Calc reserve", diagnostic, StringComparison.Ordinal);
+            Assert.Contains("may require saving and reopening in Calc", diagnostic, StringComparison.Ordinal);
+            Assert.Contains("Excel can accept physically blank cells", diagnostic, StringComparison.Ordinal);
+        }
         Assert.Contains("the numbers zero and one, and stored errors.", diagnostic, StringComparison.Ordinal);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var nameValues = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName")
@@ -1513,11 +1525,21 @@ public sealed class SpreadsheetValidationSourceTests
         var worksheet = SpreadsheetPrintTests.Sheet(zip);
         Assert.Equal("INDEX(Choices,1,1)", Assert.Single(worksheet.Descendants(S + "f")).Value);
         var rule = Assert.Single(worksheet.Descendants(X14 + "dataValidation"));
-        Assert.Equal("0", (string?)rule.Attribute("allowBlank"));
+        Assert.Equal(allowsBlank ? "1" : "0", (string?)rule.Attribute("allowBlank"));
         Assert.Equal("1", (string?)rule.Attribute("showDropDown"));
         var formula = rule.Element(X14 + "formula1")?.Element(Xm + "f")?.Value;
-        Assert.Contains("_OdsOox.ValidationFixed1.Slots", formula);
-        Assert.DoesNotContain("INDIRECT", formula);
+        if (allowsBlank)
+        {
+            Assert.StartsWith("OFFSET(_OdsOox.ValidationFixed1.Slots,", formula, StringComparison.Ordinal);
+            var projection = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet3.xml").Descendants(S + "f").Select(f => f.Value).ToArray();
+            Assert.Equal(2, projection.Count(f => f.StartsWith("IF(F3,_xlfn.VSTACK", StringComparison.Ordinal)));
+            Assert.Contains("INDIRECT", formula);
+        }
+        else
+        {
+            Assert.Contains("_OdsOox.ValidationFixed1.Slots", formula);
+            Assert.DoesNotContain("INDIRECT", formula);
+        }
     }
 
     [Fact]

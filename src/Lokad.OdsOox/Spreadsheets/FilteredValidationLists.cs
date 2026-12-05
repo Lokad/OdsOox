@@ -112,7 +112,7 @@ internal sealed partial class SpreadsheetValidations
             var axis = filter.Input.Horizontal ? "columns" : "rows";
             context.Unsupported($"This FILTER validation list reserves {filter.Entries} results and {filter.Entries + 1} source {axis}. "
                 + "If edits exceed either reserve, nonempty entries are treated as invalid.");
-            projection = RegisterFixedProjection("", localBox: false, filter, emptyRecipient: null);
+            projection = RegisterFixedProjection("", localBox: false, filter, emptyRecipient: null, stabilizeCalc: false);
             (filteredProjections ??= []).Add(filter.Input, projection);
         }
         // A computed range name can make Excel skip membership checks when a

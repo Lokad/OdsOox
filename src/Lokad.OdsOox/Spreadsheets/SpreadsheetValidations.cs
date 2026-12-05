@@ -90,7 +90,12 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var condition = Compile(source, basis, reader, allowEmpty, displayList);
         // Calc writes "no" for a hidden dropdown, including in its ODF 1.3 save.
         var requiresFixedProjection = false;
-        if (displayList == "no" && calcProducer && condition is
+        if (displayList == "none" && allowEmpty && condition?.First is ReferencedValidationOperand
+            { Source: ReferencedValidationSource { FixedNamedRectangle: { ChainedWorkbookAlias: true } namedChain } })
+        {
+            requiresFixedProjection = CanSeparateForeignEmptySlots(namedChain.FixedSourceSheet);
+        }
+        else if (displayList == "no" && calcProducer && condition is
             { Type: "list", First: ReferencedValidationOperand { Source: ReferencedValidationSource reference } })
         {
             requiresFixedProjection = reference is { FixedRectangularList: true, RectangularList: { } rectangle }
@@ -162,7 +167,10 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             expression = expression[(colon + 1)..].Trim();
         }
         if (Take(ref expression, "cell-content-is-in-list("))
-        { return CompileList(expression, basis, allowEmpty, calcProducer && displayList == "no"); }
+        {
+            return CompileList(expression, basis, allowEmpty, calcProducer && displayList == "no",
+                calcProducer && displayList == "none" && allowEmpty);
+        }
         if (Take(ref expression, "is-true-formula("))
         {
             if (!expression.EndsWith(")", StringComparison.Ordinal) || expression[..^1].Trim().IsEmpty)

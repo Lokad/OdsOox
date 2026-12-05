@@ -1854,7 +1854,10 @@ directly to the rectangle, or through a one-hop alias in the same scope.
 Workbook aliases require both names to be unshadowed. Copies keep the authored
 name's scope. True blanks are accepted. Formula-produced empty text qualifies
 when the source contains an empty slot. Editors can differ on errors and Boolean
-coercion.
+coercion. For a fixed rectangle on another worksheet, two unshadowed workbook
+aliases also remain editable when the Calc list is hidden. The list continues
+to track the redefined range within the Calc reserve. Excel can differ on
+Boolean values, zero, one and stored errors.
 
 A Calc list saved with `table:display-list="no"` that denies blanks can use two
 unshadowed workbook aliases leading to one fixed rectangle on another worksheet.

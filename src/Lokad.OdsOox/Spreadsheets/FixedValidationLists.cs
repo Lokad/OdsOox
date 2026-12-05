@@ -34,7 +34,7 @@ internal sealed partial class SpreadsheetValidations
             var end = XlsxWriter.ColumnName(columns.Last);
             var box = $"{sourceSheet}!${start}${Invariant(rows.First)}:${end}${Invariant(rows.Last)}";
             projection = RegisterFixedProjection(box, localBox: false, filter: null,
-                emptyRecipient: matchEmpty ? CurrentValidationCell : null);
+                emptyRecipient: matchEmpty ? CurrentValidationCell : null, stabilizeCalc: false);
             sources.Add(key, projection);
         }
 
@@ -53,15 +53,18 @@ internal sealed partial class SpreadsheetValidations
         }
         // The case-insensitive name resolver supplies the authored spelling of both key parts.
         var matchEmpty = binding.Rule.RequiresFixedProjection && binding.Rule.AllowEmpty;
+        var stabilizeCalc = matchEmpty && rectangle.ChainedWorkbookAlias;
         var key = (rectangle.Scope, rectangle.Name, matchEmpty);
         if (namedFixedProjections is null || !namedFixedProjections.TryGetValue(key, out var projection))
         {
             context.Cell = XlsxWriter.Address(binding.FirstColumn, binding.FirstRow);
-            var editorDifferences = rectangle.ChainedWorkbookAlias
-                ? " After retargeting to a larger rectangle, newly addressed entries may require saving and reopening in Calc."
-                    + " Excel can accept physically blank cells and can make different membership decisions for Boolean values,"
-                    + " the numbers zero and one, and stored errors."
-                : "";
+            var editorDifferences = stabilizeCalc
+                ? " Excel can make different membership decisions for Boolean values, the numbers zero and one, and stored errors."
+                : rectangle.ChainedWorkbookAlias
+                    ? " After retargeting to a larger rectangle, newly addressed entries may require saving and reopening in Calc."
+                        + " Excel can accept physically blank cells and can make different membership decisions for Boolean values,"
+                        + " the numbers zero and one, and stored errors."
+                    : "";
             context.Unsupported($"The named rectangular validation list '{DisplayName()}' requires a {FixedProjectionReserve}-entry Calc reserve for native membership. If the source grows beyond the reserve, Calc treats nonempty entries as invalid.{editorDifferences}");
             if (matchEmpty && rectangle.WorksheetAlias)
             {
@@ -69,7 +72,7 @@ internal sealed partial class SpreadsheetValidations
             }
             var box = rectangle.Scope is { } owner ? $"{OpenFormula.QuoteSheet(owner)}!{rectangle.Name}" : rectangle.Name;
             projection = RegisterFixedProjection(box, rectangle.LocalProjectionBox, filter: null,
-                emptyRecipient: matchEmpty ? CurrentValidationCell : null);
+                emptyRecipient: matchEmpty ? CurrentValidationCell : null, stabilizeCalc);
             formulas.UseFixedValidationAlias(rectangle);
             (namedFixedProjections ??= []).Add(key, projection);
         }
@@ -79,13 +82,13 @@ internal sealed partial class SpreadsheetValidations
     }
 
     private FixedProjection RegisterFixedProjection(string box, bool localBox, FilteredValidationList? filter,
-        string? emptyRecipient)
+        string? emptyRecipient, bool stabilizeCalc)
     {
         // Charge the plan, lookup, named ranges, and transient formula text. The
         // reserve is an array extent, with one serialized formula.
         Retain(384 + box.Length + (emptyRecipient is null ? 0 : 256 + emptyRecipient.Length));
         var name = "_OdsOox.ValidationFixed" + Invariant(fixedProjections.Count + 1);
-        var projection = new FixedProjection(box, name, localBox, filter, emptyRecipient);
+        var projection = new FixedProjection(box, name, localBox, filter, emptyRecipient, stabilizeCalc);
         fixedProjections.Add(projection);
         return projection;
     }
@@ -161,10 +164,23 @@ internal sealed partial class SpreadsheetValidations
                     {
                         // An empty slot in the whole source can bypass Excel's membership check.
                         // Expose the original empty slots only to recipients that evaluate to empty.
-                        await WriteProjectedArrayAsync(writer, column, FixedProjectionReserve,
-                            $"_xlfn.TOCOL(IF(IFERROR({box}=\"\",FALSE()),NA(),{box}))", true).ConfigureAwait(false);
+                        var masked = $"_xlfn.TOCOL(IF(IFERROR({box}=\"\",FALSE()),NA(),{box}))";
                         var unmasked = XlsxWriter.ColumnName(projection.Column + FixedProjectionEmptyOffset);
-                        await WriteProjectionCellAsync(writer, unmasked, FixedProjectionReserve, box).ConfigureAwait(false);
+                        if (projection.StabilizeCalc)
+                        {
+                            // Keep the Calc array at its reserved height through name edits.
+                            // Excel keeps the original unpadded spills and rule.
+                            var original = ProjectedListFormula(box);
+                            await WriteProjectedArrayAsync(writer, column, FixedProjectionReserve,
+                                StableCalcSpill(masked, scalar), true).ConfigureAwait(false);
+                            await WriteProjectedArrayAsync(writer, unmasked, FixedProjectionReserve,
+                                StableCalcSpill(original, scalar), true).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            await WriteProjectedArrayAsync(writer, column, FixedProjectionReserve, masked, true).ConfigureAwait(false);
+                            await WriteProjectionCellAsync(writer, unmasked, FixedProjectionReserve, box).ConfigureAwait(false);
+                        }
                     }
                     else { await WriteProjectionCellAsync(writer, column, FixedProjectionReserve, box).ConfigureAwait(false); }
                     await WriteFixedProjectionFormulaAsync(writer, scalar + "1", $"ROWS({box})*COLUMNS({box})").ConfigureAwait(false);
@@ -187,6 +203,9 @@ internal sealed partial class SpreadsheetValidations
         return lastRow;
     }
 
+    private static string StableCalcSpill(string spill, string scalar)
+        => $"IF({scalar}3,_xlfn.VSTACK({spill},IF(_xlfn.SEQUENCE(MAX(1,{Invariant(FixedProjectionReserve)}-{scalar}1))>0,\"\",\"\")),{spill})";
+
     private static async Task WriteFixedProjectionFormulaAsync(XmlWriter writer, string address, string formula)
     {
         await writer.WriteStartElementAsync(null, "c", SpreadsheetXml).ConfigureAwait(false);
@@ -196,9 +215,10 @@ internal sealed partial class SpreadsheetValidations
     }
 
     private sealed class FixedProjection(string box, string name, bool localBox, FilteredValidationList? filter,
-        string? emptyRecipient)
+        string? emptyRecipient, bool stabilizeCalc)
     {
         public string Box { get; } = box;
+        public bool StabilizeCalc { get; } = stabilizeCalc;
         public bool LocalBox { get; } = localBox;
         public string Name { get; } = name;
         public FilteredValidationList? Filter { get; } = filter;

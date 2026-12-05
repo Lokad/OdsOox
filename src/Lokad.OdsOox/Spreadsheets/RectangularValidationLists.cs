@@ -302,7 +302,9 @@ internal sealed partial class SpreadsheetValidations
     }
 
     private static Task WriteProjectionCellAsync(XmlWriter writer, string column, int height, string range)
-        => WriteProjectedArrayAsync(writer, column, height, $"_xlfn.TOCOL(IF(ISBLANK({range}),\"\",{range}))", true);
+        => WriteProjectedArrayAsync(writer, column, height, ProjectedListFormula(range), true);
+
+    private static string ProjectedListFormula(string range) => $"_xlfn.TOCOL(IF(ISBLANK({range}),\"\",{range}))";
 
     private static async Task WriteProjectedArrayAsync(XmlWriter writer, string column, int height, string formula, bool dynamic)
     {
