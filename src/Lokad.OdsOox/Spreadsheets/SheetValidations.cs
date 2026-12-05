@@ -247,11 +247,11 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             { First: LocalValidationOperand { TemporalOwner: { } owner } local, Second: null }
             && owner.Equals(sheet, StringComparison.OrdinalIgnoreCase)
             ? definitions.TemporalTrackerFormula(condition.Operator, local.Offset, sheet, blankBound) : null;
-        var recipientDate = automaticCalculation
-            ? definitions.RecipientDateOperand(condition, range, sheet, blankBound) : null;
+        var recipientTemporal = automaticCalculation
+            ? definitions.RecipientTemporalOperand(condition, range, sheet, blankBound) : null;
         var fixedTimeInterval = automaticCalculation
             ? definitions.FixedTimeIntervalBounds(condition, range, sheet) : null;
-        if (fixedTimeInterval is not null)
+        if (fixedTimeInterval is not null || condition.UseForeignRecipientTime && recipientTemporal is not null)
         {
             var previous = context.Cell;
             context.Cell = cell;
@@ -261,11 +261,11 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             }
             finally { context.Cell = previous; }
         }
-        var groupedTemporal = fixedTimeInterval ?? recipientDate?.SortedBounds
-            ?? (recipientDate is null && automaticCalculation && condition.GroupedTemporalOrigin is not null
+        var groupedTemporal = fixedTimeInterval ?? recipientTemporal?.SortedBounds
+            ?? (recipientTemporal is null && automaticCalculation && condition.GroupedTemporalOrigin is not null
                 ? definitions.GroupedTemporalBounds(condition, range, sheet, blankBound) : null);
-        // Qualified DATE bounds check the blank policy at the recipient.
-        var callerDateBlankGuard = recipientDate is not null
+        // Qualified bounds check the blank policy at the recipient.
+        var callerTemporalBlankGuard = recipientTemporal is not null
             || automaticCalculation && condition.UseDefaultDateAbsolutePairBlankGuard
                 && definitions.CanUseDefaultDateAbsolutePairBlankGuard
             || condition.UseCallerDate1904BlankGuard
@@ -273,10 +273,10 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
                     || condition is { First: InlineValidationOperand, Second: null })
             || singleCell && relativeDate1904 is not null;
         var operandCaller = callerRelativeTimeBound ? null : cell;
-        var destination = callerRelativeTimeBound || callerDateBlankGuard || temporal is not null || groupedTemporal is not null
+        var destination = callerRelativeTimeBound || callerTemporalBlankGuard || temporal is not null || groupedTemporal is not null
             ? definitions.CurrentValidationCell : cell;
-        if (fixedTimeInterval is not null || !singleCell && callerDateBlankGuard
-            && (recipientDate is not null
+        if (fixedTimeInterval is not null || !singleCell && callerTemporalBlankGuard
+            && (recipientTemporal is not null
                 || condition is { First: ReferencedValidationOperand, Second: ReferencedValidationOperand }))
         {
             // Calc can rebase an adjacent validation's guard when saving an edited group.
@@ -287,7 +287,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             Type: "date" or "time", Second: null,
             First: LocalValidationOperand { Offset: { FixedRow: true, FixedColumn: true } }
         };
-        var allowNativeBlank = rule.AllowEmpty && (callerRelativeTimeBound || callerDateBlankGuard
+        var allowNativeBlank = rule.AllowEmpty && (callerRelativeTimeBound || callerTemporalBlankGuard
             || absoluteTemporalComparison || temporal is not null || groupedTemporal is not null || !explicitBlank && type != "custom");
         await writer.WriteStartElementAsync(prefix, "dataValidation", ns).ConfigureAwait(false);
         await Attribute("type", type).ConfigureAwait(false);
@@ -337,8 +337,8 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         Task Attribute(string name, string value) => writer.WriteAttributeStringAsync(null, name, null, XlsxWriter.EscapeName(value));
 
         string RenderOperand(ValidationOperand operand)
-            => operand is LocalValidationOperand && recipientDate is { } trackedDate
-                ? trackedDate.Relative : definitions.OperandFormula(operand, operandCaller, sheet, range);
+            => operand is LocalValidationOperand && recipientTemporal is { } tracked
+                ? tracked.Relative : definitions.OperandFormula(operand, operandCaller, sheet, range);
 
         static bool IsRelativeCell(ValidationOperand operand, bool requireSameRow)
             => operand is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false } offset }

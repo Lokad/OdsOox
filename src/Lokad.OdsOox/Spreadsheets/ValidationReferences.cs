@@ -110,6 +110,7 @@ internal sealed partial class SpreadsheetValidations
     private int wideRecipientDateCount;
     private int defaultAdjacentRecipientDateCount;
     private int singletonRecipientDateCount;
+    private int foreignRecipientTimeCount;
     public bool UsesNumberCodePoints => references.Any(reference => reference.Used && reference.UsesNumberCodePoints);
     public WorksheetFormulaFeatures WorksheetFeatures
     {
@@ -398,11 +399,13 @@ internal sealed partial class SpreadsheetValidations
     public string CurrentValidationCell => formulas.UsesR1C1StringReferences
         ? "INDIRECT(ADDRESS(ROW(),COLUMN(),1,0),0)" : "INDIRECT(ADDRESS(ROW(),COLUMN(),4))";
 
-    public (string Relative, (string Lower, string Upper)? SortedBounds)? RecipientDateOperand(
+    public (string Relative, (string Lower, string Upper)? SortedBounds)? RecipientTemporalOperand(
         ValidationCondition condition, ValidationRange binding, string sheet, string blankBound)
     {
-        var supportedCalendar = formulas.Date1904 ? condition.UseRecipientDate1904 : condition.UseDefaultForeignRecipientDate;
-        if (!supportedCalendar || condition.Type != "date" || formulas.UsesR1C1StringReferences
+        var time = condition.UseForeignRecipientTime;
+        var date = condition.Type == "date"
+            && (formulas.Date1904 ? condition.UseRecipientDate1904 : condition.UseDefaultForeignRecipientDate);
+        if ((!time && !date) || formulas.UsesR1C1StringReferences
             || condition.GroupedTemporalOrigin is not { Row: > 1, Column: > 1 } origin
             || binding.FirstColumn != binding.LastColumn
             || origin.Row != binding.FirstRow || origin.Column != binding.FirstColumn
@@ -415,19 +418,20 @@ internal sealed partial class SpreadsheetValidations
 
         var grouped = binding.FirstRow != binding.LastRow;
         var adjacent = local.Offset.Column is -1 or 1;
-        var nativeNeighbor = adjacent && formulas.Date1904;
-        if (!formulas.Date1904 && !grouped) { return null; }
+        var nativeNeighbor = date && adjacent && formulas.Date1904;
+        if (!grouped && (time || !formulas.Date1904)) { return null; }
         // Calc can rebase an earlier-row interval differently after a copy
         // when live singleton rules are added to the same workbook.
         if (!grouped && (hasUntrackedDateIntervalRowOffset || !adjacent)
             || !adjacent && binding.Rule.AllowEmpty) { return null; }
 
         // Keep separate name sequences so adding a new shape preserves existing validation formulas.
-        ref var count = ref (!adjacent ? ref wideRecipientDateCount
-            : ref (!nativeNeighbor ? ref defaultAdjacentRecipientDateCount
-                : ref (grouped ? ref groupedRecipientDateCount : ref singletonRecipientDateCount)));
+        ref var count = ref (time ? ref foreignRecipientTimeCount
+            : ref (!adjacent ? ref wideRecipientDateCount
+                : ref (!nativeNeighbor ? ref defaultAdjacentRecipientDateCount
+                    : ref (grouped ? ref groupedRecipientDateCount : ref singletonRecipientDateCount))));
         var id = (count + 1).ToString(CultureInfo.InvariantCulture);
-        var names = !adjacent ? "_OO.W" : !nativeNeighbor ? "_OO.V" : grouped ? "_OO.M" : "_OO.S";
+        var names = time ? "_OO.H" : !adjacent ? "_OO.W" : !nativeNeighbor ? "_OO.V" : grouped ? "_OO.M" : "_OO.S";
         var target = names + "B" + id;
         var rowDelta = names + "DR" + id;
         var columnDelta = names + "DC" + id;
@@ -456,7 +460,7 @@ internal sealed partial class SpreadsheetValidations
             var address = names + "A" + id;
             var foreign = names + "F" + id;
             relative = $"INDIRECT({address},0)";
-            var bounds = SortedTemporalBounds(relative, foreign, "INDEX(" + CurrentValidationCell + ",1,1)", condition.Operator);
+            var bounds = SortedTemporalBounds(relative, foreign, GroupValidationCell, condition.Operator, time);
             if (bounds.Lower.Length + guardLength + 1 > 255
                 || bounds.Upper.Length + 1 > 255) { return null; }
             sorted = bounds;

@@ -199,7 +199,7 @@ internal sealed partial class SpreadsheetValidations
 
         var left = "INDIRECT(" + TemporalAddressName(lowerRow) + ",0)";
         var right = "INDIRECT(" + TemporalAddressName(upperRow) + ",0)";
-        var (lowerFormula, upperFormula) = SortedTemporalBounds(left, right, CurrentValidationCell, condition.Operator);
+        var (lowerFormula, upperFormula) = SortedTemporalBounds(left, right, CurrentValidationCell, condition.Operator, false);
         var guardLength = CurrentValidationCell.Length + blankBound.Length + "IF(ISBLANK(),,)".Length;
         if (lowerFormula.Length + guardLength + 1 > 255
             || upperFormula.Length + (binding.Rule.AllowEmpty ? guardLength : 0) + 1 > 255) { return null; }
@@ -217,9 +217,10 @@ internal sealed partial class SpreadsheetValidations
     }
 
     private static (string Lower, string Upper) SortedTemporalBounds(string left, string right,
-        string recipient, string operation)
+        string recipient, string operation, bool rejectInputErrors)
     {
-        var text = operation == "between" ? "--(" + recipient + "=0)" : recipient;
+        var zero = rejectInputErrors ? $"IFERROR({recipient},0)" : recipient;
+        var text = operation == "between" ? $"--({zero}=0)" : recipient;
         // Inspect type before arithmetic. A physical empty reference must contribute zero to MIN/MAX.
         var conditional = $"IF(ISTEXT({left})+ISTEXT({right}),{text},";
         var numbers = $"(IFERROR(0+{left},0),IFERROR(0+{right},0)))";

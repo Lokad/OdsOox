@@ -1820,6 +1820,12 @@ across sheets and persist after reopening.
   renames and structural edits. Deleted bounds count as zero, and a surviving
   bound remains editable. Physical blanks follow the authored policy. Excel can
   reject error-valued inputs that Calc accepts.
+- With loss permission and automatic Calc A1-compatible calculation, a
+  single-column, multi-row TIME group that denies blanks can pair a fully
+  relative same-row cell with a fixed cell on another sheet in either
+  supported calendar. Both interval operators keep the bounds live through
+  copies, independent axis insertions and sheet renames. A deleted fixed
+  bound counts as zero. Excel can reject error-valued inputs that Calc accepts.
 
 Grouped TIME and default-calendar DATE intervals track row and column insertions
 with automatic calculation, two fully relative bounds and the first group cell

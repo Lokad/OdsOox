@@ -1612,6 +1612,92 @@ public sealed class TemporalValidationTests
     }
 
     [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task CalcMixedForeignTimeIntervalTracksTheRelativeAndFixedBounds(
+        bool date1904, bool calcProducer)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        const string clock = """
+            <table:table table:name="Clock"><table:table-row><table:table-cell/></table:table-row></table:table>
+            """;
+        const string empty = "<table:table-row><table:table-cell/></table:table-row>";
+        var between = Rule("Between", "time", "-is-between([.E3],[$Clock.$B$4])", "false", "Entry.D3");
+        var outside = Rule("Outside", "time", "-is-not-between([$Clock.$C$5],[.B5])", "false", "Entry.D5");
+        var allowed = Rule("Allowed", "time", "-is-between([.E7],[$Clock.$B$4])", "true", "Entry.D7");
+        var singleton = Rule("Single", "time", "-is-not-between([$Clock.$C$5],[.B9])", "false", "Entry.D9");
+        var rows = empty + empty
+            + BoundCell("Between", false) + BoundCell("Between", false)
+            + BoundCell("Outside", false) + BoundCell("Outside", false)
+            + BoundCell("Allowed", false) + BoundCell("Allowed", false)
+            + BoundCell("Single", false);
+        using var source = SpreadsheetStyleTests.Package("", "", (date1904 ? epoch : "")
+            + "<table:content-validations>" + between + outside + allowed + singleton + "</table:content-validations>"
+            + SpreadsheetValidationTests.Table(rows) + clock);
+        if (calcProducer)
+        {
+            MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        }
+
+        const string message = "Excel and Calc can disagree on whether a stored error is allowed in a recipient cell of this TIME validation.";
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var strict = new MemoryStream();
+        var attempt = SpreadsheetConverter.ConvertAsync(source, strict, new(UnsupportedContentHandling.Strict),
+            budget, strictSink, CancellationToken.None);
+        if (calcProducer)
+        {
+            Assert.Equal(ConversionFailure.UnsupportedContent, (await Assert.ThrowsAsync<ConversionException>(() => attempt)).Failure);
+            var first = Assert.Single(strictSink.Diagnostics);
+            Assert.Equal(message, first.Message);
+            Assert.Equal("D3", first.Cell);
+        }
+        else
+        {
+            await attempt;
+            Assert.Empty(strictSink.Diagnostics);
+        }
+
+        source.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(calcProducer ? new[] { "D3", "D5" } : [], sink.Diagnostics.Select(warning => warning.Cell));
+        Assert.All(sink.Diagnostics, warning => Assert.Equal(message, warning.Message));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation").ToArray();
+        Assert.Equal(["D3:D4", "D5:D6", "D7:D8", "D9"], rules.Select(node => (string?)node.Attribute("sqref")));
+        Assert.All(rules, node => Assert.Equal("time", (string?)node.Attribute("type")));
+        Assert.Equal(["between", "notBetween", "between", "notBetween"], rules.Select(node => (string?)node.Attribute("operator")));
+        Assert.All(rules, node => Assert.Equal("0", (string?)node.Attribute("allowBlank")));
+        Assert.StartsWith("IF(ISBLANK(D7),0,INDEX(", rules[2].Element(ns + "formula1")?.Value, StringComparison.Ordinal);
+        Assert.StartsWith("IF(ISBLANK(D9),NA(),_OdsOox.ValidationRange", rules[3].Element(ns + "formula1")?.Value, StringComparison.Ordinal);
+        var defined = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(ns + "definedName")
+            .ToDictionary(node => (string)node.Attribute("name")!, node => node.Value);
+        if (!calcProducer)
+        {
+            Assert.DoesNotContain(defined.Keys, name => name.StartsWith("_OO.H", StringComparison.Ordinal));
+            return;
+        }
+
+        const string caller = "INDEX(INDIRECT(ADDRESS(ROW(),COLUMN(),4)),1,1)";
+        const string left1 = "INDIRECT(_OO.HA1,0)";
+        const string left2 = "INDIRECT(_OO.HA2,0)";
+        var betweenGuard = $"IF(ISTEXT({left1})+ISTEXT(_OO.HF1),--(IFERROR({caller},0)=0),";
+        var outsideGuard = $"IF(ISTEXT({left2})+ISTEXT(_OO.HF2),{caller},";
+        Assert.Equal($"IF(ISBLANK({caller}),NA(),{betweenGuard}MIN(IFERROR(0+{left1},0),IFERROR(0+_OO.HF1,0))))",
+            rules[0].Element(ns + "formula1")?.Value);
+        Assert.Equal($"{outsideGuard}MAX(IFERROR(0+{left2},0),IFERROR(0+_OO.HF2,0)))",
+            rules[1].Element(ns + "formula2")?.Value);
+        Assert.Equal("'Entry'!$E$3", defined["_OO.HB1"]);
+        Assert.Equal("'Entry'!$B$5", defined["_OO.HB2"]);
+        Assert.Equal("'Clock'!$B$4", defined[defined["_OO.HF1"]]);
+        Assert.Equal("'Clock'!$C$5", defined[defined["_OO.HF2"]]);
+    }
+
+    [Theory]
     [InlineData("[$Entry.$B$4]")]
     [InlineData("[$Clock.$B$3]")]
     public async Task ForeignTimeIntervalsKeepRecipientAndIdenticalEndpointFallbacks(string second)

@@ -18,6 +18,7 @@ internal sealed record ValidationCondition(string Type, string Operator, Validat
     public bool UseGroupedDate1904BlankGuard { get; init; }
     public bool UseRecipientDate1904 { get; init; }
     public bool UseDefaultForeignRecipientDate { get; init; }
+    public bool UseForeignRecipientTime { get; init; }
     public bool UseDefaultDateAbsolutePairBlankGuard { get; init; }
     public string? FixedTimeIntervalRecipient { get; init; }
     public bool WarnOnRelativeDate1904Fallback { get; init; }
@@ -275,27 +276,26 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         }
         var lower = Operand(first); if (lower is null) { return null; }
         var upper = Operand(second); if (upper is null) { return null; }
-        var defaultDate = type == "date" && calcProducer && formulas.DateCalendarSupported
-            && !formulas.UsesR1C1StringReferences;
-        var lowerOwner = date1904 || defaultDate ? AbsoluteOperandOwner(first, lower) : null;
-        var upperOwner = date1904 || defaultDate ? AbsoluteOperandOwner(second, upper) : null;
+        var calcA1 = calcProducer && !formulas.UsesR1C1StringReferences;
+        var defaultDate = type == "date" && calcA1 && formulas.DateCalendarSupported;
+        var trackForeignTime = type == "time" && calcA1 && (formulas.DateCalendarSupported || formulas.Date1904);
+        var lowerOwner = date1904 || defaultDate || trackForeignTime ? AbsoluteOperandOwner(first, lower) : null;
+        var upperOwner = date1904 || defaultDate || trackForeignTime ? AbsoluteOperandOwner(second, upper) : null;
         var absoluteLower = lowerOwner is not null;
         var absoluteUpper = upperOwner is not null;
-        var fixedTimeRecipient = type == "time" && calcProducer && !formulas.UsesR1C1StringReferences
-            && (formulas.DateCalendarSupported || formulas.Date1904)
-            && basis is not null && OpenFormula.ReadNameAliasBasis(basis) is { } timeBasis
-            && formulas.ValidationSourceSheet(timeBasis) is { } timeRecipient
-            && AbsoluteOperandOwner(first, lower) is { } timeFirst && AbsoluteOperandOwner(second, upper) is { } timeSecond
-            && !string.Equals(timeFirst, timeRecipient, StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(timeSecond, timeRecipient, StringComparison.OrdinalIgnoreCase)
+        var fixedTimeRecipient = trackForeignTime && basis is not null && OpenFormula.ReadNameAliasBasis(basis) is { } timeBasis
+            && formulas.ValidationSourceSheet(timeBasis) is { } timeRecipient && absoluteLower && absoluteUpper
+            && !string.Equals(lowerOwner, timeRecipient, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(upperOwner, timeRecipient, StringComparison.OrdinalIgnoreCase)
             ? timeRecipient : null;
-        var relativeDateBound = absoluteLower ? upper : absoluteUpper ? lower : null;
-        var foreignDateGroup = !allowEmpty && localOrigin is { } relativeOrigin && relativeDateBound is LocalValidationOperand
+        var relativeBound = absoluteLower ? upper : absoluteUpper ? lower : null;
+        var foreignGroup = !allowEmpty && localOrigin is { } relativeOrigin && relativeBound is LocalValidationOperand
             { Offset: { FixedRow: false, FixedColumn: false, Row: 0, Column: not 0 } }
             && !string.Equals(lowerOwner ?? upperOwner, relativeOrigin.Sheet, StringComparison.OrdinalIgnoreCase);
-        var recipientDate = date1904 && calcProducer && (IsSameRowDateNeighbor(relativeDateBound) || foreignDateGroup);
-        var defaultForeignRecipientDate = !date1904 && defaultDate && foreignDateGroup;
-        if (date1904 && calcProducer && relativeDateBound is LocalValidationOperand
+        var recipientDate = date1904 && calcProducer && (IsSameRowDateNeighbor(relativeBound) || foreignGroup);
+        var defaultForeignRecipientDate = !date1904 && defaultDate && foreignGroup;
+        var foreignRecipientTime = trackForeignTime && foreignGroup;
+        if (date1904 && calcProducer && relativeBound is LocalValidationOperand
             { Offset: { FixedRow: false, FixedColumn: false, Row: not 0 } })
         {
             hasUntrackedDateIntervalRowOffset = true;
@@ -305,7 +305,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             && lower is LocalValidationOperand left && upper is LocalValidationOperand right
             && (IsOpposedSameRowTemporalInterval(left.Offset, right.Offset, op)
                 || op == "notBetween" && IsSameSideColumnTemporalPair(left.Offset, right.Offset));
-        var groupedOrigin = (recipientDate || defaultForeignRecipientDate || trackedDate1904
+        var groupedOrigin = (recipientDate || defaultForeignRecipientDate || foreignRecipientTime || trackedDate1904
             || IsSameRowTimeNotBetween(type, op, lower, upper) || trackTemporal
             && IsGroupedTemporalTracker(lower, upper, op, allowEmpty, type == "time" || defaultDate))
             && localOrigin is { } location && formulas.ValidationSourceSheet(location.Sheet) is { } owner
@@ -324,6 +324,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             GroupedTemporalOrigin = groupedOrigin,
             UseRecipientDate1904 = recipientDate,
             UseDefaultForeignRecipientDate = defaultForeignRecipientDate,
+            UseForeignRecipientTime = foreignRecipientTime,
             UseDefaultDateAbsolutePairBlankGuard = defaultDate && absoluteLower && absoluteUpper,
             FixedTimeIntervalRecipient = fixedTimeRecipient,
             UseGroupedDate1904BlankGuard = groupedCallerGuard,
