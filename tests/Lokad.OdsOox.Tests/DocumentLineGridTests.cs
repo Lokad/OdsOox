@@ -94,6 +94,57 @@ public sealed class DocumentLineGridTests
     }
 
     [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task NamedGridSnapKeepsIndependentChildMargins(bool useGrid, bool exactLineHeight)
+    {
+        const string margins = """fo:margin-top="8pt" fo:margin-bottom="5pt" style:contextual-spacing="false" """;
+        var lineHeight = exactLineHeight ? """fo:line-height="16pt" """ : "";
+        var named = $"""
+            <style:style style:name="GridOwner" style:family="paragraph">
+              <style:paragraph-properties style:snap-to-layout-grid="false"/>
+            </style:style>
+            <style:style style:name="Spaced" style:family="paragraph" style:parent-style-name="GridOwner">
+              <style:paragraph-properties {margins}{lineHeight}/>
+            </style:style>
+            <style:style style:name="ExplicitOn" style:family="paragraph" style:parent-style-name="GridOwner">
+              <style:paragraph-properties style:snap-to-layout-grid="true"/>
+            </style:style>
+            """;
+        const string body = """
+            <text:p text:style-name="GridOwner">owner</text:p>
+            <text:p text:style-name="Spaced">spaced<text:line-break/>next</text:p>
+            <text:p text:style-name="ExplicitOn">explicit</text:p>
+            """;
+        using var input = Package(useGrid ? Grid : "", named, body);
+        AddSettings(input, DocumentSettingsTests.Item(Policy, "boolean", "true"));
+        using var zip = new ZipArchive(new MemoryStream(await TextDocumentConversionTests.ConvertBytes(input)));
+        var styles = TextDocumentConversionTests.Read(zip, "word/styles.xml");
+        var doc = TextDocumentConversionTests.Read(zip, "word/document.xml");
+        var child = Style("Spaced");
+        var owner = Style("GridOwner");
+        var explicitOn = Style("ExplicitOn");
+        var paragraph = doc.Descendants(W + "p").Single(p => p.Descendants(W + "t").Any(t => t.Value == "spaced"));
+        var inherits = useGrid && !exactLineHeight;
+        Assert.Equal((string?)owner.Attribute(W + "styleId"), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal((string?)child.Attribute(W + "styleId"), Value(paragraph, "pStyle"));
+        Assert.Equal("0", Value(owner, "snapToGrid"));
+        Assert.Equal("1", Value(explicitOn, "snapToGrid"));
+        Assert.Equal(inherits ? null : "0", Value(child, "snapToGrid"));
+        Assert.Equal(inherits ? null : "0", Value(paragraph, "snapToGrid"));
+        Assert.Equal("0", Value(child, "contextualSpacing"));
+        Assert.Equal(inherits ? null : "0", Value(paragraph, "contextualSpacing"));
+        Assert.Equal("160", (string?)child.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "before"));
+        Assert.Equal("100", (string?)child.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "after"));
+        Assert.Single(paragraph.Descendants(W + "br"));
+
+        XElement Style(string name) => Assert.Single(styles.Descendants(W + "style"),
+            style => (string?)style.Element(W + "name")?.Attribute(W + "val") == name);
+        static string? Value(XElement node, string key) => (string?)node.Element(W + "pPr")?.Element(W + key)?.Attribute(W + "val");
+    }
+
+    [Theory]
     [InlineData(null, Grid, "centered", "480")]
     [InlineData("true", """style:layout-grid-mode="line" style:layout-grid-base-height="18pt" style:layout-grid-ruby-height="6pt" """, "ruby reservation", "480")]
     [InlineData("true", Grid + """style:layout-grid-display="1" """, "grid rules", "480")]

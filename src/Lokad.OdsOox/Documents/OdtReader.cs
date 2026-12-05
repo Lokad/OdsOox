@@ -879,6 +879,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 || (ordinaryNoteContinuation || fitsNamedCellTabs)
                     && styles.UseNamedBridgedTabs(definition, format, futureNote: false));
         var inheritsTabIndents = usesNamedTabs && format.Paragraph.Left is > 0;
+        var inheritsNamedGridMargins = false;
+        var usesNamedGridSnap = ordinaryBody && layouts.SingleSection && !layouts.MultipleColumns
+            && layouts.Final?.Page.LinePitch is not null && !pages.HasUnqualifiedLineGrid
+            && !pages.HasUnmappedPageWritingMode && styles.UseNamedGridSnap(definition, format, out inheritsNamedGridMargins);
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,
             markFont, pageBreak && !styles.FollowsNamedPageBreak(definition), inheritsNamedLine,
             usesStyleIndents || inheritsAlignmentIndents || inheritsTabIndents,
@@ -890,11 +894,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             UsesNamedKeepLines = ordinaryBody && !pages.HasUnmappedPageWritingMode
                 && nativeBase.KeepLines == true && styles.UseNamedKeepLines(definition, format),
             NamedAlignment = namedAlignment,
-            UsesNamedGridSnap = ordinaryBody && layouts.SingleSection && !layouts.MultipleColumns
-                && layouts.Final?.Page.LinePitch is not null && !pages.HasUnqualifiedLineGrid
-                && !pages.HasUnmappedPageWritingMode && styles.UseNamedGridSnap(definition, format),
+            UsesNamedGridSnap = usesNamedGridSnap,
             UsesNamedTabs = usesNamedTabs,
-            InheritsNamedNoteMargins = inheritsNamedNoteMargins,
+            InheritsNamedContextualSpacing = inheritsNamedNoteMargins || inheritsNamedGridMargins,
             HasLocalGlyphAlignment = nativeDefinition != definition && definition?.Patch.Paragraph.GlyphAlignment is not null,
             ExtendedCommentId = currentComment is { } comment && comment.ExtendedParagraph == xml.ParagraphPosition ? comment.Id : null
         };
@@ -1714,7 +1716,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         public bool UsesNamedGridSnap { get; init; }
         public NamedAlignmentUse NamedAlignment { get; init; }
         public bool UsesNamedTabs { get; init; }
-        public bool InheritsNamedNoteMargins { get; init; }
+        public bool InheritsNamedContextualSpacing { get; init; }
         public bool HasLocalGlyphAlignment { get; init; }
         public int? ExtendedCommentId { get; init; }
         public bool HasHiddenMark => MarkFont is { Authored: true, Font.Hidden: true };
@@ -1726,7 +1728,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             { await DocxWriter.WriteCommentParagraphIdAsync(writer, commentId).ConfigureAwait(false); }
             var paragraph = InheritsNamedLine ? Format.Paragraph with { LineSpacing = null } : Format.Paragraph;
             // Writer imports a direct contextual reset as direct vertical margins.
-            if (InheritsNamedNoteMargins) { paragraph = paragraph with { ContextualSpacing = null }; }
+            if (InheritsNamedContextualSpacing) { paragraph = paragraph with { ContextualSpacing = null }; }
             if (UseStyleIndents) { paragraph = paragraph with { Left = null, Right = null, FirstLine = null }; }
             if (UsesNamedKeepNext) { paragraph = paragraph with { KeepNext = null }; }
             if (UsesNamedKeepLines) { paragraph = paragraph with { KeepLines = null }; }

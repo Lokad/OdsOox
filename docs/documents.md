@@ -695,9 +695,10 @@ and restarts use direct breaks or sections.
   and snapped exact, non-100% proportional or above-pitch minimum spacing need loss permission.
   Margins, spacing and pitch within native bounds survive. `MsWordCompGridMetrics=false` affects
   CJK metrics even outside grids.
-  Ordinary body paragraphs on a compatible grid follow named snapping changes, including
-  through a plain immediate child. Word may remove a child setting when it matches the
-  parent on save.
+  Ordinary body paragraphs on a compatible grid follow named snapping changes through plain
+  immediate children. An unindented, left-aligned immediate child can also retain independent
+  positive vertical margins with contextual spacing off. Word may remove a child setting when
+  it matches the parent on save.
 - `TreatSingleColumnBreakAsPageBreak=true` keeps qualified later paragraph breaks live. They start
   a page in one column and advance a column after widening. With `false` or omission, they stay
   dormant. Leading breaks, body-boundary break-after and breaks before tables need loss permission.

@@ -711,8 +711,9 @@ internal sealed class TextStyles : IDisposable
         return true;
     }
 
-    public bool UseNamedGridSnap(TextStyleDefinition? definition, WordStyleFormat format)
+    public bool UseNamedGridSnap(TextStyleDefinition? definition, WordStyleFormat format, out bool inheritsSpacing)
     {
+        inheritsSpacing = false;
         if (definition is not { Key.Scope: TextStyleScope.Named }
             || format is not { ListStyle: null, DefaultOutline: null,
                 Paragraph: { SnapToGrid: not null, Direction: not ParagraphDirection.RightToLeft,
@@ -720,9 +721,15 @@ internal sealed class TextStyles : IDisposable
                     Tabs: null, Borders: null, AutomaticFirstLineIndent: not true } })
         { return false; }
         if (definition.Patch.Paragraph.SnapToGrid is not null) { return true; }
-        if (definition.Patch != WordStyleFormat.Empty
-            || FindNamed(true, definition.Parent)?.Patch.Paragraph.SnapToGrid is null)
-        { return false; }
+        if (FindNamed(true, definition.Parent)?.Patch.Paragraph.SnapToGrid is null) { return false; }
+        if (definition.Patch != WordStyleFormat.Empty)
+        {
+            if (!OwnsNamedPositiveMarginsWithContextualReset(definition)
+                || format.Paragraph is not { Alignment: null or "left" or "start",
+                    Left: null or 0, Right: null or 0, FirstLine: null or 0 })
+            { return false; }
+            inheritsSpacing = true;
+        }
         definition.UsesInheritedNamedGridSnap = true;
         return true;
     }
@@ -1299,7 +1306,10 @@ internal sealed class TextStyles : IDisposable
                 or { Patch.Paragraph.Alignment: "right", AlignmentOverrides: NamedAlignmentOverrides.LeftReset };
 
     private static bool IsNamedAlignmentSpacingChild(TextStyleDefinition definition, TextStyleDefinition owner)
-        => definition.Parent == owner.Key.Name && definition.PlainNamedLineChild
+        => definition.Parent == owner.Key.Name && OwnsNamedPositiveMarginsWithContextualReset(definition);
+
+    private static bool OwnsNamedPositiveMarginsWithContextualReset(TextStyleDefinition definition)
+        => definition.PlainNamedLineChild
             && definition.Patch.Paragraph is { Before: > 0, After: > 0, ContextualSpacing: false } local
             && definition.Patch == WordStyleFormat.Empty with
             { Paragraph = new() { Before = local.Before, After = local.After, ContextualSpacing = false } };
