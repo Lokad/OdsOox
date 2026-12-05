@@ -1098,7 +1098,8 @@ and retains `#REF!` after full deletion if the guard fits the XLSX formula limit
 | `MINIFS`, `MAXIFS` | Skip blanks and text, count logicals as 1/0 and propagate selected errors. Return zero when no number or logical matches. |
 
 Calc `COUNTIF` can use `N(local cell)` for live numeric equality over a direct local
-column. It compares numbers and logicals, skips blanks, text and range errors, and
+row, column or rectangle of multiple cells. It compares numbers and logicals, skips
+blanks, text and range errors, and
 checks a criterion error before `#REF!` for a deleted range. The explicit `"="&N(cell)`
 form keeps its cached result with loss permission.
 

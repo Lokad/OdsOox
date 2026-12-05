@@ -624,6 +624,32 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Equal(0, budget.Current);
     }
 
+    [Theory]
+    [InlineData("[.B12:.D12]", "B12:D12", "1,_xlpm.numeric.row", false)]
+    [InlineData("[.B14:.D16]", "B14:D16", "_xlpm.numeric.row,_xlpm.numeric.column", true)]
+    public async Task CalcCountIfKeepsANumericCellCriterionLiveAcrossColumns(string range, string cells, string indices,
+        bool rectangle)
+    {
+        using var input = Input($"COUNTIF({range};N([.H2]))");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Empty(sink.Diagnostics);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains($"COUNTIF({cells},N(H2))", formula.Value);
+        Assert.Contains($"SUM(_xlfn.MAP(_xlfn.SEQUENCE(COLUMNS({cells}))", formula.Value);
+        Assert.Contains($"IF(ISBLANK(INDEX({cells},{indices})),0,", formula.Value);
+        Assert.Equal(rectangle, formula.Value.Contains($"SUM(_xlfn.MAP(_xlfn.SEQUENCE(ROWS({cells}))", StringComparison.Ordinal));
+        Assert.Equal(0, budget.Current);
+    }
+
     [Fact]
     public async Task CalcCountIfKeepsConcatenatedEqualityCached()
     {

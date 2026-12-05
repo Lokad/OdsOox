@@ -33,7 +33,7 @@ internal sealed partial class OpenFormula
         if (wholeCell && call.Name is ("AVERAGEIF" or "SUMIF")
             && TryCompileLiveOrderedImplicitReduction(call, reference) is { } implicitReduction) { return implicitReduction; }
         if (wholeCell && TryCompileLiveOrderedCriteria(call, reference, sum) is { } ordered) { return ordered; }
-        if (wholeCell && TryCompileLiveNumericEquality(call, reference) is { } equality) { return equality; }
+        if (wholeCell && TryCompileLiveNumericEquality(call, reference, bounds) is { } equality) { return equality; }
         if (wholeCell && TryCompileLiveCellCriterion(call, reference, sum, bounds, sumBounds) is { } live) { return live; }
         var predicate = CriteriaPredicate(call.Arguments[1], reference, out var predicateDepth);
         if (predicate is null) { return null; }
@@ -65,11 +65,14 @@ internal sealed partial class OpenFormula
         return expression;
     }
 
-    private string? TryCompileLiveNumericEquality(MappedCall call, string range)
+    private string? TryCompileLiveNumericEquality(MappedCall call, string range, FormulaArea bounds)
     {
         if (call.Name != "COUNTIF" || !IsCalcWorksheetFormula()
-            || !IsLocalCriteriaVector(call.Arguments[0], out _))
+            || !IsDirectLocalCriteriaArea(call.Arguments[0]))
         { return null; }
+        var rows = bounds.Last.Row - bounds.First.Row;
+        var columns = bounds.Last.Column - bounds.First.Column;
+        if (rows < 0 || columns < 0 || rows == 0 && columns == 0) { return null; }
 
         var (start, end) = Unwrap(call.Arguments[1]);
         if (end != start + 1 || call.LiveNumericCriterion is not { } criterion
@@ -86,7 +89,11 @@ internal sealed partial class OpenFormula
         var scope = new LetScope("_xlpm.numeric.", nested: false);
         var number = scope.Bind("raw", input);
         const string row = "_xlpm.numeric.row";
-        var position = $"INDEX({range},{row},1)";
+        const string column = "_xlpm.numeric.column";
+        var horizontal = rows == 0;
+        var rectangle = rows != 0 && columns != 0;
+        var position = horizontal ? $"INDEX({range},1,{row})"
+            : $"INDEX({range},{row},{(rectangle ? column : "1")})";
         var entry = new LetScope(scope.Prefix, nested: false);
         var sample = entry.Bind("value", position);
         var comparison = new LetScope("_xlpm.numeric.pair.", nested: false);
@@ -97,13 +104,20 @@ internal sealed partial class OpenFormula
 
         // Query the live reference for blankness before binding its value.
         // An absent cell would otherwise materialize as zero.
-        var point = FutureCall("LAMBDA", [row, $"IF(ISBLANK({position}),0,{typed})"]);
-        var mapped = $"SUM(_xlfn.MAP(_xlfn.SEQUENCE(ROWS({range})),{point}))";
+        var mapped = Count(row, horizontal ? "COLUMNS" : "ROWS", $"IF(ISBLANK({position}),0,{typed})");
+        // Each column produces a scalar count. Neither MAP needs a vector as long as the area.
+        if (rectangle) { mapped = Count(column, "COLUMNS", mapped); }
         var excel = scope.Finish($"IF(ISERROR({number}),{number},{GuardCriteriaReference(references, mapped)})", logical: false, out _);
         var expression = GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF({CalcRegexAvailable},{calc},{excel})");
         if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
         arrayFormula = true;
         return expression;
+
+        string Count(string index, string dimension, string body)
+        {
+            var point = FutureCall("LAMBDA", [index, body]);
+            return $"SUM(_xlfn.MAP(_xlfn.SEQUENCE({dimension}({range})),{point}))";
+        }
     }
 
     private string? TryCompileLiveOrderedImplicitReduction(MappedCall call, string range)
