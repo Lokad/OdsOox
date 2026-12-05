@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Xml.Linq;
 
@@ -763,34 +764,61 @@ public sealed class SpreadsheetChartLocalDataTests
     }
 
     [Theory]
-    [InlineData("leave-gap", 2, null, true)]
-    [InlineData("use-zero", 2, null, false)]
-    [InlineData("ignore", 2, null, false)]
-    [InlineData(null, 2, null, false)]
-    [InlineData("leave-gap", 1, null, false)]
-    [InlineData("leave-gap", 4, null, false)]
-    [InlineData("leave-gap", 2, 3, false)]
-    public async Task ChartLocalRadarKeepsOneExplicitInteriorGap(string? blanks, int firstGap, int? secondGap, bool retained)
+    [InlineData("leave-gap", new[] { 1 }, new int[] { }, true, true)]
+    [InlineData("use-zero", new[] { 1 }, new int[] { }, true, false)]
+    [InlineData("ignore", new[] { 1 }, new int[] { }, true, false)]
+    [InlineData(null, new[] { 1 }, new int[] { }, true, false)]
+    [InlineData("leave-gap", new[] { 0, 2 }, new[] { 1, 3 }, true, true)]
+    [InlineData("leave-gap", new[] { 1, 2 }, new[] { 0 }, true, true)]
+    [InlineData("leave-gap", new[] { 0, 1, 2, 3 }, new[] { 1 }, true, true)]
+    [InlineData("leave-gap", new[] { 1 }, new[] { 0, 1, 2, 3 }, true, true)]
+    [InlineData("leave-gap", new[] { 0, 1, 2, 3 }, new[] { 0, 1, 2, 3 }, true, true)]
+    [InlineData("leave-gap", new[] { 1 }, new int[] { }, false, true)]
+    [InlineData("leave-gap", new[] { 0, 2 }, new[] { 1, 3 }, false, false)]
+    public async Task ChartLocalRadarKeepsExplicitGaps(string? blanks, int[] firstGaps, int[] secondGaps,
+        bool hasValueAxis, bool retained)
     {
         using var source = await LocalRadarAsync("radar", false, "points-connected");
+        string[] categories = ["Q1", "Edited quarter", "Q3", "Q4"];
+        string[][] seriesValues = [new string[4], new string[4]];
         using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
         {
             var doc = SpreadsheetConversionTests.ReadXml(zip, Part);
             var plot = Assert.Single(doc.Descendants(OdfChart + "plot-area"));
+            if (!hasValueAxis)
+            {
+                var axis = Assert.Single(plot.Elements(OdfChart + "axis"), x => (string?)x.Attribute(OdfChart + "dimension") == "y");
+                var axisStyle = (string?)axis.Attribute(OdfChart + "style-name");
+                Assert.Single(doc.Descendants(Style + "style"), x => (string?)x.Attribute(Style + "name") == axisStyle).Remove();
+                axis.Remove();
+            }
             var plotStyle = SpreadsheetChartTests.StyleProperties(doc, plot, "RadarGap");
             plotStyle.SetAttributeValue(OdfChart + "treat-empty-cells", blanks);
             foreach (var range in plot.Descendants().Attributes().Where(a => a.Name == OdfChart + "values-cell-range-address"
                 || a.Name == Table + "cell-range-address"))
             { range.Value = range.Value[..^1] + "5"; }
             var table = Assert.Single(doc.Descendants(Table + "table"));
-            var rows = table.Descendants(Table + "table-row").ToArray();
-            Assert.Equal(4, rows.Length);
-            var fourth = new XElement(rows[3]);
+            var originalRows = table.Descendants(Table + "table-row").ToArray();
+            Assert.Equal(4, originalRows.Length);
+            var fourth = new XElement(originalRows[3]);
             Assert.Single(fourth.Elements(Table + "table-cell").First().Elements(Text + "p")).Value = "Q4";
-            rows[3].AddAfterSelf(fourth);
-            SetGap(firstGap == 4 ? fourth : rows[firstGap]);
-            if (secondGap is { } index) { SetGap(rows[index]); }
+            originalRows[3].AddAfterSelf(fourth);
+            XElement[] rows = [.. originalRows.Skip(1), fourth];
+            SetSeriesValues(0, firstGaps);
+            SetSeriesValues(1, secondGaps);
             SpreadsheetChartTests.Write(zip, Part, doc);
+
+            void SetSeriesValues(int series, int[] gaps)
+            {
+                for (var point = 0; point < rows.Length; point++)
+                {
+                    var value = gaps.Contains(point) ? "NaN" : (10 * series + point).ToString(CultureInfo.InvariantCulture);
+                    var cell = rows[point].Elements(Table + "table-cell").ElementAt(series + 1);
+                    cell.SetAttributeValue(Office + "value", value);
+                    Assert.Single(cell.Elements(Text + "p")).Value = value;
+                    seriesValues[series][point] = value;
+                }
+            }
         }
         source.Position = 0;
         using var output = new MemoryStream();
@@ -813,18 +841,17 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.Empty(chart.Descendants(C + "f"));
         Assert.Equal("gap", (string?)Assert.Single(chart.Descendants(C + "dispBlanksAs")).Attribute("val"));
         var series = chart.Descendants(C + "ser").ToArray();
-        Assert.Equal(2, series.Length);
-        Assert.Equal(new[] { "Q1", "Edited quarter", "Q3", "Q4" }, Points(series[0], "strLit"));
-        var values = Assert.Single(series[0].Descendants(C + "numLit"));
-        Assert.Equal("4", (string?)values.Element(C + "ptCount")?.Attribute("val"));
-        Assert.Equal(new[] { "0", "2", "3" }, values.Elements(C + "pt").Select(point => (string?)point.Attribute("idx")));
-        Assert.Equal(new[] { "8", "13", "14", "14" }, Points(series[1], "numLit"));
-
-        static void SetGap(XElement row)
+        Assert.Equal(seriesValues.Length, series.Length);
+        for (var i = 0; i < series.Length; i++)
         {
-            var cell = row.Elements(Table + "table-cell").ElementAt(1);
-            cell.SetAttributeValue(Office + "value", "NaN");
-            Assert.Single(cell.Elements(Text + "p")).Value = "NaN";
+            Assert.Equal(categories, Points(series[i], "strLit"));
+            var values = Assert.Single(series[i].Descendants(C + "numLit"));
+            Assert.Equal("4", (string?)values.Element(C + "ptCount")?.Attribute("val"));
+            var expected = seriesValues[i].Select((value, index) => (value, index)).Where(p => p.value != "NaN").ToArray();
+            var actual = values.Elements(C + "pt").ToArray();
+            Assert.Equal<string?>(expected.Select(p => p.index.ToString(CultureInfo.InvariantCulture)),
+                actual.Select(p => (string?)p.Attribute("idx")));
+            Assert.Equal<string?>(expected.Select(p => p.value), actual.Select(p => (string?)p.Element(C + "v")));
         }
     }
 

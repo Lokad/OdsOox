@@ -1661,9 +1661,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 : localBubble ? (xAxis?.CategoriesSeen != true || categories is not null) && MatchesLocalBubbleData(localData, categories, series)
                 : MatchesLocalData(localData, categories, series, nonnegativeValues: grouping == ChartGrouping.PercentStacked,
                     allowMissingValues: localLine || sparseClusteredLocalBarPlot
-                        || qualifiedLocalBarPlot && grouping != ChartGrouping.Standard,
-                    allowSingleInteriorGap: explicitLocalRadarGap && series.Count == 2 && series[0].Marker.Symbol is not null
-                        && series[0].Stroke.Visible != false && localData.PointCount >= 4));
+                        || qualifiedLocalBarPlot && grouping != ChartGrouping.Standard
+                        || yAxis is not null && AllowsLocalRadarGaps(localData),
+                    allowSingleInteriorGap: yAxis is null && AllowsLocalRadarGaps(localData)));
+
+        bool AllowsLocalRadarGaps(ChartLocalData data) => explicitLocalRadarGap && series.Count == 2
+            && series[0].Marker.Symbol is not null && series[0].Stroke.Visible != false && data.PointCount >= 4;
 
         bool HasLocalBubbleAxis(ChartAxisSource? axis) => axis is not null && (axis.Style?.DataStyle is not { } name
             || numberFormats?.FindDefinition(new(false, name)) is
