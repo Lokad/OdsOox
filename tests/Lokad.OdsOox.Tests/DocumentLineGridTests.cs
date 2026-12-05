@@ -145,6 +145,47 @@ public sealed class DocumentLineGridTests
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task NamedGridSnapFollowsOnePlainIntermediate(bool margins, bool additionalBridge)
+    {
+        const string owner = """
+            <style:style style:name="GridOwner" style:family="paragraph">
+              <style:paragraph-properties style:snap-to-layout-grid="false"/>
+            </style:style>
+            <style:style style:name="Bridge" style:family="paragraph" style:parent-style-name="GridOwner"/>
+            """;
+        const string deeper = """
+            <style:style style:name="Deep" style:family="paragraph" style:parent-style-name="Bridge"/>
+            """;
+        const string local = """
+            <style:paragraph-properties fo:margin-top="8pt" fo:margin-bottom="5pt" style:contextual-spacing="false"/>
+            """;
+        var parent = additionalBridge ? "Deep" : "Bridge";
+        var named = owner + (additionalBridge ? deeper : "") + $"""
+            <style:style style:name="Final" style:family="paragraph" style:parent-style-name="{parent}">{(margins ? local : "")}</style:style>
+            """;
+        using var input = Package(Grid, named, """<text:p text:style-name="Final">final</text:p>""");
+        AddSettings(input, DocumentSettingsTests.Item(Policy, "boolean", "true"));
+        using var zip = new ZipArchive(new MemoryStream(await TextDocumentConversionTests.ConvertBytes(input)));
+        var styles = TextDocumentConversionTests.Read(zip, "word/styles.xml");
+        var doc = TextDocumentConversionTests.Read(zip, "word/document.xml");
+        var child = Style("Final");
+        var paragraph = Assert.Single(doc.Descendants(W + "p"));
+        Assert.Equal("0", Value(Style("GridOwner"), "snapToGrid"));
+        Assert.Equal(additionalBridge ? "0" : null, Value(Style("Bridge"), "snapToGrid"));
+        Assert.Equal(additionalBridge ? "0" : null, Value(child, "snapToGrid"));
+        Assert.Equal(additionalBridge ? "0" : null, Value(paragraph, "snapToGrid"));
+        Assert.Equal(margins ? "0" : null, Value(child, "contextualSpacing"));
+        Assert.Equal(margins && additionalBridge ? "0" : null, Value(paragraph, "contextualSpacing"));
+
+        XElement Style(string name) => Assert.Single(styles.Descendants(W + "style"),
+            style => (string?)style.Element(W + "name")?.Attribute(W + "val") == name);
+        static string? Value(XElement node, string key) => (string?)node.Element(W + "pPr")?.Element(W + key)?.Attribute(W + "val");
+    }
+
+    [Theory]
     [InlineData(null, Grid, "centered", "480")]
     [InlineData("true", """style:layout-grid-mode="line" style:layout-grid-base-height="18pt" style:layout-grid-ruby-height="6pt" """, "ruby reservation", "480")]
     [InlineData("true", Grid + """style:layout-grid-display="1" """, "grid rules", "480")]

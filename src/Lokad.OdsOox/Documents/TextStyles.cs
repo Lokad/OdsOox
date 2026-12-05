@@ -721,7 +721,10 @@ internal sealed class TextStyles : IDisposable
                     Tabs: null, Borders: null, AutomaticFirstLineIndent: not true } })
         { return false; }
         if (definition.Patch.Paragraph.SnapToGrid is not null) { return true; }
-        if (FindNamed(true, definition.Parent)?.Patch.Paragraph.SnapToGrid is null) { return false; }
+        var parent = FindNamed(true, definition.Parent);
+        var bridge = parent is { Patch: var patch } && patch == WordStyleFormat.Empty
+            && FindNamed(true, parent.Parent)?.Patch.Paragraph.SnapToGrid is not null ? parent : null;
+        if (parent?.Patch.Paragraph.SnapToGrid is null && bridge is null) { return false; }
         if (definition.Patch != WordStyleFormat.Empty)
         {
             if (!OwnsNamedPositiveMarginsWithContextualReset(definition)
@@ -731,6 +734,7 @@ internal sealed class TextStyles : IDisposable
             inheritsSpacing = true;
         }
         definition.UsesInheritedNamedGridSnap = true;
+        if (bridge is not null) { bridge.UsesInheritedNamedGridSnap = true; }
         return true;
     }
 
