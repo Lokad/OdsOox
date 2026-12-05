@@ -19,6 +19,7 @@ internal sealed record ValidationCondition(string Type, string Operator, Validat
     public bool UseRecipientDate1904 { get; init; }
     public bool UseDefaultForeignRecipientDate { get; init; }
     public bool UseDefaultDateAbsolutePairBlankGuard { get; init; }
+    public string? FixedTimeIntervalRecipient { get; init; }
     public bool WarnOnRelativeDate1904Fallback { get; init; }
 }
 internal sealed record ValidationMessage(bool Display, string Title, string Text, string Style);
@@ -207,7 +208,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             var value = epochDay ? new InlineValidationOperand(first.ToString()) : Operand(first);
             if (value is null) { return null; }
             var callerBlankGuard = date1904
-                && (FitsDateLiteral(first, value, !allowEmpty) || AbsoluteDateOperandOwner(first, value) is not null);
+                && (FitsDateLiteral(first, value, !allowEmpty) || AbsoluteOperandOwner(first, value) is not null);
             var warnOnRelativeFallback = false;
             if (date1904 && !callerBlankGuard && basis is not null
                 && value is ReferencedValidationOperand
@@ -253,12 +254,12 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             }
             // Keep the order when a bound is live. It can cross the literal after an edit.
             if (firstDateLiteral && firstSerial < 1 && FitsDateLength(first.Length, true)
-                && AbsoluteDateCellOwner(second) is not null)
+                && AbsoluteCellOwner(second) is not null)
             {
                 return FirstDayInterval(new InlineValidationOperand(first.ToString()), Operand(second));
             }
             if (secondDateLiteral && secondSerial < 1 && FitsDateLength(second.Length, allowEmpty)
-                && AbsoluteDateCellOwner(first) is not null)
+                && AbsoluteCellOwner(first) is not null)
             {
                 return FirstDayInterval(Operand(first), new InlineValidationOperand(second.ToString()));
             }
@@ -267,10 +268,19 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var upper = Operand(second); if (upper is null) { return null; }
         var defaultDate = type == "date" && calcProducer && formulas.DateCalendarSupported
             && !formulas.UsesR1C1StringReferences;
-        var lowerOwner = date1904 || defaultDate ? AbsoluteDateOperandOwner(first, lower) : null;
-        var upperOwner = date1904 || defaultDate ? AbsoluteDateOperandOwner(second, upper) : null;
+        var lowerOwner = date1904 || defaultDate ? AbsoluteOperandOwner(first, lower) : null;
+        var upperOwner = date1904 || defaultDate ? AbsoluteOperandOwner(second, upper) : null;
         var absoluteLower = lowerOwner is not null;
         var absoluteUpper = upperOwner is not null;
+        var fixedTimeRecipient = type == "time" && calcProducer && !formulas.UsesR1C1StringReferences
+            && (formulas.DateCalendarSupported || formulas.Date1904)
+            && basis is not null && OpenFormula.ReadNameAliasBasis(basis) is { } timeBasis
+            && formulas.ValidationSourceSheet(timeBasis) is { } timeRecipient
+            && AbsoluteOperandOwner(first, lower) is { } timeFirst && AbsoluteOperandOwner(second, upper) is { } timeSecond
+            && !string.Equals(timeFirst, timeSecond, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(timeFirst, timeRecipient, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(timeSecond, timeRecipient, StringComparison.OrdinalIgnoreCase)
+            ? timeRecipient : null;
         var relativeDateBound = absoluteLower ? upper : absoluteUpper ? lower : null;
         var foreignDateGroup = !allowEmpty && localOrigin is { } relativeOrigin && relativeDateBound is LocalValidationOperand
             { Offset: { FixedRow: false, FixedColumn: false, Row: 0, Column: not 0 } }
@@ -305,6 +315,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             UseRecipientDate1904 = recipientDate,
             UseDefaultForeignRecipientDate = defaultForeignRecipientDate,
             UseDefaultDateAbsolutePairBlankGuard = defaultDate && absoluteLower && absoluteUpper,
+            FixedTimeIntervalRecipient = fixedTimeRecipient,
             UseGroupedDate1904BlankGuard = groupedCallerGuard,
             UseCallerDate1904BlankGuard = groupedCallerGuard || date1904 && !allowEmpty
                 && FitsDateLiteral(second, upper, false) && FitsDateLiteral(first, lower, true)
@@ -331,12 +342,12 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             => length <= 255 - (guarded ? CurrentValidationCell.Length
                 + (allowEmpty ? "IF(ISBLANK(),0,)".Length : "IF(ISBLANK(),NA(),)".Length) : 0);
 
-        string? AbsoluteDateOperandOwner(ReadOnlySpan<char> source, ValidationOperand operand)
+        string? AbsoluteOperandOwner(ReadOnlySpan<char> source, ValidationOperand operand)
             => operand is ReferencedValidationOperand
                 { Source: ReferencedValidationSource { Kind: ValidationFormulaKind.CellReference, Scoped: false, Expression: not null } }
-                ? AbsoluteDateCellOwner(source) : null;
+                ? AbsoluteCellOwner(source) : null;
 
-        string? AbsoluteDateCellOwner(ReadOnlySpan<char> source)
+        string? AbsoluteCellOwner(ReadOnlySpan<char> source)
             => IsBracketedValidationReference(source) && source.IndexOf(':') < 0
                 && OpenFormula.FixedLookupRange(source[1..^1].ToString(), out var owner).Bounds is { Rows: 1, Columns: 1 }
                 && owner is not null && formulas.ValidationSourceSheet(owner) is not null ? owner : null;

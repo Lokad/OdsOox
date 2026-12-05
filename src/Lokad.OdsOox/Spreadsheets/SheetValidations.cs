@@ -249,7 +249,19 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             ? definitions.TemporalTrackerFormula(condition.Operator, local.Offset, sheet, blankBound) : null;
         var recipientDate = automaticCalculation
             ? definitions.RecipientDateOperand(condition, range, sheet, blankBound) : null;
-        var groupedTemporal = recipientDate?.SortedBounds
+        var fixedTimeInterval = automaticCalculation
+            ? definitions.FixedTimeIntervalBounds(condition, range, sheet) : null;
+        if (fixedTimeInterval is not null)
+        {
+            var previous = context.Cell;
+            context.Cell = cell;
+            try
+            {
+                context.Unsupported("Excel and Calc can disagree on whether a stored error is allowed in a recipient cell of this TIME validation.");
+            }
+            finally { context.Cell = previous; }
+        }
+        var groupedTemporal = fixedTimeInterval ?? recipientDate?.SortedBounds
             ?? (recipientDate is null && automaticCalculation && condition.GroupedTemporalOrigin is not null
                 ? definitions.GroupedTemporalBounds(condition, range, sheet, blankBound) : null);
         // Qualified DATE bounds check the blank policy at the recipient.
@@ -263,12 +275,12 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         var operandCaller = callerRelativeTimeBound ? null : cell;
         var destination = callerRelativeTimeBound || callerDateBlankGuard || temporal is not null || groupedTemporal is not null
             ? definitions.CurrentValidationCell : cell;
-        if (!singleCell && callerDateBlankGuard
+        if (fixedTimeInterval is not null || !singleCell && callerDateBlankGuard
             && (recipientDate is not null
                 || condition is { First: ReferencedValidationOperand, Second: ReferencedValidationOperand }))
         {
             // Calc can rebase an adjacent validation's guard when saving an edited group.
-            destination = "INDEX(" + destination + ",1,1)";
+            destination = definitions.GroupValidationCell;
         }
         var absoluteTemporalComparison = singleCell && condition is
         {

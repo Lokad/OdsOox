@@ -1423,6 +1423,94 @@ public sealed class TemporalValidationTests
     }
 
     [Theory]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    public async Task CalcFixedForeignTimeIntervalsShareLiveNumericBoundsAndKeepTheDateControl(
+        bool date1904, bool calcProducer, bool foreignPair)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        const string otherSheets = """
+            <table:table table:name="Low"><table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:table table:name="High"><table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table>
+            """;
+        const string low = "[$Low.$B$3]";
+        var high = foreignPair ? "[$High.$D$4]" : "[$Low.$D$4]";
+        var between = Rule("AllowedTime", "time", $"-is-between({low},{high})", "true", "Entry.D1");
+        var outside = Rule("DeniedTime", "time", $"-is-not-between({high},{low})", "false", "Entry.D3");
+        var date = Rule("Date", "date", "-is-between([$Low.$B$3],[$High.$D$4])", "true", "Entry.D5");
+        var rows = BoundCell("AllowedTime", false) + BoundCell("AllowedTime", false)
+            + BoundCell("DeniedTime", false) + BoundCell("DeniedTime", false)
+            + BoundCell("Date", false) + BoundCell("Date", false);
+        using var source = SpreadsheetStyleTests.Package("", "", (date1904 ? epoch : "")
+            + "<table:content-validations>" + between + outside + date + "</table:content-validations>"
+            + SpreadsheetValidationTests.Table(rows) + otherSheets);
+        if (calcProducer)
+        {
+            MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        }
+        var selected = calcProducer && foreignPair;
+        const string message = "Excel and Calc can disagree on whether a stored error is allowed in a recipient cell of this TIME validation.";
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var strict = new MemoryStream();
+        var attempt = SpreadsheetConverter.ConvertAsync(source, strict, new(UnsupportedContentHandling.Strict),
+            budget, strictSink, CancellationToken.None);
+        if (selected)
+        {
+            Assert.Equal(ConversionFailure.UnsupportedContent, (await Assert.ThrowsAsync<ConversionException>(() => attempt)).Failure);
+            var first = Assert.Single(strictSink.Diagnostics);
+            Assert.Equal(message, first.Message);
+            Assert.Equal("D1", first.Cell);
+        }
+        else
+        {
+            await attempt;
+            Assert.Empty(strictSink.Diagnostics);
+        }
+
+        source.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(selected ? new[] { "D1", "D3" } : [], sink.Diagnostics.Select(d => d.Cell));
+        Assert.All(sink.Diagnostics, d => Assert.Equal(message, d.Message));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation").ToArray();
+        Assert.Equal(["D1:D2", "D3:D4", "D5:D6"], rules.Select(node => (string?)node.Attribute("sqref")));
+        Assert.Equal(["time", "time", "date"], rules.Select(node => (string?)node.Attribute("type")));
+        Assert.Equal(["between", "notBetween", "between"], rules.Select(node => (string?)node.Attribute("operator")));
+        Assert.Equal(selected ? "1" : "0", (string?)rules[0].Attribute("allowBlank"));
+        Assert.Equal("0", (string?)rules[1].Attribute("allowBlank"));
+        Assert.DoesNotContain("_OdsOox.T00001", rules[2].Element(ns + "formula1")?.Value);
+        if (!selected)
+        {
+            Assert.Null(zip.GetEntry("xl/worksheets/sheet4.xml"));
+            return;
+        }
+
+        const string x = "INDEX(INDIRECT(ADDRESS(ROW(),COLUMN(),4)),1,1)";
+        var equal = $"IF(_OdsOox.T00001T,--(IFERROR({x},0)=0),";
+        var different = $"IF(_OdsOox.T00001T,{x},";
+        Assert.Equal($"IF(ISBLANK({x}),0,{equal}_OdsOox.T00001L))", rules[0].Element(ns + "formula1")?.Value);
+        Assert.Equal($"IF(ISBLANK({x}),0,{equal}_OdsOox.T00001H))", rules[0].Element(ns + "formula2")?.Value);
+        Assert.Equal($"IF(ISBLANK({x}),NA(),{different}_OdsOox.T00001L))", rules[1].Element(ns + "formula1")?.Value);
+        Assert.Equal(different + "_OdsOox.T00001H)", rules[1].Element(ns + "formula2")?.Value);
+        var helper = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet4.xml");
+        const string bounds = "IFERROR(0+'High'!$D$4,0),IFERROR(0+'Low'!$B$3,0)";
+        Assert.Equal([$"MIN({bounds})", $"MAX({bounds})", "ISTEXT('High'!$D$4)+ISTEXT('Low'!$B$3)"],
+            helper.Descendants(ns + "f").Select(node => node.Value));
+        var book = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+        var names = book.Descendants(ns + "definedName")
+            .Where(node => ((string?)node.Attribute("name"))?.StartsWith("_OdsOox.T", StringComparison.Ordinal) == true);
+        Assert.Equal(["'_OdsOoxTemporal'!$D$1", "'_OdsOoxTemporal'!$E$1", "'_OdsOoxTemporal'!$F$1"],
+            names.Select(node => node.Value));
+        Assert.All(names, node => Assert.Equal("1", (string?)node.Attribute("hidden")));
+    }
+
+    [Theory]
     [InlineData("-is-between([$Entry.$A$1],[$Other.$B$1])", "between", true, false, "0")]
     [InlineData("-is-between([$Other.$B$1],[$Entry.$A$1])", "between", false, true, "NA()")]
     [InlineData("-is-not-between([$Entry.$A$1],[$Other.$B$1])", "notBetween", false, false, "NA()")]

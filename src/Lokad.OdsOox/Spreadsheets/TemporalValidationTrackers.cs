@@ -12,6 +12,9 @@ internal sealed partial class SpreadsheetValidations
     private List<TemporalTracker>? temporalRows;
     private Dictionary<TemporalAddress, int>? temporalAddresses;
     private List<TemporalAddress>? temporalAddressRows;
+    private Dictionary<(string First, string Second), int>? fixedTimeIntervals;
+    private List<(string First, string Second)>? fixedTimeIntervalRows;
+    internal string GroupValidationCell => "INDEX(" + CurrentValidationCell + ",1,1)";
     private string? temporalSheet;
 
     private bool SupportsDefaultCalendarA1TemporalTracker
@@ -215,15 +218,55 @@ internal sealed partial class SpreadsheetValidations
         return new(name);
     }
 
+    public (string Lower, string Upper)? FixedTimeIntervalBounds(ValidationCondition condition, ValidationRange binding, string sheet)
+    {
+        if (binding.FirstColumn != binding.LastColumn || binding.FirstRow == binding.LastRow
+            || !string.Equals(condition.FixedTimeIntervalRecipient, sheet, StringComparison.OrdinalIgnoreCase)
+            || condition.First is not ReferencedValidationOperand { Source: ReferencedValidationSource { Expression: { } first } }
+            || condition.Second is not ReferencedValidationOperand { Source: ReferencedValidationSource { Expression: { } second } })
+        {
+            return null;
+        }
+        var pair = string.CompareOrdinal(first, second) < 0 ? (first, second) : (second, first);
+        var row = fixedTimeIntervals?.GetValueOrDefault(pair) ?? 0;
+        if (row == 0)
+        {
+            row = (fixedTimeIntervalRows?.Count ?? 0) + 1;
+            if (row > SourceRows) { return null; }
+            Retain(128 + first.Length + second.Length);
+            temporalSheet ??= ReserveTemporalSheetName();
+            (fixedTimeIntervals ??= []).Add(pair, row);
+            (fixedTimeIntervalRows ??= []).Add(pair);
+        }
+
+        // Stable helper cells preserve the surviving value after either source reference is deleted.
+        var text = FixedTimeIntervalName(row, "T");
+        var reject = condition.Operator == "between" ? $"--(IFERROR({GroupValidationCell},0)=0)" : GroupValidationCell;
+        var gate = $"IF({text},{reject},";
+        return (gate + FixedTimeIntervalName(row, "L") + ")", gate + FixedTimeIntervalName(row, "H") + ")");
+    }
+
+    private static string FixedTimeIntervalName(int row, string role)
+        => TemporalAddressName(row) + role;
+
     private IEnumerable<DefinedFormula> TemporalAddressNames()
     {
-        if (temporalSheet is not { } sheet || temporalAddressRows is not { } rows) { yield break; }
-        var prefix = OpenFormula.QuoteSheet(sheet) + "!$C$";
-        for (var index = 0; index < rows.Count; index++)
+        if (temporalSheet is not { } sheet) { yield break; }
+        var prefix = OpenFormula.QuoteSheet(sheet) + "!";
+        for (var index = 0; index < (temporalAddressRows?.Count ?? 0); index++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var row = index + 1;
-            yield return new(TemporalAddressName(row), null, prefix + row.ToString(CultureInfo.InvariantCulture));
+            yield return new(TemporalAddressName(row), null, prefix + "$C$" + row.ToString(CultureInfo.InvariantCulture));
+        }
+        for (var index = 0; index < (fixedTimeIntervalRows?.Count ?? 0); index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var row = index + 1;
+            var suffix = row.ToString(CultureInfo.InvariantCulture);
+            yield return new(FixedTimeIntervalName(row, "L"), null, prefix + "$D$" + suffix);
+            yield return new(FixedTimeIntervalName(row, "H"), null, prefix + "$E$" + suffix);
+            yield return new(FixedTimeIntervalName(row, "T"), null, prefix + "$F$" + suffix);
         }
     }
 
@@ -240,7 +283,7 @@ internal sealed partial class SpreadsheetValidations
     private void PlanTemporalTrackerSheet()
     {
         if (temporalSheet is not { } name) { return; }
-        var count = Math.Max(temporalRows?.Count ?? 0, temporalAddressRows?.Count ?? 0);
+        var count = Math.Max(Math.Max(temporalRows?.Count ?? 0, temporalAddressRows?.Count ?? 0), fixedTimeIntervalRows?.Count ?? 0);
         if (count == 0) { return; }
         // A reference discovered during emission must never bind to our helper.
         if (workbook.HasReference(name))
@@ -256,7 +299,8 @@ internal sealed partial class SpreadsheetValidations
         const string main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         var axisCount = temporalRows?.Count ?? 0;
         var addressCount = temporalAddressRows?.Count ?? 0;
-        var rowCount = Math.Max(axisCount, addressCount);
+        var intervalCount = fixedTimeIntervalRows?.Count ?? 0;
+        var rowCount = Math.Max(Math.Max(axisCount, addressCount), intervalCount);
         for (var i = 0; i < rowCount; i++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -283,6 +327,14 @@ internal sealed partial class SpreadsheetValidations
                 var formula = $"\"R[\"&(ROW({endpoint})-ROW({caller}))&\"]C[\"&(COLUMN({endpoint})-COLUMN({caller}))&\"]\"";
                 var cached = string.Create(CultureInfo.InvariantCulture, $"R[{address.Row - address.CallerRow}]C[{address.Column - address.CallerColumn}]");
                 await WriteCell("C" + row, "str", formula, cached).ConfigureAwait(false);
+            }
+            if (i < intervalCount && fixedTimeIntervalRows is { } intervals)
+            {
+                var (first, second) = intervals[i];
+                var values = $"IFERROR(0+{first},0),IFERROR(0+{second},0)";
+                await WriteCell("D" + row, null, $"MIN({values})", "0").ConfigureAwait(false);
+                await WriteCell("E" + row, null, $"MAX({values})", "0").ConfigureAwait(false);
+                await WriteCell("F" + row, null, $"ISTEXT({first})+ISTEXT({second})", "0").ConfigureAwait(false);
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
