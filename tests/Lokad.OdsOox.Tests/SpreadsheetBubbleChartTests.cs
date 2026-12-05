@@ -22,9 +22,16 @@ public sealed class SpreadsheetBubbleChartTests(SpreadsheetBubbleChartFixture fi
     private static readonly XNamespace Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
 
     [Fact]
-    public async Task WorksheetBubbleCaptionShowsOnlyItsLinkedSeriesTitle()
+    public Task WorksheetBubbleCaptionShowsOnlyItsLinkedSeriesTitle()
+        => AssertWorksheetBubbleCaptionAsync("top", "t");
+
+    [Fact]
+    public Task CenteredWorksheetBubbleCaptionKeepsItsLinkedSeriesTitle()
+        => AssertWorksheetBubbleCaptionAsync("center", "ctr");
+
+    private static async Task AssertWorksheetBubbleCaptionAsync(string position, string nativePosition)
     {
-        using var source = await WithSeriesCaptionAsync(false, false, false, "top");
+        using var source = await WithSeriesCaptionAsync(false, false, false, position);
         using var output = await SpreadsheetFormulaTests.Convert(source);
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
@@ -36,7 +43,7 @@ public sealed class SpreadsheetBubbleChartTests(SpreadsheetBubbleChartFixture fi
         Assert.Equal("0", Value(caption, "showVal"));
         Assert.Equal("0", Value(caption, "showBubbleSize"));
         Assert.Equal("0", Value(caption, "showCatName"));
-        Assert.Equal("t", Value(caption, "dLblPos"));
+        Assert.Equal(nativePosition, Value(caption, "dLblPos"));
         Assert.Empty(caption.Elements(C + "dLbl"));
         Assert.All(series.Skip(1), item => Assert.Empty(item.Elements(C + "dLbls")));
         Assert.Equal("'Scores'!$C$1", series[0].Element(C + "tx")?.Element(C + "strRef")?.Element(C + "f")?.Value);
@@ -55,15 +62,6 @@ public sealed class SpreadsheetBubbleChartTests(SpreadsheetBubbleChartFixture fi
     public async Task UnqualifiedBubbleCaptionsStillRequireLossPermission(bool includesSize, bool pointOverride, bool missingLinkedTitle)
     {
         using var source = await WithSeriesCaptionAsync(includesSize, pointOverride, missingLinkedTitle, "top");
-        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(source));
-        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
-        Assert.Contains("Bubble chart data labels are omitted.", failure.Diagnostic.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task CenteredWorksheetBubbleCaptionStillRequiresLossPermission()
-    {
-        using var source = await WithSeriesCaptionAsync(false, false, false, "center");
         var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(source));
         Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
         Assert.Contains("Bubble chart data labels are omitted.", failure.Diagnostic.Message, StringComparison.Ordinal);

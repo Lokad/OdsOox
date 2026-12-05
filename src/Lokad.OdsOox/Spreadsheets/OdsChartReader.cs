@@ -2593,8 +2593,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 range = y;
                 var keepsSeriesName = (worksheetLinked || localBubble) && label.HasValue && !bubblePointCaption
                     && seriesStyle?.DataLabel.Fields == ChartLabelFields.Series
-                    && dataLabel is { Fields: ChartLabelFields.Series, Text: null }
-                    && (dataLabel.Position is null or "t" || localBubble && dataLabel.Position == "ctr");
+                    && dataLabel is { Fields: ChartLabelFields.Series, Text: null, Position: null or "t" or "ctr" };
                 if (!keepsSeriesName)
                 {
                     ReportBubbleLabelLoss(dataLabel);
