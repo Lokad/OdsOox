@@ -110,6 +110,74 @@ public sealed class SpreadsheetShapeConversionTests
     internal static string Rectangle(string text) => "<draw:rect draw:style-name=\"G\" svg:width=\"2cm\" svg:height=\"1cm\"><text:p>" + text + "</text:p></draw:rect>";
 
     [Theory]
+    [InlineData(true, "0%", true)]
+    [InlineData(false, "0%", false)]
+    [InlineData(true, "25%", false)]
+    public async Task CalcRectangleGradientKeepsOnlyMatchedFullEndpointPaint(bool matchingInsertion, string border, bool supported)
+    {
+        const string draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+        const string loext = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
+        const string svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+        var insertion = matchingInsertion ? "Accent" : "Different";
+        using var bare = SpreadsheetStyleTests.Package($"""
+            <office:styles xmlns:draw="{draw}" xmlns:loext="{loext}" xmlns:svg="{svg}">
+              <draw:gradient draw:name="Accent" draw:style="linear" draw:start-color="#eb1a3d" draw:end-color="#0938d0"
+                draw:start-intensity="100%" draw:end-intensity="100%" draw:border="{border}" draw:angle="35deg">
+                <loext:gradient-stop svg:offset="0" loext:color-type="rgb" loext:color-value="#eb1a3d"/>
+                <loext:gradient-stop svg:offset="1" loext:color-type="rgb" loext:color-value="#0938d0"/>
+              </draw:gradient>
+            </office:styles>
+            """, $"""
+            <office:automatic-styles xmlns:draw="{draw}" xmlns:loext="{loext}">
+              <style:style style:name="Rectangle" style:family="graphic">
+                <style:graphic-properties draw:fill="gradient" draw:fill-gradient-name="Accent" draw:stroke="none"/>
+              </style:style>
+              <style:style style:name="Insertion" style:family="paragraph">
+                <loext:graphic-properties draw:fill="gradient" draw:fill-gradient-name="{insertion}"/>
+              </style:style>
+            </office:automatic-styles>
+            """, $"""
+            <table:table table:name="Shapes" xmlns:draw="{draw}" xmlns:svg="{svg}">
+              <table:shapes>
+                <draw:rect draw:style-name="Rectangle" draw:text-style-name="Insertion" svg:width="4cm" svg:height="2cm"/>
+              </table:shapes>
+              <table:table-column/><table:table-row/>
+            </table:table>
+            """);
+        using var input = MetadataTestPackages.WithMetadata(bare, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var strict = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, strict,
+            new(UnsupportedContentHandling.Strict), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("}gradient.", failure.Diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(0, strict.Length);
+
+        input.Position = 0;
+        using var lossy = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, lossy, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains(sink.Diagnostics, item => item.Message == failure.Diagnostic.Message);
+        Assert.Equal(supported, sink.Diagnostics.Any(item => item.Message.Contains("named gradient palette", StringComparison.Ordinal)));
+        await SpreadsheetFormulaTests.Validate(lossy);
+        using var zip = new ZipArchive(lossy, ZipArchiveMode.Read, true);
+        var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
+        var a = SpreadsheetImageTests.A;
+        if (!supported)
+        {
+            Assert.Empty(drawing.Descendants(a + "gradFill"));
+            var properties = Assert.Single(drawing.Descendants(SpreadsheetImageTests.D + "spPr"));
+            Assert.Single(properties.Elements(a + "noFill"));
+            return;
+        }
+        var gradient = Assert.Single(drawing.Descendants(a + "gradFill"));
+        Assert.Equal("0", (string?)gradient.Attribute("rotWithShape"));
+        Assert.Equal("3300000", (string?)gradient.Element(a + "lin")?.Attribute("ang"));
+        Assert.Equal(new (string?, string?)[] { ("0", "EB1A3D"), ("100000", "0938D0") },
+            gradient.Descendants(a + "gs").Select(stop => ((string?)stop.Attribute("pos"), (string?)stop.Element(a + "srgbClr")?.Attribute("val"))));
+    }
+
+    [Theory]
     [InlineData("solid", true)]
     [InlineData("none", false)]
     public async Task LossyAutomaticRectangleTextKeepsAnIndependentFixedRun(string fill, bool automatic)

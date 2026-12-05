@@ -59,6 +59,7 @@ internal sealed record StylePatch
     public bool? PictureFlipVertical { get; init; }
     public int? PictureOpacity { get; init; }
     public OdfImageCrop? ImageCrop { get; init; }
+    public string? GradientName { get; init; }
     public DrawingShapeFormat Shape { get; init; } = DrawingShapeFormat.Empty;
     public bool? FullyTransparentStroke { get; init; }
     public bool? Decorative { get; init; }
@@ -89,6 +90,7 @@ internal sealed record StylePatch
         DataStyle = child.DataStyle ?? DataStyle, MasterPage = child.MasterPage ?? MasterPage, PrintStart = child.PrintStart ?? PrintStart,
         PictureFlipHorizontal = child.PictureFlipHorizontal ?? PictureFlipHorizontal, PictureFlipVertical = child.PictureFlipVertical ?? PictureFlipVertical,
         PictureOpacity = child.PictureOpacity ?? PictureOpacity, ImageCrop = child.ImageCrop ?? ImageCrop, Shape = Shape.Overlay(child.Shape),
+        GradientName = child.GradientName ?? GradientName,
         FullyTransparentStroke = child.FullyTransparentStroke ?? FullyTransparentStroke,
         Decorative = child.Decorative ?? Decorative,
         HasUnsupportedTextBoxSizing = HasUnsupportedTextBoxSizing || child.HasUnsupportedTextBoxSizing
@@ -101,6 +103,8 @@ internal sealed class SpreadsheetStyles : IDisposable
     public static AlignmentSpec InitialAlignment => new("general", "bottom", false, false, 0, 0);
     public static BorderSpec InitialBorder { get; } = new(new("none", null), new("none", null), new("none", null), new("none", null), new("none", null), false, false);
     private readonly ConversionContext context;
+    private Dictionary<string, DrawingLinearGradient?>? linearGradients;
+    private bool reportedLinearGradient;
     private readonly IMemoryReservation reservation;
     private readonly Dictionary<StyleKey, Definition> definitions = [];
     private bool defaultHasActiveRasterColor;
@@ -207,6 +211,34 @@ internal sealed class SpreadsheetStyles : IDisposable
         var watermark = watermarkSource is null ? null : new RasterWatermark(context.Part, watermarkSource, OdsStyleReader.UnsupportedStyleProperty);
         hasPendingWatermarks |= watermark is not null;
         if (!definitions.TryAdd(key, new(parent, displayName, patch, watermark))) { context.Invalid("A style name is duplicated in its family and scope."); }
+    }
+
+    public void AddLinearGradient(string name, DrawingLinearGradient? gradient)
+    {
+        EnsureMutable();
+        Retain(checked(name.Length + 12));
+        var gradients = linearGradients ??= new(StringComparer.Ordinal);
+        // Ambiguous names must not choose one of two different definitions.
+        if (!gradients.TryAdd(name, gradient)) { gradients[name] = null; }
+    }
+
+    public DrawingLinearGradient? MatchRectangleGradient(string? graphic, string? paragraph)
+    {
+        if (linearGradients is null || graphic is null || paragraph is null
+            || !definitions.TryGetValue(new(StyleFamily.Graphic, StyleScope.ContentAutomatic, graphic), out var drawing)
+            || !definitions.TryGetValue(new(StyleFamily.Paragraph, StyleScope.ContentAutomatic, paragraph), out var insertion)
+            || drawing.Parent is not (null or "Default") || insertion.Parent is not null
+            || drawing.Patch.Shape is not { Fill: "gradient", FillOpacity: null or 100000 }
+            || drawing.Patch.GradientName is not { } name || name != insertion.Patch.GradientName)
+        { return null; }
+        return linearGradients.GetValueOrDefault(name);
+    }
+
+    public void ReportLinearGradient()
+    {
+        if (reportedLinearGradient) { return; }
+        context.Unsupported("The editable worksheet rectangle retains its linear gradient stops and angle. The named gradient palette and reusable insertion paint are omitted.");
+        reportedLinearGradient = true;
     }
 
     public void SetDefault(StyleFamily family, StylePatch patch, bool activeRasterColor)
@@ -732,7 +764,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         return new(down.Style != "none" ? down : up, up.Style != "none", down.Style != "none");
     }
     private void EnsureMutable() { if (frozen) { context.Invalid("Style definitions must precede the spreadsheet body."); } }
-    private static int PatchCharacters(StylePatch patch) => checked(patch.Font.Characters + (patch.DataStyle?.Name.Length ?? 0)
+    private static int PatchCharacters(StylePatch patch) => checked(patch.Font.Characters + (patch.GradientName?.Length ?? 0) + (patch.DataStyle?.Name.Length ?? 0)
         + (patch.MasterPage?.Length ?? 0) + (patch.TabColor?.Length ?? 0));
     public void Dispose() { NoteMarkers.Dispose(); Decorations.Dispose(); ShapeUnderlines.Dispose(); TabIntervals.Dispose(); Conditions.Dispose(); Printing.Dispose(); Numbers.Dispose(); reservation.Dispose(); }
 

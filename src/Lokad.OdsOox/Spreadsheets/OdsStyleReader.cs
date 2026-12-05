@@ -45,6 +45,12 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
             }
             else if (container == "automatic-styles" && xml.Is(Style, "page-layout")) { await styles.Printing.ReadLayoutAsync(xml, stylesDocument, false).ConfigureAwait(false); }
             else if (container == "styles" && xml.Is(Style, "default-page-layout")) { await styles.Printing.ReadLayoutAsync(xml, stylesDocument, true).ConfigureAwait(false); }
+            else if (calcProducer && stylesDocument && container == "styles" && xml.Is(Draw, "gradient")
+                && xml.Reader.GetAttribute("name", Draw) is { Length: > 0 } gradientName)
+            {
+                xml.Unsupported("This style family, number format or page layout has no preservation mapping.");
+                styles.AddLinearGradient(gradientName, await OdsLinearGradient.ReadAsync(xml).ConfigureAwait(false));
+            }
             else if (stylesDocument && container == "styles" && xml.Is(Draw, "marker")
                 && styles.NoteMarkers.AdmitsMarkerDeclaration(xml.Reader.GetAttribute("name", Draw)))
             { await xml.ConsumeEmptyAsync().ConfigureAwait(false); }
@@ -132,6 +138,13 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                     if (!supported)
                     {
                         xml.Unsupported("This style property group has no preservation mapping.");
+                        if (calcProducer && !isDefault && family == StyleFamily.Paragraph && scope == StyleScope.ContentAutomatic
+                            && xml.Is(OdfPackage.LibreOfficeExtension, "graphic-properties"))
+                        {
+                            var eligible = seen.Add(property) && xml.Reader.IsEmptyElement && xml.Reader.GetAttribute("fill", Draw) == "gradient"
+                                && xml.FirstUnsupportedAttribute((Draw, "fill"), (Draw, "fill-gradient-name")) is null;
+                            patch = patch with { GradientName = eligible ? xml.Reader.GetAttribute("fill-gradient-name", Draw) : null };
+                        }
                         await xml.SkipElementAsync().ConfigureAwait(false);
                         continue;
                     }
@@ -289,6 +302,11 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                         var kind = name == "fill" ? Enum(value, "none", "solid", "bitmap", "gradient", "hatch") : Enum(value, "none", "solid", "dash");
                         if (kind is not ("none" or "solid")) { UnsupportedProperty(); }
                         patch = patch with { Shape = name == "fill" ? patch.Shape with { Fill = kind } : patch.Shape with { Stroke = kind } };
+                    }
+                    else if (ns == Draw && name == "fill-gradient-name")
+                    {
+                        if (calcProducer) { patch = patch with { GradientName = value }; }
+                        UnsupportedProperty();
                     }
                     else if (ns == Draw && name == "fill-color") { patch = patch with { Shape = patch.Shape with { FillColor = Color(value) } }; }
                     else if (ns == Svg && name == "stroke-color") { patch = patch with { Shape = patch.Shape with { StrokeColor = Color(value) } }; }

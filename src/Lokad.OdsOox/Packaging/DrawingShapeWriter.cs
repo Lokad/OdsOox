@@ -57,6 +57,8 @@ internal static class DrawingShapeWriter
     public static async Task WritePaintAsync(XmlWriter writer, string preset, DrawingShapeFormat paint, DrawingShadow? shadow, ConversionContext context)
     {
         if (preset != "line" && paint.Fill == "solid" && paint.FillColor is { } fill) { await WriteSolidAsync(writer, fill, paint.FillOpacity ?? 100000).ConfigureAwait(false); }
+        else if (paint.LinearGradient is { } gradient)
+        { await WriteLinearGradientAsync(writer, gradient).ConfigureAwait(false); }
         else { await Start(writer, "noFill").ConfigureAwait(false); await End(writer).ConfigureAwait(false); }
         await Start(writer, "ln").ConfigureAwait(false); await Number(writer, "w", paint.StrokeWidth ?? 0).ConfigureAwait(false);
         if (paint.StrokeCap is { } cap) { await Attr(writer, "cap", cap switch { "round" => "rnd", "square" => "sq", _ => "flat" }).ConfigureAwait(false); }
@@ -71,6 +73,30 @@ internal static class DrawingShapeWriter
         }
         await End(writer).ConfigureAwait(false);
         await DrawingShadowWriter.WriteAsync(writer, shadow, context).ConfigureAwait(false);
+    }
+
+    private static async Task WriteLinearGradientAsync(XmlWriter writer, DrawingLinearGradient fill)
+    {
+        await Start(writer, "gradFill").ConfigureAwait(false);
+        await Attr(writer, "rotWithShape", "0").ConfigureAwait(false);
+        await Start(writer, "gsLst").ConfigureAwait(false);
+        await StopAsync(0, fill.StartColor).ConfigureAwait(false);
+        await StopAsync(100000, fill.EndColor).ConfigureAwait(false);
+        await End(writer).ConfigureAwait(false);
+        await Start(writer, "lin").ConfigureAwait(false);
+        await Number(writer, "ang", fill.Angle).ConfigureAwait(false);
+        await End(writer).ConfigureAwait(false);
+        await End(writer).ConfigureAwait(false);
+
+        async Task StopAsync(int position, string color)
+        {
+            await Start(writer, "gs").ConfigureAwait(false);
+            await Number(writer, "pos", position).ConfigureAwait(false);
+            await Start(writer, "srgbClr").ConfigureAwait(false);
+            await Attr(writer, "val", color).ConfigureAwait(false);
+            await End(writer).ConfigureAwait(false);
+            await End(writer).ConfigureAwait(false);
+        }
     }
 
     public static async Task WriteRoundedAsync(XmlWriter writer, long radius)

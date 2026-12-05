@@ -1316,6 +1316,11 @@ anchors and repeats. Solid or absent fills and strokes retain RGB, opacity
 and width. Unqualified default paint and elliptical corners require loss
 permission. Excel retains editable corner guides. Calc can render them differently.
 
+Lossy conversion preserves an editable two-color linear gradient on a plain,
+fixed worksheet rectangle when Calc saved matching drawing and insertion
+paint. The colors and angle remain editable. The named gradient palette and
+reusable insertion paint are omitted and diagnosed.
+
 With loss permission, automatic labels on fixed, opaque, ungrouped worksheet
 rectangles can use the native fill-dependent text color. Explicit label RGB
 stays fixed. Calc can turn the automatic color into a fixed color on resave.
