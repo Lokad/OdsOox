@@ -640,7 +640,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         }
         if (thaiTime)
         {
-            if (mainCode is ("hh\":\"mm\":\"ss" or "[hh]\":\"mm\":\"ss" or "[hh]\":\"mm\":\"ss.000")
+            if (mainCode is ("hh\":\"mm\":\"ss" or "[hh]\":\"mm\":\"ss" or "[hh]\":\"mm\":\"ss.000"
+                or "[mm]\":\"ss" or "[mm]\":\"ss.000" or "[ss].000")
                 && fill is null && !omittedFields && context.WarningsReported == initialWarnings)
             {
                 mainCode = mainCode.Replace("\":\"", @"\:", StringComparison.Ordinal);

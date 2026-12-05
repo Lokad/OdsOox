@@ -132,8 +132,32 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(false, "short", "0", "TH", "short", """[$-41E][h]":"mm":"ss""", false)]
     [InlineData(false, "long", "0", "GB", "short", """[$-41E][hh]":"mm":"ss""", false)]
     [InlineData(false, "long", "0", "TH", "long", """[$-41E][hh]":"mm":"ss""", false)]
-    public async Task ThaiTimePicturesRetainQualifiedClockAndElapsedDigits(bool truncate, string hourWidth, string precision,
+    public Task ThaiTimePicturesRetainQualifiedClockAndElapsedDigits(bool truncate, string hourWidth, string precision,
         string transliterationCountry, string transliterationStyle, string expected, bool qualified)
+        => AssertThaiTimePicture(truncate, $"""
+            <number:hours number:style="{hourWidth}"/><number:text>:</number:text>
+            <number:minutes number:style="long"/><number:text>:</number:text>
+            <number:seconds number:style="long" number:decimal-places="{precision}"/>
+            """, transliterationCountry, transliterationStyle, expected, qualified);
+
+    [Theory]
+    [InlineData(false, "long", "0", """[$-D00041E][mm]\:ss""", true)]
+    [InlineData(false, "long", "3", """[$-D00041E][mm]\:ss.000""", true)]
+    [InlineData(false, null, "3", """[$-D00041E][ss].000""", true)]
+    [InlineData(true, "long", "3", """[$-41E]mm":"ss.000""", false)]
+    [InlineData(false, "short", "3", """[$-41E][m]":"ss.000""", false)]
+    [InlineData(false, "long", "2", """[$-41E][mm]":"ss.00""", false)]
+    [InlineData(false, null, "0", """[$-41E][ss]""", false)]
+    public Task ThaiElapsedPicturesRetainQualifiedTotalMinutesAndSeconds(bool truncate, string? minuteWidth, string precision,
+        string expected, bool qualified)
+    {
+        var minutes = minuteWidth is null ? "" : $"""<number:minutes number:style="{minuteWidth}"/><number:text>:</number:text>""";
+        var seconds = $"""<number:seconds number:style="long" number:decimal-places="{precision}"/>""";
+        return AssertThaiTimePicture(truncate, minutes + seconds, "TH", "short", expected, qualified);
+    }
+
+    private static async Task AssertThaiTimePicture(bool truncate, string fields, string transliterationCountry,
+        string transliterationStyle, string expected, bool qualified)
     {
         const string unsupported = "This numeral transliteration has no qualified mapping; Western digits are used.";
         var styles = $"""
@@ -142,9 +166,7 @@ public sealed class SpreadsheetNumberFormatTests
                   number:truncate-on-overflow="{(truncate ? "true" : "false")}" number:transliteration-format="๑"
                   number:transliteration-language="th" number:transliteration-country="{transliterationCountry}"
                   number:transliteration-style="{transliterationStyle}">
-                <number:hours number:style="{hourWidth}"/><number:text>:</number:text>
-                <number:minutes number:style="long"/><number:text>:</number:text>
-                <number:seconds number:style="long" number:decimal-places="{precision}"/>
+                {fields}
               </number:time-style>
               <style:style style:name="ThaiTime" style:family="table-cell" style:data-style-name="N"/>
             </office:automatic-styles>
