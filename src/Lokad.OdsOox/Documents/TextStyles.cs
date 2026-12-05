@@ -272,6 +272,7 @@ internal enum NamedAlignmentUse { None, Alignment, AlignmentWithLocalDirection, 
 internal enum NamedAlignmentOverrides { None, LeftReset, Other }
 internal enum NamedAlignmentGraph { None, Declared, Used }
 internal enum NamedAlignmentPath : byte { None, Owner, Child, Descendant }
+internal enum NamedBridgedTabUse : byte { Cell, ExistingNote, FutureNote }
 internal readonly record struct TextStyleKey(TextStyleFamily Family, TextStyleScope Scope, string Name)
 {
     public bool Paragraph => Family == TextStyleFamily.Paragraph;
@@ -807,9 +808,9 @@ internal sealed class TextStyles : IDisposable
         : null;
 
     public bool UseNamedTabs(TextStyleDefinition? definition, WordStyleFormat format)
-        => UseNamedTabs(definition, format, allowLocalNoteMargins: false);
+        => UseNamedTabs(definition, format, keepLocalMargins: false, keepLocalFirstLine: false);
 
-    private bool UseNamedTabs(TextStyleDefinition? definition, WordStyleFormat format, bool allowLocalNoteMargins)
+    private bool UseNamedTabs(TextStyleDefinition? definition, WordStyleFormat format, bool keepLocalMargins, bool keepLocalFirstLine)
     {
         if (definition is not { Key.Scope: TextStyleScope.Named,
                 NamedTabOwner: { HasNamedTabReplacement: false, HasPlainNamedTabChild: true } owner }
@@ -817,10 +818,10 @@ internal sealed class TextStyles : IDisposable
         var paragraph = format.Paragraph;
         if (paragraph.Left is > 0)
         {
-            if ((!definition.HasPlainNamedTabPath && !allowLocalNoteMargins) || owner.Resolved?.Paragraph is not { } native
-                || native.Left != paragraph.Left
+            if ((!definition.HasPlainNamedTabPath && !keepLocalMargins && !keepLocalFirstLine)
+                || owner.Resolved?.Paragraph is not { } native || native.Left != paragraph.Left
                 || (HasAdditionalTabIndents(paragraph) || HasAdditionalTabIndents(native))
-                    && (native.Right, native.FirstLine) != (paragraph.Right, paragraph.FirstLine))
+                    && (native.Right != paragraph.Right || !keepLocalFirstLine && native.FirstLine != paragraph.FirstLine))
             { return false; }
             if (!owner.UsesNamedTabPath && owner.NamedTabIndentAncestor is { } ancestor)
             {
@@ -831,7 +832,7 @@ internal sealed class TextStyles : IDisposable
                     parent.UsesInheritedNamedTabIndents = true;
                 }
             }
-            if (allowLocalNoteMargins)
+            if (keepLocalMargins || keepLocalFirstLine)
             {
                 definition.UsesInheritedNamedTabs = true;
                 definition.UsesInheritedNamedTabIndents = true;
@@ -850,9 +851,9 @@ internal sealed class TextStyles : IDisposable
         return true;
     }
 
-    public bool UseNamedBridgedTabs(TextStyleDefinition? definition, WordStyleFormat format, bool futureNote)
+    public bool UseNamedBridgedTabs(TextStyleDefinition? definition, WordStyleFormat format, NamedBridgedTabUse use)
     {
-        if (RelativeTabs || format.Paragraph is not { Left: > 0, Right: > 0, FirstLine: > 0,
+        if (RelativeTabs || format.Paragraph is not { Left: > 0, Right: > 0, FirstLine: >= 0,
                 Tabs: [{ Alignment: "left", Leader: "none", Position: > 0 }]
                     or [{ Alignment: "left", Leader: "none", Position: > 0 }, { Alignment: "center", Leader: "dot", Position: > 0 }] }
             || definition is not { NamedTabOwner: { NamedTabIndentAncestor: { } indentOwner,
@@ -864,18 +865,28 @@ internal sealed class TextStyles : IDisposable
                     && outerBridge.Patch == WordStyleFormat.Empty))
         { return false; }
 
-        if (definition == tabOwner) { return UseNamedTabs(definition, format); }
+        if (definition == tabOwner) { return format.Paragraph.FirstLine > 0 && UseNamedTabs(definition, format); }
         if (definition.Parent != tabOwner.Key.Name) { return false; }
 
         // A newly inserted note can reach this style through Return. Its local
         // spacing remains editable while its tab and indents stay on their owners.
         var local = definition.Patch.Paragraph;
-        var keepLocalMargins = futureNote && format.Paragraph.Tabs is { Count: 1 }
+        var keepLocalMargins = use == NamedBridgedTabUse.FutureNote && format.Paragraph.Tabs is { Count: 1 }
             && definition.PlainNamedLineChild && local.Before is > 0 && local.After == 0
             && definition.Patch == WordStyleFormat.Empty with
             { Paragraph = new() { Before = local.Before, After = 0, ContextualSpacing = false } };
-        return (keepLocalMargins || definition.Patch == WordStyleFormat.Empty || PassesNamedTabIndents(definition))
-            && UseNamedTabs(definition, format, keepLocalMargins);
+        // The child's first line belongs to that style. Its other indents and tab stops
+        // still follow their owners when the first custom stop lies after the line start.
+        var keepLocalFirstLine = use == NamedBridgedTabUse.ExistingNote
+            && local is { FirstLine: >= 0 and var firstLine, AutomaticFirstLineIndent: not true }
+            && tabOwner.Resolved?.Paragraph.FirstLine is > 0 and var ownerFirstLine && firstLine != ownerFirstLine
+            && format.Paragraph is { Left: { } left, Tabs: { Count: 2 } stops }
+            && left + (long)firstLine < stops[0].Position
+            && definition.Patch == WordStyleFormat.Empty with
+            { Paragraph = new() { FirstLine = firstLine, AutomaticFirstLineIndent = local.AutomaticFirstLineIndent } };
+        return (keepLocalFirstLine || format.Paragraph.FirstLine > 0
+                && (keepLocalMargins || definition.Patch == WordStyleFormat.Empty || PassesNamedTabIndents(definition)))
+            && UseNamedTabs(definition, format, keepLocalMargins, keepLocalFirstLine);
     }
 
     public bool UseNamedNoteEmphasis(TextStyleDefinition? definition, WordRunFormat format)
