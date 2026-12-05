@@ -1495,8 +1495,9 @@ empty style sections and preserve the generator as a workbook application proper
   respectively. Automatic worksheet-linked unstacked lines can use two independent value
   axes. Primary series precede secondary series, and both groups use one equally sized category
   range through a hidden category mirror. A source-linked date range can use automatic spacing
-  or whole-day intervals when the source leaves the hidden category mirror implicit. Other
-  dual-scale date settings and independently visible category axes require loss permission.
+  or whole-day or whole-month intervals when the source leaves the hidden category mirror implicit.
+  The major and minor intervals can be set independently and use the same unit when both are fixed.
+  Mixed units, yearly intervals and independently visible category axes require loss permission.
   Stacked and percentage lines require `chart:treat-empty-cells="use-zero"`. With loss permission,
   other stack policies use zero and rotated lines keep horizontal categories.
 - **Column and line combinations** keep ranges, paint and markers for clustered or stacked columns

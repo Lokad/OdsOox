@@ -1236,8 +1236,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     && style.DataLabel == default && style.Graphic == default;
                 worksheetSecondaryLine &= !manualPosition && !manualSize;
                 qualifiedDateLinePlot = worksheetSecondaryLine && secondaryXAxis is null
-                    && (secondaryYAxis is null || dateIntervals?.Major?.Unit is (null or ChartDateIntervalUnit.Days)
-                        && dateIntervals?.Minor?.Unit is (null or ChartDateIntervalUnit.Days))
+                    && (secondaryYAxis is null || SupportsDualDateIntervals(dateIntervals))
                     && !smooth && blankMode == ChartBlankMode.Gap;
                 var automaticClusteredColumns = worksheetDateColumn && qualifiedPlotAttributes && !plotVertical
                     && grouping == ChartGrouping.Standard && !manualPosition && !manualSize
@@ -1359,7 +1358,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             context.Unsupported(worksheetLine
                 ? secondarySeriesStart is not null
-                    ? "A dual-scale line date axis requires a shared source-linked calendar range, automatic spacing or whole-day intervals, straight series without trendlines, and an implicit hidden category mirror. The chart is omitted."
+                    ? "A dual-scale line date axis requires a shared source-linked calendar range, automatic spacing or whole-day or whole-month intervals in one unit, straight series without trendlines, and an implicit hidden category mirror. The chart is omitted."
                     : "A line date axis requires an automatic unstacked plot, straight series without trendlines, automatic spacing or intervals in whole days, months or years, and equal worksheet ranges with a linked date format. Text categories are used."
                 : "A column date axis requires an automatic clustered column plot, automatic spacing or intervals in whole days, months or years, and equal worksheet ranges with a linked date format. Text categories are used.");
         }
@@ -1515,6 +1514,14 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         };
 
         static bool HasDefaultColumnSpacing(ChartStyle? style) => style?.GapWidth is (null or 100) && style?.Overlap is (null or 0);
+
+        static bool SupportsDualDateIntervals(ChartDateIntervals? intervals)
+        {
+            var major = intervals?.Major?.Unit;
+            var minor = intervals?.Minor?.Unit;
+            return (major ?? minor) is (null or ChartDateIntervalUnit.Days or ChartDateIntervalUnit.Months)
+                && (major is null || minor is null || major == minor);
+        }
 
         bool TryReadDateInterval(string unitName, string valueName, out ChartDateInterval? interval)
         {

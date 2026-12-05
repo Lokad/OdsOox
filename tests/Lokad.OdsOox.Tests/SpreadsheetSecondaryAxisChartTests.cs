@@ -267,7 +267,29 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
     }
 
     [Theory]
+    [InlineData("whole months", "3", "1")]
+    [InlineData("monthly minor only", null, "2")]
+    public async Task DualLineCalendarKeepsAuthoredMonthlyIntervals(string profile, string? major, string minor)
+    {
+        using var source = await WithDualCalendarAsync(profile);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var date = Assert.Single(chart.Descendants(NativeChart + "dateAx"));
+        Assert.Equal(major, Value("majorUnit"));
+        Assert.Equal(major is null ? null : "months", Value("majorTimeUnit"));
+        Assert.Equal(minor, Value("minorUnit"));
+        Assert.Equal("months", Value("minorTimeUnit"));
+        var mirror = Assert.Single(chart.Descendants(NativeChart + "catAx"));
+        Assert.Equal("1", (string?)mirror.Element(NativeChart + "delete")?.Attribute("val"));
+
+        string? Value(string key) => (string?)date.Element(NativeChart + key)?.Attribute("val");
+    }
+
+    [Theory]
     [InlineData("months")]
+    [InlineData("years")]
     [InlineData("authored mirror")]
     [InlineData("detached format")]
     public async Task UnqualifiedDualCalendarsKeepTheChartOmissionDiagnostic(string profile)
@@ -298,11 +320,29 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
         MakeOrdinaryLines(chart);
         var category = chart.Descendants(Chart + "axis").First();
         category.SetAttributeValue(calc + "axis-type", "date");
-        if (profile is "days" or "months")
+        var majorUnit = profile switch
         {
-            category.AddFirst(new XElement(calc + "date-scale", new XAttribute(Chart + "major-interval-unit", profile),
-                new XAttribute(Chart + "major-interval-value", "3"), new XAttribute(Chart + "minor-interval-unit", "days"),
-                new XAttribute(Chart + "minor-interval-value", "1")));
+            "days" or "months" or "years" => profile,
+            "whole months" => "months",
+            _ => null
+        };
+        var minorUnit = profile switch
+        {
+            "days" or "months" => "days",
+            "whole months" or "monthly minor only" or "years" => "months",
+            _ => null
+        };
+        if (minorUnit is not null)
+        {
+            var scale = new XElement(calc + "date-scale");
+            if (majorUnit is not null)
+            {
+                scale.SetAttributeValue(Chart + "major-interval-unit", majorUnit);
+                scale.SetAttributeValue(Chart + "major-interval-value", "3");
+            }
+            scale.SetAttributeValue(Chart + "minor-interval-unit", minorUnit);
+            scale.SetAttributeValue(Chart + "minor-interval-value", profile == "monthly minor only" ? "2" : "1");
+            category.AddFirst(scale);
         }
         if (profile == "authored mirror") { AddCategoryMirror(chart, false).Attribute(calc + "axis-type")?.Remove(); }
         var style = chart.Descendants(Style + "style").Single(item => (string?)item.Attribute(Style + "name") == "Axis");
