@@ -896,7 +896,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                 if (reader.Depth == depth)
                 {
                     if (hasBookmark) { return !hasLink && spans == 0 && plainContent; }
-                    if (hasLink) { return spans == 0; }
+                    if (hasLink) { return !whitespaceSpan; }
                     // Retain the single whitespace-only span previously admitted on its own.
                     return whitespaceSpan ? spans == 1 && !plainText : spans != 0 || plainContent;
                 }

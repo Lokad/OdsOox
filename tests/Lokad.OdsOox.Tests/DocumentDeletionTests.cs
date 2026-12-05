@@ -148,14 +148,28 @@ public sealed class DocumentDeletionTests
     [InlineData("document", "")]
     [InlineData("footnote", "1")]
     [InlineData("endnote", "i")]
-    public async Task EarlierInsertionInADeletionKeepsBothLinkDestinations(string story, string citation)
+    public Task EarlierInsertionInADeletionKeepsBothLinkDestinations(string story, string citation) =>
+        AssertEarlierInsertionKeepsBothLinks(story, citation, "Cut ", "", null);
+
+    [Theory]
+    [InlineData("document", "")]
+    [InlineData("footnote", "1")]
+    [InlineData("endnote", "i")]
+    public Task EarlierInsertionInADeletionKeepsNamedTextBesideBothLinks(string story, string citation) =>
+        AssertEarlierInsertionKeepsBothLinks(story, citation,
+            "<text:span text:style-name='Historical'>Cut</text:span> ",
+            "<style:style style:name='Historical' style:family='text'>"
+            + "<style:text-properties fo:color='#9e184d' fo:font-style='italic'/></style:style>", "9E184D");
+
+    private static async Task AssertEarlierInsertionKeepsBothLinks(string story, string citation, string prefix,
+        string styles, string? color)
     {
         const string address = "https://example.test/stacked-review";
         const string target = """
             <text:p><text:bookmark-start text:name="live target"/>Target remains<text:bookmark-end text:name="live target"/></text:p>
             """;
-        const string historical = $"""
-            <text:p>Cut <text:a xlink:type="simple" xlink:href="{address}">web reference</text:a> with
+        var historical = $"""
+            <text:p>{prefix}<text:a xlink:type="simple" xlink:href="{address}">web reference</text:a> with
             <text:a xlink:href="#live%20target">local reference</text:a> ends. </text:p>
             """;
         const string date = "2026-11-16T12:00:00Z";
@@ -164,7 +178,7 @@ public sealed class DocumentDeletionTests
             + Start("b") + "Last " + End("b") + "After.</text:p>";
         var inBody = story == "document";
         var body = inBody ? paragraph : "<text:p>Call" + TextDocumentNoteTests.Note(story, citation, paragraph, "") + " tail.</text:p>";
-        using var input = Source(body + target, definitions, null);
+        using var input = Package(Content(body + target, definitions, null), styles, "");
         await DocumentOutputAssertions.Inspect(await ConvertBytes(input), path =>
         {
             using var zip = ZipFile.OpenRead(path);
@@ -186,6 +200,16 @@ public sealed class DocumentDeletionTests
                 deletion.Descendants(W + "fldChar").Select(field => (string?)field.Attribute(W + "fldCharType")));
             Assert.Equal("Cut web reference with local reference ends. ",
                 string.Concat(deletion.Descendants(W + "delText").Select(run => run.Value)));
+            if (color is not null)
+            {
+                var styled = Assert.Single(deletion.Elements(W + "r"), run => (string?)run.Element(W + "delText") == "Cut");
+                var runStyle = (string?)styled.Element(W + "rPr")?.Element(W + "rStyle")?.Attribute(W + "val");
+                Assert.NotNull(runStyle);
+                var definition = Assert.Single(Read(zip, "word/styles.xml").Descendants(W + "style"),
+                    style => (string?)style.Attribute(W + "styleId") == runStyle);
+                Assert.Equal(color, (string?)definition.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val"));
+                Assert.NotNull(definition.Element(W + "rPr")?.Element(W + "i"));
+            }
             if (zip.GetEntry($"word/_rels/{part}.rels") is not null)
             {
                 Assert.DoesNotContain(Read(zip, $"word/_rels/{part}.rels").Descendants(),
