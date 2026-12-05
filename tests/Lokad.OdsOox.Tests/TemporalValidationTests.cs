@@ -1510,6 +1510,53 @@ public sealed class TemporalValidationTests
         Assert.All(names, node => Assert.Equal("1", (string?)node.Attribute("hidden")));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Native1904SameSideColumnDateIntervalsKeepDisjointRectangles(bool calcProducer)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        var definitions = Rule("Above", "date", "-is-not-between([.D5],[.D2])", "true", "Entry.D8")
+            + Rule("Below", "date", "-is-not-between([.D18],[.D15])", "false", "Entry.D12")
+            + Rule("Near", "date", "-is-not-between([.D19],[.D17])", "true", "Entry.D20")
+            + Rule("Inside", "date", "-is-between([.D24],[.D27])", "true", "Entry.D30");
+        var rows = EmptyRows(7) + BoundCell("Above", true) + BoundCell("Above", true)
+            + EmptyRows(2) + BoundCell("Below", false) + BoundCell("Below", false)
+            + EmptyRows(6) + BoundCell("Near", true) + BoundCell("Near", true)
+            + EmptyRows(8) + BoundCell("Inside", false) + BoundCell("Inside", false);
+        using var source = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + definitions
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows));
+        if (calcProducer)
+        {
+            MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        }
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation").ToArray();
+        Assert.Equal(["D8:E9", "D12:D13", "D20:E21", "D30:D31"], rules.Select(node => (string?)node.Attribute("sqref")));
+        Assert.Equal(["notBetween", "notBetween", "notBetween", "between"], rules.Select(node => (string?)node.Attribute("operator")));
+        Assert.Equal(calcProducer ? ["1", "0", "0", "0"] : ["0", "0", "0", "0"], rules.Select(node => (string?)node.Attribute("allowBlank")));
+        Assert.All(rules, node => Assert.Equal("date", (string?)node.Attribute("type")));
+        var formulas = rules.Select(node => node.Element(ns + "formula1")?.Value).ToArray();
+        Assert.DoesNotContain("_OdsOox.T", formulas[2]);
+        Assert.DoesNotContain("_OdsOox.T", formulas[3]);
+        if (!calcProducer)
+        {
+            Assert.Null(zip.GetEntry("xl/worksheets/sheet2.xml"));
+            Assert.All(formulas, value => Assert.DoesNotContain("_OdsOox.T", value));
+            return;
+        }
+        Assert.Contains("MIN(IFERROR(0+INDIRECT(_OdsOox.T00001,0),0),IFERROR(0+INDIRECT(_OdsOox.T00002,0),0)", formulas[0]);
+        Assert.Contains("MIN(IFERROR(0+INDIRECT(_OdsOox.T00003,0),0),IFERROR(0+INDIRECT(_OdsOox.T00004,0),0)", formulas[1]);
+        var helper = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml");
+        Assert.Equal(["R[-6]C[0]", "R[-3]C[0]", "R[3]C[0]", "R[6]C[0]"],
+            helper.Descendants(ns + "v").Select(value => value.Value));
+
+        static string EmptyRows(int count)
+            => $"""<table:table-row table:number-rows-repeated="{count}"><table:table-cell/></table:table-row>""";
+    }
+
     [Fact]
     public async Task CalcFixedForeignTimeRectangleUsesTheCurrentCellAndKeepsSingleRowFallback()
     {

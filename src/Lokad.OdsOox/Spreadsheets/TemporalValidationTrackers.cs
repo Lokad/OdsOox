@@ -113,16 +113,28 @@ internal sealed partial class SpreadsheetValidations
             && lower is { FixedRow: false, FixedColumn: false, Row: 0, Column: < 0 }
             && upper is { FixedRow: false, FixedColumn: false, Row: 0, Column: > 0 };
 
+    private static bool IsSameSideColumnTemporalPair(OpenFormula.LocalValidationOffset first, OpenFormula.LocalValidationOffset second)
+        => first is { FixedRow: false, FixedColumn: false, Column: 0 }
+            && second is { FixedRow: false, FixedColumn: false, Column: 0 }
+            && first.Row != second.Row
+            && (first.Row < 0 && second.Row < 0 || first.Row > 0 && second.Row > 0);
+
     public (string Lower, string Upper)? GroupedTemporalBounds(ValidationCondition condition, ValidationRange binding,
         string sheet, string blankBound)
     {
         if (condition is not { GroupedTemporalOrigin: { } origin, First: LocalValidationOperand first, Second: LocalValidationOperand second }
-            || condition.Type == "date" && !formulas.DateCalendarSupported
-                && (!formulas.Date1904 || formulas.UsesR1C1StringReferences
-                    || !IsOpposedSameRowTemporalInterval(first.Offset, second.Offset, condition.Operator))
             || origin.Row != binding.FirstRow || origin.Column != binding.FirstColumn
             || !origin.Sheet.Equals(sheet, StringComparison.OrdinalIgnoreCase))
         { return null; }
+        var verticalDate1904 = false;
+        if (condition.Type == "date" && !formulas.DateCalendarSupported)
+        {
+            if (!formulas.Date1904 || formulas.UsesR1C1StringReferences) { return null; }
+            verticalDate1904 = condition.Operator == "notBetween" && IsSameSideColumnTemporalPair(first.Offset, second.Offset);
+            if (!verticalDate1904 && !IsOpposedSameRowTemporalInterval(first.Offset, second.Offset, condition.Operator))
+            { return null; }
+            if (verticalDate1904 && first.Offset.Row > second.Offset.Row) { (first, second) = (second, first); }
+        }
         var trackCalcCorners = calcProducer && SupportsDefaultCalendarA1TemporalTracker;
         var reversedCorners = trackCalcCorners && (IsOutsideCornerTemporalPair(second.Offset, first.Offset)
             || IsCrossedCornerTemporalPair(second.Offset, first.Offset));
@@ -130,6 +142,7 @@ internal sealed partial class SpreadsheetValidations
 
         var crossedCorners = trackCalcCorners && IsCrossedCornerTemporalPair(first.Offset, second.Offset);
         if (!FitsGroupedTemporalRange(condition.Type, first, binding)
+            || verticalDate1904 && second.Offset.Row < 0 && -second.Offset.Row <= binding.LastRow - binding.FirstRow
             || origin.Row + first.Offset.Row < 1 || origin.Column + first.Offset.Column < 1
             || binding.LastRow + second.Offset.Row > SheetGeometry.MaxRows || binding.LastColumn + second.Offset.Column > SheetGeometry.MaxColumns
             || crossedCorners && (origin.Column + second.Offset.Column < 1
