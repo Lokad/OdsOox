@@ -25,7 +25,8 @@ dotnet run --project tools/FixtureTool -c Release -f net11.0 -- replay-proposal 
 Pair each strict output with a lossy output using `-lossy` before the extension. The command
 writes `proposed-replay-entry.json` and any `strict-output-sizes-proposal.json` beside the
 outputs, with paths relative to the evidence root. Use the same relative layout in the
-`net10.0` evidence root, then compare both proposals and physical refusal hashes.
+`net10.0` evidence root, then compare both proposals and physical refusal hashes. Proposal
+JSON uses LF line endings on every host.
 
 ## Tests with distinct responsibilities
 

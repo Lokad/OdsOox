@@ -134,13 +134,14 @@ internal static class FixtureReplay
                 });
             }
         }
+        var proposalJson = new JsonSerializerOptions(json) { NewLine = "\n" };
         if (refusals.Count != 0)
         {
             await File.WriteAllTextAsync(Path.Combine(directory, "strict-output-sizes-proposal.json"),
-                JsonSerializer.Serialize(refusals, json) + "\n");
+                JsonSerializer.Serialize(refusals, proposalJson) + "\n");
         }
         await File.WriteAllTextAsync(Path.Combine(directory, "proposed-replay-entry.json"),
-            JsonSerializer.Serialize(new { workbooks, documents }, json) + "\n");
+            JsonSerializer.Serialize(new { workbooks, documents }, proposalJson) + "\n");
         return true;
     }
 
