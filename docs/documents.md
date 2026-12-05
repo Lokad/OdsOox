@@ -770,9 +770,10 @@ named-style edits. Writer can retain direct spacing from the second consecutive 
 or from a saved note's last terminal paragraph, then copy terminal spacing on the next Return.
 DOCX citation size and endnote pagination can differ.
 A creation style or its ordinary repeating successor can inherit named script fonts, languages,
-sizes and color when the Latin and East Asian sizes match. One complete local East Asian locale,
-East Asian face or complex-script face can remain independent. Word can carry a typed locale into the next
-paragraph and render newly typed Arabic at the shared size in left-to-right notes.
+sizes and color when the Latin and East Asian sizes match. A complete local East Asian locale,
+an East Asian or complex-script face, or an absolute complex-script size can remain independent.
+Word can carry a typed locale into the next paragraph and render newly typed Arabic at the
+shared size in left-to-right notes.
 A named style that adds only an exact or minimum line height keeps it editable in direct note
 continuations. An immediate child can add a positive top margin and zero bottom margin with
 contextual spacing off. The first, numbered paragraph keeps its direct line spacing.

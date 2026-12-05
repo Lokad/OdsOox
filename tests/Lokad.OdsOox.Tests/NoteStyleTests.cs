@@ -115,6 +115,10 @@ public sealed class NoteStyleTests
     [InlineData("endnote", "i", "Create", "face", true)]
     [InlineData("footnote", "1", "Create", "asian-face", true)]
     [InlineData("endnote", "i", "Follow", "asian-face", true)]
+    [InlineData("footnote", "1", "Create", "complex-size", true)]
+    [InlineData("endnote", "i", "Follow", "complex-size", true)]
+    [InlineData("footnote", "1", "Follow", "size-dual", false)]
+    [InlineData("endnote", "i", "Create", "size-relative", false)]
     [InlineData("footnote", "1", "Follow", "dual", false)]
     [InlineData("endnote", "i", "Create", "asian-dual", false)]
     [InlineData("endnote", "i", "Create", "partial-locale", false)]
@@ -124,11 +128,16 @@ public sealed class NoteStyleTests
         const string locale = """ style:language-asian="ko" style:country-asian="KR" """;
         const string face = """ style:font-family-complex="FreeMono" """;
         const string asianFace = """ style:font-family-asian="MS PGothic" """;
+        const string complexSize = """ style:font-size-complex="21pt" """;
+        var size = profile switch { "complex-size" or "size-dual" => "42", "size-relative" => "68", _ => "34" };
         var attributes = profile switch
         {
             "locale" => locale,
             "face" => face,
             "asian-face" => asianFace,
+            "complex-size" => complexSize,
+            "size-dual" => complexSize + locale,
+            "size-relative" => """ style:font-size-complex="200%" """,
             "dual" => locale + face,
             "asian-dual" => locale + asianFace,
             _ => """ style:language-asian="ko" """
@@ -160,7 +169,7 @@ public sealed class NoteStyleTests
         Assert.Equal((string?)NamedStyle("Owner").Attribute(W + "styleId"),
             (string?)NamedStyle(editedStyle).Element(W + "basedOn")?.Attribute(W + "val"));
         var peer = Run("Peer");
-        Assert.Equal("34", (string?)peer.Element(W + "szCs")?.Attribute(W + "val"));
+        Assert.Equal(size, (string?)peer.Element(W + "szCs")?.Attribute(W + "val"));
         Assert.Equal("233F65", (string?)Run("Owner").Element(W + "color")?.Attribute(W + "val"));
         if (eligible)
         {
@@ -170,6 +179,7 @@ public sealed class NoteStyleTests
             {
                 "face" => ("rFonts", "cs", "FreeMono"),
                 "asian-face" => ("rFonts", "eastAsia", "MS PGothic"),
+                "complex-size" => ("szCs", "val", size),
                 _ => ("lang", "eastAsia", "ko-KR")
             };
             Assert.Equal(W + elementName, property.Name);
@@ -178,10 +188,10 @@ public sealed class NoteStyleTests
         }
         else
         {
-            Assert.Equal("34", (string?)child.Element(W + "szCs")?.Attribute(W + "val"));
+            Assert.Equal(size, (string?)child.Element(W + "szCs")?.Attribute(W + "val"));
             Assert.Equal("ar-SA", (string?)child.Element(W + "lang")?.Attribute(W + "bidi"));
-            Assert.Equal(profile is "dual" or "asian-dual" ? "ko-KR" : "ko-JP",
-                (string?)child.Element(W + "lang")?.Attribute(W + "eastAsia"));
+            var asianLocale = profile switch { "size-relative" => "ja-JP", "partial-locale" => "ko-JP", _ => "ko-KR" };
+            Assert.Equal(asianLocale, (string?)child.Element(W + "lang")?.Attribute(W + "eastAsia"));
             Assert.Equal(profile == "asian-dual" ? "MS PGothic" : "IPAGothic",
                 (string?)child.Element(W + "rFonts")?.Attribute(W + "eastAsia"));
         }

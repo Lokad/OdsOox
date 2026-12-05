@@ -343,6 +343,9 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 var run = child.Patch.Run;
                 var aliases = child.FontAliases;
                 if (run == empty && !aliases.Any) { return empty; }
+                if (!aliases.Any && run.ComplexSize is { Relative: false } complexSize
+                    && complexSize == format.Run.ComplexSize && run == empty with { ComplexSize = complexSize })
+                { return run; }
                 if (!aliases.Any && run.AsianLanguage is { Code: not null, Script: null, Country: not null, Tag: null } language
                     && language == format.Run.AsianLanguage && run == empty with { AsianLanguage = language })
                 { return run; }
