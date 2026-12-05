@@ -870,6 +870,59 @@ public sealed class TemporalValidationTests
     }
 
     [Theory]
+    [InlineData(false, false, false, true, true)]
+    [InlineData(false, true, false, true, true)]
+    [InlineData(true, false, false, true, true)]
+    [InlineData(true, true, false, true, true)]
+    [InlineData(false, false, true, true, false)]
+    [InlineData(true, false, false, false, false)]
+    public async Task OpposedSameRowCalcTimeNotBetweenTracksOnlyDisjointBounds(bool allow, bool reversed,
+        bool overlap, bool calcProducer, bool tracked)
+    {
+        var right = overlap ? ".E6" : ".H6";
+        var endpoints = reversed ? $"[{right}],[.B6]" : $"[.B6],[{right}]";
+        var interval = Rule("Interval", "time", $"-is-not-between({endpoints})", allow ? "true" : "false", "Entry.D6");
+        var rows = "<table:table-row table:number-rows-repeated=\"5\"/>" + BoundCell("Interval", true);
+        if (allow) { rows += BoundCell("Interval", true); }
+        using var source = SpreadsheetStyleTests.Package("", "",
+            $"<table:content-validations>{interval}</table:content-validations>" + SpreadsheetValidationTests.Table(rows));
+        if (calcProducer)
+        {
+            MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        }
+        await SpreadsheetCommentTests.Check(source, zip =>
+        {
+            var ns = SpreadsheetPrintTests.S;
+            var target = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+            Assert.Equal("time", (string?)target.Attribute("type"));
+            Assert.Equal("notBetween", (string?)target.Attribute("operator"));
+            Assert.Equal(allow ? "D6:E7" : "D6:E6", (string?)target.Attribute("sqref"));
+            Assert.Equal(allow ? "1" : "0", (string?)target.Attribute("allowBlank"));
+            var formulas = target.Elements().Select(f => f.Value).ToArray();
+            if (!tracked)
+            {
+                Assert.All(formulas, value => Assert.DoesNotContain("_OdsOox.T", value));
+                Assert.Null(zip.GetEntry("xl/worksheets/sheet2.xml"));
+                return;
+            }
+            const string x = "INDIRECT(ADDRESS(ROW(),COLUMN(),4))";
+            const string l = "INDIRECT(_OdsOox.T00001,0)";
+            const string u = "INDIRECT(_OdsOox.T00002,0)";
+            var conditional = $"IF(ISTEXT({l})+ISTEXT({u}),{x},";
+            var endpointsFormula = $"(IFERROR(0+{l},0),IFERROR(0+{u},0)))";
+            var blank = allow ? "1" : "NA()";
+            Assert.Equal($"IF(ISBLANK({x}),{blank},{conditional}MIN{endpointsFormula})", formulas[0]);
+            var upper = $"{conditional}MAX{endpointsFormula}";
+            Assert.Equal(allow ? $"IF(ISBLANK({x}),1,{upper})" : upper, formulas[1]);
+            Assert.All(formulas, value => Assert.InRange(value.Length + 1, 1, 255));
+            var cells = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml").Descendants(ns + "c").ToArray();
+            Assert.Equal(["R[0]C[-2]", "R[0]C[4]"], cells.Select(c => c.Element(ns + "v")?.Value));
+            Assert.Contains("COLUMN('Entry'!$B$6)-COLUMN('Entry'!$D$6)", cells[0].Element(ns + "f")?.Value);
+            Assert.Contains("COLUMN('Entry'!$H$6)-COLUMN('Entry'!$D$6)", cells[1].Element(ns + "f")?.Value);
+        });
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task VerticalTimeIntervalTracksBothSameRowBoundsAndKeepsItsBlankPolicy(bool allow)

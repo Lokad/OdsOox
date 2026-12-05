@@ -306,7 +306,8 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             && lower is LocalValidationOperand left && upper is LocalValidationOperand right
             && (IsOpposedSameRowTemporalInterval(left.Offset, right.Offset, op)
                 || op == "notBetween" && IsSameSideColumnTemporalPair(left.Offset, right.Offset));
-        var groupedOrigin = (recipientDate || defaultForeignRecipientDate || trackedDate1904 || trackTemporal
+        var groupedOrigin = (recipientDate || defaultForeignRecipientDate || trackedDate1904
+            || IsOpposedSameRowTimeNotBetween(type, op, lower, upper) || trackTemporal
             && IsGroupedTemporalTracker(lower, upper, op, allowEmpty, type == "time" || defaultDate))
             && localOrigin is { } location && formulas.ValidationSourceSheet(location.Sheet) is { } owner
             ? location with { Sheet = owner } : (OpenFormula.LocalValidationBase?)null;
