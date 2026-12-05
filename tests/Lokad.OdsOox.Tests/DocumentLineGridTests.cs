@@ -78,7 +78,19 @@ public sealed class DocumentLineGridTests
         AssertGrid(Assert.Single(document.Descendants(W + "docGrid")), "480");
         var body = document.Descendants(W + "p").ToArray();
         Assert.Equal(new[] { "Free", "Snapped", "Default" }, body.Select(TextDocumentConversionTests.Text));
-        Assert.Equal(new string?[] { "0", "1", null }, body.Select(p => (string?)p.Element(W + "pPr")?.Element(W + "snapToGrid")?.Attribute(W + "val")));
+        Assert.All(body, p => Assert.Null(p.Element(W + "pPr")?.Element(W + "snapToGrid")));
+        var styles = TextDocumentConversionTests.Read(package, "word/styles.xml");
+        var owner = NamedStyle("Free");
+        var child = NamedStyle("FreeChild");
+        var overrideStyle = NamedStyle("Snapped");
+        Assert.Equal("0", (string?)owner.Element(W + "pPr")?.Element(W + "snapToGrid")?.Attribute(W + "val"));
+        Assert.Null(child.Element(W + "pPr")?.Element(W + "snapToGrid"));
+        Assert.Equal((string?)owner.Attribute(W + "styleId"), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal("1", (string?)overrideStyle.Element(W + "pPr")?.Element(W + "snapToGrid")?.Attribute(W + "val"));
+        Assert.Equal((string?)owner.Attribute(W + "styleId"), (string?)overrideStyle.Element(W + "basedOn")?.Attribute(W + "val"));
+
+        XElement NamedStyle(string name) => Assert.Single(styles.Descendants(W + "style"),
+            style => (string?)style.Element(W + "name")?.Attribute(W + "val") == name);
     }
 
     [Theory]

@@ -337,6 +337,8 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
             { context.Invalid("The layout grid line count must be a positive integer."); }
         }
         if (!enabled) { return 0; }
+        if (!pages.UsesWordGridMetrics || rubyHeight != 0 || baseHeight is null || display || print)
+        { pages.DeclareUnqualifiedLineGrid(); }
         if (baseHeight is not { } body || rubyHeight is not { } ruby)
         {
             xml.Unsupported("A line grid requires explicit base and ruby heights for native preservation. Lossy conversion omits the grid.");

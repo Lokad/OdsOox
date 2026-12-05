@@ -885,6 +885,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             UsesNamedKeepLines = ordinaryBody && !pages.HasUnmappedPageWritingMode
                 && nativeBase.KeepLines == true && styles.UseNamedKeepLines(definition, format),
             NamedAlignment = namedAlignment,
+            UsesNamedGridSnap = ordinaryBody && layouts.SingleSection && !layouts.MultipleColumns
+                && layouts.Final?.Page.LinePitch is not null && !pages.HasUnqualifiedLineGrid
+                && !pages.HasUnmappedPageWritingMode && styles.UseNamedGridSnap(definition, format),
             UsesNamedTabs = usesNamedTabs,
             InheritsNamedNoteMargins = inheritsNamedNoteMargins,
             HasLocalGlyphAlignment = nativeDefinition != definition && definition?.Patch.Paragraph.GlyphAlignment is not null,
@@ -1701,6 +1704,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         public bool OrdinaryBody { get; init; }
         public bool UsesNamedKeepNext { get; init; }
         public bool UsesNamedKeepLines { get; init; }
+        public bool UsesNamedGridSnap { get; init; }
         public NamedAlignmentUse NamedAlignment { get; init; }
         public bool UsesNamedTabs { get; init; }
         public bool InheritsNamedNoteMargins { get; init; }
@@ -1719,6 +1723,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if (UseStyleIndents) { paragraph = paragraph with { Left = null, Right = null, FirstLine = null }; }
             if (UsesNamedKeepNext) { paragraph = paragraph with { KeepNext = null }; }
             if (UsesNamedKeepLines) { paragraph = paragraph with { KeepLines = null }; }
+            if (UsesNamedGridSnap) { paragraph = paragraph with { SnapToGrid = null }; }
             if (NamedAlignment != NamedAlignmentUse.None)
             {
                 paragraph = paragraph with

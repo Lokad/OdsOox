@@ -103,6 +103,7 @@ internal sealed class DocumentPageStyles : IDisposable
     public bool HasNumberedPageRestarts { get; private set; }
     public bool HasLeftOrRightPageLayouts { get; private set; }
     public bool HasUnmappedPageWritingMode { get; private set; }
+    public bool HasUnqualifiedLineGrid { get; private set; }
     public bool EvenAndOddHeaders => Stories.Even || HasNumberedPageRestarts;
     public bool MirrorMargins => selectedMirroring == true;
     public bool UsesWordGridMetrics { get; }
@@ -128,6 +129,7 @@ internal sealed class DocumentPageStyles : IDisposable
     public void RequireNumberedPageRestart() => HasNumberedPageRestarts = true;
     public void DeclareLeftOrRightPageLayout() => HasLeftOrRightPageLayouts = true;
     public void DeclareUnmappedPageWritingMode() => HasUnmappedPageWritingMode = true;
+    public void DeclareUnqualifiedLineGrid() => HasUnqualifiedLineGrid = true;
 
     public void SetLineNumbering(DocumentLineNumbering value)
     {

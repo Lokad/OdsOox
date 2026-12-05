@@ -311,6 +311,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool HasNamedKeepLinesOverride { get; set; }
     public bool HasPlainNamedKeepLinesChild { get; set; }
     public bool UsesInheritedNamedKeepLines { get; set; }
+    public bool UsesInheritedNamedGridSnap { get; set; }
     public TextStyleDefinition? NamedAlignmentOwner { get; set; }
     public bool HasPlainNamedRightAlignmentChain { get; set; }
     public bool HasNamedAlignmentOverride { get; set; }
@@ -705,6 +706,22 @@ internal sealed class TextStyles : IDisposable
             if (definition.Parent != owner.Key.Name) { return false; }
             definition.UsesInheritedNamedKeepLines = true;
         }
+        return true;
+    }
+
+    public bool UseNamedGridSnap(TextStyleDefinition? definition, WordStyleFormat format)
+    {
+        if (definition is not { Key.Scope: TextStyleScope.Named }
+            || format is not { ListStyle: null, DefaultOutline: null,
+                Paragraph: { SnapToGrid: not null, Direction: not ParagraphDirection.RightToLeft,
+                    LineSpacing: null or { Rule: WordLineSpacingRule.Auto, Value: 240, HasCompetingLeading: false },
+                    Tabs: null, Borders: null, AutomaticFirstLineIndent: not true } })
+        { return false; }
+        if (definition.Patch.Paragraph.SnapToGrid is not null) { return true; }
+        if (definition.Patch != WordStyleFormat.Empty
+            || FindNamed(true, definition.Parent)?.Patch.Paragraph.SnapToGrid is null)
+        { return false; }
+        definition.UsesInheritedNamedGridSnap = true;
         return true;
     }
 
