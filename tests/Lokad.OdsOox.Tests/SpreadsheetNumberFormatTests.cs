@@ -342,11 +342,48 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData("hi", "IN", "\u0967", "4000439")]
+    [InlineData("mr", "IN", "\u0967", "400044E")]
+    [InlineData("ne", "NP", "\u0967", "4000461")]
+    [InlineData("bn", "IN", "\u09e7", "5000445")]
+    [InlineData("bn", "BD", "\u09e7", "5000845")]
+    [InlineData("gu", "IN", "\u0ae7", "7000447")]
+    public Task IndicMillisecondClocksKeepTypedTimesAndFormula(string language, string country, string digit, string lcid)
+    {
+        const string clock = """
+            <number:hours number:style="long"/><number:text>:</number:text>
+            <number:minutes number:style="long"/><number:text>:</number:text>
+            <number:seconds number:style="long" number:decimal-places="3"/>
+            """;
+        var styles = "<office:automatic-styles>" + IndicStyle("N", "time", clock, language, country, digit, "short")
+            + "</office:automatic-styles>";
+        return WithOutput("", styles, Table("""
+            <table:table-cell table:style-name="CellN" office:value-type="time" office:time-value="PT42.1875S"/>
+            <table:table-cell table:style-name="CellN" table:formula="of:=[.A1]+(0.0001220703125)"
+              office:value-type="time" office:time-value="PT52.734375S"/>
+            """), zip =>
+        {
+            var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+            Assert.Equal(new[] { "0.00048828125", "0.0006103515625" }, cells.Select(cell => cell.Element(Main + "v")?.Value));
+            Assert.All(cells, cell =>
+            {
+                Assert.Equal("n", cell.Attribute("t")?.Value);
+                Assert.Equal($"[$-{lcid}]" + @"hh\:mm\:ss.000", Code(zip, cell));
+            });
+            Assert.Equal("A1+(0.0001220703125)", cells[1].Element(Main + "f")?.Value);
+        });
+    }
+
+    [Theory]
     [InlineData("number", "<number:scientific-number number:decimal-places=\"2\"/>", "hi", "IN", "१", "short")]
     [InlineData("number", "<number:number number:decimal-places=\"2\" number:grouping=\"true\"/>", "ne", "NP", "१", "short")]
     [InlineData("number", "<number:number number:decimal-places=\"2\"/>", "bn", "BD", "१", "short")]
     [InlineData("number", "<number:number number:decimal-places=\"2\"/>", "mr", "IN", "१", "long")]
     [InlineData("time", "<number:hours number:style=\"long\"/>", "bn", "IN", "১", "short")]
+    [InlineData("time", """<number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/>""", "hi", "IN", "\u0967", "short")]
+    [InlineData("time", """<number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long"/>""", "gu", "IN", "\u0ae7", "short")]
+    [InlineData("time", """<number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long" number:decimal-places="2"/>""", "bn", "BD", "\u09e7", "short")]
+    [InlineData("number", """<number:number number:decimal-places="2"/>""", "gu", "IN", "\u0ae7", "short")]
     [InlineData("currency", "<number:currency-symbol number:language=\"hi\" number:country=\"IN\">₹</number:currency-symbol><number:number number:decimal-places=\"2\" number:grouping=\"true\"/>", "hi", "IN", "१", "short")]
     [InlineData("currency", "<number:currency-symbol number:language=\"en\" number:country=\"US\">$</number:currency-symbol><number:number number:decimal-places=\"2\"/>", "bn", "BD", "১", "short")]
     public async Task IndicDigitsRetainUnsupportedPictureAndSelectorDiagnostics(string family, string fields,

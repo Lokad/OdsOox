@@ -649,16 +649,17 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             }
             else { Unsupported(UnsupportedDigitSystem); }
         }
-        else if (digits is DigitSystem.Devanagari or DigitSystem.Bengali)
+        else if (digits is DigitSystem.Devanagari or DigitSystem.Bengali or DigitSystem.Gujarati)
         {
             var literalCurrency = $"\"{indicCurrencySymbol}\"";
             var qualifiedCurrency = explicitIndicCurrencySymbol
                 && (mainCode == literalCurrency + "0.00"
                     || mainCode == literalCurrency + "\" \"0.00"
                     || mainCode == "0.00\" \"" + literalCurrency);
-            var qualified = (kind, mainCode) is (NumberFormatKind.Number, "0.00")
-                or (NumberFormatKind.Percentage, "0.00%")
-                or (NumberFormatKind.Time, """hh":"mm":"ss""") || qualifiedCurrency;
+            var millisecondClock = (kind, mainCode) is (NumberFormatKind.Time, """hh":"mm":"ss.000""") && fill is null;
+            var qualified = millisecondClock || digits != DigitSystem.Gujarati
+                && ((kind, mainCode) is (NumberFormatKind.Number, "0.00") or (NumberFormatKind.Percentage, "0.00%")
+                    or (NumberFormatKind.Time, """hh":"mm":"ss""") || qualifiedCurrency);
             if (qualified && !omittedFields && context.WarningsReported == initialWarnings)
             {
                 if (qualifiedCurrency)
@@ -666,8 +667,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     mainCode = mainCode.Replace(literalCurrency, $"[${indicCurrencySymbol}-{locale}]", StringComparison.Ordinal)
                         .Replace("\" \"", "\\ ", StringComparison.Ordinal);
                 }
-                locale = (digits == DigitSystem.Devanagari ? "4000" : "5000") + locale;
-                if (kind == NumberFormatKind.Time) { mainCode = "hh:mm:ss"; }
+                locale = (digits switch
+                {
+                    DigitSystem.Devanagari => "4000",
+                    DigitSystem.Bengali => "5000",
+                    _ => "7000"
+                }) + locale;
+                if (kind == NumberFormatKind.Time) { mainCode = millisecondClock ? @"hh\:mm\:ss.000" : "hh:mm:ss"; }
             }
             else { Unsupported(UnsupportedDigitSystem); }
         }
@@ -1026,7 +1032,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         return 0;
     }
 
-    private enum DigitSystem { Western, Thai, ArabicIndic, Persian, Burmese, Devanagari, Bengali, Fullwidth }
+    private enum DigitSystem { Western, Thai, ArabicIndic, Persian, Burmese, Devanagari, Bengali, Gujarati, Fullwidth }
 
     private static string? IndicCurrencySymbol(string? locale) => locale switch
     {
@@ -1077,6 +1083,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 || locale == "461" && Matches("ne", "NP"))) { return DigitSystem.Devanagari; }
             if (format == "\u09e7" && (locale == "445" && Matches("bn", "IN") || locale == "845" && Matches("bn", "BD")))
             { return DigitSystem.Bengali; }
+            if (kind == NumberFormatKind.Time && format == "\u0ae7" && locale == "447" && Matches("gu", "IN"))
+            { return DigitSystem.Gujarati; }
         }
         context.Unsupported(UnsupportedDigitSystem);
         return DigitSystem.Western;
