@@ -34,7 +34,7 @@ internal sealed partial class OpenFormula
             && TryCompileLiveOrderedImplicitReduction(call, reference) is { } implicitReduction) { return implicitReduction; }
         if (wholeCell && TryCompileLiveOrderedCriteria(call, reference, sum) is { } ordered) { return ordered; }
         if (wholeCell && TryCompileLiveNumericEquality(call, reference, bounds) is { } equality) { return equality; }
-        if (wholeCell && TryCompileCertifiedTextNumericCountIf(call, reference) is { } certified) { return certified; }
+        if (wholeCell && TryCompileCertifiedTextNumericCountIf(call, reference, bounds) is { } certified) { return certified; }
         if (wholeCell && TryCompileLiveCellCriterion(call, reference, sum, bounds, sumBounds) is { } live) { return live; }
         var predicate = CriteriaPredicate(call.Arguments[1], reference, out var predicateDepth);
         if (predicate is null) { return null; }
@@ -71,9 +71,7 @@ internal sealed partial class OpenFormula
         if (call.Name != "COUNTIF" || !IsCalcWorksheetFormula()
             || !IsDirectLocalCriteriaArea(call.Arguments[0]))
         { return null; }
-        var rows = bounds.Last.Row - bounds.First.Row;
-        var columns = bounds.Last.Column - bounds.First.Column;
-        if (rows < 0 || columns < 0 || rows == 0 && columns == 0) { return null; }
+        if (!IsForwardCriteriaArea(bounds)) { return null; }
 
         if (ReadBareNumericCriterion(call, 1) is not { } criterion) { return null; }
 
@@ -86,26 +84,37 @@ internal sealed partial class OpenFormula
 
         var scope = new LetScope("_xlpm.numeric.", nested: false);
         var number = scope.Bind("raw", input);
-        const string row = "_xlpm.numeric.row";
-        const string column = "_xlpm.numeric.column";
-        var horizontal = rows == 0;
-        var rectangle = rows != 0 && columns != 0;
-        var position = horizontal ? $"INDEX({range},1,{row})"
-            : $"INDEX({range},{row},{(rectangle ? column : "1")})";
-        var entry = new LetScope(scope.Prefix, nested: false);
-        var sample = entry.Bind("value", position);
-        var typed = entry.Finish(BareNumericCriteriaMatch(sample, number), logical: false, out _);
-
-        // Query the live reference for blankness before binding its value.
-        // An absent cell would otherwise materialize as zero.
-        var mapped = Count(row, horizontal ? "COLUMNS" : "ROWS", $"IF(ISBLANK({position}),0,{typed})");
-        // Each column produces a scalar count. Neither MAP needs a vector as long as the area.
-        if (rectangle) { mapped = Count(column, "COLUMNS", mapped); }
+        var mapped = MapCriteriaAreaCount(range, bounds, position =>
+        {
+            var entry = new LetScope(scope.Prefix, nested: false);
+            var sample = entry.Bind("value", position);
+            return entry.Finish(BareNumericCriteriaMatch(sample, number), logical: false, out _);
+        });
         var excel = scope.Finish($"IF(ISERROR({number}),{number},{GuardCriteriaReference(references, mapped)})", logical: false, out _);
         var expression = GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF({CalcRegexAvailable},{calc},{excel})");
         if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
         arrayFormula = true;
         return expression;
+    }
+
+    private static bool IsForwardCriteriaArea(FormulaArea area)
+        => area.First.Row <= area.Last.Row && area.First.Column <= area.Last.Column
+            && (area.First.Row != area.Last.Row || area.First.Column != area.Last.Column);
+
+    private static string MapCriteriaAreaCount(string range, FormulaArea bounds, Func<string, string> match)
+    {
+        const string row = "_xlpm.numeric.row";
+        const string column = "_xlpm.numeric.column";
+        var horizontal = bounds.First.Row == bounds.Last.Row;
+        var rectangle = !horizontal && bounds.First.Column != bounds.Last.Column;
+        var position = horizontal ? $"INDEX({range},1,{row})"
+            : $"INDEX({range},{row},{(rectangle ? column : "1")})";
+
+        // Query the live reference for blankness before binding its value.
+        // An absent cell would otherwise materialize as zero.
+        var mapped = Count(row, horizontal ? "COLUMNS" : "ROWS", $"IF(ISBLANK({position}),0,{match(position)})");
+        // Each column produces a scalar count. Neither MAP needs a vector as long as the area.
+        return rectangle ? Count(column, "COLUMNS", mapped) : mapped;
 
         string Count(string index, string dimension, string body)
         {
@@ -114,10 +123,10 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private string? TryCompileCertifiedTextNumericCountIf(MappedCall call, string range)
+    private string? TryCompileCertifiedTextNumericCountIf(MappedCall call, string range, FormulaArea bounds)
     {
         if (call.Name != "COUNTIF" || !IsCalcWorksheetFormula()
-            || !IsLocalCriteriaVector(call.Arguments[0], out _))
+            || !IsDirectLocalCriteriaArea(call.Arguments[0]) || !IsForwardCriteriaArea(bounds))
         { return null; }
 
         var (start, end) = Unwrap(call.Arguments[1]);
@@ -126,7 +135,6 @@ internal sealed partial class OpenFormula
         { return null; }
 
         const string raw = "_xlpm.numeric.raw";
-        const string row = "_xlpm.numeric.row";
         var scope = new LetScope("_xlpm.cert.", nested: false);
         scope.BindName(raw, criterion.Input);
         var magnitude = scope.Bind("mag", $"ABS({raw})");
@@ -150,13 +158,14 @@ internal sealed partial class OpenFormula
         var spelling = new LetScope(scope.Prefix, nested: false);
         var text = spelling.Bind("text", $$"""IF({{raw}}<0,"-","")&IF({{kind}}=1,{{integers}},{{fractions}})""");
 
-        var position = $"INDEX({range},{row},1)";
-        var entry = new LetScope("_xlpm.numeric.", nested: false);
-        var sample = entry.Bind("value", position);
-        var fromText = $"IF(ISTEXT({sample}),--EXACT({sample},{text}),0)";
-        var typed = entry.Finish(TypedNumericCriteriaMatch(sample, raw, fromText), logical: false, out _);
-        var point = FutureCall("LAMBDA", [row, $"IF(ISBLANK({position}),0,{typed})"]);
-        var count = spelling.Finish($"SUM(_xlfn.MAP(_xlfn.SEQUENCE(ROWS({range})),{point}))", logical: false, out _);
+        var mapped = MapCriteriaAreaCount(range, bounds, position =>
+        {
+            var entry = new LetScope("_xlpm.numeric.", nested: false);
+            var sample = entry.Bind("value", position);
+            var fromText = $"IF(ISTEXT({sample}),--EXACT({sample},{text}),0)";
+            return entry.Finish(TypedNumericCriteriaMatch(sample, raw, fromText), logical: false, out _);
+        });
+        var count = spelling.Finish(mapped, logical: false, out _);
         var native = NativeCall(call.Name, [range, "\"=\"" + "&" + criterion.Input]);
         var result = scope.Finish($"IF({kind}=0,NA(),IF({CalcRegexAvailable},{native},{count}))", logical: false, out _);
         var guardedRange = GuardCriteriaReference($"ISREF({range})", result);

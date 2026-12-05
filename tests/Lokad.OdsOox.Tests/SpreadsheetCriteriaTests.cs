@@ -844,9 +844,12 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
-    [InlineData("[.A2:.A3]", true)]
-    [InlineData("[.A2:.B3]", false)]
-    public async Task CalcCountIfCertifiesConcatenatedEqualityInLocalColumns(string range, bool live)
+    [InlineData("[.A2:.A3]", "A2:A3", "ROWS(A2:A3)", "_xlpm.numeric.row,1")]
+    [InlineData("[.A2:.B2]", "A2:B2", "COLUMNS(A2:B2)", "1,_xlpm.numeric.row")]
+    [InlineData("[.A2:.B3]", "A2:B3", "COLUMNS(A2:B3)", "_xlpm.numeric.row,_xlpm.numeric.column")]
+    [InlineData("[.A2]", "A2", "", "")]
+    public async Task CalcCountIfCertifiesConcatenatedEqualityInLocalAreas(
+        string range, string cells, string dimension, string indices)
     {
         using var input = Input($$"""COUNTIF({{range}};"="&N([.F2]))""");
         MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
@@ -858,6 +861,7 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
         Assert.Equal(193, refused.Length);
         var message = Assert.Single(sink.Diagnostics).Message;
+        var live = dimension.Length != 0;
         Assert.Contains(live ? "Other live thresholds return #N/A" : "dynamic criteria are omitted", message);
 
         input.Position = 0;
@@ -877,6 +881,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
             Assert.Contains("(_xlpm.cert.units/100)*_xlpm.cert.scale", formula.Value);
             Assert.Contains("IF(_xlpm.cert.kind=0,NA(),IF(", formula.Value);
             Assert.Contains("EXACT(_xlpm.numeric.value,_xlpm.cert.text)", formula.Value);
+            Assert.Contains($"SUM(_xlfn.MAP(_xlfn.SEQUENCE({dimension})", formula.Value);
+            Assert.Contains($"IF(ISBLANK(INDEX({cells},{indices})),0,", formula.Value);
         }
         else { Assert.Null(cell.Element(S + "f")); }
         Assert.Equal("999", cell.Element(S + "v")?.Value);

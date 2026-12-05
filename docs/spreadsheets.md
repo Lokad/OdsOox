@@ -1108,9 +1108,9 @@ row, column or rectangle of multiple cells. It compares numbers and logicals, sk
 blanks, text and range errors, and
 checks a criterion error before `#REF!` for a deleted range. With loss permission,
 explicit `"="&N(local cell)` in standalone `COUNTIF` over multiple cells in a
-direct local column also matches text in Calc's exact numeric spelling. The live threshold must be an
-exact integer of magnitude below 2^53 or match the binary value of a multiple
-of 0.01 with magnitude below 10^12. Text uses the active editor's decimal
+direct local row, column or rectangle also matches text in Calc's exact numeric
+spelling. The live threshold must be an exact integer of magnitude below 2^53
+or match the binary value of a multiple of 0.01 with magnitude below 10^12. Text uses the active editor's decimal
 separator. Other live thresholds return `#N/A`.
 Unsupported areas and uses of this criterion in other functions keep the saved result.
 
