@@ -74,7 +74,18 @@ public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassF
     [Theory]
     [InlineData("XMATCH", "[.F2];[.A2:.A11];0;IF([.F3];1;-1)", "IF(F3*1,1,-1)")]
     [InlineData("XLOOKUP", "[.F2];[.A2:.A11];[.B2:.B11];[.G2];0;IF([.F3];-1;1)", "IF(F3*1,-1,1)")]
-    public async Task CalcExactLookupKeepsTheLocalFirstOrLastControlLive(string name, string operands, string mode)
+    public Task CalcExactLookupKeepsTheLocalFirstOrLastControlLive(string name, string operands, string mode)
+        => AssertLiveDirection(name, operands, mode, "A2:A11", null);
+
+    [Theory]
+    [InlineData("XMATCH", "[.F2];[.B14:.K14];0;IF([.F3];1;-1)", "IF(F3*1,1,-1)", null)]
+    [InlineData("XLOOKUP", "[.F2];[.B14:.K14];[.B15:.K15];[.G2];0;IF([.F3];-1;1)", "IF(F3*1,-1,1)",
+        "INDEX(B15:K15,1,_xlpm.lookup.ordinal)")]
+    public Task CalcExactLookupKeepsTheLocalHorizontalFirstOrLastControlLive(string name, string operands, string mode,
+        string? selection)
+        => AssertLiveDirection(name, operands, mode, "B14:K14", selection);
+
+    private static async Task AssertLiveDirection(string name, string operands, string mode, string keys, string? selection)
     {
         var formula = SpreadsheetFormulaTests.Cell($"of:=COM.MICROSOFT.{name}({operands})", "float", "999");
         using var input = SpreadsheetFormulaTests.Input(formula, "");
@@ -100,13 +111,15 @@ public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassF
         Assert.Equal("array", (string?)expression.Attribute("t"));
         Assert.Contains($"_xlpm.lookup.direction,{mode},IF(ISERROR(_xlpm.lookup.direction)", expression.Value);
         Assert.Contains("AGGREGATE(IF(_xlpm.lookup.direction=1,15,14),6,", expression.Value);
-        Assert.Contains($"_xlfn.{name}(F2,A2:A11", expression.Value);
+        Assert.Contains($"_xlfn.{name}(F2,{keys}", expression.Value);
+        if (selection is not null) { Assert.Contains(selection, expression.Value); }
         Assert.Equal(0, budget.Current);
     }
 
     [Theory]
     [InlineData("COM.MICROSOFT.XMATCH([.F2];[.A2:.A11];0;IF([.F3];2;-2))")]
     [InlineData("1+COM.MICROSOFT.XMATCH([.F2];[.A2:.A11];0;IF([.F3];1;-1))")]
+    [InlineData("COM.MICROSOFT.XLOOKUP([.F2];[.B14:.K14];[.B15:.B24];[.G2];0;IF([.F3];1;-1))")]
     public async Task CalcExactLookupKeepsUnqualifiedDynamicSearchModesCached(string formula)
     {
         using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + formula, "float", "999"), "");

@@ -295,11 +295,10 @@ internal sealed partial class OpenFormula
         var (start, end) = Unwrap(call.Arguments[^1]);
         if (end != start + 1 || !ReferenceEquals(tokens[start].Text, choice.Carrier)
             || !IsDirectLocalFormulaCell(call.Arguments[0])
-            || SingleSheetFormulaColumn(call.Arguments[1]) is not { First.Sheet: null, Last.Sheet: null } source)
+            || DirectionVector(call.Arguments[1]) is not { } source)
         { return null; }
 
-        if (lookup && (SingleSheetFormulaColumn(call.Arguments[2]) is not { First.Sheet: null, Last.Sheet: null } result
-            || result.Last.Row - result.First.Row != source.Last.Row - source.First.Row
+        if (lookup && (DirectionVector(call.Arguments[2]) != source
             || !IsDirectLocalFormulaCell(call.Arguments[3])))
         { return null; }
 
@@ -332,7 +331,8 @@ internal sealed partial class OpenFormula
         if (lookup)
         {
             var values = new LetScope(scope.Prefix, nested: false);
-            var selected = values.Bind("selected", $"IF({ordinal}=0,{fallback},INDEX({returns},{ordinal},1))");
+            var indices = source.Horizontal ? $"1,{ordinal}" : $"{ordinal},1";
+            var selected = values.Bind("selected", $"IF({ordinal}=0,{fallback},INDEX({returns},{indices}))");
             body = values.Finish(NumericLogicals(selected), logical: false, out _);
             // Calc checks for an exact numeric zero before returning an
             // error-valued key or the fallback.
@@ -341,13 +341,37 @@ internal sealed partial class OpenFormula
         }
 
         var excel = $"IF(ISERROR({key}),{failedKey},{search.Finish(body, logical: false, out _)})";
-        if (lookup) { excel = $$"""IF(ROWS({{keys}})=ROWS({{returns}}),{{excel}},VALUE("lookup size"))"""; }
+        if (lookup)
+        {
+            var dimension = source.Horizontal ? "COLUMNS" : "ROWS";
+            excel = $$"""IF({{dimension}}({{keys}})={{dimension}}({{returns}}),{{excel}},VALUE("lookup size"))""";
+        }
         excel = scope.Finish($"IF(ISERROR({direction}),{direction},{GuardReferences(excel)})", logical: false, out _);
         var expression = $"IF({CalcRegexAvailable},{calc},{excel})";
         if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
         context.Unsupported($"The XLSX {name} keeps the direction cell editable. Calc has distinct invalid direction and edited range errors. XLSX uses #VALUE! for an invalid direction or unequal ranges and #REF! for removed key or result ranges.");
         arrayFormula = true;
         return expression;
+
+        (int Length, bool Horizontal)? DirectionVector((int Start, int End) argument)
+        {
+            var (first, last) = Unwrap(argument);
+            if (last != first + 1 || tokens[first] is not
+                {
+                    AuthoredReference: true, ContainsAbsentWorksheet: false,
+                    Area: { First: { Sheet: null, Shape: 0 }, Last: { Sheet: null, Shape: 0 } } area
+                })
+            { return null; }
+
+            var rows = area.Last.Row - area.First.Row;
+            var columns = area.Last.Column - area.First.Column;
+            return (rows, columns) switch
+            {
+                (> 0, 0) => (rows + 1, false),
+                (0, > 0) => (columns + 1, true),
+                _ => null
+            };
+        }
 
         string Filter(string value) => $"_xlfn._xlws.FILTER({value},{includes},0)";
         string GuardReferences(string value) => $"IF(IFERROR({references},FALSE()),{value},{ReferenceErrorFormula})";
