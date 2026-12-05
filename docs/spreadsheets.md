@@ -117,7 +117,9 @@ currency codes. Omitted decimal precision uses native General and can display di
   with a leading fullwidth won sign (U+FFE6), red parenthesized negatives and an en dash at exact zero.
   The sign can be tight, separated by an ordinary space for ungrouped amounts, or separated by a no-break
   space for grouped amounts. Tight ungrouped sections can show numeric zero instead. Excel uses its
-  configured grouping separator. Differential formats require loss permission.
+  configured grouping separator. The same sections can preserve the narrow won sign (U+20A9). When Calc uses that
+  glyph as the cell’s currency identifier, the matching narrow ko-KR format retains the glyph and records `KRW`
+  in the source-value extension. Differential formats require loss permission.
 - With loss permission, named de-DE, es-ES, fr-FR, it-IT and nl-NL fixed-precision decimal and
   percentage pairs keep a matching nonnegative picture and red parenthesized negatives.
   French ungrouped two-decimal percentages can show an en dash at exact zero and keep

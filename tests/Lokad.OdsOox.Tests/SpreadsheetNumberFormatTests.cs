@@ -946,6 +946,92 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData("₩", "₩", "₩", """[$₩-412]#,##0;[RED]\([$₩-412]#,##0\);[$₩-412]\–""")]
+    [InlineData("₩", "￦", "₩", null)]
+    [InlineData("₩", "₩", "￦", null)]
+    public Task KoreanWonSignSectionsPreserveTheSameAuthoredGlyph(string positive, string negative, string zero, string? expected)
+    {
+        static string Symbol(string glyph) => $"""<number:currency-symbol number:language="ko" number:country="KR">{glyph}</number:currency-symbol>""";
+        const string number = """<number:number number:decimal-places="0" number:grouping="true"/>""";
+        return AssertMappedZeroDash(("ko", "KR", "KRW"), ("currency", Symbol(zero) + "<number:text>–</number:text>"),
+            Symbol(positive) + number, Symbol(negative) + number, true, expected);
+    }
+
+    [Theory]
+    [InlineData("Narrow", "currency", true)]
+    [InlineData("Wide", "currency", false)]
+    [InlineData("Standalone", "currency", false)]
+    [InlineData(null, "currency", false)]
+    [InlineData("Narrow", "float", false)]
+    public async Task LegacyKoreanWonCurrencyIdentifierRequiresEveryEffectiveFormat(string? secondColumn, string type, bool expected)
+    {
+        static string Sections(string style, string glyph)
+        {
+            var symbol = $"""<number:currency-symbol number:language="ko" number:country="KR">{glyph}</number:currency-symbol>""";
+            const string number = """<number:number number:decimal-places="0"/>""";
+            return $"""
+                <number:currency-style style:name="{style}P" style:volatile="true" number:language="ko" number:country="KR">
+                  {symbol}{number}
+                </number:currency-style>
+                <number:currency-style style:name="{style}N" style:volatile="true" number:language="ko" number:country="KR">
+                  <style:text-properties fo:color="#ff0000"/><number:text>(</number:text>{symbol}{number}<number:text>)</number:text>
+                </number:currency-style>
+                <number:currency-style style:name="{style}Z" number:language="ko" number:country="KR">
+                  {symbol}<number:text>–</number:text>
+                  <style:map style:condition="value()&gt;0" style:apply-style-name="{style}P"/>
+                  <style:map style:condition="value()&lt;0" style:apply-style-name="{style}N"/>
+                </number:currency-style>
+                <style:style style:name="{style}" style:family="table-cell" style:data-style-name="{style}Z"/>
+                """;
+        }
+        const string standalone = """
+            <number:currency-style style:name="StandaloneAmount" number:language="ko" number:country="KR">
+              <number:currency-symbol number:language="ko" number:country="KR">₩</number:currency-symbol>
+              <number:number number:decimal-places="0"/>
+            </number:currency-style>
+            <style:style style:name="Standalone" style:family="table-cell" style:data-style-name="StandaloneAmount"/>
+            """;
+        var named = "<office:styles>" + Sections("Narrow", "₩") + Sections("Wide", "￦") + standalone + "</office:styles>";
+        var style = secondColumn is null ? "" : $"""table:default-cell-style-name="{secondColumn}" """;
+        var sheet = $"""
+            <table:table table:name="Amounts">
+              <table:table-column table:default-cell-style-name="Narrow"/><table:table-column {style}/>
+              <table:table-row>
+                <table:table-cell table:number-columns-repeated="2" office:value-type="{type}" office:currency="₩" office:value="0.125"/>
+                <table:table-cell table:style-name="Narrow" office:value-type="currency" office:currency="₩" office:value="-0.125"
+                    table:formula="of:=-[.A1]"/>
+              </table:table-row>
+            </table:table>
+            """;
+        using var source = SpreadsheetStyleTests.Package(named, "", sheet);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (!expected)
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(source, output,
+                new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+            Assert.Equal(type == "currency"
+                ? "A currency cell requires a three-letter uppercase ISO currency code."
+                : "A cell scalar attribute disagrees with its declared value type.", error.Diagnostic.Message);
+            return;
+        }
+        await SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        Assert.Equal(new[] { "0.125", "0.125", "-0.125" }, cells.Select(c => (string?)c.Element(Main + "v")));
+        Assert.Equal("-A1", (string?)cells[2].Element(Main + "f"));
+        Assert.All(cells, cell =>
+        {
+            Assert.Equal("n", (string?)cell.Attribute("t"));
+            Assert.Equal("KRW", (string?)cell.Descendants(SourceData + "scalar").Single().Attribute(Office + "currency"));
+            Assert.Equal("""[$₩-412]0;[RED]\([$₩-412]0\);[$₩-412]\–""", Code(zip, cell));
+        });
+    }
+
+    [Theory]
     [InlineData(true, true, false, false, "–", true, """[$-5000845]\৳#,##0.00;[RED][$-5000845]"(৳"#,##0.00\);\–""")]
     [InlineData(true, true, true, true, "–", true, """[$-5000845]#,##0.00" ৳";[RED][$-5000845]\(#,##0.00" ৳)";\–""")]
     [InlineData(false, false, false, false, "–", true, """[$-5000845]\৳0.00;[RED][$-5000845]"(৳"0.00\);\–""")]

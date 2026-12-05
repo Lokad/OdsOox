@@ -182,6 +182,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var palettePicture = signProfile && englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage);
         var usdSymbols = 0;
         var regionalCurrencySymbols = 0;
+        var koreanWonSymbol = '\0';
         var thaiBahtPrefix = false;
         var thaiDecimalIndex = -1;
         var thaiMixedFraction = false;
@@ -258,8 +259,11 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         var text = await ReadTextAsync(xml).ConfigureAwait(false);
                         if (parenthesisWidthDiagnostic is not null && text != " ") { ReportPendingSignProperties(); }
                         if (regionalCurrencySymbol is not null && currency.FixedId == locale && currency.Name is null
-                            && text == regionalCurrencySymbol)
-                        { regionalCurrencySymbols++; }
+                            && (text == regionalCurrencySymbol || namedKoreanWon && text == SpreadsheetNumberFormats.LegacyKoreanWonSymbol))
+                        {
+                            regionalCurrencySymbols++;
+                            if (namedKoreanWon) { koreanWonSymbol = text[0]; }
+                        }
                         if (textSectionsProfile && element == "text")
                         {
                             if (textFields == 0) { textPrefix += text; }
@@ -898,11 +902,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 || namedSwedishKrona && digits == DigitSystem.Western && regionalCurrencySymbols == 1
                 && tokens.Count == 2 && tokens[0].Code == "\"– \"" && tokens[1].Code == "\"kr\""
                 || namedKoreanWon && digits == DigitSystem.Western && regionalCurrencySymbols == 1
-                && tokens.Count == 2 && tokens[0].Code == "\"￦\"" && tokens[1].Code is ("\"–\"" or "\" –\"" or "\"\u00a0–\""));
+                && tokens.Count == 2 && tokens[0].Code is ("\"￦\"" or "\"" + SpreadsheetNumberFormats.LegacyKoreanWonSymbol + "\"")
+                && tokens[1].Code is ("\"–\"" or "\" –\"" or "\"\u00a0–\""));
 
         bool NamedKoreanWonNumericZeroPicture() => namedKoreanWon && signProfile && regionalCurrencySymbols == 1 && fill is null
             && volatileDiagnostic is null && signColors == 0 && !omittedFields && context.WarningsReported == initialWarnings
-            && tokens.Count == 2 && tokens[0].Code == "\"￦\"" && tokens[1].Code == "0";
+            && tokens.Count == 2 && tokens[0].Code is ("\"￦\"" or "\"" + SpreadsheetNumberFormats.LegacyKoreanWonSymbol + "\"")
+            && tokens[1].Code == "0";
 
         bool NamedIndicAccountingNumericZeroPicture() => indicAccountingCurrency && explicitIndicCurrencySymbol && fill is null
             && volatileDiagnostic is null && signColors == 0 && !omittedFields && context.WarningsReported == initialWarnings
@@ -980,7 +986,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     (FrenchLocale, "0") or (GermanLocale, "0.00" or "#,##0.00") => signMask + "\" \"\"€\"",
                     (JapaneseLocale, "0" or "#,##0") => "\"￥\"" + signMask,
                     (KoreanLocale, "0" or "#,##0") => currencyPrefixSpace == '\0'
-                        ? "\"￦\"" + signMask : $"\"￦\"\"{currencyPrefixSpace}\"{signMask}",
+                        ? $"\"{koreanWonSymbol}\"{signMask}" : $"\"{koreanWonSymbol}\"\"{currencyPrefixSpace}\"{signMask}",
                     _ => null
                 },
                 NumberFormatKind.Percentage when locale == FrenchLocale && scope == StyleScope.Named

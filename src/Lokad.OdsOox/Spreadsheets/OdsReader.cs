@@ -451,14 +451,26 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             "time" => xml.Reader.GetAttribute("time-value", Office),
             _ => null
         };
+        const string invalidCurrency = "A currency cell requires a three-letter uppercase ISO currency code.";
         var currency = xml.Reader.GetAttribute("currency", Office);
-        if (type == "currency" && (currency is null || currency.Length != 3 || currency.AsSpan().IndexOfAnyExceptInRange('A', 'Z') >= 0))
+        var legacyWon = type == "currency" && currency == SpreadsheetNumberFormats.LegacyKoreanWonSymbol;
+        if (type == "currency" && !legacyWon && (currency is null || currency.Length != 3 || currency.AsSpan().IndexOfAnyExceptInRange('A', 'Z') >= 0))
         {
-            context.Invalid("A currency cell requires a three-letter uppercase ISO currency code.");
+            context.Invalid(invalidCurrency);
         }
-        if (currency is not null) { row.Retain(currency.Length); }
+        if (currency is not null) { row.Retain(legacyWon ? 3 : currency.Length); }
         var styleName = xml.Reader.GetAttribute("style-name", Table);
         CellStyleReference? style = styleName is null ? null : styles.CellStyle(styleName);
+        if (legacyWon)
+        {
+            // Calc can put the narrow won symbol in the currency identifier. The effective picture must identify it as Korean won.
+            foreach (var span in geometry.StyleSpans(column, column + repeat - 1))
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (!styles.IsLegacyKoreanWonFormat(styles.CellFormat(style, rowStyle, span.Style))) { context.Invalid(invalidCurrency); }
+            }
+            currency = "KRW";
+        }
         var directProtection = xml.Reader.GetAttribute("protected", Table);
         if (directProtection is not null)
         {

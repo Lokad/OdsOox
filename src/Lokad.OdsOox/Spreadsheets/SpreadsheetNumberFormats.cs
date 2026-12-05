@@ -7,6 +7,7 @@ internal readonly record struct NumberStyleReference(bool StylesDocument, string
 internal readonly record struct NumberFormatSpec(int Id, NumberFormatKind Kind, bool UsesMinguoEra)
 {
     public NumberTextAffixes? TextAffixes { get; init; }
+    public bool LegacyKoreanWon { get; init; }
 }
 internal readonly record struct NumberFormatPicture(string StandardCode, string? ExtendedCode);
 internal readonly record struct NumberStyleDefinition(NumberFormatPicture Picture, NumberFormatKind Kind, bool UsesMinguoEra,
@@ -29,6 +30,7 @@ internal sealed record NumberSignStyle(string Mask, string LocaleId, string? Non
     public bool DifferentialLossReported { get; set; }
     public string? Composite { get; set; }
     public NumberFormatKind? CompositeKind { get; set; }
+    public bool LegacyKoreanWon { get; set; }
     public NumberSignStyle? VolatilePartner { get; set; }
     public NumberSignStyle? NegativeVolatilePartner { get; set; }
     public NumberSignStyle? ZeroVolatilePartner { get; set; }
@@ -43,6 +45,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     internal const string FrenchSpacedPercentage = "0.00\" \"%";
     private const string RegionalSeparatorLoss = "Excel uses its configured decimal and grouping separators in this regional sign picture.";
     private const string JapaneseYenUnit = "[$￥-411]";
+    internal const string LegacyKoreanWonSymbol = "₩";
+    private const string LegacyKoreanWonUnit = "[$" + LegacyKoreanWonSymbol + "-" + OdsNumberStyleReader.KoreanLocale + "]";
     public const string UnsupportedFormatProperty = "Conditional, colored or extended number-format properties are not implemented.";
     public const string ThresholdFractionMask = "# ??/??";
     internal const string SaudiArabicIndicFractionLocale = "2000401";
@@ -278,6 +282,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         var indicAccountingPrefix = OdsNumberStyleReader.IndicAccountingLocalePrefix(sign.LocaleId);
         var localeZeroDash = french || swedish || sign.LocaleId == OdsNumberStyleReader.JapaneseLocale;
         var korean = sign.LocaleId == OdsNumberStyleReader.KoreanLocale;
+        var legacyKoreanWon = false;
         var negativePrefix = "";
         if (indicAccountingPrefix is not null)
         {
@@ -328,11 +333,15 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red
                 || sections.Zero is not null || (mask, space) is not (("0", '\0' or ' ') or ("#,##0", '\0' or '\u00a0')))
             { return; }
-            const string unit = "[$￦-412]";
+            const string legacySymbol = "\"" + LegacyKoreanWonSymbol + "\"";
+            var symbol = positivePicture.StartsWith(legacySymbol, StringComparison.Ordinal) ? legacySymbol : "\"￦\"";
+            if (!negativePicture.StartsWith("\"(\"" + symbol, StringComparison.Ordinal)) { return; }
+            legacyKoreanWon = symbol == legacySymbol;
+            var unit = legacyKoreanWon ? LegacyKoreanWonUnit : "[$￦-412]";
             var spacer = space == '\0' ? "" : space.ToString();
             var amount = unit + (spacer.Length == 0 ? "" : "\\" + spacer) + mask;
-            if (standalone == "\"￦\"0" && mask == "0" && space == '\0') { zero = amount; }
-            else if (standalone == $"\"￦\"\"{spacer}–\"")
+            if (standalone == symbol + "0" && mask == "0" && space == '\0') { zero = amount; }
+            else if (standalone == $"{symbol}\"{spacer}–\"")
             {
                 zero = unit + (spacer.Length == 0 ? @"\–" : $"\"{spacer}–\"");
             }
@@ -383,6 +392,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         sign.WorksheetOnlyComposite = indicAccountingPrefix is not null || localeZeroDash || korean || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
             || zeroColor.Length != 0 || percentageZero;
         sign.CompositeKind = positive.Kind;
+        sign.LegacyKoreanWon = legacyKoreanWon;
         HasCompositeTextSections |= sign.TextAffixes is not null;
         sign.VolatilePartner = RetainVolatilePartner(positiveSign);
         sign.NegativeVolatilePartner = RetainVolatilePartner(negativeSign);
@@ -438,7 +448,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         if (sign.VolatilePartner is { } partner) { partner.RetainedInComposite = true; }
         if (sign.NegativeVolatilePartner is { } negativePartner) { negativePartner.RetainedInComposite = true; }
         if (sign.ZeroVolatilePartner is { } zeroPartner) { zeroPartner.RetainedInComposite = true; }
-        return format with { TextAffixes = sign.TextAffixes };
+        return format with { TextAffixes = sign.TextAffixes, LegacyKoreanWon = sign.LegacyKoreanWon };
     }
 
     public void ValidateReference(NumberStyleReference reference) => _ = Find(reference);
