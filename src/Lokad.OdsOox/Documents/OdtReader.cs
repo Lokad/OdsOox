@@ -869,7 +869,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var usesNamedTabs = !pages.HasUnmappedPageWritingMode
             && (ordinaryBody && format.Paragraph.Tabs is { Count: > 0 } && styles.UseNamedTabs(definition, format)
                 || (ordinaryNoteContinuation || fitsNamedCellTabs)
-                    && styles.UseNamedBridgedTabs(definition, format, fitsNamedCellTabs));
+                    && styles.UseNamedBridgedTabs(definition, format));
         var inheritsTabIndents = usesNamedTabs && format.Paragraph.Left is > 0;
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,
             markFont, pageBreak && !styles.FollowsNamedPageBreak(definition), inheritsNamedLine,

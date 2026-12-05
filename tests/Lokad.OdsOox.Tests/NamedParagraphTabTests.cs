@@ -290,6 +290,15 @@ public sealed class NamedParagraphTabTests
         Assert.Equal("180", (string?)narrow.Element(W + "pPr")?.Element(W + "ind")?.Attribute(W + "firstLine"));
     }
 
+    private const string TabEmphasisStyles = """
+        <style:style style:name="Emphasis" style:family="paragraph" style:parent-style-name="Owner">
+          <style:text-properties fo:font-weight="bold" fo:font-style="italic" fo:color="#9e184d"/>
+        </style:style>
+        <style:style style:name="Size" style:family="paragraph" style:parent-style-name="Owner">
+          <style:text-properties fo:font-weight="bold" fo:font-size="14pt"/>
+        </style:style>
+        """;
+
     [Fact]
     public async Task FixedCellKeepsLocalEmphasisOnItsChildAndGeometryOnItsNamedOwners()
     {
@@ -307,20 +316,7 @@ public sealed class NamedParagraphTabTests
               <style:table-column-properties style:column-width="300pt"/>
             </style:style>
             """;
-        const string children = """
-            <style:style style:name="Emphasis" style:family="paragraph" style:parent-style-name="Owner">
-              <style:text-properties fo:font-weight="bold" fo:font-style="italic" fo:color="#9e184d"/>
-            </style:style>
-            <style:style style:name="Size" style:family="paragraph" style:parent-style-name="Owner">
-              <style:text-properties fo:font-weight="bold" fo:font-size="14pt"/>
-            </style:style>
-            """;
-        const string noteBody = """
-            <text:p>numbered</text:p>
-            <text:p text:style-name="Emphasis">note<text:tab/>right</text:p>
-            """;
-        var note = TextDocumentNoteTests.Note("footnote", "1", noteBody, "");
-        using var source = Package(body + "<text:p>call" + note + "</text:p>", table, Named(FixedCellTabStyles + children));
+        using var source = Package(body, table, Named(FixedCellTabStyles + TabEmphasisStyles));
         using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
         var styles = Read(zip, "word/styles.xml");
         var doc = Read(zip, "word/document.xml");
@@ -337,7 +333,34 @@ public sealed class NamedParagraphTabTests
         Assert.Empty(TabStops(paragraph));
         Assert.Null(paragraph.Element(W + "pPr")?.Element(W + "ind"));
 
-        foreach (var direct in new[] { Paragraph(doc, "size"), Paragraph(Read(zip, "word/footnotes.xml"), "note") })
+        var direct = Paragraph(doc, "size");
+        Assert.Equal(["left:1440", "center:3360"], TabStops(direct));
+        Assert.Equal("180", (string?)direct.Element(W + "pPr")?.Element(W + "ind")?.Attribute(W + "firstLine"));
+    }
+
+    [Theory]
+    [InlineData("footnote", "footnotes")]
+    [InlineData("endnote", "endnotes")]
+    public async Task NoteContinuationKeepsLocalEmphasisAndUsesTheNamedTabAndIndentOwners(string kind, string part)
+    {
+        const string noteBody = """
+            <text:p text:style-name="Emphasis">numbered<text:tab/>right</text:p>
+            <text:p text:style-name="Emphasis">continuation<text:tab/>right</text:p>
+            <text:p text:style-name="Size">size<text:tab/>right</text:p>
+            """;
+        var note = TextDocumentNoteTests.Note(kind, "1", noteBody, "");
+        using var source = Package("<text:p>call" + note + "</text:p>", "", Named(FixedCellTabStyles + TabEmphasisStyles));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var emphasis = Style(styles, "Emphasis");
+        var story = Read(zip, $"word/{part}.xml");
+        var continuation = Paragraph(story, "continuation");
+        Assert.Equal(Id(emphasis), Binding(continuation));
+        Assert.Empty(TabStops(emphasis));
+        Assert.Empty(TabStops(continuation));
+        Assert.Null(continuation.Element(W + "pPr")?.Element(W + "ind"));
+
+        foreach (var direct in new[] { Paragraph(story, "numbered"), Paragraph(story, "size") })
         {
             Assert.Equal(["left:1440", "center:3360"], TabStops(direct));
             Assert.Equal("180", (string?)direct.Element(W + "pPr")?.Element(W + "ind")?.Attribute(W + "firstLine"));

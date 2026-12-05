@@ -792,14 +792,14 @@ internal sealed class TextStyles : IDisposable
         return true;
     }
 
-    public bool UseNamedBridgedTabs(TextStyleDefinition? definition, WordStyleFormat format, bool allowLocalEmphasis)
+    public bool UseNamedBridgedTabs(TextStyleDefinition? definition, WordStyleFormat format)
         => !RelativeTabs && format.Paragraph is { Left: > 0, Right: > 0, FirstLine: > 0,
                 Tabs: [{ Alignment: "left", Leader: "none", Position: > 0 }]
                     or [{ Alignment: "left", Leader: "none", Position: > 0 }, { Alignment: "center", Leader: "dot", Position: > 0 }] }
             && definition is { NamedTabOwner: { NamedTabIndentAncestor: { } indentOwner,
                 Patch.Paragraph: { Left: null, Right: null, FirstLine: null } } tabOwner }
             && (definition == tabOwner || definition.Parent == tabOwner.Key.Name
-                && (definition.Patch == WordStyleFormat.Empty || allowLocalEmphasis && PassesNamedTabIndents(definition)))
+                && (definition.Patch == WordStyleFormat.Empty || PassesNamedTabIndents(definition)))
             && FindNamed(true, tabOwner.Parent) is { Parent: { } bridgeParent } bridge
             && bridge.Patch == WordStyleFormat.Empty
             && (bridgeParent == indentOwner.Key.Name
