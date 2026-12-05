@@ -33,7 +33,7 @@ public sealed class SpreadsheetDateLineChartTests
     public async Task DateAxisSharesLiveNumericCategoriesAcrossLineSeries(
         int? majorCount, string? majorUnit, int? minorCount, string? minorUnit)
     {
-        using var source = await DateLineSourceAsync("qualified", majorCount, majorUnit, minorCount, minorUnit);
+        using var source = await DateLineSourceAsync("qualified", majorCount, majorUnit, minorCount, minorUnit, null, null);
         using var output = await SpreadsheetFormulaTests.Convert(source);
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
@@ -61,6 +61,28 @@ public sealed class SpreadsheetDateLineChartTests
     }
 
     [Theory]
+    [InlineData("45658", null)]
+    [InlineData(null, "45669")]
+    [InlineData("45658", "45669")]
+    public async Task DateAxisKeepsIndependentFixedEndpoints(string? minimum, string? maximum)
+    {
+        using var source = await DateLineSourceAsync("qualified", 2, "days", null, null, minimum, maximum);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var target = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var date = Assert.Single(target.Descendants(C + "dateAx"));
+        var scale = Assert.Single(date.Elements(C + "scaling"));
+        Assert.Equal(minimum, (string?)scale.Element(C + "min")?.Attribute("val"));
+        Assert.Equal(maximum, (string?)scale.Element(C + "max")?.Attribute("val"));
+        Assert.Equal("2", (string?)date.Element(C + "majorUnit")?.Attribute("val"));
+        Assert.Equal("days", (string?)date.Element(C + "majorTimeUnit")?.Attribute("val"));
+        Assert.Empty(target.Descendants(C + "catAx"));
+        Assert.Equal(2, target.Descendants(C + "cat").Elements(C + "numRef").Count());
+    }
+
+    [Theory]
+    [InlineData("fractional bounds", "Text categories are used", null, null, null, null)]
     [InlineData("short", "equal worksheet ranges", null, null, null, null)]
     [InlineData("trendline", "straight series without trendlines", null, null, null, null)]
     [InlineData("quarters", "positive whole-day, whole-month or whole-year intervals", 1, "quarters", null, null)]
@@ -70,7 +92,8 @@ public sealed class SpreadsheetDateLineChartTests
     public async Task UnqualifiedDateAxesFallBackToTextAfterDiagnostics(
         string profile, string message, int? majorCount, string? majorUnit, int? minorCount, string? minorUnit)
     {
-        using var source = await DateLineSourceAsync(profile, majorCount, majorUnit, minorCount, minorUnit);
+        using var source = await DateLineSourceAsync(profile, majorCount, majorUnit, minorCount, minorUnit,
+            profile == "fractional bounds" ? "45658.5" : null, null);
         var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(source));
         Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
         Assert.Contains(message, failure.Diagnostic.Message, StringComparison.Ordinal);
@@ -90,7 +113,8 @@ public sealed class SpreadsheetDateLineChartTests
     }
 
     private static Task<MemoryStream> DateLineSourceAsync(
-        string profile, int? majorCount, string? majorUnit, int? minorCount, string? minorUnit) => SpreadsheetChartTests.AlterAsync(zip =>
+        string profile, int? majorCount, string? majorUnit, int? minorCount, string? minorUnit,
+        string? minimum, string? maximum) => SpreadsheetChartTests.AlterAsync(zip =>
     {
         var document = SpreadsheetConversionTests.ReadXml(zip, ChartPart);
         var category = Assert.Single(document.Descendants(Chart + "categories"));
@@ -114,7 +138,10 @@ public sealed class SpreadsheetDateLineChartTests
         var axisStyle = Assert.Single(styles.Elements(Style + "style"), item =>
             (string?)item.Attribute(Style + "name") == (string?)axis.Attribute(Chart + "style-name"));
         axisStyle.SetAttributeValue(Style + "data-style-name", "Dates");
-        axisStyle.Element(Style + "chart-properties")!.SetAttributeValue(Chart + "link-data-style-to-source", "true");
+        var axisProperties = Assert.Single(axisStyle.Elements(Style + "chart-properties"));
+        axisProperties.SetAttributeValue(Chart + "link-data-style-to-source", "true");
+        axisProperties.SetAttributeValue(Chart + "minimum", minimum);
+        axisProperties.SetAttributeValue(Chart + "maximum", maximum);
         styles.AddFirst(new XElement(Number + "date-style", new XAttribute(Style + "name", "Dates"),
             new XElement(Number + "year", new XAttribute(Number + "style", "long")), new XElement(Number + "text", "-"),
             new XElement(Number + "month", new XAttribute(Number + "style", "long")), new XElement(Number + "text", "-"),

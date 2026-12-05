@@ -1567,8 +1567,9 @@ multi-ring offsets on the outer ring.
   also keep a source-linked date axis with equal ranges. On qualified single-scale lines and
   clustered columns, major and minor spacing can independently be automatic or fixed in
   positive whole days, months or years.
-  A yearly interval keeps its authored unit. Fixed date bounds outside the qualified dual-scale
-  column profile and other interval units require loss permission.
+  A yearly interval keeps its authored unit. On qualified single-scale lines and dual-scale
+  columns, either date bound can be fixed to a whole date from March 1900 onward in the
+  default calendar. Other fixed date bounds and interval units require loss permission.
   Other category and temporal formats require loss permission, as does replacing an
   incompatible fixed format with linkage. Visible labels sit near the axis or outside either end of the perpendicular scale,
   including reversed scales. Bars and columns hide labels by default. With loss permission,

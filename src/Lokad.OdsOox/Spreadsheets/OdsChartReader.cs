@@ -1556,12 +1556,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             var datePlot = qualifiedDateLinePlot || qualifiedDateColumnPlot
                 || dualColumns && qualifiedSecondaryColumnPlot && SupportsDualDateIntervals(dateIntervals);
+            var supportsDateBounds = dualColumns || qualifiedDateLinePlot && secondaryYAxis is null;
             var formatLink = xAxis?.Style?.LinkNumberFormat;
             if (!dateCategory || !qualifiedDateIntervals || formatLink is null || formatLink == false && !dualColumns
                 || xAxis?.Style is not { DataStyle: { } name, Scale: { Logarithmic: false } scale,
                     Ticks: { MajorInterval: null, MinorDivisor: null } }
                 || (scale.Minimum.HasValue || scale.Maximum.HasValue)
-                    && (!dualColumns || !defaultDateCalendar || !IsDateBound(scale.Minimum) || !IsDateBound(scale.Maximum))
+                    && (!supportsDateBounds || !defaultDateCalendar || !IsDateBound(scale.Minimum) || !IsDateBound(scale.Maximum))
                 || numberFormats?.FindDefinition(new(false, name)) is not { Kind: NumberFormatKind.Date, Picture: { ExtendedCode: null } picture }
                 || !hasStockVolume && (!datePlot || categories is not { IsRectangle: false } dates
                     || series.Exists(item => item.Values.Count != dates.Count || item.Trendlines is not null)))
