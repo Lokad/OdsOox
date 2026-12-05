@@ -1122,9 +1122,11 @@ Unsupported areas and uses of this criterion in other functions keep the saved r
 
 With loss permission, standalone Calc `COUNTIFS` pairs two bare `N(local cell)`
 criteria over equal-shaped direct local rows, columns or rectangles of multiple
-cells. Standalone Calc `SUMIFS` and `AVERAGEIFS` use the same typed equality over
-two equal-height direct local columns and an equal-height local value column. They sum selected numbers and logicals with compensation,
-skip blanks and text, and return the first selected error. Averages give
+cells. Standalone Calc `SUMIFS` and `AVERAGEIFS` use the same typed equality and
+require a direct local value area of the same shape. They sum selected numbers
+and logicals with compensation, skip blanks and text, and return the first
+selected error in column order. The three areas can cover up to 1,048,576
+positions each. A matching area grown past that limit returns `#VALUE!`. Averages give
 `#DIV/0!` when no selected value is numeric or logical. Each threshold is
 checked before its own range, in reverse authored order. Excel uses
 `#VALUE!` for unequal ranges where Calc reports `Err:502`.

@@ -220,9 +220,9 @@ internal sealed partial class OpenFormula
         var secondArea = call.Arguments[offset + 2];
         var columns = IsLocalCriteriaVector(firstArea, out var height)
             && IsLocalCriteriaVector(secondArea, out var secondHeight) && secondHeight == height;
-        var bounds = count && !columns ? AlignedCriteriaArea(firstArea, secondArea) : null;
+        var bounds = columns ? null : AlignedCriteriaArea(firstArea, secondArea);
         if (!columns && bounds is null
-            || !count && (!IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) || valueHeight != height)
+            || !count && !HasPairedValueArea()
             || ReadBareNumericCriterion(call, offset + 1) is not { } first
             || ReadBareNumericCriterion(call, offset + 3) is not { } second)
         { return null; }
@@ -243,7 +243,12 @@ internal sealed partial class OpenFormula
         if (bounds is { } area)
         {
             size = $"AND({size},COLUMNS({range})=COLUMNS({other}))";
-            result = MapCriteriaAreaCount(range, area, PairAt);
+            if (count) { result = MapCriteriaAreaCount(range, area, PairAt); }
+            else
+            {
+                size = $"AND({size},ROWS({basis})=ROWS({range}),COLUMNS({basis})=COLUMNS({range}),ROWS({basis})*COLUMNS({basis})<={Dimension(SheetGeometry.MaxRows)})";
+                result = ReduceArea();
+            }
         }
         else
         {
@@ -255,9 +260,9 @@ internal sealed partial class OpenFormula
                 var mask = scope.Bind("selected", mapped);
                 result = "_xlfn.LET(" + CompileCriteriaGroupReduction(call.Name, mask, basis, "_xlpm.val") + ")";
                 size = $"AND({size},ROWS({basis})=ROWS({range}))";
-                calcReferences += "," + valueReference;
             }
         }
+        if (!count) { calcReferences += "," + valueReference; }
         var native = NativeCall(call.Name, count
             ? [range, first.Input, other, second.Input]
             : [basis, range, first.Input, other, second.Input]);
@@ -271,8 +276,34 @@ internal sealed partial class OpenFormula
         var expression = $"IF({calc},{native},{excel})";
         if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
         arrayFormula = true;
-        context.Unsupported($"The XLSX {call.Name} retains two live numeric equality criteria. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.");
+        var limit = !count && bounds is not null
+            ? " A matching area with more than 1,048,576 positions after an edit also returns #VALUE!." : "";
+        context.Unsupported($"The XLSX {call.Name} retains two live numeric equality criteria. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.{limit}");
         return expression;
+
+        bool HasPairedValueArea()
+        {
+            if (columns) { return IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height; }
+            if (AlignedCriteriaArea(firstArea, call.Arguments[0]) is not { } valueArea) { return false; }
+            var valueRows = valueArea.Last.Row - valueArea.First.Row + 1;
+            var valueColumns = valueArea.Last.Column - valueArea.First.Column + 1;
+            return (long)valueRows * valueColumns <= SheetGeometry.MaxRows;
+        }
+
+        string ReduceArea()
+        {
+            var rows = scope.Bind("rows", $"ROWS({basis})");
+            var total = scope.Bind("size", $"{rows}*COLUMNS({basis})");
+            const string point = "_xlpm.numeric.point";
+            const string data = "_xlpm.val";
+            var indices = $"MOD({point},{rows})+1,INT({point}/{rows})+1";
+            // Calc visits columns first for the numeric fold and the first selected error.
+            // Keep the MAP binding with the criterion matcher so Calc can reopen its invocation.
+            var value = SelectedCriteriaValues(PairAt(indices), $"INDEX({basis},{indices})");
+            var item = FutureCall("LAMBDA", [point, value]);
+            scope.BindName(data, $"_xlfn.MAP(_xlfn.SEQUENCE({total},1,0),{item})");
+            return $"_xlfn.LET({CompileSelectedCriteriaSumOrAverage(call.Name, data, data)})";
+        }
 
         string PairAt(string indices)
             => $"IF({Match(range, firstNumber, indices)},{Match(other, secondNumber, indices)},0)";
@@ -740,10 +771,15 @@ internal sealed partial class OpenFormula
             return $"{data},{sample},{CompileLiveOrderedExtremum(function, values, data, "_xlpm.firsterr")}";
         }
 
+        return $"{data},{sample},{CompileSelectedCriteriaSumOrAverage(function, values, data)}";
+    }
+
+    private static string CompileSelectedCriteriaSumOrAverage(string function, string values, string data)
+    {
         const string firstError = "_xlpm.err";
         var position = SelectedErrorPosition(data, values);
         var reduction = CompensatedNumericReduction(data, "_xlpm.a", average: function == "AVERAGEIFS");
-        return $"{data},{sample},{firstError},{position},IF(ISNA({firstError}),{reduction},INDEX({data},{firstError},1))";
+        return $"{firstError},{position},IF(ISNA({firstError}),{reduction},INDEX({data},{firstError},1))";
     }
 
     private static string SelectedCriteriaValues(string mask, string values)

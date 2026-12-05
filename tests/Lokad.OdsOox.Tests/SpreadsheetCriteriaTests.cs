@@ -572,6 +572,54 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("SUMIFS", "[.A2:.C2]", "[.A4:.C4]", "[.A6:.C6]", null)]
+    [InlineData("AVERAGEIFS", "[.A2:.C3]", "[.A4:.C5]", "[.A6:.C7]", null)]
+    [InlineData("SUMIFS", "[.A2:.B4]", "[.A6:.C7]", "[.A9:.C10]", "Multiple-criteria ranges must have identical")]
+    [InlineData("AVERAGEIFS", "[.A2:.B600001]", "[.C2:.D600001]", "[.E2:.F600001]", "dynamic criteria are omitted")]
+    public async Task CalcPairedNumericReductionsReadAlignedValueAreasInColumnOrder(
+        string function, string values, string first, string second, string? fallback)
+    {
+        using var input = Input($"{function}({values};{first};N([.H2]);{second};N([.H3]))");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        using var refused = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, refused,
+            new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(193, refused.Length);
+
+        input.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        var message = Assert.Single(strict.Diagnostics).Message;
+        Assert.Equal(message, Assert.Single(lossy.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        if (fallback is null)
+        {
+            Assert.Contains("more than 1,048,576 positions", message);
+            var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+            Assert.Equal("array", (string?)formula.Attribute("t"));
+            Assert.Contains("*COLUMNS(", formula.Value);
+            Assert.Contains("<=1048576", formula.Value);
+            Assert.Contains("_xlfn.MAP(_xlfn.SEQUENCE(_xlpm.numeric.size,1,0)", formula.Value);
+            Assert.Contains("MOD(_xlpm.numeric.point,_xlpm.numeric.rows)+1", formula.Value);
+            Assert.Contains("INT(_xlpm.numeric.point/_xlpm.numeric.rows)+1", formula.Value);
+            Assert.Contains("IF(ROWS(_xlpm.val)=1,IF(ISERROR(_xlpm.val),1,#N/A)", formula.Value);
+        }
+        else
+        {
+            Assert.Contains(fallback, message);
+            Assert.Null(cell.Element(S + "f"));
+        }
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("SUMIFS", "[.A2:.A9]", true)]
     [InlineData("AVERAGEIFS", "[.A2:.A9]", true)]
     [InlineData("AVERAGEIFS", "[.A2:.A8]", false)]
