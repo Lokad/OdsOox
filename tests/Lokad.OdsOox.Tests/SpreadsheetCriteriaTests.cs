@@ -541,6 +541,39 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Equal(0, budget.Current);
     }
 
+    [Fact]
+    public async Task CalcSumIfKeepsItsImplicitLocalValueRangeLive()
+    {
+        const string expression = """SUMIF([.A2:.A9];">="&N([.F2]))""";
+        const string message = "The XLSX SUMIF formula retains #REF! for a deleted criteria range. Calc can reopen the ODS with Err:504 for that range. Lossy conversion retains the live criteria.";
+        using var input = Input(expression);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        using var refused = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, refused,
+            new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(message, Assert.Single(strict.Diagnostics).Message);
+
+        input.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(message, Assert.Single(lossy.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.Contains("IF(ISERROR(N(F2)),N(F2),IF(IFERROR(ISREF(A2:A9),FALSE())", formula.Value);
+        Assert.Contains("""SUMIF(A2:A9,">="&N(F2))""", formula.Value);
+        Assert.Contains("_xlfn.REDUCE(", formula.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
     [Theory]
     [InlineData("""AVERAGEIF([.A2:.A9];">="&N([.F2]))""", true)]
     [InlineData("""AVERAGEIF([.A2:.A9];">="&N([.F2]);[.B2:.B9])""", false)]

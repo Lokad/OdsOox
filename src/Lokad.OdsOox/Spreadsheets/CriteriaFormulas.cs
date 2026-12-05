@@ -30,7 +30,8 @@ internal sealed partial class OpenFormula
             sumBounds = destination.Value.Area;
             (reference, sum) = AlignCriteriaAreas(bounds, sumBounds);
         }
-        if (wholeCell && call.Name == "AVERAGEIF" && TryCompileLiveOrderedAverageIf(call, reference) is { } average) { return average; }
+        if (wholeCell && call.Name is ("AVERAGEIF" or "SUMIF")
+            && TryCompileLiveOrderedImplicitReduction(call, reference) is { } implicitReduction) { return implicitReduction; }
         if (wholeCell && TryCompileLiveOrderedCriteria(call, reference, sum) is { } ordered) { return ordered; }
         if (wholeCell && TryCompileLiveCellCriterion(call, reference, sum, bounds, sumBounds) is { } live) { return live; }
         var predicate = CriteriaPredicate(call.Arguments[1], reference, out var predicateDepth);
@@ -63,19 +64,22 @@ internal sealed partial class OpenFormula
         return expression;
     }
 
-    private string? TryCompileLiveOrderedAverageIf(MappedCall call, string range)
+    private string? TryCompileLiveOrderedImplicitReduction(MappedCall call, string range)
     {
         if (!IsCalcWorksheetFormula() || call.Arguments.Count != 2 || !IsLocalCriteriaVector(call.Arguments[0], out _)
             || ReadLiveOrderedCriterion(call, 1) is not { } criterion || criterion.Reference.Contains('!'))
         { return null; }
 
         var native = NativeCall(call.Name, [range, criterion.Text]);
-        var excel = GuardCriteriaReference($"ISREF({range})",
-            CompileLiveOrderedCriteriaResult(call, range, range, criterion.Comparison, criterion.Input, null));
+        var excel = CompileLiveOrderedCriteriaResult(call, range, range, criterion.Comparison, criterion.Input, null);
+        var rangeReference = $"ISREF({range})";
+        var result = call.Name == "SUMIF"
+            ? GuardCriteriaReference(rangeReference, $"IF({CalcRegexAvailable},{native},{excel})")
+            : $"IF({CalcRegexAvailable},{native},{GuardCriteriaReference(rangeReference, excel)})";
         var input = criterion.Input;
         var expression = GuardCriteriaReference($"ISREF({criterion.Reference})",
-            $"IF(ISERROR({input}),{input},IF({CalcRegexAvailable},{native},{excel}))");
-        return FinishLiveOrderedAverage(call.Name, expression);
+            $"IF(ISERROR({input}),{input},{result})");
+        return FinishLiveOrderedReduction(call.Name, expression);
     }
 
     private string? TryCompileLiveCellCriterion(MappedCall call, string range, string values, FormulaArea bounds, FormulaArea? sumBounds)
@@ -137,7 +141,8 @@ internal sealed partial class OpenFormula
     {
         var separateAverageValues = call.Name == "AVERAGEIFS";
         var average = call.Name == "AVERAGEIF" || separateAverageValues;
-        var prefix = average ? "_xlpm.c." : "_xlpm.criteria.";
+        var implicitSum = call.Name == "SUMIF" && call.Arguments.Count == 2;
+        var prefix = average || implicitSum ? "_xlpm.c." : "_xlpm.criteria.";
         var scope = new LetScope(CalendarPrefix(call, prefix, nested: true), nested: true);
         var raw = scope.Bind("raw", input);
         var rendered = scope.Bind("t.text", BindCalcNumberText(scope, "t.", raw, pointwise: false, out var integral));
@@ -150,9 +155,12 @@ internal sealed partial class OpenFormula
         var compare = $"IF({available},{difference}{comparison}0,SIGN({key}){comparison}SIGN({threshold}))";
         var mask = $"IF({valid},--({compare}),0)";
         if (fixedPredicate is not null) { mask = $"({mask})*({fixedPredicate})"; }
-        var result = average
-            ? CompileLiveOrderedAverage(scope, mask, values, separateAverageValues)
-            : CompileCriteriaResult(call.Name, mask, values, nesting: 1);
+        var result = implicitSum
+            // A numeric match selects the same live value. Text, blanks and cell errors never match.
+            ? CompensatedNumericReduction(scope.Bind("samples", $$"""IF({{mask}},{{values}},"")"""), "_xlpm.a", average: false)
+            : average
+                ? CompileLiveOrderedAverage(scope, mask, values, separateAverageValues)
+                : CompileCriteriaResult(call.Name, mask, values, nesting: 1);
         return scope.Finish(call, result);
     }
 
@@ -246,7 +254,7 @@ internal sealed partial class OpenFormula
         var input = criterion.Input;
         var expression = GuardCriteriaReference($"ISREF({criterion.Reference})",
             $"IF(ISERROR({input}),{input},IF({CalcRegexAvailable},{native},{excel}))");
-        if (call.Name == "AVERAGEIFS") { return FinishLiveOrderedAverage(call.Name, expression); }
+        if (call.Name == "AVERAGEIFS") { return FinishLiveOrderedReduction(call.Name, expression); }
         CheckNesting(expression, call.Name);
         context.Unsupported(call.Name is MinIfs or MaxIfs
             ? "The XLSX MINIFS or MAXIFS formula retains #REF! for a deleted criteria range. Calc can reopen the ODS with Err:504 for that range. Lossy conversion retains the live criteria."
@@ -359,7 +367,7 @@ internal sealed partial class OpenFormula
         // MATCH does not find a scalar error mask after a live range shrinks to one row.
         => $"IF(ROWS({values})=1,IF(ISERROR({data}),1,#N/A),MATCH(1,--ISERROR({data}),0))";
 
-    private string? FinishLiveOrderedAverage(string name, string expression)
+    private string? FinishLiveOrderedReduction(string name, string expression)
     {
         // The compensated branch can exceed the bound at long grid coordinates.
         // Retain the established cache-only path before changing formula state.

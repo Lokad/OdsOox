@@ -1093,7 +1093,8 @@ below 2^53. Excel can flush subnormal inputs to zero.
 
 | Standalone live profiles | Scope |
 | --- | --- |
-| Ordered `COUNTIF`, `SUMIF` | Direct column vectors. `SUMIF` needs an explicit value vector of equal height. |
+| Ordered `COUNTIF`, `SUMIF` | Direct column vectors. An explicit `SUMIF` value vector needs equal height. |
+| Ordered Calc `SUMIF` with omitted values | With loss permission, one editable ordered threshold over a direct local column that supplies both criteria and values. The compensated sum includes selected logicals as 1/0, and returns zero for no matches. |
 | Wildcard `COUNTIF`, `SUMIF` | With loss permission, one editable local criterion cell in whole-cell wildcard mode. Criteria and explicit sum areas are bounded and local, with matching shapes. Native matching and coercion follow the editor. |
 | Ordered `COUNTIFS`, `SUMIFS`, Calc extrema aliases | With loss permission, one ordered live criterion and one numeric literal over equal-height direct local column ranges. |
 | Two ordered Calc `COUNTIFS`, `SUMIFS` or `AVERAGEIFS` criteria | With loss permission, both ordered thresholds stay editable over equal-height direct local columns. `SUMIFS` and `AVERAGEIFS` preserve the first selected value error before applying a compensated reduction, including after a live range shrinks to one row. `AVERAGEIFS` returns `#DIV/0!` when no selected cell contains a number or logical value. The two criteria are checked in reverse authored order, with each threshold error before its own missing range. A deleted criterion range can reopen as `Err:504` in Calc. Excel uses `#VALUE!` for unequal ranges where Calc reports `Err:502`. The usual XLSX formula-size and nesting limits still apply. |
@@ -1105,7 +1106,7 @@ Ordered Calc conditional averages must fit the XLSX formula limits. They exclude
 text values, count logicals as 1/0, and return the first selected error. They use compensated
 summation and return `#DIV/0!` when no numeric or logical value matches.
 
-The wildcard profile gives `#REF!` for removed references. The ordered conditional average
+The wildcard profile gives `#REF!` for removed references. The ordered conditional average, implicit ordered Calc `SUMIF`
 and two-criterion profiles retain `#REF!` in XLSX for deleted criteria ranges. Calc can
 reopen the ODS with `Err:504` for those ranges or for a deleted wildcard `SUMIF` input range.
 Other dynamic criteria, locale-dependent coercion, unqualified tilde escapes,
