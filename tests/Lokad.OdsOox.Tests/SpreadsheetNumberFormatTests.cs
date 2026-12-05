@@ -1268,22 +1268,31 @@ public sealed class SpreadsheetNumberFormatTests
             : SpreadsheetStyleTests.Package("", styles, content);
     }
 
+    private const string GroupedQuarterDisplayLoss =
+        "Excel uses its configured grouping separator and can round fixed-quarter midpoint captions differently in this grouped fraction picture.";
+
     [Theory]
     [InlineData("GB", "809", true, "#ff0000", true, "", true)]
     [InlineData("GB", "809", false, "#ff0000", true, "", false)]
     [InlineData("GB", "809", true, "#0000ff", true, "", false)]
     [InlineData("GB", "809", true, "#ff0000", false, "", false)]
-    [InlineData("GB", "809", true, "#ff0000", true, " ft", false)]
+    [InlineData("GB", "809", true, "#ff0000", true, " ft", true)]
+    [InlineData("GB", "809", false, "#ff0000", true, " ft", false)]
+    [InlineData("GB", "809", true, "#ff0000", true, " m", false)]
+    [InlineData("US", "409", true, "#ff0000", true, " ft", false)]
     [InlineData("US", "409", true, "#ff0000", true, "", false)]
     public Task BritishGroupedQuarterSignsRequireMatchingNamedRedPictures(string country, string locale, bool named,
         string rgb, bool positiveGrouped, string unit, bool qualified)
     {
-        const string displayLoss =
-            "Excel uses its configured grouping separator and can round fixed-quarter midpoint captions differently in this grouped fraction picture.";
         var suffix = unit.Length == 0 ? "" : $"<number:text>{unit}</number:text>";
         return AssertGroupedFractionSignPair(named, rgb, FixedSignField(true, 1, 4) + suffix,
-            FixedSignField(positiveGrouped, 1, 4) + suffix, ("en", country, locale), ("#,##0 ?/4", displayLoss, unit), qualified);
+            FixedSignField(positiveGrouped, 1, 4) + suffix, ("en", country, locale), ("#,##0 ?/4", GroupedQuarterDisplayLoss, unit), qualified);
     }
+
+    [Fact]
+    public Task BritishGroupedQuarterFeetRequiresTheSuffixOnBothSigns()
+        => AssertGroupedFractionSignPair(true, "#ff0000", FixedSignField(true, 1, 4) + FeetSignText,
+            FixedSignField(true, 1, 4), ("en", "GB", "809"), ("#,##0 ?/4", GroupedQuarterDisplayLoss, " ft"), false);
 
     private const string GroupedSixteenthField = """
         <number:fraction number:min-integer-digits="1" number:grouping="true"

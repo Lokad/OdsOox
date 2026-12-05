@@ -842,6 +842,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 || IsGroupedSignFraction(signMask) || englishSignLocale && signMask == "#,##0 00/??"
                 || locale == FrenchLocale && signMask is ("#,##0 ??/??" or "#,##0 ???/???")
                 || regionalGroupedFixedWithUnits
+                || fractionDisplayLoss && locale == BritishEnglishLocale && signMask == SpreadsheetNumberFormats.GroupedQuarterSignMask
                 || locale == GermanLocale && fractionDisplayLoss && signMask is ("#,##0 ??/??" or "#,##0 ???/???")
                     && scope == StyleScope.Named && (signMaps == 1 || volatileDiagnostic is not null);
             var metres = locale is (FrenchLocale or GermanLocale) && groupedZeroFilled || britishGroupedThreeDigitZeroFilled

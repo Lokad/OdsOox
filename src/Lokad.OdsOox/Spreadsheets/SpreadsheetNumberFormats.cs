@@ -58,7 +58,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             or OdsNumberStyleReader.SpanishLocale or OdsNumberStyleReader.ItalianLocale or OdsNumberStyleReader.NetherlandsDutchLocale)) { return null; }
         return mask switch
         {
-            GroupedQuarterSignMask when locale == OdsNumberStyleReader.BritishEnglishLocale =>
+            GroupedQuarterSignMask or GroupedQuarterSignMask + "\" ft\"" when locale == OdsNumberStyleReader.BritishEnglishLocale =>
                 "Excel uses its configured grouping separator and can round fixed-quarter midpoint captions differently in this grouped fraction picture.",
             // British grouped eighths already have a separate sign-section profile.
             "#,##0 ?/8" or "#,##0 ?/8\" m\"" or "#,##0 ?/8\" ft\"" when locale != OdsNumberStyleReader.BritishEnglishLocale =>
