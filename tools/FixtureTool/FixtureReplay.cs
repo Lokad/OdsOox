@@ -13,14 +13,21 @@ internal static class FixtureReplay
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     };
 
-    public static async Task<int> RunAsync(string manifest, string outputDirectory, TextWriter output, TextWriter errors,
-        JsonSerializerOptions json)
+    public static async Task<int> RunAsync(string manifest, string outputDirectory, string? evidenceRoot,
+        TextWriter output, TextWriter errors, JsonSerializerOptions json)
     {
         IReadOnlyList<Job> jobs;
+        IReadOnlyList<(Job Strict, Job Lossy)>? pairs = null;
         try
         {
             outputDirectory = Path.GetFullPath(outputDirectory);
             jobs = ReadJobs(manifest, outputDirectory);
+            if (evidenceRoot is not null)
+            {
+                evidenceRoot = Path.GetFullPath(evidenceRoot);
+                if (!Directory.Exists(evidenceRoot)) { throw new IOException("The evidence root must be an existing directory."); }
+                pairs = PairJobs(jobs, evidenceRoot);
+            }
             Directory.CreateDirectory(outputDirectory);
         }
         catch (Exception error) when (error is JsonException or IOException or ArgumentException or NotSupportedException or UnauthorizedAccessException)
@@ -52,7 +59,89 @@ internal static class FixtureReplay
         {
             ProducerCorpus.RuntimeVersion, Framework = AppContext.TargetFrameworkName, FixtureConversion.MemoryMode, Cases = observations
         }, json));
+        if (matched && evidenceRoot is not null && pairs is not null)
+        {
+            matched = await WriteProposalAsync(evidenceRoot, outputDirectory, pairs, observations, errors, json);
+        }
         return matched ? 0 : 1;
+    }
+
+    private static IReadOnlyList<(Job Strict, Job Lossy)> PairJobs(IReadOnlyList<Job> jobs, string evidenceRoot)
+    {
+        var outputs = jobs.ToDictionary(job => Path.GetFileName(job.Target), StringComparer.Ordinal);
+        var pairs = new List<(Job Strict, Job Lossy)>(jobs.Count / 2);
+        foreach (var strict in jobs.Where(job => job.Policy == UnsupportedContentHandling.Strict))
+        {
+            var name = Path.GetFileNameWithoutExtension(strict.Target);
+            var lossyName = name + "-lossy" + Path.GetExtension(strict.Target);
+            if (!outputs.TryGetValue(lossyName, out var lossy) || lossy.Policy != UnsupportedContentHandling.AllowLossy
+                || lossy.ExpectedFailure is not null || !string.Equals(strict.Input, lossy.Input, StringComparison.Ordinal))
+            { throw new JsonException($"Replay proposal requires a matching lossy case without an expected failure for {name}."); }
+            _ = EvidencePath(evidenceRoot, strict.Input);
+            _ = EvidencePath(evidenceRoot, strict.Target);
+            _ = EvidencePath(evidenceRoot, lossy.Target);
+            pairs.Add((strict, lossy));
+        }
+        if (pairs.Count * 2 != jobs.Count) { throw new JsonException("Replay proposals require only matched strict and lossy cases."); }
+        return pairs;
+    }
+
+    private static string EvidencePath(string root, string path)
+    {
+        var relative = Path.GetRelativePath(root, path);
+        if (Path.IsPathRooted(relative) || relative == ".."
+            || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        { throw new JsonException($"Replay proposal files must be beneath the evidence root: {path}"); }
+        return relative.Replace(Path.DirectorySeparatorChar, '/');
+    }
+
+    private static async Task<bool> WriteProposalAsync(string root, string directory,
+        IReadOnlyList<(Job Strict, Job Lossy)> pairs, List<Observation> observations, TextWriter errors, JsonSerializerOptions json)
+    {
+        var byOutput = observations.ToDictionary(observation => observation.Output, StringComparer.Ordinal);
+        var workbooks = new SortedDictionary<string, object>(StringComparer.Ordinal);
+        var documents = new SortedDictionary<string, object>(StringComparer.Ordinal);
+        var refusals = new SortedDictionary<string, object>(StringComparer.Ordinal);
+        foreach (var (strictJob, lossyJob) in pairs)
+        {
+            var strict = byOutput[Path.GetFileName(strictJob.Target)];
+            var lossy = byOutput[Path.GetFileName(lossyJob.Target)];
+            if (strict.SourceSha256 != lossy.SourceSha256 || strict.Failure is null && strict.TargetSha256 != lossy.TargetSha256)
+            {
+                await errors.WriteLineAsync($"Replay policies used different source bytes or produced different successful targets for {strict.Output}.");
+                return false;
+            }
+            var entries = strictJob.Family == FixtureFamily.Spreadsheet ? workbooks : documents;
+            entries.Add(Path.GetFileNameWithoutExtension(strict.Output), new
+            {
+                source = EvidencePath(root, strictJob.Input),
+                target = EvidencePath(root, lossyJob.Target),
+                sourceSha256 = lossy.SourceSha256,
+                targetSha256 = lossy.TargetSha256,
+                strictResult = strict.Failure ?? "Success",
+                strictDiagnostics = strict.Diagnostics,
+                diagnostics = lossy.Diagnostics,
+            });
+            if (strict.Failure is not null)
+            {
+                refusals.Add(strict.Output, new
+                {
+                    outputBytes = strict.OutputBytes,
+                    files = new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        [EvidencePath(root, strictJob.Target)] = Sha256(strictJob.Target),
+                    },
+                });
+            }
+        }
+        if (refusals.Count != 0)
+        {
+            await File.WriteAllTextAsync(Path.Combine(directory, "strict-output-sizes-proposal.json"),
+                JsonSerializer.Serialize(refusals, json) + "\n");
+        }
+        await File.WriteAllTextAsync(Path.Combine(directory, "proposed-replay-entry.json"),
+            JsonSerializer.Serialize(new { workbooks, documents }, json) + "\n");
+        return true;
     }
 
     private static IReadOnlyList<Job> ReadJobs(string manifest, string outputDirectory)

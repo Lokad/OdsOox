@@ -16,6 +16,17 @@ checks. Loss fixtures verify strict refusal and exact warnings. Success keeps in
 receipts for CI in `artifacts/package-consumers/` and removes the temporary build and cache.
 Failure keeps scratch for diagnosis.
 
+For new replay evidence, run a paired manifest on both frameworks.
+
+```powershell
+dotnet run --project tools/FixtureTool -c Release -f net11.0 -- replay-proposal proof-net11/cases.json proof-net11/outputs proof-net11
+```
+
+Pair each strict output with a lossy output using `-lossy` before the extension. The command
+writes `proposed-replay-entry.json` and any `strict-output-sizes-proposal.json` beside the
+outputs, with paths relative to the evidence root. Use the same relative layout in the
+`net10.0` evidence root, then compare both proposals and physical refusal hashes.
+
 ## Tests with distinct responsibilities
 
 | Checks | What they establish |
