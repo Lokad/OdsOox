@@ -290,6 +290,60 @@ public sealed class NamedParagraphTabTests
         Assert.Equal("180", (string?)narrow.Element(W + "pPr")?.Element(W + "ind")?.Attribute(W + "firstLine"));
     }
 
+    [Fact]
+    public async Task FixedCellKeepsLocalEmphasisOnItsChildAndGeometryOnItsNamedOwners()
+    {
+        const string body = """
+            <table:table table:style-name="Fixed"><table:table-column table:style-name="Column"/>
+              <table:table-row><table:table-cell><text:p text:style-name="Emphasis">emphasis<text:tab/>right</text:p></table:table-cell></table:table-row>
+              <table:table-row><table:table-cell><text:p text:style-name="Size">size<text:tab/>right</text:p></table:table-cell></table:table-row>
+            </table:table>
+            """;
+        const string table = """
+            <style:style style:name="Fixed" style:family="table">
+              <style:table-properties table:align="left" style:width="300pt"/>
+            </style:style>
+            <style:style style:name="Column" style:family="table-column">
+              <style:table-column-properties style:column-width="300pt"/>
+            </style:style>
+            """;
+        const string children = """
+            <style:style style:name="Emphasis" style:family="paragraph" style:parent-style-name="Owner">
+              <style:text-properties fo:font-weight="bold" fo:font-style="italic" fo:color="#9e184d"/>
+            </style:style>
+            <style:style style:name="Size" style:family="paragraph" style:parent-style-name="Owner">
+              <style:text-properties fo:font-weight="bold" fo:font-size="14pt"/>
+            </style:style>
+            """;
+        const string noteBody = """
+            <text:p>numbered</text:p>
+            <text:p text:style-name="Emphasis">note<text:tab/>right</text:p>
+            """;
+        var note = TextDocumentNoteTests.Note("footnote", "1", noteBody, "");
+        using var source = Package(body + "<text:p>call" + note + "</text:p>", table, Named(FixedCellTabStyles + children));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var doc = Read(zip, "word/document.xml");
+        var owner = Style(styles, "Owner");
+        var emphasis = Style(styles, "Emphasis");
+        var run = emphasis.Element(W + "rPr");
+        Assert.Equal("1", Val(run?.Element(W + "b")));
+        Assert.Equal("1", Val(run?.Element(W + "i")));
+        Assert.Equal("9E184D", Val(run?.Element(W + "color")));
+        Assert.Equal(Id(owner), Val(emphasis.Element(W + "basedOn")));
+        Assert.Empty(TabStops(emphasis));
+        var paragraph = Paragraph(doc, "emphasis");
+        Assert.Equal(Id(emphasis), Binding(paragraph));
+        Assert.Empty(TabStops(paragraph));
+        Assert.Null(paragraph.Element(W + "pPr")?.Element(W + "ind"));
+
+        foreach (var direct in new[] { Paragraph(doc, "size"), Paragraph(Read(zip, "word/footnotes.xml"), "note") })
+        {
+            Assert.Equal(["left:1440", "center:3360"], TabStops(direct));
+            Assert.Equal("180", (string?)direct.Element(W + "pPr")?.Element(W + "ind")?.Attribute(W + "firstLine"));
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
