@@ -1051,6 +1051,56 @@ public sealed class DocumentDeletionTests
             item.Message.Contains("no preserved live body bookmark range", StringComparison.Ordinal)));
     }
 
+    [Theory]
+    [InlineData("footnote", "footnote", true)]
+    [InlineData("footnote", "endnote", true)]
+    [InlineData("endnote", "footnote", false)]
+    public async Task HistoricalNoteCitationReferencesIndexTheirOwnTargets(string family, string targetClass, bool live)
+    {
+        const string prefix = "<text:p>Before <text:change text:change-id='d'/> after.</text:p>";
+        const string targetName = "live-anchor";
+        var survivor = TextDocumentNoteTests.Note(targetClass, "1",
+            "<text:p>Surviving target note.</text:p>", $" text:id='{targetName}'");
+        var historicalNote = TextDocumentNoteTests.Note(family, "1", $"""
+            <text:p>See <text:note-ref text:ref-name='{(live ? targetName : "unresolved")}' text:note-class='{targetClass}'
+                     text:reference-format='text'>Saved mark</text:note-ref>.</text:p>
+            """, "");
+        using var source = Source(prefix + $"<text:p>Following {survivor}</text:p>",
+            Deletion($"<text:p>Removed {historicalNote} together.</text:p>"), null);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        await DocumentOutputAssertions.Inspect(output, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            var paragraph = ReadHistoricalNoteParagraph(zip, family);
+            Assert.Equal("See Saved mark.", Text(paragraph));
+            Assert.Empty(document.Descendants(W + "instrText"));
+            var fields = paragraph.Descendants(W + "instrText");
+            if (!live)
+            {
+                Assert.Empty(fields);
+                Assert.Empty(document.Descendants(W + "bookmarkStart"));
+                return;
+            }
+
+            var bookmark = Assert.Single(document.Descendants(W + "bookmarkStart"));
+            var end = Assert.Single(document.Descendants(W + "bookmarkEnd"));
+            Assert.Equal((string?)bookmark.Attribute(W + "id"), (string?)end.Attribute(W + "id"));
+            var anchor = Assert.Single(bookmark.ElementsAfterSelf().TakeWhile(node => node != end)
+                .SelectMany(node => node.Descendants(W + (targetClass + "Reference"))));
+            var id = (string?)anchor.Attribute(W + "id");
+            var note = Assert.Single(Read(zip, $"word/{targetClass}s.xml").Descendants(W + targetClass),
+                e => (string?)e.Attribute(W + "id") == id);
+            Assert.Equal("Surviving target note.", Text(note));
+            Assert.Equal($@"NOTEREF {(string?)bookmark.Attribute(W + "name")} \* MERGEFORMAT",
+                Assert.Single(fields).Value.Trim());
+        });
+        Assert.Contains(sink.Diagnostics, item => item.Message.Contains("numbering later notes", StringComparison.Ordinal));
+        var diagnostic = live ? "Writer can drop the native note field" : "no preserved target";
+        Assert.Single(sink.Diagnostics, item => item.Message.Contains(diagnostic, StringComparison.Ordinal));
+    }
+
     private static XElement ReadHistoricalNoteParagraph(ZipArchive zip, string family)
     {
         var deletion = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "del"));

@@ -347,6 +347,9 @@ internal sealed class DocumentLinks : IDisposable
                         Grammar.History when reader.LocalName == "changed-region" => Grammar.HistoricalRegion,
                         Grammar.HistoricalRegion when reader.LocalName == "deletion" => Grammar.HistoricalDeletion,
                         Grammar.HistoricalDeletion when reader.LocalName == "p" => Grammar.DeletedParagraph,
+                        Grammar.DeletedParagraph when reader.LocalName == "note" => Grammar.HistoricalNote,
+                        Grammar.HistoricalNote when reader.LocalName == "note-body" => Grammar.HistoricalNoteBody,
+                        Grammar.HistoricalNoteBody when reader.LocalName == "p" => Grammar.HistoricalNoteParagraph,
                         _ => kind
                     };
                     if (kind == Grammar.DeletedParagraph)
@@ -396,7 +399,9 @@ internal sealed class DocumentLinks : IDisposable
                         noteTargets.Add(noteId, new(reader.GetAttribute("note-class", OdfPackage.Text) ?? "", kind == Grammar.Note, placeholder));
                     }
                 }
-                if (parent is Grammar.Paragraph or Grammar.Inline && xml.Is(OdfPackage.Text, "note-ref") && reader.GetAttribute("ref-name", OdfPackage.Text) is { } noteName)
+                if (xml.Is(OdfPackage.Text, "note-ref") && reader.GetAttribute("ref-name", OdfPackage.Text) is { } noteName
+                    && (parent is Grammar.Paragraph or Grammar.Inline
+                        || parent == Grammar.HistoricalNoteParagraph && DocumentNotes.IsSimpleHistoricalNoteReference(xml)))
                 {
                     if (!noteUses.Contains(noteName)) { Admit(2048 + noteName.Length * 8L); noteUses.Add(noteName); }
                 }
@@ -942,20 +947,21 @@ internal sealed class DocumentLinks : IDisposable
         return null;
     }
 
-    public string? FieldTarget(string? name, string? noteClass, bool requireLiveBodyRange)
+    public string? FieldTarget(string? name, string? noteClass, bool historicalNote)
     {
         if (name is not null)
         {
             if (noteClass is null && bookmarks.TryGetValue(name, out var bookmark) && bookmark.Eligible
-                && (!requireLiveBodyRange || bookmark is { Range: true, DeletedParagraph: null } && bookmark.SourceStory == bodyStory))
+                && (!historicalNote || bookmark is { Range: true, DeletedParagraph: null } && bookmark.SourceStory == bodyStory))
             { return bookmark.NativeName; }
-            if (!requireLiveBodyRange && noteClass is not null && noteTargets.TryGetValue(name, out var note) && !note.AmbiguousHistoricalPlaceholder)
+            if (noteClass is not null && noteTargets.TryGetValue(name, out var note) && !note.AmbiguousHistoricalPlaceholder
+                && (!historicalNote || !note.HistoricalPlaceholder))
             {
                 if (note.Class != noteClass) { context.Invalid("A note reference class differs from its source note."); }
                 if (note.Bookmark is { } target) { return target.NativeName; }
             }
         }
-        context.Unsupported(requireLiveBodyRange
+        context.Unsupported(historicalNote && noteClass is null
             ? "This historical note cross-reference has no preserved live body bookmark range; its cached display is retained."
             : "This cross-reference has no preserved target; its cached display is retained.");
         return null;
@@ -1114,7 +1120,11 @@ internal sealed class DocumentLinks : IDisposable
     }
 
     public void Dispose() { scratch.Dispose(); retained.Dispose(); }
-    internal enum Grammar { Body, Block, Index, List, Item, Table, Row, Cell, Paragraph, Inline, Ruby, Note, Comment, Omitted, History, HistoricalRegion, HistoricalDeletion, DeletedParagraph }
+    internal enum Grammar
+    {
+        Body, Block, Index, List, Item, Table, Row, Cell, Paragraph, Inline, Ruby, Note, Comment, Omitted,
+        History, HistoricalRegion, HistoricalDeletion, DeletedParagraph, HistoricalNote, HistoricalNoteBody, HistoricalNoteParagraph
+    }
     private sealed class NoteTarget(string noteClass, bool eligible, bool historicalPlaceholder)
     {
         public string Class { get; } = noteClass;

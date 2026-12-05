@@ -932,8 +932,9 @@ With loss permission, a once-used inline body deletion can keep footnotes and en
 alongside plain text or direct named text spans. Note paragraphs keep two levels of named
 text spans, explicit spaces, tabs, line breaks, direct HTTP(S) links and links to retained
 bookmarks. Direct text cross-references to live body bookmark ranges and direct getters
-for document-wide strings keep their bindings. Unresolved cross-references and formula
-displays keep their saved text. Custom marks contain one to ten UTF-16 units without
+for document-wide strings keep their bindings. Direct citation references to surviving notes
+remain live in Word. Writer can keep the saved citation and discard its field on DOCX reopen.
+Unresolved cross-references and formula displays keep their saved text. Custom marks contain one to ten UTF-16 units without
 whitespace or control characters. References, bodies and text share one review action. Word can count pending automatic notes when
 numbering later notes. Writer can lose custom marks when reopening ODT history or keep
 them as separate text in DOCX. References to its ambiguous historical note placeholder

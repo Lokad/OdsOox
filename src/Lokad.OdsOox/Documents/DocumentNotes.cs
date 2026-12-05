@@ -135,6 +135,13 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
         }
     }
 
+    public static bool IsSimpleHistoricalNoteReference(XmlPart xml)
+        => xml.Is(OdfPackage.Text, "note-ref")
+            && xml.Reader.GetAttribute("reference-format", OdfPackage.Text) == "text"
+            && xml.Reader.GetAttribute("note-class", OdfPackage.Text) is "footnote" or "endnote"
+            && xml.FirstUnsupportedAttribute((OdfPackage.Text, "ref-name"), (OdfPackage.Text, "reference-format"),
+                (OdfPackage.Text, "note-class")) is null;
+
     public static async Task<HistoricalNoteKinds> ReadSimpleHistoryKindAsync(XmlPart xml)
     {
         var reader = xml.Reader;
@@ -207,6 +214,7 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
                     case "bookmark-ref" when reader.Depth == textDepth + 1
                         && reader.GetAttribute("reference-format", OdfPackage.Text) == "text"
                         && xml.FirstUnsupportedAttribute((OdfPackage.Text, "ref-name"), (OdfPackage.Text, "reference-format")) is null:
+                    case "note-ref" when reader.Depth == textDepth + 1 && IsSimpleHistoricalNoteReference(xml):
                         if (!await ReadTextAsync(false).ConfigureAwait(false)) { return false; }
                         break;
                     case "s" when reader.IsEmptyElement && xml.FirstUnsupportedAttribute((OdfPackage.Text, "c")) is null:

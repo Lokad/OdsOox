@@ -100,6 +100,10 @@ internal sealed class OdtFieldReader(DocumentLinks links, DocumentTemporalStyles
             }
             var target = links.FieldTarget(name, noteClass, historicalNote);
             if (target is null) { return null; }
+            if (historicalNote && note)
+            {
+                context.Unsupported("Word keeps this historical note citation live. Writer can drop the native note field on reopening and keep its saved citation.");
+            }
             var instruction = format == "page" ? "PAGEREF " + target : (note && format == "text" ? "NOTEREF " : "REF ") + target + (format == "direction" ? " \\p" : "");
             return new(instruction + " \\* MERGEFORMAT", false);
         }
