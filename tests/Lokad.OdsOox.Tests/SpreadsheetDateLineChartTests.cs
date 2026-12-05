@@ -133,6 +133,15 @@ public sealed class SpreadsheetDateLineChartTests
         await AssertCubicCalendarAsync(source, keepsCalendar, "months", baseUnit);
     }
 
+    [Theory]
+    [InlineData("days", true)]
+    [InlineData(null, false)]
+    public async Task DailyCubicLineRequiresAnExplicitDayBase(string? baseUnit, bool keepsCalendar)
+    {
+        using var source = await DateLineSourceAsync("cubic-spline", 1, "days", null, null, null, null, baseUnit);
+        await AssertCubicCalendarAsync(source, keepsCalendar, "days", baseUnit);
+    }
+
     private static async Task AssertCubicCalendarAsync(MemoryStream source, bool keepsCalendar, string majorUnit, string? baseUnit)
     {
         const string approximation = "Native chart smoothing approximates the ODF spline.";

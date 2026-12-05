@@ -1538,7 +1538,9 @@ empty style sections and preserve the generator as a workbook application proper
   both are fixed. Mixed units and independently visible category axes require loss permission.
   With loss permission, a single-scale cubic spline keeps its live calendar axis when
   bounds and minor spacing are automatic. Its major interval can be in whole years,
-  or in whole months with an explicit month base unit. Native smoothing approximates the spline.
+  or in whole days or months with the matching explicit base unit. Native smoothing
+  approximates the spline. Calc can clip part of the curve when dates are crowded
+  within a wide span.
   Stacked and percentage lines require `chart:treat-empty-cells="use-zero"`. With loss permission,
   other stack policies use zero and rotated lines keep horizontal categories.
 - **Column and line combinations** keep ranges, paint and markers for clustered or stacked columns

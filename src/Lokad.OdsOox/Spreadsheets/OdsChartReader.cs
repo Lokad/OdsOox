@@ -1249,7 +1249,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var cubicCalendarLine = worksheetCubicLine && secondaryYAxis is null
                     && xAxis?.Style?.Scale is { Minimum: null, Maximum: null }
                     && (dateIntervals is { Major.Unit: ChartDateIntervalUnit.Years, Minor: null, BaseUnit: null }
-                        or { Major.Unit: ChartDateIntervalUnit.Months, Minor: null, BaseUnit: ChartDateIntervalUnit.Months });
+                        or { Major.Unit: ChartDateIntervalUnit.Months, Minor: null, BaseUnit: ChartDateIntervalUnit.Months }
+                        or { Major.Unit: ChartDateIntervalUnit.Days, Minor: null, BaseUnit: ChartDateIntervalUnit.Days });
                 qualifiedDateLinePlot = worksheetSecondaryLine && secondaryXAxis is null
                     && (secondaryYAxis is null || SupportsDualDateIntervals(dateIntervals))
                     && (!smooth || cubicCalendarLine) && blankMode == ChartBlankMode.Gap;
@@ -2355,17 +2356,23 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                             ? "A column date axis supports automatic spacing or positive whole-day, whole-month or whole-year intervals."
                             : "A line date axis supports automatic spacing or positive whole-day, whole-month or whole-year intervals.";
                         var baseTimeUnit = reader.GetAttribute("base-time-unit", Chart);
+                        ChartDateIntervalUnit? baseUnit = baseTimeUnit switch
+                        {
+                            "days" => ChartDateIntervalUnit.Days,
+                            "months" => ChartDateIntervalUnit.Months,
+                            _ => null
+                        };
                         if ((worksheetLine || worksheetDateColumn)
                             && TryReadDateInterval("major-interval-unit", "major-interval-value", out var major)
                             && TryReadDateInterval("minor-interval-unit", "minor-interval-value", out var minor)
                             && (major.HasValue || minor.HasValue)
-                            && (baseTimeUnit is null || baseTimeUnit == "months" && worksheetCubicLine
-                                && major is { Unit: ChartDateIntervalUnit.Months } && minor is null
+                            && (baseTimeUnit is null || baseUnit is not null && worksheetCubicLine
+                                && major?.Unit == baseUnit && minor is null
                                 && blankMode == ChartBlankMode.Gap && axis.Style?.Scale is { Minimum: null, Maximum: null })
                             && xml.FirstUnsupportedAttribute((Chart, "major-interval-unit"), (Chart, "major-interval-value"),
                                 (Chart, "minor-interval-unit"), (Chart, "minor-interval-value"), (Chart, "base-time-unit")) is null)
                         {
-                            dateIntervals = new(major, minor, baseTimeUnit is null ? null : ChartDateIntervalUnit.Months);
+                            dateIntervals = new(major, minor, baseUnit);
                             await ChildrenAsync(xml, () =>
                             {
                                 qualifiedDateIntervals = false;
