@@ -14,6 +14,7 @@ public sealed class SpreadsheetCombinationChartTests(SpreadsheetCombinationChart
     IClassFixture<SpreadsheetStackedColumnLineChartFixture>
 {
     private const string Source = "live-column-line-chart.ods.xml";
+    private const string SecondarySource = "secondary-column-line-chart.ods.xml";
     private static readonly XNamespace C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
     private static readonly XNamespace Chart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
     private static readonly XNamespace CalcChart = "http://openoffice.org/2010/chart";
@@ -140,7 +141,7 @@ public sealed class SpreadsheetCombinationChartTests(SpreadsheetCombinationChart
     [InlineData(true, null, null)]
     public async Task SingleAxisClusteredCombinationsShareTheLiveDateAxis(bool stackedColumns, int? majorYears, int? minorYears)
     {
-        using var source = await WithCalendarAsync(stackedColumns, majorYears, minorYears);
+        using var source = await WithCalendarAsync(Source, stackedColumns, majorYears, minorYears);
         if (stackedColumns)
         {
             var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(source));
@@ -177,7 +178,41 @@ public sealed class SpreadsheetCombinationChartTests(SpreadsheetCombinationChart
         }
     }
 
-    private static Task<MemoryStream> WithCalendarAsync(bool stackedColumns, int? majorYears, int? minorYears)
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(2, 1)]
+    public async Task SecondaryLinesFollowTheColumnCalendarWhileKeepingTheirValueAxis(int? majorYears, int? minorYears)
+    {
+        using var source = await WithCalendarAsync(SecondarySource, false, majorYears, minorYears);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var area = Assert.Single(chart.Descendants(C + "plotArea"));
+        var visible = Assert.Single(area.Elements(C + "dateAx"));
+        var mirror = Assert.Single(area.Elements(C + "catAx"));
+        Assert.Equal("1", visible.Element(C + "numFmt")?.Attribute("sourceLinked")?.Value);
+        Assert.Equal("1", mirror.Element(C + "delete")?.Attribute("val")?.Value);
+        Assert.Equal(majorYears, (int?)visible.Element(C + "majorUnit")?.Attribute("val"));
+        Assert.Equal(minorYears, (int?)visible.Element(C + "minorUnit")?.Attribute("val"));
+        var values = area.Elements(C + "valAx").ToArray();
+        Assert.Equal(new[] { "l", "r" }, values.Select(v => v.Element(C + "axPos")?.Attribute("val")?.Value));
+        Assert.Equal(new[] { "0", "500" }, values.Select(v => v.Element(C + "scaling")?.Element(C + "min")?.Attribute("val")?.Value));
+        var columns = Assert.Single(area.Elements(C + "barChart"));
+        var line = Assert.Single(area.Elements(C + "lineChart"));
+        foreach (var (group, horizontal, vertical) in new[] { (columns, visible, values[0]), (line, mirror, values[1]) })
+        {
+            var horizontalId = horizontal.Element(C + "axId")?.Attribute("val")?.Value;
+            var verticalId = vertical.Element(C + "axId")?.Attribute("val")?.Value;
+            Assert.Equal(new[] { horizontalId, verticalId }, group.Elements(C + "axId").Select(axis => axis.Attribute("val")?.Value));
+            Assert.Equal(horizontalId, vertical.Element(C + "crossAx")?.Attribute("val")?.Value);
+            Assert.Equal(verticalId, horizontal.Element(C + "crossAx")?.Attribute("val")?.Value);
+            var series = Assert.Single(group.Elements(C + "ser"));
+            Assert.Equal("'Chart data'!$A$2:$A$4", series.Element(C + "cat")?.Element(C + "numRef")?.Element(C + "f")?.Value);
+        }
+    }
+
+    private static Task<MemoryStream> WithCalendarAsync(string fixturePath, bool stackedColumns, int? majorYears, int? minorYears)
         => SpreadsheetChartTests.AlterAsync(zip =>
         {
             const string part = "Chart1/content.xml";
@@ -198,6 +233,12 @@ public sealed class SpreadsheetCombinationChartTests(SpreadsheetCombinationChart
             styles.Add(new XElement(Style + "style", new XAttribute(Style + "name", "DateAxis"),
                 new XAttribute(Style + "family", "chart"), new XAttribute(Style + "data-style-name", "Dates"),
                 new XElement(Style + "chart-properties", new XAttribute(Chart + "link-data-style-to-source", "true"))));
+            if (fixturePath == SecondarySource)
+            {
+                Assert.Single(chart.Descendants(Chart + "series"), item => (string?)item.Attribute(Chart + "style-name") == "Third").Remove();
+                Assert.Single(styles.Elements(Style + "style"), item => (string?)item.Attribute(Style + "name") == "Third").Remove();
+                Assert.Single(styles.Elements(Style + "style"), item => (string?)item.Attribute(Style + "name") == "Axis").Remove();
+            }
             if (stackedColumns)
             {
                 var plot = Assert.Single(styles.Elements(Style + "style"), item => (string?)item.Attribute(Style + "name") == "Plot");
@@ -215,7 +256,7 @@ public sealed class SpreadsheetCombinationChartTests(SpreadsheetCombinationChart
                 cell.SetAttributeValue(Office + "date-value", day);
             }
             SpreadsheetChartTests.Write(zip, "content.xml", content);
-        }, Source);
+        }, fixturePath);
 
     private static Task<MemoryStream> WithCategoryHierarchyAsync(string fixturePath, bool shortLine) => SpreadsheetChartTests.AlterAsync(zip =>
     {

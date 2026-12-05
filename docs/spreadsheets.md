@@ -1508,9 +1508,10 @@ empty style sections and preserve the generator as a workbook application proper
   other stack policies use zero and rotated lines keep horizontal categories.
 - **Column and line combinations** keep ranges, paint and markers for clustered or stacked columns
   followed by ordinary lines. Automatic clustered columns and straight lines on one value axis
-  can share an editable worksheet date range and a source-linked date axis. Secondary lines have their
-  own scaling, ticks, title and format, and share the primary categories and direction through a
-  hidden category axis. Both value axes can share one live rectangular category range for clustered
+  can share an editable worksheet date range and a source-linked date axis. One primary column
+  series and one straight secondary line series can share that range through an implicit hidden
+  category axis. Two fixed date intervals on this layout must use the same unit. Secondary lines
+  retain independent value scaling, ticks, title and format. Both value axes can share one live rectangular category range for clustered
   columns and lines with one direction and matching point counts. Loss permission omits the chart
   for hierarchical categories with stacks, horizontal plots, percentage stacks or interleaving.
   Automatic clustered columns followed by unmarked lines can use one complete column-oriented
