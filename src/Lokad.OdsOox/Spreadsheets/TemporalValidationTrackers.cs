@@ -220,7 +220,7 @@ internal sealed partial class SpreadsheetValidations
 
     public (string Lower, string Upper)? FixedTimeIntervalBounds(ValidationCondition condition, ValidationRange binding, string sheet)
     {
-        if (binding.FirstColumn != binding.LastColumn || binding.FirstRow == binding.LastRow
+        if (binding.FirstRow == binding.LastRow
             || !string.Equals(condition.FixedTimeIntervalRecipient, sheet, StringComparison.OrdinalIgnoreCase)
             || condition.First is not ReferencedValidationOperand { Source: ReferencedValidationSource { Expression: { } first } }
             || condition.Second is not ReferencedValidationOperand { Source: ReferencedValidationSource { Expression: { } second } })

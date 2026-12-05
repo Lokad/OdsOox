@@ -1510,6 +1510,53 @@ public sealed class TemporalValidationTests
         Assert.All(names, node => Assert.Equal("1", (string?)node.Attribute("hidden")));
     }
 
+    [Fact]
+    public async Task CalcFixedForeignTimeRectangleUsesTheCurrentCellAndKeepsSingleRowFallback()
+    {
+        const string otherSheets = """
+            <table:table table:name="Low"><table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:table table:name="High"><table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table>
+            """;
+        const string absolutePair = "-is-not-between([$High.$D$4],[$Low.$B$3])";
+        var rectangle = Rule("Rectangle", "time", absolutePair, "true", "Entry.D1");
+        var singleRow = Rule("Horizontal", "time", absolutePair, "true", "Entry.D3");
+        var rows = BoundCell("Rectangle", true) + BoundCell("Rectangle", true) + BoundCell("Horizontal", true);
+        using var source = SpreadsheetStyleTests.Package("", "", "<table:content-validations>" + rectangle + singleRow
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows) + otherSheets);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        const string message = "Excel and Calc can disagree on whether a stored error is allowed in a recipient cell of this TIME validation.";
+        using var strict = new MemoryStream();
+        var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(source, strict,
+            new(UnsupportedContentHandling.Strict), budget, strictSink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(message, Assert.Single(strictSink.Diagnostics).Message);
+
+        source.Position = 0;
+        using var output = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        var warning = Assert.Single(sink.Diagnostics);
+        Assert.Equal("D1", warning.Cell);
+        Assert.Equal(message, warning.Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation").ToArray();
+        Assert.Equal(["D1:E2", "D3:E3"], rules.Select(node => (string?)node.Attribute("sqref")));
+        Assert.Equal(["1", "0"], rules.Select(node => (string?)node.Attribute("allowBlank")));
+        Assert.All(rules, node =>
+        {
+            Assert.Equal("time", (string?)node.Attribute("type"));
+            Assert.Equal("notBetween", (string?)node.Attribute("operator"));
+        });
+        const string caller = "INDEX(INDIRECT(ADDRESS(ROW(),COLUMN(),4)),1,1)";
+        const string text = "_OdsOox.T00001T";
+        Assert.Equal($"IF(ISBLANK({caller}),1,IF({text},{caller},_OdsOox.T00001L))", rules[0].Element(ns + "formula1")?.Value);
+        Assert.Equal($"IF(ISBLANK({caller}),1,IF({text},{caller},_OdsOox.T00001H))", rules[0].Element(ns + "formula2")?.Value);
+        Assert.StartsWith("IF(ISBLANK(D3),1,_OdsOox.ValidationRange", rules[1].Element(ns + "formula1")?.Value, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("-is-between([$Entry.$A$1],[$Other.$B$1])", "between", true, false, "0")]
     [InlineData("-is-between([$Other.$B$1],[$Entry.$A$1])", "between", false, true, "NA()")]

@@ -1770,7 +1770,7 @@ across sheets and persist after reopening.
   within native formula limits.
 - Grouped time intervals qualify for copy tracking with two fully relative same-row bounds.
 - With loss permission and automatic Calc A1-compatible calculation, a
-  single-column TIME group can take fully fixed bounds from two other sheets
+  multi-row TIME group can take fully fixed bounds from two other sheets
   in either supported calendar.
   The bounds stay live through copies, renames and structural edits. A deleted
   bound counts as zero, and the surviving bound remains editable. Physical blanks
