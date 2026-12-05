@@ -171,7 +171,8 @@ internal sealed partial class OpenFormula
         var rendered = scope.Finish(result, logical: false, out _);
         var sized = $$"""IF({{size}},{{rendered}},VALUE("range size"))""";
         if (!count) { sized = GuardCriteriaReference(valueReference, sized); }
-        var excel = Guard(second, other, Guard(first, range, sized));
+        var excel = GuardLiveNumericCriterion(second.Input, second.Reference, other,
+            GuardLiveNumericCriterion(first.Input, first.Reference, range, sized));
         // A missing operand can lose the native call on Calc reopen.
         var calc = $"IFERROR(AND({CalcRegexAvailable},{calcReferences}),FALSE())";
         var expression = $"IF({calc},{native},{excel})";
@@ -185,11 +186,56 @@ internal sealed partial class OpenFormula
             var position = $"INDEX({area},{row},1)";
             return $"IF(ISBLANK({position}),0,{match}({position},{number}))";
         }
-
-        static string Guard((string Input, string Reference) criterion, string area, string value)
-            => GuardCriteriaReference($"ISREF({criterion.Reference})",
-                $"IF(ISERROR({criterion.Input}),{criterion.Input},IF(ISREF({area}),{value},{ReferenceErrorFormula}))");
     }
+
+    private string? TryCompileMixedLiveNumericCountIfs(MappedCall call, string firstRange)
+    {
+        if (call.Name != "COUNTIFS" || call.Arguments.Count != 4 || !IsCalcWorksheetFormula()
+            || !IsLocalCriteriaVector(call.Arguments[0], out var height)
+            || !IsLocalCriteriaVector(call.Arguments[2], out var secondHeight) || secondHeight != height)
+        { return null; }
+
+        var equality = ReadBareNumericCriterion(call, 1);
+        var equalityFirst = equality is not null;
+        equality ??= ReadBareNumericCriterion(call, 3);
+        if (equality is not { } exact
+            || ReadLiveOrderedCriterion(call, equalityFirst ? 3 : 1) is not { } ordered
+            || ordered.Reference.Contains('!'))
+        { return null; }
+
+        var secondRange = TokenText(call.Arguments[2]);
+        var (exactRange, orderedRange) = equalityFirst ? (firstRange, secondRange) : (secondRange, firstRange);
+        var scope = new LetScope("_xlpm.criteria.", nested: false);
+        var orderedMask = BindOrderedCriteriaMatch(scope, orderedRange, ordered.Comparison, ordered.Input, separateValues: false);
+        const string row = "_xlpm.numeric.row";
+        var entry = new LetScope("_xlpm.numeric.", nested: false);
+        var position = $"INDEX({exactRange},{row},1)";
+        var sample = entry.Bind("value", position);
+        var number = scope.Bind("equals", exact.Input);
+        var typed = entry.Finish(BareNumericCriteriaMatch(sample, number), logical: false, out _);
+        var point = FutureCall("LAMBDA", [row, $"IF(ISBLANK({position}),0,{typed})"]);
+        var exactMask = $"_xlfn.MAP(_xlfn.SEQUENCE(ROWS({exactRange})),{point})";
+        var reduction = scope.Finish($"SUMPRODUCT(({orderedMask})*({exactMask}))", logical: false, out _);
+
+        var sized = $$"""IF(ROWS({{firstRange}})=ROWS({{secondRange}}),{{reduction}},VALUE("range size"))""";
+        var exactPair = (exact.Input, exact.Reference, Range: exactRange);
+        var orderedPair = (ordered.Input, ordered.Reference, Range: orderedRange);
+        var (first, last) = equalityFirst ? (exactPair, orderedPair) : (orderedPair, exactPair);
+        var excel = GuardLiveNumericCriterion(last.Input, last.Reference, last.Range,
+            GuardLiveNumericCriterion(first.Input, first.Reference, first.Range, sized));
+        var native = NativeCall(call.Name, [firstRange, equalityFirst ? exact.Input : ordered.Text,
+            secondRange, equalityFirst ? ordered.Text : exact.Input]);
+        var calc = $"IFERROR(AND({CalcRegexAvailable},ISREF({first.Reference}),ISREF({last.Reference})),FALSE())";
+        var expression = $"IF({calc},{native},{excel})";
+        if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
+        arrayFormula = true;
+        context.Unsupported("The XLSX COUNTIFS retains one live numeric equality and one live ordered criterion. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.");
+        return expression;
+    }
+
+    private static string GuardLiveNumericCriterion(string input, string reference, string range, string value)
+        => GuardCriteriaReference($"ISREF({reference})",
+            $"IF(ISERROR({input}),{input},IF(ISREF({range}),{value},{ReferenceErrorFormula}))");
 
     private string? TryCompileLiveOrderedImplicitReduction(MappedCall call, string range)
     {
@@ -275,16 +321,7 @@ internal sealed partial class OpenFormula
         var separateValues = separateAverageValues || separateSum || separateExtremum;
         var prefix = average || implicitSum || separateSum || separateExtremum ? "_xlpm.c." : "_xlpm.criteria.";
         var scope = new LetScope(CalendarPrefix(call, prefix, nested: true), nested: true);
-        var raw = scope.Bind("raw", input);
-        var rendered = scope.Bind("t.text", BindCalcNumberText(scope, "t.", raw, pointwise: false, out var integral));
-
-        var threshold = scope.Bind(separateValues ? "l" : "threshold", BindOrderedCriteriaThreshold(scope, raw, rendered, integral));
-        var valid = scope.Bind("valid", NumericCriteriaKey(range));
-        var key = scope.Bind("key", $"IF({valid},IFERROR({range}*1,0),0)");
-        // The shared comparison bindings are pointwise on these numeric operands.
-        var (available, difference) = BindComparisonDifference(scope, key, threshold);
-        var compare = $"IF({available},{difference}{comparison}0,SIGN({key}){comparison}SIGN({threshold}))";
-        var mask = $"IF({valid},--({compare}),0)";
+        var mask = BindOrderedCriteriaMatch(scope, range, comparison, input, separateValues);
         if (fixedPredicate is not null) { mask = $"({mask})*({fixedPredicate})"; }
         var result = separateExtremum
             ? CompileLiveOrderedExtremum(call.Name, values, scope.Bind("samples", SelectedCriteriaValues(mask, values)), "_xlpm.firsterr")
@@ -295,6 +332,20 @@ internal sealed partial class OpenFormula
                 ? CompileLiveOrderedValueReduction(scope, mask, values, separateValues, average)
                 : CompileCriteriaResult(call.Name, mask, values, nesting: 1);
         return scope.Finish(call, result);
+    }
+
+    private static string BindOrderedCriteriaMatch(LetScope scope, string range, string comparison, string input, bool separateValues)
+    {
+        var raw = scope.Bind("raw", input);
+        var rendered = scope.Bind("t.text", BindCalcNumberText(scope, "t.", raw, pointwise: false, out var integral));
+
+        var threshold = scope.Bind(separateValues ? "l" : "threshold", BindOrderedCriteriaThreshold(scope, raw, rendered, integral));
+        var valid = scope.Bind("valid", NumericCriteriaKey(range));
+        var key = scope.Bind("key", $"IF({valid},IFERROR({range}*1,0),0)");
+        // The shared comparison bindings are pointwise on these numeric operands.
+        var (available, difference) = BindComparisonDifference(scope, key, threshold);
+        var compare = $"IF({available},{difference}{comparison}0,SIGN({key}){comparison}SIGN({threshold}))";
+        return $"IF({valid},--({compare}),0)";
     }
 
     private static string CompileLiveOrderedValueReduction(LetScope scope, string mask, string values, bool separateValues, bool average)
@@ -613,6 +664,7 @@ internal sealed partial class OpenFormula
         if (wholeCell)
         {
             if (TryCompilePairedBareNumericCriteria(call, first, basis.Value.Text) is { } equality) { return equality; }
+            if (TryCompileMixedLiveNumericCountIfs(call, basis.Value.Text) is { } mixed) { return mixed; }
             if (TryCompileSingleOrderedCriteria(call, basis.Value.Text) is { } singlePair) { return singlePair; }
             if (TryCompileThreeLiveOrderedCriteria(call, first, basis.Value.Text) is { } three) { return three; }
             if (TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text) is { } ordered) { return ordered; }

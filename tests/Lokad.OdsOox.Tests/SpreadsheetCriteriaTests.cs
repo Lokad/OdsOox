@@ -572,6 +572,51 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("""[.B2:.B9];N([.H2]);[.C2:.C9];">="&N([.H3])""", true)]
+    [InlineData("""[.C2:.C9];"<"&N([.H3]);[.B2:.B9];N([.H2])""", true)]
+    [InlineData("""[.B2:.B9];"="&N([.H2]);[.C2:.C9];">="&N([.H3])""", false)]
+    public async Task CalcCountIfsKeepsMixedBareNumericAndOrderedCriteriaLive(string criteria, bool live)
+    {
+        using var input = Input($"COUNTIFS({criteria})");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        using var refused = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, refused,
+            new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(193, refused.Length);
+
+        input.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        var message = Assert.Single(strict.Diagnostics).Message;
+        Assert.Equal(message, Assert.Single(lossy.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        if (live)
+        {
+            Assert.Contains("one live numeric equality and one live ordered criterion", message);
+            var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+            Assert.Equal("array", (string?)formula.Attribute("t"));
+            Assert.Contains("_xlpm.criteria.raw,N(H3)", formula.Value);
+            Assert.Contains("_xlpm.criteria.equals,N(H2)", formula.Value);
+            Assert.Contains("IF(ISBLANK(INDEX(B2:B9,_xlpm.numeric.row,1)),0", formula.Value);
+            Assert.Contains("_xlfn.MAP(", formula.Value);
+            Assert.True(formula.Value.Length <= 8192);
+        }
+        else
+        {
+            Assert.Contains("dynamic criteria are omitted", message);
+            Assert.Null(cell.Element(S + "f"));
+        }
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("COUNTIFS", "", false)]
     [InlineData("SUMIFS", "[.A2:.A9];", true)]
     public Task CalcKeepsThreeOrderedThresholdsLive(string name, string values, bool sum)
