@@ -895,10 +895,16 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
     {
         var reader = xml.Reader;
         var depth = reader.Depth;
-        return !reader.IsEmptyElement && await xml.ReadAsync().ConfigureAwait(false) && reader.Depth == depth + 1
-            && links.IsStackedHistoryLink(xml) && DocumentLinks.HistoryLink.From(xml) == wrapped
-            && await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false)
-            && await xml.ReadAsync().ConfigureAwait(false) && reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth;
+        if (reader.IsEmptyElement || !await xml.ReadAsync().ConfigureAwait(false) || reader.Depth != depth + 1
+            || reader.IsEmptyElement || !links.IsStackedHistoryLink(xml) || DocumentLinks.HistoryLink.From(xml) != wrapped)
+        { return false; }
+        var linkDepth = reader.Depth;
+        if (!await xml.ReadAsync().ConfigureAwait(false)) { return false; }
+        var hasText = IsNamedTextSpan(xml)
+            ? await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false)
+                && await xml.ReadAsync().ConfigureAwait(false) && reader.NodeType == XmlNodeType.EndElement && reader.Depth == linkDepth
+            : await ReadPlainDeletedTextBodyAsync(xml, linkDepth).ConfigureAwait(false);
+        return hasText && await xml.ReadAsync().ConfigureAwait(false) && reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth;
     }
 
     private static async Task<bool> ReadStyledInsertionHistoryAsync(XmlPart xml, DocumentLinks links)

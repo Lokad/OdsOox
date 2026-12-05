@@ -222,6 +222,8 @@ public sealed class DocumentDeletionTests
     [InlineData("document", "", "match")]
     [InlineData("footnote", "1", "match")]
     [InlineData("endnote", "i", "match")]
+    [InlineData("footnote", "1", "styled")]
+    [InlineData("footnote", "1", "nested-style")]
     [InlineData("document", "", "different-target")]
     [InlineData("document", "", "live-text")]
     public async Task WholeDeletedLinkRetainsTheEarlierInsertionWithLossPermission(string story, string citation, string profile)
@@ -232,7 +234,19 @@ public sealed class DocumentDeletionTests
         var local = story == "endnote";
         var activeHref = local ? "#" + bookmark : address;
         var historicalHref = profile == "different-target" ? address + "/different" : activeHref;
-        var historical = $"<text:p><text:a xlink:href='{historicalHref}'>review target</text:a></text:p>";
+        const string styles = """
+            <style:style style:name="Historical" style:family="text">
+              <style:text-properties fo:color="#284ab0" fo:font-style="italic"/>
+            </style:style>
+            """;
+        const string span = "<text:span text:style-name='Historical'>";
+        var reviewedText = profile switch
+        {
+            "styled" => span + "review target</text:span>",
+            "nested-style" => span + span + "review target</text:span></text:span>",
+            _ => "review target",
+        };
+        var historical = $"<text:p><text:a xlink:href='{historicalHref}'>{reviewedText}</text:a></text:p>";
         var definitions = StackedDeletion(historical) + Definition("a", "Alice", date) + Definition("b", "Alice", date);
         var wrapper = $"<text:a xlink:href='{activeHref}'>" + End("a") + "<text:change text:change-id='d'/>"
             + Start("b") + (profile == "live-text" ? "live" : "") + "</text:a>";
@@ -241,12 +255,12 @@ public sealed class DocumentDeletionTests
         if (local) { body += $"<text:p><text:bookmark text:name='{bookmark}'/>Target.</text:p>"; }
         MemoryStream Input()
         {
-            var input = Source(body, definitions, null);
+            var input = Package(Content(body, definitions, null), styles, "");
             MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
             return input;
         }
 
-        var qualified = profile == "match";
+        var qualified = profile is "match" or "styled";
         var diagnosis = qualified ? "Writer can extend a linked deletion" : "Earlier insertion history";
         using var strict = Input();
         var error = await Assert.ThrowsAsync<ConversionException>(() =>
@@ -261,7 +275,14 @@ public sealed class DocumentDeletionTests
             using var zip = ZipFile.OpenRead(path);
             var active = Read(zip, story == "document" ? "word/document.xml" : "word/" + story + "s.xml");
             var deletion = Assert.Single(active.Descendants(W + "del"));
-            Assert.Equal("review target", Assert.Single(deletion.Descendants(W + "delText")).Value);
+            var deletedText = Assert.Single(deletion.Descendants(W + "delText"));
+            Assert.Equal("review target", deletedText.Value);
+            if (profile == "styled")
+            {
+                var properties = deletedText.Parent?.Element(W + "rPr");
+                Assert.Equal("284AB0", properties?.Element(W + "color")?.Attribute(W + "val")?.Value);
+                Assert.Equal("1", properties?.Element(W + "i")?.Attribute(W + "val")?.Value);
+            }
             if (qualified)
             {
                 Assert.Equal(W + "ins", deletion.Parent?.Name);
