@@ -109,7 +109,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
                     First: { Row: > 0, Column: > 0 }, Last: { Row: > 0, Column: > 0 } }
                 && formulas.ValidationSourceSheet(sourceSheet) is not null
                 || !allowEmpty && (reference is { Kind: ValidationFormulaKind.ListReference, Scoped: true, Expression: { } identifier }
-                    && formulas.IsUnshadowedFixedValidationVector(identifier)
+                    && formulas.IsUnshadowedFixedValidationVector(identifier, reference.Basis)
                     || reference.FixedNamedRange is { LocalProjectionBox: false, Cells: <= FixedProjectionReserve }))
             { displayList = "none"; }
         }

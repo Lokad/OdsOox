@@ -248,10 +248,22 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         return entries?.GetValueOrDefault(name).Dependency;
     }
 
-    public bool IsUnshadowedFixedValidationVector(string name)
-        => global.TryGetValue(name, out var binding) && binding.FixedRangeSheet is { } sheet
-            && binding.Range.Bounds is { Rows: 1 } or { Columns: 1 }
-            && ContainsWorksheet(sheet) && !HasLocalName(name);
+    public bool IsUnshadowedFixedValidationVector(string name, string? caller)
+    {
+        if (!global.TryGetValue(name, out var binding) || HasLocalName(name)) { return false; }
+        if (binding.FixedRangeSheet is { } sheet)
+        {
+            return binding.Range.Bounds is ({ Rows: 1 } or { Columns: 1 }) && ContainsWorksheet(sheet);
+        }
+        // Keep a simple workbook alias distinct from the fixed range it names.
+        return caller is not null
+            && binding.Dependency is { Selector: false, Targets: [{ Sheet: null } target] }
+            && global.TryGetValue(target.Name, out var source)
+            && source.FixedRangeSheet is { } foreign
+            && !string.Equals(caller, foreign, StringComparison.OrdinalIgnoreCase)
+            && source.Range.Bounds is ({ Rows: 1, Columns: > 1 } or { Rows: > 1, Columns: 1 })
+            && ContainsWorksheet(foreign) && !HasLocalName(target.Name);
+    }
 
     public NamedValidationRange? FixedValidationVector(string name, string? caller)
     {

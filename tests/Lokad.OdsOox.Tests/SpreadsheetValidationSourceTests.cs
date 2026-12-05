@@ -384,6 +384,63 @@ public sealed class SpreadsheetValidationSourceTests
         Assert.Equal("'Entry'!" + (string?)alias.Attribute("name"), rule.Element(S + "formula1")?.Value);
     }
 
+    [Theory]
+    [InlineData("Other", "$A$1:.$C$1", "Band", false, true)]
+    [InlineData("Other", "$A$1:.$A$3", "Band", false, true)]
+    [InlineData("Entry", "$A$1:.$A$3", "Band", false, false)]
+    [InlineData("Other", "$A$1:.$A$3", "Band", true, false)]
+    [InlineData("Other", "$A$1:.$A$3", "Middle", false, false)]
+    public async Task HiddenFixedWorkbookVectorAliasRetainsTheEditableBinding(string sheet, string extent,
+        string target, bool shadow, bool mapped)
+    {
+        var local = shadow ? """
+            <table:named-expressions>
+              <table:named-range table:name="band" table:cell-range-address="$Other.$F$1:.$F$3"/>
+            </table:named-expressions>
+            """ : "";
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:content-validations>
+              <table:content-validation table:name="rule" table:display-list="no" table:allow-empty-cell="false"
+                table:base-cell-address="$Entry.$A$1" table:condition="of:cell-content-is-in-list(Choices)"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:content-validation-name="rule"/>
+              <table:table-cell table:formula="of:=INDEX(Choices;1;1)" office:value-type="float" office:value="2"/>
+            </table:table-row></table:table>
+            <table:table table:name="Other"><table:table-row><table:table-cell/></table:table-row>{{local}}</table:table>
+            <table:named-expressions>
+              <table:named-range table:name="Band" table:cell-range-address="${{sheet}}.{{extent}}"/>
+              <table:named-expression table:name="Choices" table:base-cell-address="$Entry.$A$1" table:expression="{{target}}"/>
+              <table:named-expression table:name="Middle" table:base-cell-address="$Entry.$A$1" table:expression="Band"/>
+            </table:named-expressions>
+            """);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        if (!mapped)
+        {
+            await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput);
+            return;
+        }
+
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+        Assert.Equal(2, workbook.Descendants(S + "sheet").Count());
+        var names = workbook.Descendants(S + "definedName").ToArray();
+        Assert.Equal("Band", Assert.Single(names, n => (string?)n.Attribute("name") == "Choices").Value);
+        Assert.Equal($"'Other'!{extent.Replace(":.", ":", StringComparison.Ordinal)}",
+            Assert.Single(names, n => (string?)n.Attribute("name") == "Band").Value);
+        var alias = Assert.Single(names, n => (string?)n.Attribute("hidden") == "1");
+        Assert.Equal("Choices", alias.Value);
+        Assert.Equal("0", (string?)alias.Attribute("localSheetId"));
+        var worksheet = SpreadsheetPrintTests.Sheet(zip);
+        Assert.Equal("INDEX(Choices,1,1)", Assert.Single(worksheet.Descendants(S + "f")).Value);
+        var rule = Assert.Single(worksheet.Descendants(S + "dataValidation"));
+        Assert.Equal("1", (string?)rule.Attribute("showDropDown"));
+        Assert.Equal("0", (string?)rule.Attribute("allowBlank"));
+        Assert.Equal("'Entry'!" + (string?)alias.Attribute("name"), rule.Element(S + "formula1")?.Value);
+    }
+
     [Fact]
     public async Task DefinedNameOperandsKeepIdentityAndLiteralEscapeText()
     {

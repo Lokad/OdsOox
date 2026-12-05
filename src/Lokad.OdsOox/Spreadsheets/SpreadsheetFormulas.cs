@@ -144,8 +144,8 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
         return offset;
     }
 
-    public bool IsUnshadowedFixedValidationVector(string name)
-        => lookupNames.IsUnshadowedFixedValidationVector(name);
+    public bool IsUnshadowedFixedValidationVector(string name, string? caller)
+        => lookupNames.IsUnshadowedFixedValidationVector(name, caller);
 
     public NamedValidationRange? FixedValidationVector(string name, string? sheet)
         => lookupNames.FixedValidationVector(name, sheet);
