@@ -131,15 +131,20 @@ internal sealed partial class OpenFormula
         return $"IF(OR(ISNUMBER({sample}),ISLOGICAL({sample})),{numeric},0)";
     }
 
-    private string? TryCompilePairedBareNumericCountIfs(MappedCall call, string range)
+    private string? TryCompilePairedBareNumericCriteria(MappedCall call, int offset, string basis)
     {
-        if (call.Name != "COUNTIFS" || call.Arguments.Count != 4 || !IsCalcWorksheetFormula()
-            || !IsLocalCriteriaVector(call.Arguments[0], out var height)
-            || !IsLocalCriteriaVector(call.Arguments[2], out var secondHeight) || secondHeight != height
-            || ReadBareNumericCriterion(call, 1) is not { } first || ReadBareNumericCriterion(call, 3) is not { } second)
+        var count = offset == 0;
+        if (call.Name is not ("COUNTIFS" or "SUMIFS" or "AVERAGEIFS")
+            || call.Arguments.Count != offset + 4 || !IsCalcWorksheetFormula()
+            || !IsLocalCriteriaVector(call.Arguments[offset], out var height)
+            || !IsLocalCriteriaVector(call.Arguments[offset + 2], out var secondHeight) || secondHeight != height
+            || !count && (!IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) || valueHeight != height)
+            || ReadBareNumericCriterion(call, offset + 1) is not { } first
+            || ReadBareNumericCriterion(call, offset + 3) is not { } second)
         { return null; }
 
-        var other = TokenText(call.Arguments[2]);
+        var range = count ? basis : TokenText(call.Arguments[offset]);
+        var other = TokenText(call.Arguments[offset + 2]);
         var scope = new LetScope("_xlpm.numeric.", nested: false);
         var firstNumber = scope.Bind("first", first.Input);
         var secondNumber = scope.Bind("second", second.Input);
@@ -148,16 +153,31 @@ internal sealed partial class OpenFormula
         const string threshold = "_xlpm.numeric.raw";
         var match = scope.Bind("match", FutureCall("LAMBDA", [sample, threshold, BareNumericCriteriaMatch(sample, threshold)]));
         var point = FutureCall("LAMBDA", [row, $"IF({Match(range, firstNumber)},{Match(other, secondNumber)},0)"]);
-        var mapped = scope.Finish($"SUM(_xlfn.MAP(_xlfn.SEQUENCE(ROWS({range})),{point}))", logical: false, out _);
-        var sized = $$"""IF(ROWS({{range}})=ROWS({{other}}),{{mapped}},VALUE("range size"))""";
+        var mapped = $"_xlfn.MAP(_xlfn.SEQUENCE(ROWS({range})),{point})";
+        var valueReference = $"ISREF({basis})";
+        var size = $"ROWS({range})=ROWS({other})";
+        var calcReferences = $"ISREF({first.Reference}),ISREF({second.Reference})";
+        var result = $"SUM({mapped})";
+        var native = NativeCall(call.Name, count
+            ? [range, first.Input, other, second.Input]
+            : [basis, range, first.Input, other, second.Input]);
+        if (!count)
+        {
+            var mask = scope.Bind("selected", mapped);
+            result = "_xlfn.LET(" + CompileCriteriaGroupReduction(call.Name, mask, basis, "_xlpm.val") + ")";
+            size = $"AND({size},ROWS({basis})=ROWS({range}))";
+            calcReferences += "," + valueReference;
+        }
+        var rendered = scope.Finish(result, logical: false, out _);
+        var sized = $$"""IF({{size}},{{rendered}},VALUE("range size"))""";
+        if (!count) { sized = GuardCriteriaReference(valueReference, sized); }
         var excel = Guard(second, other, Guard(first, range, sized));
-        var native = NativeCall(call.Name, [range, first.Input, other, second.Input]);
-        // A missing threshold can lose native COUNTIFS on Calc reopen.
-        var calc = $"IFERROR(AND({CalcRegexAvailable},ISREF({first.Reference}),ISREF({second.Reference})),FALSE())";
+        // A missing operand can lose the native call on Calc reopen.
+        var calc = $"IFERROR(AND({CalcRegexAvailable},{calcReferences}),FALSE())";
         var expression = $"IF({calc},{native},{excel})";
         if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
         arrayFormula = true;
-        context.Unsupported("The XLSX COUNTIFS retains two live numeric equality criteria. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.");
+        context.Unsupported($"The XLSX {call.Name} retains two live numeric equality criteria. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.");
         return expression;
 
         string Match(string area, string number)
@@ -447,7 +467,7 @@ internal sealed partial class OpenFormula
         var predicate = FutureCall("LAMBDA", [valid, key, rawParameter, direction, inclusive, mask]);
         var data = call.Name is MinIfs or MaxIfs ? scope.Prefix + "samples" : "_xlpm.val";
         var reduction = hasValues
-            ? CompileOrderedCriteriaGroupReduction(call.Name, selected, values, data)
+            ? CompileCriteriaGroupReduction(call.Name, selected, values, data)
             : $"SUMPRODUCT({selected})";
         var masks = $"{Match(firstRange, first)}*{Match(secondRange, second)}";
         if (third is { } last) { masks += $"*{Match(last.Range, last.Criterion)}"; }
@@ -516,7 +536,7 @@ internal sealed partial class OpenFormula
             => GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF(ISERROR({criterion.Input}),{criterion.Input},{other})");
     }
 
-    private static string CompileOrderedCriteriaGroupReduction(string function, string mask, string values, string data)
+    private static string CompileCriteriaGroupReduction(string function, string mask, string values, string data)
     {
         var sample = SelectedCriteriaValues(mask, values);
         if (function is MinIfs or MaxIfs)
@@ -592,7 +612,7 @@ internal sealed partial class OpenFormula
         if (basis is null) { return null; }
         if (wholeCell)
         {
-            if (TryCompilePairedBareNumericCountIfs(call, basis.Value.Text) is { } equality) { return equality; }
+            if (TryCompilePairedBareNumericCriteria(call, first, basis.Value.Text) is { } equality) { return equality; }
             if (TryCompileSingleOrderedCriteria(call, basis.Value.Text) is { } singlePair) { return singlePair; }
             if (TryCompileThreeLiveOrderedCriteria(call, first, basis.Value.Text) is { } three) { return three; }
             if (TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text) is { } ordered) { return ordered; }
