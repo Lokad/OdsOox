@@ -320,14 +320,18 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
         Assert.DoesNotContain(zip.Entries, entry => entry.FullName.StartsWith("xl/charts/", StringComparison.Ordinal));
     }
 
-    private static Task<MemoryStream> WithDualCalendarAsync(string profile) => SpreadsheetChartTests.AlterAsync(zip =>
+    private static Task<MemoryStream> WithDualCalendarAsync(string profile)
+        => WithDualCalendarAsync(profile, MakeOrdinaryLines);
+
+    private static Task<MemoryStream> WithDualCalendarAsync(string profile, Action<XDocument> configure)
+        => SpreadsheetChartTests.AlterAsync(zip =>
     {
         const string part = "Chart1/content.xml";
         XNamespace calc = "http://openoffice.org/2010/chart";
         XNamespace number = "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0";
         XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
         var chart = SpreadsheetConversionTests.ReadXml(zip, part);
-        MakeOrdinaryLines(chart);
+        configure(chart);
         var category = chart.Descendants(Chart + "axis").First();
         category.SetAttributeValue(calc + "axis-type", "date");
         (string? MajorUnit, string? Major, string? MinorUnit, string? Minor) intervals = profile switch
@@ -410,6 +414,64 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
         static string? Value(XElement node, string key) => (string?)node.Element(NativeChart + key)?.Attribute("val");
         static string? ReadSeriesReference(XElement series, string field, string carrier) =>
             series.Element(NativeChart + field)?.Element(NativeChart + carrier)?.Element(NativeChart + "f")?.Value;
+    }
+
+    [Theory]
+    [InlineData("automatic", null, null, null)]
+    [InlineData("days", "3", "1", "days")]
+    [InlineData("whole months", "3", "1", "months")]
+    [InlineData("yearly pair", "2", "1", "years")]
+    [InlineData("yearly major only", "2", null, "years")]
+    [InlineData("yearly minor only", null, "2", "years")]
+    public async Task OverlappingColumnsKeepOneSharedEditableDateAxis(string profile, string? major, string? minor, string? unit)
+    {
+        using var source = await WithDualCalendarAsync(profile, MakeDualColumns);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var plot = Assert.Single(chart.Descendants(NativeChart + "plotArea"));
+        var date = Assert.Single(plot.Elements(NativeChart + "dateAx"));
+        Assert.Equal("1", Value(date, "axId"));
+        Assert.Equal("2", Value(date, "crossAx"));
+        Assert.Equal("1", (string?)date.Element(NativeChart + "numFmt")?.Attribute("sourceLinked"));
+        Assert.Equal(major, Value(date, "majorUnit"));
+        Assert.Equal(major is null ? null : unit, Value(date, "majorTimeUnit"));
+        Assert.Equal(minor, Value(date, "minorUnit"));
+        Assert.Equal(minor is null ? null : unit, Value(date, "minorTimeUnit"));
+        var mirror = Assert.Single(plot.Elements(NativeChart + "catAx"));
+        Assert.Equal("3", Value(mirror, "axId"));
+        Assert.Equal("4", Value(mirror, "crossAx"));
+        Assert.Equal("1", Value(mirror, "delete"));
+        var columns = plot.Elements(NativeChart + "barChart").ToArray();
+        Assert.Equal(2, columns.Length);
+        Assert.All(columns, group => Assert.Equal("clustered", Value(group, "grouping")));
+        Assert.Equal(new[] { "1", "2" }, columns[0].Elements(NativeChart + "axId").Select(axis => (string?)axis.Attribute("val")));
+        Assert.Equal(new[] { "3", "4" }, columns[1].Elements(NativeChart + "axId").Select(axis => (string?)axis.Attribute("val")));
+        var series = columns.Select(group => Assert.Single(group.Elements(NativeChart + "ser")));
+        Assert.All(series, item => Assert.Equal("'Chart data'!$A$2:$A$4",
+            item.Element(NativeChart + "cat")?.Element(NativeChart + "numRef")?.Element(NativeChart + "f")?.Value));
+
+        static string? Value(XElement node, string key) => (string?)node.Element(NativeChart + key)?.Attribute("val");
+    }
+
+    [Theory]
+    [InlineData("years")]
+    [InlineData("detached format")]
+    public async Task UnqualifiedDualColumnDatesKeepTheChartOmissionDiagnostic(string profile)
+    {
+        using var source = await WithDualCalendarAsync(profile, MakeDualColumns);
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Part == "Chart1/content.xml"
+            && diagnostic.Message.Contains("A dual-scale column date axis requires", StringComparison.Ordinal));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.DoesNotContain(zip.Entries, entry => entry.FullName.StartsWith("xl/charts/", StringComparison.Ordinal));
     }
 
     [Theory]

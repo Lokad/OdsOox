@@ -1452,10 +1452,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 : "A bar or column chart requires one category range and equally sized worksheet series. The chart is omitted.");
             return null;
         }
-        if (dualColumns && (!qualifiedSecondaryColumnPlot || dateCategory || categories is not { IsRectangle: false }
+        if (dualColumns && (!qualifiedSecondaryColumnPlot || dateCategory && dateCategoryFormat is null || categories is not { IsRectangle: false }
             || secondarySeriesStart != 1 || series.Count != 2))
         {
-            context.Unsupported("A secondary column axis requires an automatic clustered worksheet plot with one series per axis, shared text categories, default spacing and overlapping axis groups. The chart is omitted.");
+            context.Unsupported(dateCategory
+                ? "A dual-scale column date axis requires an automatic clustered plot with one series per axis, default spacing, overlapping axis groups, a shared source-linked calendar range, automatic spacing or whole intervals in one unit, and an implicit hidden category mirror. The chart is omitted."
+                : "A secondary column axis requires an automatic clustered worksheet plot with one series per axis, shared text categories, default spacing and overlapping axis groups. The chart is omitted.");
             return null;
         }
         if (line && secondarySeriesStart is not null
@@ -1546,11 +1548,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
 
         string? BindDateCategoryFormat()
         {
+            var datePlot = qualifiedDateLinePlot || qualifiedDateColumnPlot
+                || dualColumns && qualifiedSecondaryColumnPlot && SupportsDualDateIntervals(dateIntervals);
             if (!dateCategory || !qualifiedDateIntervals || xAxis?.Style is not
                 { DataStyle: { } name, LinkNumberFormat: true, Scale: { Logarithmic: false, Minimum: null, Maximum: null },
                     Ticks: { MajorInterval: null, MinorDivisor: null } }
                 || numberFormats?.FindDefinition(new(false, name)) is not { Kind: NumberFormatKind.Date, Picture: { ExtendedCode: null } picture }
-                || !hasStockVolume && (!(qualifiedDateLinePlot || qualifiedDateColumnPlot) || categories is not { IsRectangle: false } dates
+                || !hasStockVolume && (!datePlot || categories is not { IsRectangle: false } dates
                     || series.Exists(item => item.Values.Count != dates.Count || item.Trendlines is not null)))
             { return null; }
             return RetainNumberFormat(picture);
