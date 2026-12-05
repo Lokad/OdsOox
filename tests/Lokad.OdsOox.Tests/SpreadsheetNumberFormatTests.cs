@@ -126,6 +126,8 @@ public sealed class SpreadsheetNumberFormatTests
 
     [Theory]
     [InlineData(true, "long", "0", "TH", "short", """[$-D00041E]hh\:mm\:ss""", true)]
+    [InlineData(true, "long", "3", "TH", "short", """[$-D00041E]hh\:mm\:ss.000""", true)]
+    [InlineData(true, "long", "2", "TH", "short", """[$-41E]hh":"mm":"ss.00""", false)]
     [InlineData(false, "long", "0", "TH", "short", """[$-D00041E][hh]\:mm\:ss""", true)]
     [InlineData(false, "long", "3", "TH", "short", """[$-D00041E][hh]\:mm\:ss.000""", true)]
     [InlineData(false, "long", "2", "TH", "short", """[$-41E][hh]":"mm":"ss.00""", false)]
@@ -154,6 +156,19 @@ public sealed class SpreadsheetNumberFormatTests
         var minutes = minuteWidth is null ? "" : $"""<number:minutes number:style="{minuteWidth}"/><number:text>:</number:text>""";
         var seconds = $"""<number:seconds number:style="long" number:decimal-places="{precision}"/>""";
         return AssertThaiTimePicture(truncate, minutes + seconds, "TH", "short", expected, qualified);
+    }
+
+    [Theory]
+    [InlineData(false, """[$-41E]hh":"mm""")]
+    [InlineData(true, """[$-41E]AM/PM" "hh":"mm":"ss""")]
+    public Task ThaiWallClockMinutesAndAmPmKeepDiagnosedFallback(bool amPm, string expected)
+    {
+        const string clock = """
+            <number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/>
+            """;
+        const string period = """<number:am-pm/><number:text> </number:text>""";
+        const string seconds = """<number:text>:</number:text><number:seconds number:style="long"/>""";
+        return AssertThaiTimePicture(true, amPm ? period + clock + seconds : clock, "TH", "short", expected, false);
     }
 
     private static async Task AssertThaiTimePicture(bool truncate, string fields, string transliterationCountry,
