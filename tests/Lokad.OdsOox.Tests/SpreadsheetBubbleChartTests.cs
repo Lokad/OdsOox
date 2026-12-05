@@ -165,6 +165,58 @@ public sealed class SpreadsheetBubbleChartTests(SpreadsheetBubbleChartFixture fi
         AssertOriginalPlotAndBindings(zip, target);
     }
 
+    [Theory]
+    [InlineData("series-caption")]
+    [InlineData("automatic-caption")]
+    public async Task LocalBubbleCaptionsUseTheSizeColumnTitleWithoutWorksheetBindings(string profile)
+    {
+        using var source = await LocalBubbleAsync(profile);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, XlsxChart);
+        var plot = Assert.Single(chart.Descendants(C + "bubbleChart"));
+        var series = plot.Elements(C + "ser").ToArray();
+        var caption = Assert.Single(series[0].Elements(C + "dLbls"));
+        Assert.Equal("1", (string?)caption.Element(C + "showSerName")?.Attribute("val"));
+        Assert.Equal("0", (string?)caption.Element(C + "showBubbleSize")?.Attribute("val"));
+        Assert.Equal("t", (string?)caption.Element(C + "dLblPos")?.Attribute("val"));
+        Assert.Empty(caption.Elements(C + "dLbl"));
+        Assert.Empty(series[1].Elements(C + "dLbls"));
+        Assert.Equal("Portfolio A", series[0].Element(C + "tx")?.Element(C + "v")?.Value);
+        Assert.Equal("Portfolio B", series[1].Element(C + "tx")?.Element(C + "v")?.Value);
+        foreach (var item in series)
+        {
+            foreach (var role in new[] { "xVal", "yVal", "bubbleSize" })
+            {
+                Assert.Single(Assert.Single(item.Elements(C + role)).Elements(C + "numLit"));
+            }
+            Assert.Empty(item.Descendants(C + "f"));
+        }
+    }
+
+    [Theory]
+    [InlineData("centered-caption")]
+    [InlineData("mixed-caption")]
+    [InlineData("custom-caption")]
+    public async Task UnqualifiedLocalBubbleCaptionsStillRequireLossPermission(string profile)
+    {
+        using var source = await LocalBubbleAsync(profile);
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(source));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("Bubble chart data labels are omitted.", failure.Diagnostic.Message, StringComparison.Ordinal);
+
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, XlsxChart);
+        Assert.Single(chart.Descendants(C + "bubbleChart"));
+        Assert.Empty(chart.Descendants(C + "dLbls"));
+    }
+
     [Fact]
     public async Task LocalBubbleKeepsIndependentTypedCoordinatesSizesAndSizeColumnTitles()
     {
@@ -278,6 +330,22 @@ public sealed class SpreadsheetBubbleChartTests(SpreadsheetBubbleChartFixture fi
             item.Add(new XElement(Chart + "domain", new XAttribute(Table + "cell-range-address", $"local-table.{y[index]}2:.{y[index]}3")),
                 new XElement(Chart + "domain", new XAttribute(Table + "cell-range-address", $"local-table.{x[index]}2:.{x[index]}3")));
         }
+
+        if (profile is "series-caption" or "automatic-caption" or "centered-caption" or "mixed-caption" or "custom-caption")
+        {
+            var owner = Assert.Single(styles.Elements(style + "style"), item =>
+                (string?)item.Attribute(style + "name") == (string?)series[0].Attribute(Chart + "style-name"));
+            owner.AddFirst(new XElement(style + "chart-properties",
+                new XAttribute(Chart + "data-label-series", "true"),
+                new XAttribute(Chart + "data-label-number", profile == "mixed-caption" ? "value" : "none"),
+                profile == "automatic-caption" ? null : new XAttribute(Chart + "label-position", profile == "centered-caption" ? "center" : "top")));
+            if (profile == "custom-caption")
+            {
+                series[0].Add(new XElement(Chart + "data-point",
+                    new XElement(Chart + "data-label", new XElement(text + "p", "Custom caption"))));
+            }
+        }
+
         var sparse = profile == "gaps-and-signed-sizes";
         var firstSize = profile == "text-size" ? "unknown" : sparse ? "0" : "9";
         root.Add(new XElement(Table + "table", new XAttribute(Table + "name", "local-table"),
