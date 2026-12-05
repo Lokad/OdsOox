@@ -1509,8 +1509,10 @@ name starts its row. XLSX retains the bindings and the editor chooses the displa
   gaps, with loss permission. Rectangular presets default to flat caps. Either preset shape accepts
   square caps and round caps with gaps above 198% of stroke width. Shared presets become separate strokes.
 - **Local radar charts** keep complete category and series data in column-oriented local tables.
-  Automatic unmarked line and filled plots keep qualified opaque paint. Automatic marker-only
-  plots keep editable square or diamond markers with matching solid paint and equal dimensions.
+  Automatic unmarked line and filled plots keep qualified opaque paint. Automatic line and
+  marker-only plots keep editable square or diamond markers of equal width and height.
+  Connected series retain separately editable solid lines with the same initial color as their markers.
+  Calc recolors both when the series color changes. An Excel line-color edit can leave marker paint unchanged.
   These plots require loss permission because Calc can reverse the spokes on XLSX resave.
   The initial spoke order and editable values survive conversion.
 - **Local areas** use zero for empty cells. Row-oriented stacks require explicit

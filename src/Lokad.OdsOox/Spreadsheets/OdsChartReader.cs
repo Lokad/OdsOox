@@ -1397,7 +1397,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                                 : localBubble
                                     ? "A chart-local bubble chart requires automatic layout and independent typed X, Y and size ranges with a number in each role. The chart is omitted."
                                     : localRadar
-                                        ? "A chart-local radar chart requires automatic layout, qualified series without markers or with only named markers and no lines, and complete typed local categories, labels and values. The chart is omitted."
+                                        ? "A chart-local radar chart requires automatic layout, a qualified consistent set of series, and complete typed local categories, labels and values. The chart is omitted."
                                         : "A chart-local table requires a qualified bar or column layout and typed local categories, series labels and values. The chart is omitted.");
                 return null;
             }
@@ -1640,12 +1640,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (!localArea || qualifiedLocalAreaPlot)
             && (!localRadar || qualifiedLocalRadarPlot
                 && HasSupportedLocalNumericAxisFormat(yAxis?.Style, allowOptionalAndRegionalPictures: false, allowGroupedDecimals: true, out _)
-                && (filledRadar ? series.TrueForAll(item => item.Points is null && item.Marker.Symbol is null
-                    && item.Fill is { Color: not null, Opacity: null, Visible: not false } && item.Stroke.Visible == false)
-                    : series.TrueForAll(item => item.Points is null && item.Marker.Symbol is null
-                        && item.Stroke is { Color: not null, Width: > 0, Opacity: null, Visible: not false })
-                        || series.TrueForAll(item => item.Points is null && item.Marker is { Symbol: not null, Color: not null }
-                            && item.Stroke.Visible == false)))
+                && series.TrueForAll(HasQualifiedLocalRadarSeries))
             && (!localLine || qualifiedLocalLinePlot && series.TrueForAll(item => grouping == ChartGrouping.Standard
                 ? item.Points is null || item.Points.All(point => point.MarkerInheritsSeriesPaint)
                 : item.Points is null && item.Marker.Symbol is null))
@@ -1731,10 +1726,24 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             return points is >= 2 and <= 72 && (width == points || width == grid * hundredthMillimeter / emuPerPoint);
         }
 
+        bool HasQualifiedLocalRadarSeries(ChartSeries item)
+        {
+            if (item.Points is not null) { return false; }
+            if (filledRadar)
+            {
+                return item.Marker.Symbol is null && item.Fill is { Color: not null, Opacity: null, Visible: not false }
+                    && item.Stroke.Visible == false;
+            }
+            var marked = item.Marker.Symbol is not null;
+            var hasStroke = item.Stroke.Visible != false;
+            return marked == (series[0].Marker.Symbol is not null) && hasStroke == (series[0].Stroke.Visible != false)
+                && (hasStroke ? item.Stroke is { Color: not null, Width: > 0, Opacity: null } : marked);
+        }
+
         string? LocalRadarMarkerColor(ChartStyle? style)
         {
             if (!localRadar || !lineRadar || style is not { Marker: { Kind: MarkerKind.Named, Name: "square" or "diamond" },
-                Graphic: { Stroke: { Kind: "none", Color: { } stroke, Opacity: null },
+                Graphic: { Stroke: { Kind: null or "none" or "solid", Color: { } stroke, Opacity: null },
                     Fill: { Kind: null or "solid", Color: { } fill, Opacity: null } } }
                 || !HasSupportedLocalMarker(style.Marker)
                 || !OdfLexical.TryRgbColor(stroke, out var strokeColor) || !OdfLexical.TryRgbColor(fill, out var fillColor)
@@ -2499,7 +2508,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var markerStyle = (seriesStyle?.Marker ?? default).Inherit(plotMarker);
             var radarMarkerColor = seriesStyle?.Marker == markerStyle ? LocalRadarMarkerColor(seriesStyle) : null;
             var stroke = seriesStyle is null ? new ChartStroke(null, null, null, lineVisibility)
-                : radarMarkerColor is not null ? ReadStroke(seriesStyle.Graphic.Stroke with { Color = null }, null, default)
+                : radarMarkerColor is not null && seriesStyle.Graphic.Stroke.Kind == "none"
+                    ? ReadStroke(seriesStyle.Graphic.Stroke with { Color = null }, null, default)
                 : lineVisibility.HasValue || dash != default ? ReadStroke(seriesStyle.Graphic.Stroke, lineVisibility, dash)
                 : seriesStyle.NativeStroke ??= ReadStroke(seriesStyle.Graphic.Stroke, null, default);
             var fill = seriesStyle is null || overlay || !supportsSeriesFill && !volume ? default : seriesStyle.NativeFill ??= ReadFill(seriesStyle.Graphic.Fill);

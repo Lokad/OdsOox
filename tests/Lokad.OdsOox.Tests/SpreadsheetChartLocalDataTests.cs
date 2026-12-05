@@ -694,7 +694,7 @@ public sealed class SpreadsheetChartLocalDataTests
         using var budget = new TrackingBudget(32 * 1024 * 1024);
         var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
-        Assert.Contains("only named markers and no lines", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Contains("a qualified consistent set of series", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read);
         Assert.Null(zip.GetEntry("xl/charts/chart1.xml"));
     }
@@ -730,6 +730,38 @@ public sealed class SpreadsheetChartLocalDataTests
         }
     }
 
+    [Fact]
+    public async Task ChartLocalRadarKeepsSolidConnectingStrokesAndIndependentMarkers()
+    {
+        using var source = await LocalRadarAsync("radar", false, "points-connected");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains("Calc can reverse the category order", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var plot = Assert.Single(chart.Descendants(C + "radarChart"));
+        Assert.Empty(plot.Descendants(C + "f"));
+        Assert.Collection(plot.Elements(C + "ser"),
+            first => CheckSeries(first, "square", "285BC4", ["10", "72.125", "15"]),
+            second => CheckSeries(second, "diamond", "C45228", ["8", "13", "14"]));
+        Assert.Equal(0, budget.Current);
+
+        void CheckSeries(XElement series, string symbol, string color, string[] values)
+        {
+            var line = Assert.IsType<XElement>(series.Element(C + "spPr")?.Element(A + "ln"));
+            Assert.Equal(color, (string?)line.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+            Assert.Equal("28800", (string?)line.Attribute("w"));
+            var marker = Assert.IsType<XElement>(series.Element(C + "marker"));
+            Assert.Equal(symbol, (string?)marker.Element(C + "symbol")?.Attribute("val"));
+            Assert.Equal("6", (string?)marker.Element(C + "size")?.Attribute("val"));
+            Assert.Equal(color, (string?)marker.Element(C + "spPr")?.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+            Assert.Equal(values, Points(series, "numLit"));
+        }
+    }
+
     private static async Task<MemoryStream> LocalRadarAsync(string kind, bool reverse, string? markerMode)
     {
         var source = await LocalChartAsync("Plan", "72.125", "complete");
@@ -752,7 +784,7 @@ public sealed class SpreadsheetChartLocalDataTests
                     if (markerMode is not null)
                     {
                         style.SetAttributeValue(OdfChart + "symbol-type", "named-symbol");
-                        style.SetAttributeValue(OdfChart + "symbol-name", markerMode == "points" && i == 0 ? "square" : "diamond");
+                        style.SetAttributeValue(OdfChart + "symbol-name", markerMode is "points" or "points-connected" && i == 0 ? "square" : "diamond");
                         style.SetAttributeValue(OdfChart + "symbol-width", "6pt");
                         style.SetAttributeValue(OdfChart + "symbol-height", "6pt");
                     }
@@ -764,14 +796,11 @@ public sealed class SpreadsheetChartLocalDataTests
                     }
                     else
                     {
-                        var color = markerMode == "points" && i == 1 ? "#c45228" : "#285bc4";
+                        var color = markerMode is "points" or "points-connected" && i == 1 ? "#c45228" : "#285bc4";
                         graphic.SetAttributeValue(Svg + "stroke-width", "0.08cm");
                         graphic.SetAttributeValue(Svg + "stroke-color", color);
-                        if (markerMode == "points")
-                        {
-                            graphic.SetAttributeValue(Draw + "stroke", "none");
-                            graphic.SetAttributeValue(Draw + "fill-color", color);
-                        }
+                        if (markerMode == "points") { graphic.SetAttributeValue(Draw + "stroke", "none"); }
+                        if (markerMode is "points" or "points-connected") { graphic.SetAttributeValue(Draw + "fill-color", color); }
                     }
                     Assert.IsType<XElement>(style.Parent).Add(graphic);
                 }
