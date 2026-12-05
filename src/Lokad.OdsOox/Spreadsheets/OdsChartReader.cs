@@ -1492,7 +1492,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 || series[0].XCoordinates is not { } primaryDomain || primaryDomain.Count != series[0].Values.Count
                 || series[1].XCoordinates is not { } alternateDomain || alternateDomain.Count != series[1].Values.Count))
         {
-            context.Unsupported("A secondary scatter value axis requires automatic layout, automatic or fully fixed linear X scaling, one primary series followed by one secondary series, and one X value per Y value in each series. The chart is omitted.");
+            context.Unsupported("A secondary scatter value axis requires automatic layout, one primary series followed by one secondary series, and one X value per Y value in each series. The linear X scale must be automatic, have two fixed bounds, or have one fixed bound with a major interval. The chart is omitted.");
             return null;
         }
         if (secondarySeriesStart is null && (secondaryYAxis is not null || secondaryXAxis is not null))
@@ -1552,9 +1552,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             var scale = style?.Scale ?? default;
             var ticks = style?.Ticks ?? default;
-            return ticks.MinorDivisor is null && (scale == default && ticks.MajorInterval is null
-                || scale is { Logarithmic: false, Minimum: { } minimum, Maximum: { } maximum }
-                    && minimum < maximum && ticks.MajorInterval is > 0);
+            if (scale.Logarithmic || ticks.MinorDivisor is not null) { return false; }
+            return (scale.Minimum, scale.Maximum) switch
+            {
+                ({ } minimum, { } maximum) => minimum < maximum,
+                (null, null) => ticks.MajorInterval is null,
+                _ => ticks.MajorInterval is > 0
+            };
         }
 
         static bool SupportsDualDateIntervals(ChartDateIntervals? intervals)

@@ -54,10 +54,15 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
         Assert.Equal(new[] { "'Chart data'!$A$2:$A$4", "'Chart data'!$B$2:$B$4" }, xReferences);
     }
 
-    [Fact]
-    public async Task SecondaryScatterKeepsFixedVisibleXScaleWithIndependentDomains()
+    [Theory]
+    [InlineData("-7", "28", "7")]
+    [InlineData(null, "20", "5")]
+    [InlineData("-3", null, "5")]
+    [InlineData("-3", "20", null)]
+    public async Task SecondaryScatterKeepsFixedVisibleXScaleWithIndependentDomains(
+        string? minimum, string? maximum, string? interval)
     {
-        using var source = await WithDualScatterAsync("-7", "28", "7", "'Chart data'.B2:B4");
+        using var source = await WithDualScatterAsync(minimum, maximum, interval, "'Chart data'.B2:B4");
         using var output = await SpreadsheetFormulaTests.Convert(source);
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
@@ -66,9 +71,10 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
         var visible = axes[0];
         var mirror = axes[2];
         Assert.Equal("b", (string?)visible.Element(NativeChart + "axPos")?.Attribute("val"));
-        Assert.Equal("-7", Bound(visible, "min"));
-        Assert.Equal("28", Bound(visible, "max"));
-        Assert.Equal("7", (string?)visible.Element(NativeChart + "majorUnit")?.Attribute("val"));
+        Assert.Equal(minimum, Bound(visible, "min"));
+        Assert.Equal(maximum, Bound(visible, "max"));
+        Assert.Equal(interval, (string?)visible.Element(NativeChart + "majorUnit")?.Attribute("val"));
+        Assert.Null(visible.Element(NativeChart + "minorUnit"));
         Assert.Equal("1", (string?)mirror.Element(NativeChart + "delete")?.Attribute("val"));
         Assert.Null(Bound(mirror, "min"));
         Assert.Null(Bound(mirror, "max"));
@@ -79,7 +85,8 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
     }
 
     [Theory]
-    [InlineData("20", "5", null)]
+    [InlineData("20", null, null)]
+    [InlineData(null, "5", null)]
     [InlineData(null, null, "'Chart data'.B2:B3")]
     public async Task SecondaryScatterRejectsPartialXScaleAndUnpairedCoordinates(
         string? maximum, string? interval, string? secondaryXRange)
