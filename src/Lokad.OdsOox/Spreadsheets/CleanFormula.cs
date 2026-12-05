@@ -42,17 +42,13 @@ internal sealed partial class OpenFormula
     private static string BindCalcNumberText(LetScope scope, string stem, string raw, bool pointwise, out string exactInteger)
     {
         const string integerLimit = "POWER(2,53)";
-        const string chunk = "1E8";
         var number = scope.Bind(stem + "number", $"IF(ISNUMBER({raw}),{raw},0)");
         var magnitude = scope.Bind(stem + "mag", $"ABS({number})");
         var bounded = scope.Bind(stem + "bound", pointwise
             ? $"IF({Difference(magnitude, integerLimit)}<0,{magnitude},{integerLimit})"
             : $"MIN({magnitude},{integerLimit})");
         var floor = BindExactFloor(scope, stem + "n", bounded, pointwise);
-        var quotient = scope.Bind(stem + "blocks", $"QUOTIENT({bounded},{chunk})");
-        var remainderSign = Difference(bounded, $"{quotient}*{chunk}");
-        var leading = scope.Bind(stem + "lead", pointwise ? $"{quotient}-({remainderSign}<0)" : $"{quotient}+MIN(0,{remainderSign})");
-        var tail = scope.Bind(stem + "tail", $"STANDARDIZE({bounded},{leading}*{chunk},1)");
+        var (leading, tail) = BindIntegerTextChunks(scope, stem, "blocks", bounded, pointwise);
         var sign = scope.Bind(stem + "sign", $"IF({number}<0,\"-\",\"\")");
         var separator = "MID(TEXT(1.5,\"0.0\"),2,1)";
         var scientific = scope.Bind(stem + "sci", $"SUBSTITUTE(TEXT({number},\"0.##############E+000\"),{separator}&\"E\",\"E\")");
@@ -75,6 +71,19 @@ internal sealed partial class OpenFormula
         var above = $"{Difference(magnitude, CalcRoundTripMagnitude(LargestNumberTexts.Length))}>=0";
         var scientificText = $"IF({above},{sign}&{upperText},{scientific})";
         return $"IF({exactInteger},{integerText},IF({useScientific},{scientificText},{number}&\"\"))";
+
+        static string Difference(string value, string boundary) => $"SIGN(STANDARDIZE({value},{boundary},1))";
+    }
+
+    private static (string Leading, string Tail) BindIntegerTextChunks(LetScope scope, string stem,
+        string quotientSuffix, string magnitude, bool pointwise)
+    {
+        const string chunk = "1E8";
+        var quotient = scope.Bind(stem + quotientSuffix, $"QUOTIENT({magnitude},{chunk})");
+        var remainderSign = Difference(magnitude, $"{quotient}*{chunk}");
+        var leading = scope.Bind(stem + "lead", pointwise ? $"{quotient}-({remainderSign}<0)" : $"{quotient}+MIN(0,{remainderSign})");
+        var tail = scope.Bind(stem + "tail", $"STANDARDIZE({magnitude},{leading}*{chunk},1)");
+        return (leading, tail);
 
         static string Difference(string value, string boundary) => $"SIGN(STANDARDIZE({value},{boundary},1))";
     }

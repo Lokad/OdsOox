@@ -843,10 +843,12 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Equal(0, budget.Current);
     }
 
-    [Fact]
-    public async Task CalcCountIfKeepsConcatenatedEqualityCached()
+    [Theory]
+    [InlineData("[.A2:.A3]", true)]
+    [InlineData("[.A2:.B3]", false)]
+    public async Task CalcCountIfCertifiesConcatenatedEqualityInLocalColumns(string range, bool live)
     {
-        using var input = Input("""COUNTIF([.A2:.A3];"="&N([.F2]))""");
+        using var input = Input($$"""COUNTIF({{range}};"="&N([.F2]))""");
         MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
@@ -854,16 +856,29 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, refused,
             new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
         Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
-        Assert.Contains("dynamic criteria are omitted", Assert.Single(sink.Diagnostics).Message);
+        Assert.Equal(193, refused.Length);
+        var message = Assert.Single(sink.Diagnostics).Message;
+        Assert.Contains(live ? "Other live thresholds return #N/A" : "dynamic criteria are omitted", message);
 
         input.Position = 0;
         using var output = new MemoryStream();
         var lossy = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
-        Assert.Equal(Assert.Single(sink.Diagnostics).Message, Assert.Single(lossy.Diagnostics).Message);
+        Assert.Equal(message, Assert.Single(lossy.Diagnostics).Message);
+        await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
-        Assert.Null(cell.Element(S + "f"));
+        if (live)
+        {
+            var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+            Assert.Equal("array", (string?)formula.Attribute("t"));
+            Assert.Contains("SIGN(STANDARDIZE(_xlpm.cert.mag,POWER(2,53),1))<0", formula.Value);
+            Assert.Contains("_xlpm.cert.i.floor*_xlpm.cert.scale", formula.Value);
+            Assert.Contains("(_xlpm.cert.units/100)*_xlpm.cert.scale", formula.Value);
+            Assert.Contains("IF(_xlpm.cert.kind=0,NA(),IF(", formula.Value);
+            Assert.Contains("EXACT(_xlpm.numeric.value,_xlpm.cert.text)", formula.Value);
+        }
+        else { Assert.Null(cell.Element(S + "f")); }
         Assert.Equal("999", cell.Element(S + "v")?.Value);
         Assert.Equal(0, budget.Current);
     }

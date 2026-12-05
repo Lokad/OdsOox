@@ -34,6 +34,7 @@ internal sealed partial class OpenFormula
             && TryCompileLiveOrderedImplicitReduction(call, reference) is { } implicitReduction) { return implicitReduction; }
         if (wholeCell && TryCompileLiveOrderedCriteria(call, reference, sum) is { } ordered) { return ordered; }
         if (wholeCell && TryCompileLiveNumericEquality(call, reference, bounds) is { } equality) { return equality; }
+        if (wholeCell && TryCompileCertifiedTextNumericCountIf(call, reference) is { } certified) { return certified; }
         if (wholeCell && TryCompileLiveCellCriterion(call, reference, sum, bounds, sumBounds) is { } live) { return live; }
         var predicate = CriteriaPredicate(call.Arguments[1], reference, out var predicateDepth);
         if (predicate is null) { return null; }
@@ -113,9 +114,70 @@ internal sealed partial class OpenFormula
         }
     }
 
+    private string? TryCompileCertifiedTextNumericCountIf(MappedCall call, string range)
+    {
+        if (call.Name != "COUNTIF" || !IsCalcWorksheetFormula()
+            || !IsLocalCriteriaVector(call.Arguments[0], out _))
+        { return null; }
+
+        var (start, end) = Unwrap(call.Arguments[1]);
+        if (end != start + 3 || tokens[start].Text != "\"=\"" || tokens[start + 1].Text != "&"
+            || ReadNumericCriterion(call, start + 2, end) is not { } criterion)
+        { return null; }
+
+        const string raw = "_xlpm.numeric.raw";
+        const string row = "_xlpm.numeric.row";
+        var scope = new LetScope("_xlpm.cert.", nested: false);
+        scope.BindName(raw, criterion.Input);
+        var magnitude = scope.Bind("mag", $"ABS({raw})");
+        var scale = scope.Bind("scale", $"IF({magnitude}<1E-280,POWER(2,128),1)");
+        // Excel's native comparison can merge the last two integers below
+        // 2^53 or lose a tiny residual. Certify the domain before counting.
+        var under = scope.Bind("under", $"{Compare(magnitude, "POWER(2,53)")}<0");
+        var bounded = scope.Bind("ib", $"IF({under},{magnitude},0)");
+        var floor = BindExactFloor(scope, "i.", bounded);
+        var integral = scope.Bind("integer", $"AND({under},{ReparsesExactly(magnitude, floor)})");
+        var small = scope.Bind("small", $"{Compare(magnitude, "1E12")}<0");
+        var units = scope.Bind("units", $"IF({small},ROUND({raw}*100,0),0)");
+        var cents = scope.Bind("cent", $"AND({small},{ReparsesExactly(raw, $"({units}/100)")})");
+        var kind = scope.Bind("kind", $"IF({integral},1,IF({cents},2,0))");
+        var integerMagnitude = scope.Bind("im", $"IF({integral},{magnitude},0)");
+        var (leading, tail) = BindIntegerTextChunks(scope, "", "q", integerMagnitude, pointwise: false);
+        var major = scope.Bind("whole", $"QUOTIENT(ABS({units}),100)");
+        var minor = scope.Bind("minor", $"STANDARDIZE(ABS({units}),{major}*100,1)");
+        var integers = $$"""IF({{leading}}>0,TEXT({{leading}},"0")&TEXT({{tail}},"00000000"),TEXT({{integerMagnitude}},"0"))""";
+        var fractions = $$"""TEXT({{major}},"0")&MID(1.5&"",2,1)&LEFT(TEXT({{minor}},"00"),IF(MOD({{minor}},10)=0,1,2))""";
+        var spelling = new LetScope(scope.Prefix, nested: false);
+        var text = spelling.Bind("text", $$"""IF({{raw}}<0,"-","")&IF({{kind}}=1,{{integers}},{{fractions}})""");
+
+        var position = $"INDEX({range},{row},1)";
+        var entry = new LetScope("_xlpm.numeric.", nested: false);
+        var sample = entry.Bind("value", position);
+        var fromText = $"IF(ISTEXT({sample}),--EXACT({sample},{text}),0)";
+        var typed = entry.Finish(TypedNumericCriteriaMatch(sample, raw, fromText), logical: false, out _);
+        var point = FutureCall("LAMBDA", [row, $"IF(ISBLANK({position}),0,{typed})"]);
+        var count = spelling.Finish($"SUM(_xlfn.MAP(_xlfn.SEQUENCE(ROWS({range})),{point}))", logical: false, out _);
+        var native = NativeCall(call.Name, [range, "\"=\"" + "&" + criterion.Input]);
+        var result = scope.Finish($"IF({kind}=0,NA(),IF({CalcRegexAvailable},{native},{count}))", logical: false, out _);
+        var guardedRange = GuardCriteriaReference($"ISREF({range})", result);
+        var expression = GuardCriteriaReference($"ISREF({criterion.Reference})",
+            $"IF(ISERROR({criterion.Input}),{criterion.Input},{guardedRange})");
+        if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
+        arrayFormula = true;
+        context.Unsupported("The XLSX COUNTIF keeps an explicitly concatenated numeric criterion live for exact integers with magnitude below 2^53 and round-tripping cents with magnitude below 10^12. Other live thresholds return #N/A.");
+        return expression;
+
+        string ReparsesExactly(string source, string candidate) => $"{Compare($"{source}*{scale}", $"{candidate}*{scale}")}=0";
+    }
+
     private (string Input, string Reference)? ReadBareNumericCriterion(MappedCall call, int index)
     {
         var (start, end) = Unwrap(call.Arguments[index]);
+        return ReadNumericCriterion(call, start, end);
+    }
+
+    private (string Input, string Reference)? ReadNumericCriterion(MappedCall call, int start, int end)
+    {
         if (end != start + 1) { return null; }
         var site = call.LiveNumericCriterion?.Opening == start ? call.LiveNumericCriterion : call.EarlierLiveNumericCriterion;
         return site is { } criterion && criterion.Opening == start && !criterion.Reference.Contains('!')
@@ -123,12 +185,15 @@ internal sealed partial class OpenFormula
     }
 
     private static string BareNumericCriteriaMatch(string sample, string number)
+        => TypedNumericCriteriaMatch(sample, number, "0");
+
+    private static string TypedNumericCriteriaMatch(string sample, string number, string fallback)
     {
         var comparison = new LetScope("_xlpm.numeric.pair.", nested: false);
         var (available, difference) = BindComparisonDifference(comparison, $"{sample}*1", number,
             unscaledComparison: false, out var sign);
         var numeric = comparison.Finish($"--IF({available},{difference}=0,{sign}=SIGN({number}))", logical: false, out _);
-        return $"IF(OR(ISNUMBER({sample}),ISLOGICAL({sample})),{numeric},0)";
+        return $"IF(OR(ISNUMBER({sample}),ISLOGICAL({sample})),{numeric},{fallback})";
     }
 
     private string? TryCompilePairedBareNumericCriteria(MappedCall call, int offset, string basis)
