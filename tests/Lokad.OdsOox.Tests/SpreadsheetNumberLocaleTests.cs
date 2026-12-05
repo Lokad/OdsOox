@@ -622,6 +622,79 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
         Assert.Equal($"[$-{tag}]\"{symbol}\"\" \"#,##0.00", (string?)number.Attribute(FormatCode16));
     }
 
+    [Theory]
+    [InlineData("BD", "BDT", "৳", "prefix", """[$-5000845]\৳#,##0.00""", true)]
+    [InlineData("BD", "BDT", "৳", "suffix", "[$-5000845]#,##0.00\" ৳\"", true)]
+    [InlineData("BD", "BDT", "৳", "spaced", """[$-845]"৳"" "#,##0.00""", false)]
+    [InlineData("BD", "BDT", "৳", "literal", """[$-845]"৳"#,##0.00""", false)]
+    [InlineData("IN", "INR", "₹", "prefix", """[$-445]"₹"#,##0.00""", false)]
+    public async Task BengaliGroupedCurrencyPreservesOnlyTheQualifiedTakaPictures(string country, string currency,
+        string symbol, string placement, string expected, bool qualified)
+    {
+        const string number = """
+            <number:number number:decimal-places="2" number:min-decimal-places="2"
+              number:min-integer-digits="1" number:grouping="true"/>
+            """;
+        const string space = "<number:text> </number:text>";
+        var currencyField = $"""<number:currency-symbol number:language="bn" number:country="{country}">{symbol}</number:currency-symbol>""";
+        var fields = placement switch
+        {
+            "prefix" => currencyField + number,
+            "spaced" => currencyField + space + number,
+            "literal" => $"<number:text>{symbol}</number:text>" + number,
+            _ => number + space + currencyField
+        };
+        using var source = WithNumberDefinition($"""
+            <number:currency-style style:name="N" number:language="bn" number:country="{country}"
+              number:transliteration-format="১" number:transliteration-language="bn"
+              number:transliteration-country="{country}" number:transliteration-style="short">
+              {fields}
+            </number:currency-style>
+            """, $"""
+            <table:table table:name="Amounts"><table:table-row>
+              <table:table-cell table:style-name="Cell" office:value-type="currency" office:currency="{currency}" office:value="99999.875"/>
+              <table:table-cell table:style-name="Cell" office:value-type="currency" office:currency="{currency}" office:value="100000"
+                table:formula="of:=[.A1]+0.125"/>
+            </table:table-row></table:table>
+            """);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (!qualified)
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(source, output,
+                new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Equal(0, output.Length);
+            Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+            source.Position = 0;
+            sink.Diagnostics.Clear();
+        }
+        await SpreadsheetConverter.ConvertAsync(source, output,
+            new(qualified ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy), budget, sink,
+            CancellationToken.None);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml");
+        var format = Assert.Single(styles.Descendants(S + "numFmt"));
+        Assert.Equal(expected, (string?)format.Attribute("formatCode"));
+        var xfs = styles.Root!.Element(S + "cellXfs")!.Elements(S + "xf").ToArray();
+        var cells = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml").Descendants(S + "c").ToArray();
+        Assert.Equal(new[] { "99999.875", "100000" }, cells.Select(c => (string?)c.Element(S + "v")));
+        Assert.All(cells, cell =>
+        {
+            Assert.Equal("n", (string?)cell.Attribute("t"));
+            Assert.Equal((string?)format.Attribute("numFmtId"), (string?)xfs[(int)cell.Attribute("s")!].Attribute("numFmtId"));
+            XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+            var scalar = Assert.Single(cell.Descendants(XName.Get("scalar", "urn:lokad:odsoox:source-data:1")));
+            Assert.Equal("currency", (string?)scalar.Attribute(office + "value-type"));
+            Assert.Equal(currency, (string?)scalar.Attribute(office + "currency"));
+        });
+        Assert.Equal("A1+0.125", cells[1].Element(S + "f")?.Value);
+        if (qualified) { Assert.Empty(sink.Diagnostics); }
+        else { Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal); }
+        Assert.Equal(0, budget.Current);
+    }
+
     private static async Task CheckNumberFormatLocale(string language, string region, string lcid)
     {
         using var source = NumberWithLocale($"""number:rfc-language-tag="{language}-{region}" """, false);

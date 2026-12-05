@@ -691,15 +691,24 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 && (mainCode == literalCurrency + "0.00"
                     || mainCode == literalCurrency + "\" \"0.00"
                     || mainCode == "0.00\" \"" + literalCurrency);
+            var groupedTaka = explicitIndicCurrencySymbol && locale == "845" && digits == DigitSystem.Bengali && fill is null
+                ? mainCode switch
+                {
+                    "\"৳\"#,##0.00" => @"\৳#,##0.00",
+                    "#,##0.00\" \"\"৳\"" => "#,##0.00\" ৳\"",
+                    _ => null
+                }
+                : null;
             var millisecondClock = (kind, mainCode) is (NumberFormatKind.Time, """hh":"mm":"ss.000""") && fill is null;
             var gregorianDate = kind == NumberFormatKind.Date && explicitGregorianOnly && fill is null
                 && mainCode == """yyyy"-"mm"-"dd""";
-            var qualified = gregorianDate || millisecondClock || digits != DigitSystem.Gujarati
+            var qualified = gregorianDate || millisecondClock || groupedTaka is not null || digits != DigitSystem.Gujarati
                 && ((kind, mainCode) is (NumberFormatKind.Number, "0.00") or (NumberFormatKind.Percentage, "0.00%")
                     or (NumberFormatKind.Time, """hh":"mm":"ss""") || qualifiedCurrency);
             if (qualified && !omittedFields && context.WarningsReported == initialWarnings)
             {
-                if (qualifiedCurrency)
+                if (groupedTaka is not null) { mainCode = groupedTaka; }
+                else if (qualifiedCurrency)
                 {
                     mainCode = mainCode.Replace(literalCurrency, $"[${indicCurrencySymbol}-{locale}]", StringComparison.Ordinal)
                         .Replace("\" \"", "\\ ", StringComparison.Ordinal);
