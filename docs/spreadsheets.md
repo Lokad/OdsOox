@@ -1624,29 +1624,28 @@ radar category axis when it reopens its XLSX save.
 
 ### Notes
 
-Excel notes keep authors, Unicode rich text, repeated attachments, physical boxes,
-visibility, alignment and shadows alongside cell values and pictures. Author names
-over 65,535 Unicode characters fail in either policy. Dates, initials, ranges, lists,
-links, unmapped geometry or effects, and extra notes per cell require loss permission.
-Only the first note survives.
+Excel notes keep authors, Unicode rich text, repeated attachments, box geometry,
+visibility, alignment and shadows. Author names over 65,535 Unicode characters fail in
+either policy. Dates, initials, ranges, lists, links and unmapped geometry or effects
+require loss permission. With multiple notes on a cell, only the first survives.
 
-- **Outlines and shadows.** Black solid outlines keep explicit positive widths.
-  Nonblack solid outlines, including inherited or default strokes, use Excel's default
-  color with loss permission. Stroke opacity has its own diagnostic. Disabled outlines
-  stay independent of visibility and shadows. VML shadows use Cartesian points. Excel
-  rounds shadow opacity to a 16-bit fraction. Calc can ignore shadows.
+- **Outlines and shadows.** Solid black outlines keep positive widths. Other solid
+  colors use Excel's default with loss permission, including inherited colors.
+  Stroke opacity has its own diagnostic. Disabled outlines leave visibility and
+  shadows independent. VML shadows use Cartesian points. Excel rounds shadow
+  opacity to a 16-bit fraction. Calc can ignore shadows.
 - **Markers.** Styles exclusive to existing notes keep 2.10 mm uncentered block and
-  3.50 mm centered diamond start markers on black solid zero-width strokes. Shared
-  or default declarations, disabled markers, and other geometries or widths require
-  loss permission. Excel keeps marker line properties through edits and reopening.
-  The tested Excel PDF print mode omits marker geometry.
-- **Fills.** Solid RGB survives at 0%, 25%, 50%, 75% or 100% opacity. Bound styles can
-  inherit RGB from the graphic-family default. Unbound notes use Excel's fill.
-  Disabled backgrounds and other opacities use that fill with loss permission.
+  3.50 mm centered diamond starts on solid black zero-width strokes. Shared or
+  default declarations, disabled markers, and other geometry or widths require loss permission.
+  Excel keeps marker line properties through edits and reopening. PDF print can
+  omit marker geometry.
+- **Fills.** Solid RGB keeps 0%, 25%, 50%, 75% or 100% opacity. Bound styles can inherit
+  RGB from the graphic-family default. Unbound notes use Excel's fill. Disabled
+  backgrounds and other opacities use that fill with loss permission.
 - **Text layout.** Top, center and bottom alignment survive. With loss permission,
   vertical justification keeps the native setting, positive padding on bound notes
   uses default insets, and fixed height or automatic width keeps saved dimensions.
-  Text edits can grow the note vertically.
+  Text edits can grow note height.
 
 ## Validation and filters
 
