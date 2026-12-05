@@ -1731,9 +1731,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private async Task WriteParagraphNoteAsync(XmlPart xml, WordParagraph paragraph)
     {
         var historical = deletionBody is not null && paragraph.GroupedDeletionAllowsNotes;
-        if (deletionBody is not null && !historical || stylesDocument || noteBody is not null || commentBody)
+        var secondary = stylesDocument || noteBody is not null || commentBody;
+        if (secondary || deletionBody is not null && !historical)
         {
-            context.Unsupported("Notes inside headers/footers, comments or other notes have no qualified mapping and are omitted.");
+            context.Unsupported(secondary
+                ? "Notes inside headers/footers, comments or other notes have no qualified mapping and are omitted."
+                : "This tracked deletion cannot retain the note and its body. The note is omitted.");
             await xml.SkipElementAsync().ConfigureAwait(false);
         }
         else

@@ -162,17 +162,27 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
             else if (kind != HistoricalNoteKinds.None && !body && xml.Is(OdfPackage.Text, "note-body") && !reader.IsEmptyElement
                 && xml.FirstUnsupportedAttribute() is null)
             {
-                var bodyDepth = reader.Depth;
-                while (await xml.ReadAsync().ConfigureAwait(false) && reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) { }
-                if (!xml.Is(OdfPackage.Text, "p") || xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is not null
-                    || !await ReadPlainAsync().ConfigureAwait(false)) { return HistoricalNoteKinds.None; }
-                while (await xml.ReadAsync().ConfigureAwait(false) && reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) { }
-                if (reader.NodeType != XmlNodeType.EndElement || reader.Depth != bodyDepth) { return HistoricalNoteKinds.None; }
+                if (!await ReadBodyAsync().ConfigureAwait(false)) { return HistoricalNoteKinds.None; }
                 body = true;
             }
             else { return HistoricalNoteKinds.None; }
         }
         return HistoricalNoteKinds.None;
+
+        async Task<bool> ReadBodyAsync()
+        {
+            var bodyDepth = reader.Depth;
+            var hasParagraph = false;
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == bodyDepth) { return hasParagraph; }
+                if (reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) { continue; }
+                if (!xml.Is(OdfPackage.Text, "p") || xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is not null
+                    || !await ReadPlainAsync().ConfigureAwait(false)) { return false; }
+                hasParagraph = true;
+            }
+            return false;
+        }
 
         async Task<bool> ReadPlainAsync()
         {

@@ -509,7 +509,7 @@ public sealed class DocumentDeletionTests
             Assert.Equal("Start middle end", string.Concat(document.Descendants(W + "delText").Select(run => run.Value)));
         });
         Assert.Equal(2, sink.Diagnostics.Count(diagnostic =>
-            diagnostic.Message.Contains("have no qualified mapping and are omitted", StringComparison.Ordinal)));
+            diagnostic.Message.Contains("This tracked deletion cannot retain the note and its body.", StringComparison.Ordinal)));
     }
 
     private static string MarkedHistoricalNote(string kind, string mark, string body)
@@ -537,10 +537,38 @@ public sealed class DocumentDeletionTests
     }
 
     [Theory]
-    [InlineData("1", "<text:p>First block</text:p><text:p>Second block</text:p>")]
-    public async Task UnqualifiedHistoricalNoteKeepsTheSurroundingDeletion(string citation, string historyBody)
+    [InlineData("footnote", false)]
+    [InlineData("endnote", true)]
+    public async Task HistoricalNotePreservesEachPlainParagraph(string family, bool includeEmptyParagraphs)
     {
-        var note = TextDocumentNoteTests.Note("footnote", citation, historyBody, "");
+        var story = includeEmptyParagraphs
+            ? "<text:p>First block</text:p><text:p/><text:p>Last block</text:p><text:p/>"
+            : "<text:p>First block</text:p><text:p>Last block</text:p>";
+        var note = TextDocumentNoteTests.Note(family, "1", story, "");
+        using var input = Source("<text:p>Before <text:change text:change-id='d'/>After</text:p>",
+            Deletion($"<text:p>Removed {note}<text:s/>together </text:p>"), null);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var deletion = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "del"));
+            var reference = Assert.Single(deletion.Descendants(W + (family + "Reference")));
+            var id = (string?)reference.Attribute(W + "id");
+            var historical = Assert.Single(Read(zip, $"word/{family}s.xml").Descendants(W + family),
+                body => (string?)body.Attribute(W + "id") == id);
+            var paragraphs = historical.Elements(W + "p")
+                .Select(p => string.Concat(p.Descendants(W + "t").Select(run => run.Value)));
+            Assert.Equal(includeEmptyParagraphs ? ["First block", "", "Last block", ""] : new[] { "First block", "Last block" },
+                paragraphs);
+        });
+        Assert.Contains("numbering later notes", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UnqualifiedHistoricalNoteKeepsTheSurroundingDeletion()
+    {
+        var note = TextDocumentNoteTests.Note("footnote", "1",
+            "<text:p>First block</text:p><text:p>Line<text:line-break/>break</text:p>", "");
         using var input = Source("<text:p>Before <text:change text:change-id='d'/>After</text:p>",
             Deletion($"<text:p>Removed {note}<text:s/>together </text:p>"), null);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
@@ -551,7 +579,7 @@ public sealed class DocumentDeletionTests
             Assert.Empty(document.Descendants(W + "footnoteReference"));
             Assert.Contains("Removed", string.Concat(document.Descendants(W + "delText").Select(run => run.Value)), StringComparison.Ordinal);
         });
-        Assert.Contains("have no qualified mapping and are omitted", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Contains("This tracked deletion cannot retain the note and its body.", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
     }
 
     [Theory]
