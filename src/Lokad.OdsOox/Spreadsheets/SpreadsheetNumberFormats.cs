@@ -37,6 +37,7 @@ internal sealed record NumberSignStyle(string Mask, string LocaleId, string? Non
 internal sealed class SpreadsheetNumberFormats : IDisposable
 {
     private const string FrenchEuroUnit = "\\ [$€-40C]";
+    private const string SwedishKronaUnit = "\\ [$kr-41D]";
     internal const string FrenchSpacedPercentage = "0.00\" \"%";
     private const string RegionalSeparatorLoss = "Excel uses its configured decimal and grouping separators in this regional sign picture.";
     private const string JapaneseYenUnit = "[$￥-411]";
@@ -265,13 +266,25 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         var positivePicture = positive.Picture.StandardCode.AsSpan(prefix.Length);
         var negativePicture = negative.Picture.StandardCode.AsSpan(prefix.Length);
         var french = sign.LocaleId == OdsNumberStyleReader.FrenchLocale;
-        var localeZeroDash = french || sign.LocaleId == OdsNumberStyleReader.JapaneseLocale;
+        var swedish = sign.LocaleId == OdsNumberStyleReader.SwedishLocale;
+        var localeZeroDash = french || swedish || sign.LocaleId == OdsNumberStyleReader.JapaneseLocale;
         if (localeZeroDash)
         {
             var mask = positiveSign.Mask;
             if (negativeSign.Mask != mask || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red
-                || sections.Zero is not null || standalone != "\"–\"") { return; }
-            if (french && positive.Kind == NumberFormatKind.Percentage && positivePicture.SequenceEqual(FrenchSpacedPercentage)
+                || sections.Zero is not null
+                || standalone != (swedish ? "\"– \"\"kr\"" : "\"–\"")) { return; }
+            if (swedish)
+            {
+                if (positive.Kind != NumberFormatKind.Currency || mask is not ("0.00" or "#,##0.00")) { return; }
+                prefix = "";
+                var amount = mask + SwedishKronaUnit;
+                positivePicture = amount;
+                negativePicture = "\\(" + amount + "\\)";
+                zero = "\"– \"[$kr-41D]";
+                Report(sign, RegionalSeparatorLoss);
+            }
+            else if (french && positive.Kind == NumberFormatKind.Percentage && positivePicture.SequenceEqual(FrenchSpacedPercentage)
                 && negativePicture.SequenceEqual("\"(\"" + FrenchSpacedPercentage + "\")\""))
             {
                 positivePicture = @"0.00\ %";
@@ -287,7 +300,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 positivePicture = amount;
                 negativePicture = "\\(" + amount + "\\)";
             }
-            zero = "\\–";
+            if (!swedish) { zero = "\\–"; }
         }
         var zeroColor = (zeroSign?.Color ?? NumberSectionColor.None).Token();
         var composite = $"{positiveSign.Color.Token()}{prefix}{positivePicture};{negativeSign.Color.Token()}{negativePicture};{zeroColor}{zero}{text}";

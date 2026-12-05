@@ -18,6 +18,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     internal const string SpanishLocale = "C0A";
     internal const string MexicanSpanishLocale = "80A";
     internal const string BrazilianPortugueseLocale = "416";
+    internal const string SwedishLocale = "41D";
     internal const string NetherlandsDutchLocale = "413";
     private const string HebrewLocale = "40D";
     internal const string JapaneseLocale = "411";
@@ -103,9 +104,11 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 JapaneseLocale => "￥",
                 SwissGermanLocale => "CHF",
                 BrazilianPortugueseLocale => "R$",
+                SwedishLocale => "kr",
                 _ => null
             }
             : null;
+        var namedSwedishKrona = locale == SwedishLocale && regionalCurrencySymbol is not null;
         var arabicFractionSignProfile = !chart && scope == StyleScope.Named && locale == SaudiArabicLocale
             && digits == DigitSystem.ArabicIndic && kind == NumberFormatKind.Number && selection.Name is null;
         var signProfile = arabicFractionSignProfile || !chart && (englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
@@ -786,8 +789,11 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
 
         bool IsGroupedSignFraction(string mask) => englishSignLocale && mask is ("#,##0 ??/??" or "#,##0 ???/???");
 
-        bool NamedZeroDashPicture() => !chart && locale is (FrenchLocale or JapaneseLocale) && kind == NumberFormatKind.Number
-            && scope == StyleScope.Named && selection.Name is null && tokens.Count == 1 && tokens[0].Code == "\"–\"";
+        bool NamedZeroDashPicture() => !chart && scope == StyleScope.Named && selection.Name is null && fill is null
+            && (locale is (FrenchLocale or JapaneseLocale) && kind == NumberFormatKind.Number
+                && tokens.Count == 1 && tokens[0].Code == "\"–\""
+                || namedSwedishKrona && digits == DigitSystem.Western && regionalCurrencySymbols == 1
+                && tokens.Count == 2 && tokens[0].Code == "\"– \"" && tokens[1].Code == "\"kr\"");
 
         NumberSignStyle? SignStyle()
         {
@@ -802,7 +808,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 var sectionsMatch = textSectionsProfile
                     ? zeroStyle is not null && signMaps == 3 && textFields == 1 && fill is null
                         && tokens.All(token => token.Field == 't' || token.Code.StartsWith('"'))
-                    : simpleZeroPicture && signMaps == 2 && (locale is not (FrenchLocale or JapaneseLocale) || NamedZeroDashPicture());
+                    : signMaps == 2 && (NamedZeroDashPicture() || simpleZeroPicture && locale is not (FrenchLocale or JapaneseLocale));
                 if (positiveStyle is null || negativeStyle is null || !sectionsMatch || signColors != 0 || volatileDiagnostic is not null)
                 { return null; }
                 return new("", locale, null, NumberSectionColor.None, context.Part, null, null)
@@ -811,6 +817,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     TextAffixes = textSectionsProfile ? new(textPrefix, textSuffix) : null
                 };
             }
+            if (namedSwedishKrona && (signMaps != 0 || fill is not null)) { return null; }
             if (signMask is null || numericFields != 1) { return ReadStandaloneZeroSection(); }
             if (arabicFractionSignProfile && (signMask != SpreadsheetNumberFormats.ThresholdFractionMask || fill is not null
                 || (signMaps == 0 ? volatileDiagnostic is null : sectionColor != NumberSectionColor.Red))) { return null; }
@@ -833,6 +840,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     (CanadianEnglishLocale or MexicanSpanishLocale, "0.00" or "#,##0.00") => "\"$\"" + signMask,
                     (IrishEnglishLocale, "0.00" or "#,##0.00") => "\"€\"" + signMask,
                     (SwissGermanLocale, "0.00" or "#,##0.00") => "\"CHF\"\" \"" + signMask,
+                    (SwedishLocale, "0.00" or "#,##0.00") => signMask + "\" \"\"kr\"",
                     (BrazilianPortugueseLocale, "0.00" or "#,##0.00") => $"\"R$\"\"{currencyPrefixSpace}\"{signMask}",
                     (FrenchLocale, "0") or (GermanLocale, "0.00" or "#,##0.00") => signMask + "\" \"\"€\"",
                     (JapaneseLocale, "0" or "#,##0") => "\"￥\"" + signMask,
@@ -848,7 +856,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             };
             if (body is null || regionalCurrencySymbol is not null && (signMaps == 0 ? volatileDiagnostic is null : sectionColor != NumberSectionColor.Red))
             { return null; }
-            var currencyZeroPartner = regionalCurrencySymbol is not null && locale is (FrenchLocale or JapaneseLocale);
+            var currencyZeroPartner = regionalCurrencySymbol is not null && locale is (FrenchLocale or JapaneseLocale or SwedishLocale);
             if (decimalSignMask && (kind is (NumberFormatKind.Number or NumberFormatKind.Percentage) || currencyZeroPartner)
                 && signMaps == 0 && signColors <= 1 && volatileDiagnostic is not null)
             {
@@ -1504,7 +1512,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "sr-latn-me" => "2C1A",
             "sr-latn-rs" => "241A",
             "sv-fi" => "81D",
-            "sv-se" => "41D",
+            "sv-se" => SwedishLocale,
             "th-th" => ThaiLocale,
             "tr-tr" => "41F",
             "uk-ua" => "422",

@@ -763,7 +763,7 @@ public sealed class SpreadsheetNumberFormatTests
         const string amount = """<number:number number:decimal-places="0"/><number:text> </number:text>""";
         const string positive = amount + """<number:currency-symbol number:language="fr" number:country="FR">€</number:currency-symbol>""";
         var negative = amount + $"""<number:currency-symbol number:language="{(negativeCountry == "FR" ? "fr" : "de")}" number:country="{negativeCountry}">€</number:currency-symbol>""";
-        return AssertMappedZeroDash(("fr", "FR", "EUR"), zeroText, positive, negative, red,
+        return AssertMappedZeroDash(("fr", "FR", "EUR"), ("number", $"<number:text>{zeroText}</number:text>"), positive, negative, red,
             qualified ? """0\ [$€-40C];[RED]\(0\ [$€-40C]\);\–""" : null);
     }
 
@@ -782,7 +782,7 @@ public sealed class SpreadsheetNumberFormatTests
             <number:currency-symbol number:language="ja" number:country="JP">{symbol}</number:currency-symbol>
             <number:number number:decimal-places="{precision}" number:grouping="{(grouped ? "true" : "false")}"/>
             """;
-        return AssertMappedZeroDash(("ja", "JP", "JPY"), zeroText, Amount(positiveGrouped, "￥"),
+        return AssertMappedZeroDash(("ja", "JP", "JPY"), ("number", $"<number:text>{zeroText}</number:text>"), Amount(positiveGrouped, "￥"),
             Amount(negativeGrouped, negativeSymbol), red, expected);
     }
 
@@ -798,12 +798,32 @@ public sealed class SpreadsheetNumberFormatTests
     {
         const string displayLoss = "Excel uses its configured decimal and grouping separators in this regional sign picture.";
         string Amount(int precision) => $"""<number:number number:decimal-places="{precision}"/><number:text>{separator}%</number:text>""";
-        return AssertMappedZeroDash(("fr", "FR", null), zeroText, Amount(2), Amount(negativePrecision), red,
+        return AssertMappedZeroDash(("fr", "FR", null), ("number", $"<number:text>{zeroText}</number:text>"), Amount(2), Amount(negativePrecision), red,
             qualified ? """[$-40C]0.00\ %;[RED]\(0.00\ %\);\–""" : null, displayLoss);
     }
 
+    [Theory]
+    [InlineData(false, false, "SE", "SE", "– ", true, """0.00\ [$kr-41D];[RED]\(0.00\ [$kr-41D]\);"– "[$kr-41D]""")]
+    [InlineData(true, true, "SE", "SE", "– ", true, """#,##0.00\ [$kr-41D];[RED]\(#,##0.00\ [$kr-41D]\);"– "[$kr-41D]""")]
+    [InlineData(true, false, "SE", "SE", "– ", true, null)]
+    [InlineData(false, false, "NO", "SE", "– ", true, null)]
+    [InlineData(false, false, "SE", "NO", "– ", true, null)]
+    [InlineData(false, false, "SE", "SE", "— ", true, null)]
+    [InlineData(false, false, "SE", "SE", "– ", false, null)]
+    public Task NamedSwedishKronaSignBranchesRequireMatchingAmountsAndExactZero(bool positiveGrouped,
+        bool negativeGrouped, string negativeCountry, string zeroCountry, string zeroText, bool red, string? expected)
+    {
+        const string displayLoss = "Excel uses its configured decimal and grouping separators in this regional sign picture.";
+        static string Symbol(string country) =>
+            $"""<number:currency-symbol number:language="{(country == "SE" ? "sv" : "nb")}" number:country="{country}">kr</number:currency-symbol>""";
+        static string Amount(bool grouped, string country) =>
+            $"""<number:number number:decimal-places="2" number:grouping="{(grouped ? "true" : "false")}"/><number:text> </number:text>{Symbol(country)}""";
+        return AssertMappedZeroDash(("sv", "SE", "SEK"), ("currency", $"<number:text>{zeroText}</number:text>{Symbol(zeroCountry)}"),
+            Amount(positiveGrouped, "SE"), Amount(negativeGrouped, negativeCountry), red, expected, displayLoss);
+    }
+
     private static async Task AssertMappedZeroDash((string Language, string Country, string? Unit) locale,
-        string zeroText, string positiveAmount, string negativeAmount, bool red, string? expected, string? displayLoss = null)
+        (string Family, string Fields) zero, string positiveAmount, string negativeAmount, bool red, string? expected, string? displayLoss = null)
     {
         var family = locale.Unit is null ? "percentage" : "currency";
         var paint = red ? """<style:text-properties fo:color="#ff0000"/>""" : "";
@@ -817,11 +837,11 @@ public sealed class SpreadsheetNumberFormatTests
                 {negativeAmount}
                 <number:text>)</number:text>
               </number:{family}-style>
-              <number:number-style style:name="Zero" number:language="{locale.Language}" number:country="{locale.Country}">
-                <number:text>{zeroText}</number:text>
+              <number:{zero.Family}-style style:name="Zero" number:language="{locale.Language}" number:country="{locale.Country}">
+                {zero.Fields}
                 <style:map style:condition="value()&gt;0" style:apply-style-name="Positive"/>
                 <style:map style:condition="value()&lt;0" style:apply-style-name="Negative"/>
-              </number:number-style>
+              </number:{zero.Family}-style>
             </office:styles>
             """;
         const string automatic = """
