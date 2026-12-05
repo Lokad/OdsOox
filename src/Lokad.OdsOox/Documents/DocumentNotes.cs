@@ -192,10 +192,65 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
                     if (!await ReadListAsync(0).ConfigureAwait(false)) { return false; }
                     kind |= HistoricalNoteKinds.List;
                 }
+                else if (xml.Is(OdfPackage.Table, "table"))
+                {
+                    if (!await ReadTableAsync().ConfigureAwait(false)) { return false; }
+                }
                 else if (!await ReadParagraphAsync().ConfigureAwait(false)) { return false; }
                 hasContent = true;
             }
             return false;
+        }
+
+        async Task<bool> ReadTableAsync()
+        {
+            const string Table = OdfPackage.Table;
+            if (reader.IsEmptyElement || xml.FirstUnsupportedAttribute((Table, "name"), (Table, "style-name")) is not null)
+            { return false; }
+            var tableDepth = reader.Depth;
+            var hasColumn = false;
+            var hasRow = false;
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == tableDepth) { return hasRow; }
+                if (reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace or XmlNodeType.EndElement) { continue; }
+                if (reader.Depth != tableDepth + 1) { return false; }
+                if (!hasRow && xml.Is(Table, "table-column")
+                    && xml.FirstUnsupportedAttribute((Table, "style-name"), (Table, "default-cell-style-name"),
+                        (Table, "number-columns-repeated")) is null)
+                { hasColumn = true; }
+                else if (hasColumn && xml.Is(Table, "table-row") && !reader.IsEmptyElement
+                    && xml.FirstUnsupportedAttribute((Table, "style-name"), (Table, "default-cell-style-name"),
+                        (Table, "number-rows-repeated")) is null && await ReadRowAsync().ConfigureAwait(false))
+                { hasRow = true; }
+                else { return false; }
+            }
+            return false;
+
+            async Task<bool> ReadRowAsync()
+            {
+                var rowDepth = reader.Depth;
+                var hasCell = false;
+                while (await xml.ReadAsync().ConfigureAwait(false))
+                {
+                    if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == rowDepth) { return hasCell; }
+                    if (reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) { continue; }
+                    if (!xml.Is(Table, "table-cell")
+                        || xml.FirstUnsupportedAttribute((Table, "style-name"), (Table, "number-columns-repeated"),
+                            (OdfPackage.Office, "value-type")) is not null)
+                    { return false; }
+                    hasCell = true;
+                    if (reader.IsEmptyElement) { continue; }
+                    var cellDepth = reader.Depth;
+                    while (await xml.ReadAsync().ConfigureAwait(false))
+                    {
+                        if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == cellDepth) { break; }
+                        if (reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) { continue; }
+                        if (!await ReadParagraphAsync().ConfigureAwait(false)) { return false; }
+                    }
+                }
+                return false;
+            }
         }
 
         async Task<bool> ReadListAsync(int level)

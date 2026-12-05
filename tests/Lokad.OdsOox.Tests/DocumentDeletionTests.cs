@@ -887,6 +887,55 @@ public sealed class DocumentDeletionTests
         });
     }
 
+    [Fact]
+    public async Task HistoricalNotesKeepTablesInTheirOwnRevisionStories()
+    {
+        static string Note(string family, string label) => TextDocumentNoteTests.Note(family, "1", $"""
+            <text:p>{label} before table</text:p>
+            <table:table table:name="{label}Grid">
+              <table:table-column table:number-columns-repeated="2"/>
+              <table:table-row>
+                <table:table-cell><text:p>{label} one</text:p></table:table-cell>
+                <table:table-cell><text:p>{label} two</text:p></table:table-cell>
+              </table:table-row>
+              <table:table-row>
+                <table:table-cell><text:p>{label} three</text:p></table:table-cell>
+                <table:table-cell><text:p>{label} four</text:p></table:table-cell>
+              </table:table-row>
+            </table:table>
+            <text:p>{label} after table</text:p>
+            """, "");
+
+        var deleted = Deletion($"<text:p>Removed {Note("footnote", "Footnote")} beside {Note("endnote", "Endnote")}</text:p>");
+        using var input = Package(Content("<text:p>Before <text:change text:change-id='d'/> after</text:p>", deleted, null), "", "");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink), file =>
+        {
+            using var zip = ZipFile.OpenRead(file);
+            var document = Read(zip, "word/document.xml");
+            var deletion = Assert.Single(document.Descendants(W + "del"));
+            Assert.Empty(document.Descendants(W + "tbl"));
+            Verify("footnote", "Footnote");
+            Verify("endnote", "Endnote");
+
+            void Verify(string family, string label)
+            {
+                var id = (string?)Assert.Single(deletion.Descendants(W + (family + "Reference"))).Attribute(W + "id");
+                var note = Assert.Single(Read(zip, $"word/{family}s.xml").Descendants(W + family),
+                    n => (string?)n.Attribute(W + "id") == id);
+                Assert.Equal(new[] { W + "p", W + "tbl", W + "p" }, note.Elements().Select(n => n.Name));
+                Assert.Equal(label + " before table", Text(note.Elements(W + "p").First()));
+                Assert.Equal(label + " after table", Text(note.Elements(W + "p").Last()));
+                var grid = Assert.Single(note.Elements(W + "tbl"));
+                var rows = grid.Elements(W + "tr").Select(r => r.Elements(W + "tc").Select(Text).ToArray()).ToArray();
+                Assert.Collection(rows,
+                    row => Assert.Equal(new[] { label + " one", label + " two" }, row),
+                    row => Assert.Equal(new[] { label + " three", label + " four" }, row));
+            }
+        });
+        Assert.Contains("numbering later notes", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(2)]
     [InlineData(9)]
