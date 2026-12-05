@@ -317,6 +317,10 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 if (!aliases.Any && run.AsianLanguage is { Code: not null, Script: null, Country: not null, Tag: null } language
                     && language == format.Run.AsianLanguage && run == empty with { AsianLanguage = language })
                 { return run; }
+                if (aliases is { Latin: null, Complex: null } && run == empty with { AsianFont = run.AsianFont }
+                    && (styles.FontName(child.StylesDocument, aliases.Asian) ?? run.AsianFont) is { } asianFace
+                    && asianFace == format.Run.AsianFont)
+                { return empty with { AsianFont = asianFace }; }
                 if (aliases is { Latin: null, Asian: null } && run == empty with { ComplexFont = run.ComplexFont }
                     && (styles.FontName(child.StylesDocument, aliases.Complex) ?? run.ComplexFont) is { } face
                     && face == format.Run.ComplexFont)

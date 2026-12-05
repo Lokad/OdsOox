@@ -113,18 +113,24 @@ public sealed class NoteStyleTests
     [InlineData("endnote", "i", "Follow", "locale", true)]
     [InlineData("footnote", "1", "Follow", "face", true)]
     [InlineData("endnote", "i", "Create", "face", true)]
+    [InlineData("footnote", "1", "Create", "asian-face", true)]
+    [InlineData("endnote", "i", "Follow", "asian-face", true)]
     [InlineData("footnote", "1", "Follow", "dual", false)]
+    [InlineData("endnote", "i", "Create", "asian-dual", false)]
     [InlineData("endnote", "i", "Create", "partial-locale", false)]
     public async Task FutureNoteScriptOverrideKeepsOtherChannelsInherited(string kind, string citation,
         string editedStyle, string profile, bool eligible)
     {
         const string locale = """ style:language-asian="ko" style:country-asian="KR" """;
         const string face = """ style:font-family-complex="FreeMono" """;
+        const string asianFace = """ style:font-family-asian="MS PGothic" """;
         var attributes = profile switch
         {
             "locale" => locale,
             "face" => face,
+            "asian-face" => asianFace,
             "dual" => locale + face,
+            "asian-dual" => locale + asianFace,
             _ => """ style:language-asian="ko" """
         };
         var local = $"<style:text-properties{attributes}/>";
@@ -160,15 +166,24 @@ public sealed class NoteStyleTests
         {
             var property = Assert.Single(child.Elements());
             var attribute = Assert.Single(property.Attributes());
-            Assert.Equal(W + (profile == "face" ? "rFonts" : "lang"), property.Name);
-            Assert.Equal(W + (profile == "face" ? "cs" : "eastAsia"), attribute.Name);
-            Assert.Equal(profile == "face" ? "FreeMono" : "ko-KR", attribute.Value);
+            var (elementName, attributeName, value) = profile switch
+            {
+                "face" => ("rFonts", "cs", "FreeMono"),
+                "asian-face" => ("rFonts", "eastAsia", "MS PGothic"),
+                _ => ("lang", "eastAsia", "ko-KR")
+            };
+            Assert.Equal(W + elementName, property.Name);
+            Assert.Equal(W + attributeName, attribute.Name);
+            Assert.Equal(value, attribute.Value);
         }
         else
         {
             Assert.Equal("34", (string?)child.Element(W + "szCs")?.Attribute(W + "val"));
             Assert.Equal("ar-SA", (string?)child.Element(W + "lang")?.Attribute(W + "bidi"));
-            Assert.Equal(profile == "dual" ? "ko-KR" : "ko-JP", (string?)child.Element(W + "lang")?.Attribute(W + "eastAsia"));
+            Assert.Equal(profile is "dual" or "asian-dual" ? "ko-KR" : "ko-JP",
+                (string?)child.Element(W + "lang")?.Attribute(W + "eastAsia"));
+            Assert.Equal(profile == "asian-dual" ? "MS PGothic" : "IPAGothic",
+                (string?)child.Element(W + "rFonts")?.Attribute(W + "eastAsia"));
         }
 
         string Local(string name) => name == editedStyle ? local : "";
