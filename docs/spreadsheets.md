@@ -94,6 +94,9 @@ currency codes. Omitted decimal precision uses native General and can display di
   percentage pairs with matching locale tags and volatile sign branches support an explicit zero
   picture with literal text and an optional fixed-precision field. A percent zero field requires
   percentage sign sections. US decimal sign branches accept a literal dollar prefix.
+  Named en-US and en-GB currency pairs can reserve the closing-parenthesis width in
+  the nonnegative section when both branches use the same two-decimal mask and
+  red parenthesized negatives.
   Named currency pairs with red parenthesized negatives require the same explicit
   symbol in both branches. en-GB supports ungrouped whole pounds and grouped or
   ungrouped two-decimal pounds with a leading pound sign. en-CA and es-MX support grouped

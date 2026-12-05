@@ -581,7 +581,7 @@ public sealed class SpreadsheetNumberFormatTests
         bool negativeGrouped, string separator, string negativeLanguage, string negativeCountry, string negativeCurrency,
         bool red, string? expected) =>
         AssertNamedCurrencySignPair("de", "DE", "EUR", precision, positiveGrouped, negativeGrouped, "DE", "€",
-            negativeLanguage, negativeCountry, negativeCurrency, red, expected, (separator, separator), true,
+            negativeLanguage, negativeCountry, negativeCurrency, red, expected, (separator, separator, null), true,
             "Excel uses its configured decimal and grouping separators in this regional sign picture.");
 
     [Theory]
@@ -595,7 +595,7 @@ public sealed class SpreadsheetNumberFormatTests
     public Task NamedSwissFrancSignPairRequiresMatchingCentsAndOrdinarySpace(string precision, bool positiveGrouped,
         bool negativeGrouped, string separator, string negativeSymbol, bool red, string? expected) =>
         AssertNamedCurrencySignPair("de", "CH", "CHF", precision, positiveGrouped, negativeGrouped, "CH", "CHF",
-            "de", "CH", negativeSymbol, red, expected, (separator, separator), false,
+            "de", "CH", negativeSymbol, red, expected, (separator, separator, null), false,
             positiveGrouped ? "Excel uses its configured grouping separator in this Swiss franc sign picture." : null);
 
     [Theory]
@@ -611,12 +611,32 @@ public sealed class SpreadsheetNumberFormatTests
     public Task NamedBrazilianRealSignPairRequiresMatchingAmountAndExplicitSpace(bool positiveGrouped, bool negativeGrouped,
         string positiveSpace, string negativeSpace, string negativeSymbol, bool red, string? expected) =>
         AssertNamedCurrencySignPair("pt", "BR", "BRL", "2", positiveGrouped, negativeGrouped, "BR", "R$",
-            "pt", "BR", negativeSymbol, red, expected, (positiveSpace, negativeSpace), false,
+            "pt", "BR", negativeSymbol, red, expected, (positiveSpace, negativeSpace, null), false,
             "Excel uses its configured decimal and grouping separators in this regional sign picture.");
+
+    [Theory]
+    [InlineData("US", false, false, ")", true, """[$$-409]0.00_);[RED]\([$$-409]0.00\)""")]
+    [InlineData("US", true, true, ")", true, """[$$-409]#,##0.00_);[RED]\([$$-409]#,##0.00\)""")]
+    [InlineData("GB", false, false, ")", true, """[$£-809]0.00_);[RED]\([$£-809]0.00\)""")]
+    [InlineData("GB", true, true, ")", true, """[$£-809]#,##0.00_);[RED]\([$£-809]#,##0.00\)""")]
+    [InlineData("GB", true, false, ")", true, null)]
+    [InlineData("GB", true, true, "W", true, null)]
+    [InlineData("US", false, false, ")", false, null)]
+    public Task NamedCurrencyAccountingReservesOnlyTheClosingParenthesisOfMatchingRedNegatives(string country,
+        bool positiveGrouped, bool negativeGrouped, string glyph, bool red, string? expected)
+    {
+        var (unit, symbol) = country == "GB" ? ("GBP", "£") : ("USD", "$");
+        var reserve = $"""
+            <number:text xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"
+                loext:blank-width-char="{glyph}">{(glyph == "W" ? "   " : " ")}</number:text>
+            """;
+        return AssertNamedCurrencySignPair("en", country, unit, "2", positiveGrouped, negativeGrouped, country, symbol,
+            "en", country, symbol, red, expected, (null, null, reserve), false, null);
+    }
 
     private static async Task AssertNamedCurrencySignPair(string language, string country, string unit, string precision, bool positiveGrouped,
         bool negativeGrouped, string positiveCountry, string positiveSymbol, string negativeLanguage, string negativeCountry, string negativeSymbol, bool red,
-        string? expected, (string? Positive, string? Negative) separators, bool trailingCurrency, string? displayLoss)
+        string? expected, (string? Positive, string? Negative, string? PositiveTail) spacing, bool trailingCurrency, string? displayLoss)
     {
         const string unsupported = "Conditional, colored or extended number-format properties are not implemented.";
         string Number(bool grouped) => $"""<number:number number:decimal-places="{precision}" number:grouping="{(grouped ? "true" : "false")}"/>""";
@@ -631,11 +651,11 @@ public sealed class SpreadsheetNumberFormatTests
         var named = $"""
             <office:styles>
               <number:currency-style style:name="Nonnegative" style:volatile="true" number:language="{language}" number:country="{country}">
-                {Amount(positiveGrouped, language, positiveCountry, positiveSymbol, separators.Positive)}
+                {Amount(positiveGrouped, language, positiveCountry, positiveSymbol, spacing.Positive)}{spacing.PositiveTail}
               </number:currency-style>
               <number:currency-style style:name="Negative" number:language="{language}" number:country="{country}">
                 {paint}<number:text>(</number:text>
-                {Amount(negativeGrouped, negativeLanguage, negativeCountry, negativeSymbol, separators.Negative)}
+                {Amount(negativeGrouped, negativeLanguage, negativeCountry, negativeSymbol, spacing.Negative)}
                 <number:text>)</number:text>
                 <style:map style:condition="value()&gt;=0" style:apply-style-name="Nonnegative"/>
               </number:currency-style>

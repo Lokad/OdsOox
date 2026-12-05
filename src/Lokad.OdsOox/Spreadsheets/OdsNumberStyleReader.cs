@@ -136,6 +136,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var styleAttributes = volatileDiagnostic is null ? NumberStyleAttributes : VolatileNumberStyleAttributes;
         if (IsIndicDate() && xml.FirstUnsupportedAttribute(styleAttributes) is not null) { RejectIndicDate(); }
         xml.CheckAttributes(styleAttributes);
+        var accountingWidthProfile = signProfile && englishSignLocale && kind == NumberFormatKind.Currency && scope == StyleScope.Named;
+        string? parenthesisWidthDiagnostic = null;
         string? signMask = null;
         var fractionDisplayLoss = false;
         string? nonnegativeStyle = null;
@@ -217,8 +219,18 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             if (signProfile && locale == UsEnglishLocale && currency is { FixedId: UsEnglishLocale, Name: null }) { usdSymbols++; }
                             CheckFieldAttributes((Number, "language"), (Number, "country"), (Number, "script"), (Number, "rfc-language-tag"));
                         }
+                        else if (accountingWidthProfile && volatileDiagnostic is not null && parenthesisWidthDiagnostic is null
+                            && tokens.Count == 2 && signMask is ("0.00" or "#,##0.00")
+                            && xml.Reader.GetAttribute("blank-width-char", Loext) == ")"
+                            && xml.FirstUnsupportedAttribute((Loext, "blank-width-char")) is null)
+                        {
+                            xml.Reader.MoveToAttribute("blank-width-char", Loext);
+                            parenthesisWidthDiagnostic = xml.DescribeUnsupported("Unsupported XML attribute.");
+                            xml.Reader.MoveToElement();
+                        }
                         else { CheckFieldAttributes(); }
                         var text = await ReadTextAsync(xml).ConfigureAwait(false);
+                        if (parenthesisWidthDiagnostic is not null && text != " ") { ReportPendingSignProperties(); }
                         if (regionalCurrencySymbol is not null && currency.FixedId == locale && currency.Name is null
                             && text == regionalCurrencySymbol)
                         { regionalCurrencySymbols++; }
@@ -783,6 +795,11 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 context.Unsupported(volatileDiagnostic);
                 volatileDiagnostic = null;
             }
+            if (parenthesisWidthDiagnostic is { } widthDiagnostic)
+            {
+                context.Unsupported(widthDiagnostic);
+                parenthesisWidthDiagnostic = null;
+            }
             omittedFields |= signMaps != 0 || signColors != 0;
             for (var index = 0; index < signMaps + signColors; index++) { context.Unsupported(SpreadsheetNumberFormats.UnsupportedFormatProperty); }
             signMaps = signColors = 0;
@@ -892,6 +909,14 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             };
             if (body is null || regionalCurrencySymbol is not null && (signMaps == 0 ? volatileDiagnostic is null : sectionColor != NumberSectionColor.Red))
             { return null; }
+            if (parenthesisWidthDiagnostic is not null)
+            {
+                return signMaps == 0 && signColors == 0 && fill is null && tokens.Count == 3 && mainCode == body + "\" \""
+                    && volatileDiagnostic is not null
+                    ? new(signMask, locale, null, NumberSectionColor.None, context.Part, volatileDiagnostic, null)
+                        { ClosingParenthesisWidthDiagnostic = parenthesisWidthDiagnostic }
+                    : null;
+            }
             var currencyZeroPartner = regionalCurrencySymbol is not null && locale is (FrenchLocale or JapaneseLocale or SwedishLocale);
             if (decimalSignMask && (kind is (NumberFormatKind.Number or NumberFormatKind.Percentage) || currencyZeroPartner)
                 && signMaps == 0 && signColors <= 1 && volatileDiagnostic is not null)

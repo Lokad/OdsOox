@@ -24,6 +24,7 @@ internal sealed record NumberSignStyle(string Mask, string LocaleId, string? Non
     public bool WorksheetOnlyComposite { get; set; }
     public bool ThresholdAtOne { get; init; }
     public char CurrencyPrefixSpace { get; init; }
+    public string? ClosingParenthesisWidthDiagnostic { get; set; }
     public bool DifferentialLossReported { get; set; }
     public string? Composite { get; set; }
     public NumberFormatKind? CompositeKind { get; set; }
@@ -131,6 +132,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         if (frozen) { context.Invalid("Number styles must precede the spreadsheet body."); }
         Admit(checked(key.Name.Length + PictureCharacters(picture) + (sign?.Mask.Length ?? 0)
             + (sign?.NonnegativeStyle?.Length ?? 0) + (sign?.VolatileDiagnostic?.Length ?? 0) + (sign?.NegativeBody?.Length ?? 0)
+            + (sign?.ClosingParenthesisWidthDiagnostic?.Length ?? 0)
             + (sign?.Sections?.Positive.Length ?? 0) + (sign?.Sections?.Negative.Length ?? 0) + (sign?.Sections?.Zero?.Length ?? 0)
             + (sign?.TextAffixes?.Prefix.Length ?? 0) + (sign?.TextAffixes?.Suffix.Length ?? 0)));
         if (!definitions.TryAdd(key, new(picture, kind, usesMinguoEra, sign, zeroFilledWorksheetDenominator))) { context.Invalid("A number-style name is duplicated in its scope."); }
@@ -141,7 +143,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     {
         frozen = true;
         if (!hasSignMappingsOrVolatileStyles) { return; }
-        foreach (var definition in definitions.Values)
+        foreach (var (key, definition) in definitions)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (definition.Sign is not { } sign) { continue; }
@@ -156,6 +158,9 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 || partner.Kind != definition.Kind || nonnegative.LocaleId != sign.LocaleId
                 || nonnegative.CurrencyPrefixSpace != sign.CurrencyPrefixSpace) { continue; }
             var differentMasks = nonnegative.Mask != sign.Mask;
+            var hasParenthesisReserve = nonnegative.ClosingParenthesisWidthDiagnostic is not null;
+            if (hasParenthesisReserve && (key.Scope != StyleScope.Named || differentMasks || sign.Color != NumberSectionColor.Red))
+            { continue; }
             var displayLoss = (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.BrazilianPortugueseLocale)
                 ? RegionalSeparatorLoss : FractionSignDisplayLoss(sign.LocaleId, sign.Mask);
             if ((definition.Kind, sign.LocaleId, sign.Mask) is (NumberFormatKind.Currency, OdsNumberStyleReader.SwissGermanLocale, "#,##0.00"))
@@ -205,7 +210,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             };
             var locale = unit.Length != 0 || trailingUnit.Length != 0 ? unit : $"[$-{sign.LocaleId}]";
             var body = definition.Kind == NumberFormatKind.Percentage ? sign.Mask + "%" : sign.Mask + trailingUnit;
-            var positiveBody = differentMasks ? nonnegative.Mask : body;
+            var positiveBody = differentMasks ? nonnegative.Mask : hasParenthesisReserve ? body + "_)" : body;
             var positiveColor = nonnegative.Color.Token();
             var negativeColor = sign.Color.Token();
             // The explicit negative section suppresses Excel's automatic minus before the red parentheses.
@@ -218,7 +223,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             if (displayLoss is not null) { Report(sign, displayLoss); }
             Admit(composite.Length);
             sign.Composite = composite;
-            sign.WorksheetOnlyComposite |= displayLoss is not null || sign.ThresholdAtOne || differentMasks
+            sign.WorksheetOnlyComposite |= displayLoss is not null || sign.ThresholdAtOne || differentMasks || hasParenthesisReserve
                 || nonnegative.Color != NumberSectionColor.None || IsNewPaletteColor(sign.Color);
             sign.VolatilePartner = RetainVolatilePartner(nonnegative);
         }
@@ -335,6 +340,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         }
         if (definition.Sign is not { Composite: { } code } sign)
         {
+            if (definition.Sign is { } standalone) { ReportParenthesisWidthFallback(standalone); }
             if (definition.Sign is { IsVolatilePartner: true, Color: not NumberSectionColor.None, DirectColorReported: false } colored)
             {
                 Report(colored, UnsupportedFormatProperty);
@@ -375,7 +381,15 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     private void ReportVolatileFallback(NumberSignStyle sign, string diagnostic)
     {
         Report(sign, diagnostic);
+        ReportParenthesisWidthFallback(sign);
         if (sign is { Color: not NumberSectionColor.None, DirectColorReported: false }) { Report(sign, UnsupportedFormatProperty); }
+    }
+
+    private void ReportParenthesisWidthFallback(NumberSignStyle sign)
+    {
+        if (sign.ClosingParenthesisWidthDiagnostic is not { } diagnostic) { return; }
+        Report(sign, diagnostic);
+        sign.ClosingParenthesisWidthDiagnostic = null;
     }
 
     private void Report(NumberSignStyle sign, string diagnostic)
