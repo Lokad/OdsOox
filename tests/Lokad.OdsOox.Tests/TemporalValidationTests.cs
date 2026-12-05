@@ -359,6 +359,49 @@ public sealed class TemporalValidationTests
     }
 
     [Theory]
+    [InlineData("date", ".A2", ".G6", true, true)]
+    [InlineData("time", ".A2", ".G6", true, true)]
+    [InlineData("date", ".A2", ".G6", false, false)]
+    [InlineData("time", ".A2", ".G6", false, false)]
+    [InlineData("date", ".A2", ".G5", true, false)]
+    [InlineData("time", ".A2", ".E6", true, false)]
+    [InlineData("date", ".G6", ".A2", true, false)]
+    public async Task BlankDeniedOutsideDiagonalCalcIntervalsKeepBothBoundsLive(string type, string firstBound,
+        string secondBound, bool calcProducer, bool tracked)
+    {
+        var interval = Rule("Interval", type, $"-is-not-between([{firstBound}],[{secondBound}])", "false", "Entry.D4");
+        var rows = "<table:table-row table:number-rows-repeated=\"3\"/>" + BoundCell("Interval", true) + BoundCell("Interval", true);
+        using var source = SpreadsheetStyleTests.Package("", "",
+            $"<table:content-validations>{interval}</table:content-validations>" + SpreadsheetValidationTests.Table(rows));
+        if (calcProducer)
+        {
+            MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        }
+        await SpreadsheetCommentTests.Check(source, zip =>
+        {
+            var ns = SpreadsheetPrintTests.S;
+            var target = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+            Assert.Equal(type, (string?)target.Attribute("type"));
+            Assert.Equal("notBetween", (string?)target.Attribute("operator"));
+            Assert.Equal("D4:E5", (string?)target.Attribute("sqref"));
+            Assert.Equal("0", (string?)target.Attribute("allowBlank"));
+            var formulas = target.Elements().Select(f => f.Value).ToArray();
+            if (!tracked)
+            {
+                Assert.StartsWith("IF(ISBLANK(D4),", formulas[0]);
+                Assert.Null(zip.GetEntry("xl/worksheets/sheet2.xml"));
+                return;
+            }
+            Assert.StartsWith("IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4))),NA(),", formulas[0]);
+            Assert.Contains("MIN(IFERROR(0+INDIRECT(_OdsOox.T00001,0),0),IFERROR(0+INDIRECT(_OdsOox.T00002,0),0))", formulas[0]);
+            Assert.Contains("MAX(IFERROR(0+INDIRECT(_OdsOox.T00001,0),0),IFERROR(0+INDIRECT(_OdsOox.T00002,0),0))", formulas[1]);
+            Assert.All(formulas, value => Assert.InRange(value.Length + 1, 1, 255));
+            var helpers = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml").Descendants(ns + "v");
+            Assert.Equal(["R[-2]C[-3]", "R[2]C[3]"], helpers.Select(v => v.Value));
+        });
+    }
+
+    [Theory]
     [InlineData("between", "true", ".D2", ".D3", true)]
     [InlineData("not-between", "false", ".D2", ".D3", true)]
     [InlineData("between", "false", ".D2", ".D3", false)]

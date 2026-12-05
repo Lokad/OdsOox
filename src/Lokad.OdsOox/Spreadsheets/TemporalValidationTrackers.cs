@@ -90,7 +90,7 @@ internal sealed partial class SpreadsheetValidations
             return lower.Row < upper.Row && (above || below);
         }
         return lower.Row < 0 && lower.Column < 0 && upper is { Row: > 0, Column: > 0 }
-            && (operation == "between" || allowEmpty);
+            && (operation == "between" || allowEmpty || calcProducer && SupportsDefaultCalendarA1TemporalTracker);
     }
 
     private static bool IsOpposedSameRowTemporalInterval(OpenFormula.LocalValidationOffset lower,
@@ -110,6 +110,11 @@ internal sealed partial class SpreadsheetValidations
             || !origin.Sheet.Equals(sheet, StringComparison.OrdinalIgnoreCase)
             || origin.Row + first.Offset.Row < 1 || origin.Column + first.Offset.Column < 1
             || binding.LastRow + second.Offset.Row > SheetGeometry.MaxRows || binding.LastColumn + second.Offset.Column > SheetGeometry.MaxColumns)
+        { return null; }
+        if (condition.Operator == "notBetween" && !binding.Rule.AllowEmpty
+            && first.Offset is { Row: < 0, Column: < 0 }
+            && (second.Offset.Row <= binding.LastRow - binding.FirstRow
+                || second.Offset.Column <= binding.LastColumn - binding.FirstColumn))
         { return null; }
         var owner = workbook.IndexOfSheet(sheet);
         if (owner < 0) { throw new InvalidOperationException("The temporal validation owner is unknown."); }

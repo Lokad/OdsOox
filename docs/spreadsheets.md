@@ -1718,7 +1718,7 @@ opposite-side Calc DATE profile with A1-compatible calculation.
 
 | Bound locations and group shape | `between` | `notBetween` |
 | --- | --- | --- |
-| Above-left and below-right of a multi-row group | Either blank policy | Blanks allowed |
+| Above-left and below-right of a multi-row group | Either blank policy | Blanks allowed. Denial also qualifies for Calc in default-calendar A1 mode when the bounds lie beyond both corners. |
 | Both above a multi-row group in the caller's column | Blanks allowed. Denial also qualifies for Calc in default-calendar A1 mode. | Blanks disallowed. Allowing blanks also qualifies for Calc in default-calendar A1 mode. |
 | Both below a multi-row Calc group in the caller's column, with default-calendar A1 calculation | Either blank policy | Either blank policy |
 | Opposite sides of the base column, on its row, in a multi-column group | Blanks allowed. Denial also qualifies for Calc DATE in A1-compatible mode. | — |
