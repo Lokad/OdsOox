@@ -286,17 +286,24 @@ internal sealed partial class OpenFormula
             : $"SUMPRODUCT({selected})";
         var excel = $"_xlfn.LET({matcher},{predicate},{selected},{Match(firstRange, first)}*{Match(secondRange, second)},{reduction})";
         var size = hasValues ? $",ROWS({values})=ROWS({firstRange})" : "";
-        var reference = hasValues ? $",ISREF({values})" : "";
         excel = $$"""IF(AND(ROWS({{firstRange}})=ROWS({{secondRange}}){{size}}),{{excel}},VALUE("range size"))""";
-        excel = GuardCriteriaReference($"AND(ISREF({firstRange}),ISREF({secondRange}){reference})", excel);
+        var firstReference = $"ISREF({firstRange})";
+        var valueReference = hasValues ? $"ISREF({values})" : "";
+        var references = hasValues ? $"AND({firstReference},{valueReference})" : firstReference;
+        excel = $"IF({references},{excel},{ReferenceErrorFormula})";
         var nativeName = NativeCriteriaName(call.Name);
         var native = NativeCall(nativeName, hasValues
             ? [values, firstRange, first.Text, secondRange, second.Text]
             : [firstRange, first.Text, secondRange, second.Text]);
-        var valueReference = hasValues ? $"ISREF({values})" : "";
-        var calc = nativePriority ? ReferenceErrorFormula : hasValues ? GuardCriteriaReference(valueReference, native) : native;
-        // The last authored threshold error leads the fallback, even with unequal ranges.
-        var expression = PreserveError(second, PreserveError(first, $"IF({CalcRegexAvailable},{calc},{excel})"));
+        var result = excel;
+        if (!nativePriority)
+        {
+            var calc = hasValues ? GuardCriteriaReference(valueReference, native) : native;
+            result = $"IF({CalcRegexAvailable},{calc},{excel})";
+        }
+        // Each live threshold error precedes its own range failure, in reverse authored order.
+        var expression = PreserveError(second,
+            $"IF(ISREF({secondRange}),{PreserveError(first, result)},{ReferenceErrorFormula})");
         if (nativePriority)
         {
             // Let Calc order missing criteria and threshold errors natively. Keep the explicit
