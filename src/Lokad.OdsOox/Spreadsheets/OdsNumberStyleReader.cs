@@ -102,7 +102,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 _ => null
             }
             : null;
-        var signProfile = !chart && (englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
+        var arabicFractionSignProfile = !chart && scope == StyleScope.Named && locale == SaudiArabicLocale
+            && digits == DigitSystem.ArabicIndic && kind == NumberFormatKind.Number && selection.Name is null;
+        var signProfile = arabicFractionSignProfile || !chart && (englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
             || kind == NumberFormatKind.Currency && (locale == UsEnglishLocale || regionalCurrencySymbol is not null)
             || regionalSignLocale && kind == NumberFormatKind.Number || regionalDecimalSignProfile)
             && selection.Name is null && digits == DigitSystem.Western;
@@ -264,7 +266,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                                 || (locale, fraction) is (GermanLocale, "#,##0 ???/???" or "#,##0 00/??" or "#,##0 000/???");
                             fractionDisplayLoss = signProfile && (locale != ItalianLocale || !fractionGrouping || fraction != "??/??")
                                 && (!namedFractionOnly || scope == StyleScope.Named)
-                                && SpreadsheetNumberFormats.FractionSignDisplayLoss(locale, fraction) is not null;
+                                && SpreadsheetNumberFormats.FractionSignDisplayLoss(
+                                    arabicFractionSignProfile ? SpreadsheetNumberFormats.SaudiArabicIndicFractionLocale : locale, fraction) is not null;
                             if (signProfile && kind == NumberFormatKind.Number
                                 && (blankWholeFraction || fraction is ("# ??/??" or "# ?/16")
                                     || locale is (SpanishLocale or NetherlandsDutchLocale) && fraction == "# ???/???"
@@ -805,6 +808,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 };
             }
             if (signMask is null || numericFields != 1) { return ReadStandaloneZeroSection(); }
+            if (arabicFractionSignProfile && (signMask != SpreadsheetNumberFormats.ThresholdFractionMask || fill is not null
+                || (signMaps == 0 ? volatileDiagnostic is null : sectionColor != NumberSectionColor.Red))) { return null; }
+            var signLocale = arabicFractionSignProfile ? SpreadsheetNumberFormats.SaudiArabicIndicFractionLocale : locale;
             // These pictures are qualified only as red negative mapped branches.
             if ((locale == NetherlandsDutchLocale && signMask == "# ???/???"
                 || signMask == SpreadsheetNumberFormats.FixedThirtySecondSignMask)
@@ -875,10 +881,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var suffix = unit is not null;
             var mask = suffix ? signMask + "\"" + unit + "\"" : signMask;
             if (signMaps == 0 && signColors == 0 && (mainCode == body || suffix))
-            { return new(mask, locale, null, NumberSectionColor.None, context.Part, volatileDiagnostic, null); }
+            { return new(mask, signLocale, null, NumberSectionColor.None, context.Part, volatileDiagnostic, null); }
             if (signMaps == 1 && signColors <= 1 && volatileDiagnostic is null && (mainCode == "\"(\"" + body + "\")\"" || suffix))
             {
-                return new(mask, locale, nonnegativeStyle, sectionColor, context.Part, null, suffix ? signMask + "\"" + unit + ")\"" : null)
+                return new(mask, signLocale, nonnegativeStyle, sectionColor, context.Part, null, suffix ? signMask + "\"" + unit + ")\"" : null)
                     { WorksheetOnlyComposite = blankWholeFraction || regionalCurrencySymbol is not null, ThresholdAtOne = thresholdAtOne };
             }
             return ReadStandaloneZeroSection();

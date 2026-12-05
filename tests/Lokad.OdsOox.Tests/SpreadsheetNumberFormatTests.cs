@@ -2679,6 +2679,57 @@ public sealed class SpreadsheetNumberFormatTests
         Assert.All(cells, cell => Assert.Equal(code, Code(zip, cell)));
     }
 
+    [Theory]
+    [InlineData(true, MixedFractionSignField, "#ff0000", "SA", true, """[$-2000401]# ??/??;[RED][$-2000401]\(# ??/??\)""")]
+    [InlineData(false, MixedFractionSignField, "#ff0000", "SA", false, "[$-2010401]\"(\"# ??/??\")\"")]
+    [InlineData(true, FixedFractionSignField, "#ff0000", "SA", false, "[$-2010401]\"(\"# ?/16\")\"")]
+    [InlineData(true, ThreeDigitMixedFractionSignField, "#ff0000", "SA", false, "[$-2010401]\"(\"# ???/???\")\"")]
+    [InlineData(true, MixedFractionSignField, "#0000ff", "SA", false, "[$-2010401]\"(\"# ??/??\")\"")]
+    [InlineData(true, MixedFractionSignField, "#ff0000", "EG", false, "[$-2010C01]\"(\"# ??/??\")\"")]
+    public async Task NamedSaudiArabicMixedFractionsKeepOnlyMatchingRedNumeralSections(bool named, string negative,
+        string color, string country, bool qualified, string expected)
+    {
+        const string message = "Excel can display a Western zero for suppressed fractions and can round small nonzero values differently in this Arabic-Indic mixed fraction picture.";
+        var styles = AsymmetricFractionStyles(negative, MixedFractionSignField, color, "ar", country)
+            .Replace($"number:country=\"{country}\"",
+                $"""
+                number:country="{country}" number:transliteration-format="&#x661;" number:transliteration-language="ar"
+                number:transliteration-country="{country}" number:transliteration-style="short"
+                """,
+                StringComparison.Ordinal);
+        if (named) { styles = styles.Replace("office:automatic-styles", "office:styles", StringComparison.Ordinal); }
+        var cells = Table("""
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-0.0078125"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0.0078125" table:formula="of:=-[.A1]"/>
+            """);
+        using var source = SpreadsheetStyleTests.Package(named ? styles : "", named ? "" : styles, cells);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, output.Length);
+        Assert.Equal(qualified, Assert.Single(sink.Diagnostics).Message == message);
+
+        source.Position = 0;
+        sink.Diagnostics.Clear();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        if (qualified) { Assert.Equal(message, Assert.Single(sink.Diagnostics).Message); }
+        else { Assert.DoesNotContain(sink.Diagnostics, diagnostic => diagnostic.Message == message); }
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var outputCells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        Assert.Equal(new[] { "-0.0078125", "0", "0.0078125" }, outputCells.Select(cell => (string?)cell.Element(Main + "v")));
+        Assert.Equal("-A1", (string?)outputCells[2].Element(Main + "f"));
+        Assert.All(outputCells, cell =>
+        {
+            Assert.Equal("n", (string?)cell.Attribute("t"));
+            Assert.Equal(expected, Code(zip, cell));
+        });
+    }
+
     [Fact]
     public Task FrenchGroupedThreeDigitFractionStillRequiresLossPermission() =>
         AssertSignFallback(("fr", "FR", ThreeDigitGroupedFractionSignField), ("fr", "FR", ThreeDigitGroupedFractionSignField),

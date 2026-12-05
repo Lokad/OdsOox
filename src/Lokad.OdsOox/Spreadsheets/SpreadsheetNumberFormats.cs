@@ -41,6 +41,9 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     private const string JapaneseYenUnit = "[$￥-411]";
     public const string UnsupportedFormatProperty = "Conditional, colored or extended number-format properties are not implemented.";
     public const string ThresholdFractionMask = "# ??/??";
+    internal const string SaudiArabicIndicFractionLocale = "2000401";
+    internal const string SaudiArabicIndicFractionDisplayLoss =
+        "Excel can display a Western zero for suppressed fractions and can round small nonzero values differently in this Arabic-Indic mixed fraction picture.";
     internal const string FixedThirtySecondSignMask = "# ?/32";
     internal const string GroupedQuarterSignMask = "#,##0 ?/4";
     private const string GroupedVariableFractionDisplayLoss =
@@ -80,6 +83,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     internal static string? FractionSignDisplayLoss(string? locale, string mask) => (locale, mask) switch
     {
         ("409", "?? ??/??" or "?? ???/???") => AlignedVariableFractionDisplayLoss,
+        (SaudiArabicIndicFractionLocale, ThresholdFractionMask) => SaudiArabicIndicFractionDisplayLoss,
         (OdsNumberStyleReader.ItalianLocale, "??/??") =>
             "Excel can display 0/1 for small nonzero values in this improper fraction picture.",
         _ when IsNamedRegionalGroupedOptionalFraction(locale, mask) => GroupedVariableFractionDisplayLoss,
@@ -195,7 +199,9 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             var positiveColor = nonnegative.Color.Token();
             var negativeColor = sign.Color.Token();
             // The explicit negative section suppresses Excel's automatic minus before the red parentheses.
-            var composite = sign.ThresholdAtOne ? $"[>=1]{locale}{positiveBody};{negativeColor}[<0]\\({body}\\);{negativeColor}\\({body}\\)"
+            var composite = sign.LocaleId == SaudiArabicIndicFractionLocale
+                ? $"{locale}{positiveBody};{negativeColor}{locale}\\({body}\\)"
+                : sign.ThresholdAtOne ? $"[>=1]{locale}{positiveBody};{negativeColor}[<0]\\({body}\\);{negativeColor}\\({body}\\)"
                 : sign.NegativeBody is { } negativeBody ? $"{positiveColor}{locale}{positiveBody};{negativeColor}\\({unit}{negativeBody}"
                 : $"{positiveColor}{locale}{positiveBody};{negativeColor}\\({unit}{body}\\)";
             if (composite.Length > 255) { continue; }
