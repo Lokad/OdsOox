@@ -334,7 +334,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 { return false; }
                 var format = styles.ParagraphFormat(continuation);
                 // The style may be first used when Enter creates a note continuation.
-                return format.Paragraph.Tabs is { Count: 2 } && styles.UseNamedBridgedTabs(continuation, format);
+                return styles.UseNamedBridgedTabs(continuation, format);
             }
 
             void CheckNoteStyleCollision(string id, string name, TextStyleDefinition? definition)
