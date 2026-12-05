@@ -455,7 +455,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         && frames.Count != 0 && frames[^1].Mapped is { } criteria
                         && IsOrderedCriterionPosition(criteria))
                     {
-                        if (calcProducer && criteria.Name is "COUNTIFS" or "SUMIFS")
+                        if (calcProducer && criteria.Name is "COUNTIFS" or "SUMIFS" or "AVERAGEIFS")
                         { criteria.EarlierLiveNumericCriterion = criteria.LiveNumericCriterion; }
                         criteria.LiveNumericCriterion = (call.Opening, tokens[Unwrap(numeric).Start].Text);
                     }

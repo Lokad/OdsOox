@@ -214,7 +214,7 @@ internal sealed partial class OpenFormula
             || !IsLocalCriteriaVector(call.Arguments[first + 2], out var secondHeight) || secondHeight != height
             || first == 1 && (!IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) || valueHeight != height))
         { return null; }
-        if (call.Name is "COUNTIFS" or "SUMIFS" && calcProducer && liveFirst
+        if (call.Name is "COUNTIFS" or "SUMIFS" or "AVERAGEIFS" && calcProducer && liveFirst
             && ReadLiveOrderedCriterion(call, first + 3) is { } second)
         {
             return TryCompilePairedLiveOrderedCriteria(call, first, values, criterion, second);
@@ -260,7 +260,8 @@ internal sealed partial class OpenFormula
     private string? TryCompilePairedLiveOrderedCriteria(MappedCall call, int offset, string values, LiveOrderedCriterion first, LiveOrderedCriterion second)
     {
         if (second.Reference.Contains('!')) { return null; }
-        var sum = call.Name == "SUMIFS";
+        var hasValues = offset != 0;
+        var average = call.Name == "AVERAGEIFS";
         var firstRange = TokenText(call.Arguments[offset]);
         var secondRange = TokenText(call.Arguments[offset + 2]);
         const string valid = "_xlpm.keyvalid";
@@ -278,20 +279,32 @@ internal sealed partial class OpenFormula
         var compare = $"IF({available},SIGN({difference}),SIGN({key})-SIGN({threshold}))";
         var mask = scope.Finish($"IF({valid},--({direction}*{compare}>={inclusive}),0)", logical: false, out _);
         var predicate = FutureCall("LAMBDA", [valid, key, rawParameter, direction, inclusive, mask]);
-        var reduction = sum ? CompilePairedOrderedSum(selected, values, scope.Prefix + "samples") : $"SUMPRODUCT({selected})";
+        var reduction = hasValues
+            ? CompilePairedOrderedReduction(selected, values, scope.Prefix + "samples", average)
+            : $"SUMPRODUCT({selected})";
         var excel = $"_xlfn.LET({matcher},{predicate},{selected},{Match(firstRange, first)}*{Match(secondRange, second)},{reduction})";
-        var size = sum ? $",ROWS({values})=ROWS({firstRange})" : "";
-        var reference = sum ? $",ISREF({values})" : "";
+        var size = hasValues ? $",ROWS({values})=ROWS({firstRange})" : "";
+        var reference = hasValues ? $",ISREF({values})" : "";
         excel = $$"""IF(AND(ROWS({{firstRange}})=ROWS({{secondRange}}){{size}}),{{excel}},VALUE("range size"))""";
         excel = GuardCriteriaReference($"AND(ISREF({firstRange}),ISREF({secondRange}){reference})", excel);
-        var native = sum
-            ? GuardCriteriaReference($"ISREF({values})", NativeCall(call.Name, [values, firstRange, first.Text, secondRange, second.Text]))
-            : NativeCall(call.Name, [firstRange, first.Text, secondRange, second.Text]);
-        // Calc gives priority to the last authored threshold error, even with unequal ranges.
-        var expression = PreserveError(second, PreserveError(first, $"IF({CalcRegexAvailable},{native},{excel})"));
+        var native = NativeCall(call.Name, hasValues
+            ? [values, firstRange, first.Text, secondRange, second.Text]
+            : [firstRange, first.Text, secondRange, second.Text]);
+        var valueReference = hasValues ? $"ISREF({values})" : "";
+        var calc = average ? ReferenceErrorFormula : hasValues ? GuardCriteriaReference(valueReference, native) : native;
+        // The last authored threshold error leads the fallback, even with unequal ranges.
+        var expression = PreserveError(second, PreserveError(first, $"IF({CalcRegexAvailable},{calc},{excel})"));
+        if (average)
+        {
+            // Let Calc order missing criteria and threshold errors natively. Keep the explicit
+            // reference fallback when a deleted value range can reopen as an unknown function.
+            expression = $"IF(IFERROR(AND({CalcRegexAvailable},{valueReference}),FALSE()),{native},{expression})";
+        }
         if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
         arrayFormula = true;
-        context.Unsupported($"The XLSX {call.Name} formula retains #REF! for a deleted criteria range and #VALUE! for unequal ranges. Calc can reopen the ODS with Err:504 and reports Err:502 for unequal ranges. Lossy conversion retains both live criteria.");
+        context.Unsupported(average
+            ? "An XLSX AVERAGEIFS with a deleted criteria range can produce #REF! or give priority to a live threshold error. Calc can reopen the ODS with Err:504. For unequal ranges Excel uses #VALUE! and Calc reports Err:502. Lossy conversion retains both live criteria."
+            : $"The XLSX {call.Name} formula retains #REF! for a deleted criteria range and #VALUE! for unequal ranges. Calc can reopen the ODS with Err:504 and reports Err:502 for unequal ranges. Lossy conversion retains both live criteria.");
         return expression;
 
         static string Match(string range, LiveOrderedCriterion criterion)
@@ -305,11 +318,11 @@ internal sealed partial class OpenFormula
             => GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF(ISERROR({criterion.Input}),{criterion.Input},{other})");
     }
 
-    private static string CompilePairedOrderedSum(string mask, string values, string data)
+    private static string CompilePairedOrderedReduction(string mask, string values, string data, bool average)
     {
-        // Read the first selected error before applying the same compensated fold as AVERAGEIFS.
+        // Read the first selected error before folding the numeric and logical samples.
         const string firstError = "_xlpm.firsterr";
-        return $$"""{{data}},IF({{mask}},IF(ISBLANK({{values}}),"",{{values}}),""),{{firstError}},MATCH(1,--ISERROR({{data}}),0),IF(ISNA({{firstError}}),{{CompensatedNumericReduction(data, "_xlpm.a", average: false)}},INDEX({{data}},{{firstError}},1))""";
+        return $$"""{{data}},IF({{mask}},IF(ISBLANK({{values}}),"",{{values}}),""),{{firstError}},MATCH(1,--ISERROR({{data}}),0),IF(ISNA({{firstError}}),{{CompensatedNumericReduction(data, "_xlpm.a", average)}},INDEX({{data}},{{firstError}},1))""";
     }
 
     private string? FinishLiveOrderedAverage(string name, string expression)
