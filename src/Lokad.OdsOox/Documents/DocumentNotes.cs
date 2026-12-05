@@ -4,7 +4,7 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal sealed record NoteSettings(string Format, int Start, string Restart, string? ReferenceStyle, string? CitationStyle, string? CreationParagraphStyle);
-internal sealed record DocumentNote(int Id, bool Endnote, XmlSourcePosition Position, string? Mark, bool SuppressIdentities);
+internal sealed record DocumentNote(int Id, bool Endnote, XmlSourcePosition Position, string? Mark, bool SuppressIdentities, bool Historical);
 
 // Retains identities and numbering settings, never complete note bodies. Bodies are
 // replayed from the borrowed package after the main document has been written.
@@ -204,6 +204,9 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
                     case "user-field-get" when reader.Depth == textDepth + 1
                         && reader.GetAttribute("display", OdfPackage.Text) is null or "value" or "formula"
                         && xml.FirstUnsupportedAttribute((OdfPackage.Text, "name"), (OdfPackage.Text, "display")) is null:
+                    case "bookmark-ref" when reader.Depth == textDepth + 1
+                        && reader.GetAttribute("reference-format", OdfPackage.Text) == "text"
+                        && xml.FirstUnsupportedAttribute((OdfPackage.Text, "ref-name"), (OdfPackage.Text, "reference-format")) is null:
                         if (!await ReadTextAsync(false).ConfigureAwait(false)) { return false; }
                         break;
                     case "s" when reader.IsEmptyElement && xml.FirstUnsupportedAttribute((OdfPackage.Text, "c")) is null:
@@ -257,7 +260,7 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
         if (mark is "") { context.Unsupported("An empty custom note mark has no qualified mapping; automatic numbering is used."); mark = null; }
         Admit(8192 + (mark?.Length ?? 0) * 8L + (identity?.Length ?? 0) * 8L);
         if (count == int.MaxValue) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Native note identities are exhausted."); }
-        var note = new DocumentNote(++count, endnote, position, mark, suppress);
+        var note = new DocumentNote(++count, endnote, position, mark, suppress, historical);
         if (!notes.TryGetValue(position, out var found)) { found = []; notes.Add(position, found); }
         found.Add(note);
         if (bindsIdentity && identity is not null) { identities.TryAdd(identity, position); }

@@ -24,9 +24,9 @@ internal sealed class OdtFieldReader(DocumentLinks links, DocumentTemporalStyles
         or "sender-country" or "sender-state-or-province" or "file-name" or "template-name" or "sheet-name"
         or "chapter" or "page-continuation" or "database-display" or "database-name" or "database-row-number";
 
-    public async Task WriteAsync(XmlPart xml, WordParagraph paragraph, bool retainCache)
+    public async Task WriteAsync(XmlPart xml, WordParagraph paragraph, bool retainCache, bool historicalNote)
     {
-        var field = Read(xml);
+        var field = Read(xml, historicalNote);
         if (retainCache && field is { Locked: false }) { field = field with { Dirty = false }; }
         var sourceDepth = xml.Reader.Depth;
         paragraph.Enter(sourceDepth, field?.Run ?? WordStyleFormat.Empty.Run, null);
@@ -53,7 +53,7 @@ internal sealed class OdtFieldReader(DocumentLinks links, DocumentTemporalStyles
         finally { paragraph.Exit(sourceDepth); }
     }
 
-    private WordField? Read(XmlPart xml)
+    private WordField? Read(XmlPart xml, bool historicalNote)
     {
         var reader = xml.Reader;
         if (IsCachedTextField(reader.LocalName))
@@ -98,7 +98,7 @@ internal sealed class OdtFieldReader(DocumentLinks links, DocumentTemporalStyles
                 { context.Invalid("The reference-field format is invalid."); }
                 context.Unsupported("This cross-reference format has no qualified mapping; its cached display is retained."); return null;
             }
-            var target = links.FieldTarget(name, noteClass);
+            var target = links.FieldTarget(name, noteClass, historicalNote);
             if (target is null) { return null; }
             var instruction = format == "page" ? "PAGEREF " + target : (note && format == "text" ? "NOTEREF " : "REF ") + target + (format == "direction" ? " \\p" : "");
             return new(instruction + " \\* MERGEFORMAT", false);

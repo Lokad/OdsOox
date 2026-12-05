@@ -1357,7 +1357,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 else if (OdtFieldReader.IsField(xml))
                 {
                     await new OdtFieldReader(links, temporal, properties, stylesDocument, emptyDatabaseFieldsHideParagraphs, context)
-                        .WriteAsync(xml, paragraph, retainFieldCaches).ConfigureAwait(false);
+                        .WriteAsync(xml, paragraph, retainFieldCaches, noteBody?.Historical == true).ConfigureAwait(false);
                 }
                 else if (xml.Is(OdfPackage.Text, "tab") || xml.Is(OdfPackage.Text, "line-break"))
                 {

@@ -59,6 +59,7 @@ internal sealed class DocumentLinks : IDisposable
     private long bytes;
     private DocumentBookmark? top;
     private int nextStory;
+    private int bodyStory;
     private readonly HashSet<string> fieldNames = new(StringComparer.OrdinalIgnoreCase);
     private long nextFieldName;
     private int nextFieldBookmark;
@@ -84,6 +85,7 @@ internal sealed class DocumentLinks : IDisposable
         using var memory = context.Reserve(budget, 64 * 1024);
         using var rows = tables is { HasTrackedRows: true } ? revisions.ScanRows(tables) : null;
         var rootStory = ++nextStory;
+        if (!story) { bodyStory = rootStory; }
         var frames = new List<(int Depth, Grammar Kind, DocumentBookmark? Section, int Story, bool DrawingGroup, bool PageStoryFlow)>
             { (xml.Reader.Depth, story ? Grammar.Block : Grammar.Body, null, rootStory, false, pageStory?.Display == true) };
         var depth = xml.Reader.Depth;
@@ -940,18 +942,22 @@ internal sealed class DocumentLinks : IDisposable
         return null;
     }
 
-    public string? FieldTarget(string? name, string? noteClass)
+    public string? FieldTarget(string? name, string? noteClass, bool requireLiveBodyRange)
     {
         if (name is not null)
         {
-            if (noteClass is null && bookmarks.TryGetValue(name, out var bookmark) && bookmark.Eligible) { return bookmark.NativeName; }
-            if (noteClass is not null && noteTargets.TryGetValue(name, out var note) && !note.AmbiguousHistoricalPlaceholder)
+            if (noteClass is null && bookmarks.TryGetValue(name, out var bookmark) && bookmark.Eligible
+                && (!requireLiveBodyRange || bookmark is { Range: true, DeletedParagraph: null } && bookmark.SourceStory == bodyStory))
+            { return bookmark.NativeName; }
+            if (!requireLiveBodyRange && noteClass is not null && noteTargets.TryGetValue(name, out var note) && !note.AmbiguousHistoricalPlaceholder)
             {
                 if (note.Class != noteClass) { context.Invalid("A note reference class differs from its source note."); }
                 if (note.Bookmark is { } target) { return target.NativeName; }
             }
         }
-        context.Unsupported("This cross-reference has no preserved target; its cached display is retained.");
+        context.Unsupported(requireLiveBodyRange
+            ? "This historical note cross-reference has no preserved live body bookmark range; its cached display is retained."
+            : "This cross-reference has no preserved target; its cached display is retained.");
         return null;
     }
 

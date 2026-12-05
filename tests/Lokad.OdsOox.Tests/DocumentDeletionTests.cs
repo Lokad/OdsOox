@@ -1014,6 +1014,43 @@ public sealed class DocumentDeletionTests
         }
     }
 
+    [Theory]
+    [InlineData("footnote", "range", true)]
+    [InlineData("endnote", "range", true)]
+    [InlineData("footnote", "missing", false)]
+    [InlineData("endnote", "point", false)]
+    public async Task HistoricalNoteTextReferencesBindLiveBodyRanges(string family, string target, bool live)
+    {
+        const string main = """
+            <text:p><text:bookmark-start text:name="range"/>Current caption<text:bookmark-end text:name="range"/>
+            <text:bookmark text:name="point"/></text:p>
+            <text:p>Before <text:change text:change-id="d"/>After</text:p>
+            """;
+        var note = TextDocumentNoteTests.Note(family, "1",
+            $"<text:p>See <text:bookmark-ref text:reference-format='text' text:ref-name='{target}'>Saved caption</text:bookmark-ref>.</text:p>", "");
+        using var source = Source(main, Deletion($"<text:p>Released {note} here.</text:p>"), null);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        await DocumentOutputAssertions.Inspect(output, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var paragraph = ReadHistoricalNoteParagraph(zip, family);
+            Assert.Equal("See Saved caption.", Text(paragraph));
+            var fields = paragraph.Descendants(W + "instrText");
+            if (!live) { Assert.Empty(fields); return; }
+
+            var document = Read(zip, "word/document.xml");
+            var end = Assert.Single(document.Descendants(W + "bookmarkEnd"), marker =>
+                marker.ElementsBeforeSelf().LastOrDefault()?.Value == "Current caption");
+            var start = Assert.Single(document.Descendants(W + "bookmarkStart"),
+                marker => (string?)marker.Attribute(W + "id") == (string?)end.Attribute(W + "id"));
+            Assert.Equal($@"REF {(string?)start.Attribute(W + "name")} \* MERGEFORMAT", Assert.Single(fields).Value.Trim());
+        });
+        Assert.Contains(sink.Diagnostics, item => item.Message.Contains("numbering later notes", StringComparison.Ordinal));
+        Assert.Equal(!live, sink.Diagnostics.Any(item =>
+            item.Message.Contains("no preserved live body bookmark range", StringComparison.Ordinal)));
+    }
+
     private static XElement ReadHistoricalNoteParagraph(ZipArchive zip, string family)
     {
         var deletion = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "del"));
