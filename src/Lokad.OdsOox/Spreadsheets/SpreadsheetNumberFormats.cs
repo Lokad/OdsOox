@@ -277,6 +277,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         var swedish = sign.LocaleId == OdsNumberStyleReader.SwedishLocale;
         var indicAccountingPrefix = OdsNumberStyleReader.IndicAccountingLocalePrefix(sign.LocaleId);
         var localeZeroDash = french || swedish || sign.LocaleId == OdsNumberStyleReader.JapaneseLocale;
+        var korean = sign.LocaleId == OdsNumberStyleReader.KoreanLocale;
         var negativePrefix = "";
         if (indicAccountingPrefix is not null)
         {
@@ -319,6 +320,27 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             }
             prefix = negativePrefix = indicAccountingPrefix;
         }
+        if (korean)
+        {
+            var mask = positiveSign.Mask;
+            var space = positiveSign.CurrencyPrefixSpace;
+            if (positive.Kind != NumberFormatKind.Currency || mask != negativeSign.Mask || space != negativeSign.CurrencyPrefixSpace
+                || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red
+                || sections.Zero is not null || (mask, space) is not (("0", '\0' or ' ') or ("#,##0", '\0' or '\u00a0')))
+            { return; }
+            const string unit = "[$￦-412]";
+            var spacer = space == '\0' ? "" : space.ToString();
+            var amount = unit + (spacer.Length == 0 ? "" : "\\" + spacer) + mask;
+            if (standalone == "\"￦\"0" && mask == "0" && space == '\0') { zero = amount; }
+            else if (standalone == $"\"￦\"\"{spacer}–\"")
+            {
+                zero = unit + (spacer.Length == 0 ? @"\–" : $"\"{spacer}–\"");
+            }
+            else { return; }
+            prefix = "";
+            positivePicture = amount;
+            negativePicture = "\\(" + amount + "\\)";
+        }
         if (localeZeroDash)
         {
             var mask = positiveSign.Mask;
@@ -358,7 +380,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         if (composite.Length > 255) { return; }
         Admit(composite.Length);
         sign.Composite = composite;
-        sign.WorksheetOnlyComposite = indicAccountingPrefix is not null || localeZeroDash || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
+        sign.WorksheetOnlyComposite = indicAccountingPrefix is not null || localeZeroDash || korean || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
             || zeroColor.Length != 0 || percentageZero;
         sign.CompositeKind = positive.Kind;
         HasCompositeTextSections |= sign.TextAffixes is not null;

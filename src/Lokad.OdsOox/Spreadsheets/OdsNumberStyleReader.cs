@@ -30,6 +30,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     internal const string UngroupedRupeePrefix = "\"₹\"0.00";
     internal const string UngroupedRupeeSuffix = "0.00\" \"\"₹\"";
     internal const string JapaneseLocale = "411";
+    internal const string KoreanLocale = "412";
     internal const string ItalianLocale = "410";
     internal const string GermanLocale = "407";
     internal const string SwissGermanLocale = "807";
@@ -130,6 +131,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 CanadianEnglishLocale or MexicanSpanishLocale => "$",
                 FrenchLocale or GermanLocale or IrishEnglishLocale => "€",
                 JapaneseLocale => "￥",
+                KoreanLocale => "￦",
                 SwissGermanLocale => "CHF",
                 BrazilianPortugueseLocale => "R$",
                 SwedishLocale => "kr",
@@ -137,6 +139,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             }
             : null;
         var namedSwedishKrona = locale == SwedishLocale && regionalCurrencySymbol is not null;
+        var namedKoreanWon = locale == KoreanLocale && regionalCurrencySymbol is not null;
         var arabicFractionSignProfile = !chart && scope == StyleScope.Named && locale == SaudiArabicLocale
             && digits == DigitSystem.ArabicIndic && kind == NumberFormatKind.Number && selection.Name is null;
         var indicAccountingLocale = IndicAccountingLocalePrefix(locale) is not null;
@@ -526,7 +529,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     {
                         var condition = xml.Reader.GetAttribute("condition", Style);
                         var hasExplicitSigns = textSectionsProfile || englishSignLocale && kind == NumberFormatKind.Number
-                            || NamedZeroDashPicture() || NamedIndicAccountingNumericZeroPicture();
+                            || NamedZeroDashPicture() || NamedIndicAccountingNumericZeroPicture() || NamedKoreanWonNumericZeroPicture();
                         if (signProfile && !indicAccountingCurrency && condition == "value()>=0") { nonnegativeStyle = target; }
                         else if (condition == "value()>=1" && scope == StyleScope.Named && signProfile && locale == UsEnglishLocale
                             && kind == NumberFormatKind.Number && signMask == SpreadsheetNumberFormats.ThresholdFractionMask
@@ -893,7 +896,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             && ((locale is FrenchLocale or JapaneseLocale || indicAccountingLocale && digits == DigitSystem.Western)
                 && kind == NumberFormatKind.Number && tokens.Count == 1 && tokens[0].Code == "\"–\""
                 || namedSwedishKrona && digits == DigitSystem.Western && regionalCurrencySymbols == 1
-                && tokens.Count == 2 && tokens[0].Code == "\"– \"" && tokens[1].Code == "\"kr\"");
+                && tokens.Count == 2 && tokens[0].Code == "\"– \"" && tokens[1].Code == "\"kr\""
+                || namedKoreanWon && digits == DigitSystem.Western && regionalCurrencySymbols == 1
+                && tokens.Count == 2 && tokens[0].Code == "\"￦\"" && tokens[1].Code is ("\"–\"" or "\" –\"" or "\"\u00a0–\""));
+
+        bool NamedKoreanWonNumericZeroPicture() => namedKoreanWon && signProfile && regionalCurrencySymbols == 1 && fill is null
+            && volatileDiagnostic is null && signColors == 0 && !omittedFields && context.WarningsReported == initialWarnings
+            && tokens.Count == 2 && tokens[0].Code == "\"￦\"" && tokens[1].Code == "0";
 
         bool NamedIndicAccountingNumericZeroPicture() => indicAccountingCurrency && explicitIndicCurrencySymbol && fill is null
             && volatileDiagnostic is null && signColors == 0 && !omittedFields && context.WarningsReported == initialWarnings
@@ -929,7 +938,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 var sectionsMatch = textSectionsProfile
                     ? zeroStyle is not null && signMaps == 3 && textFields == 1 && fill is null
                         && tokens.All(token => token.Field == 't' || token.Code.StartsWith('"'))
-                    : signMaps == 2 && (indicAccountingMappedZero || NamedZeroDashPicture() || simpleZeroPicture && locale is not (FrenchLocale or JapaneseLocale));
+                    : signMaps == 2 && (indicAccountingMappedZero || NamedZeroDashPicture() || NamedKoreanWonNumericZeroPicture()
+                        || simpleZeroPicture && locale is not (FrenchLocale or JapaneseLocale));
                 if (positiveStyle is null || negativeStyle is null || !sectionsMatch || signColors != 0 || volatileDiagnostic is not null)
                 { return null; }
                 return new("", locale, null, NumberSectionColor.None, context.Part, null, null)
@@ -938,7 +948,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     TextAffixes = textSectionsProfile ? new(textPrefix, textSuffix) : null
                 };
             }
-            if (namedSwedishKrona && (signMaps != 0 || fill is not null)) { return null; }
+            if ((namedSwedishKrona || namedKoreanWon) && (signMaps != 0 || fill is not null)) { return null; }
             if (signMask is null || numericFields != 1) { return ReadStandaloneZeroSection(); }
             if (arabicFractionSignProfile && (signMask != SpreadsheetNumberFormats.ThresholdFractionMask || fill is not null
                 || (signMaps == 0 ? volatileDiagnostic is null : sectionColor != NumberSectionColor.Red))) { return null; }
@@ -949,9 +959,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 && (signMaps != 1 || sectionColor != NumberSectionColor.Red)) { return null; }
             if ((fractionDisplayLoss || regionalDecimalSignProfile && decimalSignMask)
                 && signMaps == 0 && volatileDiagnostic is null) { return null; }
-            var currencyPrefixSpace = locale == BrazilianPortugueseLocale && kind == NumberFormatKind.Currency
-                ? mainCode.Contains('\u00a0') ? '\u00a0' : ' '
-                : '\0';
+            var currencyPrefixSpace = (kind, locale) switch
+            {
+                (NumberFormatKind.Currency, BrazilianPortugueseLocale) => mainCode.Contains('\u00a0') ? '\u00a0' : ' ',
+                (NumberFormatKind.Currency, KoreanLocale) => mainCode.Contains('\u00a0') ? '\u00a0'
+                    : mainCode.Contains("\" \"", StringComparison.Ordinal) ? ' ' : '\0',
+                _ => '\0'
+            };
             var body = kind switch
             {
                 NumberFormatKind.Currency when usdSymbols == 1 => "\"$\"" + signMask,
@@ -965,6 +979,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     (BrazilianPortugueseLocale, "0.00" or "#,##0.00") => $"\"R$\"\"{currencyPrefixSpace}\"{signMask}",
                     (FrenchLocale, "0") or (GermanLocale, "0.00" or "#,##0.00") => signMask + "\" \"\"€\"",
                     (JapaneseLocale, "0" or "#,##0") => "\"￥\"" + signMask,
+                    (KoreanLocale, "0" or "#,##0") => currencyPrefixSpace == '\0'
+                        ? "\"￦\"" + signMask : $"\"￦\"\"{currencyPrefixSpace}\"{signMask}",
                     _ => null
                 },
                 NumberFormatKind.Percentage when locale == FrenchLocale && scope == StyleScope.Named
@@ -985,7 +1001,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         { ClosingParenthesisWidthDiagnostic = parenthesisWidthDiagnostic }
                     : null;
             }
-            var currencyZeroPartner = regionalCurrencySymbol is not null && locale is (FrenchLocale or JapaneseLocale or SwedishLocale);
+            var currencyZeroPartner = regionalCurrencySymbol is not null && locale is (FrenchLocale or JapaneseLocale or SwedishLocale or KoreanLocale);
             if (decimalSignMask && (kind is (NumberFormatKind.Number or NumberFormatKind.Percentage) || currencyZeroPartner)
                 && signMaps == 0 && signColors <= 1 && volatileDiagnostic is not null)
             {
@@ -994,12 +1010,12 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     || literalDollar && mainCode == "\"($\"" + body + "\")\"")
                 {
                     return new(signMask, locale, null, sectionColor, context.Part, volatileDiagnostic, null)
-                        { Section = NumberSignSection.Negative };
+                        { Section = NumberSignSection.Negative, CurrencyPrefixSpace = currencyPrefixSpace };
                 }
                 if ((signColors == 0 || palettePicture) && (mainCode == body || literalDollar && mainCode == "\"$\"" + body))
                 {
                     return new(signMask, locale, null, sectionColor, context.Part, volatileDiagnostic, null)
-                        { Section = NumberSignSection.Positive };
+                        { Section = NumberSignSection.Positive, CurrencyPrefixSpace = currencyPrefixSpace };
                 }
             }
             var regionalGroupedFixedWithUnits = fractionDisplayLoss && signMask != SpreadsheetNumberFormats.GroupedQuarterSignMask
@@ -1619,7 +1635,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "it-ch" => "810",
             "ja-jp" => JapaneseLocale,
             "ka-ge" => "437",
-            "ko-kr" => "412",
+            "ko-kr" => KoreanLocale,
             "lt-lt" => "427",
             "lv-lv" => "426",
             "mk-mk" => "42F",

@@ -921,6 +921,31 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData(true, true, "", "", "–", "KR", """[$￦-412]#,##0;[RED]\([$￦-412]#,##0\);[$￦-412]\–""")]
+    [InlineData(false, false, " ", " ", " –", "KR", "[$￦-412]\\ 0;[RED]\\([$￦-412]\\ 0\\);[$￦-412]\" –\"")]
+    [InlineData(true, true, "\u00a0", "\u00a0", "\u00a0–", "KR", "[$￦-412]\\\u00a0#,##0;[RED]\\([$￦-412]\\\u00a0#,##0\\);[$￦-412]\"\u00a0–\"")]
+    [InlineData(false, false, "", "", "", "KR", """[$￦-412]0;[RED]\([$￦-412]0\);[$￦-412]0""")]
+    [InlineData(false, false, "", "", "–", "KR", """[$￦-412]0;[RED]\([$￦-412]0\);[$￦-412]\–""")]
+    [InlineData(true, false, "", "", "–", "KR", null)]
+    [InlineData(false, false, " ", "", " –", "KR", null)]
+    [InlineData(false, false, " ", " ", "–", "KR", null)]
+    [InlineData(true, true, "", "", "–", "US", null)]
+    public Task NamedKoreanWonSignBranchesRequireMatchingAmountsAndExactZero(bool positiveGrouped,
+        bool negativeGrouped, string positiveSpace, string negativeSpace, string zeroText, string negativeCountry, string? expected)
+    {
+        const string won = """<number:currency-symbol number:language="ko" number:country="KR">￦</number:currency-symbol>""";
+        const string dollar = """<number:currency-symbol number:language="en" number:country="US">$</number:currency-symbol>""";
+        static string Amount(bool grouped, string space, string symbol)
+        {
+            var separator = space.Length == 0 ? "" : $"<number:text>{space}</number:text>";
+            return $"""{symbol}{separator}<number:number number:decimal-places="0" number:grouping="{(grouped ? "true" : "false")}"/>""";
+        }
+        var zero = zeroText.Length == 0 ? Amount(false, "", won) : $"{won}<number:text>{zeroText}</number:text>";
+        return AssertMappedZeroDash(("ko", "KR", "KRW"), ("currency", zero), Amount(positiveGrouped, positiveSpace, won),
+            Amount(negativeGrouped, negativeSpace, negativeCountry == "KR" ? won : dollar), true, expected);
+    }
+
+    [Theory]
     [InlineData(true, true, false, false, "–", true, """[$-5000845]\৳#,##0.00;[RED][$-5000845]"(৳"#,##0.00\);\–""")]
     [InlineData(true, true, true, true, "–", true, """[$-5000845]#,##0.00" ৳";[RED][$-5000845]\(#,##0.00" ৳)";\–""")]
     [InlineData(false, false, false, false, "–", true, """[$-5000845]\৳0.00;[RED][$-5000845]"(৳"0.00\);\–""")]
