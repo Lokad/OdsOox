@@ -27,7 +27,22 @@ public sealed class TextOpacityTests
     {
         using var input = Source(value, true);
         await DocumentOutputAssertions.Inspect(await TextDocumentConversionTests.ConvertBytes(input), path =>
-        { Assert.Empty(RunFormattingExpectations.Check(path, JsonSerializer.SerializeToElement(new[] { new { text = "keep", color = "auto", opacity = expected } }))); });
+        {
+            Assert.Empty(RunFormattingExpectations.Check(path, JsonSerializer.SerializeToElement(
+                new[] { new { text = "keep", color = "auto", opacity = expected } })));
+            using var zip = ZipFile.OpenRead(path);
+            foreach (var part in new[] { "word/document.xml", "word/styles.xml" })
+            {
+                var selectors = TextDocumentConversionTests.Read(zip, part).Descendants(W14 + "schemeClr")
+                    .Where(color => (string?)color.Attribute(W14 + "val") == "phClr").ToArray();
+                Assert.NotEmpty(selectors);
+                Assert.All(selectors, selector =>
+                {
+                    if (expected == 100000) { Assert.Empty(selector.Elements()); }
+                    else { Assert.Equal("50000", (string?)Assert.Single(selector.Elements(W14 + "alpha")).Attribute(W14 + "val")); }
+                });
+            }
+        });
     }
 
     [Fact]

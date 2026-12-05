@@ -33,7 +33,12 @@ public sealed class TextOpacityIntentTests(TextOpacityIntentFixture fixture) : I
                 selector.Name = W14 + (mutation == "auto-for-rgb" ? "schemeClr" : "srgbClr"); selector.SetAttributeValue(W14 + "val", mutation == "auto-for-rgb" ? "phClr" : "000000");
             }
             else if (mutation == "rgb") { selector.SetAttributeValue(W14 + "val", "00FF00"); }
-            else { selector.Element(W14 + "alpha")?.SetAttributeValue(W14 + "val", mutation switch { "alpha" => "74999", "direction" => "25000", "opaque-reset" => "75000", "sentinel" => "100000", _ => "0" }); }
+            else if (mutation == "sentinel") { selector.Add(new XElement(W14 + "alpha", new XAttribute(W14 + "val", "100000"))); }
+            else
+            {
+                selector.Element(W14 + "alpha")?.SetAttributeValue(W14 + "val",
+                    mutation switch { "alpha" => "74999", "direction" => "25000", "opaque-reset" => "75000", _ => "0" });
+            }
             Assert.True(mutation == "remove" || fill.ToString() != original); Write(zip, part, xml);
         }
         Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expected, "opacity")); Assert.Empty(ContentExpectations.Check(path, expected, "content"));

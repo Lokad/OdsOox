@@ -135,8 +135,9 @@ permission and keep supported text and formatting.
 - **Opacity.** `loext:opacity` and legacy `draw:opacity` use Word 2010 text fills
   and mode 14 for 0–100% in 0.001% steps. At 0%, automatic color stays opaque
   and explicit RGB stays stored and invisible. Opacity-only styles bind color
-  at use sites. Labels need a bound foreground. Editors can ignore opacity,
-  freeze automatic fills on export or reset opacity on color edits.
+  at use sites. Labels need a bound foreground. Opaque automatic text without
+  outlines adapts to its background in Writer and Word. Editors can ignore
+  partial opacity, freeze automatic fills on export or reset opacity on color edits.
 - **Relief, outline and shadow.** Embossing, engraving, outline and resets
   stay editable. `fo:text-shadow` keeps one shadow with signed physical
   offsets, optional blur, and sRGB or resolved foreground. `none` resets it.

@@ -1009,9 +1009,14 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         await writer.WriteStartElementAsync("w14", "solidFill", Word2010).ConfigureAwait(false);
         await writer.WriteStartElementAsync("w14", automatic ? "schemeClr" : "srgbClr", Word2010).ConfigureAwait(false);
         await writer.WriteAttributeStringAsync("w14", "val", Word2010, automatic ? "phClr" : color).ConfigureAwait(false);
-        await writer.WriteStartElementAsync("w14", "alpha", Word2010).ConfigureAwait(false);
-        await writer.WriteAttributeStringAsync("w14", "val", Word2010, Invariant(transparency)).ConfigureAwait(false);
-        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        // The default solid fill is opaque. Leaving the automatic selector untransformed
+        // also lets Writer resolve it against the background when Word requests zero transparency.
+        if (!automatic || outline || transparency != 0)
+        {
+            await writer.WriteStartElementAsync("w14", "alpha", Word2010).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync("w14", "val", Word2010, Invariant(transparency)).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
