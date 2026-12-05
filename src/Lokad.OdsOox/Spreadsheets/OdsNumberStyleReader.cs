@@ -29,6 +29,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     internal const string UngroupedTakaPrefix = "\"৳\"0.00";
     internal const string UngroupedRupeePrefix = "\"₹\"0.00";
     internal const string UngroupedRupeeSuffix = "0.00\" \"\"₹\"";
+    internal const string UngroupedWholeRupeePrefix = "\"₹\"0";
+    internal const string UngroupedWholeRupeeSuffix = "0\" \"\"₹\"";
     internal const string JapaneseLocale = "411";
     internal const string KoreanLocale = "412";
     internal const string ItalianLocale = "410";
@@ -72,8 +74,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         _ => null
     };
 
-    internal static string IndicAccountingNumericZero(string locale) =>
-        locale == BengaliBangladeshLocale ? GroupedTakaPrefix : UngroupedRupeePrefix;
+    internal static bool IsIndicAccountingNumericZero(string locale, string code) =>
+        locale == BengaliBangladeshLocale ? code == GroupedTakaPrefix : code is UngroupedRupeePrefix or UngroupedWholeRupeePrefix;
 
     public async Task ReadAsync(XmlPart xml, StyleScope scope)
     {
@@ -914,7 +916,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             && volatileDiagnostic is null && signColors == 0 && !omittedFields && context.WarningsReported == initialWarnings
             && tokens.Count == 2 && (locale == BengaliBangladeshLocale
                 ? tokens[0].Code == "\"৳\"" && tokens[1].Code == "#,##0.00"
-                : tokens[0].Code == "\"₹\"" && tokens[1].Code == "0.00");
+                : tokens[0].Code == "\"₹\"" && tokens[1].Code is ("0" or "0.00"));
 
         NumberSignStyle? ReadIndicAccountingPartner()
         {
@@ -923,7 +925,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var body = sectionColor == NumberSectionColor.None ? mainCode
                 : mainCode.StartsWith("\"(\"", StringComparison.Ordinal) && mainCode.EndsWith("\")\"", StringComparison.Ordinal)
                     ? mainCode[3..^3] : null;
-            if (body is not (GroupedTakaPrefix or GroupedTakaSuffix or UngroupedTakaPrefix or UngroupedRupeePrefix or UngroupedRupeeSuffix))
+            if (body is not (GroupedTakaPrefix or GroupedTakaSuffix or UngroupedTakaPrefix or UngroupedRupeePrefix or UngroupedRupeeSuffix
+                or UngroupedWholeRupeePrefix or UngroupedWholeRupeeSuffix))
             { return null; }
             return new(body, locale, null, sectionColor, context.Part, volatileDiagnostic, null)
             {

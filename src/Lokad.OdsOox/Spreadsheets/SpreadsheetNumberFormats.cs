@@ -303,19 +303,21 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                     positivePicture = @"\৳0.00";
                     negativePicture = "\"(৳\"0.00\\)";
                     break;
-                case OdsNumberStyleReader.UngroupedRupeePrefix:
-                    positivePicture = @"\₹0.00";
-                    negativePicture = "\"(₹\"0.00\\)";
+                case OdsNumberStyleReader.UngroupedRupeePrefix or OdsNumberStyleReader.UngroupedWholeRupeePrefix:
+                    var prefixedAmount = positiveSign.Mask == OdsNumberStyleReader.UngroupedRupeePrefix ? "0.00" : "0";
+                    positivePicture = @"\₹" + prefixedAmount;
+                    negativePicture = "\"(₹\"" + prefixedAmount + @"\)";
                     break;
-                case OdsNumberStyleReader.UngroupedRupeeSuffix:
-                    positivePicture = "0.00\" ₹\"";
-                    negativePicture = "\\(0.00\" ₹)\"";
+                case OdsNumberStyleReader.UngroupedRupeeSuffix or OdsNumberStyleReader.UngroupedWholeRupeeSuffix:
+                    var suffixedAmount = positiveSign.Mask == OdsNumberStyleReader.UngroupedRupeeSuffix ? "0.00" : "0";
+                    positivePicture = suffixedAmount + "\" ₹\"";
+                    negativePicture = @"\(" + suffixedAmount + "\" ₹)\"";
                     break;
                 default: return;
             }
             if (definition.Kind == NumberFormatKind.Currency)
             {
-                if (standalone != OdsNumberStyleReader.IndicAccountingNumericZero(sign.LocaleId) || positiveSign.Mask != standalone) { return; }
+                if (!OdsNumberStyleReader.IsIndicAccountingNumericZero(sign.LocaleId, standalone) || positiveSign.Mask != standalone) { return; }
                 zero = indicAccountingPrefix + positivePicture.ToString();
             }
             else
