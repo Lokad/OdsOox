@@ -71,6 +71,7 @@ public sealed class DocumentSettingsTests
     [Theory]
     [InlineData("writer-default.odt", "ordinary")]
     [InlineData("writer-odf13.odt", "quote-collision")]
+    [InlineData("writer-odf13.odt", "body-indent-collision")]
     [InlineData("writer-default.odt", "disabled")]
     public async Task OrdinaryBodyEditingStylesKeepTheirLocalGeometryAndNamedParents(string sourceName, string policy)
     {
@@ -80,13 +81,14 @@ public sealed class DocumentSettingsTests
             Change(source, "settings.xml", settings => Assert.Single(settings.Descendants(C + "config-item"),
                 item => (string?)item.Attribute(C + "name") == "StylesNoDefault").Value = "true");
         }
-        else if (policy == "quote-collision")
+        else if (policy is "quote-collision" or "body-indent-collision")
         {
             XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
             XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+            var name = policy == "quote-collision" ? "Quotations" : "Body Text Indent";
             Change(source, "styles.xml", styles => Assert.Single(styles.Descendants(office + "styles")).Add(
-                new XElement(style + "style", new XAttribute(style + "name", "CustomQuoted"),
-                    new XAttribute(style + "display-name", "Quotations"), new XAttribute(style + "family", "paragraph"))));
+                new XElement(style + "style", new XAttribute(style + "name", "CustomBodyStyle"),
+                    new XAttribute(style + "display-name", name), new XAttribute(style + "family", "paragraph"))));
         }
 
         var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
@@ -99,8 +101,9 @@ public sealed class DocumentSettingsTests
         string? Owner(string name) => (string?)Assert.Single(styles.Elements(W + "style"), style => Value(style, "name") == name).Attribute(W + "styleId");
         var quote = Named("WriterQuotations");
         var first = Named("BodyTextFirstIndent");
+        var bodyIndent = Named("BodyTextIndent");
         Assert.Null(Named("WriterHangingIndent"));
-        if (policy == "ordinary")
+        if (policy is "ordinary" or "body-indent-collision")
         {
             Assert.NotNull(quote);
             Assert.Equal(Owner("Normal"), Value(quote, "basedOn"));
@@ -121,6 +124,17 @@ public sealed class DocumentSettingsTests
             Assert.Null(first.Element(W + "rPr"));
         }
         else { Assert.Null(first); }
+        if (policy is "ordinary" or "quote-collision")
+        {
+            Assert.NotNull(bodyIndent);
+            Assert.Equal(Owner("Body Text"), Value(bodyIndent, "basedOn"));
+            var paragraph = bodyIndent.Element(W + "pPr");
+            Assert.Equal("283", (string?)paragraph?.Element(W + "ind")?.Attribute(W + "left"));
+            Assert.Equal("0", (string?)paragraph?.Element(W + "ind")?.Attribute(W + "firstLine"));
+            Assert.Null(paragraph?.Element(W + "spacing"));
+            Assert.Null(bodyIndent.Element(W + "rPr"));
+        }
+        else { Assert.Null(bodyIndent); }
     }
 
     [Theory]

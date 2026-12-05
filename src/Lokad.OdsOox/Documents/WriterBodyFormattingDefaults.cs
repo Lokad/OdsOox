@@ -8,10 +8,11 @@ internal static class WriterBodyFormattingDefaults
     { Before = 0, After = 283, Left = 567, Right = 567, FirstLine = 0 };
 
     private static readonly WordParagraphFormat FirstLine = new() { Left = 0, FirstLine = 283 };
+    private static readonly WordParagraphFormat LeadingIndent = new() { Left = 283, FirstLine = 0 };
 
     public static IEnumerable<Style> Select(TextStyles styles, CancellationToken cancellationToken)
     {
-        var overlaps = (Quote: false, FirstLine: false);
+        var overlaps = (Quote: false, FirstLine: false, BodyIndent: false);
         foreach (var existing in styles.Definitions)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -33,12 +34,17 @@ internal static class WriterBodyFormattingDefaults
         if (!overlaps.FirstLine)
         { yield return new("BodyTextFirstIndent", "Body Text First Indent", body.Id, FirstLine); }
 
+        if (!overlaps.BodyIndent)
+        { yield return new("BodyTextIndent", "Body Text Indent", body.Id, LeadingIndent); }
+
         void Observe(string name)
         {
             if (Matches(name, "Quotations") || Matches(name, "Block Quotation") || Matches(name, "Block Text"))
             { overlaps.Quote = true; }
             if (Matches(name, "First line indent") || Matches(name, "First_20_line_20_indent") || Matches(name, "Body Text First Indent"))
             { overlaps.FirstLine = true; }
+            if (Matches(name, "Text body indent") || Matches(name, "Text_20_body_20_indent") || Matches(name, "Body Text Indent"))
+            { overlaps.BodyIndent = true; }
         }
 
         static bool Matches(string name, string role) => name.Equals(role, StringComparison.OrdinalIgnoreCase);
