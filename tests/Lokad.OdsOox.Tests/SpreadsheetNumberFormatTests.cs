@@ -1294,6 +1294,24 @@ public sealed class SpreadsheetNumberFormatTests
         => AssertGroupedFractionSignPair(true, "#ff0000", FixedSignField(true, 1, 4) + FeetSignText,
             FixedSignField(true, 1, 4), ("en", "GB", "809"), ("#,##0 ?/4", GroupedQuarterDisplayLoss, " ft"), false);
 
+    [Theory]
+    [InlineData(true, "#ff0000", true, true, "", true)]
+    [InlineData(false, "#ff0000", true, true, "", false)]
+    [InlineData(true, "#0000ff", true, true, "", false)]
+    [InlineData(true, "#ff0000", false, true, "", false)]
+    [InlineData(true, "#ff0000", true, false, "", false)]
+    [InlineData(true, "#ff0000", true, true, " m", false)]
+    [InlineData(true, "#ff0000", true, true, " ft", false)]
+    public Task GermanGroupedQuarterSignsRequireUnsuffixedMatchingNamedRedPictures(bool named, string rgb,
+        bool negativeGrouped, bool nonnegativeGrouped, string unit, bool qualified)
+    {
+        var mask = negativeGrouped ? "#,##0 ?/4" : "# ?/4";
+        var suffix = unit.Length == 0 ? "" : $"<number:text>{unit}</number:text>";
+        return AssertGroupedFractionSignPair(named, rgb, FixedSignField(negativeGrouped, 1, 4) + suffix,
+            FixedSignField(nonnegativeGrouped, 1, 4) + suffix, ("de", "DE", "407"),
+            (mask, GroupedQuarterDisplayLoss, unit), qualified);
+    }
+
     private const string GroupedSixteenthField = """
         <number:fraction number:min-integer-digits="1" number:grouping="true"
             number:min-numerator-digits="1" number:denominator-value="16"/>
