@@ -22,6 +22,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     internal const string JapaneseLocale = "411";
     internal const string ItalianLocale = "410";
     internal const string GermanLocale = "407";
+    internal const string SwissGermanLocale = "807";
     private const string MyanmarLocale = "455";
     private const string PersianLocale = "429";
     private const string SaudiArabicLocale = "401";
@@ -99,6 +100,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 CanadianEnglishLocale or MexicanSpanishLocale => "$",
                 FrenchLocale or GermanLocale or IrishEnglishLocale => "€",
                 JapaneseLocale => "￥",
+                SwissGermanLocale => "CHF",
                 _ => null
             }
             : null;
@@ -825,6 +827,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     (BritishEnglishLocale, "0" or "0.00" or "#,##0.00") => "\"£\"" + signMask,
                     (CanadianEnglishLocale or MexicanSpanishLocale, "0.00" or "#,##0.00") => "\"$\"" + signMask,
                     (IrishEnglishLocale, "0.00" or "#,##0.00") => "\"€\"" + signMask,
+                    (SwissGermanLocale, "0.00" or "#,##0.00") => "\"CHF\"\" \"" + signMask,
                     (FrenchLocale, "0") or (GermanLocale, "0.00" or "#,##0.00") => signMask + "\" \"\"€\"",
                     (JapaneseLocale, "0" or "#,##0") => "\"￥\"" + signMask,
                     _ => null
@@ -1421,7 +1424,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "fr-re" => "200C",
             "fr-sn" => "280C",
             "de-at" => "C07",
-            "de-ch" => "807",
+            "de-ch" => SwissGermanLocale,
             "de-de" => GermanLocale,
             "de-li" => "1407",
             "de-lu" => "1007",

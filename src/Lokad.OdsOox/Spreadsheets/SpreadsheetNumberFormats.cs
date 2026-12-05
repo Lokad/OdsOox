@@ -154,6 +154,10 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 || partner.Kind != definition.Kind || nonnegative.LocaleId != sign.LocaleId) { continue; }
             var differentMasks = nonnegative.Mask != sign.Mask;
             var displayLoss = FractionSignDisplayLoss(sign.LocaleId, sign.Mask);
+            if ((definition.Kind, sign.LocaleId, sign.Mask) is (NumberFormatKind.Currency, OdsNumberStyleReader.SwissGermanLocale, "#,##0.00"))
+            {
+                displayLoss = "Excel uses its configured grouping separator in this Swiss franc sign picture.";
+            }
             if (displayLoss is null && OdsNumberStyleReader.IsRegionalDecimalSignLocale(sign.LocaleId)
                 && (definition.Kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
                     || (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.GermanLocale)))
@@ -190,6 +194,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 (NumberFormatKind.Currency, OdsNumberStyleReader.FrenchLocale) => ("", FrenchEuroUnit),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.GermanLocale) => ("", "\\ [$€-407]"),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.JapaneseLocale) => (JapaneseYenUnit, ""),
+                (NumberFormatKind.Currency, OdsNumberStyleReader.SwissGermanLocale) => (@"[$CHF-807]\ ", ""),
                 (NumberFormatKind.Currency, _) => ("[$$-409]", ""),
                 _ => ("", "")
             };

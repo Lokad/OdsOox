@@ -98,7 +98,9 @@ currency codes. Omitted decimal precision uses native General and can display di
   symbol in both branches. en-GB supports ungrouped whole pounds and grouped or
   ungrouped two-decimal pounds with a leading pound sign. en-CA and es-MX support grouped
   or ungrouped two-decimal amounts with a local dollar or peso sign first. en-IE supports
-  grouped or ungrouped two-decimal euros with a leading euro sign. With loss permission,
+  grouped or ungrouped two-decimal euros with a leading euro sign. de-CH keeps
+  two-decimal francs with a leading `CHF` and one ordinary space. Grouped francs require
+  loss permission because Excel uses its configured grouping separator. With loss permission,
   de-DE keeps grouped or ungrouped two-decimal euros with an ordinary space before
   the trailing euro sign. ja-JP supports grouped or ungrouped whole yen with a
   leading fullwidth yen sign (U+FFE5) and Western
