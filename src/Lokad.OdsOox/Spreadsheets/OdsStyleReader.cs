@@ -214,6 +214,8 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
             && xml.Reader.GetAttribute("writing-mode-automatic", Style) is null or "false" or "0";
         var leftMargin = shapeParagraphLayout && xml.Reader.GetAttribute("margin-left", Fo) is { } left
             ? ShapeParagraphLength(left, signed: false) : null;
+        var shapeParagraphGaps = shapeParagraphLayout && xml.Reader.GetAttribute("margin", Fo) is null
+            && xml.Reader.GetAttribute("contextual-spacing", Style) is null or "false" or "0";
         var shapeLineSpacing = shapeParagraphLayout && xml.Reader.GetAttribute("line-height-at-least", Style) is null
             && xml.Reader.GetAttribute("line-spacing", Style) is null
             && xml.Reader.GetAttribute("font-independent-line-spacing", Style) is null or "false" or "0";
@@ -398,6 +400,9 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                 }
                 else if (shapeLineSpacing && ns == Fo && name == "line-height" && ShapeLineSpacing(value) is { } lineSpacing)
                 { patch = patch with { LabelLineSpacing = lineSpacing }; }
+                else if (shapeParagraphGaps && ns == Fo && name is "margin-top" or "margin-bottom"
+                    && ShapeParagraphGap(value) is { } gap)
+                { patch = name == "margin-top" ? patch with { LabelSpaceBefore = gap } : patch with { LabelSpaceAfter = gap }; }
                 else if (shapeParagraphLayout && ns == Fo && name is "margin-left" or "margin-right" or "text-indent")
                 {
                     switch (name)
@@ -739,7 +744,6 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
         // Its smallest and largest positive values round to these DrawingML values.
         const int minFixed = 3;
         const int maxFixed = 92_883;
-        const int emusPerHundredthPoint = 127;
         var text = value.AsSpan().Trim(" \t\r\n");
         if (text is "normal") { return new(100_000, IsProportional: true); }
         if (text.EndsWith("%", StringComparison.Ordinal))
@@ -750,9 +754,23 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                 || percent is < 1 or > maxPercent || percent != decimal.Truncate(percent)) { return null; }
             return new((int)percent * 1000, IsProportional: true);
         }
-        if (!OdfDrawingLength.TryReadValue(text, context, out var length, "A shape label line height")) { return null; }
-        var fixedSpacing = decimal.Round(length / emusPerHundredthPoint, 0, MidpointRounding.AwayFromZero);
+        var fixedSpacing = ShapeSpacingPoints(text, "A shape label line height");
         return fixedSpacing is >= minFixed and <= maxFixed ? new((int)fixedSpacing, IsProportional: false) : null;
+    }
+
+    private int? ShapeParagraphGap(string value)
+    {
+        const int minPositive = 3; // Calc's smallest positive paragraph margin rounds to 0.03 points.
+        const int max = 158_400; // DrawingML ST_TextSpacingPoint.
+        var spacing = ShapeSpacingPoints(value.AsSpan(), "A shape label paragraph gap");
+        return spacing is 0 or >= minPositive and <= max ? (int)spacing : null;
+    }
+
+    private decimal? ShapeSpacingPoints(ReadOnlySpan<char> value, string subject)
+    {
+        const int emusPerHundredthPoint = 127;
+        return OdfDrawingLength.TryReadValue(value, context, out var length, subject) && length >= 0
+            ? decimal.Round(length / emusPerHundredthPoint, 0, MidpointRounding.AwayFromZero) : null;
     }
 
     private int? ShapeParagraphLength(string value, bool signed)

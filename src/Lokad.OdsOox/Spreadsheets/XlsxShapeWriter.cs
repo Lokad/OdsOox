@@ -88,12 +88,11 @@ internal static class XlsxShapeWriter
                 if (paragraph.Direction is { } paragraphMode) { await Attr("rtl", paragraphMode == OdfWritingMode.RightToLeft ? "1" : "0").ConfigureAwait(false); }
                 await Punctuation(paragraph.HangingPunctuation).ConfigureAwait(false);
                 if (paragraph.LabelLineSpacing is { } spacing)
-                {
-                    await Start(A, "lnSpc").ConfigureAwait(false);
-                    await Start(A, spacing.IsProportional ? "spcPct" : "spcPts").ConfigureAwait(false);
-                    await Number("val", spacing.Value).ConfigureAwait(false);
-                    await End().ConfigureAwait(false); await End().ConfigureAwait(false);
-                }
+                { await Spacing("lnSpc", spacing.IsProportional ? "spcPct" : "spcPts", spacing.Value).ConfigureAwait(false); }
+                if (paragraph.LabelSpaceBefore is > 0 and { } before)
+                { await Spacing("spcBef", "spcPts", before).ConfigureAwait(false); }
+                if (paragraph.LabelSpaceAfter is > 0 and { } after)
+                { await Spacing("spcAft", "spcPts", after).ConfigureAwait(false); }
                 await TabStops(paragraph.TabStops).ConfigureAwait(false);
                 // A paragraph-wide tag would also apply to runs with no authored language.
                 var emptyLanguage = paragraph.Text.Length == 0 ? InsertionLanguage(paragraph.Font.Languages) : null;
@@ -151,6 +150,14 @@ internal static class XlsxShapeWriter
         Task Attr(string name, string value) => writer.WriteAttributeStringAsync(null, name, null, value);
         Task Punctuation(bool? hanging) => hanging is null ? Task.CompletedTask : Attr("hangingPunct", hanging.Value ? "1" : "0");
         Task Number(string name, long value) => Attr(name, value.ToString(CultureInfo.InvariantCulture));
+        async Task Spacing(string property, string unit, int value)
+        {
+            await Start(A, property).ConfigureAwait(false);
+            await Start(A, unit).ConfigureAwait(false);
+            await Number("val", value).ConfigureAwait(false);
+            await End().ConfigureAwait(false); await End().ConfigureAwait(false);
+        }
+
         async Task TabStops(IReadOnlyList<DrawingTabStop>? stops)
         {
             if (stops is not { Count: > 0 }) { return; }

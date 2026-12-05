@@ -70,7 +70,8 @@ internal sealed partial class ShapeUnderlinePlan(IMemoryBudget budget, Conversio
             else if (automaticStyles && depth == 3 && styleFamily == StyleFamily.Paragraph && styleName is { } paragraphName
                 && (ns, local) == (Style, "paragraph-properties")
                 && (reader.GetAttribute("margin-left", Fo) is not null || reader.GetAttribute("margin-right", Fo) is not null
-                    || reader.GetAttribute("text-indent", Fo) is not null || reader.GetAttribute("line-height", Fo) is not null))
+                    || reader.GetAttribute("text-indent", Fo) is not null || reader.GetAttribute("line-height", Fo) is not null
+                    || reader.GetAttribute("margin-top", Fo) is not null || reader.GetAttribute("margin-bottom", Fo) is not null))
             { TrackParagraph(paragraphName); }
             if (!body) { return false; }
         }

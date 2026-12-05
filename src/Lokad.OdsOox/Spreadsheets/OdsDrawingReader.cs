@@ -575,7 +575,9 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                             TabStops = localStyle.TabStops ?? tabStops,
                             LabelLeftMargin = localStyle.LabelLeftMargin,
                             LabelFirstLineIndent = localStyle.LabelFirstLineIndent,
-                            LabelLineSpacing = localStyle.LabelLineSpacing
+                            LabelLineSpacing = localStyle.LabelLineSpacing,
+                            LabelSpaceBefore = localStyle.LabelSpaceBefore,
+                            LabelSpaceAfter = localStyle.LabelSpaceAfter
                         });
                     }
                     else if (r.NodeType == XmlNodeType.Element)
@@ -654,6 +656,11 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                     {
                         context.Unsupported("Label paragraph line spacing has no qualified mapping outside horizontal left-to-right text.");
                         paragraph = paragraph with { LabelLineSpacing = null };
+                    }
+                    if (paragraph.LabelSpaceBefore is > 0 || paragraph.LabelSpaceAfter is > 0)
+                    {
+                        context.Unsupported("Before and after label paragraph spacing has no qualified mapping outside horizontal left-to-right text.");
+                        paragraph = paragraph with { LabelSpaceBefore = null, LabelSpaceAfter = null };
                     }
                 }
                 paragraphs[index] = paragraph;

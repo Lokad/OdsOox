@@ -22,6 +22,8 @@ internal sealed record DrawingParagraph(string Text, string Alignment, FontSet F
     public int? LabelLeftMargin { get; init; }
     public int? LabelFirstLineIndent { get; init; }
     public DrawingLineSpacing? LabelLineSpacing { get; init; }
+    public int? LabelSpaceBefore { get; init; }
+    public int? LabelSpaceAfter { get; init; }
     public int? DefaultTabInterval { get; init; }
 }
 

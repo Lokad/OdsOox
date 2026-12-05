@@ -323,6 +323,55 @@ public sealed class SpreadsheetTextBoxTests
         Assert.Equal(0, budget.Current);
     }
 
+    [Theory]
+    [InlineData("0.58cm", "0.42cm", "1644", "1191")]
+    [InlineData("0.0004in", "1584pt", "3", "158400")]
+    [InlineData("0in", "0mm", null, null)]
+    public async Task DirectHorizontalParagraphKeepsIndependentVerticalSpacing(string top, string bottom, string? before, string? after)
+    {
+        using var source = ParagraphMarginSource(
+            $"""fo:margin-top="{top}" fo:margin-bottom="{bottom}" fo:line-height="150%" """, "", "", "");
+        await SpreadsheetCommentTests.Check(source, zip =>
+        {
+            var a = SpreadsheetImageTests.A;
+            var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
+            var paragraphs = drawing.Descendants(a + "p").ToArray();
+            Assert.Equal(2, paragraphs.Length);
+            var layout = paragraphs[0].Element(a + "pPr");
+            Assert.Equal("150000", (string?)layout?.Element(a + "lnSpc")?.Element(a + "spcPct")?.Attribute("val"));
+            Assert.Equal(before, (string?)layout?.Element(a + "spcBef")?.Element(a + "spcPts")?.Attribute("val"));
+            Assert.Equal(after, (string?)layout?.Element(a + "spcAft")?.Element(a + "spcPts")?.Attribute("val"));
+            Assert.Empty(paragraphs[1].Descendants(a + "spcBef"));
+            Assert.Empty(paragraphs[1].Descendants(a + "spcAft"));
+            Assert.Empty(drawing.Descendants(a + "defPPr").Elements(a + "spcBef"));
+            Assert.Empty(drawing.Descendants(a + "defPPr").Elements(a + "spcAft"));
+        });
+    }
+
+    [Theory]
+    [InlineData("""fo:margin-top="20%" """, "", "", "", "}margin-top on element")]
+    [InlineData("""fo:margin-bottom="-0.5cm" """, "", "", "", "}margin-bottom on element")]
+    [InlineData("""fo:margin-bottom="1585pt" """, "", "", "", "}margin-bottom on element")]
+    [InlineData("""fo:margin-top="0.5cm" fo:margin="1cm" """, "", "", "", "}margin-top on element")]
+    [InlineData("""fo:margin-top="0.5cm" style:contextual-spacing="true" """, "", "", "", "}margin-top on element")]
+    [InlineData("""fo:margin-bottom="0.5cm" style:writing-mode="tb-rl" """, "", "", "", "}margin-bottom on element")]
+    [InlineData("""fo:margin-top="0.5cm" """, """ style:parent-style-name="Parent" """, "", "", "}margin-top on element")]
+    [InlineData("""fo:margin-bottom="0.5cm" """, "", """ draw:text-style-name="Label" """, "", "}margin-bottom on element")]
+    [InlineData("""fo:margin-top="0.5cm" """, "", "", """<text:p text:style-name="Label">Shared cell</text:p>""", "}margin-top on element")]
+    [InlineData("""fo:margin-bottom="0.5cm" """, "", "", """<office:annotation><text:p text:style-name="Label">Shared note</text:p></office:annotation>""", "}margin-bottom on element")]
+    public async Task UnqualifiedLabelParagraphGapsKeepStrictRefusal(string properties, string parent, string frame, string cell, string diagnostic)
+    {
+        using var source = ParagraphMarginSource(properties, parent, frame, cell);
+        using var budget = new TrackingBudget(8 * 1024 * 1024); using var output = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains(diagnostic, Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Equal(0, output.Length);
+        Assert.Equal(0, budget.Current);
+    }
+
     [Fact]
     public async Task BooleanAliasesAndXmlWhitespaceKeepFixedTextBoxBytes()
     {

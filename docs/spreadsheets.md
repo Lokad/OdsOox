@@ -1344,7 +1344,9 @@ Direct automatic paragraph styles exclusive to fixed, ungrouped worksheet
 text boxes retain a physical left margin in horizontal left-to-right labels.
 Each paragraph can also carry a first-line or hanging indent when its left
 margin is positive and the first line starts within the text body. Paragraph
-margins are separate from the text-box insets.
+margins are separate from the text-box insets. Direct physical spacing before
+and after these paragraphs stays editable and rounds to hundredths of a point.
+Pinned Calc uses the larger of adjoining paragraph margins.
 Positive right margins and first-line indents at zero left margin need loss
 permission. Pinned Calc can apply them on XLSX import but drops them on resave.
 
