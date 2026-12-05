@@ -86,10 +86,18 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             ? IndicCurrencySymbol(locale) : null;
         var explicitIndicCurrencySymbol = false;
         var arabicHijriDate = kind == NumberFormatKind.Date && locale == SaudiArabicLocale && digits == DigitSystem.Western && !chart;
-        if (Boolean(xml.Reader.GetAttribute("automatic-order", Number), false)) { context.Unsupported("Automatic locale-dependent format ordering is not implemented."); }
+        if (Boolean(xml.Reader.GetAttribute("automatic-order", Number), false))
+        {
+            RejectIndicDate();
+            context.Unsupported("Automatic locale-dependent format ordering is not implemented.");
+        }
         var truncate = Boolean(xml.Reader.GetAttribute("truncate-on-overflow", Number), true);
         var formatSource = xml.Reader.GetAttribute("format-source", Number);
-        if (formatSource is not (null or "fixed")) { context.Unsupported("Language-selected short/long date and time fields are not implemented."); }
+        if (formatSource is not (null or "fixed"))
+        {
+            RejectIndicDate();
+            context.Unsupported("Language-selected short/long date and time fields are not implemented.");
+        }
         var englishSignLocale = locale is UsEnglishLocale or BritishEnglishLocale;
         var regionalSignLocale = IsRegionalDecimalSignLocale(locale);
         var regionalMixedFractionLocale = regionalSignLocale && locale != FrenchLocale;
@@ -125,7 +133,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             volatileDiagnostic = xml.DescribeUnsupported("Unsupported XML attribute.");
             xml.Reader.MoveToElement();
         }
-        xml.CheckAttributes(volatileDiagnostic is null ? NumberStyleAttributes : VolatileNumberStyleAttributes);
+        var styleAttributes = volatileDiagnostic is null ? NumberStyleAttributes : VolatileNumberStyleAttributes;
+        if (IsIndicDate() && xml.FirstUnsupportedAttribute(styleAttributes) is not null) { RejectIndicDate(); }
+        xml.CheckAttributes(styleAttributes);
         string? signMask = null;
         var fractionDisplayLoss = false;
         string? nonnegativeStyle = null;
@@ -400,11 +410,14 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         }
                         var dateField = element is "year" or "month" or "day" or "day-of-week";
                         var japaneseEra = calendar == "gengou" && locale == JapaneseLocale && kind == NumberFormatKind.Date;
-                        if (digits == DigitSystem.Fullwidth && (dateField || element == "era"))
+                        if (dateField || element == "era")
                         {
-                            japaneseGengouOnly &= japaneseEra;
-                            japaneseGregorianOnly &= !japaneseEra;
                             explicitGregorianOnly &= calendar == "gregorian";
+                            if (digits == DigitSystem.Fullwidth)
+                            {
+                                japaneseGengouOnly &= japaneseEra;
+                                japaneseGregorianOnly &= !japaneseEra;
+                            }
                         }
                         var minguo = calendar == "ROC" && locale == TaiwaneseLocale && kind == NumberFormatKind.Date
                             && (dateField || element == "era");
@@ -667,7 +680,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     || mainCode == literalCurrency + "\" \"0.00"
                     || mainCode == "0.00\" \"" + literalCurrency);
             var millisecondClock = (kind, mainCode) is (NumberFormatKind.Time, """hh":"mm":"ss.000""") && fill is null;
-            var qualified = millisecondClock || digits != DigitSystem.Gujarati
+            var gregorianDate = kind == NumberFormatKind.Date && explicitGregorianOnly && fill is null
+                && mainCode == """yyyy"-"mm"-"dd""";
+            var qualified = gregorianDate || millisecondClock || digits != DigitSystem.Gujarati
                 && ((kind, mainCode) is (NumberFormatKind.Number, "0.00") or (NumberFormatKind.Percentage, "0.00%")
                     or (NumberFormatKind.Time, """hh":"mm":"ss""") || qualifiedCurrency);
             if (qualified && !omittedFields && context.WarningsReported == initialWarnings)
@@ -683,7 +698,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     DigitSystem.Bengali => "5000",
                     _ => "7000"
                 }) + locale;
-                if (kind == NumberFormatKind.Time) { mainCode = millisecondClock ? @"hh\:mm\:ss.000" : "hh:mm:ss"; }
+                if (gregorianDate) { mainCode = @"yyyy\-mm\-dd"; }
+                else if (kind == NumberFormatKind.Time) { mainCode = millisecondClock ? @"hh\:mm\:ss.000" : "hh:mm:ss"; }
             }
             else { Unsupported(UnsupportedDigitSystem); }
         }
@@ -774,16 +790,31 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             if (sectionColor is not (NumberSectionColor.None or NumberSectionColor.Red)) { ReportPendingSignProperties(); }
         }
 
+        bool IsIndicDate() => kind == NumberFormatKind.Date && digits is DigitSystem.Devanagari or DigitSystem.Bengali or DigitSystem.Gujarati;
+
+        void RejectIndicDate()
+        {
+            if (!IsIndicDate()) { return; }
+            digits = DigitSystem.Western;
+            context.Unsupported(UnsupportedDigitSystem);
+        }
+
         void Unsupported(string message)
         {
             ReportPendingSignProperties();
+            // The tentative date path preserves the prior leading numeral diagnostic at the first incompatible field.
+            if (message != UnsupportedDigitSystem) { RejectIndicDate(); }
             context.Unsupported(message);
         }
 
         void CheckFieldAttributes(params ReadOnlySpan<(string Namespace, string Name)> allowed)
         {
-            if ((volatileDiagnostic is not null || signMaps != 0 || signColors != 0)
-                && xml.FirstUnsupportedAttribute(allowed) is not null) { ReportPendingSignProperties(); }
+            if ((volatileDiagnostic is not null || signMaps != 0 || signColors != 0 || IsIndicDate())
+                && xml.FirstUnsupportedAttribute(allowed) is not null)
+            {
+                ReportPendingSignProperties();
+                RejectIndicDate();
+            }
             xml.CheckAttributes(allowed);
         }
 
@@ -981,8 +1012,12 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         void Literal(string text)
         {
             if (text.Length == 0) { return; }
-            if (sectionColor is not (NumberSectionColor.None or NumberSectionColor.Red)
-                && text.AsSpan().IndexOfAnyInRange('\0', '\u001f') >= 0) { ExcludeExtendedPalette(); }
+            if ((sectionColor is not (NumberSectionColor.None or NumberSectionColor.Red) || IsIndicDate())
+                && text.AsSpan().IndexOfAnyInRange('\0', '\u001f') >= 0)
+            {
+                ExcludeExtendedPalette();
+                RejectIndicDate();
+            }
             Add(LiteralCode(text), '\0');
         }
     }
@@ -1106,14 +1141,14 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 || locale == TaiwaneseLocale && Matches("zh", "TW") && (kind == NumberFormatKind.Date
                     || kind == NumberFormatKind.Time && reader.GetAttribute("truncate-on-overflow", Number)?.Trim(' ', '\t', '\r', '\n') is null or "true" or "1")))
         { return DigitSystem.Fullwidth; }
-        if (!chart && style == "short" && (kind is NumberFormatKind.Number or NumberFormatKind.Percentage or NumberFormatKind.Time
+        if (!chart && style == "short" && (kind is NumberFormatKind.Number or NumberFormatKind.Percentage or NumberFormatKind.Date or NumberFormatKind.Time
             || kind == NumberFormatKind.Currency && IndicCurrencySymbol(locale) is not null))
         {
             if (format == "\u0967" && (locale == "439" && Matches("hi", "IN") || locale == "44E" && Matches("mr", "IN")
                 || locale == "461" && Matches("ne", "NP"))) { return DigitSystem.Devanagari; }
             if (format == "\u09e7" && (locale == "445" && Matches("bn", "IN") || locale == "845" && Matches("bn", "BD")))
             { return DigitSystem.Bengali; }
-            if (kind == NumberFormatKind.Time && format == "\u0ae7" && locale == "447" && Matches("gu", "IN"))
+            if (kind is (NumberFormatKind.Date or NumberFormatKind.Time) && format == "\u0ae7" && locale == "447" && Matches("gu", "IN"))
             { return DigitSystem.Gujarati; }
         }
         context.Unsupported(UnsupportedDigitSystem);

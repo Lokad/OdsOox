@@ -315,6 +315,77 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
         """, content);
 
     [Theory]
+    [InlineData("hi", "IN", "१", "IN", "gregorian", false, "4000439")]
+    [InlineData("mr", "IN", "१", "IN", "gregorian", false, "400044E")]
+    [InlineData("ne", "NP", "१", "NP", "gregorian", false, "4000461")]
+    [InlineData("bn", "IN", "১", "IN", "gregorian", false, "5000445")]
+    [InlineData("bn", "BD", "১", "BD", "gregorian", false, "5000845")]
+    [InlineData("gu", "IN", "૧", "IN", "gregorian", false, "7000447")]
+    [InlineData("hi", "IN", "१", "NP", "gregorian", false, null)]
+    [InlineData("hi", "IN", "१", "IN", null, false, null)]
+    [InlineData("hi", "IN", "१", "IN", "gregorian", true, null)]
+    public async Task IndicGregorianDateNumeralsRequireTheExactCalendarAndDateOnlyPicture(string language, string country,
+        string digit, string transliterationCountry, string? monthCalendar, bool timestamp, string? selector)
+    {
+        const string sheet = """
+            <table:table table:name="Locale"><table:table-row>
+              <table:table-cell table:style-name="Cell" office:value-type="date" office:date-value="2024-02-28"/>
+              <table:table-cell table:style-name="Cell" office:value-type="date" office:date-value="2024-02-29" table:formula="of:=[.A1]+1"/>
+            </table:table-row></table:table>
+            """;
+        const string clockFields = """
+            <number:text> </number:text><number:hours number:style="long"/><number:text>:</number:text>
+            <number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long" number:decimal-places="3"/>
+            """;
+        var monthAttribute = monthCalendar is null ? "" : $"number:calendar=\"{monthCalendar}\"";
+        using var source = WithNumberDefinition($"""
+            <number:date-style style:name="N" number:language="{language}" number:country="{country}"
+              number:transliteration-format="{digit}" number:transliteration-language="{language}"
+              number:transliteration-country="{transliterationCountry}" number:transliteration-style="short">
+              <number:year number:calendar="gregorian" number:style="long"/><number:text>-</number:text>
+              <number:month {monthAttribute} number:style="long"/><number:text>-</number:text>
+              <number:day number:calendar="gregorian" number:style="long"/>
+              {(timestamp ? clockFields : "")}
+            </number:date-style>
+            """, sheet);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (selector is null)
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(source, output,
+                new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Equal(0, output.Length);
+            Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+            source.Position = 0;
+            sink.Diagnostics.Clear();
+        }
+        await SpreadsheetConverter.ConvertAsync(source, output,
+            new(selector is null ? UnsupportedContentHandling.AllowLossy : UnsupportedContentHandling.Strict),
+            budget, sink, CancellationToken.None);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml");
+        var format = Assert.Single(styles.Descendants(S + "numFmt"));
+        const string westernDate = """[$-439]yyyy"-"mm"-"dd""";
+        const string westernClock = "\" \"hh\":\"mm\":\"ss.000";
+        var expected = selector is null ? westernDate + (timestamp ? westernClock : "") : $@"[$-{selector}]yyyy\-mm\-dd";
+        Assert.Equal(expected, (string?)format.Attribute("formatCode"));
+        var cells = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml").Descendants(S + "c").ToArray();
+        var xfs = styles.Root!.Element(S + "cellXfs")!.Elements(S + "xf").ToArray();
+        Assert.Equal(new[] { "45350", "45351" }, cells.Select(c => (string?)c.Element(S + "v")));
+        Assert.All(cells, cell =>
+        {
+            Assert.Equal("n", (string?)cell.Attribute("t"));
+            Assert.Equal((string?)format.Attribute("numFmtId"), (string?)xfs[(int)cell.Attribute("s")!].Attribute("numFmtId"));
+        });
+        Assert.Equal("A1+1", cells[1].Element(S + "f")?.Value);
+        if (selector is null) { Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal); }
+        else { Assert.Empty(sink.Diagnostics); }
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("gregorian", "TW", true)]
     [InlineData("ROC", "TW", false)]
     [InlineData("gregorian", "CN", false)]
