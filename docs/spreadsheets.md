@@ -1536,8 +1536,9 @@ empty style sections and preserve the generator as a workbook application proper
 - **2-D bubbles** require equally sized X, Y and size ranges, and later series can reuse the first
   domains. Bubbles need both coordinates and a positive size. Solid fills and outlines survive.
   A worksheet-linked or chart-local series can show just its title above each bubble.
-  Point captions, other caption fields and positions, point paint, separate categories
-  and alternate blank policies require loss permission.
+  Chart-local series can also center the title. Point captions, other caption fields and
+  positions, point paint, separate categories and alternate blank policies require loss
+  permission.
   An automatic plot can use a column-oriented chart-local table with independent X, Y and
   size ranges, each containing at least one number. Numeric blanks keep their positions and
   zero and negative sizes remain editable. Those points stay unplotted. Each series title
