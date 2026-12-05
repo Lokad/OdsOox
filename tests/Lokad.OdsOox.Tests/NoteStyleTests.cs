@@ -109,6 +109,75 @@ public sealed class NoteStyleTests
     }
 
     [Theory]
+    [InlineData("footnote", "1", "Create", "locale", true)]
+    [InlineData("endnote", "i", "Follow", "locale", true)]
+    [InlineData("footnote", "1", "Follow", "face", true)]
+    [InlineData("endnote", "i", "Create", "face", true)]
+    [InlineData("footnote", "1", "Follow", "dual", false)]
+    [InlineData("endnote", "i", "Create", "partial-locale", false)]
+    public async Task FutureNoteScriptOverrideKeepsOtherChannelsInherited(string kind, string citation,
+        string editedStyle, string profile, bool eligible)
+    {
+        const string locale = """ style:language-asian="ko" style:country-asian="KR" """;
+        const string face = """ style:font-family-complex="FreeMono" """;
+        var attributes = profile switch
+        {
+            "locale" => locale,
+            "face" => face,
+            "dual" => locale + face,
+            _ => """ style:language-asian="ko" """
+        };
+        var local = $"<style:text-properties{attributes}/>";
+        var definitions = $"""
+            <office:styles>
+              <style:style style:name="Owner" style:family="paragraph">
+                <style:text-properties fo:font-family="Liberation Serif" fo:font-size="12pt" fo:color="#233f65"
+                  style:font-family-asian="IPAGothic" style:font-size-asian="12pt" style:language-asian="ja" style:country-asian="JP"
+                  style:font-family-complex="DejaVu Sans" style:font-size-complex="17pt" style:language-complex="ar" style:country-complex="SA"/>
+              </style:style>
+              <style:style style:name="Create" style:family="paragraph" style:parent-style-name="Owner" style:next-style-name="Follow">{Local("Create")}</style:style>
+              <style:style style:name="Follow" style:family="paragraph" style:parent-style-name="Owner">{Local("Follow")}</style:style>
+              <style:style style:name="Peer" style:family="paragraph" style:parent-style-name="Owner">{local}</style:style>
+              <text:notes-configuration text:note-class="{kind}" text:default-style-name="Create"/>
+            </office:styles>
+            """;
+        const string existing = """<text:p text:style-name="Peer">existing</text:p>""";
+        using var input = Package("<text:p>call" + Note(kind, citation, existing, "") + "</text:p>" + existing, "", definitions);
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(input)));
+        var styles = Read(zip, "word/styles.xml");
+        var creation = AssertNoteCreationStyle(styles, kind);
+        var child = Run(editedStyle);
+        var other = NamedStyle(editedStyle == "Create" ? "Follow" : "Create");
+        Assert.Null(other.Element(W + "rPr"));
+        Assert.Equal((string?)NamedStyle("Follow").Attribute(W + "styleId"),
+            (string?)creation.Element(W + "next")?.Attribute(W + "val"));
+        Assert.Equal((string?)NamedStyle("Owner").Attribute(W + "styleId"),
+            (string?)NamedStyle(editedStyle).Element(W + "basedOn")?.Attribute(W + "val"));
+        var peer = Run("Peer");
+        Assert.Equal("34", (string?)peer.Element(W + "szCs")?.Attribute(W + "val"));
+        Assert.Equal("233F65", (string?)Run("Owner").Element(W + "color")?.Attribute(W + "val"));
+        if (eligible)
+        {
+            var property = Assert.Single(child.Elements());
+            var attribute = Assert.Single(property.Attributes());
+            Assert.Equal(W + (profile == "face" ? "rFonts" : "lang"), property.Name);
+            Assert.Equal(W + (profile == "face" ? "cs" : "eastAsia"), attribute.Name);
+            Assert.Equal(profile == "face" ? "FreeMono" : "ko-KR", attribute.Value);
+        }
+        else
+        {
+            Assert.Equal("34", (string?)child.Element(W + "szCs")?.Attribute(W + "val"));
+            Assert.Equal("ar-SA", (string?)child.Element(W + "lang")?.Attribute(W + "bidi"));
+            Assert.Equal(profile == "dual" ? "ko-KR" : "ko-JP", (string?)child.Element(W + "lang")?.Attribute(W + "eastAsia"));
+        }
+
+        string Local(string name) => name == editedStyle ? local : "";
+        XElement NamedStyle(string name) => Assert.Single(styles.Descendants(W + "style"),
+            n => (string?)n.Element(W + "name")?.Attribute(W + "val") == name);
+        XElement Run(string name) => Assert.Single(NamedStyle(name).Elements(W + "rPr"));
+    }
+
+    [Theory]
     [InlineData("footnote")]
     [InlineData("endnote")]
     public async Task ContextualNoteCreationKeepsTheNamedParentWithLossPermission(string kind)

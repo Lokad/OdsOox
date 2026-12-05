@@ -213,9 +213,10 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 }
                 var noteRunChild = definition == footnoteCreation || definition == endnoteCreation
                     || definition == footnoteRunContinuation || definition == endnoteRunContinuation;
-                if (!noteRunChild || !InheritsNoteRun(definition, format))
+                var styleRun = noteRunChild ? NoteRunOverride(definition, format) : null;
+                if (styleRun != WordStyleFormat.Empty.Run)
                 {
-                    var styleRun = definition.Key.Paragraph ? format.Run : format.Run.ForStyle();
+                    styleRun ??= definition.Key.Paragraph ? format.Run : format.Run.ForStyle();
                     await WriteStyleRunPropertiesAsync(writer, styleRun).ConfigureAwait(false);
                 }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -289,22 +290,38 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 return continuation;
             }
 
-            bool InheritsNoteRun(TextStyleDefinition child, WordStyleFormat format)
+            WordRunFormat? NoteRunOverride(TextStyleDefinition child, WordStyleFormat format)
             {
-                if (child.Patch != WordStyleFormat.Empty || child.FontAliases.Any
+                var empty = WordStyleFormat.Empty.Run;
+                if (child.Patch with { Run = empty } != WordStyleFormat.Empty
                     || format is not { ControlsLayout: false, ListStyle: null, DefaultOutline: null }
                     || format.Paragraph.ContextualSpacing == true
                     || styles.FindNamed(true, child.Parent) is not { } owner)
-                { return false; }
+                { return null; }
                 var local = owner.Patch.Run;
                 // Future typed Latin and East Asian text share the native paragraph
                 // size. Leave separate East Asian metrics to the existing-run mapping.
-                return local.Size is { Relative: false } size && local.AsianSize == size
-                    && local.ComplexSize is { Relative: false }
-                    && (local.AsianFont ?? owner.FontAliases.Asian) is not null
-                    && (local.ComplexFont ?? owner.FontAliases.Complex) is not null
-                    && local.AsianLanguage.Value is not null && local.ComplexLanguage.Value is not null
-                    && !format.Run.NeedsAsianFormatting && format.Run.Position is null;
+                if (local.Size is not { Relative: false } size || local.AsianSize != size
+                    || local.ComplexSize is not { Relative: false }
+                    || (local.AsianFont ?? owner.FontAliases.Asian) is null
+                    || (local.ComplexFont ?? owner.FontAliases.Complex) is null
+                    || local.AsianLanguage.Value is null || local.ComplexLanguage.Value is null
+                    || format.Run.NeedsAsianFormatting || format.Run.Position is not null)
+                { return null; }
+
+                // Preserve ownership of a single native script field without
+                // copying the parent's other editable run properties into the child.
+                var run = child.Patch.Run;
+                var aliases = child.FontAliases;
+                if (run == empty && !aliases.Any) { return empty; }
+                if (!aliases.Any && run.AsianLanguage is { Code: not null, Script: null, Country: not null, Tag: null } language
+                    && language == format.Run.AsianLanguage && run == empty with { AsianLanguage = language })
+                { return run; }
+                if (aliases is { Latin: null, Asian: null } && run == empty with { ComplexFont = run.ComplexFont }
+                    && (styles.FontName(child.StylesDocument, aliases.Complex) ?? run.ComplexFont) is { } face
+                    && face == format.Run.ComplexFont)
+                { return empty with { ComplexFont = face }; }
+                return null;
             }
 
             bool KeepNoteContinuationTabs(TextStyleDefinition? creation)
