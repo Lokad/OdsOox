@@ -817,6 +817,65 @@ public sealed class DocumentDeletionTests
     }
 
     [Theory]
+    [InlineData(2)]
+    [InlineData(9)]
+    [InlineData(10)]
+    public async Task HistoricalNoteListsKeepInheritedNestedLevels(int depth)
+    {
+        const string styles = """
+            <office:styles>
+              <text:list-style style:name="Decimal">
+                <text:list-level-style-number text:level="1" style:num-format="1" style:num-suffix="."/>
+                <text:list-level-style-number text:level="2" style:num-format="1" style:num-suffix="."/>
+              </text:list-style>
+            </office:styles>
+            """;
+        const string bookmark = "<text:bookmark-start text:name='live'/>Editable binding<text:bookmark-end text:name='live'/>";
+        const string reference = "<text:bookmark-ref text:reference-format='text' text:ref-name='live'>Saved caption</text:bookmark-ref>";
+        var note = TextDocumentNoteTests.Note("footnote", "1", List(0), "");
+        var content = Content($"<text:p>Before {bookmark} <text:change text:change-id='d'/> after</text:p>",
+            Deletion($"<text:p>Removed {note}</text:p>"), null);
+        using var input = Package(content, "", styles);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            if (depth == 10)
+            {
+                Assert.Empty(document.Descendants(W + "footnoteReference"));
+                return;
+            }
+
+            var deletion = Assert.Single(document.Descendants(W + "del"));
+            var anchor = Assert.Single(deletion.Descendants(W + "footnoteReference"));
+            var id = (string?)anchor.Attribute(W + "id");
+            var body = Assert.Single(Read(zip, "word/footnotes.xml").Descendants(W + "footnote"),
+                note => (string?)note.Attribute(W + "id") == id);
+            var levels = Enumerable.Range(0, depth).ToArray();
+            Assert.Equal(levels.Concat(levels.Reverse()).Select(level => (int?)level),
+                body.Descendants(W + "ilvl").Select(level => (int?)level.Attribute(W + "val")));
+            Assert.All(body.Descendants(W + "numPr"), properties => Assert.NotNull(properties.Element(W + "numId")));
+            Assert.Contains(body.Descendants(W + "instrText"), instruction => instruction.Value.Contains("REF ", StringComparison.Ordinal));
+            Assert.Contains(body.Elements(W + "p"), paragraph => Text(paragraph).Contains("Saved caption", StringComparison.Ordinal));
+        });
+        if (depth == 10)
+        {
+            Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains(
+                "This tracked deletion cannot retain the note and its body.", StringComparison.Ordinal));
+        }
+        else { Assert.Contains("numbering later notes", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal); }
+
+        string List(int level)
+        {
+            var style = level == 0 ? " text:style-name='Decimal'" : "";
+            var nested = level + 1 < depth ? List(level + 1) : "";
+            return $"<text:list{style}><text:list-item><text:p>First at {level}{(level == 1 ? reference : "")}</text:p>{nested}</text:list-item>"
+                + $"<text:list-item><text:p>Second at {level}</text:p></text:list-item></text:list>";
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task HistoricalNoteInOneNamedSpanRetainsAnchorFormatting(bool nested)

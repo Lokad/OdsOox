@@ -685,7 +685,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         {
             if (endnote ? !notes.Endnotes : !notes.Footnotes) { continue; }
             var kind = endnote ? "endnote" : "footnote"; var part = kind + "s.xml";
-            if (notes.HasBodies(endnote) && reader.HasListHints) { await reader.VisitNotesAsync(endnote, (xml, _) => reader.ReadNoteHintsAsync(xml)).ConfigureAwait(false); }
+            if (notes.HasBodies(endnote) && reader.HasListHints) { await reader.VisitNotesAsync(endnote, (xml, _) => reader.ReadNoteHintsAsync(xml), respectReferenceOrder: false).ConfigureAwait(false); }
             links.SelectPart(part);
             await WritePartAsync("word/" + part, async writer =>
             {

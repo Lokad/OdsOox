@@ -189,7 +189,7 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
                 if (reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) { continue; }
                 if (xml.Is(OdfPackage.Text, "list"))
                 {
-                    if (!await ReadListAsync().ConfigureAwait(false)) { return false; }
+                    if (!await ReadListAsync(0).ConfigureAwait(false)) { return false; }
                     kind |= HistoricalNoteKinds.List;
                 }
                 else if (!await ReadParagraphAsync().ConfigureAwait(false)) { return false; }
@@ -198,10 +198,15 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
             return false;
         }
 
-        async Task<bool> ReadListAsync()
+        async Task<bool> ReadListAsync(int level)
         {
-            if (reader.IsEmptyElement || reader.GetAttribute("style-name", OdfPackage.Text) is not { Length: > 0 }
-                || xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is not null) { return false; }
+            if (reader.IsEmptyElement || level >= OdtListReader.MaximumLevels) { return false; }
+            if (level == 0)
+            {
+                if (reader.GetAttribute("style-name", OdfPackage.Text) is not { Length: > 0 }
+                    || xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is not null) { return false; }
+            }
+            else if (xml.FirstUnsupportedAttribute() is not null) { return false; }
             var listDepth = reader.Depth;
             var hasItem = false;
             while (await xml.ReadAsync().ConfigureAwait(false))
@@ -209,22 +214,32 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
                 if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == listDepth) { return hasItem; }
                 if (reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) { continue; }
                 if (!xml.Is(OdfPackage.Text, "list-item") || reader.IsEmptyElement
-                    || xml.FirstUnsupportedAttribute() is not null || !await ReadItemAsync().ConfigureAwait(false)) { return false; }
+                    || xml.FirstUnsupportedAttribute() is not null || !await ReadItemAsync(level).ConfigureAwait(false)) { return false; }
                 hasItem = true;
             }
             return false;
         }
 
-        async Task<bool> ReadItemAsync()
+        async Task<bool> ReadItemAsync(int level)
         {
             var itemDepth = reader.Depth;
             var hasParagraph = false;
+            var hasSublist = false;
             while (await xml.ReadAsync().ConfigureAwait(false))
             {
                 if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == itemDepth) { return hasParagraph; }
                 if (reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) { continue; }
-                if (hasParagraph || !await ReadParagraphAsync().ConfigureAwait(false)) { return false; }
-                hasParagraph = true;
+                if (!hasParagraph)
+                {
+                    if (!await ReadParagraphAsync().ConfigureAwait(false)) { return false; }
+                    hasParagraph = true;
+                }
+                else
+                {
+                    if (hasSublist || !xml.Is(OdfPackage.Text, "list")
+                        || !await ReadListAsync(level + 1).ConfigureAwait(false)) { return false; }
+                    hasSublist = true;
+                }
             }
             return false;
         }

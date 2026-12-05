@@ -350,7 +350,7 @@ internal sealed class DocumentLinks : IDisposable
                         Grammar.DeletedParagraph when DocumentRevisions.IsNamedTextSpan(xml) => Grammar.HistoricalNoteSpan,
                         Grammar.DeletedParagraph or Grammar.HistoricalNoteSpan when reader.LocalName == "note" => Grammar.HistoricalNote,
                         Grammar.HistoricalNote when reader.LocalName == "note-body" => Grammar.HistoricalNoteBody,
-                        Grammar.HistoricalNoteBody when reader.LocalName == "list" => Grammar.HistoricalNoteList,
+                        Grammar.HistoricalNoteBody or Grammar.HistoricalNoteListItem when reader.LocalName == "list" => Grammar.HistoricalNoteList,
                         Grammar.HistoricalNoteList when reader.LocalName == "list-item" => Grammar.HistoricalNoteListItem,
                         Grammar.HistoricalNoteBody or Grammar.HistoricalNoteListItem when reader.LocalName == "p" => Grammar.HistoricalNoteParagraph,
                         _ => kind

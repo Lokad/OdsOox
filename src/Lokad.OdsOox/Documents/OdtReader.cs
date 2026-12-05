@@ -2403,7 +2403,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             }
         }).ConfigureAwait(false);
     }
-    public Task VisitNotesAsync(bool endnote, Func<XmlPart, DocumentNote, Task> visit, bool respectReferenceOrder = false)
+    public Task VisitNotesAsync(bool endnote, Func<XmlPart, DocumentNote, Task> visit, bool respectReferenceOrder)
         => respectReferenceOrder && historicalNoteLists
             ? VisitNotesInReferenceOrderAsync(endnote, visit)
             : ScanNotePositionsAsync(endnote, async (xml, found) =>

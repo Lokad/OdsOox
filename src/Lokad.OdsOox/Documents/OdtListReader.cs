@@ -4,9 +4,10 @@ namespace Lokad.OdsOox;
 
 internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentGraphicStyles graphics, DocumentPageStyles pages, bool stylesDocument, ConversionContext context)
 {
+    public const int MaximumLevels = 9;
     private const string Text = OdfPackage.Text;
     private const string Xml = "http://www.w3.org/XML/1998/namespace";
-    private readonly SourceListState?[] previous = new SourceListState?[9];
+    private readonly SourceListState?[] previous = new SourceListState?[MaximumLevels];
     private readonly List<SourceListState> activeLists = [];
 
     // Scan only the same block grammar that the conversion visits. An unstyled root list
@@ -104,8 +105,8 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
         Func<XmlPart, XmlWriter, Task> table, bool suppressIdentities)
     {
         numbering.AdmitScratch(64 * 1024);
-        var frames = new List<Frame>(9);
-        var counters = new List<ListCounter>(9);
+        var frames = new List<Frame>(MaximumLevels);
+        var counters = new List<ListCounter>(MaximumLevels);
         Enter();
         if (xml.Reader.IsEmptyElement) { Exit(); return; }
         while (await xml.ReadAsync().ConfigureAwait(false))
@@ -248,7 +249,7 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
 
     private void CheckDepth(int level)
     {
-        if (level >= 9) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "DOCX numbering supports at most nine list levels."); }
+        if (level >= MaximumLevels) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "DOCX numbering supports at most nine list levels."); }
     }
 
     private sealed class Frame(int depth, int level, SourceListState state, ListLevelSpec[] levels, WordListPattern pattern, string? explicitStyle)
