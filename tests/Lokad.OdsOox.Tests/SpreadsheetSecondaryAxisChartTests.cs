@@ -269,7 +269,17 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
     [Theory]
     [InlineData("whole months", "3", "1")]
     [InlineData("monthly minor only", null, "2")]
-    public async Task DualLineCalendarKeepsAuthoredMonthlyIntervals(string profile, string? major, string minor)
+    public Task DualLineCalendarKeepsAuthoredMonthlyIntervals(string profile, string? major, string minor)
+        => AssertDualLineCalendarIntervalsAsync(profile, major, minor, "months");
+
+    [Theory]
+    [InlineData("yearly pair", "2", "1")]
+    [InlineData("yearly major only", "2", null)]
+    [InlineData("yearly minor only", null, "2")]
+    public Task DualLineCalendarKeepsAuthoredYearlyIntervals(string profile, string? major, string? minor)
+        => AssertDualLineCalendarIntervalsAsync(profile, major, minor, "years");
+
+    private static async Task AssertDualLineCalendarIntervalsAsync(string profile, string? major, string? minor, string unit)
     {
         using var source = await WithDualCalendarAsync(profile);
         using var output = await SpreadsheetFormulaTests.Convert(source);
@@ -278,9 +288,9 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
         var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
         var date = Assert.Single(chart.Descendants(NativeChart + "dateAx"));
         Assert.Equal(major, Value("majorUnit"));
-        Assert.Equal(major is null ? null : "months", Value("majorTimeUnit"));
+        Assert.Equal(major is null ? null : unit, Value("majorTimeUnit"));
         Assert.Equal(minor, Value("minorUnit"));
-        Assert.Equal("months", Value("minorTimeUnit"));
+        Assert.Equal(minor is null ? null : unit, Value("minorTimeUnit"));
         var mirror = Assert.Single(chart.Descendants(NativeChart + "catAx"));
         Assert.Equal("1", (string?)mirror.Element(NativeChart + "delete")?.Attribute("val"));
 
@@ -320,28 +330,25 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
         MakeOrdinaryLines(chart);
         var category = chart.Descendants(Chart + "axis").First();
         category.SetAttributeValue(calc + "axis-type", "date");
-        var majorUnit = profile switch
+        (string? MajorUnit, string? Major, string? MinorUnit, string? Minor) intervals = profile switch
         {
-            "days" or "months" or "years" => profile,
-            "whole months" => "months",
-            _ => null
+            "days" => ("days", "3", "days", "1"),
+            "months" => ("months", "3", "days", "1"),
+            "years" => ("years", "3", "months", "1"),
+            "whole months" => ("months", "3", "months", "1"),
+            "monthly minor only" => (null, null, "months", "2"),
+            "yearly pair" => ("years", "2", "years", "1"),
+            "yearly major only" => ("years", "2", null, null),
+            "yearly minor only" => (null, null, "years", "2"),
+            _ => default
         };
-        var minorUnit = profile switch
-        {
-            "days" or "months" => "days",
-            "whole months" or "monthly minor only" or "years" => "months",
-            _ => null
-        };
-        if (minorUnit is not null)
+        if (intervals.MajorUnit is not null || intervals.MinorUnit is not null)
         {
             var scale = new XElement(calc + "date-scale");
-            if (majorUnit is not null)
-            {
-                scale.SetAttributeValue(Chart + "major-interval-unit", majorUnit);
-                scale.SetAttributeValue(Chart + "major-interval-value", "3");
-            }
-            scale.SetAttributeValue(Chart + "minor-interval-unit", minorUnit);
-            scale.SetAttributeValue(Chart + "minor-interval-value", profile == "monthly minor only" ? "2" : "1");
+            scale.SetAttributeValue(Chart + "major-interval-unit", intervals.MajorUnit);
+            scale.SetAttributeValue(Chart + "major-interval-value", intervals.Major);
+            scale.SetAttributeValue(Chart + "minor-interval-unit", intervals.MinorUnit);
+            scale.SetAttributeValue(Chart + "minor-interval-value", intervals.Minor);
             category.AddFirst(scale);
         }
         if (profile == "authored mirror") { AddCategoryMirror(chart, false).Attribute(calc + "axis-type")?.Remove(); }

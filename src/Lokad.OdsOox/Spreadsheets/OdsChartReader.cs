@@ -1358,7 +1358,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             context.Unsupported(worksheetLine
                 ? secondarySeriesStart is not null
-                    ? "A dual-scale line date axis requires a shared source-linked calendar range, automatic spacing or whole-day or whole-month intervals in one unit, straight series without trendlines, and an implicit hidden category mirror. The chart is omitted."
+                    ? "A dual-scale line date axis requires a shared source-linked calendar range, automatic spacing or whole-day, whole-month or whole-year intervals in one unit, straight series without trendlines, and an implicit hidden category mirror. The chart is omitted."
                     : "A line date axis requires an automatic unstacked plot, straight series without trendlines, automatic spacing or intervals in whole days, months or years, and equal worksheet ranges with a linked date format. Text categories are used."
                 : "A column date axis requires an automatic clustered column plot, automatic spacing or intervals in whole days, months or years, and equal worksheet ranges with a linked date format. Text categories are used.");
         }
@@ -1519,8 +1519,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             var major = intervals?.Major?.Unit;
             var minor = intervals?.Minor?.Unit;
-            return (major ?? minor) is (null or ChartDateIntervalUnit.Days or ChartDateIntervalUnit.Months)
-                && (major is null || minor is null || major == minor);
+            return major is null || minor is null || major == minor;
         }
 
         bool TryReadDateInterval(string unitName, string valueName, out ChartDateInterval? interval)
