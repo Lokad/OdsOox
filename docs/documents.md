@@ -883,6 +883,11 @@ web links or links to live bookmarks, or text with direct named spans. Mixed spa
 non-whitespace text. Rejecting the deletion restores the links and exposes the insertion
 as a separate review. Other attachments need loss permission to omit earlier history.
 
+With loss permission, a hyperlink containing only the three revision markers can retain
+the deleted link and both attributions when its destination and styles match the historical
+link. Writer can extend the destination to following text after accepting the deletion.
+Word can review the earlier insertion in separate fragments.
+
 A formatting range with a saved prior text style can retain an earlier insertion in the
 same record. A missing prior style fails. A once-used inline deletion can also keep
 an earlier format change when one styled fragment lies between adjacent reviews with

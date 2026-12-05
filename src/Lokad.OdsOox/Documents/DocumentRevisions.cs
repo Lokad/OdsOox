@@ -74,7 +74,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
     private const string Xml = "http://www.w3.org/XML/1998/namespace";
     private const string WriterExtension = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
     private readonly IMemoryReservation memory = context.Reserve(budget, 0);
-    private readonly Dictionary<string, (string Name, PointScope PointScope)> aliases = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string Name, PointScope PointScope, WrappedDeletion? Wrapped)> aliases = new(StringComparer.Ordinal);
+    private Dictionary<XmlSourcePosition, RevisionSource>? wrappedDeletions;
     private readonly Dictionary<string, RevisionSource> definitions = new(StringComparer.Ordinal);
     private readonly Dictionary<int, SourceStory> sourceStories = [];
     private readonly Dictionary<XmlSourcePosition, string[]> paragraphMarks = [];
@@ -328,7 +329,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         public bool HistoricalContinuation { get; init; }
     }
 
-    public void Observe(XmlPart xml, int story, bool declarations, bool paragraph, bool marker, bool styledDeletionParagraph)
+    public void Observe(XmlPart xml, int story, bool declarations, bool paragraph, bool marker, bool styledDeletionParagraph,
+        bool wrappedLinkPoint = false)
     {
         var reader = xml.Reader;
         if (declarations)
@@ -343,8 +345,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             var modern = reader.GetAttribute("id", Xml); var legacy = reader.GetAttribute("id", OdfPackage.Text);
             var name = Identity(modern ?? legacy);
             Admit(4096 + (name.Length + (long)(legacy?.Length ?? 0)) * 8);
-            if (!aliases.TryAdd(name, (name, PointScope.None))) { context.Invalid("A changed-region identity is duplicated."); }
-            if (legacy is not null && legacy != name && !aliases.TryAdd(Identity(legacy), (name, PointScope.None))) { context.Invalid("A legacy change identity is ambiguous."); }
+            if (!aliases.TryAdd(name, (name, PointScope.None, null))) { context.Invalid("A changed-region identity is duplicated."); }
+            if (legacy is not null && legacy != name && !aliases.TryAdd(Identity(legacy), (name, PointScope.None, null))) { context.Invalid("A legacy change identity is ambiguous."); }
             indexedRegion = name;
         }
         else if (reader.Depth == declarationDepth + 2 && indexedRegion is { } region
@@ -386,9 +388,10 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             var scope = aliases[id].PointScope;
             if (scope != PointScope.Other)
             {
-                var direct = scope == PointScope.None && current.StyledDeletionParagraph && current.Depth >= 0
-                    && reader.Depth == current.Depth + 1 && current.Active.Count == 0;
-                aliases[id] = (id, direct ? PointScope.StyledParagraph : PointScope.Other);
+                var eligible = scope == PointScope.None && current.StyledDeletionParagraph && current.Active.Count == 0;
+                scope = eligible && reader.Depth == current.Depth + 1 ? PointScope.StyledParagraph
+                    : eligible && wrappedLinkPoint && reader.Depth == current.Depth + 2 ? PointScope.WrappedLink : PointScope.Other;
+                aliases[id] = (id, scope, null);
             }
             EndFormattingScope(current);
             if (inlineFormatting.TryGetValue(id, out var format) && !formattingBeforeDeletion.Contains(id))
@@ -665,8 +668,17 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         stacked = true;
                         xml.CheckAttributes();
                         var insertion = await InlineAttributionAsync(xml, false, false).ConfigureAwait(false);
-                        if (formattedInsertion || source.Deletion is { Count: 1, NumberedItem: null } body
-                            && await SupportsStackedDeletionAsync(body, aliases[name].PointScope == PointScope.StyledParagraph
+                        var (_, scope, wrapped) = aliases[name];
+                        if (formattedInsertion) { source.PriorInsertion = insertion; }
+                        else if (source.Deletion is { Count: 1, NumberedItem: null } body && wrapped is { } candidate
+                            && await SupportsStackedDeletionAsync(body, StackedDeletionBody.WrappedLink, links, candidate.Link).ConfigureAwait(false))
+                        {
+                            source.PriorInsertion = insertion;
+                            Admit(512);
+                            (wrappedDeletions ??= []).Add(candidate.Position, source);
+                        }
+                        else if (source.Deletion is { Count: 1, NumberedItem: null } single
+                            && await SupportsStackedDeletionAsync(single, scope == PointScope.StyledParagraph
                                 ? StackedDeletionBody.PlainOrStyled : StackedDeletionBody.Plain, links).ConfigureAwait(false))
                         { source.PriorInsertion = insertion; }
                         else { context.Unsupported("Earlier insertion history on a nonplain or block deletion is omitted."); }
@@ -706,6 +718,17 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         if (source is null || !definitions.TryAdd(name, source)) { context.Invalid("A changed region is empty or duplicated."); }
         HasInsertions |= source.Kind == "insertion" || source.PreviousFormatting is not null && source.PriorInsertion is not null;
     }
+
+    public void CompleteWrappedDeletion(string change, XmlSourcePosition position, DocumentLinks.HistoryLink link)
+    {
+        var name = ResolveName(change);
+        if (aliases[name].PointScope != PointScope.WrappedLink) { return; }
+        Admit(512 + ((long)(link.Href?.Length ?? 0) + (link.Style?.Length ?? 0) + (link.VisitedStyle?.Length ?? 0)) * 8);
+        aliases[name] = (name, PointScope.WrappedLink, new(position, link));
+    }
+
+    public bool WritesWrappedDeletion(XmlSourcePosition position)
+        => wrappedDeletions is not null && wrappedDeletions.TryGetValue(position, out var source) && source.PointUses == 1;
 
     private async Task<RevisionSource> DeletionAsync(XmlPart xml, string name, TextStyles styles)
     {
@@ -820,9 +843,10 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         return HistoricalNoteKinds.None;
     }
 
-    private enum StackedDeletionBody { Plain, PlainOrStyled, StyledFormatting }
+    private enum StackedDeletionBody { Plain, PlainOrStyled, WrappedLink, StyledFormatting }
 
-    private async Task<bool> SupportsStackedDeletionAsync(DeletedParagraphs body, StackedDeletionBody kind, DocumentLinks links)
+    private async Task<bool> SupportsStackedDeletionAsync(DeletedParagraphs body, StackedDeletionBody kind, DocumentLinks links,
+        DocumentLinks.HistoryLink wrapped = default)
     {
         await using var replay = new XmlPart(body.Source.Open(), budget, context, body.Source.Positions);
         await replay.ReadAsync().ConfigureAwait(false);
@@ -835,10 +859,21 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                 {
                     StackedDeletionBody.Plain => await ReadPlainDeletedTextAsync(replay).ConfigureAwait(false),
                     StackedDeletionBody.PlainOrStyled => await ReadStyledInsertionHistoryAsync(replay, links).ConfigureAwait(false),
+                    StackedDeletionBody.WrappedLink => await ReadWrappedDeletionBodyAsync(replay, links, wrapped).ConfigureAwait(false),
                     _ => await ReadFormattingHistoryAsync(replay).ConfigureAwait(false),
                 });
         }
         return false;
+    }
+
+    private static async Task<bool> ReadWrappedDeletionBodyAsync(XmlPart xml, DocumentLinks links, DocumentLinks.HistoryLink wrapped)
+    {
+        var reader = xml.Reader;
+        var depth = reader.Depth;
+        return !reader.IsEmptyElement && await xml.ReadAsync().ConfigureAwait(false) && reader.Depth == depth + 1
+            && links.IsStackedHistoryLink(xml) && DocumentLinks.HistoryLink.From(xml) == wrapped
+            && await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false)
+            && await xml.ReadAsync().ConfigureAwait(false) && reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth;
     }
 
     private static async Task<bool> ReadStyledInsertionHistoryAsync(XmlPart xml, DocumentLinks links)
@@ -1235,7 +1270,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
     }
     private void Admit(long amount) { var next = checked(bytes + amount); context.Grow(memory, next); bytes = next; }
     public void Dispose() { foreach (var body in deletedBodies) { body.Dispose(); } memory.Dispose(); }
-    private enum PointScope { None, StyledParagraph, Other }
+    private enum PointScope { None, StyledParagraph, WrappedLink, Other }
+    private readonly record struct WrappedDeletion(XmlSourcePosition Position, DocumentLinks.HistoryLink Link);
 
     private sealed class SourceStory
     {

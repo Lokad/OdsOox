@@ -194,6 +194,68 @@ public sealed class DocumentDeletionTests
         });
     }
 
+    [Theory]
+    [InlineData("document", "", "match")]
+    [InlineData("footnote", "1", "match")]
+    [InlineData("endnote", "i", "match")]
+    [InlineData("document", "", "different-target")]
+    [InlineData("document", "", "live-text")]
+    public async Task WholeDeletedLinkRetainsTheEarlierInsertionWithLossPermission(string story, string citation, string profile)
+    {
+        const string address = "https://example.test/stacked-review";
+        const string bookmark = "live-target";
+        const string date = "2026-11-16T12:00:00Z";
+        var local = story == "endnote";
+        var activeHref = local ? "#" + bookmark : address;
+        var historicalHref = profile == "different-target" ? address + "/different" : activeHref;
+        var historical = $"<text:p><text:a xlink:href='{historicalHref}'>review target</text:a></text:p>";
+        var definitions = StackedDeletion(historical) + Definition("a", "Alice", date) + Definition("b", "Alice", date);
+        var wrapper = $"<text:a xlink:href='{activeHref}'>" + End("a") + "<text:change text:change-id='d'/>"
+            + Start("b") + (profile == "live-text" ? "live" : "") + "</text:a>";
+        var paragraph = "<text:p>Before " + Start("a") + "Added " + wrapper + "Later" + End("b") + " After.</text:p>";
+        var body = story == "document" ? paragraph : "<text:p>Call" + TextDocumentNoteTests.Note(story, citation, paragraph, "") + "</text:p>";
+        if (local) { body += $"<text:p><text:bookmark text:name='{bookmark}'/>Target.</text:p>"; }
+        MemoryStream Input()
+        {
+            var input = Source(body, definitions, null);
+            MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+            return input;
+        }
+
+        var qualified = profile == "match";
+        var diagnosis = qualified ? "Writer can extend a linked deletion" : "Earlier insertion history";
+        using var strict = Input();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            DocumentInsertionBoundaryTests.Convert(strict, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains(diagnosis, error.Diagnostic.Message, StringComparison.Ordinal);
+
+        using var lossy = Input();
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(lossy, UnsupportedContentHandling.AllowLossy, diagnostics), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var active = Read(zip, story == "document" ? "word/document.xml" : "word/" + story + "s.xml");
+            var deletion = Assert.Single(active.Descendants(W + "del"));
+            Assert.Equal("review target", Assert.Single(deletion.Descendants(W + "delText")).Value);
+            if (qualified)
+            {
+                Assert.Equal(W + "ins", deletion.Parent?.Name);
+                Assert.Equal("Alice", deletion.Parent?.Attribute(W + "author")?.Value);
+                Assert.Empty(active.Descendants(W + "hyperlink"));
+                var field = Assert.Single(deletion.Descendants(W + "delInstrText"));
+                Assert.Equal(local ? " HYPERLINK \\l \"OdsOox1\" " : $" HYPERLINK \"{address}\" ", field.Value);
+            }
+            else
+            {
+                Assert.DoesNotContain(deletion.Ancestors(), element => element.Name == W + "ins");
+                Assert.Empty(active.Descendants(W + "delInstrText"));
+                if (profile == "live-text") { Assert.Contains(active.Descendants(W + "hyperlink"), link => link.Value == "live"); }
+            }
+        });
+        Assert.Contains(diagnostics.Diagnostics, diagnostic => diagnostic.Message.Contains(diagnosis, StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task EarlierInsertionWithARelativeLinkRetainsTheExistingDiagnostic()
     {

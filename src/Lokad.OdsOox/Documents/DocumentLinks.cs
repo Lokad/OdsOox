@@ -116,6 +116,7 @@ internal sealed class DocumentLinks : IDisposable
         var formattedSpanDepth = -1;
         var formattedSpanHasText = false;
         string? formattedCrossingHelper = null;
+        var wrappedDeletion = default(WrappedDeletionScan);
         LiveCrossing? liveCrossing = null;
         LiveCrossing? firstCrossing = null;
         LiveCrossingSpan? liveSpan = null;
@@ -123,6 +124,8 @@ internal sealed class DocumentLinks : IDisposable
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
+            if (wrappedDeletion.Active && wrappedDeletion.Observe(xml))
+            { revisions.CompleteWrappedDeletion(wrappedDeletion.Change!, wrappedDeletion.Position, wrappedDeletion.Link); }
             if (styledDeletedComment.Active) { styledDeletedComment.Observe(xml); }
             if (styledDeletedBookmark.Active) { styledDeletedBookmark.Observe(xml); }
             if (!story)
@@ -404,9 +407,11 @@ internal sealed class DocumentLinks : IDisposable
                     var styledDeletionParagraph = parent == Grammar.Block && kind == Grammar.Paragraph
                         && xml.Is(OdfPackage.Text, "p") && (reader.Depth == depth + 2
                             || frames.Count >= 2 && frames[^2].Kind == Grammar.Note);
+                    if (writer && parent == Grammar.Paragraph && !reader.IsEmptyElement && IsSimpleHistoryLink(xml))
+                    { wrappedDeletion = new(reader.Depth, xml.Position, HistoryLink.From(xml)); }
                     revisions.Observe(xml, sourceStory, xml.Is(OdfPackage.Text, "tracked-changes") && reader.Depth == depth + 2,
                         kind == Grammar.Paragraph, parent is Grammar.Paragraph or Grammar.Inline or Grammar.Block or Grammar.Cell,
-                        styledDeletionParagraph);
+                        styledDeletionParagraph, wrappedDeletion.IsPoint(xml));
                     if (xml.Is(OdfPackage.Table, "table") || xml.Is(OdfPackage.Text, "section")) { revisions.ObserveStructure(sourceStory); }
                 }
                 DocumentBookmark? section = null;
@@ -601,6 +606,33 @@ internal sealed class DocumentLinks : IDisposable
         }
         for (var i = first; i < ordered.Count; i++)
         { if (!ordered[i].Closed) { context.Invalid("A bookmark range crosses its body/header/footer story boundary or has no end."); } }
+    }
+
+    private struct WrappedDeletionScan(int depth, XmlSourcePosition position, HistoryLink link)
+    {
+        private int markers;
+        public bool Active { get; private set; } = true;
+        public string? Change { get; private set; }
+        public readonly XmlSourcePosition Position => position;
+        public readonly HistoryLink Link => link;
+
+        public readonly bool IsPoint(XmlPart xml) => Active && markers == 2 && xml.Is(OdfPackage.Text, "change");
+
+        public bool Observe(XmlPart xml)
+        {
+            var reader = xml.Reader;
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
+            {
+                Active = false;
+                return markers == 3 && Change is not null;
+            }
+            var expected = markers switch { 0 => "change-end", 1 => "change", 2 => "change-start", _ => null };
+            if (expected is null || reader.Depth != depth + 1 || !reader.IsEmptyElement || !xml.Is(OdfPackage.Text, expected)
+                || xml.FirstUnsupportedAttribute((OdfPackage.Text, "change-id")) is not null)
+            { Active = false; return false; }
+            if (++markers == 2) { Change = reader.GetAttribute("change-id", OdfPackage.Text); }
+            return false;
+        }
     }
 
     private struct StyledDeletedBookmarkScan(int paragraphDepth)
@@ -921,6 +953,13 @@ internal sealed class DocumentLinks : IDisposable
         }
         context.Unsupported("This cross-reference has no preserved target; its cached display is retained.");
         return null;
+    }
+
+    internal readonly record struct HistoryLink(string? Href, string? Style, string? VisitedStyle)
+    {
+        public static HistoryLink From(XmlPart xml)
+            => new(xml.Reader.GetAttribute("href", Xlink), xml.Reader.GetAttribute("style-name", OdfPackage.Text),
+                xml.Reader.GetAttribute("visited-style-name", OdfPackage.Text));
     }
 
     public static bool IsSimpleHistoryLink(XmlPart xml)
