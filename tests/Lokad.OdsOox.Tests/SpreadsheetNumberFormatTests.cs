@@ -160,7 +160,7 @@ public sealed class SpreadsheetNumberFormatTests
 
     [Theory]
     [InlineData(false, """[$-41E]hh":"mm""")]
-    [InlineData(true, """[$-41E]AM/PM" "hh":"mm":"ss""")]
+    [InlineData(true, """[$-41E]AM/PM" "h":"mm":"ss""")]
     public Task ThaiWallClockMinutesAndAmPmKeepDiagnosedFallback(bool amPm, string expected)
     {
         const string clock = """
@@ -168,7 +168,30 @@ public sealed class SpreadsheetNumberFormatTests
             """;
         const string period = """<number:am-pm/><number:text> </number:text>""";
         const string seconds = """<number:text>:</number:text><number:seconds number:style="long"/>""";
-        return AssertThaiTimePicture(true, amPm ? period + clock + seconds : clock, "TH", "short", expected, false);
+        const string shortClock = """
+            <number:hours/><number:text>:</number:text><number:minutes number:style="long"/>
+            """;
+        return AssertThaiTimePicture(true, amPm ? period + shortClock + seconds : clock, "TH", "short", expected, false);
+    }
+
+    [Theory]
+    [InlineData(true, "0", "TH", """[$-D00041E]AM/PM\ hh\:mm\:ss""", true)]
+    [InlineData(false, "0", "TH", """[$-D00041E]hh\:mm\:ss\ AM/PM""", true)]
+    [InlineData(true, "3", "TH", """[$-D00041E]AM/PM\ hh\:mm\:ss.000""", true)]
+    [InlineData(false, "3", "TH", """[$-D00041E]hh\:mm\:ss.000\ AM/PM""", true)]
+    [InlineData(false, "2", "TH", """[$-41E]hh":"mm":"ss.00" "AM/PM""", false)]
+    [InlineData(true, "0", "GB", """[$-41E]AM/PM" "hh":"mm":"ss""", false)]
+    public Task ThaiMeridiemClocksRequirePaddedWrappedSecondsAndExactPrecision(bool leadingPeriod, string precision,
+        string transliterationCountry, string expected, bool qualified)
+    {
+        var clock = $"""
+            <number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/>
+            <number:text>:</number:text><number:seconds number:style="long" number:decimal-places="{precision}"/>
+            """;
+        const string period = "<number:am-pm/>";
+        const string space = "<number:text> </number:text>";
+        return AssertThaiTimePicture(true, leadingPeriod ? period + space + clock : clock + space + period,
+            transliterationCountry, "short", expected, qualified);
     }
 
     private static async Task AssertThaiTimePicture(bool truncate, string fields, string transliterationCountry,
