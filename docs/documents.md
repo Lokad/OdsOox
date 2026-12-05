@@ -776,6 +776,8 @@ paragraph and render newly typed Arabic at the shared size in left-to-right note
 A named style that adds only an exact or minimum line height keeps it editable in direct note
 continuations. An immediate child can add a positive top margin and zero bottom margin with
 contextual spacing off. The first, numbered paragraph keeps its direct line spacing.
+On Return, a new footnote or endnote can inherit that named minimum line height into its
+ordinary repeating successor with the same margin and contextual spacing requirements.
 
 - `NoGapAfterNoteNumber=true` keeps native spacing. Lossy conversion can drop the automatic
   gap and preserve the note, indent and authored whitespace. `FootnoteInColumnToPageEnd` uses

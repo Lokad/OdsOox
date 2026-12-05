@@ -153,14 +153,19 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     CheckNoteStyleCollision(table.Id, table.Name, null);
                 }
             }
-            if (source.SupportsNewNoteTabs)
-            {
-                var footnoteTabs = KeepNoteContinuationTabs(footnoteCreation);
-                var endnoteTabs = KeepNoteContinuationTabs(endnoteCreation);
-                if (footnoteTabs || endnoteTabs) { source.ReportNewNoteTabPlacement(); }
-            }
             var footnoteRunContinuation = OrdinaryNoteContinuation(footnoteCreation);
             var endnoteRunContinuation = OrdinaryNoteContinuation(endnoteCreation);
+            if (source.SupportsNewNoteGeometry)
+            {
+                var footnoteTabs = KeepNoteContinuationTabs(footnoteRunContinuation);
+                var endnoteTabs = KeepNoteContinuationTabs(endnoteRunContinuation);
+                if (footnoteTabs || endnoteTabs) { source.ReportNewNoteTabPlacement(); }
+            }
+            if (source.SupportsNewNoteMinimumLine)
+            {
+                KeepNoteContinuationMinimumLine(footnoteRunContinuation);
+                KeepNoteContinuationMinimumLine(endnoteRunContinuation);
+            }
             var lineNumbers = pages.LineNumbering;
             foreach (var definition in styles.Definitions)
             {
@@ -352,13 +357,20 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 return null;
             }
 
-            bool KeepNoteContinuationTabs(TextStyleDefinition? creation)
+            bool KeepNoteContinuationTabs(TextStyleDefinition? continuation)
             {
-                if (OrdinaryNoteContinuation(creation) is not { } continuation || continuation == continuation.NamedTabOwner)
-                { return false; }
+                if (continuation is null || continuation == continuation.NamedTabOwner) { return false; }
+                return styles.UseNamedBridgedTabs(continuation, styles.ParagraphFormat(continuation));
+            }
+
+            void KeepNoteContinuationMinimumLine(TextStyleDefinition? continuation)
+            {
+                if (continuation is null) { return; }
                 var format = styles.ParagraphFormat(continuation);
-                // The style may be first used when Enter creates a note continuation.
-                return styles.UseNamedBridgedTabs(continuation, format);
+                // Enter can reach a named successor with no existing note paragraph
+                // to mark its inherited minimum and its independent local margin.
+                if (format.Paragraph.LineSpacing is { Rule: WordLineSpacingRule.AtLeast })
+                { styles.UseNamedNoteLine(continuation, format, out _); }
             }
 
             void CheckNoteStyleCollision(string id, string name, TextStyleDefinition? definition)

@@ -47,6 +47,43 @@ public sealed class NextParagraphStyleTests(NextParagraphStyleFixture fixture) :
     }
 
     [Theory]
+    [InlineData("footnote", "FootnoteText", false)]
+    [InlineData("endnote", "EndnoteText", false)]
+    [InlineData("footnote", "FootnoteText", true)]
+    public async Task NoteInsertionKeepsNamedMinimumSeparateFromContinuationMargin(string kind, string roleId, bool masked)
+    {
+        var local = masked ? """style:line-height-at-least="21pt" """ : "";
+        var named = $"""
+            <style:style style:name="Create" style:next-style-name="Follow" style:family="paragraph"/>
+            <style:style style:name="Pitch" style:family="paragraph">
+                <style:paragraph-properties style:line-height-at-least="18pt"/>
+            </style:style>
+            <style:style style:name="Follow" style:parent-style-name="Pitch" style:family="paragraph">
+                <style:paragraph-properties fo:margin-top="8pt" fo:margin-bottom="0pt" style:contextual-spacing="false" {local}/>
+            </style:style>
+            <text:notes-configuration text:note-class="{kind}" text:default-style-name="Create"/>
+            """;
+        using var input = Package(named, "", "<text:p>future note</text:p>");
+        var bytes = await TextDocumentConversionTests.ConvertBytes(input);
+        await Inspect(bytes, _ => { });
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var styles = TextDocumentConversionTests.Read(zip, "word/styles.xml");
+        var pitch = Style(styles, "Pitch");
+        var follow = Style(styles, "Follow");
+        var role = Assert.Single(styles.Descendants(W + "style"), item => (string?)item.Attribute(W + "styleId") == roleId);
+        Assert.Equal((string?)pitch.Attribute(W + "styleId"), (string?)follow.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal((string?)follow.Attribute(W + "styleId"), (string?)role.Element(W + "next")?.Attribute(W + "val"));
+        var ownerSpacing = pitch.Element(W + "pPr")?.Element(W + "spacing");
+        Assert.Equal("360", (string?)ownerSpacing?.Attribute(W + "line"));
+        Assert.Equal("atLeast", (string?)ownerSpacing?.Attribute(W + "lineRule"));
+        var spacing = follow.Element(W + "pPr")?.Element(W + "spacing");
+        Assert.Equal("160", (string?)spacing?.Attribute(W + "before"));
+        Assert.Equal("0", (string?)spacing?.Attribute(W + "after"));
+        Assert.Equal(masked ? "420" : null, (string?)spacing?.Attribute(W + "line"));
+        Assert.Equal(masked ? "atLeast" : null, (string?)spacing?.Attribute(W + "lineRule"));
+    }
+
+    [Theory]
     [InlineData("footnote", "FootnoteText", false, false)]
     [InlineData("endnote", "EndnoteText", false, false)]
     [InlineData("footnote", "FootnoteText", true, false)]

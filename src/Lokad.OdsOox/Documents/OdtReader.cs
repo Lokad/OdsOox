@@ -102,8 +102,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     public DocumentVariables Variables { get; } = new(links, budget, context);
     public bool HasProtectedSections => layouts.HasProtectedSections;
     public bool HasNativeTextCombinations => combinationIds.Any;
-    public bool SupportsNewNoteTabs => layouts.SingleSection && layouts.Final?.Page.LinePitch is null
+    public bool SupportsNewNoteGeometry => layouts.SingleSection && layouts.Final?.Page.LinePitch is null
         && !pages.HasUnmappedPageWritingMode;
+    public bool SupportsNewNoteMinimumLine => SupportsNewNoteGeometry && !layouts.MultipleColumns;
     public IReadOnlyList<DocumentIndexEntryStyle?> IndexEntryStyles => indexes.EntryStyles;
     public bool PageWideFootnotes { get; private set; }
     private DocumentNote? noteBody;
