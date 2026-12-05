@@ -1489,11 +1489,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         if (worksheetScatter && secondaryYAxis is not null
             && (!automaticWorksheetScatter || smooth || secondarySeriesStart != 1 || series.Count != 2
                 || xAxis is null || xAxis.Reversed
-                || xAxis.Style is { Scale.Logarithmic: true } or { Ticks.MinorDivisor: not null }
+                || !SupportsDualScatterXScale(xAxis.Style)
                 || series[0].XCoordinates is not { } primaryDomain || primaryDomain.Count != series[0].Values.Count
                 || series[1].XCoordinates is not { } alternateDomain || alternateDomain.Count != series[1].Values.Count))
         {
-            context.Unsupported("A secondary scatter value axis requires automatic layout, one primary series followed by one secondary series, and one X value per Y value in each series. The visible X scale must be linear and forward with automatic minor spacing. The chart is omitted.");
+            context.Unsupported("A secondary scatter value axis requires automatic layout, one primary series followed by one secondary series, and one X value per Y value in each series. The visible X scale must be forward with automatic minor spacing. A logarithmic X scale requires two fixed bounds and automatic major spacing. The chart is omitted.");
             return null;
         }
         if (secondarySeriesStart is null && (secondaryYAxis is not null || secondaryXAxis is not null))
@@ -1548,6 +1548,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         };
 
         static bool HasDefaultColumnSpacing(ChartStyle? style) => style?.GapWidth is (null or 100) && style?.Overlap is (null or 0);
+
+        static bool SupportsDualScatterXScale(ChartStyle? style)
+            => style?.Ticks.MinorDivisor is null && (style is not { Scale.Logarithmic: true }
+                || style is { Scale.Minimum: > 0, Scale.Maximum: > 0, Ticks.MajorInterval: null });
 
         static bool SupportsDualDateIntervals(ChartDateIntervals? intervals)
         {

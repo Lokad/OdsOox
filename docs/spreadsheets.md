@@ -1559,7 +1559,8 @@ empty style sections and preserve the generator as a workbook application proper
   Two worksheet-linked scatter series can use shared or independent X ranges and separate value
   axes. Each series has one X value per Y value. The plot uses automatic layout with an implicit
   hidden X axis. Each bound and the major interval on the visible forward linear X scale can
-  be automatic or fixed. Minor spacing remains automatic.
+  be automatic or fixed. A forward logarithmic X scale uses base 10, two fixed positive bounds
+  and automatic major spacing. Minor spacing remains automatic.
   Unstacked lines and scatter allow gaps, connections or zeros for blanks, defaulting to gaps
   and connections respectively. Automatic worksheet-linked unstacked lines can use two independent value
   axes. Primary series precede secondary series, and both groups use one equally sized category

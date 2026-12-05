@@ -87,6 +87,32 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
             => (string?)axis.Element(NativeChart + "scaling")?.Element(NativeChart + field)?.Attribute("val");
     }
 
+    [Fact]
+    public async Task SecondaryScatterKeepsBoundedLogarithmicXScaleWithIndependentDomains()
+    {
+        using var source = await WithDualScatterAsync("1", "1000", null, "'Chart data'.B2:B4",
+            new XAttribute(Chart + "logarithmic", "true"));
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var axes = chart.Descendants(NativeChart + "valAx").ToArray();
+        var visible = axes[0];
+        var mirror = axes[2];
+        Assert.Equal("10", Setting(visible, "logBase"));
+        Assert.Equal("1", Setting(visible, "min"));
+        Assert.Equal("1000", Setting(visible, "max"));
+        Assert.Null(visible.Element(NativeChart + "majorUnit"));
+        Assert.Null(visible.Element(NativeChart + "minorUnit"));
+        Assert.Equal("1", (string?)mirror.Element(NativeChart + "delete")?.Attribute("val"));
+        Assert.Null(Setting(mirror, "logBase"));
+        Assert.Null(Setting(mirror, "min"));
+        Assert.Null(Setting(mirror, "max"));
+
+        static string? Setting(XElement axis, string field)
+            => (string?)axis.Element(NativeChart + "scaling")?.Element(NativeChart + field)?.Attribute("val");
+    }
+
     [Theory]
     [InlineData("logarithmic", "true", null)]
     [InlineData("reverse-direction", "true", null)]
