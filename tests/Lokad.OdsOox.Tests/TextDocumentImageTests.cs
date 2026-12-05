@@ -294,6 +294,12 @@ public sealed class TextDocumentImageTests
     internal static MemoryStream ImagePackage(string content, string automatic, string named, byte[] payload, string media, string path)
     {
         var output = Package(content, automatic, named);
+        AddImage(output, path, payload, media);
+        return output;
+    }
+
+    internal static void AddImage(MemoryStream output, string path, byte[] payload, string media)
+    {
         using (var zip = new ZipArchive(output, ZipArchiveMode.Update, true))
         {
             var manifest = Read(zip, "META-INF/manifest.xml");
@@ -305,7 +311,6 @@ public sealed class TextDocumentImageTests
             image.Write(payload);
         }
         output.Position = 0;
-        return output;
     }
 
     private static MemoryStream ChartPackage(bool content)

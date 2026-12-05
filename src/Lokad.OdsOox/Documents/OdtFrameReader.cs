@@ -30,6 +30,7 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
 
         var depth = reader.Depth;
         var image = false;
+        var canAddRasterFallback = false;
         var title = false;
         var description = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
@@ -37,14 +38,20 @@ internal sealed class OdtFrameReader(OdfPackage package, PackageImages images, D
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { return image; }
             if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { return false; }
             if (reader.NodeType != XmlNodeType.Element) { continue; }
-            if (!image && xml.Is(Draw, "image"))
+            if (xml.Is(Draw, "image"))
             {
-                if (reader.GetAttribute("href", DocumentLinks.Xlink) is not { } href
-                    || !HistoricalRaster(href, reader.GetAttribute("mime-type", Draw))
-                    || !EmbeddedImageLink(reader) || xml.FirstUnsupportedAttribute(ImageAttributes) is not null
+                if (reader.GetAttribute("href", DocumentLinks.Xlink) is not { } href) { return false; }
+
+                var media = reader.GetAttribute("mime-type", Draw);
+                var vector = !image && (media is null or "image/svg+xml")
+                    && href.EndsWith(".svg", StringComparison.OrdinalIgnoreCase);
+                var raster = (!image || canAddRasterFallback) && HistoricalRaster(href, media);
+                if (!(vector || raster) || !EmbeddedImageLink(reader)
+                    || xml.FirstUnsupportedAttribute(ImageAttributes) is not null
                     || !await ReadLeafAsync(false).ConfigureAwait(false))
                 { return false; }
                 image = true;
+                canAddRasterFallback = vector;
             }
             else if (!title && xml.Is(Svg, "title"))
             {

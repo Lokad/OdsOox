@@ -1164,6 +1164,61 @@ public sealed class DocumentDeletionTests
     public Task HistoricalJpegPicturesFollowTheRestoredNoteStory(string family, string path, string? declaredMedia, bool restored)
         => AssertHistoricalPicture(family, true, restored, path, TextDocumentImageTests.Jpeg, "image/jpeg", declaredMedia);
 
+    [Theory]
+    [InlineData("footnote", "svg", true)]
+    [InlineData("endnote", "svg-raster", true)]
+    [InlineData("footnote", "raster-svg", false)]
+    [InlineData("endnote", "svg-two-rasters", false)]
+    public async Task HistoricalSvgPicturesRetainTheirNativeStoryAndAuthoredFallback(string family, string order, bool restored)
+    {
+        const string svgPath = "Pictures/vector.svg";
+        const string rasterPath = "Pictures/image.png";
+        const string svg = "<draw:image xlink:href=\"Pictures/vector.svg\" draw:mime-type=\"image/svg+xml\"/>";
+        const string raster = "<draw:image xlink:href=\"Pictures/image.png\" draw:mime-type=\"image/png\"/>";
+        var images = order switch
+        {
+            "svg" => svg,
+            "svg-raster" => svg + raster,
+            "raster-svg" => raster + svg,
+            _ => svg + raster + raster
+        };
+        var picture = "<draw:frame draw:style-name=\"I\" text:anchor-type=\"as-char\" svg:width=\"30pt\" svg:height=\"18pt\">"
+            + images + "<svg:title>Retained vector</svg:title></draw:frame>";
+        var note = TextDocumentNoteTests.Note(family, "1", "<text:p>Before " + picture + " after.</text:p>", "");
+        var body = Content("<text:p>Before <text:change text:change-id='d'/> after.</text:p>",
+            Deletion($"<text:p>Removed {note} together.</text:p>"), null);
+        var vectorBytes = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures/features/svg-images.odt.parts/Pictures/vector.svg"));
+        var rasterBytes = TextDocumentImageTests.Png;
+        using var source = TextDocumentImageTests.ImagePackage(body, TextDocumentImageTests.InlineStyle, "", vectorBytes, "image/svg+xml", svgPath);
+        if (order != "svg") { TextDocumentImageTests.AddImage(source, rasterPath, rasterBytes, "image/png"); }
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        await DocumentOutputAssertions.Inspect(output, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var story = $"word/{family}s.xml";
+            if (!restored)
+            {
+                Assert.Null(zip.GetEntry(story));
+                return;
+            }
+
+            Assert.Equal("Before  after.", Text(ReadHistoricalNoteParagraph(zip, family)));
+            var drawings = DocumentPictures.Read(path, story);
+            Assert.Empty(drawings.Errors);
+            var image = Assert.Single(drawings.Placements);
+            Assert.Equal("Retained vector", image.Title);
+            Assert.Equal("image/svg+xml", image.Media);
+            Assert.Equal(SvgImageTests.Hash(vectorBytes), image.Sha256);
+            Assert.Equal(381000, image.Width);
+            Assert.Equal(228600, image.Height);
+            if (order == "svg-raster") { Assert.Equal(new PicturePart("image/png", SvgImageTests.Hash(rasterBytes)), image.Fallback); }
+            else { Assert.Null(image.Fallback); }
+        });
+        var diagnostic = restored ? "numbering later notes" : "cannot retain the note and its body";
+        Assert.Single(sink.Diagnostics, item => item.Message.Contains(diagnostic, StringComparison.Ordinal));
+    }
+
     private static async Task AssertHistoricalPicture(string family, bool inline, bool restored, string path, byte[] payload,
         string media, string? declaredMedia)
     {
