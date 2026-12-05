@@ -113,6 +113,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         var powerText = new PowerTextSites();
         (string? Parent, ComposedSwitch? Candidate) composedMappedSwitch = default;
         string? aggregateQuantileBlankChoice = null;
+        LookupSearchChoice? lookupSearchChoice = null;
         (MappedCall? Owner, (ComposedSwitch? Candidate, bool Seen) Sites) pendingMappedSwitch = default;
         composeMatrix = source.AsSpan(position).ContainsAny(MatrixOperandFunctionNames);
         var recalculate = false;
@@ -427,7 +428,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "ROW" or "COLUMN" => CompileLookupPositionQuery(call),
                         "ISFORMULA" or "ISREF" => CompileReferencePredicate(call),
                         Ifs or Switch => CompileBranches(call, projectedMathBranches, source.AsSpan(position + 1), ref composedSwitch, ref pendingMappedSwitch),
-                        XMatch or XLookup => CompileExtendedLookup(call),
+                        XMatch or XLookup => CompileExtendedLookup(call, source.AsSpan(position + 1), lookupSearchChoice),
                         "LOOKUP" => CompileVectorLookup(call),
                         Concatenate => CompileConcatenate(call),
                         "TODAY" or "NOW" => CompileCurrentDateTime(call),
@@ -451,6 +452,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     if (call.Name == "IF" && InAggregateQuantileArgument()
                         && IsAggregateQuantileBlankChoice(call) && ReferenceEquals(rendered, expression))
                     { aggregateQuantileBlankChoice = rendered; }
+                    if (call.Name == "IF" && ReadLookupSearchChoice(call, rendered) is { } searchChoice)
+                    { lookupSearchChoice = searchChoice; }
                     if (call.Name == "N" && call.Arguments is [var numeric] && IsLiveAuthoredCell(numeric)
                         && frames.Count != 0 && frames[^1].Mapped is { } criteria
                         && IsOrderedCriterionPosition(criteria))
@@ -891,6 +894,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         || HasFunctionSyntax(source, "LOOKUP("));
                 composedBranch |= function == "SUM" && (hasVectorLookupSyntax ??= HasFunctionSyntax(source, "LOOKUP("));
                 composedBranch |= function == "IF" && (HasTypedDatabaseSyntax() || InAggregateQuantileArgument());
+                composedBranch |= function == "IF" && InLookupSearchChoice();
                 composedBranch |= IsNativeReductionFunction(function) && (hasDatabaseSyntax ??=
                     MatchingSyntax == FormulaMatchSyntax.Literal && HasFunctionSyntax(source, "DSUM(")
                     || HasFunctionSyntax(source, "DCOUNT(") || HasFunctionSyntax(source, "DCOUNTA(")

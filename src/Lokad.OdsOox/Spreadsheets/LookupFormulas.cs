@@ -4,7 +4,23 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
-    private string? CompileExtendedLookup(MappedCall call)
+    private readonly record struct LookupSearchChoice(string Carrier, string Condition, int Forward);
+
+    private bool InLookupSearchChoice()
+        => frames.Count == 2 && frames[1].Mapped is { Opening: 0, Name: XMatch or XLookup } lookup
+            && lookup.Arguments.Count == (lookup.Name == XLookup ? 5 : 3) && IsCalcWorksheetFormula();
+
+    private LookupSearchChoice? ReadLookupSearchChoice(MappedCall call, string rendered)
+    {
+        if (!InLookupSearchChoice() || call.Arguments is not [var condition, var yes, var no]
+            || !IsDirectLocalFormulaCell(condition) || !TrySignedNumericLiteral(yes, out var first)
+            || first is not (-1 or 1) || !TrySignedNumericLiteral(no, out var second) || second != -first)
+        { return null; }
+
+        return new(rendered, Argument(condition), (int)first);
+    }
+
+    private string? CompileExtendedLookup(MappedCall call, ReadOnlySpan<char> remaining, LookupSearchChoice? searchChoice)
     {
         var lookup = call.Name == XLookup;
         var count = call.Arguments.Count;
@@ -17,7 +33,12 @@ internal sealed partial class OpenFormula
         if (!LiteralMode(firstMode, 0, out var match) || match is not (-1 or 0 or 1 or 2 or 3))
         { return UnsupportedReference("Extended lookup match mode requires a literal -1, 0, 1, 2 or 3."); }
         if (!LiteralMode(firstMode + 1, 1, out var search) || search is not (-2 or -1 or 1 or 2))
-        { return UnsupportedReference("Extended lookup search mode requires a literal -2, -1, 1 or 2."); }
+        {
+            if (match == 0 && !Empty(firstMode) && call.Opening == 0 && remaining.TrimStart().IsEmpty
+                && searchChoice is { } choice && CompileExtendedLookupDirection(call, choice) is { } live)
+            { return live; }
+            return UnsupportedReference("Extended lookup search mode requires a literal -2, -1, 1 or 2.");
+        }
         var pattern = match > 1;
         if (pattern && Math.Abs(search) == 2)
         { return UnsupportedReference("Wildcard and regular expression lookups require a linear search."); }
@@ -268,6 +289,70 @@ internal sealed partial class OpenFormula
         }
     }
 
+    private string? CompileExtendedLookupDirection(MappedCall call, LookupSearchChoice choice)
+    {
+        var lookup = call.Name == XLookup;
+        var (start, end) = Unwrap(call.Arguments[^1]);
+        if (end != start + 1 || !ReferenceEquals(tokens[start].Text, choice.Carrier)
+            || !IsDirectLocalFormulaCell(call.Arguments[0])
+            || SingleSheetFormulaColumn(call.Arguments[1]) is not { First.Sheet: null, Last.Sheet: null } source)
+        { return null; }
+
+        if (lookup && (SingleSheetFormulaColumn(call.Arguments[2]) is not { First.Sheet: null, Last.Sheet: null } result
+            || result.Last.Row - result.First.Row != source.Last.Row - source.First.Row
+            || !IsDirectLocalFormulaCell(call.Arguments[3])))
+        { return null; }
+
+        var key = Argument(call.Arguments[0]);
+        var keys = Argument(call.Arguments[1]);
+        var mode = choice.Carrier;
+        var name = lookup ? "XLOOKUP" : "XMATCH";
+        var returns = lookup ? Argument(call.Arguments[2]) : "";
+        var fallback = lookup ? Argument(call.Arguments[3]) : "";
+        var native = lookup ? FutureCall(name, [key, keys, returns, fallback, "0", mode])
+            : FutureCall(name, [key, keys, "0", mode]);
+        var references = lookup ? $"AND(ISREF({keys}),ISREF({returns}))" : $"ISREF({keys})";
+        var calc = $"IF(ISERROR({mode}),{mode},{GuardReferences(native)})";
+
+        var scope = new LetScope("_xlpm.lookup.", nested: false);
+        var branches = choice.Forward == 1 ? "1,-1" : "-1,1";
+        var direction = scope.Bind("direction", $"IF({choice.Condition}*1,{branches})");
+        var function = $"IF({direction}=1,15,14)";
+        var sequence = $"_xlfn.SEQUENCE(ROWS({keys}),COLUMNS({keys}),1,1)";
+        var includes = $"NOT(ISBLANK({keys}))*NOT(ISERROR({keys}))";
+        var filteredKeys = Filter(keys);
+        var filteredPositions = Filter(sequence);
+        var text = ExactTextLookupDivision($"({key})&\"\"", filteredKeys, filteredPositions);
+        var numbers = $"({NumericComparisonPredicate(keys, key + "*1", "=")})";
+        var search = new LetScope(scope.Prefix, nested: false);
+        var ordinal = search.Bind("ordinal", $"IF(OR(ISNUMBER({key}),ISLOGICAL({key})),"
+            + $"IFERROR({LookupExtreme(function, $"{sequence}/{numbers}")},0),IFERROR({LookupExtreme(function, text)},0))");
+        var body = $"IF({ordinal}=0,NA(),{ordinal})";
+        var failedKey = key;
+        if (lookup)
+        {
+            var values = new LetScope(scope.Prefix, nested: false);
+            var selected = values.Bind("selected", $"IF({ordinal}=0,{fallback},INDEX({returns},{ordinal},1))");
+            body = values.Finish(NumericLogicals(selected), logical: false, out _);
+            // Calc checks for an exact numeric zero before returning an
+            // error-valued key or the fallback.
+            var zero = LookupExtreme(maximum: true, $"1/({NumericComparisonPredicate(keys, "0", "=")})");
+            failedKey = $"IF(ISNUMBER({zero}),{key},{fallback})";
+        }
+
+        var excel = $"IF(ISERROR({key}),{failedKey},{search.Finish(body, logical: false, out _)})";
+        if (lookup) { excel = $$"""IF(ROWS({{keys}})=ROWS({{returns}}),{{excel}},VALUE("lookup size"))"""; }
+        excel = scope.Finish($"IF(ISERROR({direction}),{direction},{GuardReferences(excel)})", logical: false, out _);
+        var expression = $"IF({CalcRegexAvailable},{calc},{excel})";
+        if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
+        context.Unsupported($"The XLSX {name} keeps the direction cell editable. Calc has distinct invalid direction and edited range errors. XLSX uses #VALUE! for an invalid direction or unequal ranges and #REF! for removed key or result ranges.");
+        arrayFormula = true;
+        return expression;
+
+        string Filter(string value) => $"_xlfn._xlws.FILTER({value},{includes},0)";
+        string GuardReferences(string value) => $"IF(IFERROR({references},FALSE()),{value},{ReferenceErrorFormula})";
+    }
+
     private string CompileLookupPositionQuery(MappedCall call)
     {
         var expression = TokenText((call.Opening, tokens.Count)) + ")";
@@ -349,7 +434,7 @@ internal sealed partial class OpenFormula
         if (match == 0 || binary)
         {
             // The filtered array keeps the whole predicate in a scalar formula.
-            var exact = LookupExtreme(reverse, $"{positions}/EXACT({LookupUppercase(keys)},{LookupUppercase(key)})");
+            var exact = LookupExtreme(reverse, ExactTextLookupDivision(key, keys, positions));
             if (match == 0)
             {
                 // Editors that coerce logicals to digits in text functions
@@ -390,6 +475,9 @@ internal sealed partial class OpenFormula
 
     }
 
+    private static string ExactTextLookupDivision(string key, string keys, string positions)
+        => $"{positions}/EXACT({LookupUppercase(keys)},{LookupUppercase(key)})";
+
     private static string LookupUppercase(string value)
     {
         // Preserve Calc's sharp S and expand Latin ligatures before casing.
@@ -405,7 +493,10 @@ internal sealed partial class OpenFormula
     private static string LookupComparison(int mode) => mode switch { -1 => "<=", 1 => ">=", _ => "=" };
 
     private static string LookupExtreme(bool maximum, string operand)
-        => $"_xlfn.AGGREGATE({(maximum ? 14 : 15)},6,{operand},1)";
+        => LookupExtreme(maximum ? "14" : "15", operand);
+
+    private static string LookupExtreme(string function, string operand)
+        => $"_xlfn.AGGREGATE({function},6,{operand},1)";
 
     private bool ReturnsLookupArray((int Start, int End) argument)
     {

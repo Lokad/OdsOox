@@ -72,6 +72,57 @@ public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassF
     }
 
     [Theory]
+    [InlineData("XMATCH", "[.F2];[.A2:.A11];0;IF([.F3];1;-1)", "IF(F3*1,1,-1)")]
+    [InlineData("XLOOKUP", "[.F2];[.A2:.A11];[.B2:.B11];[.G2];0;IF([.F3];-1;1)", "IF(F3*1,-1,1)")]
+    public async Task CalcExactLookupKeepsTheLocalFirstOrLastControlLive(string name, string operands, string mode)
+    {
+        var formula = SpreadsheetFormulaTests.Cell($"of:=COM.MICROSOFT.{name}({operands})", "float", "999");
+        using var input = SpreadsheetFormulaTests.Input(formula, "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        using var refused = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, refused,
+            new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("keeps the direction cell editable", Assert.Single(strict.Diagnostics).Message);
+
+        input.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(Assert.Single(strict.Diagnostics).Message, Assert.Single(lossy.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        var expression = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)expression.Attribute("t"));
+        Assert.Contains($"_xlpm.lookup.direction,{mode},IF(ISERROR(_xlpm.lookup.direction)", expression.Value);
+        Assert.Contains("AGGREGATE(IF(_xlpm.lookup.direction=1,15,14),6,", expression.Value);
+        Assert.Contains($"_xlfn.{name}(F2,A2:A11", expression.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData("COM.MICROSOFT.XMATCH([.F2];[.A2:.A11];0;IF([.F3];2;-2))")]
+    [InlineData("1+COM.MICROSOFT.XMATCH([.F2];[.A2:.A11];0;IF([.F3];1;-1))")]
+    public async Task CalcExactLookupKeepsUnqualifiedDynamicSearchModesCached(string formula)
+    {
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + formula, "float", "999"), "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Null(cell.Element(S + "f"));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.Contains("search mode requires a literal", Assert.Single(sink.Diagnostics).Message);
+    }
+
+    [Theory]
     [InlineData("XMATCH(;[.B1:.B2])")]
     [InlineData("XLOOKUP(1;[.B1:.B2];)")]
     [InlineData("XLOOKUP(1;[.B1:.B2];[.C1:.C2];;0;1;1)")]
