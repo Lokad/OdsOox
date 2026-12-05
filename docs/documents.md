@@ -796,6 +796,9 @@ continuations. An immediate child can add a positive top margin and zero bottom 
 contextual spacing off. The first, numbered paragraph keeps its direct line spacing.
 On Return, a new footnote or endnote can inherit that named minimum line height into its
 ordinary repeating successor with the same margin and contextual spacing requirements.
+An ordinary repeating successor can keep an independent positive top margin, zero bottom
+margin and contextual spacing off with one inherited absolute left tab without a leader and
+fully inherited positive leading, trailing and first-line indents.
 
 - `NoGapAfterNoteNumber=true` keeps native spacing. Lossy conversion can drop the automatic
   gap and preserve the note, indent and authored whitespace. `FootnoteInColumnToPageEnd` uses

@@ -90,26 +90,38 @@ public sealed class NextParagraphStyleTests(NextParagraphStyleFixture fixture) :
     [InlineData("endnote", "EndnoteText", false, true)]
     public Task NoteInsertionRetainsNamedTabAndIndentOwnersInAnUnusedContinuation(
         string kind, string roleId, bool masked, bool roleCollision)
-        => VerifyFutureNoteTabOwners(kind, roleId, masked, roleCollision, paired: true, relative: false, emphasis: false);
+        => VerifyFutureNoteTabOwners(kind, roleId, masked, roleCollision, paired: true, relative: false, emphasis: false, localMargins: false);
 
     [Theory]
     [InlineData("footnote", "FootnoteText", false)]
     [InlineData("endnote", "EndnoteText", false)]
     [InlineData("footnote", "FootnoteText", true)]
     public Task NoteInsertionKeepsASingleAbsoluteStopAndNamedIndents(string kind, string roleId, bool relative)
-        => VerifyFutureNoteTabOwners(kind, roleId, masked: false, roleCollision: false, paired: false, relative: relative, emphasis: false);
+        => VerifyFutureNoteTabOwners(kind, roleId, masked: false, roleCollision: false, paired: false, relative: relative, emphasis: false, localMargins: false);
 
     [Theory]
     [InlineData("footnote", "FootnoteText", false)]
     [InlineData("endnote", "EndnoteText", false)]
     [InlineData("footnote", "FootnoteText", true)]
     public Task NoteInsertionKeepsNamedTabsAndIndentsWithLocalEmphasis(string kind, string roleId, bool masked)
-        => VerifyFutureNoteTabOwners(kind, roleId, masked, roleCollision: false, paired: true, relative: false, emphasis: true);
+        => VerifyFutureNoteTabOwners(kind, roleId, masked, roleCollision: false, paired: true, relative: false, emphasis: true, localMargins: false);
+
+    [Theory]
+    [InlineData("footnote", "FootnoteText", false, false)]
+    [InlineData("endnote", "EndnoteText", false, false)]
+    [InlineData("footnote", "FootnoteText", true, false)]
+    [InlineData("endnote", "EndnoteText", false, true)]
+    public Task NoteInsertionKeepsASingleAbsoluteStopWithIndependentLocalMargins(
+        string kind, string roleId, bool masked, bool paired)
+        => VerifyFutureNoteTabOwners(kind, roleId, masked, roleCollision: false, paired: paired,
+            relative: false, emphasis: false, localMargins: true);
 
     private static async Task VerifyFutureNoteTabOwners(
-        string kind, string roleId, bool masked, bool roleCollision, bool paired, bool relative, bool emphasis)
+        string kind, string roleId, bool masked, bool roleCollision, bool paired, bool relative, bool emphasis, bool localMargins)
     {
-        var local = masked ? """<style:paragraph-properties fo:margin-right="13pt"/>""" : "";
+        var localIndent = masked ? """fo:margin-right="13pt" """ : "";
+        var marginPair = localMargins ? """fo:margin-top="8pt" fo:margin-bottom="0pt" style:contextual-spacing="false" """ : "";
+        var local = masked || localMargins ? $"<style:paragraph-properties {localIndent}{marginPair}/>" : "";
         if (emphasis)
         { local += """<style:text-properties fo:font-weight="bold" fo:font-style="italic" fo:color="#5d1b42"/>"""; }
         var collision = roleCollision ? """<style:style style:name="Existing" style:display-name="Endnote Text" style:family="paragraph"/>""" : "";
@@ -158,7 +170,14 @@ public sealed class NextParagraphStyleTests(NextParagraphStyleFixture fixture) :
             var tabOwner = Style(styles, "Tabs");
             var bridge = Style(styles, "Bridge");
             var indentOwner = Style(styles, "Indents");
-            var qualifies = !masked && !roleCollision && !relative;
+            var qualifies = !masked && !roleCollision && !relative && !(localMargins && paired);
+            if (localMargins)
+            {
+                var properties = follows.Element(W + "pPr");
+                Assert.Equal("160", (string?)properties?.Element(W + "spacing")?.Attribute(W + "before"));
+                Assert.Equal("0", (string?)properties?.Element(W + "spacing")?.Attribute(W + "after"));
+                Assert.Equal("0", (string?)properties?.Element(W + "contextualSpacing")?.Attribute(W + "val"));
+            }
             Assert.Equal("288", (string?)Indent(indentOwner)?.Attribute(W + "left"));
             Assert.Equal("144", (string?)Indent(indentOwner)?.Attribute(W + "right"));
             Assert.Equal("72", (string?)Indent(indentOwner)?.Attribute(W + "firstLine"));
