@@ -21,6 +21,7 @@ internal sealed record NumberSignStyle(string Mask, string LocaleId, string? Non
     public NumberTextAffixes? TextAffixes { get; init; }
     public NumberSignSection Section { get; init; }
     public bool DirectColorReported { get; set; }
+    public bool DirectFallbackReported { get; set; }
     public bool WorksheetOnlyComposite { get; set; }
     public bool ThresholdAtOne { get; init; }
     public char CurrencyPrefixSpace { get; init; }
@@ -38,6 +39,7 @@ internal sealed record NumberSignStyle(string Mask, string LocaleId, string? Non
 internal sealed class SpreadsheetNumberFormats : IDisposable
 {
     private const string FrenchEuroUnit = "\\ [$€-40C]";
+    private const string BengaliTakaLocale = "[$-5000845]";
     private const string SwedishKronaUnit = "\\ [$kr-41D]";
     internal const string FrenchSpacedPercentage = "0.00\" \"%";
     private const string RegionalSeparatorLoss = "Excel uses its configured decimal and grouping separators in this regional sign picture.";
@@ -237,6 +239,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 Report(sign, UnsupportedFormatProperty);
                 Report(sign, UnsupportedFormatProperty);
                 if (sections.Zero is not null) { Report(sign, UnsupportedFormatProperty); }
+                if (sign.LocaleId == OdsNumberStyleReader.BengaliBangladeshLocale && definition.Kind == NumberFormatKind.Currency)
+                { Report(sign, OdsNumberStyleReader.UnsupportedDigitSystem); }
             }
             if (sign.NonnegativeStyle is null) { continue; }
             if (sign.Color != NumberSectionColor.None) { Report(sign, UnsupportedFormatProperty); }
@@ -272,7 +276,42 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         var negativePicture = negative.Picture.StandardCode.AsSpan(prefix.Length);
         var french = sign.LocaleId == OdsNumberStyleReader.FrenchLocale;
         var swedish = sign.LocaleId == OdsNumberStyleReader.SwedishLocale;
+        var taka = sign.LocaleId == OdsNumberStyleReader.BengaliBangladeshLocale;
         var localeZeroDash = french || swedish || sign.LocaleId == OdsNumberStyleReader.JapaneseLocale;
+        var negativePrefix = "";
+        if (taka)
+        {
+            if (positive.Kind != NumberFormatKind.Currency || positiveSign.Mask != negativeSign.Mask
+                || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red
+                || sections.Zero is not null) { return; }
+            switch (positiveSign.Mask)
+            {
+                case OdsNumberStyleReader.GroupedTakaPrefix:
+                    positivePicture = @"\৳#,##0.00";
+                    negativePicture = "\"(৳\"#,##0.00\\)";
+                    break;
+                case OdsNumberStyleReader.GroupedTakaSuffix:
+                    positivePicture = "#,##0.00\" ৳\"";
+                    negativePicture = "\\(#,##0.00\" ৳)\"";
+                    break;
+                case OdsNumberStyleReader.UngroupedTakaPrefix:
+                    positivePicture = @"\৳0.00";
+                    negativePicture = "\"(৳\"0.00\\)";
+                    break;
+                default: return;
+            }
+            if (definition.Kind == NumberFormatKind.Currency)
+            {
+                if (standalone != OdsNumberStyleReader.GroupedTakaPrefix || positiveSign.Mask != standalone) { return; }
+                zero = BengaliTakaLocale + positivePicture.ToString();
+            }
+            else
+            {
+                if (standalone != "\"–\"") { return; }
+                zero = @"\–";
+            }
+            prefix = negativePrefix = BengaliTakaLocale;
+        }
         if (localeZeroDash)
         {
             var mask = positiveSign.Mask;
@@ -308,11 +347,11 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             if (!swedish) { zero = "\\–"; }
         }
         var zeroColor = (zeroSign?.Color ?? NumberSectionColor.None).Token();
-        var composite = $"{positiveSign.Color.Token()}{prefix}{positivePicture};{negativeSign.Color.Token()}{negativePicture};{zeroColor}{zero}{text}";
+        var composite = $"{positiveSign.Color.Token()}{prefix}{positivePicture};{negativeSign.Color.Token()}{negativePrefix}{negativePicture};{zeroColor}{zero}{text}";
         if (composite.Length > 255) { return; }
         Admit(composite.Length);
         sign.Composite = composite;
-        sign.WorksheetOnlyComposite = localeZeroDash || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
+        sign.WorksheetOnlyComposite = taka || localeZeroDash || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
             || zeroColor.Length != 0 || percentageZero;
         sign.CompositeKind = positive.Kind;
         HasCompositeTextSections |= sign.TextAffixes is not null;
@@ -341,7 +380,16 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         if (definition.Sign is not { Composite: { } code } sign)
         {
             if (definition.Sign is { } standalone) { ReportParenthesisWidthFallback(standalone); }
-            if (definition.Sign is { IsVolatilePartner: true, Color: not NumberSectionColor.None, DirectColorReported: false } colored)
+            if (definition.Sign is { IsVolatilePartner: true, VolatileDiagnostic: { } diagnostic } partnerStyle
+                && partnerStyle.LocaleId == OdsNumberStyleReader.BengaliBangladeshLocale)
+            {
+                if (!partnerStyle.DirectFallbackReported)
+                {
+                    ReportVolatileFallback(partnerStyle, diagnostic);
+                    partnerStyle.DirectFallbackReported = true;
+                }
+            }
+            else if (definition.Sign is { IsVolatilePartner: true, Color: not NumberSectionColor.None, DirectColorReported: false } colored)
             {
                 Report(colored, UnsupportedFormatProperty);
                 colored.DirectColorReported = true;
@@ -373,7 +421,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         foreach (var definition in definitions.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (definition.Sign is { IsVolatilePartner: true, RetainedInComposite: false, VolatileDiagnostic: { } diagnostic } sign)
+            if (definition.Sign is { IsVolatilePartner: true, RetainedInComposite: false, DirectFallbackReported: false, VolatileDiagnostic: { } diagnostic } sign)
             { ReportVolatileFallback(sign, diagnostic); }
         }
     }
@@ -383,6 +431,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         Report(sign, diagnostic);
         ReportParenthesisWidthFallback(sign);
         if (sign is { Color: not NumberSectionColor.None, DirectColorReported: false }) { Report(sign, UnsupportedFormatProperty); }
+        if (sign.LocaleId == OdsNumberStyleReader.BengaliBangladeshLocale) { Report(sign, OdsNumberStyleReader.UnsupportedDigitSystem); }
     }
 
     private void ReportParenthesisWidthFallback(NumberSignStyle sign)

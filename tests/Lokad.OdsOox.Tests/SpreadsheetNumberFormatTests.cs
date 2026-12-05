@@ -842,22 +842,59 @@ public sealed class SpreadsheetNumberFormatTests
             Amount(positiveGrouped, "SE"), Amount(negativeGrouped, negativeCountry), red, expected, displayLoss);
     }
 
+    [Theory]
+    [InlineData(true, true, false, false, "–", true, """[$-5000845]\৳#,##0.00;[RED][$-5000845]"(৳"#,##0.00\);\–""")]
+    [InlineData(true, true, true, true, "–", true, """[$-5000845]#,##0.00" ৳";[RED][$-5000845]\(#,##0.00" ৳)";\–""")]
+    [InlineData(false, false, false, false, "–", true, """[$-5000845]\৳0.00;[RED][$-5000845]"(৳"0.00\);\–""")]
+    [InlineData(true, true, false, false, "", true, """[$-5000845]\৳#,##0.00;[RED][$-5000845]"(৳"#,##0.00\);[$-5000845]\৳#,##0.00""")]
+    [InlineData(true, false, false, false, "–", true, null)]
+    [InlineData(true, true, false, true, "–", true, null)]
+    [InlineData(true, true, false, false, "–", false, null)]
+    [InlineData(false, false, false, false, "", true, null)]
+    public Task BengaliTakaSectionsKeepMatchingPicturesAndIndependentZero(bool positiveGrouped, bool negativeGrouped,
+        bool positiveSuffix, bool negativeSuffix, string zeroText, bool red, string? expected)
+    {
+        const string transliteration = """
+             number:transliteration-format="১" number:transliteration-language="bn"
+             number:transliteration-country="BD" number:transliteration-style="short"
+            """;
+        const string symbol = """<number:currency-symbol number:language="bn" number:country="BD">৳</number:currency-symbol>""";
+        static string Amount(bool grouped, bool suffix)
+        {
+            var number = $"""<number:number number:decimal-places="2" number:grouping="{(grouped ? "true" : "false")}"/>""";
+            return suffix ? number + "<number:text> </number:text>" + symbol : symbol + number;
+        }
+        var numericZero = zeroText.Length == 0;
+        var zero = numericZero ? ("currency", Amount(positiveGrouped, positiveSuffix), transliteration)
+            : ("number", $"<number:text>{zeroText}</number:text>", "");
+        return AssertMappedZeroDash(("bn", "BD", numericZero ? "BDT" : null), "currency", zero,
+            Amount(positiveGrouped, positiveSuffix), Amount(negativeGrouped, negativeSuffix), red, expected, null, transliteration);
+    }
+
     private static async Task AssertMappedZeroDash((string Language, string Country, string? Unit) locale,
         (string Family, string Fields) zero, string positiveAmount, string negativeAmount, bool red, string? expected, string? displayLoss = null)
     {
         var family = locale.Unit is null ? "percentage" : "currency";
+        await AssertMappedZeroDash(locale, family, (zero.Family, zero.Fields, ""), positiveAmount, negativeAmount,
+            red, expected, displayLoss, "");
+    }
+
+    private static async Task AssertMappedZeroDash((string Language, string Country, string? Unit) locale, string family,
+        (string Family, string Fields, string Attributes) zero, string positiveAmount, string negativeAmount, bool red,
+        string? expected, string? displayLoss, string branchAttributes)
+    {
         var paint = red ? """<style:text-properties fo:color="#ff0000"/>""" : "";
         var named = $"""
             <office:styles>
-              <number:{family}-style style:name="Positive" style:volatile="true" number:language="{locale.Language}" number:country="{locale.Country}">
+              <number:{family}-style style:name="Positive" style:volatile="true" number:language="{locale.Language}" number:country="{locale.Country}"{branchAttributes}>
                 {positiveAmount}
               </number:{family}-style>
-              <number:{family}-style style:name="Negative" style:volatile="true" number:language="{locale.Language}" number:country="{locale.Country}">
+              <number:{family}-style style:name="Negative" style:volatile="true" number:language="{locale.Language}" number:country="{locale.Country}"{branchAttributes}>
                 {paint}<number:text>(</number:text>
                 {negativeAmount}
                 <number:text>)</number:text>
               </number:{family}-style>
-              <number:{zero.Family}-style style:name="Zero" number:language="{locale.Language}" number:country="{locale.Country}">
+              <number:{zero.Family}-style style:name="Zero" number:language="{locale.Language}" number:country="{locale.Country}"{zero.Attributes}>
                 {zero.Fields}
                 <style:map style:condition="value()&gt;0" style:apply-style-name="Positive"/>
                 <style:map style:condition="value()&lt;0" style:apply-style-name="Negative"/>
