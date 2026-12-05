@@ -9,7 +9,7 @@ internal sealed record DocumentNote(int Id, bool Endnote, XmlSourcePosition Posi
 // Retains identities and numbering settings, never complete note bodies. Bodies are
 // replayed from the borrowed package after the main document has been written.
 [Flags]
-internal enum HistoricalNoteKinds { None = 0, Automatic = 1, Custom = 2 }
+internal enum HistoricalNoteKinds { None = 0, Automatic = 1, Custom = 2, List = 4 }
 
 internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext context, string? generator) : IDisposable
 {
@@ -36,6 +36,9 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
     private bool KeepsFutureEndnoteNumbering => authoredFutureEndnoteNumbering && !Endnotes;
     public NoteSettings Settings(bool endnote) => settings[endnote ? 1 : 0] ?? (endnote ? DefaultEndnote : DefaultFootnote);
     public IReadOnlyList<DocumentNote> At(XmlSourcePosition position) => notes.TryGetValue(position, out var found) ? found : [];
+    public int Count => count;
+    public IEnumerable<DocumentNote> ReferenceOrder(bool endnote)
+        => notes.Values.SelectMany(static group => group).Where(note => note.Endnote == endnote).OrderBy(static note => note.Id);
     public void Observe(XmlPart xml)
     { if (Class(xml.Reader.GetAttribute("note-class", OdfPackage.Text))) { Endnotes = true; } else { footnoteBodies = true; } }
 
@@ -179,17 +182,56 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
         async Task<bool> ReadBodyAsync()
         {
             var bodyDepth = reader.Depth;
+            var hasContent = false;
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == bodyDepth) { return hasContent; }
+                if (reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) { continue; }
+                if (xml.Is(OdfPackage.Text, "list"))
+                {
+                    if (!await ReadListAsync().ConfigureAwait(false)) { return false; }
+                    kind |= HistoricalNoteKinds.List;
+                }
+                else if (!await ReadParagraphAsync().ConfigureAwait(false)) { return false; }
+                hasContent = true;
+            }
+            return false;
+        }
+
+        async Task<bool> ReadListAsync()
+        {
+            if (reader.IsEmptyElement || reader.GetAttribute("style-name", OdfPackage.Text) is not { Length: > 0 }
+                || xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is not null) { return false; }
+            var listDepth = reader.Depth;
+            var hasItem = false;
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == listDepth) { return hasItem; }
+                if (reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) { continue; }
+                if (!xml.Is(OdfPackage.Text, "list-item") || reader.IsEmptyElement
+                    || xml.FirstUnsupportedAttribute() is not null || !await ReadItemAsync().ConfigureAwait(false)) { return false; }
+                hasItem = true;
+            }
+            return false;
+        }
+
+        async Task<bool> ReadItemAsync()
+        {
+            var itemDepth = reader.Depth;
             var hasParagraph = false;
             while (await xml.ReadAsync().ConfigureAwait(false))
             {
-                if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == bodyDepth) { return hasParagraph; }
+                if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == itemDepth) { return hasParagraph; }
                 if (reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) { continue; }
-                if (!xml.Is(OdfPackage.Text, "p") || xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is not null
-                    || !await ReadTextAsync(true).ConfigureAwait(false)) { return false; }
+                if (hasParagraph || !await ReadParagraphAsync().ConfigureAwait(false)) { return false; }
                 hasParagraph = true;
             }
             return false;
         }
+
+        async Task<bool> ReadParagraphAsync()
+            => xml.Is(OdfPackage.Text, "p") && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null
+                && await ReadTextAsync(true).ConfigureAwait(false);
 
         async Task<bool> ReadTextAsync(bool allowInline)
         {

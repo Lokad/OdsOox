@@ -712,7 +712,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     {
                         await Start(writer, kind).ConfigureAwait(false); await Attribute(writer, "id", Invariant(note.Id)).ConfigureAwait(false);
                         await reader.WriteNoteBodyAsync(xml, writer, note).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
-                    }).ConfigureAwait(false);
+                    }, respectReferenceOrder: true).ConfigureAwait(false);
                 }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }).ConfigureAwait(false);

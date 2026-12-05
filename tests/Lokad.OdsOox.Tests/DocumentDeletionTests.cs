@@ -743,6 +743,82 @@ public sealed class DocumentDeletionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task HistoricalNoteListsHaveIndependentNativeNumbering(bool nested)
+    {
+        const string styles = """
+            <office:styles>
+              <text:list-style style:name="Decimal">
+                <text:list-level-style-number text:level="1" style:num-format="1" style:num-suffix="."/>
+              </text:list-style>
+              <text:list-style style:name="Bullet">
+                <text:list-level-style-bullet text:level="1" text:bullet-char="•"/>
+              </text:list-style>
+            </office:styles>
+            """;
+        const string nestedList = "<text:list text:style-name='Decimal'><text:list-item><text:p>Nested</text:p></text:list-item></text:list>";
+        string Body(string name, bool nest) => $"<text:list text:style-name='{name}'>"
+            + $"<text:list-item><text:p>{name} first</text:p>{(nest ? nestedList : "")}</text:list-item>"
+            + $"<text:list-item><text:p>{name} second</text:p></text:list-item></text:list>";
+        var numbered = TextDocumentNoteTests.Note("footnote", "1", Body("Decimal", nested), "");
+        var bullets = TextDocumentNoteTests.Note("endnote", "1", Body("Bullet", false), "");
+        var precedingFoot = TextDocumentNoteTests.Note("footnote", "1", "<text:p>Earlier footnote</text:p>", "");
+        var followingFoot = TextDocumentNoteTests.Note("footnote", "3", "<text:p>Later footnote</text:p>", "");
+        var precedingEnd = TextDocumentNoteTests.Note("endnote", "1", "<text:p>Earlier endnote</text:p>", "");
+        var followingEnd = TextDocumentNoteTests.Note("endnote", "3", "<text:p>Later endnote</text:p>", "");
+        var content = Content($"<text:p>Before {precedingFoot}{precedingEnd}<text:change text:change-id='d'/>{followingFoot}{followingEnd}After</text:p>",
+            Deletion($"<text:p>Removed {numbered}<text:s/>{bullets}</text:p>"), null);
+        using var input = Package(content, "", styles);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            if (nested)
+            {
+                Assert.Equal(2, document.Descendants(W + "footnoteReference").Count());
+                Assert.Equal(2, document.Descendants(W + "endnoteReference").Count());
+                return;
+            }
+
+            var deletion = Assert.Single(document.Descendants(W + "del"));
+            var numbering = Read(zip, "word/numbering.xml");
+            var decimalNumber = VerifyList("footnote", "Decimal", "decimal");
+            var bulletNumber = VerifyList("endnote", "Bullet", "bullet");
+            Assert.NotEqual(decimalNumber, bulletNumber);
+
+            string? VerifyList(string family, string name, string expectedFormat)
+            {
+                var anchor = Assert.Single(deletion.Descendants(W + (family + "Reference")));
+                var id = (string?)anchor.Attribute(W + "id");
+                var notes = Read(zip, $"word/{family}s.xml").Root!.Elements(W + family)
+                    .Where(n => n.Attribute(W + "type") is null).ToArray();
+                var referenceIds = document.Descendants(W + (family + "Reference")).Select(n => (string?)n.Attribute(W + "id"));
+                Assert.Equal(referenceIds, notes.Select(n => (string?)n.Attribute(W + "id")));
+                var note = Assert.Single(notes, n => (string?)n.Attribute(W + "id") == id);
+                Assert.All(notes.Where(n => n != note), n => Assert.Empty(n.Descendants(W + "numPr")));
+                Assert.Equal(new[] { name + " first", name + " second" }, note.Elements(W + "p").Select(Text));
+                var number = Assert.Single(note.Descendants(W + "numId").Select(n => (string?)n.Attribute(W + "val")).Distinct());
+                Assert.Equal(2, note.Descendants(W + "numId").Count());
+                var instance = Assert.Single(numbering.Descendants(W + "num"), n => (string?)n.Attribute(W + "numId") == number);
+                var abstractId = (string?)instance.Element(W + "abstractNumId")?.Attribute(W + "val");
+                var definition = Assert.Single(numbering.Descendants(W + "abstractNum"),
+                    n => (string?)n.Attribute(W + "abstractNumId") == abstractId);
+                var level = Assert.Single(definition.Elements(W + "lvl"), n => (string?)n.Attribute(W + "ilvl") == "0");
+                Assert.Equal(expectedFormat, (string?)level.Element(W + "numFmt")?.Attribute(W + "val"));
+                return number;
+            }
+        });
+        if (nested)
+        {
+            Assert.Equal(2, sink.Diagnostics.Count(diagnostic =>
+                diagnostic.Message.Contains("This tracked deletion cannot retain the note and its body.", StringComparison.Ordinal)));
+        }
+        else { Assert.Contains("numbering later notes", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task HistoricalNoteInOneNamedSpanRetainsAnchorFormatting(bool nested)
     {
         const string style = """

@@ -117,6 +117,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private LinkedTextFrames? linkedFrames;
     private TextFrameBindings? frameBindings;
     private bool noteMarkerPending;
+    private bool historicalNoteLists;
     private bool canKeepResolvedCommentThread;
     private bool canKeepLegacyMixedRange;
     private bool hasInlineEquation;
@@ -1643,6 +1644,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     }
                     else if (historicalNotes != HistoricalNoteKinds.None)
                     {
+                        historicalNoteLists |= (historicalNotes & HistoricalNoteKinds.List) != 0;
                         if ((historicalNotes & HistoricalNoteKinds.Automatic) != 0)
                         {
                             context.Unsupported(body.Source.Positions.Notes.Count == 1
@@ -2401,7 +2403,21 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             }
         }).ConfigureAwait(false);
     }
-    public async Task VisitNotesAsync(bool endnote, Func<XmlPart, DocumentNote, Task> visit)
+    public Task VisitNotesAsync(bool endnote, Func<XmlPart, DocumentNote, Task> visit, bool respectReferenceOrder = false)
+        => respectReferenceOrder && historicalNoteLists
+            ? VisitNotesInReferenceOrderAsync(endnote, visit)
+            : ScanNotePositionsAsync(endnote, async (xml, found) =>
+            {
+                if (found.Count == 1) { await VisitNoteBodyAsync(xml, found[0], visit).ConfigureAwait(false); }
+                else
+                {
+                    using var snapshot = new OdtSourceSnapshot(budget, context);
+                    await snapshot.CaptureAsync(xml).ConfigureAwait(false);
+                    foreach (var note in found) { await ReplayNoteAsync(snapshot, note, visit).ConfigureAwait(false); }
+                }
+            });
+
+    private async Task ScanNotePositionsAsync(bool endnote, Func<XmlPart, IReadOnlyList<DocumentNote>, Task> visit)
     {
         await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
         await using var xml = new XmlPart(stream, budget, context);
@@ -2414,35 +2430,81 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             else if (xml.Is(OdfPackage.Text, "note"))
             {
                 var found = Notes.At(xml.NotePosition);
-                if (found.Count == 0 || found[0].Endnote != endnote)
-                {
-                    await xml.SkipElementAsync().ConfigureAwait(false);
-                    continue;
-                }
-                if (found.Count == 1) { await Body(xml, found[0]).ConfigureAwait(false); }
-                else
-                {
-                    using var snapshot = new OdtSourceSnapshot(budget, context);
-                    await snapshot.CaptureAsync(xml).ConfigureAwait(false);
-                    foreach (var note in found)
-                    {
-                        context.Part = "content.xml";
-                        await using var replay = new XmlPart(snapshot.Open(), budget, context, snapshot.Positions);
-                        await replay.ReadAsync().ConfigureAwait(false);
-                        await Body(replay, note).ConfigureAwait(false);
-                    }
-                }
+                if (found.Count == 0 || found[0].Endnote != endnote) { await xml.SkipElementAsync().ConfigureAwait(false); }
+                else { await visit(xml, found).ConfigureAwait(false); }
             }
         }
-        async Task Body(XmlPart source, DocumentNote note)
+    }
+
+    private async Task VisitNotesInReferenceOrderAsync(bool endnote, Func<XmlPart, DocumentNote, Task> visit)
+    {
+        // Writer may apply a historical list to a live note if its entry appears
+        // before that live note in the DOCX story. Stream in reference order and
+        // retain only source elements that arrive before their turn.
+        using var deferredMemory = context.Reserve(budget, Notes.Count * 112L);
+        using var order = Notes.ReferenceOrder(endnote).GetEnumerator();
+        var deferred = new Dictionary<XmlSourcePosition, (OdtSourceSnapshot Snapshot, int Remaining)>();
+        var hasNext = order.MoveNext();
+        try
         {
-            var depth = source.Reader.Depth;
-            while (await source.ReadAsync().ConfigureAwait(false))
+            await ScanNotePositionsAsync(endnote, async (xml, found) =>
             {
-                if (source.Reader.NodeType == XmlNodeType.EndElement && source.Reader.Depth == depth) { break; }
-                if (source.Is(OdfPackage.Text, "note-body")) { await visit(source, note).ConfigureAwait(false); }
-                else if (source.Reader.NodeType == XmlNodeType.Element) { await source.SkipElementAsync().ConfigureAwait(false); }
-            }
+                if (hasNext && found.Count == 1 && found[0].Id == order.Current.Id)
+                {
+                    await VisitNoteBodyAsync(xml, found[0], visit).ConfigureAwait(false);
+                    hasNext = order.MoveNext();
+                }
+                else
+                {
+                    var snapshot = new OdtSourceSnapshot(budget, context);
+                    try
+                    {
+                        await snapshot.CaptureAsync(xml).ConfigureAwait(false);
+                        deferred.Add(found[0].Position, (snapshot, found.Count));
+                    }
+                    catch
+                    {
+                        snapshot.Dispose();
+                        throw;
+                    }
+                }
+                while (hasNext && deferred.TryGetValue(order.Current.Position, out var item))
+                {
+                    var note = order.Current;
+                    await ReplayNoteAsync(item.Snapshot, note, visit).ConfigureAwait(false);
+                    if (item.Remaining == 1)
+                    {
+                        deferred.Remove(note.Position);
+                        item.Snapshot.Dispose();
+                    }
+                    else { deferred[note.Position] = (item.Snapshot, item.Remaining - 1); }
+                    hasNext = order.MoveNext();
+                }
+            }).ConfigureAwait(false);
+            if (hasNext) { context.Invalid("The note body could not be replayed in reference order."); }
+        }
+        finally
+        {
+            foreach (var item in deferred.Values) { item.Snapshot.Dispose(); }
+        }
+    }
+
+    private async Task ReplayNoteAsync(OdtSourceSnapshot snapshot, DocumentNote note, Func<XmlPart, DocumentNote, Task> visit)
+    {
+        context.Part = "content.xml";
+        await using var replay = new XmlPart(snapshot.Open(), budget, context, snapshot.Positions);
+        await replay.ReadAsync().ConfigureAwait(false);
+        await VisitNoteBodyAsync(replay, note, visit).ConfigureAwait(false);
+    }
+
+    private static async Task VisitNoteBodyAsync(XmlPart source, DocumentNote note, Func<XmlPart, DocumentNote, Task> visit)
+    {
+        var depth = source.Reader.Depth;
+        while (await source.ReadAsync().ConfigureAwait(false))
+        {
+            if (source.Reader.NodeType == XmlNodeType.EndElement && source.Reader.Depth == depth) { break; }
+            if (source.Is(OdfPackage.Text, "note-body")) { await visit(source, note).ConfigureAwait(false); }
+            else if (source.Reader.NodeType == XmlNodeType.Element) { await source.SkipElementAsync().ConfigureAwait(false); }
         }
     }
 
