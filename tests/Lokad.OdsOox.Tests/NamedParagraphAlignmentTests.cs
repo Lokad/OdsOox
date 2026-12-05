@@ -405,6 +405,58 @@ public sealed class NamedParagraphAlignmentTests
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task CenteredBodyParagraphsKeepIndependentNamedSpacing(bool contextual, bool masked)
+    {
+        const string centered = """
+            <style:style style:name="Owner" style:family="paragraph">
+              <style:paragraph-properties fo:text-align="center" style:writing-mode="lr-tb"/>
+            </style:style>
+            <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner"/>
+            """;
+        var parent = masked ? """style:parent-style-name="Owner" """ : "";
+        var named = centered + $"""
+            <style:style style:name="Spaced" style:family="paragraph" style:parent-style-name="Owner">
+              <style:paragraph-properties fo:margin-top="8pt" fo:margin-bottom="5pt" style:contextual-spacing="{(contextual ? "true" : "false")}"/>
+            </style:style>
+            <style:style style:name="Left" style:family="paragraph" {parent}>
+              <style:paragraph-properties fo:text-align="left"/>
+            </style:style>
+            """;
+        const string body = Body + """
+            <text:p text:style-name="Spaced">spaced</text:p>
+            <text:p text:style-name="Left">left control</text:p>
+            """;
+        using var source = Package(body, "", Styles(named));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var doc = Read(zip, "word/document.xml");
+        var owner = Style(styles, "Owner");
+        var spaced = Style(styles, "Spaced");
+        var left = Style(styles, "Left");
+        var paragraph = Paragraph(doc, "spaced");
+        var local = spaced.Element(W + "pPr");
+        Assert.Equal("center", Value(owner, "jc"));
+        Assert.Equal("left", Value(left, "jc"));
+        Assert.Equal(Id(left), Value(Paragraph(doc, "left control"), "pStyle"));
+        Assert.Equal("left", Value(Paragraph(doc, "left control"), "jc"));
+        Assert.Equal(Id(owner), (string?)spaced.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal("160", (string?)local?.Element(W + "spacing")?.Attribute(W + "before"));
+        Assert.Equal("100", (string?)local?.Element(W + "spacing")?.Attribute(W + "after"));
+        Assert.Equal(contextual ? "1" : "0", Value(spaced, "contextualSpacing"));
+        var inherits = !contextual && !masked;
+        Assert.Equal(inherits ? null : "center", Value(spaced, "jc"));
+        Assert.Equal(inherits ? null : "center", Value(paragraph, "jc"));
+        if (!contextual)
+        {
+            Assert.Equal(Id(spaced), Value(paragraph, "pStyle"));
+            Assert.Equal(inherits ? null : "0", Value(paragraph, "contextualSpacing"));
+        }
+    }
+
+    [Theory]
     [InlineData("left", false, false, true)]
     [InlineData("left", false, true, true)]
     [InlineData("left", true, false, false)]

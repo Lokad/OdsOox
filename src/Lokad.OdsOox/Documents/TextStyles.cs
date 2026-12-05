@@ -316,7 +316,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public TextStyleDefinition? NamedAlignmentOwner { get; set; }
     public bool HasPlainNamedRightAlignmentChain { get; set; }
     public NamedAlignmentOverrides AlignmentOverrides { get; set; }
-    public bool HasNamedRightSpacingChild { get; set; }
+    public bool HasNamedAlignmentSpacingChild { get; set; }
     public bool HasPlainNamedAlignmentChild { get; set; }
     public NamedAlignmentUse InheritedNamedAlignment { get; set; }
     public NamedAlignmentGraph AlignmentGraph { get; set; }
@@ -730,7 +730,7 @@ internal sealed class TextStyles : IDisposable
     public NamedAlignmentUse UseNamedAlignment(TextStyleDefinition? definition, WordStyleFormat format)
     {
         if (definition is not { NamedAlignmentOwner: { HasPlainNamedAlignmentChild: true } owner }
-            || owner.AlignmentOverrides != NamedAlignmentOverrides.None && !HasEditablePhysicalRightSpacing(owner)
+            || owner.AlignmentOverrides != NamedAlignmentOverrides.None && !HasEditableNamedAlignmentSpacing(owner)
             || definition.Key.Scope != TextStyleScope.Named && !definition.AuthorsPairedMarginsForAlignment)
         { return NamedAlignmentUse.None; }
         var use = ResolveNamedAlignmentUse(definition, owner, format, out var followsGraph);
@@ -764,21 +764,21 @@ internal sealed class TextStyles : IDisposable
             && (format.Paragraph.Alignment, format.Paragraph.Direction) == (owner.Patch.Paragraph.Alignment, direction);
         var plainPath = (indented || logical) && owner.AlignmentGraph != NamedAlignmentGraph.None
             && definition.AlignmentPath != NamedAlignmentPath.None;
-        var rightSpacing = HasEditablePhysicalRightSpacing(owner);
+        var namedSpacing = HasEditableNamedAlignmentSpacing(owner);
         var localSpacing = false;
         if (!ReferenceEquals(definition, owner))
         {
-            localSpacing = rightSpacing && IsNamedRightSpacingChild(definition, owner);
+            localSpacing = namedSpacing && IsNamedAlignmentSpacingChild(definition, owner);
             if (definition.Patch != WordStyleFormat.Empty && !localSpacing
                 && !(logical && plainPath && definition.AuthorsPairedMarginsForAlignment)
                 || indented && definition.IndentOwnership != StyleIndentOwnership.NamedChild)
             { return NamedAlignmentUse.None; }
             if (definition.Parent != owner.Key.Name && !plainPath) { return NamedAlignmentUse.None; }
         }
-        followsGraph = plainPath || rightSpacing;
+        followsGraph = plainPath || namedSpacing;
         if (localSpacing) { return NamedAlignmentUse.AlignmentAndContextualSpacing; }
         // A right-aligned style can reload as logical end, so keep its explicit LTR direction.
-        if (followsGraph && owner.Patch.Paragraph.Alignment == "center") { return NamedAlignmentUse.AlignmentIndentsAndDirection; }
+        if (plainPath && owner.Patch.Paragraph.Alignment == "center") { return NamedAlignmentUse.AlignmentIndentsAndDirection; }
         if (localDirection) { return NamedAlignmentUse.AlignmentWithLocalDirection; }
         return indented ? NamedAlignmentUse.AlignmentAndIndents : NamedAlignmentUse.Alignment;
     }
@@ -1186,9 +1186,9 @@ internal sealed class TextStyles : IDisposable
                 else
                 {
                     var plainNamed = item.Key.Scope == TextStyleScope.Named && patch == WordStyleFormat.Empty;
-                    if (hasPlainNamedRightAlignmentChain && namedAlignmentOwner is { } rightOwner
-                        && IsNamedRightSpacingChild(item, rightOwner) && SupportsNamedAlignment(result))
-                    { rightOwner.HasNamedRightSpacingChild = true; }
+                    if (namedAlignmentOwner is { Patch.Paragraph.Alignment: "center" or "right" } spacingOwner
+                        && IsNamedAlignmentSpacingChild(item, spacingOwner) && SupportsNamedAlignment(result))
+                    { spacingOwner.HasNamedAlignmentSpacingChild = true; }
                     hasPlainNamedRightAlignmentChain &= plainNamed;
                     if (plainNamed && namedAlignmentOwner is not null && item.Parent == namedAlignmentOwner.Key.Name)
                     { namedAlignmentOwner.HasPlainNamedAlignmentChild = true; }
@@ -1284,11 +1284,12 @@ internal sealed class TextStyles : IDisposable
         && format.Paragraph is { KeepNext: not true, Orphans: <= 1, Widows: <= 1,
             LineSpacing: { Rule: WordLineSpacingRule.Exact, HasCompetingLeading: false } };
 
-    private static bool HasEditablePhysicalRightSpacing(TextStyleDefinition owner)
-        => owner is { HasNamedRightSpacingChild: true, AlignmentOverrides: NamedAlignmentOverrides.LeftReset,
-            Patch.Paragraph: { Alignment: "right", Direction: ParagraphDirection.LeftToRight } };
+    private static bool HasEditableNamedAlignmentSpacing(TextStyleDefinition owner)
+        => owner is { HasNamedAlignmentSpacingChild: true, Patch.Paragraph.Direction: ParagraphDirection.LeftToRight }
+            && owner is { Patch.Paragraph.Alignment: "center", AlignmentOverrides: NamedAlignmentOverrides.None }
+                or { Patch.Paragraph.Alignment: "right", AlignmentOverrides: NamedAlignmentOverrides.LeftReset };
 
-    private static bool IsNamedRightSpacingChild(TextStyleDefinition definition, TextStyleDefinition owner)
+    private static bool IsNamedAlignmentSpacingChild(TextStyleDefinition definition, TextStyleDefinition owner)
         => definition.Parent == owner.Key.Name && definition.PlainNamedLineChild
             && definition.Patch.Paragraph is { Before: > 0, After: > 0, ContextualSpacing: false } local
             && definition.Patch == WordStyleFormat.Empty with
