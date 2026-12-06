@@ -286,24 +286,13 @@ internal sealed partial class OpenFormula
         bool HasPairedValueArea()
         {
             if (columns) { return IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height; }
-            if (AlignedCriteriaArea(firstArea, call.Arguments[0]) is not { } valueArea) { return false; }
-            var valueRows = valueArea.Last.Row - valueArea.First.Row + 1;
-            var valueColumns = valueArea.Last.Column - valueArea.First.Column + 1;
-            return (long)valueRows * valueColumns <= SheetGeometry.MaxRows;
+            return IsBoundedAlignedCriteriaArea(firstArea, call.Arguments[0]);
         }
 
         string ReduceArea()
         {
-            var rows = scope.Bind("rows", $"ROWS({basis})");
-            var total = scope.Bind("size", $"{rows}*COLUMNS({basis})");
-            const string point = "_xlpm.numeric.point";
             const string data = "_xlpm.val";
-            var indices = $"MOD({point},{rows})+1,INT({point}/{rows})+1";
-            // Calc visits columns first for the first selected error and the numeric fold.
-            // Keep the MAP binding with the criterion matcher so Calc can reopen its invocation.
-            var value = SelectedCriteriaValues(PairAt(indices), $"INDEX({basis},{indices})");
-            var item = FutureCall("LAMBDA", [point, value]);
-            scope.BindName(data, $"_xlfn.MAP(_xlfn.SEQUENCE({total},1,0),{item})");
+            BindSelectedCriteriaArea(scope, basis, data, PairAt);
             return call.Name is MinIfs or MaxIfs
                 ? CompileSelectedExtremum(call.Name, data, data, "_xlpm.firsterr")
                 : $"_xlfn.LET({CompileSelectedCriteriaSumOrAverage(call.Name, data, data)})";
@@ -329,14 +318,23 @@ internal sealed partial class OpenFormula
             && left.Last.Column - left.First.Column == right.Last.Column - right.First.Column ? left : null;
     }
 
+    private bool IsBoundedAlignedCriteriaArea((int Start, int End) first, (int Start, int End) second)
+        => AlignedCriteriaArea(first, second) is { } area
+            && (long)(area.Last.Row - area.First.Row + 1) * (area.Last.Column - area.First.Column + 1) <= SheetGeometry.MaxRows;
+
     private string? TryCompileMixedLiveNumericCriteria(MappedCall call, int offset, string basis)
     {
+        if (!IsMultipleCriteria(call.Name) || call.Arguments.Count != offset + 4 || !IsCalcWorksheetFormula())
+        { return null; }
+
         var count = offset == 0;
-        if (call.Name is not ("COUNTIFS" or "SUMIFS" or "AVERAGEIFS") || call.Arguments.Count != offset + 4
-            || !IsCalcWorksheetFormula()
-            || !IsLocalCriteriaVector(call.Arguments[offset], out var height)
-            || !IsLocalCriteriaVector(call.Arguments[offset + 2], out var secondHeight) || secondHeight != height
-            || !count && (!IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) || valueHeight != height))
+        var firstArea = call.Arguments[offset];
+        var secondArea = call.Arguments[offset + 2];
+        var columns = IsLocalCriteriaVector(firstArea, out var height)
+            && IsLocalCriteriaVector(secondArea, out var secondHeight) && secondHeight == height
+            && (count || IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height);
+        if (!columns && (call.Name is not (MinIfs or MaxIfs)
+            || AlignedCriteriaArea(firstArea, secondArea) is null || !IsBoundedAlignedCriteriaArea(firstArea, call.Arguments[0])))
         { return null; }
 
         var equality = ReadBareNumericCriterion(call, offset + 1);
@@ -352,9 +350,13 @@ internal sealed partial class OpenFormula
         var (exactRange, orderedRange) = equalityFirst ? (firstRange, secondRange) : (secondRange, firstRange);
         var reduction = count
             ? CompileMixedLiveNumericCount(exactRange, exact.Input, orderedRange, ordered)
-            : CompileMixedLiveNumericReduction(call.Name, basis, exactRange, exact.Input, orderedRange, ordered);
+            : CompileMixedLiveNumericReduction(call.Name, basis, exactRange, exact.Input, orderedRange, ordered, columns);
         var size = $"ROWS({firstRange})=ROWS({secondRange})";
-        if (!count) { size = $"AND({size},ROWS({basis})=ROWS({firstRange}))"; }
+        if (!columns)
+        {
+            size = $"AND({size},COLUMNS({firstRange})=COLUMNS({secondRange}),ROWS({basis})=ROWS({firstRange}),COLUMNS({basis})=COLUMNS({firstRange}),ROWS({basis})*COLUMNS({basis})<={Dimension(SheetGeometry.MaxRows)})";
+        }
+        else if (!count) { size = $"AND({size},ROWS({basis})=ROWS({firstRange}))"; }
         var sized = $$"""IF({{size}},{{reduction}},VALUE("range size"))""";
         if (!count) { sized = GuardCriteriaReference($"ISREF({basis})", sized); }
         var exactPair = (exact.Input, exact.Reference, Range: exactRange);
@@ -364,7 +366,8 @@ internal sealed partial class OpenFormula
             GuardLiveNumericCriterion(first.Input, first.Reference, first.Range, sized));
         var firstText = equalityFirst ? exact.Input : ordered.Text;
         var lastText = equalityFirst ? ordered.Text : exact.Input;
-        var native = NativeCall(call.Name, count
+        var nativeName = NativeCriteriaName(call.Name);
+        var native = NativeCall(nativeName, count
             ? [firstRange, firstText, secondRange, lastText]
             : [basis, firstRange, firstText, secondRange, lastText]);
         var valueReference = count ? "" : $",ISREF({basis})";
@@ -372,7 +375,9 @@ internal sealed partial class OpenFormula
         var expression = $"IF({calc},{native},{excel})";
         if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
         arrayFormula = true;
-        context.Unsupported($"The XLSX {call.Name} retains one live numeric equality and one live ordered criterion. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.");
+        var name = call.Name is MinIfs or MaxIfs ? nativeName[6..] : nativeName;
+        var limit = columns ? "" : " A matching area with more than 1,048,576 positions after an edit also returns #VALUE!.";
+        context.Unsupported($"The XLSX {name} retains one live numeric equality and one live ordered criterion. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.{limit}");
         return expression;
     }
 
@@ -392,7 +397,7 @@ internal sealed partial class OpenFormula
     }
 
     private static string CompileMixedLiveNumericReduction(string function, string values, string exactRange, string equality,
-        string orderedRange, LiveOrderedCriterion ordered)
+        string orderedRange, LiveOrderedCriterion ordered, bool columns)
     {
         // Keep the equality operand numeric. Only the ordered criterion passes through Calc's decimal spelling.
         var scope = new LetScope("_xlpm.", nested: false);
@@ -405,12 +410,32 @@ internal sealed partial class OpenFormula
         var (available, difference) = BindComparisonDifference(compare, key, bound, unscaledComparison: false, out var sign);
         var signed = compare.Finish($"IF({available},{difference},{sign}-SIGN({bound}))", logical: false, out _);
         var compareNumbers = scope.Bind("match", FutureCall("LAMBDA", [key, bound, signed]));
+        const string data = "_xlpm.val";
+        if (!columns)
+        {
+            BindSelectedCriteriaArea(scope, values, data, indices =>
+                $"{Match($"INDEX({exactRange},{indices})", equality, "=")}*{Match($"INDEX({orderedRange},{indices})", threshold, ordered.Comparison)}");
+            return scope.Finish(CompileSelectedExtremum(function, data, data, "_xlpm.firsterr"), logical: false, out _);
+        }
         var mask = scope.Bind("sel", $"{Match(exactRange, equality, "=")}*{Match(orderedRange, threshold, ordered.Comparison)}");
-        var result = CompileCriteriaGroupReduction(function, mask, values, "_xlpm.val");
+        var result = CompileCriteriaGroupReduction(function, mask, values, data);
         return scope.Finish("_xlfn.LET(" + result + ")", logical: false, out _);
 
         string Match(string range, string numeric, string comparison)
             => $"IF({NumericCriteriaKey(range)},--({compareNumbers}(IFERROR({range}*1,0),{numeric}){comparison}0),0)";
+    }
+
+    private static void BindSelectedCriteriaArea(LetScope scope, string values, string data, Func<string, string> predicate)
+    {
+        var rows = scope.Bind("rows", $"ROWS({values})");
+        var total = scope.Bind("size", $"{rows}*COLUMNS({values})");
+        var point = scope.Prefix + "point";
+        var indices = $"MOD({point},{rows})+1,INT({point}/{rows})+1";
+        // Calc visits columns first for the first selected error and the numeric fold.
+        // Keep the MAP binding with the criterion matcher so Calc can reopen its invocation.
+        var value = SelectedCriteriaValues(predicate(indices), $"INDEX({values},{indices})");
+        var item = FutureCall("LAMBDA", [point, value]);
+        scope.BindName(data, $"_xlfn.MAP(_xlfn.SEQUENCE({total},1,0),{item})");
     }
 
     private static string GuardLiveNumericCriterion(string input, string reference, string range, string value)
