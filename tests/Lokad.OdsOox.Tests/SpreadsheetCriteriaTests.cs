@@ -762,6 +762,40 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("""COUNTIFS([.A2:.C2];N([.H2]);[.A3:.C3];">="&N([.H3]))""", "COLUMNS")]
+    [InlineData("""COUNTIFS([.A4:.C5];"<"&N([.H3]);[.A2:.C3];N([.H2]))""", "ROWS")]
+    [InlineData("""COUNTIFS([.$A$10002:.$C$10003];N([.$H$10002]);[.$A$10004:.$C$10005];"<="&N([.$H$10003]))""", "ROWS")]
+    [InlineData("""COUNTIFS([.A2:.B3];N([.H2]);[.A4:.C5];">="&N([.H3]))""", "")]
+    [InlineData("""1+COUNTIFS([.A2:.C2];N([.H2]);[.A3:.C3];">="&N([.H3]))""", "")]
+    public async Task CalcMixedNumericCountKeepsPairedMembershipAcrossAlignedAreas(string source, string dimension)
+    {
+        using var input = Input(source);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        if (dimension.Length == 0)
+        {
+            Assert.Null(cell.Element(S + "f"));
+            return;
+        }
+
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains("one live numeric equality and one live ordered criterion", Assert.Single(sink.Diagnostics).Message);
+        Assert.Contains($"SUM(_xlfn.MAP(_xlfn.SEQUENCE({dimension}(", formula.Value);
+        Assert.Contains("=COLUMNS(", formula.Value);
+        Assert.Contains("=ROWS(", formula.Value);
+        Assert.Contains("ISBLANK(INDEX(", formula.Value);
+        Assert.True(formula.Value.Length <= 8192);
+    }
+
+    [Theory]
     [InlineData("""SUMIFS([.A2:.A9];[.B2:.B9];N([.H2]);[.C2:.C9];">="&N([.H3]))""", true)]
     [InlineData("""AVERAGEIFS([.A2:.A9];[.C2:.C9];">="&N([.H3]);[.B2:.B9];N([.H2]))""", true)]
     [InlineData("""SUMIFS([.A2:.A8];[.B2:.B9];N([.H2]);[.C2:.C9];">="&N([.H3]))""", false)]

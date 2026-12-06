@@ -331,8 +331,8 @@ internal sealed partial class OpenFormula
         var columns = IsLocalCriteriaVector(firstArea, out var height)
             && IsLocalCriteriaVector(secondArea, out var secondHeight) && secondHeight == height
             && (count || IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height);
-        if (!columns && (count
-            || AlignedCriteriaArea(firstArea, secondArea) is null || !IsBoundedAlignedCriteriaArea(firstArea, call.Arguments[0])))
+        var bounds = columns ? null : AlignedCriteriaArea(firstArea, secondArea);
+        if (!columns && (bounds is null || !count && !IsBoundedAlignedCriteriaArea(firstArea, call.Arguments[0])))
         { return null; }
 
         var equality = ReadBareNumericCriterion(call, offset + 1);
@@ -346,13 +346,15 @@ internal sealed partial class OpenFormula
         var firstRange = count ? basis : TokenText(call.Arguments[offset]);
         var secondRange = TokenText(call.Arguments[offset + 2]);
         var (exactRange, orderedRange) = equalityFirst ? (firstRange, secondRange) : (secondRange, firstRange);
-        var reduction = count
+        var reduction = count && columns
             ? CompileMixedLiveNumericCount(exactRange, exact.Input, orderedRange, ordered)
-            : CompileMixedLiveNumericReduction(call.Name, basis, exactRange, exact.Input, orderedRange, ordered, columns);
+            : CompileMixedLiveNumericReduction(call.Name, basis, exactRange, exact.Input, orderedRange, ordered, bounds);
         var size = $"ROWS({firstRange})=ROWS({secondRange})";
         if (!columns)
         {
-            size = $"AND({size},COLUMNS({firstRange})=COLUMNS({secondRange}),ROWS({basis})=ROWS({firstRange}),COLUMNS({basis})=COLUMNS({firstRange}),ROWS({basis})*COLUMNS({basis})<={Dimension(SheetGeometry.MaxRows)})";
+            size = count
+                ? $"AND({size},COLUMNS({firstRange})=COLUMNS({secondRange}))"
+                : $"AND({size},COLUMNS({firstRange})=COLUMNS({secondRange}),ROWS({basis})=ROWS({firstRange}),COLUMNS({basis})=COLUMNS({firstRange}),ROWS({basis})*COLUMNS({basis})<={Dimension(SheetGeometry.MaxRows)})";
         }
         else if (!count) { size = $"AND({size},ROWS({basis})=ROWS({firstRange}))"; }
         var sized = $$"""IF({{size}},{{reduction}},VALUE("range size"))""";
@@ -374,7 +376,7 @@ internal sealed partial class OpenFormula
         if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
         arrayFormula = true;
         var name = call.Name is MinIfs or MaxIfs ? nativeName[6..] : nativeName;
-        var limit = columns ? "" : " A matching area with more than 1,048,576 positions after an edit also returns #VALUE!.";
+        var limit = columns || count ? "" : " A matching area with more than 1,048,576 positions after an edit also returns #VALUE!.";
         context.Unsupported($"The XLSX {name} retains one live numeric equality and one live ordered criterion. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.{limit}");
         return expression;
     }
@@ -395,7 +397,7 @@ internal sealed partial class OpenFormula
     }
 
     private static string CompileMixedLiveNumericReduction(string function, string values, string exactRange, string equality,
-        string orderedRange, LiveOrderedCriterion ordered, bool columns)
+        string orderedRange, LiveOrderedCriterion ordered, FormulaArea? area)
     {
         // Keep the equality operand numeric. Only the ordered criterion passes through Calc's decimal spelling.
         var scope = new LetScope("_xlpm.", nested: false);
@@ -409,17 +411,28 @@ internal sealed partial class OpenFormula
         var signed = compare.Finish($"IF({available},{difference},{sign}-SIGN({bound}))", logical: false, out _);
         var compareNumbers = scope.Bind("match", FutureCall("LAMBDA", [key, bound, signed]));
         const string data = "_xlpm.val";
-        if (!columns)
+        if (area is { } bounds)
         {
+            if (function == "COUNTIFS")
+            {
+                return scope.Finish(MapCriteriaAreaCount(exactRange, bounds, At), logical: false, out _);
+            }
+
             var compactVector = function is "SUMIFS" or "AVERAGEIFS";
-            BindSelectedCriteriaArea(scope, values, data, indices =>
-                $"{Match($"INDEX({exactRange},{indices})", equality, "=")}*{Match($"INDEX({orderedRange},{indices})", threshold, ordered.Comparison)}",
-                bindCoordinates: compactVector);
+            BindSelectedCriteriaArea(scope, values, data, At, bindCoordinates: compactVector);
             return scope.Finish(CompileSelectedCriteriaAreaReduction(function, data, compactVector), logical: false, out _);
         }
         var mask = scope.Bind("sel", $"{Match(exactRange, equality, "=")}*{Match(orderedRange, threshold, ordered.Comparison)}");
         var result = CompileCriteriaGroupReduction(function, mask, values, data);
         return scope.Finish("_xlfn.LET(" + result + ")", logical: false, out _);
+
+        string At(string indices)
+        {
+            var exactCell = $"INDEX({exactRange},{indices})";
+            var orderedCell = $"INDEX({orderedRange},{indices})";
+            var pair = $"{Match(exactCell, equality, "=")}*{Match(orderedCell, threshold, ordered.Comparison)}";
+            return function == "COUNTIFS" ? SkipBlankCriteriaCell(exactCell, SkipBlankCriteriaCell(orderedCell, pair)) : pair;
+        }
 
         string Match(string range, string numeric, string comparison)
             => $"IF({NumericCriteriaKey(range)},--({compareNumbers}(IFERROR({range}*1,0),{numeric}){comparison}0),0)";
