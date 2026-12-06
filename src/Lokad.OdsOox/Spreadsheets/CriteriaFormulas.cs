@@ -85,7 +85,7 @@ internal sealed partial class OpenFormula
         (string Input, string Reference, string Text) criterion;
         if (ordered is { } orderedCriterion && !orderedCriterion.Reference.Contains('!'))
         { criterion = (orderedCriterion.Input, orderedCriterion.Reference, orderedCriterion.Text); }
-        else if (IsDirectLocalCriteriaArea(call.Arguments[0]) && ReadBareNumericCriterion(call, 1) is { } numeric)
+        else if (IsDirectLocalCriteriaArea(call.Arguments[0]) && ReadBareNumericCriterion(call, 1, allowQualified: true) is { } numeric)
         { criterion = (numeric.Input, numeric.Reference, numeric.Input); }
         else { return null; }
 
@@ -165,7 +165,7 @@ internal sealed partial class OpenFormula
         { return null; }
         if (!IsForwardCriteriaArea(bounds)) { return null; }
 
-        if (ReadBareNumericCriterion(call, 1) is not { } criterion) { return null; }
+        if (ReadBareNumericCriterion(call, 1, allowQualified: true) is not { } criterion) { return null; }
 
         // Passing N(cell) as a number ignores text in the range. Concatenating
         // an equals sign makes Calc match the number's rendered spelling too.
@@ -196,7 +196,7 @@ internal sealed partial class OpenFormula
         if (call.Name is not ("SUMIF" or "AVERAGEIF") || call.Arguments.Count != 2 || !IsCalcWorksheetFormula()
             || !IsDirectLocalCriteriaArea(call.Arguments[0]) || !IsForwardCriteriaArea(bounds)
             || (long)(bounds.Last.Row - bounds.First.Row + 1) * (bounds.Last.Column - bounds.First.Column + 1) > SheetGeometry.MaxRows
-            || ReadBareNumericCriterion(call, 1) is not { } criterion)
+            || ReadBareNumericCriterion(call, 1, allowQualified: true) is not { } criterion)
         { return null; }
 
         var scope = new LetScope("_xlpm.numeric.", nested: false);
@@ -262,7 +262,7 @@ internal sealed partial class OpenFormula
 
         var (start, end) = Unwrap(call.Arguments[1]);
         if (end != start + 3 || tokens[start].Text != "\"=\"" || tokens[start + 1].Text != "&"
-            || ReadNumericCriterion(call, start + 2, end) is not { } criterion)
+            || ReadNumericCriterion(call, start + 2, end, allowQualified: false) is not { } criterion)
         { return null; }
 
         const string raw = "_xlpm.numeric.raw";
@@ -312,17 +312,17 @@ internal sealed partial class OpenFormula
         string ReparsesExactly(string source, string candidate) => $"{Compare($"{source}*{scale}", $"{candidate}*{scale}")}=0";
     }
 
-    private (string Input, string Reference)? ReadBareNumericCriterion(MappedCall call, int index)
+    private (string Input, string Reference)? ReadBareNumericCriterion(MappedCall call, int index, bool allowQualified)
     {
         var (start, end) = Unwrap(call.Arguments[index]);
-        return ReadNumericCriterion(call, start, end);
+        return ReadNumericCriterion(call, start, end, allowQualified);
     }
 
-    private (string Input, string Reference)? ReadNumericCriterion(MappedCall call, int start, int end)
+    private (string Input, string Reference)? ReadNumericCriterion(MappedCall call, int start, int end, bool allowQualified)
     {
         if (end != start + 1) { return null; }
         var site = call.LiveNumericCriterion?.Opening == start ? call.LiveNumericCriterion : call.EarlierLiveNumericCriterion;
-        return site is { } criterion && criterion.Opening == start && !criterion.Reference.Contains('!')
+        return site is { } criterion && criterion.Opening == start && (allowQualified || !criterion.Reference.Contains('!'))
             ? (tokens[start].Text, criterion.Reference) : null;
     }
 
@@ -356,8 +356,8 @@ internal sealed partial class OpenFormula
             && !string.Equals(valueSheet, context.Sheet, StringComparison.OrdinalIgnoreCase);
         if (!columns && bounds is null
             || !count && !HasPairedValueArea()
-            || ReadBareNumericCriterion(call, offset + 1) is not { } first
-            || ReadBareNumericCriterion(call, offset + 3) is not { } second)
+            || ReadBareNumericCriterion(call, offset + 1, allowQualified: false) is not { } first
+            || ReadBareNumericCriterion(call, offset + 3, allowQualified: false) is not { } second)
         { return null; }
 
         var range = count ? basis : TokenText(firstArea);
@@ -475,9 +475,9 @@ internal sealed partial class OpenFormula
         if (!columns && (bounds is null || !count && !IsBoundedAlignedCriteriaArea(firstArea, call.Arguments[0], allowQualified)))
         { return null; }
 
-        var equality = ReadBareNumericCriterion(call, offset + 1);
+        var equality = ReadBareNumericCriterion(call, offset + 1, allowQualified: false);
         var equalityFirst = equality is not null;
-        equality ??= ReadBareNumericCriterion(call, offset + 3);
+        equality ??= ReadBareNumericCriterion(call, offset + 3, allowQualified: false);
         if (equality is not { } exact
             || ReadLiveOrderedCriterion(call, offset + (equalityFirst ? 3 : 1)) is not { } ordered
             || ordered.Reference.Contains('!'))

@@ -1105,11 +1105,12 @@ errors. Literal averages share the match mask with `LET`, skip logicals (which C
 count) and return `#DIV/0!` without numbers. Extrema count logicals as 1/0 and return
 zero without numeric or logical matches.
 
-Standalone Calc `COUNTIF` compares `N(local cell)` to numbers and logicals in a direct
-multi-cell row, column or rectangle on one workbook sheet, skipping blanks, text and
-range errors. A criterion error precedes `#REF!` for a deleted range or sheet. With loss
-permission, `"="&N(cell)` over a formula-sheet range also matches Calc's exact numeric
-text, using the active editor's decimal separator. The threshold must be an exact integer
+Standalone Calc `COUNTIF` compares `N(cell)` to numbers and logicals in a direct
+multi-cell row, column or rectangle, skipping blanks, text and range errors. The
+threshold and range may be on different workbook sheets. A criterion error precedes
+`#REF!` for a deleted range or sheet. With loss permission, `"="&N(cell)` over a
+range on the formula's sheet also matches Calc's exact numeric text, using the active
+editor's decimal separator. The threshold must be an exact integer
 with magnitude below 2^53 or match the binary value of a multiple of 0.01 with magnitude
 below 10^12. Other thresholds return `#N/A`. Unsupported areas or other uses keep the
 saved result.
@@ -1124,8 +1125,8 @@ column must have equal height. The profiles below require loss permission.
 
 | Live profile | Range and criteria requirements |
 | --- | --- |
-| Calc numeric equality `SUMIF` and `AVERAGEIF` with omitted values | A bare `N(local cell)` selects numbers and logicals from a direct local column, row or rectangle with two to 1,048,576 positions. The range also supplies the values. |
-| Calc numeric equality `SUMIF` and `AVERAGEIF` with explicit values | A bare `N(local cell)` and the same direct local criteria area. A direct value anchor or range on one workbook sheet supplies the clipped top-left value window. |
+| Calc numeric equality `SUMIF` and `AVERAGEIF` with omitted values | A bare `N(cell)` threshold on any workbook sheet selects numbers and logicals from a direct local column, row or rectangle with two to 1,048,576 positions. The range also supplies the values. |
+| Calc numeric equality `SUMIF` and `AVERAGEIF` with explicit values | The same bare threshold and direct local criteria area. A direct value anchor or range on one workbook sheet supplies the clipped top-left value window. |
 | Calc ordered `SUMIF` and `AVERAGEIF` with omitted values | One direct local column, row or rectangle supplies both operands. Rows and rectangles require two to 1,048,576 positions. |
 | Calc ordered `COUNTIF` over rows and rectangles | One direct local area of two to 1,048,576 cells. A threshold error precedes `#REF!` for deletion. |
 | Calc ordered `SUMIF` and `AVERAGEIF` with explicit values | Direct criteria area and direct value anchor or range on one sheet each, with a local threshold and the clipped top-left value window described above. |

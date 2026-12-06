@@ -754,7 +754,6 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("""SUMIF([.B13:.D15];N([.H2]))""", "B13:D15", true)]
     [InlineData("""AVERAGEIF([.B13:.D15];N([.H2]))""", "B13:D15", true)]
     [InlineData("""SUMIF([Foreign.A2:.A8];N([.H2]))""", "A2:A8", false)]
-    [InlineData("""AVERAGEIF([.A2:.A8];N([Foreign.H2]))""", "A2:A8", false)]
     [InlineData("""SUMIF([.A2:.A2];N([.H2]))""", "A2:A2", false)]
     [InlineData("""IFERROR(AVERAGEIF([.A2:.A8];N([.H2]));42)""", "A2:A8", false)]
     public async Task CalcKeepsOneNumericEqualityWithImplicitValuesLive(string source, string range, bool live)
@@ -794,7 +793,6 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("""AVERAGEIF([.A10:.C10];N([.H2]);[.E10:.H10])""", "E10:H10", true)]
     [InlineData("""AVERAGEIF([.A14:.C16];N([.H2]);['Value ledger'.E14:.F15])""", "'Value ledger'!E14:F15", true)]
     [InlineData("""SUMIF(['Foreign keys'.A14:.C16];N([.H2]);[.E14:.F15])""", "E14:F15", false)]
-    [InlineData("""AVERAGEIF([.A14:.C16];N(['Value ledger'.H2]);[.E14:.F15])""", "E14:F15", false)]
     [InlineData("""IFERROR(SUMIF([.A14:.C16];N([.H2]);[.E14:.F15]);42)""", "E14:F15", false)]
     [InlineData("""SUMIF([.A3:.A3];N([.H2]);[.E3])""", "E3", false)]
     [InlineData("""SUMIF([.A1:.B1048576];N([.H2]);[.E3])""", "E3", false)]
@@ -836,6 +834,74 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Contains($"16384-COLUMN(INDEX({anchor},1,1))+1)", formula.Value, StringComparison.Ordinal);
         Assert.Contains("_xlfn.MAP(", formula.Value, StringComparison.Ordinal);
         Assert.Contains("_xlfn.REDUCE(", formula.Value, StringComparison.Ordinal);
+        Assert.True(formula.Value.Length <= 8096);
+    }
+
+    [Theory]
+    [InlineData("""COUNTIF([.A3:.A7];N(['Price''s settings'.H2]))""", true, true)]
+    [InlineData("""COUNTIF(['Foreign keys'.A14:.C16];N(['Price''s settings'.H2]))""", true, true)]
+    [InlineData("""AVERAGEIF([.A2:.A8];N([Foreign.H2]))""", true, false)]
+    [InlineData("""AVERAGEIF([.A14:.C16];N(['Value ledger'.H2]);[.E14:.F15])""", true, false)]
+    [InlineData("""SUMIF([.A10:.C10];N(['Price''s settings'.H2]))""", true, false)]
+    [InlineData("""SUMIF([.A14:.C16];N(['Price''s settings'.H2]);['Value ledger'.E14:.F15])""", true, false)]
+    [InlineData("""COUNTIFS([.A14:.C16];N(['Price''s settings'.H2]);[.A14:.C16];N([.H2]))""", false, false)]
+    [InlineData("""COUNTIF([.A14:.C16];"="&N(['Price''s settings'.H2]))""", false, false)]
+    [InlineData("""IFERROR(AVERAGEIF([.A14:.C16];N(['Price''s settings'.H2]));42)""", false, false)]
+    [InlineData("""AVERAGEIF(['Foreign keys'.A14:.C16];N(['Price''s settings'.H2]);['Value ledger'.E14:.F15])""", false, false)]
+    public async Task CalcUsesQualifiedNumericThresholdForSingleCriterion(string expression, bool live, bool strict)
+    {
+        var cell = SpreadsheetFormulaTests.Cell("of:=" + expression, "float", "999");
+        using var input = SpreadsheetFormulaTests.Input(cell, "", "Price's settings", "Foreign keys", "Value ledger", "Foreign");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var strictOutput = new MemoryStream();
+        if (strict)
+        {
+            await SpreadsheetConverter.ConvertAsync(input, strictOutput, new(UnsupportedContentHandling.Strict), budget, strictSink, CancellationToken.None);
+            await SpreadsheetFormulaTests.Validate(strictOutput);
+            Assert.Empty(strictSink.Diagnostics);
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, strictOutput,
+                new(UnsupportedContentHandling.Strict), budget, strictSink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        }
+
+        Assert.Equal(0, budget.Current);
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var result = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", result.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+        if (!live)
+        {
+            Assert.Null(result.Element(S + "f"));
+            Assert.Contains("dynamic criteria are omitted", Assert.Single(sink.Diagnostics).Message);
+            return;
+        }
+
+        if (strict)
+        {
+            Assert.Empty(sink.Diagnostics);
+            Assert.Equal(strictOutput.ToArray(), output.ToArray());
+        }
+        else
+        {
+            Assert.Contains("live numeric equality criterion", Assert.Single(sink.Diagnostics).Message);
+        }
+        var formula = Assert.IsType<XElement>(result.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        var sheet = expression.Contains("Price''s settings", StringComparison.Ordinal) ? "Price''s settings"
+            : expression.Contains("Value ledger", StringComparison.Ordinal) ? "Value ledger" : "Foreign";
+        Assert.Contains($"ISREF('{sheet}'!H2)", formula.Value, StringComparison.Ordinal);
+        Assert.Contains($"N('{sheet}'!H2)", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("_xlfn.MAP(", formula.Value, StringComparison.Ordinal);
         Assert.True(formula.Value.Length <= 8096);
     }
 
@@ -1638,7 +1704,7 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
 
     [Theory]
     [InlineData("COUNTIF(['Input''s meters'.D6:.F8];N([.H2]))", true)]
-    [InlineData("COUNTIF(['Input''s meters'.D6:.F8];N([Other.H2]))", false)]
+    [InlineData("COUNTIF(['Input''s meters'.D6:.F8];N([Other.H2]))", true)]
     [InlineData("COUNTIF(['Input''s meters'.D6:Other.F8];N([.H2]))", false)]
     public async Task CalcCountIfKeepsAQualifiedRangeOnOneWorksheet(string formula, bool live)
     {
@@ -1665,7 +1731,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Empty(sink.Diagnostics);
         var expression = Assert.IsType<XElement>(result.Element(S + "f"));
         Assert.Equal("array", (string?)expression.Attribute("t"));
-        Assert.Contains("IF(ISERROR(N(H2)),N(H2),IF(IFERROR(ISREF('Input''s meters'!D6:F8)", expression.Value);
+        var threshold = formula.Contains("Other.H2", StringComparison.Ordinal) ? "'Other'!H2" : "H2";
+        Assert.Contains($"IF(ISERROR(N({threshold})),N({threshold}),IF(IFERROR(ISREF('Input''s meters'!D6:F8)", expression.Value);
         Assert.Contains("ISBLANK(INDEX('Input''s meters'!D6:F8,_xlpm.numeric.row,_xlpm.numeric.column))", expression.Value);
     }
 
