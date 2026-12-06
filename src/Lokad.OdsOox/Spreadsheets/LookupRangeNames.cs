@@ -255,26 +255,34 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         {
             return binding.Range.Bounds is ({ Rows: 1 } or { Columns: 1 }) && ContainsWorksheet(sheet);
         }
-        // Keep a simple workbook alias distinct from the fixed range it names.
-        return caller is not null
-            && binding.Dependency is { Selector: false, Targets: [{ Sheet: null } target] }
-            && global.TryGetValue(target.Name, out var source)
-            && source.FixedRangeSheet is { } foreign
-            && !string.Equals(caller, foreign, StringComparison.OrdinalIgnoreCase)
-            && source.Range.Bounds is ({ Rows: 1, Columns: > 1 } or { Rows: > 1, Columns: 1 })
-            && ContainsWorksheet(foreign) && !HasLocalName(target.Name);
+        return TryForeignFixedVectorAlias(binding, caller, out _);
     }
 
     public NamedValidationRange? FixedValidationVector(string name, string? caller)
     {
-        if (caller is null || !global.TryGetValue(name, out var binding)
-            || binding.FixedRangeSheet is not { } sheet
+        if (caller is null || !global.TryGetValue(name, out var binding) || HasLocalName(name)) { return null; }
+        var source = binding;
+        if (source.FixedRangeSheet is null && !TryForeignFixedVectorAlias(binding, caller, out source)) { return null; }
+        if (source.FixedRangeSheet is not { } sheet
             || string.Equals(sheet, caller, StringComparison.OrdinalIgnoreCase)
-            || binding.Range.Bounds is not { } bounds
+            || source.Range.Bounds is not { } bounds
             || bounds is not ({ Rows: 1, Columns: > 1 } or { Rows: > 1, Columns: 1 })
-            || !ContainsWorksheet(sheet) || HasLocalName(name)) { return null; }
+            || !ContainsWorksheet(sheet)) { return null; }
         return new(binding.Name, (long)bounds.Rows * bounds.Columns, LocalProjectionBox: false, Scope: null,
             FixedSourceSheet: sheet, WorksheetAlias: false) { Vector = true };
+    }
+
+    private bool TryForeignFixedVectorAlias(NameEntry binding, string? caller, out NameEntry source)
+    {
+        source = default;
+        // Keep a simple workbook alias distinct from the fixed range it names.
+        return caller is not null
+            && binding.Dependency is { Selector: false, Targets: [{ Sheet: null } target] }
+            && global.TryGetValue(target.Name, out source)
+            && source.FixedRangeSheet is { } foreign
+            && !string.Equals(caller, foreign, StringComparison.OrdinalIgnoreCase)
+            && source.Range.Bounds is ({ Rows: 1, Columns: > 1 } or { Rows: > 1, Columns: 1 })
+            && ContainsWorksheet(foreign) && !HasLocalName(target.Name);
     }
 
     public NamedValidationRange? FixedValidationRectangle(string name, string? caller, bool allowChainedWorkbookAlias)

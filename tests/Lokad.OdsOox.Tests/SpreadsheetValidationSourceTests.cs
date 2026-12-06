@@ -1568,6 +1568,70 @@ public sealed class SpreadsheetValidationSourceTests
     }
 
     [Theory]
+    [InlineData("row")]
+    [InlineData("column")]
+    [InlineData("shadowed-alias")]
+    [InlineData("shadowed-target")]
+    [InlineData("chain")]
+    public async Task HiddenCalcBlankAllowedVectorKeepsOneForeignWorkbookAlias(string form)
+    {
+        var row = form != "column";
+        var address = row ? "$B$2:.$G$2" : "$B$2:.$B$7";
+        var target = form == "chain" ? "Middle" : "Vector";
+        var middle = form == "chain" ? """<table:named-expression table:name="Middle" table:expression="Vector"/>""" : "";
+        var shadow = form is "shadowed-alias" or "shadowed-target"
+            ? $"""<table:named-expressions><table:named-range table:name="{(form == "shadowed-alias" ? "Choices" : "Vector")}" table:cell-range-address="$Other.$K$3:.$K$6"/></table:named-expressions>"""
+            : "";
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:content-validations>
+              <table:content-validation table:name="Rule" table:display-list="no" table:allow-empty-cell="true"
+                table:base-cell-address="$Entry.$A$1" table:condition="of:cell-content-is-in-list(Choices)"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:content-validation-name="Rule"/>
+              <table:table-cell table:formula="of:=INDEX(Choices;1;1)" office:value-type="float" office:value="2"/>
+            </table:table-row></table:table>
+            <table:table table:name="Other"><table:table-row><table:table-cell/></table:table-row>{{shadow}}</table:table>
+            <table:named-expressions>
+              <table:named-expression table:name="Choices" table:base-cell-address="$Entry.$A$1" table:expression="{{target}}"/>
+              {{middle}}
+              <table:named-range table:name="Vector" table:cell-range-address="$Other.{{address}}"/>
+            </table:named-expressions>
+            """);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        if (form is not ("row" or "column"))
+        {
+            await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput);
+            return;
+        }
+
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Contains("'Choices' reserves 16384 entries", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName")
+            .ToDictionary(n => (string)n.Attribute("name")!, n => n.Value);
+        Assert.Equal("Vector", names["Choices"]);
+        Assert.Equal(row ? "'Other'!$B$2:$G$2" : "'Other'!$B$2:$B$7", names["Vector"]);
+        Assert.Equal("Choices", names["_OdsOox.ValidationFixed1.Box"]);
+        var sheet = SpreadsheetPrintTests.Sheet(zip);
+        Assert.Equal("INDEX(Choices,1,1)", Assert.Single(sheet.Descendants(S + "f")).Value);
+        var rule = Assert.Single(sheet.Descendants(X14 + "dataValidation"));
+        Assert.Equal("1", (string?)rule.Attribute("allowBlank"));
+        Assert.Equal("1", (string?)rule.Attribute("showDropDown"));
+        var formula = rule.Element(X14 + "formula1")?.Element(Xm + "f")?.Value;
+        Assert.StartsWith("OFFSET(_OdsOox.ValidationFixed1.Slots,", formula, StringComparison.Ordinal);
+        var helper = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet3.xml").Descendants(S + "f").ToArray();
+        Assert.Equal(2, helper.Count(f => f.Value.StartsWith("_xlfn.EXPAND(_xlfn.TOCOL(", StringComparison.Ordinal)
+            && ((string?)f.Attribute("ref"))?.EndsWith("16384", StringComparison.Ordinal) == true));
+    }
+
+    [Theory]
     [InlineData("foreign")]
     [InlineData("blank-allowed")]
     [InlineData("blank-allowed-normative")]
