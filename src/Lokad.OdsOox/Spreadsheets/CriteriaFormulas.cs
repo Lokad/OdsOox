@@ -4,6 +4,10 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
+    // Excel expands these criteria folds' eight fixed scientific literals by 66
+    // characters on XLSX save. Leave 30 more for small changes to their references.
+    private const int CriteriaExcelSaveLengthAllowance = 66 + 30;
+
     private const string MinIfs = "COM.MICROSOFT.MINIFS";
     private const string MaxIfs = "COM.MICROSOFT.MAXIFS";
 
@@ -368,8 +372,9 @@ internal sealed partial class OpenFormula
         var columns = IsLocalCriteriaVector(firstArea, out var height)
             && IsLocalCriteriaVector(secondArea, out var secondHeight) && secondHeight == height
             && (count || IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height);
-        var bounds = columns ? null : AlignedCriteriaArea(firstArea, secondArea, allowQualified: count);
-        if (!columns && (bounds is null || !count && !IsBoundedAlignedCriteriaArea(firstArea, call.Arguments[0], allowQualified: false)))
+        var allowQualified = count || call.Name is "SUMIFS" or "AVERAGEIFS";
+        var bounds = columns ? null : AlignedCriteriaArea(firstArea, secondArea, allowQualified);
+        if (!columns && (bounds is null || !count && !IsBoundedAlignedCriteriaArea(firstArea, call.Arguments[0], allowQualified)))
         { return null; }
 
         var equality = ReadBareNumericCriterion(call, offset + 1);
@@ -383,9 +388,10 @@ internal sealed partial class OpenFormula
         var firstRange = count ? basis : TokenText(call.Arguments[offset]);
         var secondRange = TokenText(call.Arguments[offset + 2]);
         var (exactRange, orderedRange) = equalityFirst ? (firstRange, secondRange) : (secondRange, firstRange);
+        var qualifiedValueReduction = !count && (basis.Contains('!') || firstRange.Contains('!') || secondRange.Contains('!'));
         var reduction = count && columns
             ? CompileMixedLiveNumericCount(exactRange, exact.Input, orderedRange, ordered)
-            : CompileMixedLiveNumericReduction(call.Name, basis, exactRange, exact.Input, orderedRange, ordered, bounds);
+            : CompileMixedLiveNumericReduction(call.Name, basis, exactRange, exact.Input, orderedRange, ordered, bounds, qualifiedValueReduction);
         var size = $"ROWS({firstRange})=ROWS({secondRange})";
         if (!columns)
         {
@@ -410,7 +416,8 @@ internal sealed partial class OpenFormula
         var valueReference = count ? "" : $",ISREF({basis})";
         var calc = $"IFERROR(AND({CalcRegexAvailable},ISREF({first.Reference}),ISREF({last.Reference}){valueReference}),FALSE())";
         var expression = $"IF({calc},{native},{excel})";
-        if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
+        var lengthLimit = qualifiedValueReduction ? MaxFormulaLength - CriteriaExcelSaveLengthAllowance : MaxFormulaLength;
+        if (expression.Length > lengthLimit || !FitsNesting(expression)) { return null; }
         arrayFormula = true;
         var name = call.Name is MinIfs or MaxIfs ? nativeName[6..] : nativeName;
         var limit = columns || count ? "" : " A matching area with more than 1,048,576 positions after an edit also returns #VALUE!.";
@@ -434,16 +441,18 @@ internal sealed partial class OpenFormula
     }
 
     private static string CompileMixedLiveNumericReduction(string function, string values, string exactRange, string equality,
-        string orderedRange, LiveOrderedCriterion ordered, FormulaArea? area)
+        string orderedRange, LiveOrderedCriterion ordered, FormulaArea? area, bool compactBindings)
     {
         // Keep the equality operand numeric. Only the ordered criterion passes through Calc's decimal spelling.
-        var scope = new LetScope("_xlpm.", nested: false);
+        var binding = 0;
+        Func<string>? allocateName = compactBindings ? () => "_xlpm.g" + Dimension(++binding) : null;
+        var scope = new LetScope("_xlpm.", nested: false, allocateName);
         var raw = scope.Bind("raw", ordered.Input);
         var rendered = scope.Bind("t.text", BindCalcNumberText(scope, "t.", raw, pointwise: false, out var integral));
         var threshold = scope.Bind("threshold", BindOrderedCriteriaThreshold(scope, raw, rendered, integral));
         const string key = "_xlpm.key";
         const string bound = "_xlpm.bound";
-        var compare = new LetScope(scope.Prefix, nested: false);
+        var compare = new LetScope(scope.Prefix, nested: false, allocateName);
         var (available, difference) = BindComparisonDifference(compare, key, bound, unscaledComparison: false, out var sign);
         var signed = compare.Finish($"IF({available},{difference},{sign}-SIGN({bound}))", logical: false, out _);
         var compareNumbers = scope.Bind("match", FutureCall("LAMBDA", [key, bound, signed]));
@@ -885,11 +894,7 @@ internal sealed partial class OpenFormula
             var calc = $"IFERROR(AND({CalcRegexAvailable},{referencesForCalc}),FALSE())";
             expression = $"IF({calc},{native},{expression})";
         }
-        // On XLSX save Excel expands this fallback's eight fixed scientific literals
-        // by 66 characters. Leave additional space for small changes to its local references.
-        const int excelLiteralExpansion = 66;
-        const int localReferenceMargin = 30;
-        var lengthLimit = bindAreaCoordinates ? MaxFormulaLength - excelLiteralExpansion - localReferenceMargin : MaxFormulaLength;
+        var lengthLimit = bindAreaCoordinates ? MaxFormulaLength - CriteriaExcelSaveLengthAllowance : MaxFormulaLength;
         if (expression.Length > lengthLimit)
         {
             // Preserve formulas that already fit. Use short bindings and pass each sample's

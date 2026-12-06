@@ -1282,6 +1282,45 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Contains("_xlpm.threshold", formula.Value);
     }
 
+    [Theory]
+    [InlineData("""SUMIFS(['Amounts & units'.G5:.I7];['Left keys'.D5:.F7];N([.J2]);['Right''s keys'.B9:.D11];"<"&N([.J3]))""",
+        """SUMIFS('Amounts & units'!G5:I7,'Left keys'!D5:F7,N(J2),'Right''s keys'!B9:D11,"<"&N(J3))""")]
+    [InlineData("""AVERAGEIFS(['Amounts & units'.A25:.A27];['Right''s keys'.A5:.A7];"<"&N([.J3]);['Left keys'.A25:.A27];N([.J2]))""",
+        """AVERAGEIFS('Amounts & units'!A25:A27,'Right''s keys'!A5:A7,"<"&N(J3),'Left keys'!A25:A27,N(J2))""")]
+    [InlineData("""SUMIFS(['Amounts & units'.B20:.D20];['Left keys'.B22:.D22];N([.J2]);['Right''s keys'.B24:.D24];"<"&N([.J3]))""",
+        """SUMIFS('Amounts & units'!B20:D20,'Left keys'!B22:D22,N(J2),'Right''s keys'!B24:D24,"<"&N(J3))""")]
+    [InlineData("""SUMIFS(['Amounts & units'.G5:.I7];['Left keys'.D5:.F7];N([.J2]);['Left keys'.B9:'Right''s keys'.D11];"<"&N([.J3]))""", null)]
+    public async Task CalcMixedValueReductionsKeepAlignedRangesOnDifferentSheets(string source, string? native)
+    {
+        var cell = SpreadsheetFormulaTests.Cell("of:=" + source, "float", "999");
+        using var input = SpreadsheetFormulaTests.Input(cell, "", "Left keys", "Right's keys", "Amounts & units");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var result = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", result.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+        var message = Assert.Single(sink.Diagnostics).Message;
+        if (native is null)
+        {
+            Assert.Null(result.Element(S + "f"));
+            Assert.Contains("dynamic criteria are omitted", message);
+            return;
+        }
+
+        Assert.Contains("retains one live numeric equality and one live ordered criterion", message);
+        var formula = Assert.IsType<XElement>(result.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains(native, formula.Value);
+        Assert.Contains("_xlfn.REDUCE(", formula.Value);
+        Assert.Contains("<=1048576", formula.Value);
+        Assert.True(formula.Value.Length <= 8096);
+    }
+
     [Fact]
     public async Task CalcCountIfKeepsANumericCellCriterionLive()
     {
