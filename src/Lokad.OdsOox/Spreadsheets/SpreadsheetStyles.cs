@@ -260,6 +260,28 @@ internal sealed class SpreadsheetStyles : IDisposable
             && owner.Parent == "Default"
             && owner.Patch.NoteOutlineDash == noteOutlineDash;
 
+    public FontPatch? CalcNoteContinuationFont(string? graphicName, FontPatch prefix)
+    {
+        if (!calcProducer || graphicName is null
+            || !definitions.TryGetValue(new(StyleFamily.Graphic, StyleScope.ContentAutomatic, graphicName), out var child)
+            || child is not { Parent: "Note", Patch.Font: var childFont } || childFont != FontPatch.Empty
+            || !definitions.TryGetValue(new(StyleFamily.Graphic, StyleScope.Named, "Note"), out var owner)
+            || owner is not { Parent: "Default", Patch.Font.Latin: { Name: { Length: > 0 } face, Alias: null, Size: > 10 } western })
+        { return null; }
+
+        var first = prefix.Latin;
+        if (first is not { Size: 10, Bold: null, Italic: null }
+            || prefix != (FontPatch.Empty with { Latin = first })
+            || western is not { Bold: null, Italic: null }
+            || owner.Patch.Font != (FontPatch.Empty with { Latin = western, Asian = owner.Patch.Font.Asian, Complex = owner.Patch.Font.Complex }))
+        { return null; }
+        var firstFace = first.Name;
+        if (first.Alias is { } alias && TryFontFace(first.StylesDocument, alias, out var hint)) { firstFace = hint.Name; }
+        if (firstFace != "Liberation Sans") { return null; }
+
+        return FontPatch.Empty with { Latin = FontProfile.Empty with { Name = face, Size = western.Size } };
+    }
+
     public DrawingLinearGradient? MatchShapeGradient(string? graphic, string? paragraph)
     {
         if (linearGradients is null || graphic is null || paragraph is null

@@ -26,7 +26,8 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         var graphic = styles.Layout(StyleFamily.Graphic, graphicName);
         if (graphic.PictureFlipHorizontal == true || graphic.PictureFlipVertical == true)
         { context.Unsupported("Annotation mirroring has no Excel note mapping and is omitted."); }
-        var basePatch = styles.Layout(StyleFamily.Paragraph, r.GetAttribute("text-style-name", Draw));
+        var textStyle = r.GetAttribute("text-style-name", Draw);
+        var basePatch = styles.Layout(StyleFamily.Paragraph, textStyle);
         if (graphic.Direction is not null || graphic.AutomaticDirection == true || basePatch.Direction is not null || basePatch.AutomaticDirection == true)
         { context.Unsupported("Annotation writing direction has no qualified native mapping; the note's text and geometry are retained."); }
         var punctuationReported = false;
@@ -48,6 +49,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         }
         text.Enter(-1, baseFont.WithoutShapeTypography(context, Story));
         string? author = null; string? alignment = null; var paragraphs = 0;
+        var plainBody = false;
         var depth = r.Depth;
         if (!r.IsEmptyElement)
         {
@@ -62,6 +64,8 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
                 else if (xml.Is(Text, "p") || xml.Is(Text, "h"))
                 {
                     if (xml.Is(Text, "h")) { context.Unsupported("Annotation heading structure is flattened to note text."); }
+                    plainBody = paragraphs == 0 && r.Depth == depth + 1 && xml.Is(Text, "p")
+                        && r.GetAttribute("style-name", Text) is null;
                     if (paragraphs++ != 0) { text.Append("\n"); }
                     await ParagraphAsync().ConfigureAwait(false);
                 }
@@ -91,8 +95,17 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         // Calc's VML export preserves these whole-percent 16.16 fixed points.
         var stableOpacity = declaredPaint.FillOpacity is null or 0 or 25000 or 50000 or 75000 or 100000;
         var fillColor = solidFill && stableOpacity ? paint.FillColor : null;
-        var retained = comments.Add(new(author ?? "", text.RetainText(), text.RetainRuns(), visible, x, y, width, height, alignment ?? "Left")
+        var body = text.RetainText();
+        var runs = text.RetainRuns();
+        // Calc reimports the first XLSX run at its caption default. An authored
+        // prefix already at that face and size leaves the second run independently editable.
+        var continuationFont = plainBody && textStyle is null
+            && runs is [var prefix, { Font: var continuation }] && continuation == FontPatch.Empty
+            && body.AsSpan().IndexOfAnyExceptInRange(' ', '~') < 0
+            ? styles.CalcNoteContinuationFont(graphicName, prefix.Font) : null;
+        var retained = comments.Add(new(author ?? "", body, runs, visible, x, y, width, height, alignment ?? "Left")
         {
+            ContinuationFont = continuationFont,
             Vertical = paint.Vertical,
             Shadow = paint.Shadow.Resolve(context),
             StrokeDisabled = paint.Stroke == "none",
@@ -104,6 +117,8 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
             FillColor = fillColor,
             FillOpacity = fillColor is not null && declaredPaint.FillOpacity != 100000 ? declaredPaint.FillOpacity : null
         }, column, row, columns, rows);
+        if (retained && continuationFont is not null)
+        { context.Unsupported("The inherited Western face and size are retained on the note continuation. Later edits to the named graphic style do not update this XLSX note."); }
         if (retained && longOutlineDash)
         { context.Unsupported("The inherited dashed annotation outline is retained on this note. Edits to the named graphic style do not update the XLSX note."); }
         if (retained && solidOutline && !nativeOutlineColor)

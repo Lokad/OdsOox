@@ -119,6 +119,76 @@ public sealed class SpreadsheetCommentTests
         Assert.Equal("first\nsecond", string.Concat(comments.Descendants(S + "t").Select(text => text.Value)));
     }
 
+    [Theory]
+    [InlineData("Liberation Sans", "DejaVu Sans", 14, true)]
+    [InlineData("Arial", "Arial", 10, false)]
+    public async Task CalcNoteKeepsItsInheritedWesternContinuationAfterAQualifiedPrefix(
+        string prefixFace, string continuationFace, int continuationSize, bool retained)
+    {
+        const string draw = "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
+        const string styles = """
+            <office:styles>
+              <style:style style:name="Default" style:family="graphic"/>
+              <style:style style:name="Note" style:family="graphic" style:parent-style-name="Default">
+                <style:text-properties fo:font-family="'DejaVu Sans'" fo:font-size="14pt"/>
+              </style:style>
+            </office:styles>
+            """;
+        var automatic = $$"""
+            <office:automatic-styles>
+              <style:style style:name="Caption" style:family="graphic" style:parent-style-name="Note"/>
+              <style:style style:name="Prefix" style:family="text">
+                <style:text-properties fo:font-family="'{{prefixFace}}'" fo:font-size="10pt"/>
+              </style:style>
+            </office:automatic-styles>
+            """;
+        var noteStyle = draw + " draw:style-name=\"Caption\"";
+        using var source = SpreadsheetStyleTests.Package(styles, automatic, $"""
+            <table:table table:name="Notes"><table:table-column table:number-columns-repeated="2"/>
+              <table:table-row>
+                <table:table-cell>{Note("<text:p><text:span text:style-name=\"Prefix\">First </text:span>suffix</text:p>", noteStyle)}</table:table-cell>
+                <table:table-cell>{Note("<text:p>Uniform control</text:p>", noteStyle)}</table:table-cell>
+              </table:table-row>
+            </table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        const string message = "The inherited Western face and size are retained on the note continuation. Later edits to the named graphic style do not update this XLSX note.";
+        if (retained)
+        {
+            using var refused = new MemoryStream();
+            using var budget = new TrackingBudget(8 * 1024 * 1024);
+            var strict = new SpreadsheetConversionTests.DiagnosticSink();
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+                source, refused, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Equal(message, Assert.Single(strict.Diagnostics).Message);
+            source.Position = 0;
+        }
+        using var output = new MemoryStream();
+        using var lossyBudget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), lossyBudget, sink, CancellationToken.None);
+        if (retained) { Assert.Equal(message, Assert.Single(sink.Diagnostics).Message); }
+        else { Assert.Empty(sink.Diagnostics); }
+        Assert.Equal(0, lossyBudget.Current);
+        output.Position = 0;
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Collection(Notes(zip).Descendants(S + "comment"),
+            note => Assert.Collection(note.Descendants(S + "r"),
+                run => CheckRun(run, "First ", prefixFace, "10"),
+                run => CheckRun(run, "suffix", continuationFace, continuationSize.ToString(System.Globalization.CultureInfo.InvariantCulture))),
+            note => CheckRun(Assert.Single(note.Descendants(S + "r")), "Uniform control", "Arial", "10"));
+
+        static void CheckRun(XElement run, string text, string face, string size)
+        {
+            Assert.Equal(text, (string?)run.Element(S + "t"));
+            var font = Assert.IsType<XElement>(run.Element(S + "rPr"));
+            Assert.Equal(face, (string?)font.Element(S + "rFont")?.Attribute("val"));
+            Assert.Equal(size, (string?)font.Element(S + "sz")?.Attribute("val"));
+        }
+    }
+
     [Fact]
     public async Task ResolvedOpaqueNoteFillPreservesInheritedAndExplicitColorsWithIndependentShadow()
     {
