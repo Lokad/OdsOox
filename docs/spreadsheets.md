@@ -109,7 +109,10 @@ currency codes. Omitted decimal precision uses native General and can display di
   two-decimal francs with a leading `CHF` and one ordinary space. Grouped francs require
   loss permission because Excel uses its configured grouping separator. With loss permission,
   de-DE keeps grouped or ungrouped two-decimal euros with an ordinary space before
-  the trailing euro sign. With loss permission, pt-BR keeps grouped or ungrouped
+  the trailing euro sign. Named de-AT worksheets keep the same spacing and support
+  red parenthesized negatives and exact zero as a numeric amount or an en dash before
+  the euro sign. Excel and Calc can use their configured decimal and grouping separators.
+  With loss permission, pt-BR keeps grouped or ungrouped
   two-decimal reais with a leading `R$` and the same ordinary or no-break space in both branches.
   With loss permission, sv-SE keeps grouped or ungrouped two-decimal kronor with
   a trailing `kr` and an en dash at exact zero.

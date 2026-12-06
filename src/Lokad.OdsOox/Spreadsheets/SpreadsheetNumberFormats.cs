@@ -285,6 +285,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         var localeZeroDash = french || swedish || sign.LocaleId == OdsNumberStyleReader.JapaneseLocale;
         var korean = sign.LocaleId == OdsNumberStyleReader.KoreanLocale;
         var canadian = sign.LocaleId == OdsNumberStyleReader.CanadianEnglishLocale && positive.Kind == NumberFormatKind.Currency;
+        var austrian = sign.LocaleId == OdsNumberStyleReader.AustrianGermanLocale && positive.Kind == NumberFormatKind.Currency;
         var legacyKoreanWon = false;
         var negativePrefix = "";
         if (indicAccountingPrefix is not null)
@@ -374,6 +375,22 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             positivePicture = amount + reserve;
             negativePicture = @"\(" + amount + @"\)";
         }
+        if (austrian)
+        {
+            var mask = positiveSign.Mask;
+            if (mask is not ("0.00" or "#,##0.00") || mask != negativeSign.Mask || sections.Zero is not null
+                || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red)
+            { return; }
+            const string euro = "[$€-C07]";
+            var amount = mask + @"\ " + euro;
+            if (standalone == "\"– \"\"€\"") { zero = "\"– \"" + euro; }
+            else if (standalone == mask + "\" \"\"€\"") { zero = amount; }
+            else { return; }
+            prefix = "";
+            positivePicture = amount;
+            negativePicture = @"\(" + amount + @"\)";
+            Report(sign, RegionalSeparatorLoss);
+        }
         if (localeZeroDash)
         {
             var mask = positiveSign.Mask;
@@ -413,7 +430,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         if (composite.Length > 255) { return; }
         Admit(composite.Length);
         sign.Composite = composite;
-        sign.WorksheetOnlyComposite = indicAccountingPrefix is not null || localeZeroDash || korean || canadian || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
+        sign.WorksheetOnlyComposite = indicAccountingPrefix is not null || localeZeroDash || korean || canadian || austrian || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
             || zeroColor.Length != 0 || percentageZero;
         sign.CompositeKind = positive.Kind;
         sign.LegacyKoreanWon = legacyKoreanWon;

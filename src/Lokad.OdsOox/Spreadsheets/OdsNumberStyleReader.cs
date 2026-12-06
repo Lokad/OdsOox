@@ -35,6 +35,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     internal const string KoreanLocale = "412";
     internal const string ItalianLocale = "410";
     internal const string GermanLocale = "407";
+    internal const string AustrianGermanLocale = "C07";
     internal const string SwissGermanLocale = "807";
     private const string MyanmarLocale = "455";
     private const string PersianLocale = "429";
@@ -131,7 +132,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             {
                 BritishEnglishLocale => "£",
                 CanadianEnglishLocale or MexicanSpanishLocale => "$",
-                FrenchLocale or GermanLocale or IrishEnglishLocale => "€",
+                FrenchLocale or GermanLocale or AustrianGermanLocale or IrishEnglishLocale => "€",
                 JapaneseLocale => "￥",
                 KoreanLocale => "￦",
                 SwissGermanLocale => "CHF",
@@ -142,6 +143,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             : null;
         var namedSwedishKrona = locale == SwedishLocale && regionalCurrencySymbol is not null;
         var namedCanadianDollar = locale == CanadianEnglishLocale && regionalCurrencySymbol is not null;
+        var namedAustrianEuro = locale == AustrianGermanLocale && regionalCurrencySymbol is not null;
         var namedKoreanWon = locale == KoreanLocale && regionalCurrencySymbol is not null;
         var arabicFractionSignProfile = !chart && scope == StyleScope.Named && locale == SaudiArabicLocale
             && digits == DigitSystem.ArabicIndic && kind == NumberFormatKind.Number && selection.Name is null;
@@ -914,8 +916,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         bool NamedZeroDashPicture() => !chart && scope == StyleScope.Named && selection.Name is null && fill is null
             && ((locale is FrenchLocale or JapaneseLocale || indicAccountingLocale && digits == DigitSystem.Western)
                 && kind == NumberFormatKind.Number && tokens.Count == 1 && tokens[0].Code == "\"–\""
-                || namedSwedishKrona && digits == DigitSystem.Western && regionalCurrencySymbols == 1
-                && tokens.Count == 2 && tokens[0].Code == "\"– \"" && tokens[1].Code == "\"kr\""
+                || (namedSwedishKrona || namedAustrianEuro) && digits == DigitSystem.Western && regionalCurrencySymbols == 1
+                && tokens.Count == 2 && tokens[0].Code == "\"– \"" && tokens[1].Code == (namedSwedishKrona ? "\"kr\"" : "\"€\"")
                 || namedCanadianDollar && digits == DigitSystem.Western && regionalCurrencySymbols == 1
                 && tokens.Count == 2 && tokens[0].Code == "\"$\""
                 && (tokens[1].Code == "\"–\"" || parenthesisWidthDiagnostic is not null && tokens[1].Code == "\"– \"")
@@ -923,10 +925,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 && tokens.Count == 2 && tokens[0].Code is ("\"￦\"" or "\"" + SpreadsheetNumberFormats.LegacyKoreanWonSymbol + "\"")
                 && tokens[1].Code is ("\"–\"" or "\" –\"" or "\"\u00a0–\""));
 
-        bool NamedRegionalCurrencyNumericZeroPicture() => (namedKoreanWon || namedCanadianDollar) && signProfile
+        bool NamedRegionalCurrencyNumericZeroPicture() => (namedKoreanWon || namedCanadianDollar || namedAustrianEuro) && signProfile
             && regionalCurrencySymbols == 1 && fill is null && volatileDiagnostic is null && signColors == 0
             && !omittedFields && context.WarningsReported == initialWarnings
-            && (namedCanadianDollar
+            && (namedAustrianEuro
+                ? decimalSignMask && signMask is ("0.00" or "#,##0.00") && tokens.Count == 3
+                    && tokens[0].Code == signMask && tokens[1].Code == "\" \"" && tokens[2].Code == "\"€\""
+                : namedCanadianDollar
                 ? decimalSignMask && tokens.Count == (parenthesisWidthDiagnostic is null ? 2 : 3)
                     && tokens[0].Code == "\"$\"" && tokens[1].Code == signMask && signMask is ("0" or "#,##0" or "0.00" or "#,##0.00")
                     && (tokens.Count == 2 || tokens[2].Code == "\" \"")
@@ -1011,6 +1016,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     (SwedishLocale, "0.00" or "#,##0.00") => signMask + "\" \"\"kr\"",
                     (BrazilianPortugueseLocale, "0.00" or "#,##0.00") => $"\"R$\"\"{currencyPrefixSpace}\"{signMask}",
                     (FrenchLocale, "0") or (GermanLocale, "0.00" or "#,##0.00") => signMask + "\" \"\"€\"",
+                    (AustrianGermanLocale, "0.00" or "#,##0.00") when signMaps == 0 && fill is null => signMask + "\" \"\"€\"",
                     (JapaneseLocale, "0" or "#,##0") => "\"￥\"" + signMask,
                     (KoreanLocale, "0" or "#,##0") => currencyPrefixSpace == '\0'
                         ? $"\"{koreanWonSymbol}\"{signMask}" : $"\"{koreanWonSymbol}\"\"{currencyPrefixSpace}\"{signMask}",
@@ -1037,7 +1043,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         }
                     : null;
             }
-            var currencyZeroPartner = canadianWholePartner || namedCanadianDollar && signMask is ("0.00" or "#,##0.00")
+            var currencyZeroPartner = namedAustrianEuro || canadianWholePartner || namedCanadianDollar && signMask is ("0.00" or "#,##0.00")
                 || regionalCurrencySymbol is not null && locale is (FrenchLocale or JapaneseLocale or SwedishLocale or KoreanLocale);
             if (decimalSignMask && (kind is (NumberFormatKind.Number or NumberFormatKind.Percentage) || currencyZeroPartner)
                 && signMaps == 0 && signColors <= 1 && volatileDiagnostic is not null)
@@ -1055,7 +1061,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         { Section = NumberSignSection.Positive, CurrencyPrefixSpace = currencyPrefixSpace };
                 }
             }
-            if (canadianWholePartner) { return null; }
+            if (canadianWholePartner || namedAustrianEuro) { return null; }
             var regionalGroupedFixedWithUnits = fractionDisplayLoss && signMask != SpreadsheetNumberFormats.GroupedQuarterSignMask
                 && SpreadsheetNumberFormats.IsNamedRegionalGroupedFixedFraction(locale, signMask);
             var groupedZeroFilled = fractionDisplayLoss && signMask is ("#,##0 00/??" or "#,##0 000/???");
@@ -1634,7 +1640,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "fr-ml" => "340C",
             "fr-re" => "200C",
             "fr-sn" => "280C",
-            "de-at" => "C07",
+            "de-at" => AustrianGermanLocale,
             "de-ch" => SwissGermanLocale,
             "de-de" => GermanLocale,
             "de-li" => "1407",

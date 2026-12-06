@@ -984,6 +984,41 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData(true, true, 2, "AT", "dash", " ", """#,##0.00\ [$€-C07];[RED]\(#,##0.00\ [$€-C07]\);"– "[$€-C07]""")]
+    [InlineData(false, false, 2, "AT", "dash", " ", """0.00\ [$€-C07];[RED]\(0.00\ [$€-C07]\);"– "[$€-C07]""")]
+    [InlineData(true, true, 2, "AT", "number", " ", """#,##0.00\ [$€-C07];[RED]\(#,##0.00\ [$€-C07]\);#,##0.00\ [$€-C07]""")]
+    [InlineData(false, false, 2, "AT", "number", " ", """0.00\ [$€-C07];[RED]\(0.00\ [$€-C07]\);0.00\ [$€-C07]""")]
+    [InlineData(true, false, 2, "AT", "dash", " ", null)]
+    [InlineData(true, true, 3, "AT", "dash", " ", null)]
+    [InlineData(true, true, 2, "DE", "dash", " ", null)]
+    [InlineData(true, true, 2, "AT", "ungrouped-number", " ", null)]
+    [InlineData(false, false, 2, "AT", "em-dash", " ", null)]
+    [InlineData(false, false, 2, "AT", "dash", "\u00a0", null)]
+    public Task NamedAustrianEuroCentSectionsRequireMatchingMasksAndExplicitSuffixedCurrency(bool positiveGrouped,
+        bool negativeGrouped, int negativePrecision, string negativeCountry, string zero, string space, string? expected)
+    {
+        const string separatorLoss = "Excel uses its configured decimal and grouping separators in this regional sign picture.";
+        static string Symbol(string country) =>
+            $"""<number:currency-symbol number:language="de" number:country="{country}">€</number:currency-symbol>""";
+        string Amount(bool grouped, int decimalPlaces, string country) =>
+            $"""<number:number number:decimal-places="{decimalPlaces}" number:grouping="{(grouped ? "true" : "false")}"/><number:text>{space}</number:text>{Symbol(country)}""";
+        var exactZero = zero switch
+        {
+            "number" => Amount(positiveGrouped, 2, "AT"),
+            "ungrouped-number" => Amount(false, 2, "AT"),
+            "em-dash" => $"<number:text>—{space}</number:text>" + Symbol("AT"),
+            _ => $"<number:text>–{space}</number:text>" + Symbol("AT")
+        };
+        return AssertMappedZeroDash(("de", "AT", "EUR"), ("currency", exactZero), Amount(positiveGrouped, 2, "AT"),
+            Amount(negativeGrouped, negativePrecision, negativeCountry), true, expected, separatorLoss);
+    }
+
+    [Fact]
+    public Task AustrianEuroCentPairWithoutExactZeroKeepsItsFallback() =>
+        AssertNamedCurrencySignPair("de", "AT", "EUR", "2", true, true, "AT", "€",
+            "de", "AT", "€", true, null, (" ", " ", null), true, null);
+
+    [Theory]
     [InlineData(true, true, "", "", "–", "KR", """[$￦-412]#,##0;[RED]\([$￦-412]#,##0\);[$￦-412]\–""")]
     [InlineData(false, false, " ", " ", " –", "KR", "[$￦-412]\\ 0;[RED]\\([$￦-412]\\ 0\\);[$￦-412]\" –\"")]
     [InlineData(true, true, "\u00a0", "\u00a0", "\u00a0–", "KR", "[$￦-412]\\\u00a0#,##0;[RED]\\([$￦-412]\\\u00a0#,##0\\);[$￦-412]\"\u00a0–\"")]
