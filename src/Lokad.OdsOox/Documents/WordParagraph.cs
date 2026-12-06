@@ -31,6 +31,7 @@ internal sealed partial class WordParagraph : IDisposable
     private bool useNamedEmphasis;
     private bool useNamedBodyFace;
     private bool useNamedParagraphFace;
+    private bool useNamedParagraphAsianFace;
     private bool bufferedNamedRunFormatting;
     private string? bufferedStyle;
     private WordHyperlink? link;
@@ -854,6 +855,13 @@ internal sealed partial class WordParagraph : IDisposable
                 && emitted.Underline with { Type = emitted.Underline.Type ?? OdfLineType.Single }
                     == linkPaint.Underline with { Type = linkPaint.Underline.Type ?? OdfLineType.Single })
             { emitted = emitted with { Color = null, AutomaticColor = null, Opacity = null, Underline = default }; }
+            if (useNamedParagraphAsianFace && bufferedNamedRunFormatting && bufferedStyle is null
+                && bufferedLink is null && nativeCombination is null && script == TextScript.Asian)
+            {
+                // The Asian variant snapshots the face again. The run carries its script-specific size.
+                id = null;
+                emitted = emitted with { AsianFont = null };
+            }
             await WritePropertiesAsync(emitted, id, 0, false, nativeCombination,
                 script == TextScript.Complex && complex, history).ConfigureAwait(false);
             await DocxWriter.Start(writer, deletion is null || deletion.Moved ? "t" : "delText").ConfigureAwait(false);
@@ -1128,7 +1136,11 @@ internal sealed partial class WordParagraph : IDisposable
     public void UseNamedEmphasis() => useNamedEmphasis = true;
     public void UseNamedBodyFace() => useNamedBodyFace = true;
 
-    public void UseNamedParagraphFace() => useNamedParagraphFace = true;
+    public void UseNamedParagraphFace(bool inheritAsianFace)
+    {
+        useNamedParagraphFace = true;
+        useNamedParagraphAsianFace = inheritAsianFace;
+    }
 
     private bool UseNamedRunFormattingHere => (useNamedEmphasis || useNamedParagraphFace) && frames.Count == 0;
     private static WordRunFormat InheritEmphasis(WordRunFormat value)

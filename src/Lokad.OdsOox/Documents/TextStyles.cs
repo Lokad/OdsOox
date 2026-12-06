@@ -973,14 +973,19 @@ internal sealed class TextStyles : IDisposable
                 Paragraph: { Left: 283, FirstLine: 0, Direction: not ParagraphDirection.RightToLeft, Borders: null } }
             && format.Run.Font is { Length: <= 31 } font && ParagraphFormat(owner).Run.Font == font;
 
-    public bool UseWriterStandardFace(TextStyleDefinition? definition, WordStyleFormat format)
+    public bool UseWriterStandardFace(TextStyleDefinition? definition, WordStyleFormat format, out bool usesStandardAsianFace)
     {
+        usesStandardAsianFace = false;
         if (writerStandard is not { StylesDocument: true } owner || definition is null
             || format is not { ControlsLayout: false, ListStyle: null, DefaultOutline: null,
                 Paragraph: { Direction: not ParagraphDirection.RightToLeft, Borders: null },
                 Run.Font: { Length: > 0 and <= 31 } font }
             || ParagraphFormat(owner).Run.Font != font) { return false; }
-        if (definition == owner) { return true; }
+        if (definition == owner)
+        {
+            usesStandardAsianFace = format.Run.AsianFont is not null;
+            return true;
+        }
         if (definition is not { StylesDocument: false, Key: { Scope: TextStyleScope.ContentAutomatic, Paragraph: true },
                 Parent: WriterBodyTextStyle.StandardName, FontAliases.Any: false }
             || definition.Patch.Paragraph != WordStyleFormat.Empty.Paragraph

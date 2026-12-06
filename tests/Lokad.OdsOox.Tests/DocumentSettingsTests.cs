@@ -191,7 +191,7 @@ public sealed class DocumentSettingsTests
     [Theory]
     [InlineData("writer-default.odt", false)]
     [InlineData("writer-odf13.odt", true)]
-    public async Task AppliedWriterStandardKeepsOnlyInheritedWesternFacesEditable(string sourceName, bool localTitleFace)
+    public async Task AppliedWriterStandardKeepsInheritedWesternAndEastAsianFacesEditable(string sourceName, bool localTitleFace)
     {
         using var source = Copy(await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "fixtures", "producer", sourceName)));
         XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
@@ -210,10 +210,11 @@ public sealed class DocumentSettingsTests
             }
             definitions.Add(new XElement(style + "style", new XAttribute(style + "name", direct),
                 new XAttribute(style + "family", "text"),
-                new XElement(style + "text-properties", new XAttribute(fo + "font-family", "'Times New Roman'"))));
+                new XElement(style + "text-properties", new XAttribute(fo + "font-family", "'Times New Roman'"),
+                    new XAttribute(style + "font-family-asian", "NSimSun"))));
             Assert.Single(content.Descendants(office + "text")).Add(new XElement(text + "p",
                 new XAttribute(text + "style-name", "Standard"), "Inherited before ",
-                new XElement(text + "span", new XAttribute(text + "style-name", direct), "Explicit same face"), " inherited after."));
+                new XElement(text + "span", new XAttribute(text + "style-name", direct), "Explicit same face 字形"), " inherited after."));
         });
         var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
         var output = await Convert(source, UnsupportedContentHandling.AllowLossy, diagnostics);
@@ -235,7 +236,17 @@ public sealed class DocumentSettingsTests
         Assert.Equal(localTitleFace ? "Times New Roman" : null, Font(title, "ascii"));
         Assert.Equal("1", Value(Assert.IsType<XElement>(titleStyle.Element(W + "rPr")), "b"));
         Assert.Null(Font(ForRun("Deliver three widgets"), "ascii"));
-        Assert.Equal("NSimSun", Font(ForRun("世界"), "eastAsia"));
+        Assert.Equal("NSimSun", Font(ForRun("Deliver three widgets"), "eastAsia"));
+        Assert.Equal("NSimSun", Font(normal, "eastAsia"));
+        var asian = ForRun("世界");
+        Assert.Null(Font(asian, "eastAsia"));
+        var asianProperties = Assert.IsType<XElement>(asian.Element(W + "rPr"));
+        Assert.Null(Value(asianProperties, "rStyle"));
+        Assert.Equal("21", Value(asianProperties, "sz"));
+        Assert.Equal("Lucida Sans", Font(asian, "cs"));
+        var explicitAsian = ForRun("字形");
+        Assert.Equal("NSimSun", Font(explicitAsian, "eastAsia"));
+        Assert.NotNull(Value(Assert.IsType<XElement>(explicitAsian.Element(W + "rPr")), "rStyle"));
         Assert.Null(Font(ForRun("Keep the quoted price"), "hAnsi"));
         Assert.Null(Font(ForRun("Inherited before"), "ascii"));
         Assert.Equal("Times New Roman", Font(ForRun("Explicit same face"), "ascii"));

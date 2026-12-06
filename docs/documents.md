@@ -199,7 +199,10 @@ formatting stay separate.
 
 Ordinary Writer paragraphs using the qualified Standard style, including an immediate
 bold-only automatic child, keep their Western face editable through Normal.
-Explicit inline faces and script-specific faces retain their formatting.
+Explicit inline faces and complex-script formatting stay local. In ordinary Standard
+paragraphs, unstyled East Asian runs inherit their face from Normal and keep their
+script-specific size. Writer can retain the original East Asian face and the Latin
+run size for Han typed inside a Latin run.
 
 Applied Writer Caption paragraphs can follow edits to the parent Western face.
 Explicit faces, script-specific faces, caption margins and line-number suppression are retained.
