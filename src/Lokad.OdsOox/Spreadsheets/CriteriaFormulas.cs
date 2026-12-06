@@ -37,6 +37,7 @@ internal sealed partial class OpenFormula
         if (wholeCell && call.Name is ("AVERAGEIF" or "SUMIF")
             && TryCompileLiveOrderedImplicitReduction(call, reference) is { } implicitReduction) { return implicitReduction; }
         if (wholeCell && TryCompileLiveOrderedCriteria(call, reference, sum) is { } ordered) { return ordered; }
+        if (wholeCell && TryCompileProjectedOrderedValues(call) is { } projected) { return projected; }
         if (wholeCell && TryCompileLiveOrderedArea(call, reference, bounds) is { } orderedArea) { return orderedArea; }
         if (wholeCell && TryCompileLiveNumericEquality(call, reference, bounds) is { } equality) { return equality; }
         if (wholeCell && TryCompileCertifiedTextNumericCountIf(call, reference, bounds) is { } certified) { return certified; }
@@ -68,6 +69,45 @@ internal sealed partial class OpenFormula
         var excel = CompileLiveOrderedCriteriaResult(call, range, values, comparison, input, null);
         var expression = $"IF({CalcRegexAvailable},{native},IF(ISERROR({input}),{input},{excel}))";
         CheckNesting(expression, call.Name);
+        return expression;
+    }
+
+    private string? TryCompileProjectedOrderedValues(MappedCall call)
+    {
+        if (call.Name is not ("SUMIF" or "AVERAGEIF") || call.Arguments.Count != 3 || !IsCalcWorksheetFormula()
+            || DirectCriteriaArea(call.Arguments[0]) is not { } criteria || !IsForwardCriteriaArea(criteria) || !SameWorksheet(criteria)
+            || DirectCriteriaArea(call.Arguments[2]) is not { } value || !SameWorksheet(value)
+            || value.First.Row > value.Last.Row || value.First.Column > value.Last.Column
+            || ReadLiveOrderedCriterion(call, 1) is not { } criterion || criterion.Reference.Contains('!'))
+        { return null; }
+
+        var height = criteria.Last.Row - criteria.First.Row + 1;
+        var width = criteria.Last.Column - criteria.First.Column + 1;
+        if ((long)height * width > SheetGeometry.MaxRows) { return null; }
+
+        var range = TokenText(call.Arguments[0]);
+        var anchor = TokenText(call.Arguments[2]);
+        var native = NativeCall(call.Name, [range, criterion.Text, anchor]);
+        var binding = 0;
+        var scope = new LetScope("_xlpm.", nested: false, () => "_xlpm.g" + Dimension(++binding));
+        // The third argument owns the top-left reference. Its authored width and
+        // height do not constrain the live projection, but the worksheet grid does.
+        var firstValue = $"INDEX({anchor},1,1)";
+        var projectedRows = $"MIN(ROWS({range}),{Dimension(SheetGeometry.MaxRows)}-ROW({firstValue})+1)";
+        var projectedColumns = $"MIN(COLUMNS({range}),{Dimension(SheetGeometry.MaxColumns)}-COLUMN({firstValue})+1)";
+        var projected = scope.Bind("projected", $"OFFSET({anchor},0,0,{projectedRows},{projectedColumns})");
+        var matches = scope.Bind("matches", BindOrderedCriteriaMatch(scope, range, criterion.Comparison, criterion.Input, separateValues: false));
+        const string samples = "_xlpm.val";
+        BindSelectedCriteriaArea(scope, projected, samples, indices => $"INDEX({matches},{indices})", bindCoordinates: true);
+        var reduction = scope.Finish(CompileSelectedCriteriaAreaReduction(call.Name, samples, compactVector: true), logical: false, out _);
+        var excel = $$"""IF(ROWS({{range}})*COLUMNS({{range}})<={{Dimension(SheetGeometry.MaxRows)}},{{reduction}},VALUE("range size"))""";
+        var valueReference = $"AND(ISREF({range}),ISREF({anchor}))";
+        var result = $"IF({CalcRegexAvailable},{native},{GuardCriteriaReference(valueReference, excel)})";
+        var input = criterion.Input;
+        var expression = GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF(ISERROR({input}),{input},{result})");
+        if (expression.Length > MaxFormulaLength - CriteriaExcelSaveLengthAllowance || !FitsNesting(expression)) { return null; }
+        arrayFormula = true;
+        context.Unsupported($"The XLSX {call.Name} retains its live ordered criterion and top-left value projection. Excel can retain #REF! after a deleted reference where Calc reports Err:504 on reopen.");
         return expression;
     }
 
@@ -984,7 +1024,7 @@ internal sealed partial class OpenFormula
     {
         const string firstError = "_xlpm.err";
         var position = SelectedErrorPosition(data, values);
-        var reduction = CompensatedNumericReduction(data, "_xlpm.a", average: function == "AVERAGEIFS", columnVector);
+        var reduction = CompensatedNumericReduction(data, "_xlpm.a", average: function is "AVERAGEIF" or "AVERAGEIFS", columnVector);
         return $"{firstError},{position},IF(ISNA({firstError}),{reduction},INDEX({data},{firstError},1))";
     }
 

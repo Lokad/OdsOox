@@ -985,6 +985,52 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("""AVERAGEIF(['Order keys'.D5:.F7];">="&N([.J2]);['Value''s'.G5])""",
+        """AVERAGEIF('Order keys'!D5:F7,">="&N(J2),'Value''s'!G5)""", "'Value''s'!G5", "'Order keys'!D5:F7")]
+    [InlineData("""SUMIF([.D5:.F7];"<"&N([.J2]);['Value''s'.G5:.H6])""",
+        """SUMIF(D5:F7,"<"&N(J2),'Value''s'!G5:H6)""", "'Value''s'!G5:H6", "D5:F7")]
+    [InlineData("""AVERAGEIF([.D5:.F7];">="&N([.J2]);[.XFC5])""",
+        """AVERAGEIF(D5:F7,">="&N(J2),XFC5)""", "XFC5", "D5:F7")]
+    [InlineData("""AVERAGEIF([.A2:.A9];">="&N([.F2]);[.B2:.B9])""",
+        """AVERAGEIF(A2:A9,">="&N(F2),B2:B9)""", "B2:B9", "A2:A9")]
+    [InlineData("""SUMIF([.A2:.C2];">="&N([.F2]);[.B4])""",
+        """SUMIF(A2:C2,">="&N(F2),B4)""", "B4", "A2:C2")]
+    [InlineData("""AVERAGEIF([.A2:.C1048576];">="&N([.J2]);[.G5])""", null, null, null)]
+    [InlineData("""AVERAGEIF([.D5:.F7];">="&N(['Order keys'.J2]);['Value''s'.G5])""", null, null, null)]
+    public async Task CalcOrderedSingleCriterionProjectsExplicitValueWindow(string source, string? native, string? anchor, string? range)
+    {
+        var cell = SpreadsheetFormulaTests.Cell("of:=" + source, "float", "999");
+        using var input = SpreadsheetFormulaTests.Input(cell, "", "Order keys", "Value's");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var result = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", result.Element(S + "v")?.Value);
+        var diagnostic = Assert.Single(sink.Diagnostics).Message;
+        if (native is null)
+        {
+            Assert.Null(result.Element(S + "f"));
+            Assert.Contains("dynamic criteria are omitted", diagnostic);
+            return;
+        }
+
+        Assert.Contains("top-left value projection", diagnostic);
+        var formula = Assert.IsType<XElement>(result.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains(native, formula.Value);
+        Assert.Contains($"OFFSET({anchor},0,0,MIN(ROWS({range}),1048576-ROW(INDEX({anchor},1,1))+1),", formula.Value);
+        Assert.Contains($"MIN(COLUMNS({range}),16384-COLUMN(INDEX({anchor},1,1))+1))", formula.Value);
+        Assert.Contains("MATCH(1,--ISERROR(_xlpm.val),0)", formula.Value);
+        Assert.Contains("<=1048576", formula.Value);
+        Assert.True(formula.Value.Length <= 8096);
+    }
+
+    [Theory]
     [InlineData("""COM.MICROSOFT.MINIFS([.A2:.C2];[.A3:.C3];">="&N([.H2]);[.A4:.C4];"<"&N([.H3]))""", true, null)]
     [InlineData("""COM.MICROSOFT.MAXIFS([.A2:.C3];[.A4:.C5];">="&N([.H2]);[.A6:.C7];"<"&N([.H3]);[.A8:.C9];"<="&N([.H4]))""", true, "COLUMNS(A6:C7)=COLUMNS(A8:C9)")]
     [InlineData("""COM.MICROSOFT.MAXIFS([.A2:.B3];[.A4:.C5];">="&N([.H2]);[.A6:.C7];"<"&N([.H3]);[.A8:.C9];"<="&N([.H4]))""", false, null)]
@@ -1562,7 +1608,7 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
 
     [Theory]
     [InlineData("""AVERAGEIF([.A2:.A9];">="&N([.F2]))""", true)]
-    [InlineData("""AVERAGEIF([.A2:.A9];">="&N([.F2]);[.B2:.B9])""", false)]
+    [InlineData("""1+AVERAGEIF([.A2:.A9];">="&N([.F2]))""", false)]
     public async Task OrderedAverageIfKeepsOnlyTheImplicitValueAreaEditable(string source, bool editable)
     {
         using var input = Input(source);
@@ -1595,7 +1641,6 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("""COUNTIF([.A2:.C3];">="&N([.F2]))""", "SUMPRODUCT(", null)]
     [InlineData("""SUMIF([.A2:.C2];">="&N([.F2]))""", "_xlfn.REDUCE(", "MAP(")]
     [InlineData("""AVERAGEIF([.A2:.C3];">="&N([.F2]))""", "_xlfn.REDUCE(", "MAP(")]
-    [InlineData("""SUMIF([.A2:.C2];">="&N([.F2]);[.B4])""", null, null)]
     [InlineData("""COUNTIF([.A2:.C1048576];">="&N([.F2]))""", null, null)]
     public async Task CalcOrderedSingleCriteriaRetainsAlignedLocalAreas(string source, string? reducer, string? flatten)
     {
