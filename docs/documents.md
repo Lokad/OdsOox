@@ -940,7 +940,10 @@ record. Body and surviving note content can retain plain text, complete bookmark
 ranges, named spans, direct web links and links to live bookmarks. In otherwise
 plain text, one range can wrap one or two named spans. Mixed spans require
 non-whitespace text. One named span in a surviving note can include explicit spaces
-between words or one interior manual line break. An ordinary paragraph in an unmerged,\nnon-repeated cell of a top-level body table supports plain text or one named text span.\nReject the deletion to restore the content and review the insertion separately. Other\nattachments need loss permission for omitted history.
+between words or one interior manual line break. An ordinary paragraph in an unmerged,
+non-repeated cell of a top-level body table supports plain text or up to two adjacent
+named spans of nonblank text. Reject the deletion to restore the content and review
+the insertion separately. Other attachments need loss permission for omitted history.
 
 With loss permission, a hyperlink containing only the three revision markers keeps
 the deleted link and both attributions when both destinations and link styles match.

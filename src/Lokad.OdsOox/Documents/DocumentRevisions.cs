@@ -1152,8 +1152,14 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         var depth = reader.Depth;
         if (reader.IsEmptyElement || !await xml.ReadAsync().ConfigureAwait(false)) { return false; }
         if (!IsNamedTextSpan(xml)) { return await ReadPlainDeletedTextBodyAsync(xml, depth).ConfigureAwait(false); }
-        return await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false) && await xml.ReadAsync().ConfigureAwait(false)
-            && reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth;
+        for (var spans = 0; spans < 2; spans++)
+        {
+            if (!await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false) || !await xml.ReadAsync().ConfigureAwait(false))
+            { return false; }
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { return true; }
+            if (!IsNamedTextSpan(xml)) { return false; }
+        }
+        return false;
     }
 
     private static async Task<bool> ReadFormattingHistoryAsync(XmlPart xml)
