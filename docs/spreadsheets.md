@@ -1767,175 +1767,172 @@ require loss permission. With multiple notes on a cell, only the first survives.
 
 ### Validation
 
-Whole, decimal, date, time and text-length rules support six comparisons,
-inclusive between and not-between on filled, blank, repeated and covered cells.
+Whole-number, decimal, DATE, TIME and text-length rules support six comparisons
+plus inclusive `between` and `notBetween` on filled, blank, repeated and covered
+cells.
 Plain messages, prompt-only rules, dropdowns and stop, warning and information
-actions survive. Defaults allow blanks and hide prompts and errors. Invalid
-saved values and caches can survive.
+actions survive conversion. Defaults allow blanks and hide prompts and errors.
+Invalid saved values and caches can survive.
 
 | Rule | Supported inputs and limits |
 | --- | --- |
-| Literal bounds | Decimals keep XML spelling. Date bounds start at serial 61 for the 1900 epoch. In qualified 1904 workbooks, comparisons start at serial 0 and complete literal intervals can use a first-day fraction or explicitly signed midnight. Bare zero in an interval can represent an omitted bound in Calc. |
-| Literal lists | Used lists get collision-free names and very hidden sheets. They preserve order, duplicates, empty and formula-like text, punctuation and Unicode. Limits are 1,048,576 items and 32,767 UTF-16 units per item. |
-| Live bounds | One cell, supported name or scalar expression. Date expressions and rolling times need the default epoch. Date expressions rebase local references in either bound order. Excel can store edited January/February 1900 dates as numbers. Readers differ on errors and name edits. Multi-cell, standalone text and array bounds need loss permission. |
-| Custom | Scalar `is-true-formula` treats zero as false and other numbers as true. Errors reject input. Editors coerce text. Expressions handle blanks and blank-only rules with `allowBlank` off. Pinned Calc can reject allowed blanks and some caller-sheet names. |
+| Literal bounds | Decimals keep their XML spelling. The 1900 epoch accepts DATE bounds from serial 61. Qualified 1904 comparisons start at serial 0. Calc can interpret bare zero as an omitted interval bound. |
+| Live bounds | One cell, supported name or scalar expression. DATE expressions and rolling times require the default epoch. DATE expressions rebase local references in either bound order. Excel can store edited January and February 1900 dates as numbers. Editors differ on errors and name edits. Multi-cell, standalone text and array bounds require loss permission. |
+| Custom | Scalar `is-true-formula` treats numeric zero as false and other numbers as true. Errors reject input. Editors coerce text. Expressions handle blanks and blank-only rules with `allowBlank` off. Pinned Calc can reject allowed blanks and some caller-sheet names. |
 
-With the default calendar and automatic A1-compatible calculation, DATE
-intervals with two sheet-qualified absolute cells apply the blank policy at
-each copied recipient and after reopening. Every mapped DATE interval in the
-workbook must use fixed sheet-qualified cells or numeric literals.
+**DATE and TIME bounds**
 
-Qualified 1904 workbooks keep denied-blank checks on each DATE recipient,
-including in groups. All six comparisons accept a sheet-qualified absolute
-cell. Single-cell and grouped intervals that fit the 255-character limit keep
-blank checks through copies and insertions.
+With the default calendar and automatic A1-compatible calculation, two absolute
+sheet-qualified DATE bounds apply the blank policy on copies and reopen. All
+mapped DATE intervals in the workbook must use fixed sheet-qualified cells or
+numeric literals.
 
-| 1904 DATE interval bounds | Blank policy |
+1904 DATE comparisons support all six operators with a sheet-qualified absolute
+cell. Blank checks apply per recipient and track interval copies and insertions
+for single cells and groups within 255 characters.
+
+| 1904 DATE interval bounds, either order | Blank policy |
 | --- | --- |
-| Two sheet-qualified absolute cells, or one such cell and a decimal literal of at least 1, in either order | Either |
+| Two sheet-qualified absolute cells, or one and a decimal literal of at least 1 | Either |
 | Two decimal literals of at least 1 | Deny |
-| A first-day literal with another literal or a sheet-qualified absolute cell, in either order | Either. Calc keeps `+0` and `-0` as explicit midnight. |
+| A first-day fraction or signed midnight with another literal or sheet-qualified absolute cell | Either. Calc treats `+0` and `-0` as explicit midnight. |
 
-With automatic Calc A1-compatible calculation, a fixed sheet-qualified cell can
-pair with a fully relative same-row bound. The declared base must be below row 1
-and right of column A. Singletons and single-column groups accept adjacent bounds.
-The relative bound follows edits on its authored sheet and rule copies. A
-single-column group that denies blanks also accepts a farther bound with a fixed
-foreign cell. Both interval operators track copies, independent axis insertions
-and sheet renames. Singleton rules use ordinary mapping if any mixed DATE
-declaration has a relative bound on another row. All six 1904 DATE comparisons
-can track an explicit same-sheet relative or mixed bound at the declared
-singleton base through independent sheet edits. A singleton `>=` outside this
-profile with an explicit relative bound needs loss permission.
+Mixed DATE intervals pair a fixed sheet-qualified cell with a fully relative
+same-row bound. They require automatic Calc A1-compatible calculation and a
+base below row 1 and right of column A. 1904 singletons and single-column groups
+accept adjacent bounds. A blank-denied single-column group in either calendar
+accepts adjacent or farther bounds with a fixed foreign cell. Both operators
+track copies, independent axis insertions and sheet renames. Relative bounds
+follow edits on the authored sheet. Raw default-calendar serials 0, 59, 60 and
+61 stay numeric. DATE formulas use the editor's calendar.
+Editors can disagree on error-valued inputs.
 
-In the default 1900 calendar, a single-column DATE group that denies blanks
-can use an adjacent or farther fully relative same-row bound with a fixed
-cell on another sheet. Both interval operators keep the bounds live through
-copies, independent axis insertions and sheet renames. Raw serials, including
-0, 59, 60 and 61, stay numeric. Live DATE formulas use the editor's calendar,
-and editors can make different decisions for error-valued inputs.
+All six 1904 DATE comparisons track explicit same-sheet relative or mixed
+bounds at the singleton base through independent sheet edits. Mixed singletons
+use ordinary mapping if any mixed DATE declaration references another row
+relatively. Other singleton 1904 `>=` rules with explicit relative bounds need
+loss permission.
 
-Single-cell date or time comparisons with a fully absolute local bound use
-the native allow-blank flag. These relative rules follow copies within and
-across sheets and persist after reopening.
+Singleton DATE and TIME comparisons with fully absolute local bounds use the
+native blank flag and track copies within and across sheets through reopening.
+A failing computed DATE bound such as `DATEVALUE([.B1])` counts as zero when
+paired with a fully relative cell in a blank-denied interval, in either order.
+Singleton TIME comparisons and intervals accept fully relative local bounds
+on any row. TIME intervals can pair a relative bound with a literal within
+native formula limits.
 
-- A failing computed date bound such as `DATEVALUE([.B1])` counts as zero when an
-  interval disallows blanks and pairs it with a direct fully relative cell, in either order.
-- Single-cell time comparisons and intervals with fully relative local bounds qualify,
-  including bounds on other rows. An interval can pair a relative bound with a literal
-  within native formula limits.
-- Grouped time intervals qualify for copy tracking with two fully relative same-row bounds.
-- With loss permission and automatic Calc A1-compatible calculation, multi-row TIME
-  groups in either calendar can track two distinct fixed bounds on one or two
-  other sheets. They follow the authored blank policy. Groups that deny blanks can
-  also pair a fully relative same-row bound with a fixed foreign cell for either
-  interval operator. In a multi-column group, the translated relative bounds must
-  stay outside the recipient rectangle. Copies, structural edits and sheet renames
-  keep the bounds live. Calc treats a deleted fixed bound as zero after reopening.
-  Immediately after deletion, multi-column rules can make different decisions.
-  Excel can reject stored errors that Calc accepts. A blank preceding relative
-  bound in a wider `between` rule can admit logical `FALSE` at zero when the fixed
-  foreign bound is numeric.
+With loss permission and automatic Calc A1-compatible calculation, multi-row
+TIME groups track copies, structural edits and sheet renames in either calendar.
+They accept two distinct fixed bounds on one or two other sheets with either
+blank policy. Blank-denied groups also accept a fixed foreign cell and a fully
+relative same-row bound for either operator. In multi-column groups, translated
+relative bounds must stay outside the recipients. Calc treats a deleted fixed
+bound as zero after reopen. Multi-column decisions can differ immediately
+after deletion. Excel can reject stored errors. A wide `between` rule can accept
+logical `FALSE` at zero with a physically blank preceding relative bound and
+a numeric fixed foreign bound.
 
-Grouped TIME and default-calendar DATE intervals track row and column insertions
-with automatic calculation, two fully relative bounds and the first group cell
-on the authored sheet as the base. The 1904 calendar also keeps the same-row,
-opposite-side Calc DATE profile with A1-compatible calculation.
+**Grouped relative intervals**
 
-| Bound locations and group shape | `between` | `notBetween` |
+Grouped TIME and default-calendar DATE intervals track row and column inserts
+with automatic calculation, two fully relative bounds and the first authored
+group cell as base. Same-row TIME bounds also track copies. Calc supports the
+1904 DATE profiles below in A1 mode.
+
+| Bounds relative to the group | `between` | `notBetween` |
 | --- | --- | --- |
-| Above-left and below-right of a multi-row group | Either blank policy | Blanks allowed. Denial also qualifies for Calc in default-calendar A1 mode when the bounds stay outside the recipient rectangle. |
-| Above-right and below-left of a multi-row Calc group, with default-calendar A1 calculation and both bounds outside the recipients | Either blank policy | Either blank policy |
-| Both above a multi-row group in the caller's column | Blanks allowed. Denial also qualifies for Calc in default-calendar A1 mode. | Blanks disallowed. Allowing blanks also qualifies for Calc in default-calendar A1 mode. |
-| Both below a multi-row Calc group in the caller's column, with default-calendar A1 calculation | Either blank policy | Either blank policy |
-| Opposite sides of the base column, on its row, in a multi-column group | Blanks allowed. Denial also qualifies for Calc DATE in A1-compatible mode. | Calc A1, either blank policy, with both bound ranges outside the group. DATE qualifies across multiple rows in the default calendar. TIME qualifies in either calendar. |
-| Same row and both bounds on the same side of a multi-column TIME group, with Calc A1 calculation and both translated bound ranges disjoint from each other and the group | Either blank policy in the default or 1904 calendar | Either blank policy in the default or 1904 calendar |
-| Same row and opposite sides, one column across multiple rows | TIME with either blank policy | Calc DATE or TIME with A1 calculation in either calendar and either blank policy |
+| Above-left and below-right of a multi-row group | Either blank policy | Allow. Default-calendar Calc A1 also supports denial when both bound ranges stay outside the group. |
+| Above-right and below-left, outside a multi-row default-calendar Calc A1 group | Either | Either |
+| Both above a multi-row group in the caller's column | Allow, or deny in default-calendar Calc A1 | Deny, or allow in default-calendar Calc A1 |
+| Both below a multi-row group in the caller's column, default-calendar Calc A1 | Either | Either |
+| Opposite sides of a multi-column group on the base row | Allow. Calc DATE in A1 mode also permits denial. | Calc A1, either blank policy, with both translated bound ranges outside the group. TIME qualifies in either calendar. Default-calendar DATE needs multiple rows. The 1904 DATE profile also supports multi-cell groups. |
+| Same row, same side of a multi-column TIME group, with disjoint group and translated bound ranges | Calc A1, either calendar and blank policy | Calc A1, either calendar and blank policy |
+| Same row, opposite sides, one column across multiple rows | TIME, either blank policy | Calc A1 DATE or TIME, either calendar and blank policy |
 
-Calc groups in default-calendar A1 mode accept either reference order. A bound can share the group’s row or column span when both bound ranges stay outside the recipients.
-In native 1904 Calc A1 mode, both same-column bounds can be above or below a
-multi-row DATE `notBetween` group. Both shifted bound ranges must stay outside
-the group. Either reference order and blank policy qualifies. A multi-cell
-1904 DATE group also supports same-row `notBetween` when the two shifted bound
-ranges are on opposite sides and outside the group.
+Default-calendar Calc A1 groups accept either bound order. A bound can share the
+row or column span if both translated ranges stay outside the group. In native
+1904 Calc A1, DATE `notBetween` also supports two same-column bounds above or
+below a multi-row group, with translated ranges outside it, in either order
+and with either blank policy.
+Tracked bounds treat blanks and errors as zero, reject numbers against text and
+retain fractional DATE days. Editors can differ on text and errors, including
+whether stored errors qualify.
 
-Tracked group bounds treat blanks and errors as zero, reject numbers against
-text bounds and retain fractional DATE days. Editors can differ on text and
-errors. Excel can reject error-valued entries that Calc accepts.
-
-With automatic calculation, single-cell DATE and TIME rules can fix one axis
-and follow the destination sheet on copy. The relative axis uses the caller's
-coordinate. Less-than can fix the row and rejects numbers against text bounds.
+With automatic calculation, singleton DATE and TIME rules can use one fixed
+axis and the caller's coordinate on the other, following the destination sheet
+on copy. Less-than can fix the row and rejects numbers against text.
 Greater-than-or-equal can fix the column and treats `#N/A` bounds as zero.
-With the default calendar and A1-compatible calculation, either comparison
-can fix either axis. Calc greater-than, equal and not-equal also qualify on
-either fixed axis with zero displacement on the relative axis. Greater-than
-rejects numbers against text bounds. Equality treats numbers as unequal to
-text, including formula-produced empty text. These profiles use zero for
-error bounds when the guard fits 255 characters. The original less-than and
-greater-than-or-equal guards remain available at that limit. Other mixed
-offsets use native references.
+Both can fix either axis in default-calendar A1. Calc greater-than, equal
+and not-equal also qualify with either fixed axis and zero relative displacement.
+Greater-than rejects numbers against text. Equality treats numbers as unequal
+to text, including formula-produced empty text. Error bounds count as zero within the
+255-character guard limit. Less-than and greater-than-or-equal retain
+shorter guards when the full guard is too long. Other mixed offsets use native references.
 
-A live list uses one area or supported name, including relative, whole-axis and
+**Lists**
+
+Used literal lists keep order, duplicates, empty and formula-like text, punctuation
+and Unicode in very hidden sheets with collision-free names. The limits are
+1,048,576 items and 32,767 UTF-16 units per item.
+
+Live lists use one area or supported name, including relative, whole-axis and
 cross-sheet references. Cells and vectors use inline ranges when they fit.
-Unqualified areas follow the caller. Lookup uses caller coordinates on the
-base sheet. The base defaults to A1 on the first sheet. An explicit base
-must identify an existing cell and sheet. Undefined names and sheets stay
-unresolved. Named sources with blanks can bypass Excel membership checks.
-Relative sheet displacement and multi-sheet areas require loss permission.
+Unqualified areas follow the caller. Lookup uses caller coordinates on the base
+sheet, defaulting to A1 on the first sheet. An explicit base must identify an
+existing cell and sheet. Undefined references stay unresolved. Named sources
+with blanks can bypass Excel checks. Relative sheet displacement and multi-sheet
+areas need loss permission.
 
 | List source | Binding and copy behavior |
 | --- | --- |
-| Hidden absolute vectors and cells | Direct absolute vectors accept ODF `none` or producer Calc `no`. With Calc `no` and blanks denied, unshadowed workbook names can bind absolute cells or vectors, including a one-hop workbook alias to a fixed foreign vector. |
-| Hidden named foreign vectors, blanks allowed | With loss permission, an unshadowed Calc-hidden workbook name can bind a fixed foreign row or column directly or through one unshadowed workbook alias. The editable names follow source edits within 16,384 entries. Growth beyond that invalidates nonempty entries. Excel can reject eligible Booleans, zero, one and entered errors. |
-| Hidden caller-row or caller-column vectors | With Calc `no` and blanks denied, the caller follows an implicit local span with fixed columns or rows. Fixed-band edits and deletion follow the original sheet. An active shown rule sharing the original column band with a caller-row vector keeps both direct ranges with loss permission. |
-| Inline `TRANSPOSE` with producer Calc `no` | One direct absolute vector of at least two cells. With an explicit base and blanks denied, a fixed absolute rectangle on an explicit sheet uses the lossy projection. Showing the list can expose different item order and captions. |
-| Rectangles | With automatic calculation, `TOCOL` flattens rows into a hidden column. Numbers display in General. Direct caller-sheet copies need destination coverage. Explicit sources stay fixed. Computed lists can keep the original sheet. |
-| Fixed rectangles with loss permission | Fully absolute rectangles with up to 256 initial cells track insertions. Bindings include direct ranges on explicit sheets, unshadowed workbook and worksheet-local names, unshadowed one-hop workbook aliases and one-hop aliases to direct rectangles within their sheet scope. Identical direct sources share a projection. Copied names follow range edits or alias rebinding. Other recognized fixed bindings warn and are omitted. |
-| Workbook-named vector with fixed sheet and column | Two relative row endpoints follow the validated row on the source or another binding sheet, including copies within it. Name edits and renames stay live. |
-| Workbook-named vector with fixed source row | Two relative column endpoints follow copies. Source-row edits stay live in a single-sheet workbook or when one other sheet uses the direct name. Receiving sheets can share it across distinct rules and disjoint bases when each caller's column is either range endpoint. Direct worksheet `SUM` and scalar `INDEX` stay live. Retargeting the name preserves the list when the relative column offsets are retained. Other shared consumers and aliases use ordinary mapping. |
+| Hidden absolute cells and vectors | Direct absolute vectors accept ODF `none` or Calc `no`. With Calc `no` and blanks denied, unshadowed workbook names can bind absolute cells or vectors, including a one-hop alias to a fixed foreign vector. |
+| Hidden named foreign vectors, blanks allowed | Loss permission, Calc `no` and an A1-compatible declared base on another sheet. An unshadowed workbook name binds a fixed foreign row or column directly or through one unshadowed workbook alias. Edits and retargeting to qualifying vectors stay live up to 16,384 entries. Growth past the reserve invalidates nonempty entries. Excel can reject eligible Booleans, zero, one and entered errors. |
+| Hidden caller-row or caller-column vector | With Calc `no` and blanks denied, the caller follows an implicit local span with fixed columns or rows. Fixed-band edits and deletion follow the original sheet. If a shown rule shares a caller-row vector's original column band, both keep direct ranges with loss permission. |
+| Inline `TRANSPOSE` with Calc `no` | One direct absolute vector of at least two cells. An absolute rectangle on an explicit sheet uses a lossy projection with an explicit base and blanks denied. Showing the list can change item order and captions. |
+| Rectangles | With automatic calculation, `TOCOL` flattens rows into a hidden column. Numbers display in General. Direct caller-sheet copies need destination coverage. Explicit sources stay fixed, and computed lists can keep the original sheet. |
+| Fixed rectangles with loss permission | Fully absolute rectangles with up to 256 initial cells track insertions. Sources include direct ranges on explicit sheets, unshadowed workbook names and aliases, and sheet-local names and one-hop aliases to direct rectangles within scope. Identical direct sources share a projection. Copied names follow range edits or alias rebinding. Other recognized fixed bindings warn and are omitted. |
+| Workbook-named vector with fixed sheet and column | Two relative row endpoints follow the validated row on the source or another binding sheet, including copies within that sheet. Name edits and sheet renames stay live. |
+| Workbook-named vector with fixed source row | Two relative column endpoints follow copies. A single-sheet workbook or one other sheet using the direct name tracks source-row edits. Receiving sheets can share across distinct rules and disjoint bases if each caller column is a range endpoint. Direct worksheet `SUM` and scalar `INDEX` stay live. Retargeting must keep relative column offsets. Other shared consumers and aliases use ordinary mapping. |
 
-A hidden Calc list with a fixed rectangle can allow blanks with A1-compatible references
-and a declared base on a different sheet from the source. Direct ranges, unshadowed workbook
-names, sheet-local names and one-hop aliases in the same scope qualify. Workbook alias
-and target names must be unshadowed. Copies keep the authored name's scope. True
-blanks qualify. Formula-produced empty text needs an empty source slot. Editors
-can differ on errors and Boolean coercion.
+Hidden Calc fixed rectangles allow blanks with A1-compatible references and a
+declared base on another sheet. Direct ranges, unshadowed workbook names,
+sheet-local names and one-hop aliases in the same scope qualify. Workbook alias
+and target must be unshadowed. Copies preserve scope. True blanks qualify.
+Formula-produced empty text needs an empty source slot. Editors can differ on errors
+and Boolean coercion.
 
-Two unshadowed workbook aliases can lead to a Calc-hidden fixed rectangle on another
-sheet. With blanks allowed, retargeting stays live within the Calc reserve. With blanks
-denied, use `table:display-list="no"`. A larger retargeted rectangle may need a Calc save
-and reopen before new entries qualify. Excel can accept physically blank cells in the
-denied-blank profile and can differ on Booleans, zero, one and stored errors in both profiles.
+Two unshadowed workbook aliases can lead to a Calc-hidden fixed foreign rectangle.
+Retargeting with blanks allowed tracks within the Calc reserve. With blanks denied, use
+`table:display-list="no"`. Newly addressed entries after a larger retarget may
+need a Calc save and reopen. Excel can accept denied physical blanks and differ
+on Booleans, zero, one and stored errors under either policy. Excel resizes
+rectangular spills to the worksheet row limit. Past 256 cells, Calc rejects
+nonempty entries and keeps the blank policy. Insertions can affect other
+projected Calc lists.
 
-Excel resizes rectangular spills to the worksheet row limit. When a tracked
-rectangle grows beyond 256 cells, Calc rejects nonempty entries and applies
-the original blank policy. Insertions can affect other projected Calc lists.
+`OFFSET` needs one dimension fixed at one. `INDEX`, `IF` and `CHOOSE` can return
+cells, vectors or caller-relative rectangles. Names use the rule's sheet scope.
+Relative inputs and `INDEX` positions follow the validated cell. `OFFSET` anchors
+and one-axis `INDEX` keep ranges and aliases live. Selector lists, inline
+`OFFSET` positions or sizes and computed projected `INDEX` positions allow one
+`LET` scope each. Inline `LET` with fixed-sheet relative coordinates needs loss
+permission. Out-of-grid rectangles give `#REF!`. Other out-of-grid bindings may
+need loss permission.
 
-`OFFSET` needs one dimension fixed at one. `INDEX`, `IF` and `CHOOSE` return
-cells, vectors or caller-relative rectangles. Names use the rule's sheet
-scope. Relative inputs and `INDEX` positions follow the validated cell.
-`OFFSET` anchors and one-axis `INDEX` can keep live ranges and aliases. Each
-selector list, inline `OFFSET` position or size, and computed projected
-`INDEX` position can use one `LET` scope. Inline `LET` with fixed-sheet
-relative coordinates needs loss permission. Out-of-grid selections give
-`#REF!` for rectangles. Other out-of-grid bindings may require loss permission.
+Lossy inline `FILTER` needs automatic calculation and two absolute vectors of
+2–256 cells on one or two sheets. Orientation, length and starting row or column
+must match. Fallbacks accept literal text, finite signed decimals and `TRUE()`
+or `FALSE()`. Empty fallback text requires denied blanks and admits formula-empty
+text. Zero matches without fallback, mask errors, mismatched edited lengths,
+reserve overflow or growth past one extra source cell reject nonblank entries.
+Named `FILTER` expressions are unsupported.
 
-Lossy inline `FILTER` needs automatic calculation and two absolute vectors
-of 2–256 cells on one or two sheets, with matching orientation, length and
-starting row or column. The fallback can be literal text, a finite signed
-decimal or a Boolean (`TRUE()` or `FALSE()`). Empty fallback text requires
-blanks to be denied and accepts formula-produced empty text. Nonblank entries
-are rejected for zero matches without a fallback, mask errors, unequal edited
-lengths, reserve overflow or growth beyond one extra source cell. Named
-`FILTER` expressions are unsupported.
-
-Sorting leaves a direct one-cell dropdown live. Other sorted dropdowns keep authored
-order with a warning. Unsupported rules are omitted with binding diagnostics. Rich
-messages and macros need loss permission. UTF-16 limits are 32 for titles, 255 for
-prompts and numeric operands, 224 for errors and 8,192 for formulas. Adjacent
-bindings share rectangles, including full-grid blank rules. Missing or duplicate
-IDs, invalid flags and late definitions fail.
+Sorting keeps a direct one-cell dropdown live. Other sorted dropdowns retain
+authored order with a warning. Unsupported rules are omitted with binding
+diagnostics. Rich messages and macros require loss permission. UTF-16 limits are
+32 for titles, 255 for prompts and numeric operands, 224 for errors and 8,192
+for formulas. Adjacent bindings share rectangles, including full-grid blank rules.
+Missing or duplicate IDs, invalid flags and late definitions fail.
 
 ### Filters
 
