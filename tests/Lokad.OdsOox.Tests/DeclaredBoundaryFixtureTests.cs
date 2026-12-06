@@ -78,7 +78,7 @@ public sealed class DeclaredBoundaryFixtureTests
             {
                 using var input = File.OpenRead(source); using var output = new MemoryStream(); var sink = new SpreadsheetConversionTests.DiagnosticSink();
                 await TextDocumentConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None); Assert.Empty(sink.Diagnostics);
-                await DocumentOutputAssertions.Inspect(output.ToArray(), path =>
+                await DocumentOutputAssertions.Inspect(output, path =>
                 {
                     Assert.Empty(DocumentSettingExpectations.Check(path, JsonSerializer.SerializeToElement(new { editingRestriction = "forms", protectedParagraphs = new[] { false, true, false } })));
                     using var zip = ZipFile.OpenRead(path); var body = TextDocumentConversionTests.Read(zip, "word/document.xml");

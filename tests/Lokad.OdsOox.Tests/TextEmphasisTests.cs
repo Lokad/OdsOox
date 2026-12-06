@@ -49,7 +49,7 @@ public sealed class TextEmphasisTests
         using var lossy = Package("<text:p text:style-name=\"Child\">保留 Latin</text:p>", "", "<office:styles>" + styles + "</office:styles>"); output.SetLength(0); sink.Diagnostics.Clear();
         await TextDocumentConverter.ConvertAsync(lossy, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
         Assert.Single(sink.Diagnostics); Assert.Equal(ConversionDiagnosticSeverity.Warning, sink.Diagnostics[0].Severity); Assert.Equal(0, budget.Current);
-        await DocumentOutputAssertions.Inspect(output.ToArray(), path => Check(path, [("保留", "none"), ("Latin", "none")]));
+        await DocumentOutputAssertions.Inspect(output, path => Check(path, [("保留", "none"), ("Latin", "none")]));
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public sealed class TextEmphasisIntentTests(TextEmphasisFixture fixture) : IClas
             else { properties.Element(W + "em")?.SetAttributeValue(W + "val", value); }
             Write(zip, part, xml);
         }
-        await DocumentOutputAssertions.Inspect(stream.ToArray(), path =>
+        await DocumentOutputAssertions.Inspect(stream, path =>
         {
             var expected = Path.Combine(AppContext.BaseDirectory, "fixtures/features/text-emphasis-expectations.json");
             Assert.NotEmpty(ContentExpectations.Check(path, expected, "emphasis")); Assert.Empty(ContentExpectations.Check(path, expected, "content"));

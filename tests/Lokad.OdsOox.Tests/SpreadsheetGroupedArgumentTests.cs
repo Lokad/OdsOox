@@ -41,7 +41,7 @@ public sealed class SpreadsheetGroupedArgumentTests(TimeFormulaFixture time, Dat
         using var output = await SpreadsheetFormulaTests.Convert(input);
         var name = function == "TIME" ? "time-formulas" : "date-formulas";
         var expectations = Path.Combine(AppContext.BaseDirectory, "fixtures/features", name + "-expectations.json");
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(output, path =>
         {
             Assert.Empty(ContentExpectations.Check(path, expectations, "content"));
             Assert.Empty(ContentExpectations.Check(path, expectations, function == "TIME" ? "duration" : "calendar"));

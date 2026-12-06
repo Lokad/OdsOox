@@ -51,7 +51,7 @@ public sealed class SheetDirectionIntentTests(SheetDirectionFixture fixture) : I
             Write(zip, part, sheet);
             if (part.EndsWith("live.xml", StringComparison.Ordinal)) { Assert.Equal("1", (string?)Read(zip, "xl/worksheets/sheet3.xml").Descendants(S + "sheetView").Single().Attribute("rightToLeft")); }
         }
-        await SpreadsheetOutputAssertions.Inspect(bytes.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(bytes, path =>
         {
             foreach (var name in Intents("-content")) { Assert.Empty(ContentExpectations.Check(path, Expected, name)); }
             Assert.NotEmpty(ContentExpectations.Check(path, Expected, "LeftRTL-direction"));
@@ -90,7 +90,7 @@ public sealed class SheetDirectionIntentTests(SheetDirectionFixture fixture) : I
                 Write(zip, part, sheet);
             }
         }
-        await SpreadsheetOutputAssertions.Inspect(bytes.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(bytes, path =>
         {
             foreach (var name in Intents("-content").Concat(Intents("-direction"))) { Assert.Empty(ContentExpectations.Check(path, Expected, name)); }
         });

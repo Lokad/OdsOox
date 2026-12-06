@@ -59,7 +59,7 @@ public sealed class SpreadsheetTextBoxTests
             else
             {
                 await operation; Assert.Single(sink.Diagnostics); Assert.Contains("growth", sink.Diagnostics[0].Message, StringComparison.Ordinal);
-                await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path =>
+                await SpreadsheetOutputAssertions.Inspect(output, path =>
                 {
                     using var zip = ZipFile.OpenRead(path); var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
                     Assert.Equal(new[] { "First", "Second" }, drawing.Descendants(SpreadsheetImageTests.A + "t").Select(t => t.Value));
@@ -102,7 +102,7 @@ public sealed class SpreadsheetTextBoxTests
                 await operation;
                 Assert.Equal(native ? Growth : Fixed, Assert.Single(sink.Diagnostics, d => d.Message.StartsWith("Automatic text-box", StringComparison.Ordinal)).Message);
                 Assert.Equal(bounds.Length == 0 && boxAttributes.Length == 0 ? 1 : 2, sink.Diagnostics.Count);
-                await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path =>
+                await SpreadsheetOutputAssertions.Inspect(output, path =>
                 {
                     using var zip = ZipFile.OpenRead(path); var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
                     var a = SpreadsheetImageTests.A; var body = Assert.Single(drawing.Descendants(a + "bodyPr"));
@@ -123,7 +123,7 @@ public sealed class SpreadsheetTextBoxTests
     {
         using var source = TrackingSource(value, "", "");
         using var output = await SpreadsheetFormulaTests.Convert(source);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(output, path =>
         {
             using var zip = ZipFile.OpenRead(path);
             var a = SpreadsheetImageTests.A;

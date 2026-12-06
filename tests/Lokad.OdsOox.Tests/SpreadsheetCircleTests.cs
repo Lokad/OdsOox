@@ -24,7 +24,7 @@ public sealed class SpreadsheetCircleTests
     public async Task PhysicalBoundsRoundOnlyAfterTheAuthoredGeometryIsDerived(string kind, string attributes, long x, long y, long width, long height)
     {
         using var input = Source(kind, attributes, "Label"); using var output = await SpreadsheetFormulaTests.Convert(input);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(output, path =>
         {
             using var zip = ZipFile.OpenRead(path); var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml"); var anchor = Assert.Single(drawing.Root?.Elements() ?? []);
             Assert.Equal(new[] { x, y }, new[] { Value(anchor.Element(X + "pos"), "x"), Value(anchor.Element(X + "pos"), "y") });

@@ -154,7 +154,7 @@ public sealed class HyphenationZoneTests
             const string part = "word/settings.xml"; var xml = Read(zip, part); xml.Descendants(W + "hyphenationZone").Single().SetAttributeValue(W + "val", value);
             zip.GetEntry(part)?.Delete(); using var output = zip.CreateEntry(part).Open(); xml.Save(output);
         }
-        await DocumentOutputAssertions.Inspect(stream.ToArray(), path => Assert.Equal(equivalent, DocumentSettingExpectations.Check(path, JsonSerializer.SerializeToElement(new { hyphenationZone = 1440 })).Count == 0));
+        await DocumentOutputAssertions.Inspect(stream, path => Assert.Equal(equivalent, DocumentSettingExpectations.Check(path, JsonSerializer.SerializeToElement(new { hyphenationZone = 1440 })).Count == 0));
     }
 
     internal static void Check(string path, int zone, bool caps, int count)

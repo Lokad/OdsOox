@@ -92,7 +92,7 @@ public sealed class DocumentUnderlineTests
             using var output = zip.CreateEntry(part).Open();
             xml.Save(output);
         }
-        await DocumentOutputAssertions.Inspect(image.ToArray(), path =>
+        await DocumentOutputAssertions.Inspect(image, path =>
         {
             Assert.Empty(TargetValidation.Validate(path));
             var errors = RunFormattingExpectations.Check(path, JsonSerializer.SerializeToElement(new[]

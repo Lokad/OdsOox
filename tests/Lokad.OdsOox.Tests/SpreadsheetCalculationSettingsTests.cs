@@ -70,7 +70,7 @@ public sealed class SpreadsheetCalculationSettingsTests(WildcardMatchingFixture 
             }
             Write(zip, "xl/worksheets/sheet1.xml", sheet);
         }
-        await SpreadsheetOutputAssertions.Inspect(stream.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(stream, path =>
         { Assert.Empty(TargetValidation.Validate(path)); Assert.Empty(ContentExpectations.Check(path, Expectations, "calculations")); });
     }
 
@@ -85,7 +85,7 @@ public sealed class SpreadsheetCalculationSettingsTests(WildcardMatchingFixture 
             formula.Value = formula.Value.Replace("red", "blue", StringComparison.Ordinal);
             NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", "xl/worksheets/sheet1.xml", "xl/worksheets/live.xml", "worksheet", sheet);
         }
-        await SpreadsheetOutputAssertions.Inspect(stream.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(stream, path =>
         { Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, Expectations, "calculations")); Assert.Empty(ContentExpectations.Check(path, Expectations, "content")); });
     }
 
@@ -130,7 +130,7 @@ public sealed class SpreadsheetCalculationSettingsTests(WildcardMatchingFixture 
             data = new[] { area },
             cases = new[] { new { cell = !horizontal && single ? "A2" : "A3", ranges = new[] { area, key }, type = "number", value = "7" } }
         }));
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path => Assert.Empty(ArrayCalculationExpectations.Check(path, intent.RootElement, calculations.RootElement)));
+        await SpreadsheetOutputAssertions.Inspect(output, path => Assert.Empty(ArrayCalculationExpectations.Check(path, intent.RootElement, calculations.RootElement)));
     }
 
     [Theory]
@@ -329,7 +329,7 @@ public sealed class SpreadsheetCalculationSettingsTests(WildcardMatchingFixture 
             var sheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml"); mutation(zip, sheet);
             zip.GetEntry("xl/worksheets/sheet1.xml")?.Delete(); using var part = zip.CreateEntry("xl/worksheets/sheet1.xml").Open(); sheet.Save(part);
         }
-        await SpreadsheetOutputAssertions.Inspect(stream.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(stream, path =>
         {
             Assert.Empty(TargetValidation.Validate(path));
             Assert.NotEmpty(ContentExpectations.Check(path, Expectations, fails));

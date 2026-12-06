@@ -33,7 +33,7 @@ public sealed class AutomaticFieldPolicyTests
             {
                 await conversion;
                 if (automatic) { Assert.Equal(ConversionDiagnosticSeverity.Warning, Assert.Single(sink.Diagnostics).Severity); }
-                await DocumentOutputAssertions.Inspect(output.ToArray(), path =>
+                await DocumentOutputAssertions.Inspect(output, path =>
                 {
                     var fields = DocumentFields.Read(path); Assert.Empty(fields.Errors);
                     Assert.Equal(4, fields.Values.Count);

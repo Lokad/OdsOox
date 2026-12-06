@@ -154,7 +154,7 @@ public sealed class TextOpacityTests
             input.Position = 0; using var lossy = new MemoryStream(); var sink = new SpreadsheetConversionTests.DiagnosticSink();
             await TextDocumentConverter.ConvertAsync(input, lossy, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
             Assert.Contains(sink.Diagnostics, d => d.Message.Contains("bound foreground", StringComparison.Ordinal)); Assert.Equal(0, budget.Current);
-            await DocumentOutputAssertions.Inspect(lossy.ToArray(), path => { using var zip = ZipFile.OpenRead(path); Assert.Empty(TextDocumentConversionTests.Read(zip, "word/numbering.xml").Descendants(W14 + "textFill")); });
+            await DocumentOutputAssertions.Inspect(lossy, path => { using var zip = ZipFile.OpenRead(path); Assert.Empty(TextDocumentConversionTests.Read(zip, "word/numbering.xml").Descendants(W14 + "textFill")); });
         }
     }
 

@@ -123,7 +123,7 @@ public sealed class InlineListLabelTests(InlineListLabelFixture fixture) : IClas
         await TextDocumentConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
         Assert.NotEmpty(sink.Diagnostics); Assert.All(sink.Diagnostics, d => Assert.Equal(ConversionDiagnosticSeverity.Warning, d.Severity));
         Assert.Equal(new string?[] { "1", null, "a/" }, Labels(output.ToArray())); Assert.Equal(0, budget.Current);
-        await DocumentOutputAssertions.Inspect(output.ToArray(), _ => { });
+        await DocumentOutputAssertions.Inspect(output, _ => { });
     }
 
     [Theory]

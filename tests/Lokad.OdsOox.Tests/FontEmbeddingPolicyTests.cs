@@ -232,7 +232,7 @@ public sealed class FontEmbeddingPolicyTests(FontEmbeddingPolicyFixture fixture)
         }
         else
         {
-            await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path =>
+            await SpreadsheetOutputAssertions.Inspect(output, path =>
             { using var zip = ZipFile.OpenRead(path); Assert.Equal("unchanged", Assert.Single(SpreadsheetFormulaTests.Cells(zip)).Element(SpreadsheetPrintTests.S + "is")?.Value); });
         }
         Task Run(Stream target, UnsupportedContentHandling policy, IConversionDiagnosticSink diagnostics) => document

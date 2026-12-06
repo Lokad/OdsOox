@@ -42,7 +42,7 @@ public sealed class ClockComponentIntentTests(ClockComponentFixture fixture) : I
             if (mutation == "live-sheet") { NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", part, "xl/worksheets/active.xml", "worksheet", xml); }
             else { Write(zip, xml); }
         }
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(output, path =>
         {
             var expected = Path.Combine(AppContext.BaseDirectory, "fixtures/features/clock-components-expectations.json");
             Assert.Empty(ContentExpectations.Check(path, expected, "content")); Assert.NotEmpty(ContentExpectations.Check(path, expected, "clock"));
@@ -161,7 +161,7 @@ public sealed class ClockComponentConversionTests
                     new { changes = new[] { new { sheet = "Formulas", cell = "C1", type = "number", value = "0.0004658564814814815" } }, type = "number", value = function == "MINUTE" ? "1" : "31" }
                 } } }
         });
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path => Assert.Empty(ArrayCalculationExpectations.Check(path, intent, calculations)));
+        await SpreadsheetOutputAssertions.Inspect(output, path => Assert.Empty(ArrayCalculationExpectations.Check(path, intent, calculations)));
     }
 
     [Fact]

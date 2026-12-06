@@ -40,7 +40,7 @@ public sealed class SmallCapsIntentTests(SmallCapsFixture fixture) : IClassFixtu
             else { properties.Element(W + "smallCaps")?.SetAttributeValue(W + "val", mutation == "enable" ? "1" : "0"); }
             Write(zip, part, document);
         }
-        await DocumentOutputAssertions.Inspect(stream.ToArray(), path =>
+        await DocumentOutputAssertions.Inspect(stream, path =>
         { Assert.Empty(ContentExpectations.Check(path, Expected, "content")); Assert.NotEmpty(ContentExpectations.Check(path, Expected, "variant")); });
     }
 

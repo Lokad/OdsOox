@@ -186,7 +186,7 @@ public sealed class CalendarPartConversionTests
                     new { changes = new[] { new { sheet = "Formulas", cell = "C1", type = "number", value = "0" } }, type = "number", value = "19" }
                 } } }
         });
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path => Assert.Empty(ArrayCalculationExpectations.Check(path, intent, calculations)));
+        await SpreadsheetOutputAssertions.Inspect(output, path => Assert.Empty(ArrayCalculationExpectations.Check(path, intent, calculations)));
     }
 
     [Fact]

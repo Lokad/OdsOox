@@ -91,7 +91,7 @@ public sealed class DocumentStrikethroughTests
             using var replacement = zip.CreateEntry(part).Open();
             xml.Save(replacement);
         }
-        await DocumentOutputAssertions.Inspect(target.ToArray(), path =>
+        await DocumentOutputAssertions.Inspect(target, path =>
         {
             Assert.Empty(TargetValidation.Validate(path));
             var expected = JsonSerializer.SerializeToElement(new[] { new { text = "Editable text", strikethrough = "double" } });

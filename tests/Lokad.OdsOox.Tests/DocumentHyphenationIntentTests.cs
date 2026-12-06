@@ -28,7 +28,7 @@ public sealed class DocumentHyphenationIntentTests(DocumentHyphenationIntentFixt
             Write(zip, part, xml);
         }
         var expected = Path.Combine(AppContext.BaseDirectory, "fixtures/features/hyphenation-expectations.json");
-        await DocumentOutputAssertions.Inspect(stream.ToArray(), path =>
+        await DocumentOutputAssertions.Inspect(stream, path =>
         { Assert.NotEmpty(ContentExpectations.Check(path, expected, "ladder")); Assert.Empty(ContentExpectations.Check(path, expected, "content")); Assert.Empty(ContentExpectations.Check(path, expected, "hyphenation")); });
     }
 

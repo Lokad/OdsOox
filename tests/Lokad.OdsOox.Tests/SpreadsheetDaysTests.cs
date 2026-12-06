@@ -203,7 +203,7 @@ public sealed class SpreadsheetDaysBoundaryTests
             data = new[] { new { sheet = "Formulas", bounds = new[] { 1, 2, 1, 2 } } },
             cases = new[] { calculation }
         });
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(output, path =>
         {
             Assert.Empty(TargetValidation.Validate(path));
             Assert.Empty(ArrayCalculationExpectations.Check(path, intent, expectations));

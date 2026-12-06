@@ -26,8 +26,8 @@ public sealed class ImageCropTests
         await ConvertAsync(source, output, family, UnsupportedContentHandling.Strict, diagnostics);
         Assert.Empty(diagnostics.Diagnostics);
         void Inspect(string path) => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "image-crop"));
-        if (family == "odt") { await DocumentOutputAssertions.Inspect(output.ToArray(), Inspect); }
-        else { await SpreadsheetOutputAssertions.Inspect(output.ToArray(), Inspect); }
+        if (family == "odt") { await DocumentOutputAssertions.Inspect(output, Inspect); }
+        else { await SpreadsheetOutputAssertions.Inspect(output, Inspect); }
     }
 
     [Theory]

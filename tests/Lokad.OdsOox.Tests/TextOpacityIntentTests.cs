@@ -81,7 +81,7 @@ public sealed class TextOpacityIntentTests(TextOpacityIntentFixture fixture) : I
             if (mutation == "remove") { mode.Remove(); } else { mode.SetAttributeValue(W + "val", "12"); }
             Write(zip, part, xml);
         }
-        await DocumentOutputAssertions.Inspect(stream.ToArray(), path => { Assert.NotEmpty(ContentExpectations.Check(path, Path.Combine(AppContext.BaseDirectory, "fixtures/features/text-opacity-expectations.json"), "opacity")); Assert.Empty(ContentExpectations.Check(path, Path.Combine(AppContext.BaseDirectory, "fixtures/features/text-opacity-expectations.json"), "content")); });
+        await DocumentOutputAssertions.Inspect(stream, path => { Assert.NotEmpty(ContentExpectations.Check(path, Path.Combine(AppContext.BaseDirectory, "fixtures/features/text-opacity-expectations.json"), "opacity")); Assert.Empty(ContentExpectations.Check(path, Path.Combine(AppContext.BaseDirectory, "fixtures/features/text-opacity-expectations.json"), "content")); });
     }
 
     [Fact]
@@ -94,13 +94,13 @@ public sealed class TextOpacityIntentTests(TextOpacityIntentFixture fixture) : I
             xml.Descendants(W + "r").Single(r => string.Concat(r.Elements(W + "t").Select(t => t.Value)) == "Half red").Element(W + "rPr")?.Element(W14 + "textFill")?.Remove(); Write(zip, part, xml);
         }
         NativeDocumentMutation.Redirect(stream, "styles.xml", "live-styles.xml", "styles"); var expected = Path.Combine(AppContext.BaseDirectory, "fixtures/features/text-opacity-expectations.json");
-        await DocumentOutputAssertions.Inspect(stream.ToArray(), path => Assert.Empty(ContentExpectations.Check(path, expected, "opacity")));
+        await DocumentOutputAssertions.Inspect(stream, path => Assert.Empty(ContentExpectations.Check(path, expected, "opacity")));
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Update, true))
         {
             const string part = "word/live-styles.xml"; var xml = TextDocumentConversionTests.Read(zip, part);
             xml.Descendants(W + "style").Single(s => (string?)s.Element(W + "name")?.Attribute(W + "val") == "R50").Descendants(W14 + "alpha").Single().SetAttributeValue(W14 + "val", "25000"); Write(zip, part, xml);
         }
-        await DocumentOutputAssertions.Inspect(stream.ToArray(), path => { Assert.NotEmpty(ContentExpectations.Check(path, expected, "opacity")); Assert.Empty(ContentExpectations.Check(path, expected, "content")); });
+        await DocumentOutputAssertions.Inspect(stream, path => { Assert.NotEmpty(ContentExpectations.Check(path, expected, "opacity")); Assert.Empty(ContentExpectations.Check(path, expected, "content")); });
     }
 
     [Fact]
@@ -113,7 +113,7 @@ public sealed class TextOpacityIntentTests(TextOpacityIntentFixture fixture) : I
             NativeDocumentMutation.RedirectRelatedPart(zip, "word/live-document.xml", "word/header1.xml", "word/live-header.xml", "header", xml);
         }
         var expected = Path.Combine(AppContext.BaseDirectory, "fixtures/features/text-opacity-expectations.json");
-        await DocumentOutputAssertions.Inspect(stream.ToArray(), path => { Assert.NotEmpty(ContentExpectations.Check(path, expected, "header")); Assert.Empty(ContentExpectations.Check(path, expected, "content")); Assert.Empty(ContentExpectations.Check(path, expected, "opacity")); });
+        await DocumentOutputAssertions.Inspect(stream, path => { Assert.NotEmpty(ContentExpectations.Check(path, expected, "header")); Assert.Empty(ContentExpectations.Check(path, expected, "content")); Assert.Empty(ContentExpectations.Check(path, expected, "opacity")); });
     }
 
     [Fact]

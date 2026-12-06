@@ -18,7 +18,7 @@ public sealed class SpreadsheetPageBreakTests
         var columns = axis == "column" ? "<table:table-column/><table:table-column table:style-name=\"B\" table:number-columns-repeated=\"3\"/>" : "";
         using var input = Source(Style("B", axis, "fo:break-" + side + "=\"page\"", ""), rows, columns);
         using var output = await SpreadsheetFormulaTests.Convert(input);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(output, path =>
         {
             Check(path, axis, side == "before" ? [2, 3, 4] : [3, 4, 5]);
             using var zip = ZipFile.OpenRead(path); var sheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml");
@@ -36,7 +36,7 @@ public sealed class SpreadsheetPageBreakTests
         var occurrences = "<table:table-" + axis + "/><table:table-" + axis + " table:style-name=\"Child\"/><table:table-" + axis + " table:style-name=\"Local\"/>";
         using var input = SpreadsheetStyleTests.Package(common, "<office:automatic-styles>" + Style("Local", axis, "fo:break-after=\"auto\"", "Parent") + "</office:automatic-styles>", Table(axis == "row" ? occurrences : "<table:table-row/>", axis == "column" ? occurrences : ""));
         using var output = await SpreadsheetFormulaTests.Convert(input);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path => Check(path, axis, [2, 3]));
+        await SpreadsheetOutputAssertions.Inspect(output, path => Check(path, axis, [2, 3]));
     }
 
     [Theory]
@@ -47,7 +47,7 @@ public sealed class SpreadsheetPageBreakTests
         var occurrences = "<table:table-" + axis + " table:style-name=\"After\"/><table:table-" + axis + " table:style-name=\"Before\"/>";
         using var input = Source(styles, axis == "row" ? occurrences : "<table:table-row/>", axis == "column" ? occurrences : "");
         using var output = await SpreadsheetFormulaTests.Convert(input);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path => Check(path, axis, [2]));
+        await SpreadsheetOutputAssertions.Inspect(output, path => Check(path, axis, [2]));
     }
 
     [Theory]
@@ -93,7 +93,7 @@ public sealed class SpreadsheetPageBreakTests
         var occurrences = "<table:table-" + axis + " table:style-name=\"Before\"/><table:table-" + axis + " table:number-" + (axis == "row" ? "rows" : "columns") + "-repeated=\"" + (int.Parse(limit, System.Globalization.CultureInfo.InvariantCulture) - 2) + "\"/><table:table-" + axis + " table:style-name=\"After\"/>";
         using var input = Source(Style("Before", axis, "fo:break-before=\"page\"", "") + Style("After", axis, "fo:break-after=\"page\"", ""), axis == "row" ? occurrences : "<table:table-row/>", axis == "column" ? occurrences : "");
         using var output = await SpreadsheetFormulaTests.Convert(input);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path => Check(path, axis, []));
+        await SpreadsheetOutputAssertions.Inspect(output, path => Check(path, axis, []));
     }
 
     [Theory]
@@ -129,7 +129,7 @@ public sealed class SpreadsheetPageBreakTests
         using var output = new MemoryStream(); using var budget = new TrackingBudget(16 * 1024 * 1024); var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
         Assert.Contains("Column-flow breaks", Assert.Single(sink.Diagnostics).Message); Assert.Equal(0, budget.Current);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(output, path =>
         {
             Check(path, axis, []); using var zip = ZipFile.OpenRead(path); var sheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml");
             Assert.Single(sheet.Descendants(S + (axis == "row" ? "row" : "col")));

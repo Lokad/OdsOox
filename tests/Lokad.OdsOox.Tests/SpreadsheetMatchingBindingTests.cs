@@ -49,7 +49,7 @@ public sealed class SpreadsheetMatchingBindingTests(MatchingBindingFixture fixtu
             };
             Assert.NotEqual(original, f.Value); Write(zip, xml);
         }
-        await SpreadsheetOutputAssertions.Inspect(stream.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(stream, path =>
         { Assert.NotEmpty(ContentExpectations.Check(path, Expectations, "single-calculation")); Assert.Empty(ContentExpectations.Check(path, Expectations, "single-content")); });
     }
 
@@ -62,7 +62,7 @@ public sealed class SpreadsheetMatchingBindingTests(MatchingBindingFixture fixtu
             var xml = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml");
             xml.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == "D1").Element(S + "v")?.SetValue("9"); Write(zip, xml);
         }
-        await SpreadsheetOutputAssertions.Inspect(stream.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(stream, path =>
         { Assert.Empty(ContentExpectations.Check(path, Expectations, "single-calculation")); Assert.NotEmpty(ContentExpectations.Check(path, Expectations, "single-content")); });
     }
 

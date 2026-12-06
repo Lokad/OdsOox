@@ -56,7 +56,7 @@ public sealed class AutomaticTextColorIntentTests(AutomaticTextColorIntentFixtur
             using var zip = new ZipArchive(bytes, ZipArchiveMode.Update, true); var document = TextDocumentConversionTests.Read(zip, "word/document.xml"); document.Descendants(W + "p").First().Descendants(W + "color").Remove(); Write(zip, "word/document.xml", document);
         }
         NativeDocumentMutation.Redirect(bytes, original, active, kind); var expected = Path.Combine(AppContext.BaseDirectory, "fixtures/features/automatic-text-color-expectations.json");
-        await DocumentOutputAssertions.Inspect(bytes.ToArray(), path => Assert.Empty(ContentExpectations.Check(path, expected, "automatic-color")));
+        await DocumentOutputAssertions.Inspect(bytes, path => Assert.Empty(ContentExpectations.Check(path, expected, "automatic-color")));
         using (var zip = new ZipArchive(bytes, ZipArchiveMode.Update, true))
         {
             var document = TextDocumentConversionTests.Read(zip, "word/" + active);
@@ -64,7 +64,7 @@ public sealed class AutomaticTextColorIntentTests(AutomaticTextColorIntentFixtur
                 : document.Descendants(W + "style").Single(style => (string?)style.Element(W + "name")?.Attribute(W + "val") == "First").Element(W + "rPr")?.Element(W + "color");
             color?.SetAttributeValue(W + "val", "000000"); Write(zip, "word/" + active, document);
         }
-        await DocumentOutputAssertions.Inspect(bytes.ToArray(), path => { Assert.NotEmpty(ContentExpectations.Check(path, expected, "automatic-color")); Assert.Empty(ContentExpectations.Check(path, expected, "automatic-color-content")); });
+        await DocumentOutputAssertions.Inspect(bytes, path => { Assert.NotEmpty(ContentExpectations.Check(path, expected, "automatic-color")); Assert.Empty(ContentExpectations.Check(path, expected, "automatic-color-content")); });
     }
 
     private static void Write(ZipArchive zip, string part, XDocument document) { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); document.Save(stream); }

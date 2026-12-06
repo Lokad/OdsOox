@@ -16,7 +16,7 @@ public sealed class SheetDirectionTests
     {
         using var input = SpreadsheetStyleTests.Package("", "<office:automatic-styles>" + TableStyle("T", mode, "", "") + "</office:automatic-styles>", Table("Layout", "T"));
         using var output = await SpreadsheetFormulaTests.Convert(input);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(output, path =>
         {
             Check(path, "Layout", right, 1); using var zip = ZipFile.OpenRead(path); var sheet = Read(zip, "xl/worksheets/sheet1.xml");
             Assert.Equal("A1", (string?)Assert.Single(sheet.Descendants(S + "c")).Attribute("r")); Assert.Equal("keep", Assert.Single(sheet.Descendants(S + "t")).Value);
@@ -30,7 +30,7 @@ public sealed class SheetDirectionTests
     {
         using var input = Source(TableStyle("Parent", "rl-tb", "", ""), TableStyle("T", child, "Parent", "M"), "", page, Table("Layout", "T"));
         using var output = await SpreadsheetFormulaTests.Convert(input);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path => Check(path, "Layout", right, 1));
+        await SpreadsheetOutputAssertions.Inspect(output, path => Check(path, "Layout", right, 1));
     }
 
     [Theory]
@@ -40,7 +40,7 @@ public sealed class SheetDirectionTests
         const string defaults = "<style:default-style style:family=\"table\"><style:table-properties style:writing-mode=\"rl-tb\"/></style:default-style>";
         using var input = Source(defaults, TableStyle("T", mode, "", "M"), "", "lr-tb", Table("Layout", "T"));
         using var output = await SpreadsheetFormulaTests.Convert(input);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path => Check(path, "Layout", right, 1));
+        await SpreadsheetOutputAssertions.Inspect(output, path => Check(path, "Layout", right, 1));
     }
 
     [Theory]
@@ -50,7 +50,7 @@ public sealed class SheetDirectionTests
         const string defaults = "<style:default-page-layout><style:page-layout-properties style:writing-mode=\"rl-tb\"/></style:default-page-layout>";
         using var input = Source("", TableStyle("T", "page", "", "M"), defaults, page, Table("Layout", "T"));
         using var output = await SpreadsheetFormulaTests.Convert(input);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path => Check(path, "Layout", right, 1));
+        await SpreadsheetOutputAssertions.Inspect(output, path => Check(path, "Layout", right, 1));
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public sealed class SheetDirectionTests
         using var first = Source("", TableStyle("T", null, "", "M"), "", "lr-tb", Table("Layout", "T"));
         using var second = Source("", TableStyle("T", null, "", "M"), "", "rl-tb", Table("Layout", "T"));
         using var a = await SpreadsheetFormulaTests.Convert(first); using var b = await SpreadsheetFormulaTests.Convert(second); Assert.Equal(a.ToArray(), b.ToArray());
-        await SpreadsheetOutputAssertions.Inspect(a.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(a, path =>
         {
             Check(path, "Layout", false, 1); using var zip = ZipFile.OpenRead(path);
             Assert.Empty(Read(zip, "xl/workbook.xml").Descendants(S + "workbookView")); Assert.Empty(Read(zip, "xl/worksheets/sheet1.xml").Descendants(S + "sheetView"));
@@ -71,7 +71,7 @@ public sealed class SheetDirectionTests
     {
         using var input = SpreadsheetStyleTests.Package("", "<office:automatic-styles>" + TableStyle("T", "rl-tb", "", "") + "</office:automatic-styles>", Table("First", "") + Table("Later", "T") + Table("Last", ""));
         using var output = await SpreadsheetFormulaTests.Convert(input);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path => { Check(path, "First", false, 1); Check(path, "Later", true, 1); Check(path, "Last", false, 1); });
+        await SpreadsheetOutputAssertions.Inspect(output, path => { Check(path, "First", false, 1); Check(path, "Later", true, 1); Check(path, "Last", false, 1); });
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public sealed class SheetDirectionTests
             zip.GetEntry("content.xml")?.Delete(); using var stream = zip.CreateEntry("content.xml").Open(); xml.Save(stream);
         }
         input.Position = 0; using var after = await SpreadsheetFormulaTests.Convert(input);
-        await SpreadsheetOutputAssertions.Inspect(after.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(after, path =>
         {
             using var zip = ZipFile.OpenRead(path); using var old = new ZipArchive(before, ZipArchiveMode.Read, true);
             var book = Read(zip, "xl/workbook.xml"); Assert.Equal(2, book.Descendants(S + "workbookView").Count());
@@ -136,7 +136,7 @@ public sealed class SheetDirectionTests
         using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024); var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
         Assert.Contains("Vertical or sideways", Assert.Single(sink.Diagnostics).Message); Assert.Equal(0, budget.Current);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(output, path =>
         {
             using var zip = ZipFile.OpenRead(path); Assert.Equal("keep", Assert.Single(Read(zip, "xl/worksheets/sheet1.xml").Descendants(S + "t")).Value);
         });

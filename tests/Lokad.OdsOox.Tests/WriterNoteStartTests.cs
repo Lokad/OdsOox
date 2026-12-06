@@ -101,7 +101,7 @@ public sealed class WriterNoteStartTests(WriterNoteStartFixture fixture) : IClas
         await TextDocumentConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
         Assert.Equal(diagnostic.Message, Assert.Single(lossy.Diagnostics).Message);
         Assert.Equal(0, budget.Current);
-        await DocumentOutputAssertions.Inspect(output.ToArray(), path =>
+        await DocumentOutputAssertions.Inspect(output, path =>
         {
             using var zip = ZipFile.OpenRead(path);
             var main = Read(zip, "word/document.xml");

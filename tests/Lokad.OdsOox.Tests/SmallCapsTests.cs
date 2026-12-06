@@ -74,7 +74,7 @@ public sealed class SmallCapsTests
         using var lossy = Package("<text:p text:style-name=\"P\">Keep MiXeD</text:p>", definition, ""); output.SetLength(0); sink.Diagnostics.Clear();
         await TextDocumentConverter.ConvertAsync(lossy, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
         Assert.Single(sink.Diagnostics); Assert.Equal(ConversionDiagnosticSeverity.Warning, sink.Diagnostics[0].Severity); Assert.Equal(0, budget.Current);
-        await DocumentOutputAssertions.Inspect(output.ToArray(), path => Check(path, "Keep MiXeD", true));
+        await DocumentOutputAssertions.Inspect(output, path => Check(path, "Keep MiXeD", true));
     }
 
     [Theory]

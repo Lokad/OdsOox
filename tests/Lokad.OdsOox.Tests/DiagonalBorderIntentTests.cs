@@ -53,7 +53,7 @@ public sealed class DiagonalBorderIntentTests(DiagonalBorderFixture fixture) : I
             }
             Write(zip, stylePart, styles); Write(zip, sheetPart, sheet);
         }
-        await SpreadsheetOutputAssertions.Inspect(bytes.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(bytes, path =>
         {
             Assert.Empty(ContentExpectations.Check(path, Expected, "content"));
             Assert.NotEmpty(ContentExpectations.Check(path, Expected, "borders"));
@@ -93,7 +93,7 @@ public sealed class DiagonalBorderIntentTests(DiagonalBorderFixture fixture) : I
             sheet.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == "A5").Attribute("s")?.Remove();
             Write(zip, "xl/live-styles.xml", styles); Write(zip, "xl/worksheets/live.xml", sheet);
         }
-        await SpreadsheetOutputAssertions.Inspect(bytes.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(bytes, path =>
         { Assert.Empty(ContentExpectations.Check(path, Expected, "content")); Assert.Empty(ContentExpectations.Check(path, Expected, "borders")); });
     }
 

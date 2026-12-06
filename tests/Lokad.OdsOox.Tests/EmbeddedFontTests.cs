@@ -111,7 +111,7 @@ public sealed class EmbeddedFontTests(EmbeddedFontIntentFixture fixture, Embedde
             else { var element = property == "bold" ? "b" : "i"; (properties.Element(W + element) ?? throw new InvalidDataException()).SetAttributeValue(W + "val", "1"); }
             Write(zip, "word/document.xml", main);
         }
-        await DocumentOutputAssertions.Inspect(output.ToArray(), path =>
+        await DocumentOutputAssertions.Inspect(output, path =>
         { Assert.NotEmpty(ContentExpectations.Check(path, Expectations(false), "runs")); foreach (var intent in new[] { "content", "fonts" }) { Assert.Empty(ContentExpectations.Check(path, Expectations(false), intent)); } });
     }
 

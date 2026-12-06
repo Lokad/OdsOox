@@ -46,7 +46,7 @@ public sealed class SpreadsheetArcTests
               "fill":null,"stroke":null,"vertical":"t","insets":[0,0,0,0],
               "paragraphs":[{"text":"Label","alignment":"l","runs":[]}]}]}
             """);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(output, path =>
         {
             Assert.Empty(SpreadsheetShapes.Check(path, intent.RootElement));
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))

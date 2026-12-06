@@ -180,7 +180,7 @@ public sealed class SpreadsheetMonthOffsetBoundaryTests
             data = new[] { new { sheet = "Formulas", bounds = new[] { 1, 1, 1, 1 } } },
             cases = new[] { new { cell = "A1", type, value, ranges = Array.Empty<object>() } }
         });
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(output, path =>
         {
             Assert.Empty(TargetValidation.Validate(path));
             Assert.Empty(ArrayCalculationExpectations.Check(path, intent, expectations));

@@ -52,7 +52,7 @@ public sealed class NativeScanIntentTests
               ]
             }
             """);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(output, path =>
         {
             const string sum = "_xlfn.LAMBDA(_xlpm.acc,_xlpm.item,_xlpm.acc+_xlpm.item)";
             var scan = $"_xlfn.SCAN(C1,B1:B4,{sum})";

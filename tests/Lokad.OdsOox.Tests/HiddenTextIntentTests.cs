@@ -33,7 +33,7 @@ public sealed class HiddenTextIntentTests(HiddenTextFixture fixture) : IClassFix
             else { properties.Element(W + "vanish")?.SetAttributeValue(W + "val", mutation == "visible" ? "1" : "0"); }
             Write(zip, part, xml);
         }
-        await DocumentOutputAssertions.Inspect(stream.ToArray(), path =>
+        await DocumentOutputAssertions.Inspect(stream, path =>
         {
             var expected = Path.Combine(AppContext.BaseDirectory, "fixtures/features/hidden-text-expectations.json");
             Assert.Empty(ContentExpectations.Check(path, expected, "content")); Assert.NotEmpty(ContentExpectations.Check(path, expected, "visibility"));

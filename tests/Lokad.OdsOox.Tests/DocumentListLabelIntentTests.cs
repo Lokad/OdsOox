@@ -48,7 +48,7 @@ public sealed class DocumentListLabelIntentTests(DocumentListLabelFixture fixtur
             }
             Write(zip, main, document); Write(zip, numbers, numbering);
         }
-        await DocumentOutputAssertions.Inspect(output.ToArray(), path =>
+        await DocumentOutputAssertions.Inspect(output, path =>
         {
             Assert.Empty(ContentExpectations.Check(path, ExpectationsPath, "content"));
             Assert.NotEmpty(ContentExpectations.Check(path, ExpectationsPath, "labels"));
@@ -63,7 +63,7 @@ public sealed class DocumentListLabelIntentTests(DocumentListLabelFixture fixtur
         {
             var document = Read(zip, "word/document.xml"); document.Descendants(W + "t").First().Value = "changed"; Write(zip, "word/document.xml", document);
         }
-        await DocumentOutputAssertions.Inspect(output.ToArray(), path =>
+        await DocumentOutputAssertions.Inspect(output, path =>
         {
             Assert.NotEmpty(ContentExpectations.Check(path, ExpectationsPath, "content"));
             Assert.Empty(ContentExpectations.Check(path, ExpectationsPath, "labels"));
@@ -87,7 +87,7 @@ public sealed class DocumentListLabelIntentTests(DocumentListLabelFixture fixtur
             native.Remove(); properties.Element(W + "pStyle")?.Remove(); properties.AddFirst(new XElement(W + "pStyle", new XAttribute(W + "val", "InheritedLabel")));
             Write(zip, "word/live-document.xml", document); Write(zip, "word/live-styles.xml", styles);
         }
-        await DocumentOutputAssertions.Inspect(output.ToArray(), path =>
+        await DocumentOutputAssertions.Inspect(output, path =>
         {
             Assert.Empty(ContentExpectations.Check(path, ExpectationsPath, "content"));
             Assert.Empty(ContentExpectations.Check(path, ExpectationsPath, "labels"));

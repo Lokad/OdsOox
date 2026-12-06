@@ -55,7 +55,7 @@ public sealed class PageBreakIntentTests(PageBreakFixture fixture) : IClassFixtu
             Write(zip, part, sheet);
             if (part.EndsWith("live.xml", StringComparison.Ordinal)) { Assert.Equal("2", (string?)Read(zip, "xl/worksheets/sheet1.xml").Descendants(S + "brk").First().Attribute("id")); }
         }
-        await SpreadsheetOutputAssertions.Inspect(bytes.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(bytes, path =>
         {
             foreach (var name in Sheets) { Assert.Empty(ContentExpectations.Check(path, Expected, name + "-content")); }
             Assert.NotEmpty(ContentExpectations.Check(path, Expected, "Before-breaks"));
@@ -117,7 +117,7 @@ public sealed class PageBreakIntentTests(PageBreakFixture fixture) : IClassFixtu
         using var bytes = new MemoryStream(); bytes.Write(fixture.CopyOutput());
         NativeDocumentMutation.RedirectSpreadsheet(bytes, "worksheets/sheet1.xml", "worksheets/live.xml", "worksheet");
         NativeDocumentMutation.RedirectSpreadsheet(bytes, "workbook.xml", "live-workbook.xml", "officeDocument");
-        await SpreadsheetOutputAssertions.Inspect(bytes.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(bytes, path =>
         {
             foreach (var name in Sheets) { Assert.Empty(ContentExpectations.Check(path, Expected, name + "-content")); Assert.Empty(ContentExpectations.Check(path, Expected, name + "-breaks")); }
         });

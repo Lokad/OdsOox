@@ -67,7 +67,7 @@ public sealed class DocumentDeletionAdmissionTests
             using var input = Source("<text:p>A" + string.Concat(Enumerable.Repeat("<text:change text:change-id=\"d\"/>", copies)) + "B</text:p>", Deletion("<text:p>" + new string('x', length) + "</text:p>"), null);
             using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024);
             await TextDocumentConversionTests.Convert(input, output, budget, new DiagnosticSink(), CancellationToken.None); Assert.Equal(0, budget.Current);
-            await DocumentOutputAssertions.Inspect(output.ToArray(), path =>
+            await DocumentOutputAssertions.Inspect(output, path =>
             {
                 var history = DocumentRevisionHistory.Read(path); Assert.Empty(history.Errors); Assert.Equal(new[] { "AB" }, history.AcceptedParagraphs);
                 var prior = Assert.Single(history.RejectedParagraphs); Assert.Equal(length * copies + 2, prior.Length);

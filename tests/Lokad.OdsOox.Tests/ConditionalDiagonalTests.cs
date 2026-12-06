@@ -46,7 +46,7 @@ public sealed class ConditionalDiagonalTests(ConditionalDiagonalFixture fixture)
             }
             Write(zip, stylePart, styles); Write(zip, sheetPart, sheet);
         }
-        await SpreadsheetOutputAssertions.Inspect(bytes.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(bytes, path =>
         { Assert.Empty(ContentExpectations.Check(path, Expected, "content")); Assert.NotEmpty(ContentExpectations.Check(path, Expected, "formatting")); });
     }
 

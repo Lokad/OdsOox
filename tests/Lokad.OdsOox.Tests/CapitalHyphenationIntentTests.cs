@@ -31,7 +31,7 @@ public sealed class CapitalHyphenationIntentTests(CapitalHyphenationIntentFixtur
             if (mutation is "remove" or "zone-remove") { property.Remove(); } else { property.SetAttributeValue(W + "val", zone ? "360" : mutation == "ladder" ? "1" : "0"); }
             zip.GetEntry(part)?.Delete(); using var output = zip.CreateEntry(part).Open(); xml.Save(output);
         }
-        await DocumentOutputAssertions.Inspect(stream.ToArray(), path =>
+        await DocumentOutputAssertions.Inspect(stream, path =>
         {
             Assert.Empty(ContentExpectations.Check(path, Expectations, "content")); Assert.Empty(ContentExpectations.Check(path, Expectations, "hyphenation"));
             Assert.Equal(mutation == "ladder" || zone, ContentExpectations.Check(path, Expectations, "caps").Count == 0);

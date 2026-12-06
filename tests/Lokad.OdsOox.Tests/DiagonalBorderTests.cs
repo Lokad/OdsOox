@@ -17,7 +17,7 @@ public sealed class DiagonalBorderTests
     {
         using var input = Source("style:diagonal-bl-tr=\"" + border + " #123456\" style:diagonal-tl-br=\"" + border + " #123456\"", "");
         using var output = await SpreadsheetFormulaTests.Convert(input);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path => Check(path, expected + ":FF123456", expected + ":FF123456"));
+        await SpreadsheetOutputAssertions.Inspect(output, path => Check(path, expected + ":FF123456", expected + ":FF123456"));
     }
 
     [Fact]
@@ -28,7 +28,7 @@ public sealed class DiagonalBorderTests
             + "<style:style style:name=\"Child\" style:family=\"table-cell\" style:parent-style-name=\"Parent\"><style:table-cell-properties style:diagonal-bl-tr=\"none\"/></style:style></office:styles>";
         using var input = SpreadsheetStyleTests.Package(common, "", Table("Child"));
         using var output = await SpreadsheetFormulaTests.Convert(input);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path => Check(path, "none", "thin:FF123456"));
+        await SpreadsheetOutputAssertions.Inspect(output, path => Check(path, "none", "thin:FF123456"));
     }
 
     [Theory]
@@ -40,7 +40,7 @@ public sealed class DiagonalBorderTests
         using var output = new MemoryStream(); using var budget = new TrackingBudget(16 * 1024 * 1024); var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
         Assert.NotEmpty(sink.Diagnostics); Assert.All(sink.Diagnostics, d => Assert.Contains("Different diagonal border", d.Message)); Assert.Equal(0, budget.Current);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path => Check(path, "none", "thin:FFCC2200"));
+        await SpreadsheetOutputAssertions.Inspect(output, path => Check(path, "none", "thin:FFCC2200"));
     }
 
     [Theory]
@@ -83,7 +83,7 @@ public sealed class DiagonalBorderTests
         using var output = new MemoryStream(); using var budget = new TrackingBudget(16 * 1024 * 1024); var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
         Assert.All(sink.Diagnostics, d => Assert.Contains("Different diagonal border", d.Message)); Assert.NotEmpty(sink.Diagnostics); Assert.Equal(0, budget.Current);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(output, path =>
         {
             Check(path, "none", "thin:FFCC2200"); using var zip = ZipFile.OpenRead(path); var styles = SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml");
             var border = Assert.Single(styles.Descendants(S + "dxf")).Element(S + "border");
@@ -99,7 +99,7 @@ public sealed class DiagonalBorderTests
         var common = "<office:styles>" + SpreadsheetConditionalTests.Style("Target", "<style:table-cell-properties style:diagonal-bl-tr=\"none\"/>") + "</office:styles>";
         var automatic = "<office:automatic-styles>" + SpreadsheetConditionalTests.Style("P", "<style:table-cell-properties style:diagonal-bl-tr=\"0.75pt solid #123456\" style:diagonal-tl-br=\"0.75pt solid #123456\"/>" + SpreadsheetConditionalTests.Map("cell-content()>0", "Target")) + "</office:automatic-styles>";
         using var input = SpreadsheetStyleTests.Package(common, automatic, Table("P")); using var output = await SpreadsheetFormulaTests.Convert(input);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(output, path =>
         {
             using var zip = ZipFile.OpenRead(path); var border = Assert.Single(SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml").Descendants(S + "dxf")).Element(S + "border");
             Assert.Equal("0", (string?)border?.Attribute("diagonalUp")); Assert.Equal("1", (string?)border?.Attribute("diagonalDown"));
@@ -118,7 +118,7 @@ public sealed class DiagonalBorderTests
         var table = "<table:table table:name=\"Diagonals\"><table:table-column table:default-cell-style-name=\"Red\"/><table:table-column table:default-cell-style-name=\"Blue\"/><table:table-row "
             + (rowDefault ? "table:default-cell-style-name=\"Guard\"" : "") + "><table:table-cell " + (rowDefault ? "" : "table:style-name=\"Guard\"") + " table:number-columns-repeated=\"2\" office:value-type=\"float\" office:value=\"7\"/></table:table-row></table:table>";
         using var input = SpreadsheetStyleTests.Package(common, automatic, table); using var output = await SpreadsheetFormulaTests.Convert(input);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(output, path =>
         {
             using var zip = ZipFile.OpenRead(path); var borders = SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml").Descendants(S + "dxf").Elements(S + "border").ToArray();
             Assert.Contains(borders, b => (string?)b.Element(S + "diagonal")?.Element(S + "color")?.Attribute("rgb") == "FFCC2200");
@@ -143,7 +143,7 @@ public sealed class DiagonalBorderTests
         using var output = new MemoryStream(); using var budget = new TrackingBudget(16 * 1024 * 1024); var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
         Assert.Contains("diagonal-bl-tr-widths", Assert.Single(sink.Diagnostics).Message); Assert.Equal(0, budget.Current);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path => Check(path, "double:FF123456", "none"));
+        await SpreadsheetOutputAssertions.Inspect(output, path => Check(path, "double:FF123456", "none"));
     }
 
     [Fact]
@@ -152,7 +152,7 @@ public sealed class DiagonalBorderTests
         var common = "<office:styles>" + SpreadsheetConditionalTests.Style("Green", "<style:table-cell-properties fo:background-color=\"#00ff00\"/>") + "</office:styles>";
         var automatic = "<office:automatic-styles>" + SpreadsheetConditionalTests.Style("P", "<style:table-cell-properties style:diagonal-bl-tr=\"0.75pt solid #123456\"/>" + SpreadsheetConditionalTests.Map("cell-content()>0", "Green")) + "</office:automatic-styles>";
         using var input = SpreadsheetStyleTests.Package(common, automatic, Table("P")); using var output = await SpreadsheetFormulaTests.Convert(input);
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path =>
+        await SpreadsheetOutputAssertions.Inspect(output, path =>
         {
             Check(path, "thin:FF123456", "none"); using var zip = ZipFile.OpenRead(path); var styles = SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml");
             Assert.Null(Assert.Single(styles.Descendants(S + "dxf")).Element(S + "border"));

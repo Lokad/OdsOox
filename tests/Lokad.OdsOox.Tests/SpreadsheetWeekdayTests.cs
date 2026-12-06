@@ -186,7 +186,7 @@ public sealed class WeekdayConversionTests
                 new { changes = new[] { new { sheet = "Formulas", cell = "D1", type = "number", value = "3" } }, type = "number", value = "1" }
             } } }
         });
-        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path => Assert.Empty(ArrayCalculationExpectations.Check(path, intent, calculations)));
+        await SpreadsheetOutputAssertions.Inspect(output, path => Assert.Empty(ArrayCalculationExpectations.Check(path, intent, calculations)));
     }
 
     [Theory]
