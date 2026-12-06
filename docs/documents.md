@@ -203,6 +203,10 @@ Ordinary body text in a declared Writer Preformatted Text style follows the name
 Western face after saving and reopening. Explicit span faces and script-specific
 formatting stay separate.
 
+Ordinary Writer paragraphs using the qualified Standard style, including an immediate
+bold-only automatic child, keep their Western face editable through Normal.
+Explicit inline faces and script-specific faces retain their formatting.
+
 Applied Writer Caption paragraphs can follow edits to the parent Western face.
 Explicit faces, script-specific faces, caption margins and line-number suppression are retained.
 

@@ -30,7 +30,7 @@ internal sealed partial class WordParagraph : IDisposable
     private WordRunFormat? bufferedFont;
     private bool useNamedEmphasis;
     private bool useNamedBodyFace;
-    private bool useNamedCaptionFace;
+    private bool useNamedParagraphFace;
     private bool bufferedNamedRunFormatting;
     private string? bufferedStyle;
     private WordHyperlink? link;
@@ -840,7 +840,7 @@ internal sealed partial class WordParagraph : IDisposable
             var history = PriorRun(previousRun, script == TextScript.Complex && previousComplex);
             var emitted = format.ForTextCase(text, context);
             var inheritsFace = useNamedBodyFace && id is null && bufferedLink is null && nativeCombination is null;
-            if (bufferedNamedRunFormatting && useNamedCaptionFace && id is null && bufferedLink is null && nativeCombination is null)
+            if (bufferedNamedRunFormatting && useNamedParagraphFace && id is null && bufferedLink is null && nativeCombination is null)
             { emitted = emitted with { Font = null }; }
             if ((bufferedNamedRunFormatting && useNamedEmphasis || inheritsFace) && script == TextScript.Latin
                 && OdfTextScript.Next(text, TextScript.Latin, context) == (text.Length, TextScript.Latin))
@@ -1128,9 +1128,9 @@ internal sealed partial class WordParagraph : IDisposable
     public void UseNamedEmphasis() => useNamedEmphasis = true;
     public void UseNamedBodyFace() => useNamedBodyFace = true;
 
-    public void UseNamedCaptionFace() => useNamedCaptionFace = true;
+    public void UseNamedParagraphFace() => useNamedParagraphFace = true;
 
-    private bool UseNamedRunFormattingHere => (useNamedEmphasis || useNamedCaptionFace) && frames.Count == 0;
+    private bool UseNamedRunFormattingHere => (useNamedEmphasis || useNamedParagraphFace) && frames.Count == 0;
     private static WordRunFormat InheritEmphasis(WordRunFormat value)
         => value with { Bold = null, Italic = null, Color = null, AutomaticColor = null, Opacity = null };
 

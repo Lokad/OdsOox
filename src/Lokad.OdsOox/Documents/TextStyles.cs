@@ -334,6 +334,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool UsesInheritedNamedTabs { get; set; }
     public bool HasPlainNamedTabPath { get; set; }
     public bool UsesNamedTabPath { get; set; }
+    public bool UsesInheritedWriterStandardFace { get; set; }
     public TextStyleDefinition? NamedTabIndentAncestor { get; set; }
     public bool UsesInheritedNamedTabIndents { get; set; }
     public StyleIndentOwnership IndentOwnership { get; } = indentOwnership;
@@ -947,6 +948,22 @@ internal sealed class TextStyles : IDisposable
             && format is { ControlsLayout: false, ListStyle: null, DefaultOutline: null,
                 Paragraph: { Left: 283, FirstLine: 0, Direction: not ParagraphDirection.RightToLeft, Borders: null } }
             && format.Run.Font is { Length: <= 31 } font && ParagraphFormat(owner).Run.Font == font;
+
+    public bool UseWriterStandardFace(TextStyleDefinition? definition, WordStyleFormat format)
+    {
+        if (writerStandard is not { StylesDocument: true } owner || definition is null
+            || format is not { ControlsLayout: false, ListStyle: null, DefaultOutline: null,
+                Paragraph: { Direction: not ParagraphDirection.RightToLeft, Borders: null },
+                Run.Font: { Length: > 0 and <= 31 } font }
+            || ParagraphFormat(owner).Run.Font != font) { return false; }
+        if (definition == owner) { return true; }
+        if (definition is not { StylesDocument: false, Key: { Scope: TextStyleScope.ContentAutomatic, Paragraph: true },
+                Parent: WriterBodyTextStyle.StandardName, FontAliases.Any: false }
+            || definition.Patch.Paragraph != WordStyleFormat.Empty.Paragraph
+            || definition.Patch.Run != WordStyleFormat.Empty.Run with { Bold = true }) { return false; }
+        definition.UsesInheritedWriterStandardFace = true;
+        return true;
+    }
 
     public TextStyleDefinition? ActiveWriterCaptionFace { get; private set; }
 

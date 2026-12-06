@@ -968,7 +968,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         { paragraph.UseNamedEmphasis(); }
         if (ordinaryBody && markFont is null && HasWriterBuiltInStyleProfile)
         {
-            if (styles.UseWriterCaptionFace(definition, format)) { paragraph.UseNamedCaptionFace(); }
+            if (styles.UseWriterStandardFace(definition, format) || styles.UseWriterCaptionFace(definition, format))
+            { paragraph.UseNamedParagraphFace(); }
             else if (styles.InheritsWriterBodyFace(definition, format) || styles.InheritsWriterPreformattedFace(definition, format))
             { paragraph.UseNamedBodyFace(); }
         }

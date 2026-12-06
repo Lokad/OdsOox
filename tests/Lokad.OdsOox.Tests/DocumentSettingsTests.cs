@@ -189,6 +189,61 @@ public sealed class DocumentSettingsTests
     }
 
     [Theory]
+    [InlineData("writer-default.odt", false)]
+    [InlineData("writer-odf13.odt", true)]
+    public async Task AppliedWriterStandardKeepsOnlyInheritedWesternFacesEditable(string sourceName, bool localTitleFace)
+    {
+        using var source = Copy(await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "fixtures", "producer", sourceName)));
+        XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        XNamespace text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+        XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+        const string direct = "ExplicitSameWesternFont";
+        Change(source, "content.xml", content =>
+        {
+            var definitions = Assert.Single(content.Descendants(office + "automatic-styles"));
+            if (localTitleFace)
+            {
+                var title = Assert.Single(definitions.Elements(style + "style"), item => (string?)item.Attribute(style + "name") == "P1");
+                var properties = Assert.IsType<XElement>(title.Element(style + "text-properties"));
+                properties.SetAttributeValue(fo + "font-family", "'Times New Roman'");
+            }
+            definitions.Add(new XElement(style + "style", new XAttribute(style + "name", direct),
+                new XAttribute(style + "family", "text"),
+                new XElement(style + "text-properties", new XAttribute(fo + "font-family", "'Times New Roman'"))));
+            Assert.Single(content.Descendants(office + "text")).Add(new XElement(text + "p",
+                new XAttribute(text + "style-name", "Standard"), "Inherited before ",
+                new XElement(text + "span", new XAttribute(text + "style-name", direct), "Explicit same face"), " inherited after."));
+        });
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(source, UnsupportedContentHandling.AllowLossy, diagnostics);
+        Assert.Single(diagnostics.Diagnostics, item => item.Message.Contains("StylesNoDefault", StringComparison.Ordinal));
+        using var package = new ZipArchive(new MemoryStream(output));
+        var declarations = TextDocumentConversionTests.Read(package, "word/styles.xml").Root!.Elements(W + "style");
+        string? Value(XElement element, string property) => (string?)element.Element(W + property)?.Attribute(W + "val");
+        var normal = Assert.Single(declarations, item => Value(item, "name") == "Normal");
+        Assert.Equal("Times New Roman", Font(normal, "ascii"));
+        var paragraphs = TextDocumentConversionTests.Read(package, "word/document.xml").Descendants(W + "p");
+        XElement ForRun(string value) => Assert.Single(paragraphs.SelectMany(item => item.Elements(W + "r")),
+            item => ((string?)item.Element(W + "t"))?.Contains(value, StringComparison.Ordinal) == true);
+        var title = ForRun("Purchase note");
+        var titleParent = Assert.IsType<XElement>(title.Parent).Element(W + "pPr");
+        var titleStyle = Assert.Single(declarations,
+            item => (string?)item.Attribute(W + "styleId") == Value(Assert.IsType<XElement>(titleParent), "pStyle"));
+        Assert.Equal((string?)normal.Attribute(W + "styleId"), Value(titleStyle, "basedOn"));
+        Assert.Equal(localTitleFace ? "Times New Roman" : null, Font(titleStyle, "ascii"));
+        Assert.Equal(localTitleFace ? "Times New Roman" : null, Font(title, "ascii"));
+        Assert.Equal("1", Value(Assert.IsType<XElement>(titleStyle.Element(W + "rPr")), "b"));
+        Assert.Null(Font(ForRun("Deliver three widgets"), "ascii"));
+        Assert.Equal("NSimSun", Font(ForRun("世界"), "eastAsia"));
+        Assert.Null(Font(ForRun("Keep the quoted price"), "hAnsi"));
+        Assert.Null(Font(ForRun("Inherited before"), "ascii"));
+        Assert.Equal("Times New Roman", Font(ForRun("Explicit same face"), "ascii"));
+        Assert.Null(Font(ForRun("inherited after."), "hAnsi"));
+        string? Font(XElement item, string script) => (string?)item.Element(W + "rPr")?.Element(W + "rFonts")?.Attribute(W + script);
+    }
+
+    [Theory]
     [InlineData("writer-default.odt", true, false)]
     [InlineData("writer-odf13.odt", true, true)]
     [InlineData("writer-odf13.odt", false, false)]
