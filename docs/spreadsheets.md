@@ -1055,24 +1055,20 @@ Calc calendar add-ins other than `EASTERSUNDAY` also need it for possible text o
 Calc add-ins accept numeric serials and unzoned ISO dates or timestamps.
 Editors coerce other text. Date-difference modes accept logicals.
 
-`NETWORKDAYS` and `WORKDAY` default to Saturday and Sunday weekends. Custom
-weeks use seven Sunday-first numeric or logical flags in a constant array,
-row or column. Holidays use a numeric scalar, constant array or explicit
-range. Complete three-argument Calc `NETWORKDAYS` formulas with two local date
-cells use a single-cell array to evaluate a multi-cell holiday column. The
-column can be an explicit range or a fixed range referenced by an unshadowed
-workbook name. Ranges skip blanks and text, though Calc can count
-numeric text in ODS `WORKDAY`. The `COM.MICROSOFT.NETWORKDAYS.INTL` and `COM.MICROSOFT.WORKDAY.INTL`
-aliases take a live weekend code or Monday-first mask before holidays.
-Complete Calc `NETWORKDAYS.INTL` formulas with two local date cells and a
-local weekend cell use a single-cell array for an explicit multi-cell holiday
-column or a fixed column referenced by an unshadowed workbook name.
-`WORKDAY.INTL` floors starts, offsets and holidays. Complete Calc formulas with
-local start, offset and weekend cells use a single-cell array for a multi-cell
-holiday column. An explicit range or a fixed range referenced by an unshadowed
-workbook name supplies the column. Alias holiday arrays also accept numeric text,
-ISO dates and timestamps, and empty strings.
-Locale-dependent date text in holiday arrays needs loss permission.
+`NETWORKDAYS` and `WORKDAY` default to Saturday and Sunday weekends. Custom weeks
+use seven Sunday-first numeric or logical flags in a constant array, row or column.
+Holidays accept a numeric scalar, constant array or explicit range. Ranges skip
+blanks and text, though Calc can count numeric text in ODS `WORKDAY`.
+
+The `COM.MICROSOFT` aliases `NETWORKDAYS.INTL` and `WORKDAY.INTL` take a live weekend
+code or Monday-first mask before holidays. `WORKDAY.INTL` floors start, offset and
+holidays. Alias holiday arrays also accept numeric text, ISO dates and timestamps,
+and empty strings. Locale-dependent date text needs loss permission.
+
+Complete Calc `NETWORKDAYS`, `NETWORKDAYS.INTL` and `WORKDAY.INTL` formulas use
+a single-cell array for a multi-cell holiday column. The date bounds, offset and
+weekend operand must be local cells as applicable. The holiday column can be
+explicit or fixed by an unshadowed workbook name.
 
 Calendar extraction keeps midnight precision and whole-hour rollover for
 ISO dates and date-times separated by a space or `T`. Numeric text keeps its
@@ -1778,20 +1774,17 @@ blank checks through copies and insertions.
 | Two decimal literals of at least 1 | Deny |
 | A first-day literal with another literal or a sheet-qualified absolute cell, in either order | Either. Calc keeps `+0` and `-0` as explicit midnight. |
 
-With automatic Calc A1-compatible calculation, a sheet-qualified absolute
-cell can pair with a fully relative adjacent cell on the recipient's row.
-The single cell or single-column group needs a declared base below row 1 and
-right of column A. The relative bound follows edits on its authored sheet
-and rule copies. If a mixed DATE declaration anywhere in the workbook has
-a relative bound on another row, singleton rules use ordinary mapping.
-With the same base and calculation requirements, a single-column group that
-denies blanks can pair a fully relative same-row bound more than one column
-away with a fixed cell on another sheet. Both interval operators order the
-live bounds through copies, independent axis insertions and sheet renames.
-All six 1904 DATE comparisons can track an explicit same-sheet relative or
-mixed bound at the declared singleton base through independent sheet edits.
-A singleton `>=` with an explicit relative bound outside this profile needs
-loss permission.
+With automatic Calc A1-compatible calculation, a fixed sheet-qualified cell can
+pair with a fully relative same-row bound. The declared base must be below row 1
+and right of column A. Singletons and single-column groups accept adjacent bounds.
+The relative bound follows edits on its authored sheet and rule copies. A
+single-column group that denies blanks also accepts a farther bound with a fixed
+foreign cell. Both interval operators track copies, independent axis insertions
+and sheet renames. Singleton rules use ordinary mapping if any mixed DATE
+declaration has a relative bound on another row. All six 1904 DATE comparisons
+can track an explicit same-sheet relative or mixed bound at the declared
+singleton base through independent sheet edits. A singleton `>=` outside this
+profile with an explicit relative bound needs loss permission.
 
 In the default 1900 calendar, a single-column DATE group that denies blanks
 can use an adjacent or farther fully relative same-row bound with a fixed
@@ -1810,18 +1803,13 @@ across sheets and persist after reopening.
   including bounds on other rows. An interval can pair a relative bound with a literal
   within native formula limits.
 - Grouped time intervals qualify for copy tracking with two fully relative same-row bounds.
-- With loss permission and automatic Calc A1-compatible calculation, a
-  multi-row TIME group can take two distinct, fully fixed cells from one or two
-  other sheets in either supported calendar. The bounds stay live through copies,
-  renames and structural edits. Deleted bounds count as zero, and a surviving
-  bound remains editable. Physical blanks follow the authored policy. Excel can
-  reject error-valued inputs that Calc accepts.
-- With loss permission and automatic Calc A1-compatible calculation, a
-  single-column, multi-row TIME group that denies blanks can pair a fully
-  relative same-row cell with a fixed cell on another sheet in either
-  supported calendar. Both interval operators keep the bounds live through
-  copies, independent axis insertions and sheet renames. A deleted fixed
-  bound counts as zero. Excel can reject error-valued inputs that Calc accepts.
+- With loss permission and automatic Calc A1-compatible calculation, multi-row TIME
+  groups in either calendar can track two distinct fixed bounds on one or two
+  other sheets. They follow the authored blank policy. Single-column groups that
+  deny blanks can also pair a fully relative same-row bound with a fixed foreign
+  cell for either interval operator. Copies, structural edits and sheet renames
+  keep the bounds live. Deleted fixed bounds count as zero. Excel can reject
+  error-valued inputs that Calc accepts.
 
 Grouped TIME and default-calendar DATE intervals track row and column insertions
 with automatic calculation, two fully relative bounds and the first group cell

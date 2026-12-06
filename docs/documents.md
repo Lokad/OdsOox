@@ -174,22 +174,16 @@ Empty canonical `Standard` maps to Word's `Normal` with qualified default geomet
 and no competing style name or TOC. A zero-margin paragraph default can set 100%
 line spacing, inherited by ordinary body paragraphs bound directly to `Normal`.
 
-With loss permission, Writer 26.8 documents with explicit ordinary built-in
-style defaults, matching Heading and Body Text parents, and an unused unnumbered
-outline keep Heading 1–9, Title and Subtitle available for new edits. The
-heading levels, local sizes and spacing survive, and the faces follow the
-editable Heading style. Writer's document-wide built-in style policy remains
-diagnosed.
+With loss permission, Writer 26.8 documents with explicit ordinary built-in defaults,
+matching Heading and Body Text parents, and an unused unnumbered outline make
+these styles available for new edits. The document-wide policy remains diagnosed
+and competing style names keep their roles.
 
-The same Writer configuration keeps unused Quotations, First Line Indent and
-Text Body Indent available when their native parents qualify. Quotations follows
-Normal for typography and keeps equal side insets and local spacing. In Word,
-Body Text First Indent keeps its first-line indent and Body Text Indent keeps
-its leading indent. Both follow Body Text for typography and spacing after
-saving and reopening. Writer keeps these indents, line spacing and inherited
-face on converted paragraphs. After a Body Text margin edit, the paragraphs
-can retain their initial vertical margins when reopened in Writer. Competing
-style names keep ownership of their roles.
+| Styles | Editable formatting |
+| --- | --- |
+| Heading 1–9, Title and Subtitle | Inherit the Heading face and retain levels, local sizes and spacing. |
+| Quotations | With a qualified native parent, inherits Normal typography and retains equal side insets and local spacing. |
+| First Line Indent, Text Body Indent | With qualified native parents, Body Text First Indent and Body Text Indent retain their respective first-line and leading indents and inherit Body Text typography and spacing. Writer keeps the indents, line spacing and inherited face on converted paragraphs, and can retain initial vertical margins after a Body Text margin edit and reopening. |
 
 A declared ordinary Writer Text body indent style with no local run formatting
 keeps the Western face inherited from Body Text in unstyled body text. Directly
@@ -822,14 +816,13 @@ sizes and color when the Latin and East Asian sizes match. A complete local East
 an East Asian or complex-script face, or an absolute complex-script size can remain independent.
 Word can carry a typed locale into the next paragraph and render newly typed Arabic at the
 shared size in left-to-right notes.
-A named style that adds only an exact or minimum line height keeps it editable in direct note
-continuations. An immediate child can add a positive top margin and zero bottom margin with
-contextual spacing off. The first, numbered paragraph keeps its direct line spacing.
-On Return, a new footnote or endnote can inherit that named minimum line height into its
-ordinary repeating successor with the same margin and contextual spacing requirements.
-An ordinary repeating successor can keep an independent positive top margin, zero bottom
-margin and contextual spacing off with one inherited absolute left tab without a leader and
-fully inherited positive leading, trailing and first-line indents.
+Direct note continuations keep an editable exact or minimum line height from a
+named style that adds only that height. The first, numbered paragraph keeps its
+direct spacing. An immediate child can have a positive top margin and zero bottom
+margin with contextual spacing off. New note continuations can inherit the minimum
+height into an ordinary repeating style under the same rules. Such a successor can keep
+those local margins with one inherited unled absolute left tab and fully inherited
+positive leading, trailing and first-line indents.
 
 - `NoGapAfterNoteNumber=true` keeps native spacing. Lossy conversion can drop the automatic
   gap and preserve the note, indent and authored whitespace. `FootnoteInColumnToPageEnd` uses
@@ -1040,16 +1033,18 @@ interactive inputs and getters before assignment or outside the main body use ca
 setters and case-safe aliases still bind. Updates in omitted structures or outside the main
 body invalidate definitions. Missing or duplicate declarations and type conflicts fail.
 
-Document-wide TOCs select headings, named paragraph styles or both. Heading fields retain
-outline bounds and links. Style fields include automatic and contextual variants. Disabled
-selectors have no effect. Word's 255-character argument carries names and levels and regenerates
-with the editor's list separator. Mixed selection within the requested depth needs matching
-native outline levels. A heading selected twice uses its outline level.
+Document-wide TOCs select headings, named paragraph styles or both. Style fields
+include automatic and contextual variants. Disabled selectors have no effect.
+Heading fields retain outline bounds and links. Mixed selection within the
+requested depth needs matching native outline levels. A heading selected twice
+uses its outline level. Word's 255-character argument uses the editor's list
+separator for names and levels.
 
-Loss permission covers style classes, ambiguous names, `Normal` (including unstyled paragraphs),
-secondary-story styles and levels beyond the selected depth or Word's nine levels. It also
-covers marks, chapter scope, margin-relative tabs, other index types, nested indexes,
-secondary-story and cell indexes, and non-paragraph caches.
+Loss permission covers style classes, ambiguous names, `Normal` and unstyled
+paragraphs, levels beyond the requested depth or nine levels, and secondary-story
+styles. It also covers marks, chapter scope, margin-relative tabs, other index
+types, nested indexes, indexes in secondary stories or cells, and non-paragraph
+caches.
 
 Level templates retain links, dotted right-edge page numbers and one contiguous range without
 numbers. Matching outlined styles allow a decimal chapter number and space. Generated TOC
