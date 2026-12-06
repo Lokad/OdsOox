@@ -950,6 +950,39 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("""COM.MICROSOFT.MINIFS([.A2:.C2];[.A3:.C3];">="&N([.H2]);[.A4:.C4];"<"&N([.H3]))""", true, null)]
+    [InlineData("""COM.MICROSOFT.MAXIFS([.A2:.C3];[.A4:.C5];">="&N([.H2]);[.A6:.C7];"<"&N([.H3]);[.A8:.C9];"<="&N([.H4]))""", true, "COLUMNS(A6:C7)=COLUMNS(A8:C9)")]
+    [InlineData("""COM.MICROSOFT.MAXIFS([.A2:.B3];[.A4:.C5];">="&N([.H2]);[.A6:.C7];"<"&N([.H3]);[.A8:.C9];"<="&N([.H4]))""", false, null)]
+    [InlineData("""1+COM.MICROSOFT.MINIFS([.A2:.C2];[.A3:.C3];">="&N([.H2]);[.A4:.C4];"<"&N([.H3]))""", false, null)]
+    public async Task CalcOrderedExtremaKeepSelectedColumnOrderAcrossAlignedAreas(string source, bool live, string? laterSize)
+    {
+        using var input = Input(source);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        if (!live)
+        {
+            Assert.Null(cell.Element(S + "f"));
+            return;
+        }
+
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains("_xlfn.MAP(_xlfn.SEQUENCE(_xlpm.size,1,0)", formula.Value);
+        Assert.Contains("MOD(_xlpm.point,_xlpm.rows)+1,INT(_xlpm.point/_xlpm.rows)+1", formula.Value);
+        Assert.Contains("MATCH(1,--ISERROR(_xlpm.val),0)", formula.Value);
+        Assert.Contains("<=1048576", formula.Value);
+        if (laterSize is not null) { Assert.Contains(laterSize, formula.Value); }
+        Assert.True(formula.Value.Length <= 8192);
+    }
+
+    [Theory]
     [InlineData("COUNTIFS", "", false)]
     [InlineData("SUMIFS", "[.A2:.A9];", true)]
     public Task CalcKeepsThreeOrderedThresholdsLive(string name, string values, bool sum)

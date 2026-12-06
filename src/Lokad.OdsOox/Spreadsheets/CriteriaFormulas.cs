@@ -669,10 +669,10 @@ internal sealed partial class OpenFormula
             && (first == 0 || IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height);
         if (calcProducer && liveFirst && ReadLiveOrderedCriterion(call, first + 3) is { } second)
         {
-            var countArea = !columns && first == 0 ? AlignedCriteriaArea(call.Arguments[first], call.Arguments[first + 2]) : null;
-            if (columns || countArea is not null)
+            var area = columns ? null : AlignedOrderedCriteriaArea(call, first);
+            if (columns || area is not null)
             {
-                return TryCompileLiveOrderedCriteriaGroup(call, first, values, criterion, second, null, countArea);
+                return TryCompileLiveOrderedCriteriaGroup(call, first, values, criterion, second, null, area);
             }
         }
         if (!columns) { return null; }
@@ -725,11 +725,20 @@ internal sealed partial class OpenFormula
             && IsLocalCriteriaVector(secondArea, out var secondHeight) && secondHeight == height
             && IsLocalCriteriaVector(thirdArea, out var thirdHeight) && thirdHeight == height
             && (offset == 0 || IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height);
-        var countArea = !columns && offset == 0 && AlignedCriteriaArea(firstArea, thirdArea) is not null
-            ? AlignedCriteriaArea(firstArea, secondArea) : null;
-        if (!columns && countArea is null) { return null; }
+        var area = !columns && AlignedCriteriaArea(firstArea, thirdArea) is not null
+            ? AlignedOrderedCriteriaArea(call, offset) : null;
+        if (!columns && area is null) { return null; }
 
-        return TryCompileLiveOrderedCriteriaGroup(call, offset, values, first, second, (TokenText(thirdArea), third), countArea);
+        return TryCompileLiveOrderedCriteriaGroup(call, offset, values, first, second, (TokenText(thirdArea), third), area);
+    }
+
+    private FormulaArea? AlignedOrderedCriteriaArea(MappedCall call, int offset)
+    {
+        if (offset != 0 && (call.Name is not (MinIfs or MaxIfs)
+            || !IsBoundedAlignedCriteriaArea(call.Arguments[offset], call.Arguments[0])))
+        { return null; }
+
+        return AlignedCriteriaArea(call.Arguments[offset], call.Arguments[offset + 2]);
     }
 
     private static string NativeCriteriaName(string function) => function switch
@@ -740,7 +749,7 @@ internal sealed partial class OpenFormula
     };
 
     private string? TryCompileLiveOrderedCriteriaGroup(MappedCall call, int offset, string values, LiveOrderedCriterion first,
-        LiveOrderedCriterion second, (string Range, LiveOrderedCriterion Criterion)? third, FormulaArea? countArea)
+        LiveOrderedCriterion second, (string Range, LiveOrderedCriterion Criterion)? third, FormulaArea? alignedArea)
     {
         if (second.Reference.Contains('!')) { return null; }
         var hasValues = offset != 0;
@@ -769,11 +778,18 @@ internal sealed partial class OpenFormula
         var reduction = hasValues
             ? CompileCriteriaGroupReduction(call.Name, selected, values, data)
             : $"SUMPRODUCT({selected})";
-        var excel = countArea is { } area
-            ? $"_xlfn.LET({matcher},{predicate},{MapCriteriaAreaCount(firstRange, area, MatchGroup)})"
+        var excel = alignedArea is { } area
+            ? hasValues ? CompileAreaExtremum() : $"_xlfn.LET({matcher},{predicate},{MapCriteriaAreaCount(firstRange, area, MatchGroup)})"
             : $"_xlfn.LET({matcher},{predicate},{selected},{MatchGroup(null)},{reduction})";
         var size = hasValues ? $",ROWS({values})=ROWS({firstRange})" : "";
-        if (countArea is not null) { size += $",COLUMNS({firstRange})=COLUMNS({secondRange})"; }
+        if (alignedArea is not null)
+        {
+            size += $",COLUMNS({firstRange})=COLUMNS({secondRange})";
+            if (hasValues)
+            {
+                size += $",COLUMNS({values})=COLUMNS({firstRange}),ROWS({values})*COLUMNS({values})<={Dimension(SheetGeometry.MaxRows)}";
+            }
+        }
         excel = $$"""IF(AND(ROWS({{firstRange}})=ROWS({{secondRange}}){{size}}),{{excel}},VALUE("range size"))""";
         var firstReference = $"ISREF({firstRange})";
         var valueReference = hasValues ? $"ISREF({values})" : "";
@@ -788,7 +804,7 @@ internal sealed partial class OpenFormula
                 ? [values, firstRange, first.Text, secondRange, second.Text]
                 : [firstRange, first.Text, secondRange, second.Text]);
         var result = excel;
-        if (!nativePriority && third is null && countArea is null)
+        if (!nativePriority && third is null && alignedArea is null)
         {
             var calc = hasValues ? GuardCriteriaReference(valueReference, native) : native;
             result = $"IF({CalcRegexAvailable},{calc},{excel})";
@@ -799,7 +815,7 @@ internal sealed partial class OpenFormula
         {
             // Calc discovers a second/third extent mismatch before it examines the first threshold.
             var laterSize = $"ROWS({secondRange})=ROWS({thirdPair.Range})";
-            if (countArea is not null) { laterSize = $"AND({laterSize},COLUMNS({secondRange})=COLUMNS({thirdPair.Range}))"; }
+            if (alignedArea is not null) { laterSize = $"AND({laterSize},COLUMNS({secondRange})=COLUMNS({thirdPair.Range}))"; }
             afterSecond = $$"""IF({{laterSize}},{{afterSecond}},VALUE("range size"))""";
         }
         var expression = PreserveError(second, $"IF(ISREF({secondRange}),{afterSecond},{ReferenceErrorFormula})");
@@ -809,24 +825,25 @@ internal sealed partial class OpenFormula
                 $"IF(ISREF({finalPair.Range}),{expression},{ReferenceErrorFormula})");
             // Use Calc's own traversal while its value range remains available.
             // Deleted value ranges need the guarded fallback after reopen.
-            if (countArea is null)
+            if (alignedArea is null)
             {
                 var calc = hasValues ? $"IFERROR(AND({CalcRegexAvailable},{valueReference}),FALSE())" : CalcRegexAvailable;
                 expression = $"IF({calc},{native},{expression})";
             }
         }
-        else if (nativePriority)
+        else if (nativePriority && alignedArea is null)
         {
             // Let Calc order missing criteria and threshold errors natively. Keep the explicit
             // reference fallback when a deleted value range can reopen as an unknown function.
             expression = $"IF(IFERROR(AND({CalcRegexAvailable},{valueReference}),FALSE()),{native},{expression})";
         }
-        if (countArea is not null)
+        if (alignedArea is not null)
         {
-            // Let Calc order missing ranges natively. Fall back if a deleted threshold would lose the call on reopen.
-            var thresholds = $"ISREF({first.Reference}),ISREF({second.Reference})";
-            if (third is { } lastCriterion) { thresholds += $",ISREF({lastCriterion.Criterion.Reference})"; }
-            var calc = $"IFERROR(AND({CalcRegexAvailable},{thresholds}),FALSE())";
+            // Let Calc order missing criteria natively while the thresholds and any value range remain valid.
+            var referencesForCalc = $"ISREF({first.Reference}),ISREF({second.Reference})";
+            if (third is { } lastCriterion) { referencesForCalc += $",ISREF({lastCriterion.Criterion.Reference})"; }
+            if (hasValues) { referencesForCalc += $",{valueReference}"; }
+            var calc = $"IFERROR(AND({CalcRegexAvailable},{referencesForCalc}),FALSE())";
             expression = $"IF({calc},{native},{expression})";
         }
         if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
@@ -838,6 +855,15 @@ internal sealed partial class OpenFormula
             ? $"An XLSX {name} with a deleted criteria range can produce #REF! or give priority to a live threshold error. Calc can reopen the ODS with Err:504. For unequal ranges Excel uses #VALUE! and Calc reports Err:502. Lossy conversion retains both live criteria."
             : $"The XLSX {call.Name} formula retains #REF! for a deleted criteria range and #VALUE! for unequal ranges. Calc can reopen the ODS with Err:504 and reports Err:502 for unequal ranges. Lossy conversion retains both live criteria.");
         return expression;
+
+        string CompileAreaExtremum()
+        {
+            var outer = new LetScope("_xlpm.", nested: false);
+            outer.BindName(matcher, predicate);
+            const string samples = "_xlpm.val";
+            BindSelectedCriteriaArea(outer, values, samples, MatchGroup, bindCoordinates: false);
+            return outer.Finish(CompileSelectedCriteriaAreaReduction(call.Name, samples, compactVector: false), logical: false, out _);
+        }
 
         string MatchGroup(string? indices)
         {
