@@ -70,7 +70,8 @@ internal sealed partial class SpreadsheetValidations
                     : "";
             if (source.Vector)
             {
-                context.Unsupported($"The named vector validation list '{DisplayName()}' reserves {FixedVectorReserve} entries. Excel can reject eligible Boolean values, zero, one, and error values entered in a validated cell. Growth beyond the reserve invalidates nonempty entries.");
+                var scopedEdits = source.Scope is null ? "" : " Excel validation for copied or edited worksheet-local names in this profile has not been qualified.";
+                context.Unsupported($"The named vector validation list '{DisplayName()}' reserves {FixedVectorReserve} entries. Excel can reject eligible Boolean values, zero, one, and error values entered in a validated cell. Growth beyond the reserve invalidates nonempty entries.{scopedEdits}");
             }
             else
             {

@@ -1649,6 +1649,64 @@ public sealed class SpreadsheetValidationSourceTests
     }
 
     [Theory]
+    [InlineData("$Data.$B$2:.$G$2", true, false, true)]
+    [InlineData("$Data.$B$2:.$B$7", true, false, true)]
+    [InlineData("$Entry.$B$2:.$B$7", true, false, false)]
+    [InlineData("$Data.$B$2:.$B$7", false, false, false)]
+    [InlineData("$Data.$B$2:.$B$7", true, true, false)]
+    public async Task HiddenCalcBlankAllowedVectorKeepsItsDirectWorksheetLocalRange(
+        string address, bool allowBlank, bool alias, bool supported)
+    {
+        var local = alias
+            ? $"""<table:named-range table:name="Bank" table:cell-range-address="{address}"/><table:named-expression table:name="Choices" table:base-cell-address="$Entry.$A$1" table:expression="Bank"/>"""
+            : $"""<table:named-range table:name="Choices" table:cell-range-address="{address}"/>""";
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:content-validations>
+              <table:content-validation table:name="Rule" table:display-list="no" table:allow-empty-cell="{{(allowBlank ? "true" : "false")}}"
+                table:base-cell-address="$Entry.$A$1" table:condition="of:cell-content-is-in-list(Choices)"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:content-validation-name="Rule"/>
+              <table:table-cell table:formula="of:=INDEX(Choices;1;1)" office:value-type="float" office:value="2"/>
+            </table:table-row><table:named-expressions>{{local}}</table:named-expressions></table:table>
+            <table:table table:name="Data"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:table table:name="Peer"><table:table-row><table:table-cell/></table:table-row><table:named-expressions>
+              <table:named-range table:name="Choices" table:cell-range-address="$Data.$L$2:.$L$7"/>
+            </table:named-expressions></table:table>
+            <table:named-expressions><table:named-range table:name="Choices" table:cell-range-address="$Data.$K$2:.$K$7"/></table:named-expressions>
+            """);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        await SpreadsheetPrintTests.Reject(input, supported ? ConversionFailure.UnsupportedContent : ConversionFailure.InvalidInput);
+        if (!supported) { return; }
+
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        var warning = Assert.Single(sink.Diagnostics);
+        Assert.Equal("A1", warning.Cell);
+        Assert.Contains("'Entry!Choices' reserves 16384 entries", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("copied or edited worksheet-local names", warning.Message, StringComparison.Ordinal);
+
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var definitions = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName").ToArray();
+        var choices = definitions.Where(n => (string?)n.Attribute("name") == "Choices")
+            .ToDictionary(n => (string?)n.Attribute("localSheetId") ?? "");
+        Assert.Equal("'Data'!$K$2:$K$7", choices[""].Value);
+        Assert.Equal("'Data'!$L$2:$L$7", choices["2"].Value);
+        Assert.Equal(address.StartsWith("$Data.$B$2:.$G", StringComparison.Ordinal) ? "'Data'!$B$2:$G$2" : "'Data'!$B$2:$B$7", choices["0"].Value);
+        Assert.Equal("'Entry'!Choices", Assert.Single(definitions, n => (string?)n.Attribute("name") == "_OdsOox.ValidationFixed1.Box").Value);
+        var sheet = SpreadsheetPrintTests.Sheet(zip);
+        Assert.Equal("INDEX(Choices,1,1)", Assert.Single(sheet.Descendants(S + "f")).Value);
+        var rule = Assert.Single(sheet.Descendants(X14 + "dataValidation"));
+        Assert.Equal("1", (string?)rule.Attribute("allowBlank"));
+        Assert.Equal("1", (string?)rule.Attribute("showDropDown"));
+        Assert.StartsWith("OFFSET(_OdsOox.ValidationFixed1.Slots,", rule.Element(X14 + "formula1")?.Element(Xm + "f")?.Value, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("foreign")]
     [InlineData("blank-allowed")]
     [InlineData("blank-allowed-normative")]

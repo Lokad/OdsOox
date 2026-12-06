@@ -77,7 +77,8 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
             // Excel can resolve an unqualified local alias body against the workbook shadow.
             if (rebaseLocalAlias && shadow.Dependency is { Selector: false, Used: false, Targets: [{ Sheet: null } anchor] } dependency
                 && global.ContainsKey(anchor.Name) && entries.TryGetValue(anchor.Name, out var target)
-                && target.Order < shadow.Order && target.FixedRangeSheet is { } sourceSheet
+                && target.Order < shadow.Order && target.Range.Bounds is { Rows: > 1, Columns: > 1 }
+                && target.FixedRangeSheet is { } sourceSheet
                 && !StringComparer.OrdinalIgnoreCase.Equals(sourceSheet, owner.Name)
                 && DependencyTarget(dependency, anchor).Order == target.Order)
             { Use(shadow); }
@@ -154,8 +155,8 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
                 basis = OpenFormula.ReadNameAliasBasis(origin);
                 if (basis is null) { target = null; branches = null; }
             }
-            if (range.Bounds is not { Rows: > 1, Columns: > 1 }
-                && (sheet is not null || range.Bounds is not ({ Rows: 1 } or { Columns: 1 })))
+            if (range.Bounds is not ({ Rows: > 1, Columns: > 1 } or { Rows: 1, Columns: > 1 } or { Rows: > 1, Columns: 1 })
+                && (sheet is not null || range.Bounds is not { Rows: 1, Columns: 1 }))
             { fixedRangeSheet = null; }
             Record(sheet, name, range, target, basis, branches, fixedRangeSheet);
         }
@@ -260,10 +261,21 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
 
     public NamedValidationRange? FixedValidationVector(string name, string? caller)
     {
-        if (caller is null || !global.TryGetValue(name, out var binding) || HasLocalName(name)
+        if (caller is null) { return null; }
+        if (local.TryGetValue(caller, out var worksheet)
+            && worksheet.Names?.TryGetValue(name, out var scoped) == true)
+        {
+            return scoped.FixedRangeSheet is not null
+                && ForeignFixedValidationVector(scoped, caller, allowChainedWorkbookAlias: false) is { } scopedVector
+                ? ValidationVector(scoped.Name, scopedVector, worksheet.Name) : null;
+        }
+        if (!global.TryGetValue(name, out var binding) || HasLocalName(name)
             || ForeignFixedValidationVector(binding, caller, allowChainedWorkbookAlias: true) is not { } vector) { return null; }
-        return new(binding.Name, (long)vector.Bounds.Rows * vector.Bounds.Columns, LocalProjectionBox: false, Scope: null,
-            FixedSourceSheet: vector.Sheet, WorksheetAlias: false) { Vector = true };
+        return ValidationVector(binding.Name, vector, null);
+
+        static NamedValidationRange ValidationVector(string name, (string Sheet, LookupRangeBounds Bounds) vector, string? scope)
+            => new(name, (long)vector.Bounds.Rows * vector.Bounds.Columns, LocalProjectionBox: false, Scope: scope,
+                FixedSourceSheet: vector.Sheet, WorksheetAlias: false) { Vector = true };
     }
 
     private (string Sheet, LookupRangeBounds Bounds)? ForeignFixedValidationVector(NameEntry binding, string caller,
