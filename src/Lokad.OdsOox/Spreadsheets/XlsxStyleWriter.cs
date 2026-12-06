@@ -234,8 +234,9 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, IReadOnlyList<in
             await Attribute(writer, "borderId", Invariant(format.Border)).ConfigureAwait(false);
             if (cell)
             {
-                await Attribute(writer, "xfId", Invariant(format.BaseStyle)).ConfigureAwait(false);
-                await Attribute(writer, "applyFont", "1").ConfigureAwait(false);
+                var inheritNormalFont = format.InheritNormalFont && format.Font == styles.Formats[0].Font;
+                await Attribute(writer, "xfId", Invariant(inheritNormalFont ? 0 : format.BaseStyle)).ConfigureAwait(false);
+                await Attribute(writer, "applyFont", inheritNormalFont ? "0" : "1").ConfigureAwait(false);
                 await Attribute(writer, "applyFill", "1").ConfigureAwait(false);
                 await Attribute(writer, "applyBorder", "1").ConfigureAwait(false);
                 await Attribute(writer, "applyAlignment", "1").ConfigureAwait(false);

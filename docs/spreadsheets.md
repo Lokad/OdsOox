@@ -238,6 +238,10 @@ header/footer hints. Explicit or inherited names survive. A named Calc reset can
 default. Unused faces can omit a family. An empty content-local declaration can omit the pitch warning
 when its aliases go unused and drawing scope is known.
 
+An empty named Calc `Default` can use the built-in `Normal` font in XLSX. Local font overrides
+remain applied. Excel can update the Western text of a mixed-script cell during a Normal font edit.
+Calc can leave that run unchanged. The separate East Asian face is retained.
+
 | Property group | Supported values and bounds |
 | --- | --- |
 | Fonts and rich spans | Latin, East Asian and complex profiles with family or alias, 1–409 pt absolute size, bold and italic. Underline, strike and RGB or automatic color are shared. Family names allow 31 UTF-16 units. |

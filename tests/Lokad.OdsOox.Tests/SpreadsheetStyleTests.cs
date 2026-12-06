@@ -115,6 +115,61 @@ public sealed class SpreadsheetStyleTests
         });
     }
 
+    [Theory]
+    [InlineData("calc-default.ods", false)]
+    [InlineData("calc-odf13.ods", true)]
+    public async Task CalcDefaultCellsKeepNativeNormalFontInheritance(string sourceName, bool localFace)
+    {
+        using var source = new MemoryStream();
+        await using (var original = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "producer", sourceName)))
+        { await original.CopyToAsync(source); }
+        source.Position = 0;
+        if (localFace)
+        {
+            using var modification = new ZipArchive(source, ZipArchiveMode.Update, true);
+            var content = Read(modification, "content.xml");
+            XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+            XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+            XNamespace table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+            const string explicitFace = "ExplicitSameFace";
+            Assert.Single(content.Descendants(office + "automatic-styles")).Add(
+                new XElement(style + "style", new XAttribute(style + "name", explicitFace),
+                    new XAttribute(style + "family", "table-cell"), new XAttribute(style + "parent-style-name", "Default"),
+                    new XElement(style + "text-properties", new XAttribute(style + "font-name", "Arial"))));
+            var orders = Assert.Single(content.Descendants(table + "table"));
+            orders.Elements(table + "table-row").ElementAt(1).Elements(table + "table-cell").ElementAt(2)
+                .SetAttributeValue(table + "style-name", explicitFace);
+            modification.GetEntry("content.xml")?.Delete();
+            await using var target = modification.CreateEntry("content.xml").Open();
+            content.Save(target);
+        }
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        Assert.Single(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("CharacterCompressionType", StringComparison.Ordinal));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var tableStyles = Read(zip, "xl/styles.xml");
+        var sheet = Read(zip, "xl/worksheets/sheet1.xml");
+        var cells = sheet.Descendants(Main + "c").ToDictionary(cell => (string)cell.Attribute("r")!);
+        foreach (var address in new[] { "A3", "B2", "D2", "D4" })
+        {
+            var format = Format(tableStyles, cells[address]);
+            Assert.Equal("0", (string?)format.Attribute("xfId"));
+            Assert.Equal("0", (string?)format.Attribute("applyFont"));
+        }
+        var c2 = Format(tableStyles, cells["C2"]);
+        Assert.Equal(localFace ? "1" : "0", (string?)c2.Attribute("applyFont"));
+        Assert.Equal(localFace ? "1" : "0", (string?)c2.Attribute("xfId"));
+        Assert.Equal("Arial", (string?)Indexed(tableStyles, "fonts", "font", c2, "fontId").Element(Main + "name")?.Attribute("val"));
+        Assert.Equal("1", (string?)Format(tableStyles, cells["A1"]).Attribute("applyFont"));
+        Assert.Equal(new[] { "Arial", "Microsoft YaHei" }, cells["A2"].Descendants(Main + "rFont").Select(font => (string?)font.Attribute("val")));
+        Assert.Equal("B2*C2", cells["D2"].Element(Main + "f")?.Value);
+        Assert.Equal("37.5", cells["D2"].Element(Main + "v")?.Value);
+    }
+
     [Fact]
     public async Task FontAliasesAndAutomaticStylesHaveDocumentLocalScope()
     {

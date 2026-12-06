@@ -14,6 +14,7 @@ internal sealed record CellFormat(int Font, int Fill, int Border, AlignmentSpec 
 {
     public FontSet? ScriptFonts { get; init; }
     public bool ValueTypeAlignment { get; init; }
+    public bool InheritNormalFont { get; init; }
 }
 internal readonly record struct CellStyleReference(int Id);
 internal readonly record struct NamedCellStyle(string Name, int Format);
@@ -103,6 +104,8 @@ internal sealed class SpreadsheetStyles : IDisposable
     public static AlignmentSpec InitialAlignment => new("general", "bottom", false, false, 0, 0);
     public static BorderSpec InitialBorder { get; } = new(new("none", null), new("none", null), new("none", null), new("none", null), new("none", null), false, false);
     private readonly ConversionContext context;
+    private readonly bool calcProducer;
+    private Definition? calcDefaultFontOwner;
     private Dictionary<string, DrawingLinearGradient?>? linearGradients;
     private bool reportedLinearGradient;
     private bool reportedLinearGradientBorder;
@@ -159,6 +162,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     public SpreadsheetStyles(IMemoryBudget budget, ConversionContext context, bool calcProducer, string? documentTitle)
     {
         this.context = context;
+        this.calcProducer = calcProducer;
         reservation = context.Reserve(budget, 8192);
         fonts = new(this); fills = new(this); borders = new(this); formats = new(this);
         bindings = new(this);
@@ -281,7 +285,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         fills.Intern("none");
         fills.Intern("gray125");
         borders.Intern(InitialBorder);
-        _ = InternFormat(normal, 0);
+        _ = InternFormat(normal, 0, false);
         Retain(0);
         namedStyles.Add(new("Normal", 0));
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -297,6 +301,13 @@ internal sealed class SpreadsheetStyles : IDisposable
             Retain(0);
             if (string.Equals(name, "Normal", StringComparison.OrdinalIgnoreCase)) { definition.NamedId = 0; }
             else { definition.NamedId = namedStyles.Count; namedStyles.Add(new(name, 0)); }
+        }
+        if (calcProducer && !names.Contains("Normal")
+            && definitions.TryGetValue(new(StyleFamily.Cell, StyleScope.Named, "Default"), out var calcDefault)
+            && calcDefault is { Parent: null, DisplayName: null or "Default" } && calcDefault.Patch == Empty)
+        {
+            // Calc's empty named Default gets its font from the sheet's built-in default.
+            calcDefaultFontOwner = calcDefault;
         }
         foreach (var (key, definition) in definitions)
         {
@@ -350,7 +361,8 @@ internal sealed class SpreadsheetStyles : IDisposable
         var patch = definition.Resolved ?? throw new InvalidOperationException("Resolve styles before use.");
         var declared = definition.Declared ?? throw new InvalidOperationException("Resolve declared style properties before use.");
         declared = declared with { Font = declared.Font.ForBinding() };
-        id = new(bindings.Intern(new(declared, InternFormat(patch, basis ?? 0), basis, Conditions.HasMaps(key) ? key : null)));
+        var format = InternFormat(patch, basis ?? 0, definition == calcDefaultFontOwner);
+        id = new(bindings.Intern(new(declared, format, basis, Conditions.HasMaps(key) ? key : null)));
         Retain(0);
         cellIds.Add(key, id);
         return id;
@@ -385,7 +397,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         foreach (var reference in new[] { column, row, cell })
         { if (reference is { } value) { patch = patch.Overlay(bindings.Values[value.Id].Declared); } }
         var basis = NamedBase(cell) ?? NamedBase(row) ?? NamedBase(column) ?? 0;
-        var result = InternFormat(patch, basis); cascades.Add(key, result); return result;
+        var result = InternFormat(patch, basis, false); cascades.Add(key, result); return result;
 
         int? NamedBase(CellStyleReference? reference) => reference is { } value ? bindings.Values[value.Id].NamedBase : null;
         CellStyleReference? Contributor(CellStyleReference? reference)
@@ -572,7 +584,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     public FontSet HeaderFonts(FontSet original, FontPatch patch) => Font(original, patch);
     public FontSet ShapeFonts(FontSet original, FontPatch patch) => Font(original, patch, true);
 
-    private int InternFormat(StylePatch patch, int basis)
+    private int InternFormat(StylePatch patch, int basis, bool inheritNormalFont)
     {
         var resolved = Font(FontSet.Initial, patch.Font);
         var font = fonts.Intern(resolved.Latin);
@@ -587,7 +599,8 @@ internal sealed class SpreadsheetStyles : IDisposable
             patch.Wrap ?? false, patch.Shrink ?? false, patch.Rotation ?? 0, patch.Indent ?? 0);
         return InternFormat(new(font, fill, border, alignment, patch.Protection ?? CellProtection.Default, basis, patch.Wrap == false,
             patch.DataStyle is { } reference ? Numbers.Resolve(reference, differential: false) : null)
-        { ScriptFonts = resolved.HasProfiles ? resolved : null, ValueTypeAlignment = patch.ValueTypeAlignment == true });
+        { ScriptFonts = resolved.HasProfiles ? resolved : null, ValueTypeAlignment = patch.ValueTypeAlignment == true,
+            InheritNormalFont = inheritNormalFont });
     }
 
     private int InternFormat(CellFormat format)
