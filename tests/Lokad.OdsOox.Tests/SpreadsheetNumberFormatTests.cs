@@ -1097,6 +1097,24 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData("-", 2, false, """[$-40C]0.00;[RED]\(0.00\);\-""")]
+    [InlineData("zéro", 2, false, null)]
+    [InlineData("–", 2, false, null)]
+    [InlineData("-", 3, false, null)]
+    [InlineData("-", 2, true, null)]
+    public Task NamedFrenchDecimalSignBranchesKeepTheExactZeroHyphen(string zeroText, int negativePrecision,
+        bool grouped, string? expected)
+    {
+        const string displayLoss = "Excel uses its configured decimal separator in this French decimal picture.";
+        string Amount(int precision) => $"""
+            <number:number number:decimal-places="{precision}" number:min-decimal-places="{precision}"
+                number:min-integer-digits="1" number:grouping="{(grouped ? "true" : "false")}"/>
+            """;
+        return AssertMappedZeroDash(("fr", "FR", null), "number", ("number", $"<number:text>{zeroText}</number:text>", ""),
+            Amount(2), Amount(negativePrecision), true, expected, displayLoss, "");
+    }
+
+    [Theory]
     [InlineData("–", " ", 2, true, true)]
     [InlineData("—", " ", 2, true, false)]
     [InlineData("–", "", 2, true, false)]

@@ -499,9 +499,10 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         if (localeZeroDash)
         {
             var mask = positiveSign.Mask;
+            var frenchDecimal = french && positive.Kind == NumberFormatKind.Number;
+            var zeroPicture = frenchDecimal ? "\"-\"" : swedish ? "\"– \"\"kr\"" : "\"–\"";
             if (negativeSign.Mask != mask || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red
-                || sections.Zero is not null
-                || standalone != (swedish ? "\"– \"\"kr\"" : "\"–\"")) { return; }
+                || sections.Zero is not null || standalone != zeroPicture) { return; }
             if (swedish)
             {
                 if (positive.Kind != NumberFormatKind.Currency || mask is not ("0.00" or "#,##0.00")) { return; }
@@ -511,6 +512,12 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 negativePicture = "\\(" + amount + "\\)";
                 zero = "\"– \"[$kr-41D]";
                 Report(sign, RegionalSeparatorLoss);
+            }
+            else if (frenchDecimal)
+            {
+                if (mask != "0.00") { return; }
+                negativePicture = @"\(0.00\)";
+                Report(sign, "Excel uses its configured decimal separator in this French decimal picture.");
             }
             else if (french && positive.Kind == NumberFormatKind.Percentage && positivePicture.SequenceEqual(FrenchSpacedPercentage)
                 && negativePicture.SequenceEqual("\"(\"" + FrenchSpacedPercentage + "\")\""))
@@ -528,7 +535,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 positivePicture = amount;
                 negativePicture = "\\(" + amount + "\\)";
             }
-            if (!swedish) { zero = "\\–"; }
+            if (!swedish) { zero = frenchDecimal ? @"\-" : @"\–"; }
         }
         var zeroColor = (zeroSign?.Color ?? NumberSectionColor.None).Token();
         var composite = $"{positiveSign.Color.Token()}{prefix}{positivePicture};{negativeSign.Color.Token()}{negativePrefix}{negativePicture};{zeroColor}{zero}{text}";

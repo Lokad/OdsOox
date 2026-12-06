@@ -101,6 +101,8 @@ currency codes. Omitted decimal precision uses native General and can display di
   es-ES, fr-FR, it-IT and nl-NL keep red parenthesized negatives and matching nonnegative
   pictures. French ungrouped two-decimal percentages can show an en dash at exact zero
   and keep one ordinary space before `%` in both sign sections.
+  Named ungrouped French two-decimal numbers can show a hyphen at exact zero.
+  Excel uses its configured decimal separator.
 - Named Thai kilogram pictures keep two decimals, optional grouping, red parenthesized
   negatives, and Thai digits or an en dash at exact zero, with the suffix ` กก.`.
   Grouped pictures with one required whole digit accept optional fractional digits after a

@@ -1049,7 +1049,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
 
         bool NamedZeroDashPicture() => !chart && scope == StyleScope.Named && selection.Name is null && fill is null
             && ((locale is FrenchLocale or CanadianFrenchLocale or JapaneseLocale || indicAccountingLocale && digits == DigitSystem.Western)
-                && kind == NumberFormatKind.Number && tokens.Count == 1 && tokens[0].Code == "\"–\""
+                && kind == NumberFormatKind.Number && tokens.Count == 1
+                && (tokens[0].Code == "\"–\"" || locale == FrenchLocale && tokens[0].Code == "\"-\"")
                 || (namedSwedishKrona || namedTrailingCurrencyCents) && digits == DigitSystem.Western && regionalCurrencySymbols == 1
                 && tokens.Count == 2 && tokens[0].Code == "\"– \"" && tokens[1].Code == $"\"{regionalCurrencySymbol}\""
                 || (namedFrenchCanadianDollar || namedVietnameseDong) && digits == DigitSystem.Western && regionalCurrencySymbols == 1
