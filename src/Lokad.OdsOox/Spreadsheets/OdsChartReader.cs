@@ -1127,7 +1127,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var qualifiedLocalScatterPlot = false;
         var qualifiedLocalBubblePlot = false;
         var qualifiedLocalRadarPlot = false;
-        var explicitLocalRadarGap = false;
+        ChartBlankMode? explicitLocalRadarBlankMode = null;
         ChartBlankMode? localScatterBlankMode = null;
         var stackedLocalAreaByRows = false;
         var horizontalBars = false;
@@ -1183,9 +1183,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         || stackedLocalLine || nativeLocalBars || worksheetLinked && (area || groupedLine && style?.BlankMode == ChartBlankMode.Zero))
                     && (!plotVertical || horizontalLegendPlot)
                     && (!(bars || automaticLegendLayout) || style?.HasThreeDimensionalProperty != true);
+                var localZeroRadar = localRadar && lineRadar && style?.BlankMode == ChartBlankMode.Zero;
                 if (radar)
                 {
-                    plainLegendPlot &= style?.Grouping is null && style?.BlankMode is (null or ChartBlankMode.Gap);
+                    plainLegendPlot &= style?.Grouping is null && (style?.BlankMode is (null or ChartBlankMode.Gap) || localZeroRadar);
                 }
                 if (line && !groupedLine || !plainLegendPlot) { CompleteLegendPaint(plainLegendPlot); }
                 if (style is not null)
@@ -1292,8 +1293,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     && style?.HasThreeDimensionalProperty != true && !plotVertical && !manualPosition && !manualSize
                     && style?.BlankMode is (null or ChartBlankMode.Gap);
                 qualifiedLocalRadarPlot = localRadar && !unknownLocalOrientation && rowSeriesStyle is null
-                    && plainLegendPlot && style?.HasThreeDimensionalProperty != true && !manualPosition && !manualSize;
-                explicitLocalRadarGap = qualifiedLocalRadarPlot && lineRadar && style?.BlankMode == ChartBlankMode.Gap;
+                    && plainLegendPlot && style?.HasThreeDimensionalProperty != true && !manualPosition && !manualSize
+                    && (!localZeroRadar || HasConnectedMarkedRadarSeries() && HasQualifiedLocalRadarZeroScale());
+                explicitLocalRadarBlankMode = qualifiedLocalRadarPlot && lineRadar ? style?.BlankMode : null;
                 localScatterBlankMode = style?.BlankMode;
                 manualLayout = ManualLayout(rectangle, coordinateRegion.HasValue, manualPosition, manualSize);
             }
@@ -1662,11 +1664,18 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 : MatchesLocalData(localData, categories, series, nonnegativeValues: grouping == ChartGrouping.PercentStacked,
                     allowMissingValues: localLine || sparseClusteredLocalBarPlot
                         || qualifiedLocalBarPlot && grouping != ChartGrouping.Standard
-                        || yAxis is not null && AllowsLocalRadarGaps(localData),
-                    allowSingleInteriorGap: yAxis is null && AllowsLocalRadarGaps(localData)));
+                        || yAxis is not null && explicitLocalRadarBlankMode is (ChartBlankMode.Gap or ChartBlankMode.Zero)
+                            && HasQualifiedSparseLocalRadar(localData),
+                    allowSingleInteriorGap: yAxis is null && explicitLocalRadarBlankMode == ChartBlankMode.Gap
+                        && HasQualifiedSparseLocalRadar(localData)));
 
-        bool AllowsLocalRadarGaps(ChartLocalData data) => explicitLocalRadarGap && series.Count == 2
-            && series[0].Marker.Symbol is not null && series[0].Stroke.Visible != false && data.PointCount >= 4;
+        bool HasQualifiedSparseLocalRadar(ChartLocalData data) => data.PointCount >= 4 && HasConnectedMarkedRadarSeries();
+
+        bool HasConnectedMarkedRadarSeries() => series.Count == 2
+            && series[0].Marker.Symbol is not null && series[0].Stroke.Visible != false;
+
+        bool HasQualifiedLocalRadarZeroScale() => yAxis?.Style?.Scale is
+            { Logarithmic: false, Minimum: 0, Maximum: > 0 } or { Logarithmic: false, Minimum: null, Maximum: null };
 
         bool HasLocalBubbleAxis(ChartAxisSource? axis) => axis is not null && (axis.Style?.DataStyle is not { } name
             || numberFormats?.FindDefinition(new(false, name)) is

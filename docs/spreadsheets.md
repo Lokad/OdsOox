@@ -1527,7 +1527,9 @@ name starts its row. XLSX retains the bindings and the editor chooses the displa
   Calc recolors both when the series color changes. An Excel line-color edit can leave marker paint unchanged.
   With explicit gaps and a declared value axis, two connected marked series keep independent
   blank positions across at least four categories, including wholly blank series. A blank
-  breaks the line at its spoke. Excel can write `#N/A` for blanks when code reassigns a series array.
+  breaks the line at its spoke. With an automatic value scale or one fixed from zero to a positive
+  maximum, the explicit zero policy plots missing points at zero and keeps their values blank.
+  Excel can write `#N/A` for blanks when code reassigns a series array.
   These plots require loss permission because Calc can reverse the spokes on XLSX resave.
   The initial spoke order and editable values survive conversion.
 - **Local areas** use zero for empty cells. Row-oriented stacks require explicit

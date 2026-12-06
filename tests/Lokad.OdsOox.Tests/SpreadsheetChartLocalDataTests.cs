@@ -765,7 +765,9 @@ public sealed class SpreadsheetChartLocalDataTests
 
     [Theory]
     [InlineData("leave-gap", new[] { 1 }, new int[] { }, true, true)]
-    [InlineData("use-zero", new[] { 1 }, new int[] { }, true, false)]
+    [InlineData("use-zero", new[] { 1, 3 }, new[] { 0, 2 }, true, true)]
+    [InlineData("use-zero", new[] { 0, 1, 2, 3 }, new[] { 0, 1, 2, 3 }, true, true)]
+    [InlineData("use-zero", new[] { 1 }, new int[] { }, false, false)]
     [InlineData("ignore", new[] { 1 }, new int[] { }, true, false)]
     [InlineData(null, new[] { 1 }, new int[] { }, true, false)]
     [InlineData("leave-gap", new[] { 0, 2 }, new[] { 1, 3 }, true, true)]
@@ -839,7 +841,7 @@ public sealed class SpreadsheetChartLocalDataTests
         using var workbook = new ZipArchive(output, ZipArchiveMode.Read);
         var chart = SpreadsheetConversionTests.ReadXml(workbook, "xl/charts/chart1.xml");
         Assert.Empty(chart.Descendants(C + "f"));
-        Assert.Equal("gap", (string?)Assert.Single(chart.Descendants(C + "dispBlanksAs")).Attribute("val"));
+        Assert.Equal(blanks == "use-zero" ? "zero" : "gap", (string?)Assert.Single(chart.Descendants(C + "dispBlanksAs")).Attribute("val"));
         var series = chart.Descendants(C + "ser").ToArray();
         Assert.Equal(seriesValues.Length, series.Length);
         for (var i = 0; i < series.Length; i++)
