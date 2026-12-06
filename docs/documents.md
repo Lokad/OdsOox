@@ -165,55 +165,29 @@ carriage returns and ASCII commas. Invalid names and exact duplicate named parag
 labels need loss permission. The matching source key or first declaration keeps its label.
 Generated names fit the same limits and preserve bindings. Table captions keep authored names.
 
-Word uses native identities for canonical Writer `Heading`, `List`, `Caption` and `Index`.
-Qualified `Text body` based on `Standard` maps to `Body Text` for paragraphs, next-style
-links and named TOC selections. Name conflicts, contextual spacing, automatic child styles
-and ambiguous declaration order need loss permission. Empty canonical `Standard` maps to
-Word's `Normal` with qualified default geometry and no competing style name or TOC.
-A zero-margin paragraph default can set 100% line spacing on ordinary body paragraphs
-bound directly to `Normal`.
+Word uses native identities for canonical Writer `Heading`, `List`, `Caption`
+and `Index`. Qualified `Text body` based on `Standard` maps to `Body Text` for
+paragraphs, next-style links and named TOC selections. Conflicting names,
+contextual spacing, automatic children and ambiguous declaration order need
+loss permission. Empty canonical `Standard` maps to `Normal` with qualified
+default geometry and no competing style name or TOC. A zero-margin paragraph
+default can set 100% line spacing on ordinary body paragraphs bound to `Normal`.
 
-With loss permission, Writer 26.8 documents with explicit ordinary built-in defaults,
-matching Heading and Body Text parents, and an unused unnumbered outline make these
-styles available for new edits. The document-wide policy remains diagnosed and competing
-names keep their roles.
+With loss permission, Writer 26.8 documents with explicit ordinary built-in
+defaults, matching Heading and Body Text parents and an unused unnumbered
+outline make Heading 1–9, Title, Subtitle, Quotations, First Line Indent and
+Text Body Indent available for new edits. The document-wide policy remains
+diagnosed and competing names keep their roles.
 
-| Styles | Editable formatting |
+| Writer style | Editable formatting in qualified cases |
 | --- | --- |
-| Heading 1–9, Title and Subtitle | Inherit the Heading face and retain levels, local sizes and spacing. |
-| Quotations | Inherits Normal typography from a qualified native parent and retains equal side insets and local spacing. |
-| First Line Indent, Text Body Indent | With qualified native parents, Body Text First Indent and Body Text Indent retain their respective first-line and leading indents and inherit Body Text typography and spacing. Writer keeps the indents, line spacing and inherited face on converted paragraphs. It can retain initial vertical margins after editing Body Text margins and reopening. |
-
-Declared Writer styles keep these properties editable in ordinary body text.
-
-- Applied Heading 1–9 styles with no visible numbering and centered Title or
-  Subtitle styles inherit the Heading Western face in unstyled text. Local sizes,
-  outline levels and explicit faces remain independent.
-- Text body indent inherits the Body Text Western face in unstyled text if the
-  declared style has no local run formatting. Directly styled text and East Asian
-  and complex-script runs use explicit formatting.
-- Hanging Indent keeps one absolute, unled left tab stop after the leading indent.
-  Existing paragraphs follow edits to the stop.
-- Preformatted Text follows the named Western face after save and reopen. Explicit
-  span faces and script-specific formatting stay separate.
-
-Ordinary paragraphs on qualified Standard or its immediate bold-only automatic child inherit their
-Western face and, for otherwise unstyled runs, absolute complex-script size through
-Normal. Pair kerning enabled by Standard stays editable through Normal in both profiles.
-Explicit inline faces and complex-script formatting stay local. In ordinary Standard
-paragraphs, unstyled East Asian runs inherit the Normal face and retain script-specific
-size. For Han typed within a Latin run, Writer can retain the original East Asian face
-and Latin run size.
-
-Qualified Writer Caption follows parent Western face edits whether applied during conversion or
-later in the editor. Explicit and script-specific faces, caption margins and line-number suppression
-survive. Qualified Writer List follows the Body Text Western face at first use and in
-existing unnumbered paragraphs. The same binding applies to first-level decimal
-Numbering 123 paragraphs whose automatic style adds only the numbering rule.
-Local and script-specific faces stay independent.
-Applied Writer Quotations without local run formatting inherit the Normal Western face
-and absolute size in otherwise unstyled body text. Explicit spans and quotation indents
-and spacing remain independent.
+| Heading 1–9, Title and Subtitle | These inherit the Heading face and retain levels, local sizes and spacing. Applied headings without visible numbering and centered titles and subtitles inherit the Western face in unstyled text. Explicit faces stay local. |
+| Quotations | Inherits Normal typography with a native parent and keeps equal side insets and local spacing. Applied quotations without local run formatting inherit the Western face and absolute size in unstyled body text. Explicit spans, indents and spacing stay local. |
+| First Line Indent and Text Body Indent | With native parents, Body Text First Indent and Body Text Indent keep first-line and leading indents and inherit Body Text typography and spacing. Writer can retain initial vertical margins after editing Body Text margins and reopening. An applied Text body indent with no local run formatting inherits the Western face in unstyled text. Explicit and other-script runs stay local. |
+| Hanging Indent and Preformatted Text | Existing Hanging Indent paragraphs follow edits to one absolute unled left stop beyond the leading indent. Preformatted Text follows the named Western face after reopening. Explicit span and script-specific faces stay separate. |
+| Standard or its immediate bold-only automatic child | Inherit the Western face, absolute complex-script size in unstyled runs and pair kerning enabled by Standard through Normal. Explicit inline faces and complex-script formatting stay local. Ordinary Standard also inherits the East Asian face in unstyled runs and keeps script-specific sizes. Writer can retain the original East Asian face and Latin size for Han typed within a Latin run. |
+| Caption | Follows parent Western face edits on existing and newly styled paragraphs. Explicit and script-specific faces, margins and line-number suppression survive. |
+| List and Numbering 123 | List follows the Body Text Western face at first use and in existing unnumbered text. So do first-level decimal Numbering 123 paragraphs whose automatic style adds only the numbering rule. Local and script-specific faces stay independent. |
 
 Faces and direct script-specific names carry roman, swiss, modern, script, decorative and
 fixed or variable pitch hints. Direct hints need a name on the same element. Matching
