@@ -677,8 +677,11 @@ internal sealed class TextStyles : IDisposable
         var usesNamedParent = definition.PlainNamedLineChild && (hasMarginPair
             || definition.InheritsNamedLine && definition.Patch == WordStyleFormat.Empty);
         var owner = usesNamedParent ? FindNamed(true, definition.Parent) : definition;
-        if (usesNamedParent && line.Rule == WordLineSpacingRule.AtLeast && definition.Patch == WordStyleFormat.Empty
-            && owner is { PlainNamedLineChild: true } && owner.Patch == WordStyleFormat.Empty)
+        if (usesNamedParent && line.Rule == WordLineSpacingRule.AtLeast
+            && owner is { PlainNamedLineChild: true } && owner.Patch == WordStyleFormat.Empty
+            && (definition.Patch == WordStyleFormat.Empty
+                || owner.InheritsNamedLine && hasMarginPair && definition.Patch == WordStyleFormat.Empty with
+                { Paragraph = new() { Before = local.Before, After = 0, ContextualSpacing = false } }))
         { owner = FindNamed(true, owner.Parent); }
         if (owner is null || owner.Patch != WordStyleFormat.Empty with { Paragraph = new() { LineSpacing = line } })
         { return false; }
