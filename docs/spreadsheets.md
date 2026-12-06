@@ -1750,10 +1750,12 @@ require loss permission. With multiple notes on a cell, only the first survives.
 - **Fills.** Solid RGB keeps 0%, 25%, 50%, 75% or 100% opacity. Bound styles can inherit
   RGB from the graphic-family default. Unbound notes use Excel's fill. Disabled
   backgrounds and other opacities use that fill with loss permission.
-- **Text layout.** Top, center and bottom alignment survive. With loss permission,
-  vertical justification keeps the native setting, positive padding on bound notes
-  uses default insets, and fixed height or automatic width keeps saved dimensions.
-  Text edits can grow note height.
+- **Text layout.** Top, center and bottom vertical alignment survive. A note uses one
+  horizontal alignment for all paragraphs, including justification. With loss
+  permission, mixed horizontal alignments keep the first, vertical justification
+  keeps the native setting, positive padding on bound notes uses default insets,
+  and fixed height or automatic width keeps saved dimensions. Text edits can
+  grow note height.
 
 ## Validation and filters
 

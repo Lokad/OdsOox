@@ -198,8 +198,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
             CheckPunctuation(paragraph.HangingPunctuation);
             CheckTabStops(paragraph.TabStops);
             var horizontal = paragraph.Horizontal ?? basePatch.Horizontal ?? "left";
-            var native = horizontal switch { "left" => "Left", "right" => "Right", "center" => "Center", _ => "Left" };
-            if (horizontal == "justify") { context.Unsupported("Justified note paragraphs have no qualified mapping; left alignment is used."); }
+            var native = horizontal switch { "right" => "Right", "center" => "Center", "justify" => "Justify", _ => "Left" };
             if (horizontal is "start" or "end") { context.Unsupported("Relative note paragraph alignment has no qualified mapping; left alignment is used."); }
             if (alignment is not null && alignment != native) { context.Unsupported("Different paragraph alignments in one note have no native mapping; the first alignment is retained."); }
             alignment ??= native;

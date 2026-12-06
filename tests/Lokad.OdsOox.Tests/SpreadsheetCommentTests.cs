@@ -68,6 +68,58 @@ public sealed class SpreadsheetCommentTests
     }
 
     [Fact]
+    public async Task UniformJustifiedNoteParagraphsPreserveTheSharedHorizontalAlignmentStrictly()
+    {
+        using var source = JustifiedNote("Justified", "Justified");
+        await Check(source, zip => CheckJustifiedNote(zip, "Justify"));
+    }
+
+    [Theory]
+    [InlineData("Justified", "Right", "Justify")]
+    [InlineData("Right", "Justified", "Right")]
+    public async Task MixedJustifiedNoteParagraphsRequireLossPermissionAndKeepTheFirstAlignment(string first, string second, string native)
+    {
+        const string message = "Different paragraph alignments in one note have no native mapping; the first alignment is retained.";
+        using var source = JustifiedNote(first, second);
+        using var strict = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, strict, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(message, Assert.Single(sink.Diagnostics).Message);
+        source.Position = 0;
+        using var lossy = new MemoryStream();
+        var warnings = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, lossy, new(UnsupportedContentHandling.AllowLossy), budget, warnings, CancellationToken.None);
+        Assert.Equal(message, Assert.Single(warnings.Diagnostics).Message);
+        Assert.Equal(0, budget.Current);
+        lossy.Position = 0;
+        await SpreadsheetFormulaTests.Validate(lossy);
+        using var zip = new ZipArchive(lossy, ZipArchiveMode.Read, true);
+        CheckJustifiedNote(zip, native);
+    }
+
+    private static MemoryStream JustifiedNote(string first, string second)
+        => Source(Note($"""
+            <dc:creator>Author</dc:creator><text:p text:style-name="{first}">first</text:p><text:p text:style-name="{second}">second</text:p>
+            """, "office:display=\"true\""), """
+            <style:style style:name="Justified" style:family="paragraph"><style:paragraph-properties fo:text-align="justify"/></style:style>
+            <style:style style:name="Right" style:family="paragraph"><style:paragraph-properties fo:text-align="right"/></style:style>
+            """, "", "");
+
+    private static void CheckJustifiedNote(ZipArchive zip, string horizontal)
+    {
+        var client = Assert.Single(Shapes(zip).Descendants(X + "ClientData"));
+        Assert.Equal(horizontal, (string?)client.Element(X + "TextHAlign"));
+        Assert.NotNull(client.Element(X + "Visible"));
+        var comments = Notes(zip);
+        Assert.Equal("Author", Assert.Single(comments.Descendants(S + "author")).Value);
+        Assert.Equal("A1", (string?)Assert.Single(comments.Descendants(S + "comment")).Attribute("ref"));
+        Assert.Equal("first\nsecond", string.Concat(comments.Descendants(S + "t").Select(text => text.Value)));
+    }
+
+    [Fact]
     public async Task ResolvedOpaqueNoteFillPreservesInheritedAndExplicitColorsWithIndependentShadow()
     {
         const string draw = "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
