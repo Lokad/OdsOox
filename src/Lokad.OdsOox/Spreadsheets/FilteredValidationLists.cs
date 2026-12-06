@@ -22,7 +22,7 @@ internal sealed partial class SpreadsheetValidations
         if (!body.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || body[^1] != ')') { return null; }
         Bound(body.Length, 8192, "A validation source reference exceeds the native formula bound.");
         var source = body[prefix.Length..^1].TrimStart();
-        if (!ReadRange(ref source, out var valueRange, out var sheet) || !Take(ref source, ";")
+        if (!ReadRange(ref source, out var valueRange, out var sheet) || !SpreadsheetConditionSyntax.Take(ref source, ";")
             || !ReadRange(ref source, out var maskRange, out var maskSheet)
             || valueRange is not { } values || maskRange is not { } mask
             || sheet is null || maskSheet is null || formulas.ValidationSourceSheet(sheet) is not { } originalSheet)
@@ -42,7 +42,7 @@ internal sealed partial class SpreadsheetValidations
         var hasFallback = !source.IsEmpty;
         if (hasFallback)
         {
-            if (!Take(ref source, ";")) { return null; }
+            if (!SpreadsheetConditionSyntax.Take(ref source, ";")) { return null; }
             if (ReadEntry(ref source, out literal, out length))
             {
                 if (allowEmpty && length == 0 || !source.IsEmpty) { return null; }

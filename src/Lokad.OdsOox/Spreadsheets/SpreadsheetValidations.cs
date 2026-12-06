@@ -168,12 +168,12 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             if (reader.LookupNamespace(expression[..colon].ToString()) != OpenFormula.Namespace) { return Unsupported(); }
             expression = expression[(colon + 1)..].Trim();
         }
-        if (Take(ref expression, "cell-content-is-in-list("))
+        if (SpreadsheetConditionSyntax.Take(ref expression, "cell-content-is-in-list("))
         {
             return CompileList(expression, basis, allowEmpty, calcProducer && displayList == "no",
                 calcProducer && displayList == "none" && allowEmpty);
         }
-        if (Take(ref expression, "is-true-formula("))
+        if (SpreadsheetConditionSyntax.Take(ref expression, "is-true-formula("))
         {
             if (!expression.EndsWith(")", StringComparison.Ordinal) || expression[..^1].Trim().IsEmpty)
             { context.Invalid("A custom validation requires one complete expression."); }
@@ -182,10 +182,10 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             return reference is null ? null : new("custom", "between", new ReferencedValidationOperand(reference), null);
         }
         var type = "textLength";
-        if (Take(ref expression, "cell-content-is-whole-number()")) { type = "whole"; }
-        else if (Take(ref expression, "cell-content-is-decimal-number()")) { type = "decimal"; }
-        else if (Take(ref expression, "cell-content-is-date()")) { type = "date"; }
-        else if (Take(ref expression, "cell-content-is-time()")) { type = "time"; }
+        if (SpreadsheetConditionSyntax.Take(ref expression, "cell-content-is-whole-number()")) { type = "whole"; }
+        else if (SpreadsheetConditionSyntax.Take(ref expression, "cell-content-is-decimal-number()")) { type = "decimal"; }
+        else if (SpreadsheetConditionSyntax.Take(ref expression, "cell-content-is-date()")) { type = "date"; }
+        else if (SpreadsheetConditionSyntax.Take(ref expression, "cell-content-is-time()")) { type = "time"; }
         if (type != "textLength")
         {
             if (!expression.StartsWith("and", StringComparison.Ordinal) || expression.Length <= 3 || !char.IsWhiteSpace(expression[3])) { return Unsupported(); }
@@ -194,21 +194,12 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var stem = type == "textLength" ? "cell-content-text-length" : "cell-content";
         var date1904 = type == "date" && formulas.Date1904;
         OpenFormula.LocalValidationBase? localOrigin = null;
-        string op;
+        var op = SpreadsheetConditionSyntax.ReadOperator(ref expression, stem);
+        if (op is null) { return Unsupported(); }
         ReadOnlySpan<char> first;
         ReadOnlySpan<char> second = [];
-        if (Take(ref expression, stem + "-is-not-between(")) { op = "notBetween"; }
-        else if (Take(ref expression, stem + "-is-between(")) { op = "between"; }
-        else
+        if (op is not ("between" or "notBetween"))
         {
-            if (!Take(ref expression, stem + "()")) { return Unsupported(); }
-            if (Take(ref expression, ">=")) { op = "greaterThanOrEqual"; }
-            else if (Take(ref expression, "<=")) { op = "lessThanOrEqual"; }
-            else if (Take(ref expression, "!=")) { op = "notEqual"; }
-            else if (Take(ref expression, ">")) { op = "greaterThan"; }
-            else if (Take(ref expression, "<")) { op = "lessThan"; }
-            else if (Take(ref expression, "=")) { op = "equal"; }
-            else { return Unsupported(); }
             first = expression.Trim();
             _ = BoundsSeparator(first, false, out var junction);
             if (junction) { return Unsupported(); }
@@ -451,13 +442,6 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             }
         }
         return reference || quoted || text || depth != 0 ? -1 : separator;
-    }
-
-    private static bool Take(ref ReadOnlySpan<char> source, string token)
-    {
-        if (!source.StartsWith(token, StringComparison.Ordinal)) { return false; }
-        source = source[token.Length..].TrimStart();
-        return true;
     }
 
     private bool TryNumber(ReadOnlySpan<char> value, out double number)

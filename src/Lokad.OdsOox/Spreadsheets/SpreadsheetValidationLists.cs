@@ -40,7 +40,7 @@ internal sealed partial class SpreadsheetValidations
             Bound(length, 32_767, "A validation-list entry exceeds the native cell-text bound.");
             Bound(count, SourceRows, "One validation list exceeds a native worksheet column.");
             if (remaining.SequenceEqual(")")) { break; }
-            if (!Take(ref remaining, ";")) { return Unsupported(); }
+            if (!SpreadsheetConditionSyntax.Take(ref remaining, ";")) { return Unsupported(); }
         }
         // All entries stay live as source definitions until final helper-part/name writing.
         // Admit the exact array, strings and copy overlap before decoding any entry.
@@ -51,7 +51,7 @@ internal sealed partial class SpreadsheetValidations
             context.CancellationToken.ThrowIfCancellationRequested();
             _ = ReadEntry(ref remaining, out var raw, out _);
             entries[i] = raw.ToString().Replace("\"\"", "\"", StringComparison.Ordinal);
-            if (i + 1 < count) { _ = Take(ref remaining, ";"); }
+            if (i + 1 < count) { _ = SpreadsheetConditionSyntax.Take(ref remaining, ";"); }
         }
         // Dotted native names are outside OpenFormula.IsName's accepted source profile.
         // Neither declared nor previously undefined supported source names can be captured.

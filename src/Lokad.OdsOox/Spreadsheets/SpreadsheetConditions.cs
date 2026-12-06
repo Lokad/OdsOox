@@ -127,19 +127,10 @@ internal sealed class SpreadsheetConditions(SpreadsheetStyles styles, IMemoryBud
             if (reader.LookupNamespace(expression[..colon].ToString()) != OpenFormula.Namespace) { return Unsupported(); }
             expression = expression[(colon + 1)..].TrimStart();
         }
-        string op;
-        if (Take(ref expression, "cell-content-is-not-between(")) { op = "notBetween"; }
-        else if (Take(ref expression, "cell-content-is-between(")) { op = "between"; }
-        else
+        var op = SpreadsheetConditionSyntax.ReadOperator(ref expression, "cell-content");
+        if (op is null) { return Unsupported(); }
+        if (op is not ("between" or "notBetween"))
         {
-            if (!Take(ref expression, "cell-content()")) { return Unsupported(); }
-            if (Take(ref expression, ">=")) { op = "greaterThanOrEqual"; }
-            else if (Take(ref expression, "<=")) { op = "lessThanOrEqual"; }
-            else if (Take(ref expression, "!=")) { op = "notEqual"; }
-            else if (Take(ref expression, ">")) { op = "greaterThan"; }
-            else if (Take(ref expression, "<")) { op = "lessThan"; }
-            else if (Take(ref expression, "=")) { op = "equal"; }
-            else { return Unsupported(); }
             return Number(expression) ? new(op, expression.ToString(), null) : Unsupported();
         }
         var comma = expression.IndexOf(',');
@@ -165,11 +156,6 @@ internal sealed class SpreadsheetConditions(SpreadsheetStyles styles, IMemoryBud
         return true;
     }
 
-    private static bool Take(ref ReadOnlySpan<char> source, string token)
-    {
-        if (!source.StartsWith(token, StringComparison.Ordinal)) { return false; }
-        source = source[token.Length..].TrimStart(); return true;
-    }
     private int Compare(ReadOnlySpan<char> left, ReadOnlySpan<char> right)
     {
         var leftNegative = left[0] == '-'; var rightNegative = right[0] == '-';
