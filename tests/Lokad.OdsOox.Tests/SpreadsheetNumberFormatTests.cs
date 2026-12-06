@@ -291,7 +291,7 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(true, "long", null, false, """[$-10000455]hh\:mm\ AM/PM""", true)]
     [InlineData(true, "long", "0", false, """[$-10000455]hh\:mm\:ss\ AM/PM""", true)]
     [InlineData(true, "long", "3", false, """[$-10000455]hh\:mm\:ss.000\ AM/PM""", true)]
-    [InlineData(true, "long", "2", false, """[$-455]hh":"mm":"ss.00" "AM/PM""", false)]
+    [InlineData(true, "long", "2", false, """[$-10000455]hh:mm:ss.00\ AM/PM""", true)]
     [InlineData(true, "long", "0", true, """[$-455]AM/PM" "hh":"mm":"ss""", false)]
     [InlineData(true, "short", null, null, """[$-455]h":"mm""", false)]
     [InlineData(true, "short", "0", false, """[$-455]h":"mm":"ss" "AM/PM""", false)]
@@ -313,7 +313,64 @@ public sealed class SpreadsheetNumberFormatTests
             false => clock + seconds + space + period,
             null => clock + seconds
         };
-        return AssertExplicitTimePicture(("my", "MM", "၁"), truncate, fields, "MM", "short", expected, qualified);
+        var roundingLoss = qualified && precision == "2"
+            ? "Excel and Calc can round hundredth-second displays differently in this Burmese clock picture."
+            : null;
+        return AssertExplicitTimePicture(("my", "MM", "၁"), truncate, fields, "MM", "short", expected, qualified, roundingLoss);
+    }
+
+    [Fact]
+    public async Task NamedBurmeseTrailingMeridiemHundredthsKeepEditablePictureWithRoundingDiagnostic()
+    {
+        const string diagnostic = "Excel and Calc can round hundredth-second displays differently in this Burmese clock picture.";
+        const string namedStyles = """
+            <office:styles>
+              <number:time-style style:name="BurmeseHundredths" number:language="my" number:country="MM"
+                number:transliteration-format="၁" number:transliteration-language="my"
+                number:transliteration-country="MM" number:transliteration-style="short">
+                <number:hours number:style="long"/><number:text>:</number:text>
+                <number:minutes number:style="long"/><number:text>:</number:text>
+                <number:seconds number:style="long" number:decimal-places="2"/>
+                <number:text> </number:text><number:am-pm/>
+              </number:time-style>
+            </office:styles>
+            """;
+        const string styles = """
+            <office:automatic-styles>
+              <style:style style:name="Clock" style:family="table-cell" style:data-style-name="BurmeseHundredths"/>
+            </office:automatic-styles>
+            """;
+        const string cells = """
+            <table:table-cell table:style-name="Clock" office:value-type="time" office:time-value="PT00H01M24.375S"/>
+            <table:table-cell table:style-name="Clock" office:value-type="time" office:time-value="PT00H01M24.375S"
+                table:formula="of:=[.A1]*1"/>
+            """;
+        using var source = SpreadsheetStyleTests.Package(namedStyles, styles, Table(cells));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(source, output,
+            new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(diagnostic, Assert.Single(sink.Diagnostics).Message);
+        Assert.Equal(0, output.Length);
+
+        source.Position = 0;
+        sink.Diagnostics.Clear();
+        await SpreadsheetConverter.ConvertAsync(source, output,
+            new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(diagnostic, Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var written = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        Assert.Equal(2, written.Length);
+        Assert.All(written, cell =>
+        {
+            Assert.Equal("n", cell.Attribute("t")?.Value);
+            Assert.Equal("0.0009765625", cell.Element(Main + "v")?.Value);
+            Assert.Equal("""[$-10000455]hh:mm:ss.00\ AM/PM""", Code(zip, cell));
+        });
+        Assert.Equal("A1*1", written[1].Element(Main + "f")?.Value);
+        Assert.Equal(0, budget.Current);
     }
 
     private static Task AssertThaiTimePicture(bool truncate, string fields, string transliterationCountry,

@@ -747,13 +747,23 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var meridiem = truncate && (thaiTime && mainCode is (leadingPeriod + clock or clock + trailingPeriod
                 or leadingPeriod + milliseconds or milliseconds + trailingPeriod)
                 || burmeseTime && mainCode is (clockMinutes + trailingPeriod or clock + trailingPeriod or milliseconds + trailingPeriod));
+            var burmeseHundredths = burmeseTime && truncate
+                && mainCode == clock + ".00" + trailingPeriod;
             if ((mainCode is (clock or milliseconds or elapsedHours or elapsedHours + ".000")
-                || meridiem || thaiTime && mainCode is ("[mm]\":\"ss" or "[mm]\":\"ss.000" or "[ss].000")
+                || meridiem || burmeseHundredths || thaiTime && mainCode is ("[mm]\":\"ss" or "[mm]\":\"ss.000" or "[ss].000")
                 || burmeseTime && mainCode is (clockMinutes or elapsedMinutes))
                 && fill is null && !omittedFields && context.WarningsReported == initialWarnings)
             {
-                mainCode = mainCode.Replace("\":\"", @"\:", StringComparison.Ordinal);
-                if (meridiem) { mainCode = mainCode.Replace("\" \"", @"\ ", StringComparison.Ordinal); }
+                if (burmeseHundredths)
+                {
+                    mainCode = @"hh:mm:ss.00\ AM/PM";
+                    context.Unsupported("Excel and Calc can round hundredth-second displays differently in this Burmese clock picture.");
+                }
+                else
+                {
+                    mainCode = mainCode.Replace("\":\"", @"\:", StringComparison.Ordinal);
+                    if (meridiem) { mainCode = mainCode.Replace("\" \"", @"\ ", StringComparison.Ordinal); }
+                }
                 locale = thaiTime ? ThaiNumeralLocale : "10000455";
             }
             else { Unsupported(UnsupportedDigitSystem); }
