@@ -880,18 +880,22 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var noteTextWidth = ordinaryNoteContinuation && !layouts.MultipleColumns
             && layouts.Final is { Columns.Count: 1, Page: { Mirrored: false, Borders: null, Gutter: 0 } notePage }
             ? notePage.Width - notePage.Left - notePage.Right : 0;
+        var qualifyLocalNoteLine = ordinaryNoteContinuation && markFont is null && layouts.Final?.Page.LinePitch is null
+            && nativeBase.LineSpacing == format.Paragraph.LineSpacing;
+        var usesLocalNoteLine = false;
         var usesNamedTabs = !pages.HasUnmappedPageWritingMode
             && (ordinaryBody && format.Paragraph.Tabs is { Count: > 0 } && styles.UseNamedTabs(definition, format)
                 || (ordinaryNoteContinuation || fitsNamedCellTabs)
                     && styles.UseNamedBridgedTabs(definition, format,
-                        ordinaryNoteContinuation ? NamedBridgedTabUse.ExistingNote : NamedBridgedTabUse.Cell, noteTextWidth));
+                        ordinaryNoteContinuation ? NamedBridgedTabUse.ExistingNote : NamedBridgedTabUse.Cell,
+                        noteTextWidth, qualifyLocalNoteLine, out usesLocalNoteLine));
         var inheritsTabIndents = usesNamedTabs && format.Paragraph.Left is > 0;
         var inheritsNamedGridMargins = false;
         var usesNamedGridSnap = ordinaryBody && layouts.SingleSection && !layouts.MultipleColumns
             && layouts.Final?.Page.LinePitch is not null && !pages.HasUnqualifiedLineGrid
             && !pages.HasUnmappedPageWritingMode && styles.UseNamedGridSnap(definition, format, out inheritsNamedGridMargins);
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,
-            markFont, pageBreak && !styles.FollowsNamedPageBreak(definition), inheritsNamedLine,
+            markFont, pageBreak && !styles.FollowsNamedPageBreak(definition), inheritsNamedLine || usesLocalNoteLine,
             usesStyleIndents || inheritsAlignmentIndents || inheritsTabIndents,
             end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, false, context),
             xml.Is(OdfPackage.Text, "h"))

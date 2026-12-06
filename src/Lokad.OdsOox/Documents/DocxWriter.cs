@@ -379,7 +379,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             bool KeepNoteContinuationTabs(TextStyleDefinition? continuation)
             {
                 if (continuation is null || continuation == continuation.NamedTabOwner) { return false; }
-                return styles.UseNamedBridgedTabs(continuation, styles.ParagraphFormat(continuation), NamedBridgedTabUse.FutureNote, noteTextWidth: 0);
+                return styles.UseNamedBridgedTabs(continuation, styles.ParagraphFormat(continuation), NamedBridgedTabUse.FutureNote,
+                    noteTextWidth: 0, qualifyLocalLine: false, out _);
             }
 
             void KeepNoteContinuationMinimumLine(TextStyleDefinition? continuation)

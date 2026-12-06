@@ -100,6 +100,12 @@ public sealed class NamedParagraphTabTests
     [InlineData("footnote", "1", "paired", true)]
     [InlineData("endnote", "i", "paired", true)]
     [InlineData("footnote", "1", "paired-child-first", true)]
+    [InlineData("footnote", "1", "paired-fixed-line", true)]
+    [InlineData("endnote", "i", "paired-fixed-line", true)]
+    [InlineData("footnote", "1", "paired-minimum-line", false)]
+    [InlineData("endnote", "i", "paired-fixed-competing", false)]
+    [InlineData("footnote", "1", "single-fixed-line", false)]
+    [InlineData("endnote", "i", "paired-fixed-tight", false)]
     [InlineData("footnote", "1", "paired-trailing-local", true)]
     [InlineData("endnote", "i", "paired-trailing-zero", true)]
     [InlineData("footnote", "1", "paired-trailing-past-stop", false)]
@@ -174,8 +180,15 @@ public sealed class NamedParagraphTabTests
         var firstAttribute = childIndent is { } firstIndent
             ? $""" fo:text-indent="{firstIndent}pt" style:auto-text-indent="false" """ : "";
         var rightAttribute = childTrailing is { } trailing ? $""" fo:margin-right="{trailing}pt" """ : "";
-        var childProperties = childIndent is not null || childTrailing is not null
-            ? $"""<style:paragraph-properties{firstAttribute}{rightAttribute}>{localTabs}</style:paragraph-properties>""" : "";
+        var linePoints = profile is "paired-fixed-line" or "paired-minimum-line" or "paired-fixed-competing"
+            or "single-fixed-line" or "paired-fixed-tight" ? (kind == "footnote" ? 18 : 24) : (int?)null;
+        var lineAttribute = linePoints is { } points
+            ? profile == "paired-minimum-line" ? $""" style:line-height-at-least="{points}pt" """
+                : $""" fo:line-height="{points}pt" """
+            : "";
+        var marginAttribute = profile == "paired-fixed-competing" ? """ fo:margin-top="6pt" """ : "";
+        var childProperties = childIndent is not null || childTrailing is not null || linePoints is not null
+            ? $"""<style:paragraph-properties{firstAttribute}{rightAttribute}{lineAttribute}{marginAttribute}>{localTabs}</style:paragraph-properties>""" : "";
         var named = $"""
             <style:default-style style:family="paragraph">
               <style:paragraph-properties text:relative-tab-stop-position="{(profile == "relative" ? "true" : "false")}"/>
@@ -196,13 +209,14 @@ public sealed class NamedParagraphTabTests
             """;
         var content = paired ? noteBody.Replace("<text:tab/>right", "<text:tab/>mid<text:tab/>right", StringComparison.Ordinal) : noteBody;
         var note = TextDocumentNoteTests.Note(kind, citation, content, "");
-        const string page = """
+        var pageWidth = profile == "paired-fixed-tight" ? 260 : 360;
+        var page = $"""
             <office:automatic-styles><style:page-layout style:name="Page">
-              <style:page-layout-properties fo:page-width="360pt" fo:page-height="612pt" fo:margin="48pt"/>
+              <style:page-layout-properties fo:page-width="{pageWidth}pt" fo:page-height="612pt" fo:margin="48pt"/>
             </style:page-layout></office:automatic-styles>
             <office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Page"/></office:master-styles>
             """;
-        var stylesPart = childTrailing is null ? Named(named) : "<office:styles>" + named + "</office:styles>" + page;
+        var stylesPart = childTrailing is null && linePoints is null ? Named(named) : "<office:styles>" + named + "</office:styles>" + page;
         using var source = Package("<text:p>call" + note + "</text:p>", "", stylesPart);
         using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
         var styles = Read(zip, "word/styles.xml");
@@ -237,7 +251,8 @@ public sealed class NamedParagraphTabTests
         var replacement = profile == "paired-child-replacement";
         Assert.Equal(inherits ? [] : replacement ? ["clear:1440", "left:1680", "clear:3360"] : positions, TabStops(child));
         var ownerInherits = inherits || profile is "paired-child-past-stop" or "paired-trailing-past-stop"
-            or "paired-combined-past-stop" or "paired-combined-equal-firstline";
+            or "paired-combined-past-stop" or "paired-combined-equal-firstline"
+            or "paired-minimum-line" or "paired-fixed-competing" or "single-fixed-line" or "paired-fixed-tight";
         Assert.Equal(ownerInherits ? [] : positions, TabStops(ownerParagraph));
         Assert.Equal(inherits ? [] : replacement ? ["left:1680"] : positions, TabStops(childParagraph));
         if (inherits)
@@ -276,6 +291,19 @@ public sealed class NamedParagraphTabTests
             Assert.NotNull(Indent(childParagraph)?.Attribute(W + "firstLine"));
         }
 
+        if (linePoints is { } localLine)
+        {
+            var styleSpacing = Assert.IsType<XElement>(Spacing(child));
+            Assert.Equal(Twips(localLine), (string?)styleSpacing.Attribute(W + "line"));
+            var rule = profile == "paired-minimum-line" ? "atLeast" : "exact";
+            Assert.Equal(rule, (string?)styleSpacing.Attribute(W + "lineRule"));
+            var direct = Spacing(childParagraph);
+            Assert.Equal(inherits ? null : Twips(localLine), (string?)direct?.Attribute(W + "line"));
+            Assert.Equal(inherits ? null : rule, (string?)direct?.Attribute(W + "lineRule"));
+            Assert.Null(Spacing(first)?.Attribute(W + "line"));
+        }
+
+        static XElement? Spacing(XElement node) => node.Element(W + "pPr")?.Element(W + "spacing");
         XElement NoteParagraph(string label) => story.Descendants(W + "p").Single(p => Text(p) == label + (paired ? "\tmid\tright" : "\tright"));
         static string Twips(int points) => (points * 20).ToString(System.Globalization.CultureInfo.InvariantCulture);
         static XElement? Indent(XElement node) => node.Element(W + "pPr")?.Element(W + "ind");
