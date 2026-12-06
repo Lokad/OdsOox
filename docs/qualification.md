@@ -8,25 +8,25 @@ Run the [delivery commands](../README.md#build-and-verify) on Windows and Linux 
 .NET 11. Record source, SDK, runtime, binary, documentation and package identities, including
 symbols. Retain failed and interrupted runs separately.
 
-Package verification checks the packaged guides' bytes and links, then installs the package in
-a fresh directory and cache outside the checkout. `tools/PackageConsumer/fixtures.json` defines
-inputs, outputs and intents for both frameworks. Fixtures check borrowed ownership with seekable
-and buffered streams. Equal output sizes and hashes let the modes share schema and semantic
-checks. Loss fixtures verify strict refusal and exact warnings. Success keeps inputs, outputs and
-receipts for CI in `artifacts/package-consumers/` and removes the temporary build and cache.
-Failure keeps scratch for diagnosis.
+Package verification checks guide bytes and links, then installs into a fresh directory and
+cache outside the checkout. `tools/PackageConsumer/fixtures.json` defines inputs, outputs and
+intents for both frameworks. Fixtures check borrowed ownership with seekable and buffered
+streams. Matching output sizes and hashes permit shared schema and semantic checks. Loss
+fixtures verify strict refusal and exact warnings. Success keeps inputs, outputs and receipts
+in `artifacts/package-consumers/` for CI and removes the temporary build and cache. Failed
+runs keep scratch.
 
-For new replay evidence, run a paired manifest on both frameworks.
+Run each replay manifest on both frameworks.
 
 ```powershell
 dotnet run --project tools/FixtureTool -c Release -f net11.0 -- replay-proposal proof-net11/cases.json proof-net11/outputs proof-net11
 ```
 
-Pair each strict output with a lossy output using `-lossy` before the extension. The command
-writes `proposed-replay-entry.json` and any `strict-output-sizes-proposal.json` beside the
-outputs, with paths relative to the evidence root. Use the same relative layout in the
-`net10.0` evidence root, then compare both proposals and physical refusal hashes. Proposal
-JSON uses LF line endings on every host.
+Pair each strict output with a lossy output whose filename ends in `-lossy` before the
+extension. Beside the outputs, the command writes `proposed-replay-entry.json` and any
+`strict-output-sizes-proposal.json`. Proposal paths are relative to the evidence root.
+JSON uses LF on every host. Mirror the layout for `net10.0` and compare the proposals and
+physical refusal hashes.
 
 ## Tests with distinct responsibilities
 
@@ -42,13 +42,13 @@ JSON uses LF line endings on every host.
 | Benchmark preflight | Workload correctness before timing |
 
 The runtime build runs the analyzer. `pwsh -File tools/verify-runtime-policy.ps1 -OutputDirectory <new-directory>`
-compiles allowed and forbidden examples on both frameworks and produces diagnostics for CI.
+checks allowed and forbidden examples on both frameworks and writes CI diagnostics.
 `tests/fixtures/features/boundaries/README.md` covers protection, password-free sections and
 tracked insertions with diagnostic, content and target-validity checks.
 
 ## Interpreting a pass
 
-Conversion preserves supported stored state and caches. Editor evidence covers recalculation,
-refresh, pagination, dropdowns and edits. The profiles document the edit limits for flattened
-styles, bound list ancestors and variable occurrences.
+Conversion preserves supported stored state and caches. Editor checks cover recalculation,
+refresh, pagination, dropdowns and edits. The profiles give edit limits for flattened styles,
+bound list ancestors and variable occurrences.
 See the [reference policy](conversion-baseline.md) and [benchmark measurement scope](benchmarks.md).
