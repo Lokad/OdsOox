@@ -1846,7 +1846,7 @@ opposite-side Calc DATE profile with A1-compatible calculation.
 Calc groups in default-calendar A1 mode accept either reference order. A bound can share the group’s row or column span when both bound ranges stay outside the recipients.
 In native 1904 Calc A1 mode, both same-column bounds can be above or below a
 multi-row DATE `notBetween` group. Both shifted bound ranges must stay outside
-the group. Either reference order and blank policy qualifies. A multi-column
+the group. Either reference order and blank policy qualifies. A multi-cell
 1904 DATE group also supports same-row `notBetween` when the two shifted bound
 ranges are on opposite sides and outside the group.
 
