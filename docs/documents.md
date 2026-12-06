@@ -206,6 +206,9 @@ Qualified Writer Caption follows parent Western face edits whether applied durin
 later in the editor. Explicit and script-specific faces, caption margins and line-number suppression
 survive. Qualified Writer List follows the Body Text Western face when first applied in the
 editor. Local faces, script-specific faces and numbered-list format stay independent.
+Applied Writer Quotations without local run formatting inherit the Normal Western face
+and absolute size in otherwise unstyled body text. Explicit spans and quotation indents
+and spacing remain independent.
 
 Faces and direct script-specific names carry roman, swiss, modern, script, decorative and
 fixed or variable pitch hints. Direct hints need a name on the same element. Matching

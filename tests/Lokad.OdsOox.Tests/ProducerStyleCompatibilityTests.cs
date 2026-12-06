@@ -336,6 +336,57 @@ public sealed class ProducerStyleCompatibilityTests
         }
     }
 
+    [Fact]
+    public async Task AppliedWriterQuotationsInheritWesternFaceAndSizeFromNormal()
+    {
+        using var source = Package(
+            """
+            <text:p text:style-name="Quotations">keep <text:span text:style-name="Explicit">direct</text:span></text:p>
+            <text:p text:style-name="Peer">peer</text:p>
+            """,
+            """
+            <style:style style:name="Explicit" style:family="text">
+              <style:text-properties fo:font-family="DejaVu Serif" fo:font-size="13pt"/>
+            </style:style>
+            """,
+            """
+            <office:styles>
+              <style:default-style style:family="paragraph">
+                <style:text-properties fo:font-family="Times New Roman" fo:font-size="12pt"/>
+              </style:default-style>
+              <style:style style:name="Standard" style:family="paragraph" style:class="text"/>
+              <style:style style:name="Quotations" style:family="paragraph" style:parent-style-name="Standard">
+                <style:paragraph-properties fo:margin-left="0.3937in" fo:margin-right="0.3937in"
+                    fo:margin-bottom="0.1965in" fo:text-indent="0in"/>
+              </style:style>
+              <style:style style:name="Peer" style:family="paragraph" style:parent-style-name="Standard">
+                <style:text-properties fo:font-family="Times New Roman" fo:font-size="12pt"/>
+              </style:style>
+            </office:styles>
+            <office:automatic-styles><style:page-layout style:name="pm"/></office:automatic-styles>
+            <office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm"/></office:master-styles>
+            """);
+        MetadataTestPackages.WithMetadata(source, WriterGenerator);
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml").Descendants(W + "style").ToArray();
+        var normal = Assert.Single(styles, style => (string?)style.Element(W + "name")?.Attribute(W + "val") == "Normal");
+        var quote = Assert.Single(styles, style => (string?)style.Element(W + "name")?.Attribute(W + "val") == "Quotations");
+        Assert.Equal((string?)normal.Attribute(W + "styleId"), (string?)quote.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Null(quote.Element(W + "rPr")?.Element(W + "rFonts")?.Attribute(W + "ascii"));
+        Assert.Null(quote.Element(W + "rPr")?.Element(W + "sz"));
+        Assert.Equal("567", (string?)quote.Element(W + "pPr")?.Element(W + "ind")?.Attribute(W + "left"));
+        var runs = Read(zip, "word/document.xml").Descendants(W + "r").ToArray();
+        var inherited = Assert.Single(runs, run => ((string?)run.Element(W + "t"))?.Trim() == "keep");
+        Assert.Null(inherited.Element(W + "rPr")?.Element(W + "rFonts")?.Attribute(W + "ascii"));
+        Assert.Null(inherited.Element(W + "rPr")?.Element(W + "sz"));
+        var direct = Assert.Single(runs, run => (string?)run.Element(W + "t") == "direct");
+        Assert.Equal("DejaVu Serif", (string?)direct.Element(W + "rPr")?.Element(W + "rFonts")?.Attribute(W + "ascii"));
+        Assert.Equal("26", (string?)direct.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val"));
+        var peer = Assert.Single(runs, run => (string?)run.Element(W + "t") == "peer");
+        Assert.Equal("Times New Roman", (string?)peer.Element(W + "rPr")?.Element(W + "rFonts")?.Attribute(W + "ascii"));
+        Assert.Equal("24", (string?)peer.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val"));
+    }
+
     private static MemoryStream Header(string kind, string background)
     {
         var geometry = "<style:" + kind + "-style><style:header-footer-properties svg:height=\"0.5in\" fo:" + (kind == "header" ? "margin-bottom" : "margin-top")

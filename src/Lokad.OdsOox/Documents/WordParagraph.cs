@@ -31,6 +31,7 @@ internal sealed partial class WordParagraph : IDisposable
     private bool useNamedEmphasis;
     private bool useNamedBodyFace;
     private bool useNamedParagraphFace;
+    private bool useNamedParagraphLatinSize;
     private bool useNamedParagraphAsianFace;
     private bool useNamedParagraphComplexSize;
     private bool useNamedParagraphKerning;
@@ -844,7 +845,10 @@ internal sealed partial class WordParagraph : IDisposable
             var emitted = format.ForTextCase(text, context);
             var inheritsFace = useNamedBodyFace && id is null && bufferedLink is null && nativeCombination is null;
             if (bufferedNamedRunFormatting && useNamedParagraphFace && id is null && bufferedLink is null && nativeCombination is null)
-            { emitted = emitted with { Font = null }; }
+            {
+                emitted = emitted with { Font = null };
+                if (useNamedParagraphLatinSize && script == TextScript.Latin) { emitted = emitted with { Size = null }; }
+            }
             if ((bufferedNamedRunFormatting && useNamedEmphasis || inheritsFace) && script == TextScript.Latin
                 && OdfTextScript.Next(text, TextScript.Latin, context) == (text.Length, TextScript.Latin))
             {
@@ -1147,9 +1151,10 @@ internal sealed partial class WordParagraph : IDisposable
     public void UseNamedEmphasis() => useNamedEmphasis = true;
     public void UseNamedBodyFace() => useNamedBodyFace = true;
 
-    public void UseNamedParagraphFace(bool inheritAsianFace, bool inheritComplexSize, bool inheritKerning)
+    public void UseNamedParagraphFace(bool inheritAsianFace, bool inheritComplexSize, bool inheritKerning, bool inheritLatinSize)
     {
         useNamedParagraphFace = true;
+        useNamedParagraphLatinSize = inheritLatinSize;
         useNamedParagraphAsianFace = inheritAsianFace;
         useNamedParagraphComplexSize = inheritComplexSize;
         useNamedParagraphKerning = inheritKerning;

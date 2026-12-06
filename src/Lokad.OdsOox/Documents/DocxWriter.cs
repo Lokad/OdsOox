@@ -237,6 +237,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                             || styles.InheritsWriterListFace(definition, format)))
                     {
                         styleRun = styleRun with { Font = null };
+                        if (definition.UsesInheritedWriterQuotationSize)
+                        { styleRun = styleRun with { Size = null }; }
                         if (definition.UsesInheritedWriterStandardComplexSize)
                         { styleRun = styleRun with { ComplexSize = null }; }
                         if (definition.UsesInheritedWriterStandardKerning)

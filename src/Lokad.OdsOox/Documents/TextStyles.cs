@@ -335,6 +335,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool HasPlainNamedTabPath { get; set; }
     public bool UsesNamedTabPath { get; set; }
     public bool UsesInheritedWriterStandardFace { get; set; }
+    public bool UsesInheritedWriterQuotationSize { get; set; }
     public bool UsesInheritedWriterStandardComplexSize { get; set; }
     public bool UsesInheritedWriterStandardKerning { get; set; }
     public TextStyleDefinition? NamedTabIndentAncestor { get; set; }
@@ -1041,6 +1042,15 @@ internal sealed class TextStyles : IDisposable
             usesStandardAsianFace = format.Run.AsianFont is not null;
             usesStandardComplexSize = sameComplexSize;
             usesStandardKerning = inheritsKerning;
+            return true;
+        }
+        if (definition is { StylesDocument: true, Key: { Scope: TextStyleScope.Named, Paragraph: true, Name: "Quotations" },
+                DisplayName: "Quotations", Parent: WriterBodyTextStyle.StandardName, FontAliases.Any: false }
+            && definition.Patch.Run == WordStyleFormat.Empty.Run
+            && format.Run.Size is { Relative: false } && format.Run.Size == standardRun.Size)
+        {
+            definition.UsesInheritedWriterStandardFace = true;
+            definition.UsesInheritedWriterQuotationSize = true;
             return true;
         }
         if (definition is not { StylesDocument: false, Key: { Scope: TextStyleScope.ContentAutomatic, Paragraph: true },

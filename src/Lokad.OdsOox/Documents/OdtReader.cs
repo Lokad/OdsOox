@@ -986,7 +986,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if (styles.UseWriterStandardFace(definition, format, out var usesStandardAsianFace,
                 out var usesStandardComplexSize, out var usesStandardKerning)
                 || styles.InheritsWriterCaptionFace(definition, format))
-            { paragraph.UseNamedParagraphFace(usesStandardAsianFace, usesStandardComplexSize, usesStandardKerning); }
+            {
+                paragraph.UseNamedParagraphFace(usesStandardAsianFace, usesStandardComplexSize, usesStandardKerning,
+                    definition?.UsesInheritedWriterQuotationSize == true);
+            }
             else if (styles.InheritsWriterBodyFace(definition, format) || styles.InheritsWriterPreformattedFace(definition, format))
             { paragraph.UseNamedBodyFace(); }
         }
