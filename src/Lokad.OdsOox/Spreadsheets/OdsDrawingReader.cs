@@ -8,6 +8,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
     bool defaultDateCalendar, IMemoryBudget budget, ConversionContext context, OdfWritingMode anchorDirection)
 {
     public const string Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+    public const string UnsupportedSheetShape = "This worksheet shape has no native preservation mapping and is omitted.";
     private const string DrawOoo = "http://openoffice.org/2010/draw";
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
     private const string Xlink = "http://www.w3.org/1999/xlink";
@@ -18,9 +19,77 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
     public Task ReadAsync(XmlPart xml, SheetDrawings pictures, string sheet, int column, int row, int columns, int rows)
     {
         if (xml.Is(Draw, "connector")) { return ReadConnectorAsync(xml, column == 0, Add); }
+        if (xml.Is(Draw, "custom-shape")) { return ReadEnhancedDiamondAsync(xml, sheet, Add); }
         return xml.Is(Draw, "g") ? ReadGroupAsync(xml, sheet, column, row, Add) : ReadObjectAsync(xml, sheet, column, row, Add, 0);
 
         void Add(SpreadsheetDrawing drawing) => pictures.Add(drawing, columns, rows);
+    }
+
+    private async Task ReadEnhancedDiamondAsync(XmlPart xml, string sheet, Action<SpreadsheetDrawing> add)
+    {
+        if (xml.Reader.IsEmptyElement || xml.Reader.GetAttribute("width", Svg) is null || xml.Reader.GetAttribute("height", Svg) is null
+            || xml.FirstUnsupportedAttribute((Draw, "name"), (Draw, "z-index"), (Draw, "style-name"), (Draw, "text-style-name"),
+                (Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height")) is not null)
+        {
+            context.Unsupported(UnsupportedSheetShape);
+            await xml.SkipElementAsync().ConfigureAwait(false);
+            return;
+        }
+
+        // Calc can put the insertion paragraph before geometry. Verify the whole
+        // fixed profile before sending its ordinary paint and text to the shape reader.
+        var qualified = true;
+        var geometry = false;
+        var paragraph = false;
+        using var snapshot = new OdtSourceSnapshot(budget, context);
+        await snapshot.CaptureAsync(xml, ReadChild).ConfigureAwait(false);
+        if (!qualified || !geometry)
+        {
+            context.Unsupported(UnsupportedSheetShape);
+            return;
+        }
+        await using var replay = new XmlPart(snapshot.Open(), budget, context, snapshot.Positions);
+        await replay.ReadAsync().ConfigureAwait(false);
+        await ReadObjectAsync(replay, sheet, 0, 0, add, 0).ConfigureAwait(false);
+
+        Task? ReadChild(XmlPart child)
+        {
+            var reader = child.Reader;
+            if (child.Is(Draw, "enhanced-geometry"))
+            {
+                qualified &= !geometry && reader.IsEmptyElement && reader.GetAttribute("type", Draw) == "diamond"
+                    && TokensMatch(reader.GetAttribute("viewBox", Svg), "0 0 21600 21600")
+                    && TokensMatch(reader.GetAttribute("enhanced-path", Draw), "M 10800 0 L 21600 10800 10800 21600 0 10800 10800 0 Z N")
+                    && TokensMatch(reader.GetAttribute("text-areas", Draw), "5400 5400 16200 16200")
+                    && TokensMatch(reader.GetAttribute("glue-points", Draw), "10800 0 0 10800 10800 21600 21600 10800")
+                    && child.FirstUnsupportedAttribute((Draw, "type"), (Draw, "enhanced-path"), (Draw, "text-areas"),
+                        (Draw, "glue-points"), (Svg, "viewBox")) is null;
+                geometry = true;
+            }
+            else if (!paragraph && child.Is(OdfPackage.Text, "p") && reader.IsEmptyElement && child.FirstUnsupportedAttribute() is null)
+            {
+                paragraph = true;
+                return null;
+            }
+            else { qualified = false; }
+            return child.SkipElementAsync().AsTask();
+        }
+
+        static bool TokensMatch(string? value, ReadOnlySpan<char> expected)
+        {
+            const string whitespace = " \t\r\n";
+            var remaining = value.AsSpan().Trim(whitespace);
+            while (!expected.IsEmpty)
+            {
+                var separator = expected.IndexOf(' ');
+                var token = separator < 0 ? expected : expected[..separator];
+                if (!remaining.StartsWith(token, StringComparison.Ordinal)
+                    || remaining.Length > token.Length && !whitespace.Contains(remaining[token.Length])) { return false; }
+                remaining = remaining[token.Length..].TrimStart(whitespace);
+                expected = separator < 0 ? [] : expected[(separator + 1)..];
+            }
+            return remaining.IsEmpty;
+        }
     }
 
     private async Task ReadGroupAsync(XmlPart xml, string sheet, int column, int row, Action<SpreadsheetDrawing> add)
@@ -252,6 +321,12 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         // ODF 19.636/19.637: explicit cell endpoints supersede the shape size attributes.
         var width = end is null ? (derivedWidth is { } knownWidth ? OdfDrawingLength.Round(knownWidth, false, context) : Length("width", false)) : null;
         var height = end is null ? (derivedHeight is { } knownHeight ? OdfDrawingLength.Round(knownHeight, false, context) : Length("height", false)) : null;
+        if (source == "custom-shape" && (width is null or 0 || height is null or 0))
+        {
+            context.Unsupported(UnsupportedSheetShape);
+            await xml.SkipElementAsync().ConfigureAwait(false);
+            return;
+        }
         var arc = source is "circle" or "ellipse"
             ? OdsDrawingArc.Read(circleKind, r.GetAttribute("start-angle", Draw), r.GetAttribute("end-angle", Draw), context) : null;
         if (partial && arc is null)
@@ -623,7 +698,16 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             if (!line && format.Fill == "solid" && format.FillColor is null || format.Stroke == "solid" && format.StrokeColor is null)
             { context.Unsupported("A solid shape paint requires an explicit color; the incomplete paint is omitted."); }
             var shadow = format.Shadow.Resolve(context);
-            var preset = source switch { "rect" or "frame" => "rect", "ellipse" or "circle" => "ellipse", "line" => "line", "regular-polygon" => "polygon", "polygon" or "polyline" or "path" => source, _ => throw new InvalidOperationException("Unexpected shape source.") };
+            var preset = source switch
+            {
+                "rect" or "frame" => "rect",
+                "ellipse" or "circle" => "ellipse",
+                "line" => "line",
+                "regular-polygon" => "polygon",
+                "polygon" or "polyline" or "path" => source,
+                "custom-shape" => "diamond",
+                _ => throw new InvalidOperationException("Unexpected shape source.")
+            };
             if (partial) { preset = circleKind switch { "arc" => "arc", "cut" => "chord", _ => "pie" }; }
             long? cornerRadius = null;
             if (source == "rect" && radius > 0)

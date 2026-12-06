@@ -1324,6 +1324,9 @@ Bounds round to EMUs, including explicit zero sizes and negative positions. Shap
 anchors and repeats. Solid or absent fills and strokes retain RGB, opacity
 and width. Unqualified default paint and elliptical corners require loss
 permission. Excel retains editable corner guides. Calc can render them differently.
+A fixed, unlabeled, sheet-anchored Calc diamond with the native four-vertex
+contour, text area, and connection sites stays editable as a diamond.
+Custom contours, adjustments, labels, and attached connectors are outside this profile.
 
 Lossy conversion preserves an editable two-color linear gradient on a plain,
 fixed worksheet rectangle when Calc saved matching drawing and insertion

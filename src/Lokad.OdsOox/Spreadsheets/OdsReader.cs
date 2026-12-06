@@ -264,10 +264,10 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                     while (await xml.ReadAsync().ConfigureAwait(false))
                     {
                         if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == shapesDepth) { break; }
-                        if (OdsDrawingReader.IsDrawingElement(reader))
+                        if (OdsDrawingReader.IsDrawingElement(reader) || xml.Is(OdsDrawingReader.Draw, "custom-shape"))
                         { await new OdsDrawingReader(package, sheets, images, styles, formulas.DateCalendarSupported, budget, context, pageRightToLeft ? OdfWritingMode.RightToLeft : OdfWritingMode.LeftToRight).ReadAsync(xml, pictures, sheets.Names[sheet - 1], 0, 0, 1, 1).ConfigureAwait(false); }
                         else if (reader.NodeType == XmlNodeType.Element)
-                        { context.Unsupported("This worksheet shape has no native preservation mapping and is omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                        { context.Unsupported(OdsDrawingReader.UnsupportedSheetShape); await xml.SkipElementAsync().ConfigureAwait(false); }
                         else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected character data in worksheet shapes."); }
                     }
                 }

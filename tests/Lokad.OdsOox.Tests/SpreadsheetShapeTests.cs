@@ -110,6 +110,65 @@ public sealed class SpreadsheetShapeConversionTests
     internal static string Rectangle(string text) => "<draw:rect draw:style-name=\"G\" svg:width=\"2cm\" svg:height=\"1cm\"><text:p>" + text + "</text:p></draw:rect>";
 
     [Theory]
+    [InlineData("diamond", true)]
+    [InlineData("contour", false)]
+    [InlineData("text-area", false)]
+    [InlineData("glue", false)]
+    [InlineData("label", false)]
+    [InlineData("adjustment", false)]
+    public async Task CalcEnhancedDiamondRequiresNativeContourAndEmptyLabel(string profile, bool supported)
+    {
+        const string contour = "M 10800 0 L 21600 10800 10800 21600 0 10800 10800 0 Z N";
+        const string textArea = "5400 5400 16200 16200";
+        const string glue = "10800 0 0 10800 10800 21600 21600 10800";
+        var path = profile == "contour" ? contour.Replace("M 10800 0", "M 9000 0", StringComparison.Ordinal) : contour;
+        var area = profile == "text-area" ? "5200 5400 16200 16200" : textArea;
+        var sites = profile == "glue" ? "10800 0 400 10800 10800 21600 21600 10800" : glue;
+        var label = profile == "label" ? "<text:p>Authored label</text:p>" : "<text:p/>";
+        var adjustment = profile == "adjustment" ? " draw:modifiers=\"2400\"" : "";
+        using var source = Source($"""
+            <draw:custom-shape draw:style-name="G" svg:x="1cm" svg:y="2cm" svg:width="4cm" svg:height="2cm">
+              {label}
+              <draw:enhanced-geometry draw:type="diamond" svg:viewBox="0 0 21600 21600"
+                draw:enhanced-path="{path}" draw:text-areas="{area}" draw:glue-points="{sites}"{adjustment}/>
+            </draw:custom-shape>
+            """, "", false);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (supported)
+        {
+            await SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None);
+            Assert.Empty(sink.Diagnostics);
+            await SpreadsheetFormulaTests.Validate(output);
+            using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+            var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
+            var a = SpreadsheetImageTests.A;
+            var xdr = SpreadsheetImageTests.D;
+            Assert.Single(drawing.Descendants(xdr + "absoluteAnchor"));
+            Assert.Equal("diamond", (string?)Assert.Single(drawing.Descendants(a + "prstGeom")).Attribute("prst"));
+            Assert.Empty(drawing.Descendants(a + "custGeom"));
+        }
+        else
+        {
+            var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(
+                source, output, budget, sink, CancellationToken.None));
+            const string message = "This worksheet shape has no native preservation mapping and is omitted.";
+            Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+            Assert.Equal(message, Assert.Single(sink.Diagnostics).Message);
+
+            source.Position = 0;
+            output.SetLength(0);
+            var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+            await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+            Assert.Equal(message, Assert.Single(lossy.Diagnostics).Message);
+            using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+            Assert.Null(zip.GetEntry("xl/drawings/drawing1.xml"));
+        }
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData(true, "0%", true)]
     [InlineData(false, "0%", false)]
     [InlineData(true, "25%", true)]
