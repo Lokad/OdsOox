@@ -708,7 +708,14 @@ internal sealed class TextStyles : IDisposable
             || !SupportsNamedLineGeometry(format)) { return false; }
         if (!ReferenceEquals(definition, owner))
         {
-            if (definition.Parent != owner.Key.Name) { return false; }
+            if (definition.Parent != owner.Key.Name)
+            {
+                if (definition.Patch != WordStyleFormat.Empty
+                    || FindNamed(true, definition.Parent) is not { Patch: var bridgePatch } bridge
+                    || bridge.Parent != owner.Key.Name || bridgePatch != WordStyleFormat.Empty)
+                { return false; }
+                bridge.UsesInheritedNamedKeep = true;
+            }
             definition.UsesInheritedNamedKeep = true;
         }
         return true;

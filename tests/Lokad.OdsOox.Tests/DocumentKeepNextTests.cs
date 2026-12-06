@@ -50,6 +50,30 @@ public sealed class DocumentKeepNextTests
         Assert.Equal("0", Value(Paragraph(document, "false owner"), "keepNext"));
     }
 
+    private const string GrandchildStyle = """
+        <style:style style:name="Grandchild" style:family="paragraph" style:parent-style-name="Child"/>
+        """;
+
+    [Fact]
+    public async Task OrdinaryBodyKeepFollowsAnUnappliedPlainIntermediate()
+    {
+        const string body = """<text:p text:style-name="Grandchild">grandchild</text:p>""";
+        using var source = Package(body, "", DocumentStyles(GrandchildStyle + Named));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var paragraph = Paragraph(Read(zip, "word/document.xml"), "grandchild");
+        var owner = Style(styles, "Owner");
+        var child = Style(styles, "Child");
+        var grandchild = Style(styles, "Grandchild");
+        Assert.Equal("1", Value(owner, "keepNext"));
+        Assert.Null(Value(child, "keepNext"));
+        Assert.Null(Value(grandchild, "keepNext"));
+        Assert.Null(Value(paragraph, "keepNext"));
+        Assert.Equal((string?)owner.Attribute(W + "styleId"), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal((string?)child.Attribute(W + "styleId"), (string?)grandchild.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal((string?)grandchild.Attribute(W + "styleId"), Value(paragraph, "pStyle"));
+    }
+
     [Theory]
     [InlineData("always", true, "1")]
     [InlineData("auto", false, "0")]
@@ -58,6 +82,7 @@ public sealed class DocumentKeepNextTests
         const string body = """
             <text:p text:style-name="Owner">owner</text:p>
             <text:p text:style-name="Child">child</text:p>
+            <text:p text:style-name="Grandchild">grandchild</text:p>
             <text:p text:style-name="Override">override</text:p>
             """;
         var descendant = $"""
@@ -65,13 +90,15 @@ public sealed class DocumentKeepNextTests
                 <style:paragraph-properties fo:keep-with-next="{keep}"/>
             </style:style>
             """;
-        using var source = Package(body, named ? "" : descendant, DocumentStyles(named ? descendant + Named : Named));
+        using var source = Package(body, named ? "" : descendant, DocumentStyles(GrandchildStyle + (named ? descendant + Named : Named)));
         using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
         var styles = Read(zip, "word/styles.xml");
         var document = Read(zip, "word/document.xml");
         Assert.Equal("1", Value(Style(styles, "Child"), "keepNext"));
         Assert.Equal("1", Value(Paragraph(document, "owner"), "keepNext"));
         Assert.Equal("1", Value(Paragraph(document, "child"), "keepNext"));
+        Assert.Equal("1", Value(Style(styles, "Grandchild"), "keepNext"));
+        Assert.Equal("1", Value(Paragraph(document, "grandchild"), "keepNext"));
         Assert.Equal(value, Value(Style(styles, "Override"), "keepNext"));
         Assert.Equal(value, Value(Paragraph(document, "override"), "keepNext"));
     }
@@ -81,17 +108,18 @@ public sealed class DocumentKeepNextTests
     {
         const string body = """
             <text:h text:style-name="Child" text:outline-level="1">heading</text:h>
-            <text:p text:style-name="Grandchild">deep</text:p>
+            <text:p text:style-name="GreatGrandchild">deep</text:p>
             """;
-        const string grandchild = """
-            <style:style style:name="Grandchild" style:family="paragraph" style:parent-style-name="Child"/>
+        const string greatGrandchild = """
+            <style:style style:name="GreatGrandchild" style:family="paragraph" style:parent-style-name="Grandchild"/>
             """;
-        using var source = Package(body, "", DocumentStyles(grandchild + Named));
+        using var source = Package(body, "", DocumentStyles(greatGrandchild + GrandchildStyle + Named));
         using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
         var styles = Read(zip, "word/styles.xml");
         var document = Read(zip, "word/document.xml");
         Assert.Equal("1", Value(Style(styles, "Child"), "keepNext"));
         Assert.Equal("1", Value(Style(styles, "Grandchild"), "keepNext"));
+        Assert.Equal("1", Value(Style(styles, "GreatGrandchild"), "keepNext"));
         Assert.Equal("1", Value(Paragraph(document, "heading"), "keepNext"));
         Assert.Equal("1", Value(Paragraph(document, "deep"), "keepNext"));
     }

@@ -399,8 +399,8 @@ Horizontal LTR/RTL inherit and reset (`page` selects LTR). Logical alignment
 follows direction. Physical edges stay fixed. Vertical/sideways writing,
 automatic direction and RTL layout objects need loss permission.
 
-Live body profiles require a master-style group, a named owner and immediate
-named child, and no paragraph default for the property.
+Live body profiles require a master-style group, no paragraph default for the
+property, and ordinarily a named owner and immediate named child.
 
 | Property | Additional requirements |
 | --- | --- |
@@ -409,7 +409,7 @@ named child, and no paragraph default for the property.
 | Justify | Ordinary unindented LTR, plain child. |
 | Physical-left reset | Unindented LTR, plain child, qualified physical-right ancestor through plain named styles. |
 | Logical start or end | Unindented plain named styles inherit alignment and explicit LTR/RTL direction. A terminal automatic style keeps explicit direction with both vertical margins set and contextual spacing off. |
-| `fo:keep-with-next` | Enabled on the owner. |
+| `fo:keep-with-next` | Enabled on the owner. A plain named child can also inherit through one plain named intermediate when the owner has no descendant override. |
 | `fo:keep-together` | Enabled on the owner with fixed line height, Keep With Next off and widow control disabled. |
 
 Ancestor settings and descendant overrides stay direct. Named styles pass on top,
