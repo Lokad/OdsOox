@@ -1122,6 +1122,7 @@ column must have equal height. The profiles below require loss permission.
 | Live profile | Range and criteria requirements |
 | --- | --- |
 | Calc numeric equality `SUMIF` and `AVERAGEIF` with omitted values | A bare `N(local cell)` selects numbers and logicals from a direct local column, row or rectangle with two to 1,048,576 positions. The range also supplies the values. |
+| Calc numeric equality `SUMIF` and `AVERAGEIF` with explicit values | A bare `N(local cell)` and the same direct local criteria area. A direct value anchor or range on one workbook sheet supplies the clipped top-left value window. |
 | Calc ordered `SUMIF` and `AVERAGEIF` with omitted values | One direct local column, row or rectangle supplies both operands. Rows and rectangles require two to 1,048,576 positions. |
 | Calc ordered `COUNTIF` over rows and rectangles | One direct local area of two to 1,048,576 cells. A threshold error precedes `#REF!` for deletion. |
 | Calc ordered `SUMIF` and `AVERAGEIF` with explicit values | Direct criteria area and direct value anchor or range on one sheet each, with a local threshold and the clipped top-left value window described above. |

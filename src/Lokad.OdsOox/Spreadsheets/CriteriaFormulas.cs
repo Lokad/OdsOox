@@ -37,7 +37,7 @@ internal sealed partial class OpenFormula
         if (wholeCell && call.Name is ("AVERAGEIF" or "SUMIF")
             && TryCompileLiveOrderedImplicitReduction(call, reference) is { } implicitReduction) { return implicitReduction; }
         if (wholeCell && TryCompileLiveOrderedCriteria(call, reference, sum) is { } ordered) { return ordered; }
-        if (wholeCell && TryCompileProjectedOrderedValues(call) is { } projected) { return projected; }
+        if (wholeCell && TryCompileProjectedCriteriaValues(call) is { } projected) { return projected; }
         if (wholeCell && TryCompileLiveOrderedArea(call, reference, bounds) is { } orderedArea) { return orderedArea; }
         if (wholeCell && TryCompileLiveNumericEquality(call, reference, bounds) is { } equality) { return equality; }
         if (wholeCell && TryCompileImplicitNumericEqualityReduction(call, reference, bounds) is { } numericReduction) { return numericReduction; }
@@ -73,14 +73,21 @@ internal sealed partial class OpenFormula
         return expression;
     }
 
-    private string? TryCompileProjectedOrderedValues(MappedCall call)
+    private string? TryCompileProjectedCriteriaValues(MappedCall call)
     {
         if (call.Name is not ("SUMIF" or "AVERAGEIF") || call.Arguments.Count != 3 || !IsCalcWorksheetFormula()
             || DirectCriteriaArea(call.Arguments[0]) is not { } criteria || !IsForwardCriteriaArea(criteria) || !SameWorksheet(criteria)
             || DirectCriteriaArea(call.Arguments[2]) is not { } value || !SameWorksheet(value)
-            || value.First.Row > value.Last.Row || value.First.Column > value.Last.Column
-            || ReadLiveOrderedCriterion(call, 1) is not { } criterion || criterion.Reference.Contains('!'))
+            || value.First.Row > value.Last.Row || value.First.Column > value.Last.Column)
         { return null; }
+
+        var ordered = ReadLiveOrderedCriterion(call, 1);
+        (string Input, string Reference, string Text) criterion;
+        if (ordered is { } orderedCriterion && !orderedCriterion.Reference.Contains('!'))
+        { criterion = (orderedCriterion.Input, orderedCriterion.Reference, orderedCriterion.Text); }
+        else if (IsDirectLocalCriteriaArea(call.Arguments[0]) && ReadBareNumericCriterion(call, 1) is { } numeric)
+        { criterion = (numeric.Input, numeric.Reference, numeric.Input); }
+        else { return null; }
 
         var height = criteria.Last.Row - criteria.First.Row + 1;
         var width = criteria.Last.Column - criteria.First.Column + 1;
@@ -97,9 +104,15 @@ internal sealed partial class OpenFormula
         var projectedRows = $"MIN(ROWS({range}),{Dimension(SheetGeometry.MaxRows)}-ROW({firstValue})+1)";
         var projectedColumns = $"MIN(COLUMNS({range}),{Dimension(SheetGeometry.MaxColumns)}-COLUMN({firstValue})+1)";
         var projected = scope.Bind("projected", $"OFFSET({anchor},0,0,{projectedRows},{projectedColumns})");
-        var matches = scope.Bind("matches", BindOrderedCriteriaMatch(scope, range, criterion.Comparison, criterion.Input, separateValues: false));
+        Func<string, string> select;
+        if (ordered is { } order)
+        {
+            var matches = scope.Bind("matches", BindOrderedCriteriaMatch(scope, range, order.Comparison, criterion.Input, separateValues: false));
+            select = indices => $"INDEX({matches},{indices})";
+        }
+        else { select = BindBareNumericSelection(scope, range, criterion.Input); }
         const string samples = "_xlpm.val";
-        BindSelectedCriteriaArea(scope, projected, samples, indices => $"INDEX({matches},{indices})", bindCoordinates: true);
+        BindSelectedCriteriaArea(scope, projected, samples, select, bindCoordinates: true);
         var reduction = scope.Finish(CompileSelectedCriteriaAreaReduction(call.Name, samples, compactVector: true), logical: false, out _);
         var excel = $$"""IF(ROWS({{range}})*COLUMNS({{range}})<={{Dimension(SheetGeometry.MaxRows)}},{{reduction}},VALUE("range size"))""";
         var valueReference = $"AND(ISREF({range}),ISREF({anchor}))";
@@ -108,7 +121,8 @@ internal sealed partial class OpenFormula
         var expression = GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF(ISERROR({input}),{input},{result})");
         if (expression.Length > MaxFormulaLength - CriteriaExcelSaveLengthAllowance || !FitsNesting(expression)) { return null; }
         arrayFormula = true;
-        context.Unsupported($"The XLSX {call.Name} retains its live ordered criterion and top-left value projection. Excel can retain #REF! after a deleted reference where Calc reports Err:504 on reopen.");
+        var comparison = ordered is not null ? "ordered" : "numeric equality";
+        context.Unsupported($"The XLSX {call.Name} retains its live {comparison} criterion and top-left value projection. Excel can retain #REF! after a deleted reference where Calc reports Err:504 on reopen.");
         return expression;
     }
 
@@ -186,16 +200,8 @@ internal sealed partial class OpenFormula
         { return null; }
 
         var scope = new LetScope("_xlpm.numeric.", nested: false);
-        var number = scope.Bind("raw", criterion.Input);
-        const string sample = "_xlpm.numeric.value";
-        const string threshold = "_xlpm.numeric.limit";
-        var match = scope.Bind("match", FutureCall("LAMBDA", [sample, threshold, BareNumericCriteriaMatch(sample, threshold)]));
         const string selected = "_xlpm.val";
-        BindSelectedCriteriaArea(scope, range, selected, indices =>
-        {
-            var position = $"INDEX({range},{indices})";
-            return SkipBlankCriteriaCell(position, $"{match}({position},{number})");
-        }, bindCoordinates: true);
+        BindSelectedCriteriaArea(scope, range, selected, BindBareNumericSelection(scope, range, criterion.Input), bindCoordinates: true);
         var reduced = CompensatedNumericReduction(selected, "_xlpm.a", average: call.Name == "AVERAGEIF", columnVector: true);
         var withinSheetBound = $"ROWS({range})*COLUMNS({range})<={Dimension(SheetGeometry.MaxRows)}";
         var folded = scope.Finish(reduced, logical: false, out _);
@@ -207,6 +213,19 @@ internal sealed partial class OpenFormula
         arrayFormula = true;
         context.Unsupported($"The XLSX {call.Name} retains its live numeric equality criterion. Excel can retain #REF! after a deleted range where Calc reopens with Err:504. An area with more than 1,048,576 positions after an edit returns #VALUE!.");
         return expression;
+    }
+
+    private static Func<string, string> BindBareNumericSelection(LetScope scope, string range, string input)
+    {
+        var number = scope.Bind("raw", input);
+        const string sample = "_xlpm.numeric.value";
+        const string threshold = "_xlpm.numeric.limit";
+        var match = scope.Bind("match", FutureCall("LAMBDA", [sample, threshold, BareNumericCriteriaMatch(sample, threshold)]));
+        return indices =>
+        {
+            var position = $"INDEX({range},{indices})";
+            return SkipBlankCriteriaCell(position, $"{match}({position},{number})");
+        };
     }
 
     private static bool IsForwardCriteriaArea(FormulaArea area)

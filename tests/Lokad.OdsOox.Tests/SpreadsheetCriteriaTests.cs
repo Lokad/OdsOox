@@ -755,7 +755,6 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("""AVERAGEIF([.B13:.D15];N([.H2]))""", "B13:D15", true)]
     [InlineData("""SUMIF([Foreign.A2:.A8];N([.H2]))""", "A2:A8", false)]
     [InlineData("""AVERAGEIF([.A2:.A8];N([Foreign.H2]))""", "A2:A8", false)]
-    [InlineData("""SUMIF([.A2:.A8];N([.H2]);[.B2:.B8])""", "A2:A8", false)]
     [InlineData("""SUMIF([.A2:.A2];N([.H2]))""", "A2:A2", false)]
     [InlineData("""IFERROR(AVERAGEIF([.A2:.A8];N([.H2]));42)""", "A2:A8", false)]
     public async Task CalcKeepsOneNumericEqualityWithImplicitValuesLive(string source, string range, bool live)
@@ -783,6 +782,58 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Equal("array", (string?)formula.Attribute("t"));
         Assert.Contains($"{range},N(H2))", formula.Value, StringComparison.Ordinal);
         Assert.Contains($"IF(ROWS({range})*COLUMNS({range})<=1048576,_xlfn.LET(", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("_xlfn.MAP(", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("_xlfn.REDUCE(", formula.Value, StringComparison.Ordinal);
+        Assert.True(formula.Value.Length <= 8096);
+    }
+
+    [Theory]
+    [InlineData("""SUMIF([.A3:.A7];N([.H2]);[.E3])""", "E3", true)]
+    [InlineData("""SUMIF([.A2:.A8];N([.H2]);[.B2:.B8])""", "B2:B8", true)]
+    [InlineData("""SUMIF([.A10:.C10];N([.H2]);[.E10:.F10])""", "E10:F10", true)]
+    [InlineData("""AVERAGEIF([.A10:.C10];N([.H2]);[.E10:.H10])""", "E10:H10", true)]
+    [InlineData("""AVERAGEIF([.A14:.C16];N([.H2]);['Value ledger'.E14:.F15])""", "'Value ledger'!E14:F15", true)]
+    [InlineData("""SUMIF(['Foreign keys'.A14:.C16];N([.H2]);[.E14:.F15])""", "E14:F15", false)]
+    [InlineData("""AVERAGEIF([.A14:.C16];N(['Value ledger'.H2]);[.E14:.F15])""", "E14:F15", false)]
+    [InlineData("""IFERROR(SUMIF([.A14:.C16];N([.H2]);[.E14:.F15]);42)""", "E14:F15", false)]
+    [InlineData("""SUMIF([.A3:.A3];N([.H2]);[.E3])""", "E3", false)]
+    [InlineData("""SUMIF([.A1:.B1048576];N([.H2]);[.E3])""", "E3", false)]
+    public async Task CalcProjectsExplicitValuesForOneNumericEquality(string expression, string anchor, bool live)
+    {
+        var cell = SpreadsheetFormulaTests.Cell("of:=" + expression, "float", "999");
+        using var input = SpreadsheetFormulaTests.Input(cell, "", "Value ledger", "Foreign keys");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var refused = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, refused,
+            new(UnsupportedContentHandling.Strict), budget, strictSink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, budget.Current);
+
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var result = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", result.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+        if (!live)
+        {
+            Assert.Null(result.Element(S + "f"));
+            Assert.Contains("dynamic criteria are omitted", Assert.Single(sink.Diagnostics).Message);
+            return;
+        }
+
+        Assert.Contains("live numeric equality criterion and top-left value projection", Assert.Single(sink.Diagnostics).Message);
+        Assert.Equal(sink.Diagnostics[0].Message, Assert.Single(strictSink.Diagnostics).Message);
+        var formula = Assert.IsType<XElement>(result.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains($"OFFSET({anchor},0,0,MIN(ROWS(", formula.Value, StringComparison.Ordinal);
+        Assert.Contains($"1048576-ROW(INDEX({anchor},1,1))+1)", formula.Value, StringComparison.Ordinal);
+        Assert.Contains($"16384-COLUMN(INDEX({anchor},1,1))+1)", formula.Value, StringComparison.Ordinal);
         Assert.Contains("_xlfn.MAP(", formula.Value, StringComparison.Ordinal);
         Assert.Contains("_xlfn.REDUCE(", formula.Value, StringComparison.Ordinal);
         Assert.True(formula.Value.Length <= 8096);
