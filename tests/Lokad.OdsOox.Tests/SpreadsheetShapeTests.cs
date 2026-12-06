@@ -116,21 +116,35 @@ public sealed class SpreadsheetShapeConversionTests
     [InlineData("glue", false)]
     [InlineData("label", false)]
     [InlineData("adjustment", false)]
-    public async Task CalcEnhancedDiamondRequiresNativeContourAndEmptyLabel(string profile, bool supported)
+    public Task CalcEnhancedDiamondRequiresNativeContourAndEmptyLabel(string profile, bool supported)
+        => AssertCalcEnhancedPresetAsync("diamond", "diamond", profile, supported,
+            "M 10800 0 L 21600 10800 10800 21600 0 10800 10800 0 Z N", "5400 5400 16200 16200",
+            "10800 0 0 10800 10800 21600 21600 10800");
+
+    [Theory]
+    [InlineData("triangle", true)]
+    [InlineData("contour", false)]
+    [InlineData("mirror", false)]
+    [InlineData("label", false)]
+    public Task CalcEnhancedRightTriangleRequiresNativeContourAndEmptyLabel(string profile, bool supported)
+        => AssertCalcEnhancedPresetAsync("right-triangle", "rtTriangle", profile, supported,
+            "M 0 0 L 21600 21600 0 21600 0 0 Z N", "1900 12700 12700 19700",
+            "0 0 0 10800 0 21600 10800 21600 21600 21600 10800 10800");
+
+    private static async Task AssertCalcEnhancedPresetAsync(string sourceType, string nativeType, string profile,
+        bool supported, string contour, string textArea, string glue)
     {
-        const string contour = "M 10800 0 L 21600 10800 10800 21600 0 10800 10800 0 Z N";
-        const string textArea = "5400 5400 16200 16200";
-        const string glue = "10800 0 0 10800 10800 21600 21600 10800";
-        var path = profile == "contour" ? contour.Replace("M 10800 0", "M 9000 0", StringComparison.Ordinal) : contour;
+        var path = profile == "contour" ? "M 9000 0" + contour[contour.IndexOf(" L ", StringComparison.Ordinal)..] : contour;
         var area = profile == "text-area" ? "5200 5400 16200 16200" : textArea;
         var sites = profile == "glue" ? "10800 0 400 10800 10800 21600 21600 10800" : glue;
         var label = profile == "label" ? "<text:p>Authored label</text:p>" : "<text:p/>";
+        var mirror = profile == "mirror" ? """ draw:mirror-horizontal="true" """ : "";
         var adjustment = profile == "adjustment" ? " draw:modifiers=\"2400\"" : "";
         using var source = Source($"""
             <draw:custom-shape draw:style-name="G" svg:x="1cm" svg:y="2cm" svg:width="4cm" svg:height="2cm">
               {label}
-              <draw:enhanced-geometry draw:type="diamond" svg:viewBox="0 0 21600 21600"
-                draw:enhanced-path="{path}" draw:text-areas="{area}" draw:glue-points="{sites}"{adjustment}/>
+              <draw:enhanced-geometry draw:type="{sourceType}" svg:viewBox="0 0 21600 21600"
+                draw:enhanced-path="{path}" draw:text-areas="{area}" draw:glue-points="{sites}"{adjustment}{mirror}/>
             </draw:custom-shape>
             """, "", false);
         using var output = new MemoryStream();
@@ -146,7 +160,7 @@ public sealed class SpreadsheetShapeConversionTests
             var a = SpreadsheetImageTests.A;
             var xdr = SpreadsheetImageTests.D;
             Assert.Single(drawing.Descendants(xdr + "absoluteAnchor"));
-            Assert.Equal("diamond", (string?)Assert.Single(drawing.Descendants(a + "prstGeom")).Attribute("prst"));
+            Assert.Equal(nativeType, (string?)Assert.Single(drawing.Descendants(a + "prstGeom")).Attribute("prst"));
             Assert.Empty(drawing.Descendants(a + "custGeom"));
         }
         else

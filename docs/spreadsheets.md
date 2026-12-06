@@ -1336,9 +1336,10 @@ Bounds round to EMUs, including explicit zero sizes and negative positions. Shap
 anchors and repeats. Solid or absent fills and strokes retain RGB, opacity
 and width. Unqualified default paint and elliptical corners require loss
 permission. Excel retains editable corner guides. Calc can render them differently.
-A fixed, unlabeled, sheet-anchored Calc diamond with the native four-vertex
-contour, text area, and connection sites stays editable as a diamond.
-Custom contours, adjustments, labels, and attached connectors are outside this profile.
+Fixed, unlabeled, sheet-anchored Calc diamonds and right triangles with their
+native contours, text areas and connection sites stay editable as native shapes.
+Custom contours, adjustments, mirroring, labels and attached connectors are outside
+this profile.
 A fixed, unlabeled rectangle or full noncircular ellipse on a left-to-right
 Calc sheet keeps a pure rotation followed by translation. The angle can reach
 45° counterclockwise or stay below 45° clockwise. Other angles and skew require

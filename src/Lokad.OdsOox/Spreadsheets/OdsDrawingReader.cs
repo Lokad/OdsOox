@@ -19,13 +19,13 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
     public Task ReadAsync(XmlPart xml, SheetDrawings pictures, string sheet, int column, int row, int columns, int rows)
     {
         if (xml.Is(Draw, "connector")) { return ReadConnectorAsync(xml, column == 0, Add); }
-        if (xml.Is(Draw, "custom-shape")) { return ReadEnhancedDiamondAsync(xml, sheet, Add); }
-        return xml.Is(Draw, "g") ? ReadGroupAsync(xml, sheet, column, row, Add) : ReadObjectAsync(xml, sheet, column, row, Add, 0);
+        if (xml.Is(Draw, "custom-shape")) { return ReadEnhancedPresetAsync(xml, sheet, Add); }
+        return xml.Is(Draw, "g") ? ReadGroupAsync(xml, sheet, column, row, Add) : ReadObjectAsync(xml, sheet, column, row, Add, 0, null);
 
         void Add(SpreadsheetDrawing drawing) => pictures.Add(drawing, columns, rows);
     }
 
-    private async Task ReadEnhancedDiamondAsync(XmlPart xml, string sheet, Action<SpreadsheetDrawing> add)
+    private async Task ReadEnhancedPresetAsync(XmlPart xml, string sheet, Action<SpreadsheetDrawing> add)
     {
         if (xml.Reader.IsEmptyElement || xml.Reader.GetAttribute("width", Svg) is null || xml.Reader.GetAttribute("height", Svg) is null
             || xml.FirstUnsupportedAttribute((Draw, "name"), (Draw, "z-index"), (Draw, "style-name"), (Draw, "text-style-name"),
@@ -39,31 +39,40 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         // Calc can put the insertion paragraph before geometry. Verify the whole
         // fixed profile before sending its ordinary paint and text to the shape reader.
         var qualified = true;
+        string? preset = null;
         var geometry = false;
         var paragraph = false;
         using var snapshot = new OdtSourceSnapshot(budget, context);
         await snapshot.CaptureAsync(xml, ReadChild).ConfigureAwait(false);
-        if (!qualified || !geometry)
+        if (!qualified || preset is null)
         {
             context.Unsupported(UnsupportedSheetShape);
             return;
         }
         await using var replay = new XmlPart(snapshot.Open(), budget, context, snapshot.Positions);
         await replay.ReadAsync().ConfigureAwait(false);
-        await ReadObjectAsync(replay, sheet, 0, 0, add, 0).ConfigureAwait(false);
+        await ReadObjectAsync(replay, sheet, 0, 0, add, 0, preset).ConfigureAwait(false);
 
         Task? ReadChild(XmlPart child)
         {
             var reader = child.Reader;
             if (child.Is(Draw, "enhanced-geometry"))
             {
-                qualified &= !geometry && reader.IsEmptyElement && reader.GetAttribute("type", Draw) == "diamond"
+                qualified &= !geometry && reader.IsEmptyElement
                     && TokensMatch(reader.GetAttribute("viewBox", Svg), "0 0 21600 21600")
-                    && TokensMatch(reader.GetAttribute("enhanced-path", Draw), "M 10800 0 L 21600 10800 10800 21600 0 10800 10800 0 Z N")
-                    && TokensMatch(reader.GetAttribute("text-areas", Draw), "5400 5400 16200 16200")
-                    && TokensMatch(reader.GetAttribute("glue-points", Draw), "10800 0 0 10800 10800 21600 21600 10800")
                     && child.FirstUnsupportedAttribute((Draw, "type"), (Draw, "enhanced-path"), (Draw, "text-areas"),
                         (Draw, "glue-points"), (Svg, "viewBox")) is null;
+                if (qualified)
+                {
+                    preset = reader.GetAttribute("type", Draw) switch
+                    {
+                        "diamond" when MatchesGeometry("M 10800 0 L 21600 10800 10800 21600 0 10800 10800 0 Z N",
+                            "5400 5400 16200 16200", "10800 0 0 10800 10800 21600 21600 10800") => "diamond",
+                        "right-triangle" when MatchesGeometry("M 0 0 L 21600 21600 0 21600 0 0 Z N",
+                            "1900 12700 12700 19700", "0 0 0 10800 0 21600 10800 21600 21600 21600 10800 10800") => "rtTriangle",
+                        _ => null
+                    };
+                }
                 geometry = true;
             }
             else if (!paragraph && child.Is(OdfPackage.Text, "p") && reader.IsEmptyElement && child.FirstUnsupportedAttribute() is null)
@@ -73,6 +82,11 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             }
             else { qualified = false; }
             return child.SkipElementAsync().AsTask();
+
+            bool MatchesGeometry(string contour, string textArea, string gluePoints) =>
+                TokensMatch(reader.GetAttribute("enhanced-path", Draw), contour)
+                && TokensMatch(reader.GetAttribute("text-areas", Draw), textArea)
+                && TokensMatch(reader.GetAttribute("glue-points", Draw), gluePoints);
         }
 
         static bool TokensMatch(string? value, ReadOnlySpan<char> expected)
@@ -143,7 +157,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                             var bytes = checked(1024 + member.RetainedMemory());
                             AddMemory(bytes);
                             group.Add(member, bytes);
-                        }, parents.Count).ConfigureAwait(false);
+                        }, parents.Count, null).ConfigureAwait(false);
                         group.MissingMember |= before == group.Members.Count;
                     }
                 }
@@ -253,7 +267,8 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
     private static bool HasHiddenDisplay(XmlReader reader) => reader.GetAttribute("display", DrawOoo) == "none"
         && reader.GetAttribute("display", Draw) is null;
 
-    private async Task ReadObjectAsync(XmlPart xml, string sheet, int column, int row, Action<SpreadsheetDrawing> add, int groupDepth)
+    private async Task ReadObjectAsync(XmlPart xml, string sheet, int column, int row, Action<SpreadsheetDrawing> add, int groupDepth,
+        string? enhancedPreset)
     {
         var grouped = groupDepth != 0;
         using var memory = context.Reserve(budget, 65536);
@@ -748,7 +763,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                 "line" => "line",
                 "regular-polygon" => "polygon",
                 "polygon" or "polyline" or "path" => source,
-                "custom-shape" => "diamond",
+                "custom-shape" when enhancedPreset is not null => enhancedPreset,
                 _ => throw new InvalidOperationException("Unexpected shape source.")
             };
             if (partial) { preset = circleKind switch { "arc" => "arc", "cut" => "chord", _ => "pie" }; }
