@@ -2015,6 +2015,10 @@ public sealed class TemporalValidationTests
     [InlineData(true, "[$Other.$G$4]", "[$Entry.$B$3]", 2, true)]
     [InlineData(false, "[.$B$3]", "[$Other.$G$4]", 2, false)]
     [InlineData(true, "[$Entry.$B$3]", "[$Other.$G$4]", 1, false)]
+    [InlineData(false, "[$Entry.$B$12]", "[$Entry.$G$14]", 2, true)]
+    [InlineData(true, "[$Other.$G$4]", "[$Entry.$B$12]", 2, true)]
+    [InlineData(false, "[$Entry.$B$3]", "[$Entry.$G$14]", 2, false)]
+    [InlineData(true, "[$Entry.$B$9]", "[$Entry.$G$14]", 2, false)]
     public async Task CalcFixedTimeIntervalKeepsDirectExplicitOwnerBoundsInGroups(
         bool date1904, string lower, string upper, int height, bool tracked)
     {
@@ -2061,6 +2065,8 @@ public sealed class TemporalValidationTests
             {
                 "[$Entry.$B$3]" => "'Entry'!$B$3",
                 "[$Entry.$G$4]" => "'Entry'!$G$4",
+                "[$Entry.$B$12]" => "'Entry'!$B$12",
+                "[$Entry.$G$14]" => "'Entry'!$G$14",
                 _ => "'Other'!$G$4"
             };
         }

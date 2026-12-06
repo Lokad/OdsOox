@@ -22,7 +22,8 @@ internal sealed record ValidationCondition(string Type, string Operator, Validat
     public bool UseForeignRecipientTime { get; init; }
     public bool UseDefaultDateAbsolutePairBlankGuard { get; init; }
     public string? FixedTimeIntervalRecipient { get; init; }
-    public int FixedTimeIntervalOwnerBoundRow { get; init; }
+    public int FixedTimeIntervalFirstOwnerBoundRow { get; init; }
+    public int FixedTimeIntervalLastOwnerBoundRow { get; init; }
     public bool FixedTimeIntervalSpansWorksheets { get; init; }
     public bool WarnOnRelativeDate1904Fallback { get; init; }
 }
@@ -282,6 +283,8 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var fixedTimeRecipient = trackForeignTime && basis is not null && OpenFormula.ReadNameAliasBasis(basis) is { } timeBasis
             && formulas.ValidationSourceSheet(timeBasis) is { } timeRecipient && absoluteLower && absoluteUpper
             ? timeRecipient : null;
+        var lowerOwnerRow = fixedTimeRecipient is null ? 0 : OwnerBoundRow(lowerCell, fixedTimeRecipient);
+        var upperOwnerRow = fixedTimeRecipient is null ? 0 : OwnerBoundRow(upperCell, fixedTimeRecipient);
         var relativeBound = absoluteLower ? upper : absoluteUpper ? lower : null;
         var foreignGroup = !allowEmpty && localOrigin is { } relativeOrigin && relativeBound is LocalValidationOperand
             { Offset: { FixedRow: false, FixedColumn: false, Row: 0, Column: not 0 } }
@@ -331,8 +334,9 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             FixedTimeIntervalRecipient = fixedTimeRecipient,
             FixedTimeIntervalSpansWorksheets = fixedTimeRecipient is not null
                 && !string.Equals(lowerOwner, upperOwner, StringComparison.OrdinalIgnoreCase),
-            FixedTimeIntervalOwnerBoundRow = fixedTimeRecipient is null ? 0
-                : Math.Max(OwnerBoundRow(lowerCell, fixedTimeRecipient), OwnerBoundRow(upperCell, fixedTimeRecipient)),
+            FixedTimeIntervalFirstOwnerBoundRow = lowerOwnerRow == 0 ? upperOwnerRow
+                : upperOwnerRow == 0 ? lowerOwnerRow : Math.Min(lowerOwnerRow, upperOwnerRow),
+            FixedTimeIntervalLastOwnerBoundRow = Math.Max(lowerOwnerRow, upperOwnerRow),
             UseGroupedDate1904BlankGuard = groupedCallerGuard,
             UseCallerDate1904BlankGuard = groupedCallerGuard || date1904 && !allowEmpty
                 && FitsDateLiteral(second, upper, false) && FitsDateLiteral(first, lower, true)

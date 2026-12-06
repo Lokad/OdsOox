@@ -401,7 +401,9 @@ internal sealed partial class SpreadsheetValidations
 
     public (string Lower, string Upper)? DirectOwnerTimeIntervalBounds(ValidationCondition condition, ValidationRange binding, string sheet)
     {
-        if (condition.FixedTimeIntervalOwnerBoundRow <= 0 || condition.FixedTimeIntervalOwnerBoundRow >= binding.FirstRow
+        if (condition.FixedTimeIntervalFirstOwnerBoundRow <= 0
+            || (condition.FixedTimeIntervalLastOwnerBoundRow >= binding.FirstRow
+                && condition.FixedTimeIntervalFirstOwnerBoundRow <= binding.LastRow)
             || binding.FirstRow == binding.LastRow || binding.FirstColumn != binding.LastColumn
             || !string.Equals(condition.FixedTimeIntervalRecipient, sheet, StringComparison.OrdinalIgnoreCase)
             || FixedTimeIntervalEndpoints(condition) is not { } pair
@@ -421,7 +423,7 @@ internal sealed partial class SpreadsheetValidations
 
     public (string Lower, string Upper)? FixedTimeIntervalBounds(ValidationCondition condition, ValidationRange binding, string sheet)
     {
-        if (binding.FirstRow == binding.LastRow || condition.FixedTimeIntervalOwnerBoundRow != 0
+        if (binding.FirstRow == binding.LastRow || condition.FixedTimeIntervalLastOwnerBoundRow != 0
             || !string.Equals(condition.FixedTimeIntervalRecipient, sheet, StringComparison.OrdinalIgnoreCase)
             || FixedTimeIntervalEndpoints(condition) is not { } endpoints)
         {
