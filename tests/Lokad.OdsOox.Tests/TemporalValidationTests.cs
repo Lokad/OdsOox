@@ -89,6 +89,81 @@ public sealed class TemporalValidationTests
     }
 
     [Theory]
+    [InlineData(true, false, true, false)]
+    [InlineData(true, false, true, true)]
+    [InlineData(false, false, true, false)]
+    [InlineData(true, true, true, false)]
+    [InlineData(true, false, false, false)]
+    public async Task MixedAxisTimeIntervalsUseHiddenWholeAxisOwners(bool calc, bool date1904, bool authoredBase,
+        bool farther)
+    {
+        var column = Rule("Column", "time", farther ? "-is-between([.$B2],[.C6])" : "-is-between([.$A3],[.C5])", "false",
+            authoredBase ? "$Entry.$D$4" : "$Entry.$E$4");
+        var shared = Rule("Shared", "time", farther ? "-is-between([.$B4],[.C8])" : "-is-between([.$A5],[.C7])", "false",
+            authoredBase ? "$Entry.$D$6" : "$Entry.$E$6");
+        var row = Rule("Row", "time", farther ? "-is-between([.A10],[.C$15])" : "-is-between([.B11],[.C$13])", "true",
+            authoredBase ? "$Entry.$D$12" : "$Entry.$E$12");
+        var control = Rule("Control", "time", "-is-not-between([.$A6],[.C8])", "false", "$Entry.$D$7");
+        var rows = string.Concat(Enumerable.Repeat("<table:table-row/>", 3)) + BoundCell("Column", false)
+            + "<table:table-row/>" + BoundCell("Shared", false) + BoundCell("Control", false)
+            + string.Concat(Enumerable.Repeat("<table:table-row/>", 4)) + BoundCell("Row", false);
+        var calendar = date1904
+            ? "<table:calculation-settings><table:null-date table:date-value=\"1904-01-01\"/></table:calculation-settings>"
+            : "";
+        using var source = SpreadsheetStyleTests.Package("", "", calendar +
+            $"<table:content-validations>{column}{shared}{row}{control}</table:content-validations>" + SpreadsheetValidationTests.Table(rows));
+        var generator = calc ? "LibreOffice/26.8.2.2" : "Independent";
+        using var input = MetadataTestPackages.WithMetadata(source, $"<meta:generator>{generator}</meta:generator>");
+        var tracked = calc && !date1904 && authoredBase;
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (tracked)
+        {
+            using var refused = new MemoryStream(); using var strictBudget = new TrackingBudget(32 * 1024 * 1024);
+            var errors = new SpreadsheetConversionTests.DiagnosticSink();
+            var exception = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+                input, refused, new(UnsupportedContentHandling.Strict), strictBudget, errors, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, exception.Failure);
+            Assert.Equal("D4", Assert.Single(errors.Diagnostics).Cell);
+            Assert.Equal(0, strictBudget.Current);
+            input.Position = 0;
+        }
+        await SpreadsheetConverter.ConvertAsync(input, output,
+            new(tracked ? UnsupportedContentHandling.AllowLossy : UnsupportedContentHandling.Strict),
+            budget, sink, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        Assert.Equal(tracked ? ["D4", "D6", "D12"] : Array.Empty<string>(), sink.Diagnostics.Select(item => item.Cell));
+        Assert.All(sink.Diagnostics, item => Assert.Contains("have not been qualified", item.Message, StringComparison.Ordinal));
+        output.Position = 0;
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        {
+            var ns = SpreadsheetPrintTests.S;
+            var book = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation").ToArray();
+            Assert.Equal(["D4", "D6", "D7", "D12"], rules.Select(rule => (string?)rule.Attribute("sqref")));
+            Assert.Equal("notBetween", (string?)rules[2].Attribute("operator"));
+            Assert.DoesNotContain("_OdsOox.TimeAxis", rules[2].ToString(), StringComparison.Ordinal);
+            var names = book.Descendants(ns + "definedName").ToArray();
+            if (tracked)
+            {
+                Assert.Equal(["_OdsOox.TimeAxisColumn", "_OdsOox.TimeAxisRow"], names.Select(name => (string?)name.Attribute("name")));
+                Assert.Equal(farther ? ["'Entry'!$B:$B", "'Entry'!$15:$15"] : ["'Entry'!$A:$A", "'Entry'!$13:$13"],
+                    names.Select(name => name.Value));
+                Assert.All(names, name => Assert.Equal("1", (string?)name.Attribute("hidden")));
+                Assert.Equal(rules[0].Element(ns + "formula1")?.Value, rules[1].Element(ns + "formula1")?.Value);
+                Assert.Contains("COLUMN(_OdsOox.TimeAxisColumn)", rules[0].Element(ns + "formula1")?.Value ?? "", StringComparison.Ordinal);
+                Assert.Contains("ROW(_OdsOox.TimeAxisRow)", rules[3].Element(ns + "formula2")?.Value ?? "", StringComparison.Ordinal);
+                Assert.Equal("1", (string?)rules[3].Attribute("allowBlank"));
+            }
+            else
+            {
+                Assert.Empty(names);
+                Assert.Equal("0", (string?)rules[3].Attribute("allowBlank"));
+            }
+        }
+    }
+
+    [Theory]
     [InlineData("date", "true", "1")]
     [InlineData("time", "false", "0")]
     public async Task ZeroOffsetMixedAxesKeepDistinctBoundTypesAndOneTrackerPerOwnerAxis(string kind, string allow, string flag)

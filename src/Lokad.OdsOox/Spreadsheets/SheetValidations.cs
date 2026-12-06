@@ -263,7 +263,18 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             }
             finally { context.Cell = previous; }
         }
-        var groupedTemporal = fixedTimeInterval ?? recipientTemporal?.SortedBounds
+        var mixedAxisTime = singleCell && automaticCalculation ? definitions.MixedAxisTimeBounds(condition, range, sheet, blankBound) : null;
+        if (mixedAxisTime is not null)
+        {
+            var previous = context.Cell;
+            context.Cell = cell;
+            try
+            {
+                context.Unsupported("This Calc mixed-axis TIME validation keeps its worksheet axis editable. Excel's validation decisions for blank and typed values after edits to the rule or its bounds have not been qualified.");
+            }
+            finally { context.Cell = previous; }
+        }
+        var groupedTemporal = fixedTimeInterval ?? recipientTemporal?.SortedBounds ?? mixedAxisTime
             ?? (recipientTemporal is null && automaticCalculation && condition.GroupedTemporalOrigin is not null
                 ? definitions.GroupedTemporalBounds(condition, range, sheet, blankBound) : null);
         // Qualified bounds check the blank policy at the recipient.

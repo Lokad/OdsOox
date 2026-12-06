@@ -1843,6 +1843,16 @@ to text, including formula-produced empty text. Error bounds count as zero withi
 255-character guard limit. Less-than and greater-than-or-equal retain
 shorter guards when the full guard is too long. Other mixed offsets use native references.
 
+Calc TIME `between` rules on authored singletons track one fixed local axis with
+automatic calculation and the default calendar in A1 mode. When blanks are
+denied, the lower bound is in a fixed column to the left on an earlier row.
+The fully relative upper bound is to the left on a later row. When blanks are
+allowed, the upper bound is in a fixed row below and to the left. The fully
+relative lower bound is on an earlier row and farther left. A workbook name
+tracks the fixed axis, and bounds are read on the recipient sheet. These
+rules require loss permission. Excel's blank and typed decisions after edits
+remain unverified.
+
 **Lists**
 
 Used literal lists keep order, duplicates, empty and formula-like text, punctuation

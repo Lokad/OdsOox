@@ -10,6 +10,10 @@ internal sealed partial class SpreadsheetValidations
     private readonly record struct TemporalAddress(int Sheet, int CallerRow, int CallerColumn, int Row, int Column);
     private Dictionary<TemporalTracker, int>? temporalTrackers;
     private List<TemporalTracker>? temporalRows;
+    private Dictionary<TemporalTracker, string>? mixedTimeAxisNames;
+    private List<TemporalTracker>? mixedTimeAxes;
+    private int mixedTimeRowCount;
+    private int mixedTimeColumnCount;
     private Dictionary<TemporalAddress, int>? temporalAddresses;
     private List<TemporalAddress>? temporalAddressRows;
     private Dictionary<(string First, string Second), int>? fixedTimeIntervals;
@@ -77,6 +81,66 @@ internal sealed partial class SpreadsheetValidations
 
         // Comparing a numeric caller with itself rejects text bounds at every magnitude.
         string GuardTextBound(string otherBound) => $"IF(ISTEXT({bound}),{CurrentValidationCell},{otherBound})";
+    }
+
+    private static bool IsMixedAxisTimeBetween(ValidationOperand first, ValidationOperand second, bool allowEmpty,
+        OpenFormula.LocalValidationBase origin)
+        => !allowEmpty
+            ? first is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: true, Row: < 0 } column }
+                && column.Column < origin.Column
+                && second is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: > 0, Column: < 0 } }
+            : first is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: < 0 } lower }
+                && second is LocalValidationOperand { Offset: { FixedRow: true, FixedColumn: false, Column: < 0 } row }
+                && lower.Column < row.Column && row.Row > origin.Row;
+
+    public (string Lower, string Upper)? MixedAxisTimeBounds(ValidationCondition condition, ValidationRange binding,
+        string sheet, string blankBound)
+    {
+        if (condition.MixedAxisTimeOrigin is not { } origin || origin.Row != binding.FirstRow
+            || origin.Column != binding.FirstColumn || !string.Equals(origin.Sheet, sheet, StringComparison.OrdinalIgnoreCase)
+            || condition.First is not LocalValidationOperand lower || condition.Second is not LocalValidationOperand upper)
+        {
+            return null;
+        }
+        var owner = workbook.IndexOfSheet(sheet);
+        if (owner < 0) { throw new InvalidOperationException("The mixed-axis TIME validation owner is unknown."); }
+        var fixedRow = upper.Offset.FixedRow;
+        var tracker = new TemporalTracker(owner, fixedRow, fixedRow ? upper.Offset.Row : lower.Offset.Column);
+        var name = mixedTimeAxisNames?.GetValueOrDefault(tracker);
+        var known = name is not null;
+        if (!known && (mixedTimeAxes?.Count ?? 0) >= SourceRows) { return null; }
+        if (name is null)
+        {
+            var ordinal = (fixedRow ? mixedTimeRowCount : mixedTimeColumnCount) + 1;
+            var prefix = fixedRow ? "_OdsOox.TimeAxisRow" : "_OdsOox.TimeAxisColumn";
+            name = ordinal == 1 ? prefix : prefix + ordinal.ToString(CultureInfo.InvariantCulture);
+        }
+        var lowerFormula = lower.Offset.Formula(null, name);
+        var upperFormula = upper.Offset.Formula(null, name);
+        var guardLength = CurrentValidationCell.Length + blankBound.Length + "IF(ISBLANK(),,)".Length;
+        if (lowerFormula.Length + guardLength > 255 || upperFormula.Length + guardLength > 255) { return null; }
+        if (!known)
+        {
+            // Reserve a workbook name over the entire fixed axis. An anchor
+            // cell could be deleted by an edit on the perpendicular axis.
+            Retain(128 + 2L * name.Length);
+            (mixedTimeAxisNames ??= []).Add(tracker, name);
+            (mixedTimeAxes ??= []).Add(tracker);
+            if (fixedRow) { mixedTimeRowCount++; }
+            else { mixedTimeColumnCount++; }
+        }
+        return (lowerFormula, upperFormula);
+    }
+
+    private IEnumerable<DefinedFormula> MixedTimeAxisNameDefinitions()
+    {
+        if (mixedTimeAxes is null || mixedTimeAxisNames is null) { yield break; }
+        foreach (var tracker in mixedTimeAxes)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var axis = "$" + (tracker.FixedRow ? tracker.Axis.ToString(CultureInfo.InvariantCulture) : XlsxWriter.ColumnName(tracker.Axis));
+            yield return new(mixedTimeAxisNames[tracker], null, OpenFormula.QuoteSheet(workbook.Names[tracker.Sheet]) + "!" + axis + ":" + axis);
+        }
     }
 
     private bool IsGroupedTemporalTracker(ValidationOperand first, ValidationOperand second, string operation,

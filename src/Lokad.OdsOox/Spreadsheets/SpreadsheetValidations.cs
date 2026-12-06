@@ -14,6 +14,7 @@ internal sealed record ReferencedValidationOperand(ValidationSource Source) : Va
 internal sealed record ValidationCondition(string Type, string Operator, ValidationOperand? First, ValidationOperand? Second)
 {
     public OpenFormula.LocalValidationBase? GroupedTemporalOrigin { get; init; }
+    public OpenFormula.LocalValidationBase? MixedAxisTimeOrigin { get; init; }
     public bool UseCallerDate1904BlankGuard { get; init; }
     public bool UseGroupedDate1904BlankGuard { get; init; }
     public bool UseRecipientDate1904 { get; init; }
@@ -303,6 +304,9 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             && IsGroupedTemporalTracker(lower, upper, op, allowEmpty, type == "time" || defaultDate))
             && localOrigin is { } location && formulas.ValidationSourceSheet(location.Sheet) is { } owner
             ? location with { Sheet = owner } : (OpenFormula.LocalValidationBase?)null;
+        var mixedAxisOrigin = type == "time" && calcA1 && formulas.DateCalendarSupported
+            && op == "between" && localOrigin is { } timeOrigin && IsMixedAxisTimeBetween(lower, upper, allowEmpty, timeOrigin) && formulas.ValidationSourceSheet(timeOrigin.Sheet) is { } axisOwner
+            ? timeOrigin with { Sheet = axisOwner } : (OpenFormula.LocalValidationBase?)null;
         var groupedCallerGuard = date1904 && (absoluteLower && (absoluteUpper || FitsDateLiteral(second, upper, allowEmpty))
             || absoluteUpper && FitsDateLiteral(first, lower, true));
         // Calc can rebase another DATE interval after saving an edited copy.
@@ -315,6 +319,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         return new(type, op, lower, upper)
         {
             GroupedTemporalOrigin = groupedOrigin,
+            MixedAxisTimeOrigin = mixedAxisOrigin,
             UseRecipientDate1904 = recipientDate,
             UseDefaultForeignRecipientDate = defaultForeignRecipientDate,
             UseForeignRecipientTime = foreignRecipientTime,

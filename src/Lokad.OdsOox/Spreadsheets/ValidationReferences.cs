@@ -728,6 +728,7 @@ internal sealed partial class SpreadsheetValidations
     public IEnumerable<DefinedFormula> NameDefinitions(SheetNames workbook)
     {
         foreach (var definition in TemporalAddressNames()) { yield return definition; }
+        foreach (var definition in MixedTimeAxisNameDefinitions()) { yield return definition; }
         foreach (var list in lists)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
