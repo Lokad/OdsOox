@@ -24,6 +24,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     private bool hasAutomaticHyphenation;
     public bool HasParagraphBorderSpacing { get; private set; }
     public bool HasHiddenText { get; private set; }
+    public bool HasWriterHeadingTenStyle { get; private set; }
     public OdtPageStyleReader Pages() => new(pages, this, new(this, numbering, context), context);
     public void UseTextOpacity() => styles.UseTextOpacity();
     public WordRunFormat ResolveFonts(WordRunFormat run, TextFontAliases aliases, bool document) => styles.ResolveFonts(run, aliases, document);
@@ -47,7 +48,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         finally { context.Part = part; }
     }
 
-    public async Task ReadContainerAsync(XmlPart xml, OdfPackage package, bool document, bool writer, DocumentFonts fonts, PackageImages images,
+    public async Task ReadContainerAsync(XmlPart xml, OdfPackage package, bool document, bool writer, bool writerBuiltInProfile,
+        DocumentFonts fonts, PackageImages images,
         Func<XmlPart, Task> readNotes, Func<XmlPart, TextStyleScope, Task> readTemporal)
     {
         var container = xml.Reader.LocalName;
@@ -83,7 +85,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             }
             else if (container is "styles" or "automatic-styles" && (xml.Is(Style, "style") || xml.Is(Style, "default-style")))
             {
-                await ReadStyleAsync(xml, package, scope, document, writer).ConfigureAwait(false);
+                await ReadStyleAsync(xml, package, scope, document, writer, writerBuiltInProfile).ConfigureAwait(false);
             }
             else if (container is "styles" or "automatic-styles" && (xml.Is(OdfPackage.Text, "list-style") || xml.Is(OdfPackage.Text, "outline-style")))
             {
@@ -123,7 +125,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         }
     }
 
-    private async Task ReadStyleAsync(XmlPart xml, OdfPackage package, TextStyleScope scope, bool document, bool writer)
+    private async Task ReadStyleAsync(XmlPart xml, OdfPackage package, TextStyleScope scope, bool document, bool writer, bool writerBuiltInProfile)
     {
         var family = xml.Reader.GetAttribute("family", Style);
         if (family == "ruby") { await ReadRubyStyleAsync(xml, scope, document).ConfigureAwait(false); return; }
@@ -161,6 +163,16 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         if (outline is not null)
         {
             if (family != "paragraph") { context.Unsupported("Default outline assignment on non-paragraph styles has no mapping."); }
+            else if (outline == "10" && writerBuiltInProfile && document && !isDefault && scope == TextStyleScope.Named
+                && name == "Heading_20_10" && display == "Heading 10" && parent == "Heading" && next == "Text_20_body"
+                && list is null && master is null && xml.Reader.GetAttribute("class", Style) == "chapter"
+                && xml.FirstUnsupportedAttribute(NamedAttributes) is null)
+            {
+                context.Unsupported("Writer's named Heading 10 has no native DOCX outline level. The named style uses body-text outline level.");
+                // Keep the source level for the active-use check. Native level 9 denotes body text.
+                defaultOutline = 10;
+                HasWriterHeadingTenStyle = true;
+            }
             else { defaultOutline = outline.Length == 0 ? 0 : new OdtListStyleReader(this, numbering, context).Integer(outline, 1, 9); }
         }
         if (list is not null && family != "paragraph") { context.Unsupported("List styles on non-paragraph styles have no preservation mapping."); }

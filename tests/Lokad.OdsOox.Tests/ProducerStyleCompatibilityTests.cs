@@ -89,6 +89,64 @@ public sealed class ProducerStyleCompatibilityTests
     }
 
     [Theory]
+    [InlineData("")]
+    [InlineData("""<text:h text:outline-level="10" text:style-name="Heading_20_10">tenth</text:h>""")]
+    [InlineData("""<text:p text:style-name="Heading_20_10">tenth</text:p>""")]
+    [InlineData("""<text:p text:style-name="Inherited10">tenth</text:p>""")]
+    public async Task WriterHeadingTenDeclarationKeepsNamedStyleWithoutAdmittingAnActiveTenthHeading(string active)
+    {
+        const string styles = """
+            <office:styles>
+              <style:style style:name="Heading" style:family="paragraph" style:class="chapter"/>
+              <style:style style:name="Text_20_body" style:display-name="Text body" style:family="paragraph"/>
+              <style:style style:name="Heading_20_10" style:display-name="Heading 10" style:family="paragraph"
+                           style:parent-style-name="Heading" style:next-style-name="Text_20_body"
+                           style:default-outline-level="10" style:class="chapter">
+                <style:text-properties fo:font-family="DejaVu Serif" fo:font-size="13pt" fo:color="#336799"/>
+              </style:style>
+              <style:style style:name="Inherited10" style:family="paragraph" style:parent-style-name="Heading_20_10"/>
+            </office:styles>
+            """;
+        using var source = Package(
+            """
+            <text:h text:outline-level="1">first</text:h><text:h text:outline-level="9">ninth</text:h>
+            """ + active, "", styles);
+        MetadataTestPackages.WithMetadata(source, WriterGenerator);
+        await TextDocumentTableEdgeTests.Reject(source, ConversionFailure.UnsupportedContent);
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var options = new TextDocumentConversionOptions(UnsupportedContentHandling.AllowLossy);
+        if (active.Length != 0)
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() =>
+                TextDocumentConverter.ConvertAsync(source, output, options, budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedInput, error.Failure);
+            Assert.Equal(ConversionDiagnosticCode.FormatLimit, error.Diagnostic.Code);
+            Assert.Equal(0, output.Length);
+        }
+        else
+        {
+            await TextDocumentConverter.ConvertAsync(source, output, options, budget, sink, CancellationToken.None);
+            using var zip = new ZipArchive(new MemoryStream(output.ToArray()));
+            var style = Assert.Single(Read(zip, "word/styles.xml").Descendants(W + "style"),
+                value => (string?)value.Element(W + "name")?.Attribute(W + "val") == "Heading 10");
+            var run = style.Element(W + "rPr");
+            Assert.Equal("9", (string?)style.Element(W + "pPr")?.Element(W + "outlineLvl")?.Attribute(W + "val"));
+            Assert.Equal("DejaVu Serif", (string?)run?.Element(W + "rFonts")?.Attribute(W + "ascii"));
+            Assert.Equal("26", (string?)run?.Element(W + "sz")?.Attribute(W + "val"));
+            Assert.Equal("336799", (string?)run?.Element(W + "color")?.Attribute(W + "val"));
+            var headings = Read(zip, "word/document.xml").Descendants(W + "p").ToArray();
+            Assert.Equal(new[] { "first", "ninth" }, headings.Select(Text));
+            Assert.Equal(new[] { "0", "8" }, headings.Select(p =>
+                (string?)p.Element(W + "pPr")?.Element(W + "outlineLvl")?.Attribute(W + "val")));
+        }
+        Assert.Single(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("named Heading 10", StringComparison.Ordinal));
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task ActiveHeadingTenIsNeverLoweredOrOmittedInLossyMode(bool extraDefinition)

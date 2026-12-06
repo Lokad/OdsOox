@@ -484,8 +484,10 @@ Numbering retains nine levels, headers, multi-paragraph items, continuation,
 starts and restarts. The first direct paragraph advances the counter. Sublists
 keep implicit ancestors. Explicit continuation overrides the flag across gaps.
 Named and automatic scopes, inherited levels and declaring-part font aliases
-survive. Active levels above nine and out-of-range counters fail. Extra
-definitions and names beyond 253 UTF-16 units need loss permission. Shortening
+survive. Active levels above nine and out-of-range counters fail. With loss
+permission, the canonical Writer 26.8 Heading 10 declaration retains its
+named formatting and uses the body-text outline level. Extra definitions
+and names beyond 253 UTF-16 units need loss permission. Shortening
 preserves character boundaries, bindings, counters and commas.
 
 Labels include decimals, repeated Latin letters (a…z, aa, bb…), Roman numerals,

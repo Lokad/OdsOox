@@ -228,6 +228,20 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var writerParagraphBackground = settings.HasPageBackgroundPrintPolicy || writer
             ? styles.Default.Paragraph.Background?.Color : null;
         pages.Prepare(contentNeeds.PageSequence, writerParagraphBackground);
+        if (styleReader.HasWriterHeadingTenStyle)
+        {
+            // Validate actual uses before streaming a package with the bounded style fallback.
+            var part = context.Part;
+            try
+            {
+                context.Part = "content.xml";
+                await using (var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false))
+                await using (var xml = new XmlPart(stream, budget, context))
+                { await CheckHeadingTenUseAsync(xml, false).ConfigureAwait(false); }
+                await VisitStoriesAsync((xml, _) => CheckHeadingTenUseAsync(xml, true)).ConfigureAwait(false);
+            }
+            finally { context.Part = part; }
+        }
         links.Prepare();
         if (contentNeeds.PageSequence) { await PlanLayoutsAsync().ConfigureAwait(false); }
         if (contentNeeds.TextBoxChains || storyNeeds.TextBoxChains)
@@ -376,7 +390,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 {
                     if (!containers.Add(reader.LocalName)) { context.Invalid("A document style container is duplicated."); }
                     if (!document && reader.LocalName == "styles") { context.Invalid("Named document styles belong in styles.xml."); }
-                    await styleReader.ReadContainerAsync(xml, package, document, writer, fonts, images, Notes.ReadConfigurationAsync, temporal.ReadAsync).ConfigureAwait(false);
+                    await styleReader.ReadContainerAsync(xml, package, document, writer, HasWriterBuiltInStyleProfile,
+                        fonts, images, Notes.ReadConfigurationAsync, temporal.ReadAsync).ConfigureAwait(false);
                 }
                 else if (document && xml.Is(OdfPackage.Office, "master-styles"))
                 {
@@ -421,6 +436,24 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 { (connectorPlacements ??= new(graphics, budget, context)).Schedule(floatingConnectorParagraph); }
             }
             if (checkInlineMath && !hasInlineEquation) { hasInlineEquation = WordEquation.IsMathRoot(source); }
+        }
+    }
+
+    private async Task CheckHeadingTenUseAsync(XmlPart xml, bool inStyles)
+    {
+        if (inStyles && xml.Reader.IsEmptyElement) { return; }
+        var storyDepth = inStyles ? xml.Reader.Depth : 0;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            var reader = xml.Reader;
+            if (inStyles && reader.NodeType == XmlNodeType.EndElement && reader.Depth == storyDepth) { return; }
+            if (!inStyles && reader.Depth == 1 && reader.NodeType == XmlNodeType.Element && !xml.Is(OdfPackage.Office, "body"))
+            { await xml.SkipElementAsync().ConfigureAwait(false); continue; }
+            if (xml.Is(OdfPackage.Text, "h")) { DocumentHeadings.ReadLevel(xml, context); }
+            if ((xml.Is(OdfPackage.Text, "p") || xml.Is(OdfPackage.Text, "h"))
+                && styles.Find(true, reader.GetAttribute("style-name", OdfPackage.Text), inStyles) is { } definition
+                && styles.ParagraphFormat(definition).DefaultOutline == 10)
+            { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "An active paragraph style's outline level exceeds the native DOCX bound."); }
         }
     }
 
