@@ -321,7 +321,9 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 || negativeSign.Mask != mask || positiveSign.Color != NumberSectionColor.None
                 || negativeSign.Color != NumberSectionColor.Red || sections.Zero is not null)
             { return; }
-            if (sign.BengaliGroupedDecimal && definition.Kind == positive.Kind) { zero = indicAccountingPrefix + standalone; }
+            if (sign.BengaliGroupedDecimal && definition.Kind == positive.Kind
+                && mask.AsSpan("#,##".Length).SequenceEqual(standalone))
+            { zero = indicAccountingPrefix + standalone; }
             else if (standalone == "\"–\"") { zero = @"\–"; }
             else { return; }
             prefix = negativePrefix = indicAccountingPrefix;

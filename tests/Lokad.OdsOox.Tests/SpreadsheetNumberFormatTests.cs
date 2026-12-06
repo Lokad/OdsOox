@@ -1277,6 +1277,26 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData("number", 3, 0, """[$-5000845]#,##0.000;[RED][$-5000845]\(#,##0.000\);\–""")]
+    [InlineData("percentage", 3, 0, """[$-5000845]#,##0.000%;[RED][$-5000845]\(#,##0.000%\);\–""")]
+    [InlineData("number", 3, 3, """[$-5000845]#,##0.000;[RED][$-5000845]\(#,##0.000\);[$-5000845]0.000""")]
+    [InlineData("percentage", 3, 3, """[$-5000845]#,##0.000%;[RED][$-5000845]\(#,##0.000%\);[$-5000845]0.000%""")]
+    [InlineData("number", 3, 2, null)]
+    [InlineData("number", 4, 0, null)]
+    public Task BengaliGroupedThreeDecimalSignsKeepMatchingZeroWidth(string family, int decimals, int zeroDecimals, string? expected)
+    {
+        const string transliteration = """
+             number:transliteration-format="১" number:transliteration-language="bn"
+             number:transliteration-country="BD" number:transliteration-style="short"
+            """;
+        var suffix = family == "percentage" ? "<number:text>%</number:text>" : "";
+        var grouped = $"""<number:number number:decimal-places="{decimals}" number:grouping="true"/>{suffix}""";
+        var numericZero = $"""<number:number number:decimal-places="{zeroDecimals}"/>{suffix}""";
+        var zero = zeroDecimals == 0 ? ("number", "<number:text>–</number:text>", "") : (family, numericZero, transliteration);
+        return AssertMappedZeroDash(("bn", "BD", null), family, zero, grouped, grouped, true, expected, null, transliteration);
+    }
+
+    [Theory]
     [InlineData(true, true, false, false, "–", true, """[$-5000845]\৳#,##0.00;[RED][$-5000845]"(৳"#,##0.00\);\–""")]
     [InlineData(true, true, true, true, "–", true, """[$-5000845]#,##0.00" ৳";[RED][$-5000845]\(#,##0.00" ৳)";\–""")]
     [InlineData(false, false, false, false, "–", true, """[$-5000845]\৳0.00;[RED][$-5000845]"(৳"0.00\);\–""")]

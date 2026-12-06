@@ -1011,17 +1011,18 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 : tokens[0].Code == "\"₹\"" && tokens[1].Code is ("0" or "0.00"));
 
         bool BengaliNumericZeroPicture() => namedBengaliDecimal && fill is null && numericFields == 1
-            && (kind == NumberFormatKind.Number ? tokens.Count == 1 && tokens[0].Code == "0.00"
-                : tokens.Count == 2 && tokens[0].Code == "0.00" && tokens[1].Code == "%");
+            && (kind == NumberFormatKind.Number ? tokens.Count == 1 : tokens.Count == 2 && tokens[1].Code == "%")
+            && tokens[0].Code is ("0.00" or "0.000");
 
         NumberSignStyle? ReadBengaliGroupedPartner()
         {
             if (!bengaliVolatilePartner || volatileDiagnostic is null || fill is not null || numericFields != 1
                 || signMaps != 0 || omittedFields || context.WarningsReported != initialWarnings)
             { return null; }
-            var mask = kind == NumberFormatKind.Percentage ? "#,##0.00%" : "#,##0.00";
-            var code = signColors == 0 ? mask : "\"(\"" + mask + "\")\"";
-            if (signColors > 1 || mainCode != code) { return null; }
+            if (signColors > 1 || SignedPartnerBody() is not { } mask || (kind, mask) is not
+                ((NumberFormatKind.Number, "#,##0.00" or "#,##0.000")
+                or (NumberFormatKind.Percentage, "#,##0.00%" or "#,##0.000%")))
+            { return null; }
             return new(mask, BengaliBangladeshLocale, null, sectionColor, context.Part, volatileDiagnostic, null)
             {
                 BengaliGroupedDecimal = true,
@@ -1029,13 +1030,15 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             };
         }
 
+        string? SignedPartnerBody() => sectionColor == NumberSectionColor.None ? mainCode
+            : mainCode.StartsWith("\"(\"", StringComparison.Ordinal) && mainCode.EndsWith("\")\"", StringComparison.Ordinal)
+                ? mainCode[3..^3] : null;
+
         NumberSignStyle? ReadIndicAccountingPartner()
         {
             if (!indicAccountingCurrency || locale is null || !explicitIndicCurrencySymbol || fill is not null || volatileDiagnostic is null
                 || signMaps != 0 || signColors > 1 || omittedFields || context.WarningsReported != initialWarnings) { return null; }
-            var body = sectionColor == NumberSectionColor.None ? mainCode
-                : mainCode.StartsWith("\"(\"", StringComparison.Ordinal) && mainCode.EndsWith("\")\"", StringComparison.Ordinal)
-                    ? mainCode[3..^3] : null;
+            var body = SignedPartnerBody();
             if (body is not (GroupedTakaPrefix or GroupedTakaSuffix or UngroupedTakaPrefix or UngroupedRupeePrefix or UngroupedRupeeSuffix
                 or UngroupedWholeRupeePrefix or UngroupedWholeRupeeSuffix))
             { return null; }
