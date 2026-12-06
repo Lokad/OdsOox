@@ -7,7 +7,11 @@ internal sealed partial class OpenFormula
 {
     private string? CompileModeSingle(MappedCall call, ReadOnlySpan<char> remaining)
     {
-        if (call.Opening != 0 || !remaining.IsEmpty || !IsCalcWorksheetFormula())
+        var numericPrefix = call.Opening == 2 && tokens[0].NumericLiteral && tokens[1].Text == "+";
+        var numericSuffix = call.Opening == 0 && remaining.Length > 1 && remaining[0] == '+'
+            && TryFiniteNumber(remaining[1..].Trim(), out _);
+        if (!IsCalcWorksheetFormula() || frames.Count != 1
+            || !(numericSuffix || remaining.IsEmpty && (call.Opening == 0 || numericPrefix)))
         { return UnsupportedReference("MODE.SNGL requires a complete scalar worksheet formula authored by Calc."); }
         if (call.Arguments.Count != 1 || !IsLocalModeColumn(call.Arguments[0]))
         { return UnsupportedReference("MODE.SNGL requires one explicit local sample column."); }

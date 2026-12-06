@@ -43,6 +43,28 @@ public sealed class SpreadsheetModeSingleTests
     }
 
     [Theory]
+    [InlineData("5+COM.MICROSOFT.MODE.SNGL([.D2:.D9])", "D2:D9", true)]
+    [InlineData("COM.MICROSOFT.MODE.SNGL([.D2:.D9])+5", "D2:D9", false)]
+    [InlineData("5+COM.MICROSOFT.MODE.SNGL([.D2:.D2])", "D2:D2", true)]
+    public async Task CalcFirstModeWithNumericAdditionKeepsTheArrayAnchor(string expression, string sample, bool literalFirst)
+    {
+        using var source = Input(expression, true, false);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var cell = SpreadsheetFormulaTests.Cells(zip)[0];
+        var formula = Assert.IsType<System.Xml.Linq.XElement>(cell.Element(ns + "f"));
+        Assert.Equal("array", formula.Attribute("t")?.Value);
+        Assert.Equal("A1", formula.Attribute("ref")?.Value);
+        Assert.Contains($",_xlfn.MODE.SNGL({sample}),", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("MATCH(TRUE,ISERROR(_xlpm.mode.data),0)", formula.Value, StringComparison.Ordinal);
+        if (literalFirst) { Assert.StartsWith("5+IF(", formula.Value, StringComparison.Ordinal); }
+        else { Assert.EndsWith(")+5", formula.Value, StringComparison.Ordinal); }
+        Assert.Equal("6", cell.Element(ns + "v")?.Value);
+    }
+
+    [Theory]
     [InlineData("COM.MICROSOFT.MODE.SNGL([.D2])", true, false, "one explicit local sample column")]
     [InlineData("COM.MICROSOFT.MODE.SNGL([.$D$2:.$D$2])", true, false, "one explicit local sample column")]
     [InlineData("COM.MICROSOFT.MODE.SNGL([.D2:.$D$2])", true, false, "one explicit local sample column")]
@@ -52,6 +74,10 @@ public sealed class SpreadsheetModeSingleTests
     [InlineData("COM.MICROSOFT.MODE.SNGL([.D2:.D9])", false, false, "authored by Calc")]
     [InlineData("COM.MICROSOFT.MODE.SNGL([.D2:.D9])", true, true, "complete scalar worksheet formula")]
     [InlineData("IFERROR(COM.MICROSOFT.MODE.SNGL([.D2:.D9]);0)", true, false, "complete scalar worksheet formula")]
+    [InlineData("COM.MICROSOFT.MODE.SNGL([.D2:.D9])+COM.MICROSOFT.MODE.SNGL([.D2:.D9])", true, false, "complete scalar worksheet formula")]
+    [InlineData("5-COM.MICROSOFT.MODE.SNGL([.D2:.D9])", true, false, "complete scalar worksheet formula")]
+    [InlineData("5+COM.MICROSOFT.MODE.SNGL([.D2])", true, false, "one explicit local sample column")]
+    [InlineData("5+COM.MICROSOFT.MODE.SNGL([$Other.$D$2:$Other.$D$9])", true, false, "one explicit local sample column")]
     [InlineData("COM.MICROSOFT.MODE.SNGL([.D2:.E9])", true, false, "one explicit local sample column")]
     [InlineData("COM.MICROSOFT.MODE.SNGL([$Other.$D$2:$Other.$D$9])", true, false, "one explicit local sample column")]
     [InlineData("COM.MICROSOFT.MODE.SNGL([.D2:.D9];7)", true, false, "one explicit local sample column")]
