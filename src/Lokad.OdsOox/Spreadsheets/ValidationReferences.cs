@@ -472,6 +472,16 @@ internal sealed partial class SpreadsheetValidations
                 bounds.Upper = LogicalTemporalExclusionUpperBound(relative, foreign, recipient);
                 anchors.Add(new(recipient, GroupValidationCell));
             }
+            else if (wide && local.Offset.Column < 0 && condition.Operator == "between")
+            {
+                var recipient = names + "V" + id;
+                var upper = BlankRelativeTimeUpperBound(relative, foreign, recipient);
+                if (upper.Length + 1 <= 255)
+                {
+                    bounds.Upper = upper;
+                    anchors.Add(new(recipient, GroupValidationCell));
+                }
+            }
             if (bounds.Lower.Length + guardLength + 1 > 255
                 || bounds.Upper.Length + 1 > 255) { return null; }
             sorted = bounds;

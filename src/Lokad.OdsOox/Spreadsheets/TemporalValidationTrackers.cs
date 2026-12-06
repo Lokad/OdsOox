@@ -266,6 +266,15 @@ internal sealed partial class SpreadsheetValidations
         return $"IF(ISTEXT({left})+ISTEXT({right})+{within},{recipient},MAX({first},{second}))";
     }
 
+    private static string BlankRelativeTimeUpperBound(string relative, string foreign, string recipient)
+    {
+        // Excel can reject FALSE at a zero endpoint. Preserve the native
+        // Boolean comparison only for a physically blank relative reference.
+        var useLogical = $"IF(ISLOGICAL({recipient}),NOT({recipient})*ISBLANK({relative})*ISNUMBER({foreign}),0)";
+        var numbers = $"MAX({TemporalNumericValue(relative)},{TemporalNumericValue(foreign)})";
+        return $"IF(ISTEXT({relative})+ISTEXT({foreign}),--(IFERROR({recipient},0)=0),IF({useLogical},{recipient},{numbers}))";
+    }
+
     private static bool FitsGroupedTemporalRange(string type, LocalValidationOperand first, ValidationRange binding)
     {
         if (first.Offset.Row != 0)

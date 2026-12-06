@@ -1843,8 +1843,9 @@ across sheets and persist after reopening.
   stay outside the recipient rectangle. Copies, structural edits and sheet renames
   keep the bounds live. Calc treats a deleted fixed bound as zero after reopening.
   Immediately after deletion, multi-column rules can make different decisions.
-  Excel can reject stored errors and, in wider `between` rules, logical `FALSE`
-  that Calc accepts.
+  Excel can reject stored errors that Calc accepts. A blank preceding relative
+  bound in a wider `between` rule can admit logical `FALSE` at zero when the fixed
+  foreign bound is numeric.
 
 Grouped TIME and default-calendar DATE intervals track row and column insertions
 with automatic calculation, two fully relative bounds and the first group cell

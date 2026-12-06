@@ -2071,6 +2071,11 @@ public sealed class TemporalValidationTests
         const string local1 = "INDIRECT(_OO.JA1,0)";
         const string local2 = "INDIRECT(_OO.JA2,0)";
         Assert.Equal($"IF(ISBLANK({caller}),NA(),IF(ISTEXT({local1})+ISTEXT(_OO.JF1),--(IFERROR({caller},0)=0),MIN(IFERROR(0+{local1},0),IFERROR(0+_OO.JF1,0))))", formulas[0]);
+        var useLogical = $"IF(ISLOGICAL(_OO.JV1),NOT(_OO.JV1)*ISBLANK({local1})*ISNUMBER(_OO.JF1),0)";
+        var upper = $"IF(ISTEXT({local1})+ISTEXT(_OO.JF1),--(IFERROR(_OO.JV1,0)=0),IF({useLogical},_OO.JV1,MAX(IFERROR(0+{local1},0),IFERROR(0+_OO.JF1,0))))";
+        Assert.Equal(upper, rules[0].Element(ns + "formula2")?.Value);
+        Assert.True(upper.Length + 1 <= 255);
+        Assert.Equal(caller, defined["_OO.JV1"]);
         const string numericLocal = $"IFERROR(0+{local2},0)";
         const string numericForeign = "IFERROR(0+_OO.JF2,0)";
         Assert.Equal($"IF(ISBLANK({caller}),NA(),IF(ISTEXT({local2})+ISTEXT(_OO.JF2),{caller},MIN({numericLocal},{numericForeign})))",
