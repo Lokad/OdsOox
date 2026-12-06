@@ -121,7 +121,7 @@ closing parenthesis width in the nonnegative section.
 | --- | --- |
 | en-GB | Leading £ on ungrouped whole pounds or grouped and ungrouped two-decimal pounds. |
 | en-CA, es-MX | Leading local dollar or peso sign on grouped and ungrouped two-decimal amounts. Named en-CA worksheet pairs also keep matching grouped or ungrouped whole dollars or cents, red parentheses, and numeric zero or a dollar sign followed by an en dash. Cent sections can reserve the closing parenthesis width in positive and exact-zero sections. |
-| fr-CA | Named worksheet pairs use matching ungrouped whole dollars, an ordinary space before the trailing dollar sign, red parentheses, and numeric zero or an en dash before the dollar sign. |
+| fr-CA | Named worksheet pairs use an ordinary space before the trailing dollar sign and red parentheses. Matching ungrouped whole dollars use numeric zero or an en dash before the dollar sign. Matching ungrouped cents use a bare en dash at exact zero and require loss permission because Excel uses its configured decimal separator. |
 | en-IE | Leading € on grouped and ungrouped two-decimal amounts. |
 | de-CH | Leading `CHF` and one ordinary space on two-decimal amounts. Grouped francs need loss permission because Excel uses its configured grouping separator. |
 | de-DE, de-AT | Trailing € after one ordinary space. de-DE needs loss permission for grouped or ungrouped two-decimal euros. Named de-AT worksheet pairs keep red parentheses and numeric zero or an en dash before €. Excel and Calc can use their configured decimal and grouping separators. |

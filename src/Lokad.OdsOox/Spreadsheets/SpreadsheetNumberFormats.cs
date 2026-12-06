@@ -12,7 +12,10 @@ internal readonly record struct NumberFormatSpec(int Id, NumberFormatKind Kind, 
 internal readonly record struct NumberFormatPicture(string StandardCode, string? ExtendedCode);
 internal readonly record struct NumberStyleDefinition(NumberFormatPicture Picture, NumberFormatKind Kind, bool UsesMinguoEra,
     NumberSignStyle? Sign, bool ZeroFilledWorksheetDenominator);
-internal sealed record NumberSectionMap(string Positive, string Negative, string? Zero);
+internal sealed record NumberSectionMap(string Positive, string Negative, string? Zero)
+{
+    public bool HasForeignZeroCurrency { get; init; }
+}
 internal sealed record NumberTextAffixes(string Prefix, string Suffix);
 
 internal sealed record NumberSignStyle(string Mask, string LocaleId, string? NonnegativeStyle, NumberSectionColor Color, string Part, string? VolatileDiagnostic,
@@ -270,6 +273,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
 
     private void BindSections(NumberStyleDefinition definition, NumberSignStyle sign, NumberSectionMap sections)
     {
+        // Report the partner and map losses in their normal fallback order.
+        if (sections.HasForeignZeroCurrency) { return; }
         var named = sign.Part == "styles.xml";
         if (FindDefinition(new(named, sections.Positive)) is not { Sign: { Section: NumberSignSection.Positive } positiveSign } positive
             || FindDefinition(new(named, sections.Negative)) is not { Sign: { Section: NumberSignSection.Negative } negativeSign } negative
@@ -450,7 +455,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         {
             var mask = positiveSign.Mask;
             var space = vietnamese ? positiveSign.CurrencyPrefixSpace : ' ';
-            if (!(austrian ? mask is "0.00" or "#,##0.00" : mask == "0") || mask != negativeSign.Mask || sections.Zero is not null
+            var frenchCanadianCents = frenchCanadian && mask == "0.00";
+            if (!(austrian ? mask is "0.00" or "#,##0.00" : mask == "0" || frenchCanadianCents) || mask != negativeSign.Mask || sections.Zero is not null
                 || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red
                 || vietnamese && space != negativeSign.CurrencyPrefixSpace)
             { return; }
@@ -458,7 +464,13 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             var unit = $"[${symbol}-{sign.LocaleId}]";
             var amount = mask + (space == '\0' ? "" : "\\" + space) + unit;
             var spacing = space == '\0' ? "" : $"\"{space}\"";
-            if (space == ' ' && standalone == $"\"– \"\"{symbol}\"") { zero = "\"– \"" + unit; }
+            if (frenchCanadianCents)
+            {
+                if (definition.Kind != NumberFormatKind.Number || standalone != "\"–\"") { return; }
+                zero = @"\–";
+                Report(sign, "Excel uses its configured decimal separator in this French-Canadian dollar format.");
+            }
+            else if (space == ' ' && standalone == $"\"– \"\"{symbol}\"") { zero = "\"– \"" + unit; }
             else if (standalone == $"{mask}{spacing}\"{symbol}\"") { zero = amount; }
             else { return; }
             prefix = "";

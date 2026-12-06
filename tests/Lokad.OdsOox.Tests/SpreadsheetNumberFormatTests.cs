@@ -1186,6 +1186,35 @@ public sealed class SpreadsheetNumberFormatTests
         return AssertMappedZeroDash(("fr", "CA", "CAD"), ("currency", exactZero), Amount("CA"), Amount(negativeCountry), red, expected);
     }
 
+    private const string FrenchCanadianCentsAmount = """
+        <number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1"/>
+        <number:text> </number:text><number:currency-symbol number:language="fr" number:country="CA">$</number:currency-symbol>
+        """;
+
+    [Fact]
+    public Task NamedFrenchCanadianCentsWithBareZeroDashRetainTheEditablePictureWithLossPermission()
+    {
+        const string format = """0.00\ [$$-C0C];[RED]\(0.00\ [$$-C0C]\);\–""";
+        const string displayLoss = "Excel uses its configured decimal separator in this French-Canadian dollar format.";
+        return AssertMappedZeroDash(("fr", "CA", null), "currency", ("number", "<number:text>–</number:text>", ""),
+            FrenchCanadianCentsAmount, FrenchCanadianCentsAmount, true, format, displayLoss, "");
+    }
+
+    [Fact]
+    public async Task ForeignFrenchCanadianZeroCurrencyKeepsOrderedFallbackDiagnostics()
+    {
+        const string zero = """
+            <number:text>– </number:text><number:currency-symbol number:language="en" number:country="US">$</number:currency-symbol>
+            """;
+        const string volatileStyle = "Unsupported XML attribute. Source attribute {urn:oasis:names:tc:opendocument:xmlns:style:1.0}volatile on element {urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0}currency-style.";
+        const string unsupportedProperty = "Conditional, colored or extended number-format properties are not implemented.";
+        var (strict, lossy) = await AssertMappedZeroDash(("fr", "CA", null), "currency", ("currency", zero, ""),
+            FrenchCanadianCentsAmount, FrenchCanadianCentsAmount, true, null, null, "");
+
+        Assert.Equal(volatileStyle, strict);
+        Assert.Equal(new[] { volatileStyle, volatileStyle, unsupportedProperty, unsupportedProperty, unsupportedProperty }, lossy);
+    }
+
     [Theory]
     [InlineData(true, true, "", "dash", "CA", """[$$-1009]#,##0.00;[RED]\([$$-1009]#,##0.00\);[$$-1009]\–""")]
     [InlineData(false, false, "", "number", "CA", """[$$-1009]0.00;[RED]\([$$-1009]0.00\);[$$-1009]0.00""")]
@@ -1587,7 +1616,7 @@ public sealed class SpreadsheetNumberFormatTests
             red, expected, displayLoss, "");
     }
 
-    private static async Task AssertMappedZeroDash((string Language, string Country, string? Unit) locale, string family,
+    private static async Task<(string? Strict, string[] Lossy)> AssertMappedZeroDash((string Language, string Country, string? Unit) locale, string family,
         (string Family, string Fields, string Attributes) zero, string positiveAmount, string negativeAmount, bool red,
         string? expected, string? displayLoss, string branchAttributes, bool negativeMinus = false, string? positiveFamily = null)
     {
@@ -1627,6 +1656,7 @@ public sealed class SpreadsheetNumberFormatTests
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        string? strict = null;
         if (expected is null || displayLoss is not null)
         {
             var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(
@@ -1635,6 +1665,7 @@ public sealed class SpreadsheetNumberFormatTests
             Assert.Equal(0, output.Length);
             if (expected is not null) { Assert.Equal(displayLoss, Assert.Single(sink.Diagnostics).Message); }
             else { Assert.NotEmpty(sink.Diagnostics); }
+            strict = sink.Diagnostics[0].Message;
             source.Position = 0;
             sink.Diagnostics.Clear();
         }
@@ -1660,6 +1691,7 @@ public sealed class SpreadsheetNumberFormatTests
         }
         else if (displayLoss is null) { Assert.Empty(sink.Diagnostics); }
         else { Assert.Equal(displayLoss, Assert.Single(sink.Diagnostics).Message); }
+        return (strict, sink.Diagnostics.Select(diagnostic => diagnostic.Message).ToArray());
     }
 
     [Fact]
