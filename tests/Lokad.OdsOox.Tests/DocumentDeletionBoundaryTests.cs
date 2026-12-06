@@ -126,11 +126,40 @@ public sealed class DocumentDeletionBoundaryTests
         });
     }
 
+    [Fact]
+    public async Task ACompleteInnerDeletedParagraphKeepsItsTrailingIndentOnItsNamedStyle()
+    {
+        using var source = Package(Content(StyledSurvivor, Deletion(StyledDeletionBody), null), "", TrailingIndentStyles(""));
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(source), path =>
+        {
+            var history = DocumentRevisionHistory.Read(path);
+            Assert.Empty(history.Errors);
+            Assert.Equal(["Survivor."], history.AcceptedParagraphs);
+            Assert.Equal(["First historical paragraph.", "Inner historical paragraph.", "Survivor."], history.RejectedParagraphs);
+            using var zip = ZipFile.OpenRead(path);
+            var paragraphs = Read(zip, "word/document.xml").Descendants(W + "p").ToArray();
+            Assert.Equal(3, paragraphs.Length);
+            var properties = paragraphs[1].Element(W + "pPr")!;
+            var styleId = properties.Element(W + "pStyle")?.Attribute(W + "val")?.Value;
+            var style = Assert.Single(Read(zip, "word/styles.xml").Descendants(W + "style"), p => p.Attribute(W + "styleId")?.Value == styleId);
+            Assert.Equal("Inner", style.Element(W + "name")?.Attribute(W + "val")?.Value);
+            var indent = style.Element(W + "pPr")?.Element(W + "ind");
+            Assert.Equal("1440", indent?.Attribute(W + "right")?.Value ?? indent?.Attribute(W + "end")?.Value);
+            Assert.Null(properties.Element(W + "ind"));
+        });
+    }
+
+    private static string TrailingIndentStyles(string other)
+        => StyledDeletionStyles.Replace("""fo:text-align="center" fo:margin-left="2cm" fo:margin-top="1cm"/>""",
+            "fo:text-align=\"start\" fo:margin-left=\"3cm\" fo:margin-top=\"2cm\" fo:margin-right=\"1in\"" + other + "/>",
+            StringComparison.Ordinal);
+
     [Theory]
     [InlineData("partial-start")]
     [InlineData("nonempty-join")]
     [InlineData("reused-change")]
     [InlineData("different-run-format")]
+    [InlineData("trailing-indent-with-bottom-margin")]
     public async Task UnqualifiedInnerParagraphStylesRetainTheLossDiagnostic(string boundary)
     {
         var current = StyledSurvivor;
@@ -141,6 +170,9 @@ public sealed class DocumentDeletionBoundaryTests
             case "partial-start": current = current.Replace("><text:change", ">Live prefix <text:change", StringComparison.Ordinal); break;
             case "nonempty-join": historical = historical.Replace("""Survivor"/>""", """Survivor">Partial survivor.</text:p>""", StringComparison.Ordinal); break;
             case "reused-change": current += current; break;
+            case "trailing-indent-with-bottom-margin":
+                styles = TrailingIndentStyles(" fo:margin-bottom=\"0.05in\"");
+                break;
             case "different-run-format":
                 styles = styles.Replace("""fo:margin-top="1cm"/>""", """fo:margin-top="1cm"/><style:text-properties fo:font-weight="bold"/>""", StringComparison.Ordinal);
                 break;

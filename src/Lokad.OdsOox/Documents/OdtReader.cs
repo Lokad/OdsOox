@@ -1647,7 +1647,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var paragraph = historical.Paragraph;
         // Only the measured paragraph geometry may differ. The existing deleted
         // text stream still uses the survivor's run defaults and revision owner.
-        if (historical with { Paragraph = paragraph with { Alignment = live.Alignment, Left = live.Left, Before = live.Before } } != current.Format)
+        var keepsNamedTrailingIndent = paragraph.Right is > 0 && live.Right is null or 0
+            && styled.Paragraph.Patch.Paragraph.Right == paragraph.Right
+            && historical with { Paragraph = paragraph with { Right = live.Right } } == current.Format;
+        if (!keepsNamedTrailingIndent
+            && historical with { Paragraph = paragraph with { Alignment = live.Alignment, Left = live.Left, Before = live.Before } } != current.Format)
         { return null; }
 
         return current with
@@ -1656,7 +1660,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             Style = styled.Paragraph.Id,
             NativeBase = paragraph,
             Margins = DirectMargins(paragraph, true, paragraph, styled.Paragraph, styled.Paragraph),
-            UseStyleIndents = false
+            UseStyleIndents = keepsNamedTrailingIndent
         };
     }
 
