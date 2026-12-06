@@ -126,7 +126,7 @@ public sealed class InputStagingTests
     [InlineData(true)]
     public async Task RefusalAndCancellationAtEveryAdmissionPermitSameRootReplay(bool document)
     {
-        var source = StoredPackage(document, 5 * 65536 + 31);
+        var source = StoredPackage(document, 5 * 65536 + 31, splitPadding: true);
         await ConversionAdmissionAssertions.SweepAsync(source, async (input, output, budget, sink, token) =>
         {
             using var forward = new AsyncOnlyStream(input, false);
@@ -226,7 +226,9 @@ public sealed class InputStagingTests
     private static Task Convert(bool document, Stream input, Stream output, IMemoryBudget budget, IConversionDiagnosticSink sink, CancellationToken token, NonSeekableInputHandling buffering, UnsupportedContentHandling policy)
         => document ? TextDocumentConverter.ConvertAsync(input, output, new(policy, buffering), budget, sink, token) : SpreadsheetConverter.ConvertAsync(input, output, new(policy, buffering), budget, sink, token);
 
-    private static byte[] StoredPackage(bool document, int size)
+    private static byte[] StoredPackage(bool document, int size) => StoredPackage(document, size, splitPadding: false);
+
+    private static byte[] StoredPackage(bool document, int size, bool splitPadding)
     {
         using var original = document ? TextDocumentConversionTests.Package("<text:p>keep 世界</text:p>", "", "")
             : SpreadsheetConversionTests.Package("<table:table table:name=\"Data\"><table:table-column/><table:table-row><table:table-cell office:value-type=\"string\"><text:p>keep 世界</text:p></table:table-cell></table:table-row></table:table>");
@@ -234,13 +236,23 @@ public sealed class InputStagingTests
         var initial = Build(0); Assert.True(initial.Length < size); var result = Build(size - initial.Length); Assert.Equal(size, result.Length); return result;
         byte[] Build(int padding)
         {
+            // Keep the content's final short XML read and the full staged ZIP length.
+            // Moving whole windows avoids repeating the same large growth sweep in both content passes.
+            const int xmlReadWindow = 4096;
+            var manifestPadding = splitPadding ? Math.Max(0, padding / xmlReadWindow - 8) * xmlReadWindow : 0;
             using var output = new MemoryStream();
             using (var package = new ZipArchive(output, ZipArchiveMode.Create, true))
             {
                 foreach (var part in parts)
                 {
                     var entry = package.CreateEntry(part.FullName, CompressionLevel.NoCompression); entry.LastWriteTime = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero); using var stream = entry.Open(); stream.Write(part.Bytes);
-                    if (part.FullName == "content.xml") { stream.Write(System.Text.Encoding.ASCII.GetBytes(new string(' ', padding))); }
+                    var gap = part.FullName switch
+                    {
+                        "content.xml" => padding - manifestPadding,
+                        "META-INF/manifest.xml" => manifestPadding,
+                        _ => 0
+                    };
+                    if (gap != 0) { stream.Write(System.Text.Encoding.ASCII.GetBytes(new string(' ', gap))); }
                 }
             }
             return output.ToArray();
