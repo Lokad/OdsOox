@@ -689,6 +689,7 @@ public sealed class LineHeightTests
                 <text:p text:style-name="MarginChild">child margin<text:line-break/>next line</text:p>
                 <text:p text:style-name="MarginLocal">masked margin</text:p>
                 <text:p text:style-name="Grandchild">grandchild</text:p>
+                <text:p text:style-name="GreatGrandchild">great grandchild</text:p>
                 <text:p text:style-name="Local">local override</text:p>
                 <text:p text:style-name="Proportional">proportional</text:p>
               </text:note-body></text:note></text:p>
@@ -706,6 +707,7 @@ public sealed class LineHeightTests
                 <style:paragraph-properties fo:margin-top="8pt" fo:margin-bottom="0pt" style:contextual-spacing="false" {attribute}="21pt"/>
               </style:style>
               <style:style style:name="Grandchild" style:family="paragraph" style:parent-style-name="Child"/>
+              <style:style style:name="GreatGrandchild" style:family="paragraph" style:parent-style-name="Grandchild"/>
               <style:style style:name="Local" style:family="paragraph" style:parent-style-name="Fixed">
                 <style:paragraph-properties {attribute}="21pt"/>
               </style:style>
@@ -723,12 +725,15 @@ public sealed class LineHeightTests
         var owner = FindStyle(styles, "Fixed");
         var child = FindStyle(styles, "Child");
         var marginChild = FindStyle(styles, "MarginChild");
+        var grandchild = FindStyle(styles, "Grandchild");
         var ownerId = (string?)owner.Attribute(W + "styleId");
         var childId = (string?)child.Attribute(W + "styleId");
         Assert.Equal(ownerId, (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
         Assert.Equal("360", Line(owner, "line"));
         Assert.Equal(rule, Line(owner, "lineRule"));
         Assert.Null(Line(child, "line"));
+        Assert.Null(Line(grandchild, "line"));
+        Assert.Equal(childId, (string?)grandchild.Element(W + "basedOn")?.Attribute(W + "val"));
 
         Assert.Equal(ownerId, (string?)marginChild.Element(W + "basedOn")?.Attribute(W + "val"));
         Assert.Null(Line(marginChild, "line"));
@@ -739,8 +744,9 @@ public sealed class LineHeightTests
         var paragraphs = story.Elements(W + "p").ToArray();
         Assert.Equal([ownerId, childId], paragraphs.Skip(1).Take(2)
             .Select(p => (string?)p.Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val")));
-        Assert.Equal(["360", null, null, null, "420", "360", "420", "300"], paragraphs.Select(p => Line(p, "line")));
-        Assert.Equal([rule, null, null, null, rule, rule, rule, "auto"], paragraphs.Select(p => Line(p, "lineRule")));
+        var grandchildLine = rule == "atLeast" ? null : "360";
+        Assert.Equal(["360", null, null, null, "420", grandchildLine, "360", "420", "300"], paragraphs.Select(p => Line(p, "line")));
+        Assert.Equal([rule, null, null, null, rule, grandchildLine is null ? null : rule, rule, rule, "auto"], paragraphs.Select(p => Line(p, "lineRule")));
         Assert.All(paragraphs.Skip(1).Take(3), paragraph => Assert.Single(paragraph.Descendants(W + "br")));
         Assert.Equal((string?)marginChild.Attribute(W + "styleId"),
             (string?)paragraphs[3].Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val"));

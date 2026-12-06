@@ -674,9 +674,12 @@ internal sealed class TextStyles : IDisposable
         var local = definition.Patch.Paragraph;
         var hasMarginPair = definition.PlainNamedLineChild
             && local is { Before: > 0, After: 0, ContextualSpacing: false };
-        var owner = definition.PlainNamedLineChild && (hasMarginPair
-            || definition.InheritsNamedLine && definition.Patch == WordStyleFormat.Empty)
-            ? FindNamed(true, definition.Parent) : definition;
+        var usesNamedParent = definition.PlainNamedLineChild && (hasMarginPair
+            || definition.InheritsNamedLine && definition.Patch == WordStyleFormat.Empty);
+        var owner = usesNamedParent ? FindNamed(true, definition.Parent) : definition;
+        if (usesNamedParent && line.Rule == WordLineSpacingRule.AtLeast && definition.Patch == WordStyleFormat.Empty
+            && owner is { PlainNamedLineChild: true } && owner.Patch == WordStyleFormat.Empty)
+        { owner = FindNamed(true, owner.Parent); }
         if (owner is null || owner.Patch != WordStyleFormat.Empty with { Paragraph = new() { LineSpacing = line } })
         { return false; }
         var ancestor = FindNamed(true, owner.Parent);
