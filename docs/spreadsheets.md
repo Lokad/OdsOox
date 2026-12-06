@@ -1285,44 +1285,38 @@ Unrecognized error tokens fail.
 
 ### Hyperlinks
 
-Whole-cell links preserve URI and internal cell/range/name targets, titles
-and supported formatting. Relative URIs rebase to the outer document.
-Targets stay unopened. Numeric and formula cells keep values and labels.
+Whole-cell links keep URI and internal cell, range or name targets, titles and supported formatting.
+Relative URIs rebase to the outer document. Targets stay unopened. Numeric and formula values and
+labels survive. Links require valid, unnested anchors. Simple-link type is optional. Repeats share
+ranges within the 65,530-record sheet limit.
 
-Partial or differing anchors can use the first usable target for the cell
-with loss permission. Package-member links, self-queries, XML base overrides
-and other unmapped targets are omitted with labels preserved. Anchors must
-be present, valid and unnested. The simple-link type is optional. Repeats
-share ranges, up to 65,530 link records per sheet.
+With loss permission, partial or differing anchors can use the first usable target. Unmapped targets,
+including package-member links, self-queries and XML base overrides, keep only their labels.
 
 ### Pictures
 
-Manifest PNG, JPEG and SVG bytes survive, including recognized unreferenced
-members. Validation checks containers and safe SVG roots without decoding
-pixels or resolving resources. The first supported alternative wins. SVG uses
-Office 2019+ binding and the first subsequent PNG/JPEG fallback, if supplied.
-Older editors may omit SVG-only pictures.
+Manifest PNG, JPEG and SVG bytes survive, including recognized unreferenced members. Validation
+rejects missing members, malformed containers and unsafe SVG roots without decoding pixels or
+resolving resources. The first supported alternative wins. SVG uses Office 2019+ binding and the
+first later PNG or JPEG fallback when available. Older editors can omit SVG-only pictures.
 
-Sheet frames use absolute anchors and cell frames use one or two cell anchors.
-Explicit endpoints override extents. Repeats shift relative axes and get unique
-IDs. Stack ties follow source order. Names, alt text and inherited mirrors
-survive. With loss permission, missing geometry uses raster dimensions and
-aspect ratio or omits an SVG-only frame.
+Sheet frames use absolute anchors. Cell frames use one or two cell anchors. Explicit endpoints
+override extents. Repeats shift relative axes and get unique IDs. Stack ties follow source order.
+Names, alt text and inherited mirrors survive. With loss permission, missing geometry uses raster
+dimensions and aspect ratio or omits SVG-only frames.
 
-Inherited opacity supports resets and multiplies pixel alpha from 0 to 100% in 0.001% steps.
-PNG/JPEG with physical density and no EXIF keep signed crops to 0.001% of source
-size. `fo:clip="auto"` resets. Empty crops fail. SVG, EXIF or missing density need
-loss permission to drop crops. Fixed absolute pictures on LTR sheets keep
-ordered translations and rotations. Other anchors, groups, scaling and shear
-need loss permission for transforms. External images, unsupported embedded
-objects and picture links also need it. Missing members and malformed containers fail.
+Inherited opacity supports resets and scales alpha from 0 to 100% in 0.001% steps. PNG/JPEG crops
+keep signed insets to 0.001% of source size with physical density and no EXIF. `fo:clip="auto"`
+resets. Empty crops fail. SVG, EXIF or missing density need loss permission to drop crops. Fixed
+absolute pictures on LTR sheets keep ordered translations and rotations. Other anchors, groups,
+scaling and shear need loss permission.
 
-Raster defaults are standard color mode, 100% gamma, zero brightness, contrast
-and channel adjustments, and disabled inversion. Active adjustments need loss
-permission. A fixed-size ungrouped sheet picture can approximate a watermark with
-editable brightness and contrast under that policy. It keeps its opaque 8-bit RGB
-PNG bytes and needs a direct automatic style with no parent or conflicting effects,
-full opacity, and no ancillary chunks, interlace, crop or transform.
+Raster defaults use standard color mode, 100% gamma, zero brightness, contrast and channel
+adjustments, and no inversion. Active adjustments need loss permission. Fixed ungrouped sheet
+watermarks can keep opaque 8-bit RGB PNG bytes and use editable brightness and contrast with a
+direct automatic style, full opacity, and no parents, conflicting effects, ancillary chunks,
+interlace, crop or transform. External images, unsupported objects and picture links also need
+loss permission.
 
 ### Shapes and groups
 

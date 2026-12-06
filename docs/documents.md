@@ -436,19 +436,15 @@ Breaks, whitespace, formatting and hidden marks stay editable.
 
 ### Links and bookmarks
 
-Links preserve labels, formatting, whitespace, tooltips, target frames and
-supported on-request/new/replace behavior. Repeated destinations share
-relationships. Relative links escaping the source package are rebased to the
-target package. Conversion opens no targets.
+Links keep labels, formatting, whitespace, tooltips, target frames and supported on-request, new
+and replace behavior. Repeated destinations share relationships. Relative links escaping the source
+package rebase to the target package. Targets stay unopened. Word’s Hyperlink style keeps the opaque
+color and single underline of ordinary Writer body links that declare Internet Link. Explicit span
+paint stays separate.
 
-Ordinary Writer body links with a declared Internet Link style keep opaque color
-and single underlining editable in Word’s Hyperlink style. Explicit span paint
-stays separate.
-
-Point and range bookmarks support forward links and overlapping or
-cross-paragraph ranges within one story. Safe ASCII names through 40 characters
-stay intact. Other names and collisions get deterministic names with internal
-links updated. External deep links need the converted name. Self-links target
+Point and range bookmarks support forward links and overlapping or cross-paragraph ranges in one
+story. Safe ASCII names up to 40 characters survive. Renaming and collision resolution are
+deterministic. Internal links update. External deep links need the converted name. Self-links target
 the document start. Duplicate or unbalanced identities fail.
 
 Unmapped package/object/heading fragments, XML-ID/RDF semantics, named anchors,
@@ -545,22 +541,19 @@ weights without a total width also require loss permission.
 
 ### Pictures
 
-Manifest PNG, JPEG and SVG bytes survive, including unreferenced images. Package
-IRIs allow escapes and ordinary dot segments. Missing members and malformed
-containers fail. Validation checks containers and SVG XML without decoding pixels
-or resolving resources. The first supported alternative wins. SVG uses Office
-2019+ binding with the first later PNG/JPEG fallback, if present.
+Manifest PNG, JPEG and SVG bytes survive, including unreferenced images. Package IRIs allow escapes
+and dot segments. Validation rejects missing members and malformed containers and checks SVG XML
+without decoding pixels or resolving resources. The first supported alternative wins. SVG uses Office
+2019+ binding and the first later PNG or JPEG fallback when available.
 
-Pictures keep inline, paragraph, character and page anchors, fixed sizes,
-supported reference areas, alignment, offsets, stacking, mirrors, metadata and
-whole-image links. Wrapping supports square, top-bottom and run-through. Explicit
-unlimited paragraph wrapping uses native wrapping. Finite paragraph limits require
-loss permission. Repeats get distinct IDs. Standalone frames before first-page body
-blocks use the first paragraph or a one-twip carrier. Later standalone frames need
-explicit page sequences.
+Pictures keep inline, paragraph, character and page anchors, fixed sizes, supported reference areas,
+alignment, offsets, stacking, mirrors, metadata and whole-image links. Square, top-bottom and
+run-through wrapping stay native, including explicit unlimited paragraph counts. Finite counts need
+loss permission. Repeats get unique IDs. Before first-page body blocks, standalone frames use the
+first paragraph or a one-twip carrier. Later frames need explicit page sequences.
 
-Nonpositive 32-bit `ImagePreferredDPI` uses the default. Positive values require
-loss permission. Word uses its default insertion size and keeps existing pictures intact.
+Nonpositive 32-bit `ImagePreferredDPI` uses Word's default insertion size. Positive values need loss
+permission. Existing picture sizes survive.
 
 | Picture effect | Native mapping and limits | Cases requiring loss permission |
 | --- | --- | --- |
