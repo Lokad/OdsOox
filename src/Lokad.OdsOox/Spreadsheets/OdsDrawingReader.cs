@@ -58,13 +58,24 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             var reader = child.Reader;
             if (child.Is(Draw, "enhanced-geometry"))
             {
-                qualified &= !geometry && reader.IsEmptyElement
-                    && TokensMatch(reader.GetAttribute("viewBox", Svg), "0 0 21600 21600")
+                qualified &= !geometry && TokensMatch(reader.GetAttribute("viewBox", Svg), "0 0 21600 21600");
+                geometry = true;
+                var type = reader.GetAttribute("type", Draw);
+                if (qualified && type == "isosceles-triangle" && !reader.IsEmptyElement
+                    && TokensMatch(reader.GetAttribute("modifiers", Draw), "10800")
+                    && child.FirstUnsupportedAttribute((Draw, "type"), (Draw, "enhanced-path"), (Draw, "text-areas"),
+                        (Draw, "glue-points"), (Draw, "modifiers"), (Svg, "viewBox")) is null
+                    && MatchesGeometry("M ?f0 0 L 21600 21600 0 21600 Z N", "?f1 10800 ?f2 18000 ?f3 7200 ?f4 21600",
+                        "?f0 0 ?f1 10800 0 21600 10800 21600 21600 21600 ?f7 10800"))
+                {
+                    return ReadCenteredTriangleAsync(child);
+                }
+                qualified &= reader.IsEmptyElement
                     && child.FirstUnsupportedAttribute((Draw, "type"), (Draw, "enhanced-path"), (Draw, "text-areas"),
                         (Draw, "glue-points"), (Svg, "viewBox")) is null;
                 if (qualified)
                 {
-                    preset = reader.GetAttribute("type", Draw) switch
+                    preset = type switch
                     {
                         "diamond" when MatchesGeometry("M 10800 0 L 21600 10800 10800 21600 0 10800 10800 0 Z N",
                             "5400 5400 16200 16200", "10800 0 0 10800 10800 21600 21600 10800") => "diamond",
@@ -73,7 +84,6 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                         _ => null
                     };
                 }
-                geometry = true;
             }
             else if (!paragraph && child.Is(OdfPackage.Text, "p") && reader.IsEmptyElement && child.FirstUnsupportedAttribute() is null)
             {
@@ -87,6 +97,44 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                 TokensMatch(reader.GetAttribute("enhanced-path", Draw), contour)
                 && TokensMatch(reader.GetAttribute("text-areas", Draw), textArea)
                 && TokensMatch(reader.GetAttribute("glue-points", Draw), gluePoints);
+        }
+
+        async Task ReadCenteredTriangleAsync(XmlPart child)
+        {
+            // Only Calc's standard centered triangle equations and apex handle map to the native preset.
+            var reader = child.Reader;
+            var depth = reader.Depth;
+            var index = 0;
+            while (await child.ReadAsync().ConfigureAwait(false) && reader.Depth > depth)
+            {
+                if (reader.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace or XmlNodeType.Comment)
+                { continue; }
+                var equation = index switch
+                {
+                    0 => ("f0", "$0"), 1 => ("f1", "$0 /2"), 2 => ("f2", "?f1 +10800"), 3 => ("f3", "$0 *2/3"),
+                    4 => ("f4", "?f3 +7200"), 5 => ("f5", "21600-?f0"), 6 => ("f6", "?f5 /2"), 7 => ("f7", "21600-?f6"),
+                    _ => (null, null)
+                };
+                var matches = reader.Depth == depth + 1 && reader.IsEmptyElement
+                    && (index < 8 && child.Is(Draw, "equation")
+                        && reader.GetAttribute("name", Draw) == equation.Item1
+                        && TokensMatch(reader.GetAttribute("formula", Draw), equation.Item2.AsSpan())
+                        && child.FirstUnsupportedAttribute((Draw, "name"), (Draw, "formula")) is null
+                    || index == 8 && child.Is(Draw, "handle")
+                        && TokensMatch(reader.GetAttribute("handle-position", Draw), "$0 top")
+                        && reader.GetAttribute("handle-position-x", Draw) == "$0"
+                        && reader.GetAttribute("handle-position-y", Draw) == "top"
+                        && reader.GetAttribute("handle-range-x-minimum", Draw) == "0"
+                        && reader.GetAttribute("handle-range-x-maximum", Draw) == "21600"
+                        && child.FirstUnsupportedAttribute((Draw, "handle-position"), (Draw, "handle-position-x"),
+                            (Draw, "handle-position-y"), (Draw, "handle-range-x-minimum"), (Draw, "handle-range-x-maximum")) is null);
+                qualified &= matches;
+                if (reader.Depth == depth + 1 && reader.NodeType == XmlNodeType.Element)
+                { await child.SkipElementAsync().ConfigureAwait(false); }
+                index++;
+            }
+            qualified &= reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth && index == 9;
+            if (qualified) { preset = "triangle"; }
         }
 
         static bool TokensMatch(string? value, ReadOnlySpan<char> expected)

@@ -119,7 +119,7 @@ public sealed class SpreadsheetShapeConversionTests
     public Task CalcEnhancedDiamondRequiresNativeContourAndEmptyLabel(string profile, bool supported)
         => AssertCalcEnhancedPresetAsync("diamond", "diamond", profile, supported,
             "M 10800 0 L 21600 10800 10800 21600 0 10800 10800 0 Z N", "5400 5400 16200 16200",
-            "10800 0 0 10800 10800 21600 21600 10800");
+            "10800 0 0 10800 10800 21600 21600 10800", "");
 
     [Theory]
     [InlineData("triangle", true)]
@@ -129,22 +129,55 @@ public sealed class SpreadsheetShapeConversionTests
     public Task CalcEnhancedRightTriangleRequiresNativeContourAndEmptyLabel(string profile, bool supported)
         => AssertCalcEnhancedPresetAsync("right-triangle", "rtTriangle", profile, supported,
             "M 0 0 L 21600 21600 0 21600 0 0 Z N", "1900 12700 12700 19700",
-            "0 0 0 10800 0 21600 10800 21600 21600 21600 10800 10800");
+            "0 0 0 10800 0 21600 10800 21600 21600 21600 10800 10800", "");
+
+    [Theory]
+    [InlineData("centered", true)]
+    [InlineData("adjustment", false)]
+    [InlineData("equation", false)]
+    [InlineData("handle", false)]
+    [InlineData("label", false)]
+    public Task CalcEnhancedIsoscelesTriangleRequiresTheCenteredApex(string profile, bool supported)
+    {
+        const string geometry = """
+            <draw:equation draw:name="f0" draw:formula="$0 "/>
+            <draw:equation draw:name="f1" draw:formula="$0 /2"/>
+            <draw:equation draw:name="f2" draw:formula="?f1 +10800"/>
+            <draw:equation draw:name="f3" draw:formula="$0 *2/3"/>
+            <draw:equation draw:name="f4" draw:formula="?f3 +7200"/>
+            <draw:equation draw:name="f5" draw:formula="21600-?f0 "/>
+            <draw:equation draw:name="f6" draw:formula="?f5 /2"/>
+            <draw:equation draw:name="f7" draw:formula="21600-?f6 "/>
+            <draw:handle draw:handle-position="$0 top" draw:handle-position-x="$0" draw:handle-position-y="top"
+              draw:handle-range-x-minimum="0" draw:handle-range-x-maximum="21600"/>
+            """;
+        var children = profile switch
+        {
+            "equation" => geometry.Replace("draw:formula=\"$0 \"", "draw:formula=\"5400\"", StringComparison.Ordinal),
+            "handle" => geometry.Replace("draw:handle-range-x-maximum=\"21600\"", "draw:handle-range-x-maximum=\"18000\"", StringComparison.Ordinal),
+            _ => geometry
+        };
+        return AssertCalcEnhancedPresetAsync("isosceles-triangle", "triangle", profile, supported,
+            "M ?f0 0 L 21600 21600 0 21600 Z N", "?f1 10800 ?f2 18000 ?f3 7200 ?f4 21600",
+            "?f0 0 ?f1 10800 0 21600 10800 21600 21600 21600 ?f7 10800", children);
+    }
 
     private static async Task AssertCalcEnhancedPresetAsync(string sourceType, string nativeType, string profile,
-        bool supported, string contour, string textArea, string glue)
+        bool supported, string contour, string textArea, string glue, string geometryChildren)
     {
         var path = profile == "contour" ? "M 9000 0" + contour[contour.IndexOf(" L ", StringComparison.Ordinal)..] : contour;
         var area = profile == "text-area" ? "5200 5400 16200 16200" : textArea;
         var sites = profile == "glue" ? "10800 0 400 10800 10800 21600 21600 10800" : glue;
         var label = profile == "label" ? "<text:p>Authored label</text:p>" : "<text:p/>";
         var mirror = profile == "mirror" ? """ draw:mirror-horizontal="true" """ : "";
-        var adjustment = profile == "adjustment" ? " draw:modifiers=\"2400\"" : "";
+        var adjustment = profile == "adjustment" ? " draw:modifiers=\"2400\""
+            : geometryChildren.Length != 0 ? " draw:modifiers=\"10800\"" : "";
+        var closeGeometry = geometryChildren.Length != 0 ? $">{geometryChildren}</draw:enhanced-geometry>" : "/>";
         using var source = Source($"""
             <draw:custom-shape draw:style-name="G" svg:x="1cm" svg:y="2cm" svg:width="4cm" svg:height="2cm">
               {label}
               <draw:enhanced-geometry draw:type="{sourceType}" svg:viewBox="0 0 21600 21600"
-                draw:enhanced-path="{path}" draw:text-areas="{area}" draw:glue-points="{sites}"{adjustment}{mirror}/>
+                draw:enhanced-path="{path}" draw:text-areas="{area}" draw:glue-points="{sites}"{adjustment}{mirror}{closeGeometry}
             </draw:custom-shape>
             """, "", false);
         using var output = new MemoryStream();

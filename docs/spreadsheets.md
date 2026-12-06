@@ -1321,7 +1321,8 @@ Fixed, unlabeled Calc shapes support two editable profiles.
 
 - Sheet-anchored diamonds and right triangles keep native contours, text areas
   and connection sites. Custom contours, adjustments, mirroring, labels and
-  attached connectors fall outside the profile.
+  attached connectors fall outside the profile. An upright isosceles triangle
+  with Calc's standard centered apex also keeps its editable native outline.
 - Rectangles and full noncircular ellipses on left-to-right sheets keep rotation
   then translation up to 45° counterclockwise and below 45° clockwise. Other
   angles and skew need loss permission. Calc can lose rotated shapes moved above
