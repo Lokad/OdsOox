@@ -113,7 +113,7 @@ internal sealed partial class SpreadsheetValidations
         return operation switch
         {
             "between" => sameSide && (formulas.DateCalendarSupported || formulas.Date1904),
-            "notBetween" => formulas.DateCalendarSupported || formulas.Date1904 && sameSide,
+            "notBetween" => formulas.DateCalendarSupported || formulas.Date1904,
             _ => false
         };
     }

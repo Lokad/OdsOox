@@ -973,28 +973,35 @@ public sealed class TemporalValidationTests
     [InlineData("H", "I", true, false, 0, 0)]
     public Task CalcSameSideTimeBetweenTracksDisjointBandsInTheDefaultCalendar(string first, string second,
         bool allow, bool date1904, int leftOffset, int rightOffset)
-        => CheckSameSideTimeInterval(first, second, allow, date1904, "between", leftOffset, rightOffset);
+        => CheckSameRowTimeInterval(first, second, allow, date1904, "between", leftOffset, rightOffset);
 
     [Theory]
     [InlineData("G", "E", false, "between", -5, -3)]
     [InlineData("O", "M", true, "between", 3, 5)]
     public Task CalcSameSideTimeBetweenTracksDisjointBandsInThe1904Calendar(string first, string second,
         bool allow, string operation, int leftOffset, int rightOffset)
-        => CheckSameSideTimeInterval(first, second, allow, true, operation, leftOffset, rightOffset);
+        => CheckSameRowTimeInterval(first, second, allow, true, operation, leftOffset, rightOffset);
 
     [Theory]
     [InlineData("E", "G", false, -5, -3)]
     [InlineData("G", "E", true, -5, -3)]
     [InlineData("M", "O", true, 3, 5)]
     [InlineData("O", "M", false, 3, 5)]
-    [InlineData("G", "O", true, 0, 0)]
     [InlineData("E", "F", false, 0, 0)]
     [InlineData("I", "O", true, 0, 0)]
     public Task CalcSameSideTimeNotBetweenTracksOnlyDisjointBandsInThe1904Calendar(string first, string second,
         bool allow, int leftOffset, int rightOffset)
-        => CheckSameSideTimeInterval(first, second, allow, true, "notBetween", leftOffset, rightOffset);
+        => CheckSameRowTimeInterval(first, second, allow, true, "notBetween", leftOffset, rightOffset);
 
-    private static async Task CheckSameSideTimeInterval(string first, string second, bool allow, bool date1904,
+    [Theory]
+    [InlineData("G", "N", false)]
+    [InlineData("N", "G", false)]
+    [InlineData("G", "O", true)]
+    [InlineData("O", "G", true)]
+    public Task CalcOpposedTimeNotBetweenTracksDisjointBandsInThe1904Calendar(string first, string second, bool allow)
+        => CheckSameRowTimeInterval(first, second, allow, true, "notBetween", -3, allow ? 5 : 4);
+
+    private static async Task CheckSameRowTimeInterval(string first, string second, bool allow, bool date1904,
         string operation, int leftOffset, int rightOffset)
     {
         const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
