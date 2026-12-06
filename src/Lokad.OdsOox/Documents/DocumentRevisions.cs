@@ -38,12 +38,23 @@ internal sealed record DeletedParagraphs(OdtSourceSnapshot Source, int Count, bo
 
 internal readonly record struct StyledDeletionInterior(TextStyleDefinition Paragraph, TextStyleDefinition Join, TextStyleDefinition? SecondParagraph)
 {
-    public bool ExtendedTrailingIndents { get; init; }
+    public bool ExtendedSideIndents { get; init; }
 
     public static bool KeepsNamedTrailingIndent(TextStyleDefinition style, WordStyleFormat historical, WordStyleFormat live)
         => historical.Paragraph.Right is > 0 && live.Paragraph.Right is null or 0
             && style.Patch.Paragraph.Right == historical.Paragraph.Right
             && historical with { Paragraph = historical.Paragraph with { Right = live.Paragraph.Right } } == live;
+
+    public static bool KeepsNamedSideIndents(TextStyleDefinition style, WordStyleFormat historical, WordStyleFormat live)
+    {
+        var paragraph = historical.Paragraph;
+        if (paragraph.Left == live.Paragraph.Left) { return KeepsNamedTrailingIndent(style, historical, live); }
+        if (paragraph.Left is not > 0 || live.Paragraph.Left is not (null or 0)
+            || paragraph.Direction == ParagraphDirection.RightToLeft || style.Patch.Paragraph.Left != paragraph.Left)
+        { return false; }
+        var sameLeadingIndent = historical with { Paragraph = paragraph with { Left = live.Paragraph.Left } };
+        return sameLeadingIndent == live || KeepsNamedTrailingIndent(style, sameLeadingIndent, live);
+    }
 }
 internal sealed record DeletedNumberedItem(string ListStyle, string? ParagraphStyle, int? Restart);
 internal sealed record TerminalDeletion(XmlSourcePosition Previous, RevisionSource? Next);
@@ -800,7 +811,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             TextStyleDefinition? join = null;
             WordStyleFormat? leadingFormat = null;
             var extended = false;
-            var hasTrailingIndent = false;
+            var hasSideIndent = false;
             if (!replay.Reader.IsEmptyElement)
             {
                 while (await replay.ReadAsync().ConfigureAwait(false))
@@ -867,18 +878,18 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                 }
             }
             if (numbered is not null && count != 0) { supported = false; context.Unsupported(UnsupportedDeletedBlock); }
-            var extendedTrailingIndents = count > 4 && extended && hasTrailingIndent && join == first;
+            var extendedSideIndents = count > 4 && extended && hasSideIndent && join == first;
             return (numbered is null ? count : 1, supported, numbered is null && plain && count == 1, numbered,
-                styled && (count is 3 or 4 || extendedTrailingIndents) && inner is not null && join is not null
-                    ? new(inner, join, second) { ExtendedTrailingIndents = extendedTrailingIndents } : null);
+                styled && (count is 3 or 4 || extendedSideIndents) && inner is not null && join is not null
+                    ? new(inner, join, second) { ExtendedSideIndents = extendedSideIndents } : null);
 
             bool KeepsLeadingStyle(TextStyleDefinition style, TextStyleDefinition leading)
             {
                 if (style == leading) { return true; }
                 if (leadingFormat is not { } format
-                    || !StyledDeletionInterior.KeepsNamedTrailingIndent(style, styles.ParagraphFormat(style), format))
+                    || !StyledDeletionInterior.KeepsNamedSideIndents(style, styles.ParagraphFormat(style), format))
                 { return false; }
-                hasTrailingIndent = true;
+                hasSideIndent = true;
                 return true;
             }
         }

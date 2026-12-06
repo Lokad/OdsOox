@@ -980,7 +980,8 @@ paragraph restores prior properties and can yield separate run and mark revision
   two independent named interiors in a three-paragraph deletion. Longer
   deletions also qualify when the first paragraph and empty join use the same
   named style as the survivor. An interior can reuse that style or differ only
-  in its named positive trailing indent.
+  in positive side indents declared on its named style. Each changed side starts
+  at zero in the survivor. Leading-indent edits qualify in left-to-right text.
 - **Moves.** One plain body paragraph can cross its immediate neighbor. Source
   point and full destination share identity, text and attribution. Both paragraphs
   need Default or Writer Standard, up to 512 printable ASCII characters with single

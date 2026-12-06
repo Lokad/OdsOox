@@ -1683,14 +1683,14 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         finally { deletionBody = previous; }
     }
 
-    private (ParagraphContinuation? First, ParagraphContinuation? Second, bool FollowsTrailingStyles) StyledDeletionContinuations(
+    private (ParagraphContinuation? First, ParagraphContinuation? Second, bool FollowsNamedSideIndents) StyledDeletionContinuations(
         StyledDeletionInterior styled, ParagraphContinuation current)
     {
         if (current.Style != styled.Join.Id || current.Heading || current.List is not null
             || current.Format.ControlsLayout || current.Format.Paragraph.ContextualSpacing == true || current.MarkFont is not null
             || current.PageBreak || current.Ending is not null || inherited != WordStyleFormat.Empty)
         { return default; }
-        if (styled.ExtendedTrailingIndents)
+        if (styled.ExtendedSideIndents)
         { return (null, null, styles.ParagraphFormat(styled.Join) == current.Format); }
 
         var first = StyledDeletionContinuation(styled.Paragraph, current);
@@ -1716,7 +1716,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     }
 
     private ParagraphContinuation WithHistoricalParagraphStyle(TextStyleDefinition style, WordStyleFormat historical,
-        ParagraphContinuation current, bool keepsNamedTrailingIndent)
+        ParagraphContinuation current, bool useNamedIndents)
     {
         var paragraph = historical.Paragraph;
         return current with
@@ -1725,13 +1725,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             Style = style.Id,
             NativeBase = paragraph,
             Margins = DirectMargins(paragraph, true, paragraph, style, style),
-            UseStyleIndents = keepsNamedTrailingIndent
+            UseStyleIndents = useNamedIndents
         };
     }
 
     private async Task WriteDeletedInlineAsync(RevisionSource source, DeletedParagraphs body, XmlWriter writer, WordParagraph history,
         ParagraphContinuation current, XmlSourcePosition position, bool plainHistoricalFragment, CrossingCommentStarts? crossingComments,
-        (ParagraphContinuation? First, ParagraphContinuation? Second, bool FollowsTrailingStyles) interior, RevisionAttribution? priorInsertion, RevisionSource? priorFormatting, HistoricalNoteKinds historicalNotes)
+        (ParagraphContinuation? First, ParagraphContinuation? Second, bool FollowsNamedSideIndents) interior, RevisionAttribution? priorInsertion, RevisionSource? priorFormatting, HistoricalNoteKinds historicalNotes)
     {
         var previous = deletionBody; deletionBody = source;
         try
@@ -1753,10 +1753,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     {
                         var definition = styles.Find(true, xml.Reader.GetAttribute("style-name", OdfPackage.Text), stylesDocument);
                         var format = styles.ParagraphFormat(definition, inherited);
-                        if (interior.FollowsTrailingStyles)
+                        if (interior.FollowsNamedSideIndents)
                         {
                             if (definition is { } named && named.Id != current.Style)
-                            { properties = WithHistoricalParagraphStyle(named, format, current, keepsNamedTrailingIndent: true); }
+                            { properties = WithHistoricalParagraphStyle(named, format, current, useNamedIndents: true); }
                             await properties.StartAsync(writer, deferredMark, first: false, columnBreak: false, context).ConfigureAwait(false);
                         }
                         if (format != properties.Format || current.Heading != xml.Is(OdfPackage.Text, "h"))
@@ -1824,7 +1824,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         var mark = index < body.Count - 1 ? CurrentRevisions.Next(source) : CurrentRevisions.ContinuationMark(position, current.Position);
                         // An extended deletion's styles were checked in the source snapshot.
                         // Open its next output paragraph once the corresponding source style is known.
-                        if (interior.FollowsTrailingStyles) { deferredMark = mark; }
+                        if (interior.FollowsNamedSideIndents) { deferredMark = mark; }
                         else { await PropertiesAt(index).StartAsync(writer, mark, first: false, columnBreak: false, context).ConfigureAwait(false); }
                     }
                 }
