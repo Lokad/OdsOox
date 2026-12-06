@@ -27,6 +27,23 @@ public sealed class SpreadsheetModeVectorTests
         Assert.All(cells, cell => Assert.Equal("6", cell.Element(ns + "v")?.Value));
     }
 
+    [Fact]
+    public async Task CalcModeVectorKeepsAnExplicitSingletonRangeLive()
+    {
+        using var source = Input("COM.MICROSOFT.MODE.MULT([.A2:.A2])", 1, 5, true);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var cells = SpreadsheetFormulaTests.Cells(zip);
+        Assert.Equal(5, cells.Length);
+        var formula = Assert.Single(cells.SelectMany(cell => cell.Elements(ns + "f")));
+        Assert.Equal("array", formula.Attribute("t")?.Value);
+        Assert.Equal("A10:A14", formula.Attribute("ref")?.Value);
+        Assert.Contains(",_xlfn.MODE.MULT(A2:A2),IF(ROWS(A2:A2)=1,IF({1;2;3;4;5}>0,IF(ISERROR(A2:A2),A2:A2,#VALUE!),NA()),",
+            formula.Value, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(960, true)]
     [InlineData(961, false)]
@@ -53,6 +70,8 @@ public sealed class SpreadsheetModeVectorTests
     }
 
     [Theory]
+    [InlineData("COM.MICROSOFT.MODE.MULT([.A2])", 1, 2, true, "explicit local sample column")]
+    [InlineData("COM.MICROSOFT.MODE.MULT([.A2:.A2])", 2, 1, true, "authored vertical array")]
     [InlineData("COM.MICROSOFT.MODE.MULT([.A2:.A9])", 0, 1, true, "authored vertical array")]
     [InlineData("COM.MICROSOFT.MODE.MULT([.A2:.A9])", 2, 1, true, "authored vertical array")]
     [InlineData("COM.MICROSOFT.MODE.MULT([.A2:.A9])", 1, 2, false, "complete Calc formula")]

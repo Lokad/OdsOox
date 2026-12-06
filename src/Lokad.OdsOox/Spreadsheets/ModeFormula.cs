@@ -9,9 +9,7 @@ internal sealed partial class OpenFormula
     {
         if (call.Opening != 0 || !remaining.IsEmpty || !IsCalcWorksheetFormula())
         { return UnsupportedReference("MODE.SNGL requires a complete scalar worksheet formula authored by Calc."); }
-        if (call.Arguments.Count != 1
-            || SingleSheetFormulaColumn(call.Arguments[0]) is not { First.Sheet: null, Last.Sheet: null }
-                && !IsExplicitLocalModeSingleton(call.Arguments[0]))
+        if (call.Arguments.Count != 1 || !IsLocalModeColumn(call.Arguments[0]))
         { return UnsupportedReference("MODE.SNGL requires one explicit local sample column."); }
 
         var sample = Argument(call.Arguments[0]);
@@ -29,8 +27,9 @@ internal sealed partial class OpenFormula
         return result;
     }
 
-    private bool IsExplicitLocalModeSingleton((int Start, int End) argument)
+    private bool IsLocalModeColumn((int Start, int End) argument)
     {
+        if (SingleSheetFormulaColumn(argument) is { First.Sheet: null, Last.Sheet: null }) { return true; }
         var (start, end) = Unwrap(argument);
         return end == start + 1
             && tokens[start] is { ExplicitRange: true, AuthoredReference: true, ContainsAbsentWorksheet: false,
@@ -44,8 +43,7 @@ internal sealed partial class OpenFormula
         if (call.Opening != 0 || !remaining.IsEmpty || !calcProducer || namedDefinition || validationScalar || validationRange
             || authoredMatrix is not { Columns: 1, Rows: > 1 } matrix)
         { return UnsupportedReference("MODE.MULT requires a complete Calc formula in an authored vertical array."); }
-        if (call.Arguments.Count != 1
-            || SingleSheetFormulaColumn(call.Arguments[0]) is not { First.Sheet: null, Last.Sheet: null })
+        if (call.Arguments.Count != 1 || !IsLocalModeColumn(call.Arguments[0]))
         { return UnsupportedReference("MODE.MULT requires one explicit local sample column."); }
 
         var sample = Argument(call.Arguments[0]);

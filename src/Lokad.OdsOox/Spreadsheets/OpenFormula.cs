@@ -804,7 +804,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 }
                 if (scalarCell) { tokens[^1] = tokens[^1] with { ScalarCell = true }; }
                 var referenceConsumer = InnermostMappedCall()?.Name;
-                if (explicitRange && (referenceConsumer is AuthoredAggregate or "COM.MICROSOFT.MODE.SNGL" or "MULTINOMIAL" or "GCD" or "LCM" or "IRR" or "MIRR" or "FVSCHEDULE"
+                if (explicitRange && (referenceConsumer is AuthoredAggregate or "COM.MICROSOFT.MODE.SNGL" or "COM.MICROSOFT.MODE.MULT"
+                        or "MULTINOMIAL" or "GCD" or "LCM" or "IRR" or "MIRR" or "FVSCHEDULE"
                         or ToCol or ToRow or WrapCols or WrapRows or TextBefore or TextAfter or TextSplit
                     || referenceConsumer is not null && (IsVarianceTest(referenceConsumer) || IsChiSquareTest(referenceConsumer) || IsZTest(referenceConsumer))))
                 { tokens[^1] = tokens[^1] with { ExplicitRange = true }; }
