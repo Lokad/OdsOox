@@ -40,6 +40,7 @@ internal sealed partial class OpenFormula
         if (wholeCell && TryCompileProjectedOrderedValues(call) is { } projected) { return projected; }
         if (wholeCell && TryCompileLiveOrderedArea(call, reference, bounds) is { } orderedArea) { return orderedArea; }
         if (wholeCell && TryCompileLiveNumericEquality(call, reference, bounds) is { } equality) { return equality; }
+        if (wholeCell && TryCompileImplicitNumericEqualityReduction(call, reference, bounds) is { } numericReduction) { return numericReduction; }
         if (wholeCell && TryCompileCertifiedTextNumericCountIf(call, reference, bounds) is { } certified) { return certified; }
         if (wholeCell && TryCompileLiveCellCriterion(call, reference, sum, bounds, sumBounds) is { } live) { return live; }
         var predicate = CriteriaPredicate(call.Arguments[1], reference, out var predicateDepth);
@@ -173,6 +174,38 @@ internal sealed partial class OpenFormula
         var expression = GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF({CalcRegexAvailable},{calc},{excel})");
         if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
         arrayFormula = true;
+        return expression;
+    }
+
+    private string? TryCompileImplicitNumericEqualityReduction(MappedCall call, string range, FormulaArea bounds)
+    {
+        if (call.Name is not ("SUMIF" or "AVERAGEIF") || call.Arguments.Count != 2 || !IsCalcWorksheetFormula()
+            || !IsDirectLocalCriteriaArea(call.Arguments[0]) || !IsForwardCriteriaArea(bounds)
+            || (long)(bounds.Last.Row - bounds.First.Row + 1) * (bounds.Last.Column - bounds.First.Column + 1) > SheetGeometry.MaxRows
+            || ReadBareNumericCriterion(call, 1) is not { } criterion)
+        { return null; }
+
+        var scope = new LetScope("_xlpm.numeric.", nested: false);
+        var number = scope.Bind("raw", criterion.Input);
+        const string sample = "_xlpm.numeric.value";
+        const string threshold = "_xlpm.numeric.limit";
+        var match = scope.Bind("match", FutureCall("LAMBDA", [sample, threshold, BareNumericCriteriaMatch(sample, threshold)]));
+        const string selected = "_xlpm.val";
+        BindSelectedCriteriaArea(scope, range, selected, indices =>
+        {
+            var position = $"INDEX({range},{indices})";
+            return SkipBlankCriteriaCell(position, $"{match}({position},{number})");
+        }, bindCoordinates: true);
+        var reduced = CompensatedNumericReduction(selected, "_xlpm.a", average: call.Name == "AVERAGEIF", columnVector: true);
+        var withinSheetBound = $"ROWS({range})*COLUMNS({range})<={Dimension(SheetGeometry.MaxRows)}";
+        var folded = scope.Finish(reduced, logical: false, out _);
+        var excel = $"IF({withinSheetBound},{folded},#VALUE!)";
+        var native = NativeCall(call.Name, [range, criterion.Input]);
+        var result = $"IF({CalcRegexAvailable},{native},{GuardCriteriaReference($"ISREF({range})", excel)})";
+        var expression = GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF(ISERROR({criterion.Input}),{criterion.Input},{result})");
+        if (expression.Length > MaxFormulaLength - CriteriaExcelSaveLengthAllowance || !FitsNesting(expression)) { return null; }
+        arrayFormula = true;
+        context.Unsupported($"The XLSX {call.Name} retains its live numeric equality criterion. Excel can retain #REF! after a deleted range where Calc reopens with Err:504. An area with more than 1,048,576 positions after an edit returns #VALUE!.");
         return expression;
     }
 
