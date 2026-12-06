@@ -891,8 +891,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 { return null; }
                 var kind = Kind(reader, reader.GetAttribute("class", Chart));
                 var link = reader.GetAttribute("href", Xlink);
-                if (kind == SpreadsheetChartKind.Bar && link == "." || kind == SpreadsheetChartKind.Area && link == "..")
-                { return await ReadCombinationAsync(xml, kind.Value).ConfigureAwait(false); }
+                if (kind == SpreadsheetChartKind.Bar && link == "." || kind == SpreadsheetChartKind.Area && link is "." or "..")
+                { return await ReadCombinationAsync(xml, kind.Value, kind == SpreadsheetChartKind.Area && link == ".").ConfigureAwait(false); }
                 return null;
             }
             return null;
@@ -928,7 +928,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             return false;
         }
 
-        static async Task<AutomaticLegendOwner?> ReadCombinationAsync(XmlPart xml, SpreadsheetChartKind plotKind)
+        static async Task<AutomaticLegendOwner?> ReadCombinationAsync(XmlPart xml, SpreadsheetChartKind plotKind, bool singleOverlay)
         {
             var reader = xml.Reader;
             if (reader.IsEmptyElement) { return null; }
@@ -950,7 +950,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 }
                 else if (xml.Is(Chart, "plot-area"))
                 {
-                    if (!await HasCombinationSeriesAsync(xml, plotKind).ConfigureAwait(false)) { return null; }
+                    if (!await HasCombinationSeriesAsync(xml, plotKind, singleOverlay).ConfigureAwait(false)) { return null; }
                     combination = true;
                 }
                 else { await xml.SkipElementAsync().ConfigureAwait(false); }
@@ -960,7 +960,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             return null;
         }
 
-        static async Task<bool> HasCombinationSeriesAsync(XmlPart xml, SpreadsheetChartKind plotKind)
+        static async Task<bool> HasCombinationSeriesAsync(XmlPart xml, SpreadsheetChartKind plotKind, bool singleOverlay)
         {
             var reader = xml.Reader;
             if (reader.IsEmptyElement) { return false; }
@@ -973,8 +973,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 {
                     var value = reader.GetAttribute("class", Chart);
                     var kind = value is null ? plotKind : Kind(reader, value);
-                    if (kind == plotKind && !lines) { primary = true; }
-                    else if (kind == SpreadsheetChartKind.Line && primary) { lines = true; }
+                    if (kind == plotKind && !lines && (!singleOverlay || !primary)) { primary = true; }
+                    else if (kind == SpreadsheetChartKind.Line && primary && (!singleOverlay || !lines)) { lines = true; }
                     else { return false; }
                 }
                 await xml.SkipElementAsync().ConfigureAwait(false);
@@ -1339,7 +1339,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var location = reader.GetAttribute("legend-position", Chart);
                 var name = reader.GetAttribute("style-name", Chart);
                 styledLegend = name is not null;
-                if (worksheetLinked && area
+                if (area && (worksheetLinked || chartLocal)
                     && IsTransparentAreaLineLegendDock(location, reader.GetAttribute("legend-expansion", Style))
                     && name is not null && styles is not null && styles.TryGetValue(name, out var transparent)
                     && transparent.AutomaticLegend is { Transparent: true }
@@ -1423,8 +1423,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 : "A column date axis requires an automatic clustered column plot, automatic spacing or intervals in whole days, months or years, and equal worksheet ranges with a linked date format. Text categories are used.");
         }
         var retainTransparentAreaLineLegend = transparentAreaLineLegend is not null
-            && worksheetAreaLine && grouping == ChartGrouping.Standard && lineSeriesStart == 1
-            && secondaryYAxis is null && SupportsAutomaticAreaLineValueScale(yAxis?.Style);
+            && (chartLocal ? localArea && lineSeriesStart.HasValue && qualifiedLocalTable
+                : worksheetAreaLine && grouping == ChartGrouping.Standard && lineSeriesStart == 1
+                    && secondaryYAxis is null && SupportsAutomaticAreaLineValueScale(yAxis?.Style));
         if (retainTransparentAreaLineLegend && transparentAreaLineLegend is { AutomaticLegend: { } automaticLegend } transparentLegend)
         {
             transparentLegend.UsedBy |= StyleUse.Legend;
@@ -1631,7 +1632,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 && item.Trendlines is null && item.XErrorBar is null && item.YErrorBar is null);
 
         bool HasQualifiedLocalAreaLine(int firstLine) => localAreaLine && firstLine == 1 && series.Count == 2
-            && !legendSeen && secondaryYAxis is null && HasAreaLineBindings()
+            && (!legendSeen || transparentAreaLineLegend is not null) && secondaryYAxis is null && HasAreaLineBindings()
             && SupportsAutomaticZeroCrossingAreaLineScale(yAxis?.Style) && HasGeneralLocalAxis(yAxis)
             && xAxis?.Style?.Reversed != true;
 
@@ -1907,7 +1908,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (code == "0%" || (localLine || localBars) && code == "[$-409]0%");
 
         string LocalAreaDiagnostic() => lineSeriesStart.HasValue
-            ? "A chart-local area and line chart requires automatic layout, one overlapping area followed by one straight line, typed column-oriented local categories and labels, complete area values, at most one interior blank in the line, zero display for blanks, and one shared automatic value axis without a legend or series annotations. The chart is omitted."
+            ? "A chart-local area and line chart requires automatic layout, one overlapping area followed by one straight line, typed column-oriented local categories and labels, complete area values, at most one interior blank in the line, zero display for blanks, and one shared automatic value axis, without series annotations. Only a plain automatic right or wide bottom legend is supported. The chart is omitted."
             : rowSeriesStyle is not null && grouping == ChartGrouping.PercentStacked
             ? "A chart-local area chart requires an automatic percentage-stacked plot with explicit zero handling, a fixed 20% value-axis interval and 0% format, and complete nonnegative typed row-oriented data. The chart is omitted."
             : rowSeriesStyle is not null && grouping == ChartGrouping.Stacked
