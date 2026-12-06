@@ -237,8 +237,23 @@ public sealed class CollapsedBorderConversionTests
     [Fact]
     public async Task PendingRowsAndRepeatBuffersRefundEveryRefusalAndCancellation()
     {
+        // The complete fixture covers border semantics. This sweep uses the
+        // four tables that exercise every distinct admission path and request size.
         var source = await FeatureFixtureSource.ReadInputAsync("collapsed-borders.odt.xml");
-        await ConversionAdmissionAssertions.SweepAsync(source, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
+        using var input = new MemoryStream(source.Length);
+        input.Write(source);
+        using (var zip = new ZipArchive(input, ZipArchiveMode.Update, true))
+        {
+            XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0", table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+            var content = TextDocumentConversionTests.Read(zip, "content.xml");
+            var tables = content.Descendants(office + "text").Single().Elements(table + "table");
+            tables.Where(node => (string?)node.Attribute(table + "name") is not ("Crossed" or "Vertical merge" or "Repeated" or "Outer")).Remove();
+            Assert.Equal(4, tables.Count());
+            zip.GetEntry("content.xml")?.Delete();
+            using var part = zip.CreateEntry("content.xml").Open();
+            content.Save(part, SaveOptions.DisableFormatting);
+        }
+        await ConversionAdmissionAssertions.SweepAsync(input.ToArray(), TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     [Fact]
