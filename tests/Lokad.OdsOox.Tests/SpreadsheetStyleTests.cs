@@ -77,6 +77,80 @@ public sealed class SpreadsheetStyleTests
         });
     }
 
+    private const string NamedWeightDefinitions = """
+        <office:styles>
+        <style:style style:name="Normal" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style>
+        <style:style style:name="DefaultChild" style:family="table-cell" style:parent-style-name="Normal"/>
+        <style:style style:name="Parent" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style>
+        <style:style style:name="Middle" style:family="table-cell" style:parent-style-name="Parent"/>
+        <style:style style:name="Child" style:family="table-cell" style:parent-style-name="Middle"><style:text-properties fo:font-size="18pt"/></style:style>
+        <style:style style:name="Masked" style:family="table-cell" style:parent-style-name="Parent"><style:text-properties fo:font-weight="bold"/></style:style>
+        </office:styles>
+        """;
+
+    private const string NamedWeightAutomatic = """
+        <office:automatic-styles>
+        <style:style style:name="Automatic" style:family="table-cell" style:parent-style-name="Child"/>
+        <style:style style:name="AutomaticMask" style:family="table-cell" style:parent-style-name="Child"><style:text-properties fo:font-weight="normal"/></style:style>
+        <style:style style:name="AutomaticRoot" style:family="table-cell" style:parent-style-name="Parent"/>
+        </office:automatic-styles>
+        """;
+
+    [Theory]
+    [InlineData("""<table:table-row><table:table-cell table:style-name="Child" table:number-columns-repeated="2"/></table:table-row>""", "A1")]
+    [InlineData("""<table:table-row><table:table-cell table:style-name="Automatic"/></table:table-row>""", "A1")]
+    [InlineData("""<table:table-row table:default-cell-style-name="Child"><table:table-cell/></table:table-row>""", null)]
+    [InlineData("""<table:table-column table:default-cell-style-name="Child"/><table:table-row><table:table-cell/></table:table-row>""", null)]
+    public async Task AppliedNamedAncestorWeightLossIsReportedOnce(string application, string? cell)
+    {
+        var tables = """<table:table table:name="First">""" + application + """
+            </table:table><table:table table:name="Later"><table:table-row><table:table-cell table:style-name="Middle"/></table:table-row></table:table>
+            """;
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        using var strict = Package(NamedWeightDefinitions, NamedWeightAutomatic, tables);
+        using var discarded = new MemoryStream();
+        var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConversionTests.Convert(strict, discarded, budget, strictSink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        var strictDiagnostic = Assert.Single(strictSink.Diagnostics);
+        Assert.Equal(ConversionDiagnosticSeverity.Error, strictDiagnostic.Severity);
+
+        using var lossy = Package(NamedWeightDefinitions, NamedWeightAutomatic, tables);
+        using var output = new MemoryStream();
+        var lossySink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(lossy, output, new(UnsupportedContentHandling.AllowLossy), budget, lossySink, CancellationToken.None);
+        var warning = Assert.Single(lossySink.Diagnostics);
+        Assert.Equal(ConversionDiagnosticSeverity.Warning, warning.Severity);
+        Assert.Equal(strictDiagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, warning);
+        Assert.Equal(ConversionDiagnosticCode.UnsupportedContent, warning.Code);
+        Assert.Equal("First", warning.Sheet);
+        Assert.Equal(cell, warning.Cell);
+        Assert.Equal("content.xml", warning.Part);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var styles = Read(zip, "xl/styles.xml");
+        var child = Assert.Single(styles.Descendants(Main + "cellStyle"), e => (string?)e.Attribute("name") == "Child");
+        var format = styles.Descendants(Main + "cellStyleXfs").Single().Elements().ElementAt((int)child.Attribute("xfId")!);
+        var font = Indexed(styles, "fonts", "font", format, "fontId");
+        Assert.Equal("1", font.Element(Main + "b")?.Attribute("val")?.Value);
+        Assert.Null(format.Attribute("xfId"));
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
+    public async Task DefaultRootMaskedAndUnusedNamedAncestorsDoNotReportWeightLoss()
+    {
+        await WithOutput(NamedWeightDefinitions, NamedWeightAutomatic, """
+            <table:table table:name="Controls"><table:table-row>
+            <table:table-cell table:style-name="Parent"/>
+            <table:table-cell table:style-name="DefaultChild"/>
+            <table:table-cell table:style-name="Masked"/>
+            <table:table-cell table:style-name="AutomaticMask"/>
+            <table:table-cell table:style-name="AutomaticRoot"/>
+            </table:table-row></table:table>
+            """, _ => { });
+    }
+
     [Fact]
     public async Task DefaultsFollowCellThenRowThenColumnAndRichRunsUseEachBaseFont()
     {

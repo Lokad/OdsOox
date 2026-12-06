@@ -118,6 +118,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private bool reportedLinearGradient;
     private bool reportedLinearGradientBorder;
     private bool reportedLinearEllipseGradient;
+    private bool reportedNamedCellWeightInheritance;
     private readonly IMemoryReservation reservation;
     private readonly Dictionary<StyleKey, Definition> definitions = [];
     private bool defaultHasActiveRasterColor;
@@ -389,7 +390,16 @@ internal sealed class SpreadsheetStyles : IDisposable
     public CellStyleReference CellStyle(string name)
     {
         var (key, definition) = Find(StyleFamily.Cell, name);
-        return CellStyle(key, definition);
+        var style = CellStyle(key, definition);
+        if (!reportedNamedCellWeightInheritance
+            && definition.WesternBoldOwner?.NamedId is > 0 and { } owner
+            && bindings.Values[style.Id].NamedBase is > 0 and { } basis
+            && basis != owner)
+        {
+            context.Unsupported("XLSX retains the current Western font weight of an applied named cell style, but later edits to its named ancestor no longer propagate to it.");
+            reportedNamedCellWeightInheritance = true;
+        }
+        return style;
     }
 
     private CellStyleReference CellStyle(StyleKey key, Definition definition)
@@ -744,8 +754,15 @@ internal sealed class SpreadsheetStyles : IDisposable
         }
         var inherited = next.Resolved ?? Default(key.Family);
         var declared = next.Declared ?? Empty;
+        var westernBoldOwner = next.WesternBoldOwner;
         for (var index = path.Count - 1; index >= 0; index--)
         {
+            if (key.Family == StyleFamily.Cell)
+            {
+                // A local explicit weight masks the ancestor, even when both currently match.
+                if (path[index].Patch.Font.Latin.Bold is not null) { westernBoldOwner = path[index]; }
+                path[index].WesternBoldOwner = westernBoldOwner;
+            }
             inherited = inherited.Overlay(path[index].Patch);
             path[index].Resolved = inherited;
             declared = declared.Overlay(path[index].Patch);
@@ -835,6 +852,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         public string? Parent { get; } = parent;
         public string? DisplayName { get; } = displayName;
         public int? NamedId { get; set; }
+        public Definition? WesternBoldOwner { get; set; }
         public StylePatch Patch { get; } = patch;
         public RasterWatermark? Watermark { get; } = watermark;
         public StylePatch? Resolved { get; set; }

@@ -243,6 +243,9 @@ and General in XLSX. Other editors can ignore large maxima or source style scope
 Styles resolve within their declaring part and family. Cell style, parents, row, column and family
 defaults apply in that order. Omission continues lookup. `normal` and `none` reset properties.
 Cycles and missing references fail. Flattening keeps gallery names and nondefault styled blanks.
+Applied non-default named cell styles with Western font weight inherited from another
+non-default named style require loss permission. XLSX keeps the current weight. Edits
+to the ancestor stop propagating.
 
 Styling retains roman, swiss, modern, script and decorative font hints. Direct hints need a face on
 the same element. Matching names share hints within scope, and a face change clears its classification.
