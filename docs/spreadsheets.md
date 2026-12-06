@@ -1574,6 +1574,9 @@ keep the generator as a workbook application property.
   can be automatic or have a fixed zero minimum, positive fixed maximum and explicit major
   interval. Automatic layout and explicit zero display for blanks keep both series and their
   live names and values. The editor sets automatic ranges and tick labels.
+  Two or three stacked areas followed by one straight line also keep shared worksheet
+  categories and live series on one automatic linear value axis. Blank area values use
+  zero and each area adds to the stack. The line keeps its own values.
   Other axes, legends and series annotations require loss permission to omit the plot.
 - **Lines and XY scatter** accept unequal lengths. Lines can number categories.
   Scatter uses numeric axes and separate X and Y ranges, with optional reuse of

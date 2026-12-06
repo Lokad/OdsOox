@@ -1232,7 +1232,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         || localLine && (grouping == ChartGrouping.Standard || stackedLocalLine) || localScatter || stock)
                     && style?.HasThreeDimensionalProperty != true;
                 worksheetAreaLine = worksheetLinked && !chartLocal && area && qualifiedPlotAttributes && !plotVertical
-                    && grouping == ChartGrouping.Standard
+                    && grouping is ChartGrouping.Standard or ChartGrouping.Stacked
                     && style is { BlankMode: ChartBlankMode.Zero, HasThreeDimensionalProperty: false, HasUnqualifiedSeriesSource: false }
                     && style.Curve == default;
                 worksheetSecondaryLine = worksheetLine && qualifiedPlotAttributes && !plotVertical && !groupedLine
@@ -1447,17 +1447,16 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             return null;
         }
         if (area && lineSeriesStart.HasValue
-            && (!worksheetAreaLine || lineSeriesStart != 1 || series.Count != 2 || legendSeen
+            && (!worksheetAreaLine || !SupportsAreaLineSeriesLayout(lineSeriesStart.Value) || legendSeen
                 || xAxis is null || yAxis is null || secondaryXAxis is not null
-                || (secondaryYAxis is null
-                    ? yAxis.Style?.Scale is { Logarithmic: true } or { Minimum: not null } or { Maximum: not null }
-                    : secondarySeriesStart != 1)
                 || categories is not { IsRectangle: false } areaLineCategories
                 || series.Exists(item => item.Label is null || item.Values.Count != areaLineCategories.Count
                     || item.Points is not null || item.DataLabel.HasCaptionSettings || item.Marker.Symbol is not null
                     || item.Trendlines is not null || item.XErrorBar is not null || item.YErrorBar is not null)))
         {
-            context.Unsupported("An area and line chart requires automatic layout, one overlapping area followed by one straight line, equally sized worksheet ranges with shared text categories, zero display for blanks, and no legend or series annotations. The value axis can be shared and automatic. Each separate value axis must be automatic or fixed from zero with explicit major spacing. The chart is omitted.");
+            context.Unsupported(grouping == ChartGrouping.Stacked
+                ? "A stacked area and line chart requires automatic layout, two or three stacked areas followed by one straight line, shared worksheet text categories and an automatic shared value axis, zero display for blanks, and no legend or series annotations. The chart is omitted."
+                : "An area and line chart requires automatic layout, one overlapping area followed by one straight line, equally sized worksheet ranges with shared text categories, zero display for blanks, and no legend or series annotations. The value axis can be shared and automatic. Each separate value axis must be automatic or fixed from zero with explicit major spacing. The chart is omitted.");
             return null;
         }
         if (bubble && xAxis?.CategoriesSeen == true)
@@ -1571,6 +1570,26 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 ? new(wick, gain, loss) : null
         };
 
+        bool SupportsAreaLineSeriesLayout(int firstLine)
+        {
+            if (grouping == ChartGrouping.Stacked)
+            {
+                return firstLine is 2 or 3 && series.Count == firstLine + 1 && secondaryYAxis is null
+                    && SupportsAutomaticAreaLineValueScale(yAxis?.Style)
+                    && yAxis?.Style?.Crossing is null or { Kind: ChartCrossingKind.Automatic } or { Kind: ChartCrossingKind.Value, Value: 0 };
+            }
+            return firstLine == 1 && series.Count == 2 && (secondaryYAxis is null
+                ? yAxis?.Style?.Scale is not ({ Logarithmic: true } or { Minimum: not null } or { Maximum: not null })
+                : secondarySeriesStart == 1);
+        }
+
+        static bool SupportsAutomaticAreaLineValueScale(ChartStyle? style) => style is null or
+        {
+            Visible: not false, ShowLabels: not false, Reversed: not true,
+            Scale: { Logarithmic: false, Minimum: null, Maximum: null },
+            Ticks: { MajorInterval: null, MinorDivisor: null }
+        };
+
         static bool HasFixedAreaLineValueScale(ChartStyle? style) => style is
         {
             Scale: { Logarithmic: false, Minimum: 0, Maximum: > 0 },
@@ -1591,11 +1610,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
 
             static bool SupportsAutomaticOrFixedAreaLineValueScale(ChartStyle? style) => style is null
                 || style is { Visible: not false, ShowLabels: not false, Reversed: not true }
-                    && (HasFixedAreaLineValueScale(style) || style is
-                    {
-                        Scale: { Logarithmic: false, Minimum: null, Maximum: null },
-                        Ticks: { MajorInterval: null, MinorDivisor: null }
-                    });
+                    && (HasFixedAreaLineValueScale(style) || SupportsAutomaticAreaLineValueScale(style));
         }
 
         static bool HasDefaultColumnSpacing(ChartStyle? style) => style?.GapWidth is (null or 100) && style?.Overlap is (null or 0);
@@ -2382,7 +2397,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         && priceStyle.Scale is { Logarithmic: false, Minimum: not null, Maximum: not null }
                         && priceStyle is { Visible: not false, ShowLabels: not false, Reversed: not true,
                             Crossing.Kind: ChartCrossingKind.Automatic or ChartCrossingKind.Maximum };
-                    var areaLineAxis = !isX && worksheetAreaLine
+                    var areaLineAxis = !isX && worksheetAreaLine && grouping == ChartGrouping.Standard
                         && SupportsAreaLineValueAxes(primary.Style, reader.GetAttribute("style-name", Chart));
                     if ((!bars || horizontalBars) && !fixedStockAxis && !worksheetSecondaryLine
                         && !(worksheetScatter && !isX) && !areaLineAxis || other is not null)

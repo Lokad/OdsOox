@@ -24,7 +24,18 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [InlineData("legend", false)]
     [InlineData("date", false)]
     [InlineData("fixed-value", false)]
-    public async Task WorksheetAreaAndLineKeepSeparateLiveSeriesOnSharedAxes(string profile, bool supported)
+    public Task WorksheetAreaAndLineKeepSeparateLiveSeriesOnSharedAxes(string profile, bool supported)
+        => AssertWorksheetAreaLineOnOneScaleAsync(profile, supported, 1);
+
+    [Theory]
+    [InlineData("qualified", true, 2)]
+    [InlineData("qualified", true, 3)]
+    [InlineData("fixed-interval", false, 2)]
+    [InlineData("additional-line", false, 2)]
+    public Task WorksheetStackedAreasKeepCumulativeSeriesBelowAnOrdinaryLine(string profile, bool supported, int areas)
+        => AssertWorksheetAreaLineOnOneScaleAsync(profile, supported, areas);
+
+    private async Task AssertWorksheetAreaLineOnOneScaleAsync(string profile, bool supported, int areaCount)
     {
         using var source = await SpreadsheetChartTests.AlterAsync(zip =>
         {
@@ -35,6 +46,22 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             properties.SetAttributeValue(Chart + "treat-empty-cells", profile == "gap" ? "leave-gap" : "use-zero");
             var line = plot.Elements(Chart + "series").Last();
             line.SetAttributeValue(Chart + "class", "chart:line");
+            if (areaCount > 1)
+            {
+                properties.SetAttributeValue(Chart + "stacked", "true");
+                for (var index = 1; index < areaCount; index++)
+                {
+                    var column = (char)('B' + index);
+                    var areaSeries = new XElement(plot.Elements(Chart + "series").First());
+                    areaSeries.SetAttributeValue(Chart + "values-cell-range-address", $"'Chart data'.{column}2:{column}4");
+                    areaSeries.SetAttributeValue(Chart + "label-cell-address", $"'Chart data'.{column}1");
+                    line.AddBeforeSelf(areaSeries);
+                }
+                var lineColumn = (char)('B' + areaCount);
+                line.SetAttributeValue(Chart + "values-cell-range-address", $"'Chart data'.{lineColumn}2:{lineColumn}4");
+                line.SetAttributeValue(Chart + "label-cell-address", $"'Chart data'.{lineColumn}1");
+                if (profile == "additional-line") { line.AddAfterSelf(new XElement(line)); }
+            }
             var lineStyle = chart.Descendants(Style + "style").Single(e => (string?)e.Attribute(Style + "name") == "Second");
             Assert.Single(lineStyle.Elements(Style + "graphic-properties")).ReplaceWith(new XElement(Style + "graphic-properties",
                 new XAttribute(Draw + "stroke", "solid"), new XAttribute(Svg + "stroke-color", "#9a3618"),
@@ -48,11 +75,12 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 XNamespace calcChart = "http://openoffice.org/2010/chart";
                 categoryAxis.SetAttributeValue(calcChart + "axis-type", "date");
             }
-            if (profile == "fixed-value")
+            if (profile is "fixed-value" or "fixed-interval")
             {
                 var valueAxis = Assert.Single(plot.Elements(Chart + "axis"), e => (string?)e.Attribute(Chart + "dimension") == "y");
                 valueAxis.SetAttributeValue(Chart + "style-name", null);
-                SpreadsheetChartTests.StyleProperties(chart, valueAxis, "FixedAxis").SetAttributeValue(Chart + "minimum", "1");
+                var axis = SpreadsheetChartTests.StyleProperties(chart, valueAxis, "FixedAxis");
+                axis.SetAttributeValue(Chart + (profile == "fixed-value" ? "minimum" : "interval-major"), "1");
             }
             SpreadsheetChartTests.Write(zip, part, chart);
         }, Source);
@@ -79,14 +107,19 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             var column = 'B';
             foreach (var group in new[] { areas, lines })
             {
-                Assert.Equal("standard", (string?)group.Element(C + "grouping")?.Attribute("val"));
+                Assert.Equal(group == areas && areaCount > 1 ? "stacked" : "standard",
+                    (string?)group.Element(C + "grouping")?.Attribute("val"));
                 Assert.Equal(axes, group.Elements(C + "axId").Select(axis => (string?)axis.Attribute("val")));
-                var series = Assert.Single(group.Elements(C + "ser"));
-                Assert.Equal($"'Chart data'!${column}$1", Binding("tx"));
-                Assert.Equal("'Chart data'!$A$2:$A$4", Binding("cat"));
-                Assert.Equal($"'Chart data'!${column}$2:${column}$4", Binding("val"));
-                column++;
-                string Binding(string role) => Assert.Single(Assert.Single(series.Elements(C + role)).Descendants(C + "f")).Value;
+                var entries = group.Elements(C + "ser").ToArray();
+                Assert.Equal(group == areas ? areaCount : 1, entries.Length);
+                foreach (var series in entries)
+                {
+                    Assert.Equal($"'Chart data'!${column}$1", Binding("tx"));
+                    Assert.Equal("'Chart data'!$A$2:$A$4", Binding("cat"));
+                    Assert.Equal($"'Chart data'!${column}$2:${column}$4", Binding("val"));
+                    column++;
+                    string Binding(string role) => Assert.Single(Assert.Single(series.Elements(C + role)).Descendants(C + "f")).Value;
+                }
             }
         }
         else
@@ -100,7 +133,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             {
                 "gap" => "Mixed series",
                 "date" => "Unsupported XML attribute",
-                _ => "An area and line chart requires"
+                _ => areaCount > 1 ? "A stacked area and line chart requires" : "An area and line chart requires"
             };
             Assert.StartsWith(expected, diagnostic.Message, StringComparison.Ordinal);
 
