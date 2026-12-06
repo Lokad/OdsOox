@@ -189,6 +189,85 @@ public sealed class SpreadsheetCommentTests
         }
     }
 
+    [Theory]
+    [InlineData(true, "100%", null)]
+    [InlineData(false, "100%", null)]
+    [InlineData(true, "50%", null)]
+    [InlineData(true, "100%", "#a04010")]
+    public async Task CalcNoteRetainsOnlyQualifiedInheritedContinuationColor(
+        bool automaticPrefix, string opacity, string? directColor)
+    {
+        const string draw = "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
+        const string loext = "xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\"";
+        var prefixColor = automaticPrefix ? "style:use-window-font-color=\"true\"" : "";
+        var continuation = directColor is null ? "suffix" : """<text:span text:style-name="Direct">suffix</text:span>""";
+        var directStyle = directColor is null ? "" : $$"""
+            <style:style style:name="Direct" style:family="text">
+              <style:text-properties fo:color="{{directColor}}"/>
+            </style:style>
+            """;
+        using var source = SpreadsheetStyleTests.Package($$"""
+            <office:styles>
+              <style:style style:name="Default" style:family="graphic"/>
+              <style:style style:name="Note" style:family="graphic" style:parent-style-name="Default">
+                <style:text-properties {{loext}} fo:font-family="'DejaVu Sans'" fo:font-size="14pt"
+                  fo:color="#2050a0" loext:opacity="{{opacity}}"/>
+              </style:style>
+            </office:styles>
+            """, $$"""
+            <office:automatic-styles>
+              <style:style style:name="Caption" style:family="graphic" style:parent-style-name="Note"/>
+              <style:style style:name="Prefix" style:family="text">
+                <style:text-properties fo:font-family="'Liberation Sans'" fo:font-size="10pt" {{prefixColor}}/>
+              </style:style>
+              {{directStyle}}
+            </office:automatic-styles>
+            """, $$"""
+            <table:table table:name="Notes"><table:table-row>
+              <table:table-cell>{{Note($"""<text:p><text:span text:style-name="Prefix">First </text:span>{continuation}</text:p>""",
+                  draw + " draw:style-name=\"Caption\"")}}</table:table-cell>
+            </table:table-row></table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        var useNativeColor = automaticPrefix && opacity == "100%" && directColor is null;
+        const string message = "The inherited Western face, size and color are retained on the note continuation. Later edits to the named graphic style do not update this XLSX note.";
+        if (useNativeColor)
+        {
+            using var refused = new MemoryStream();
+            using var budget = new TrackingBudget(8 * 1024 * 1024);
+            var strict = new SpreadsheetConversionTests.DiagnosticSink();
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+                source, refused, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Equal(message, Assert.Single(strict.Diagnostics).Message);
+            source.Position = 0;
+        }
+        using var output = new MemoryStream();
+        using var lossyBudget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), lossyBudget, sink, CancellationToken.None);
+        if (useNativeColor) { Assert.Equal(message, Assert.Single(sink.Diagnostics).Message); }
+        else if (opacity == "50%") { Assert.Contains("opacity", Assert.Single(sink.Diagnostics).Message); }
+        else { Assert.Empty(sink.Diagnostics); }
+        output.Position = 0;
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Collection(Notes(zip).Descendants(S + "r"),
+            lead =>
+            {
+                Assert.Equal("First ", (string?)lead.Element(S + "t"));
+                Assert.Equal(automaticPrefix ? "1" : null, (string?)lead.Element(S + "rPr")?.Element(S + "color")?.Attribute("auto"));
+            },
+            suffix =>
+            {
+                Assert.Equal("suffix", (string?)suffix.Element(S + "t"));
+                Assert.Equal(useNativeColor ? "DejaVu Sans" : "Arial",
+                    (string?)suffix.Element(S + "rPr")?.Element(S + "rFont")?.Attribute("val"));
+                Assert.Equal(useNativeColor ? "FF2050A0" : directColor is null ? null : "FFA04010",
+                    (string?)suffix.Element(S + "rPr")?.Element(S + "color")?.Attribute("rgb"));
+            });
+    }
+
     [Fact]
     public async Task ResolvedOpaqueNoteFillPreservesInheritedAndExplicitColorsWithIndependentShadow()
     {

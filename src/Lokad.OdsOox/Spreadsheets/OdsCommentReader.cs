@@ -102,7 +102,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         var continuationFont = plainBody && textStyle is null
             && runs is [var prefix, { Font: var continuation }] && continuation == FontPatch.Empty
             && body.AsSpan().IndexOfAnyExceptInRange(' ', '~') < 0
-            ? styles.CalcNoteContinuationFont(graphicName, prefix.Font) : null;
+            ? styles.CalcNoteContinuationFont(graphicName, prefix.Font, graphic.GraphicTextOpaque is not false) : null;
         var retained = comments.Add(new(author ?? "", body, runs, visible, x, y, width, height, alignment ?? "Left")
         {
             ContinuationFont = continuationFont,
@@ -118,7 +118,11 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
             FillOpacity = fillColor is not null && declaredPaint.FillOpacity != 100000 ? declaredPaint.FillOpacity : null
         }, column, row, columns, rows);
         if (retained && continuationFont is not null)
-        { context.Unsupported("The inherited Western face and size are retained on the note continuation. Later edits to the named graphic style do not update this XLSX note."); }
+        {
+            context.Unsupported(continuationFont.Color is null
+                ? "The inherited Western face and size are retained on the note continuation. Later edits to the named graphic style do not update this XLSX note."
+                : "The inherited Western face, size and color are retained on the note continuation. Later edits to the named graphic style do not update this XLSX note.");
+        }
         if (retained && longOutlineDash)
         { context.Unsupported("The inherited dashed annotation outline is retained on this note. Edits to the named graphic style do not update the XLSX note."); }
         if (retained && solidOutline && !nativeOutlineColor)

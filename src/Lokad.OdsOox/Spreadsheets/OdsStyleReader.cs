@@ -292,8 +292,9 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                     {
                         var opacity = OdfOpacity.Read(value, context);
                         // Calc saves zero with its automatic-color selector.
-                        if (opacity != 100000 && !(opacity == 0 && font.AutomaticColor == true))
-                        { UnsupportedProperty(); }
+                        var opaque = opacity == 100000 || opacity == 0 && font.AutomaticColor == true;
+                        if (family == StyleFamily.Graphic) { patch = patch with { GraphicTextOpaque = opaque }; }
+                        if (!opaque) { UnsupportedProperty(); }
                     }
                     else if (ns == Style && name == "text-underline-style")
                     {

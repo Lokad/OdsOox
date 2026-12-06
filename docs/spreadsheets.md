@@ -1754,8 +1754,10 @@ require loss permission. With multiple notes on a cell, only the first survives.
   grow note height.
 - **Inherited text font.** With loss permission, a Calc note can keep the named
   Note style's Western face and size above 10 pt in the plain ASCII text after
-  an explicit Liberation Sans 10 pt prefix in the same paragraph. XLSX stores
-  the continuation as run formatting, and new notes use destination defaults.
+  an explicit Liberation Sans 10 pt prefix in the same paragraph. A prefix with
+  explicit automatic color also lets the continuation keep an opaque RGB text
+  color from that owner. XLSX stores the continuation as run formatting. New notes
+  use destination defaults.
 
 ## Validation and filters
 

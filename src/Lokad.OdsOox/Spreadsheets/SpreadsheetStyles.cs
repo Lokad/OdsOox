@@ -66,6 +66,7 @@ internal sealed record StylePatch
     public string? NoteOutlineDash { get; init; }
     public bool ClearsNoteStartMarker { get; init; }
     public bool HasNoteEndMarker { get; init; }
+    public bool? GraphicTextOpaque { get; init; }
     public bool? Decorative { get; init; }
     public bool HasUnsupportedTextBoxSizing { get; init; }
     public double? FixedRowHeight => Optimal == true ? null : Height;
@@ -99,6 +100,7 @@ internal sealed record StylePatch
         NoteOutlineDash = child.NoteOutlineDash ?? NoteOutlineDash,
         ClearsNoteStartMarker = child.ClearsNoteStartMarker || ClearsNoteStartMarker,
         HasNoteEndMarker = child.HasNoteEndMarker || HasNoteEndMarker,
+        GraphicTextOpaque = child.GraphicTextOpaque ?? GraphicTextOpaque,
         Decorative = child.Decorative ?? Decorative,
         HasUnsupportedTextBoxSizing = HasUnsupportedTextBoxSizing || child.HasUnsupportedTextBoxSizing
     };
@@ -260,7 +262,7 @@ internal sealed class SpreadsheetStyles : IDisposable
             && owner.Parent == "Default"
             && owner.Patch.NoteOutlineDash == noteOutlineDash;
 
-    public FontPatch? CalcNoteContinuationFont(string? graphicName, FontPatch prefix)
+    public FontPatch? CalcNoteContinuationFont(string? graphicName, FontPatch prefix, bool opaqueText)
     {
         if (!calcProducer || graphicName is null
             || !definitions.TryGetValue(new(StyleFamily.Graphic, StyleScope.ContentAutomatic, graphicName), out var child)
@@ -270,16 +272,19 @@ internal sealed class SpreadsheetStyles : IDisposable
         { return null; }
 
         var first = prefix.Latin;
+        var ownerFont = owner.Patch.Font;
+        var color = ownerFont.Color;
         if (first is not { Size: 10, Bold: null, Italic: null }
-            || prefix != (FontPatch.Empty with { Latin = first })
+            || color is not null && (!opaqueText || prefix.AutomaticColor != true)
+            || prefix != (FontPatch.Empty with { Latin = first, AutomaticColor = color is null ? null : true })
             || western is not { Bold: null, Italic: null }
-            || owner.Patch.Font != (FontPatch.Empty with { Latin = western, Asian = owner.Patch.Font.Asian, Complex = owner.Patch.Font.Complex }))
+            || ownerFont != (FontPatch.Empty with { Latin = western, Asian = ownerFont.Asian, Complex = ownerFont.Complex, Color = color }))
         { return null; }
         var firstFace = first.Name;
         if (first.Alias is { } alias && TryFontFace(first.StylesDocument, alias, out var hint)) { firstFace = hint.Name; }
         if (firstFace != "Liberation Sans") { return null; }
 
-        return FontPatch.Empty with { Latin = FontProfile.Empty with { Name = face, Size = western.Size } };
+        return FontPatch.Empty with { Latin = FontProfile.Empty with { Name = face, Size = western.Size }, Color = color };
     }
 
     public DrawingLinearGradient? MatchShapeGradient(string? graphic, string? paragraph)
