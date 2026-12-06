@@ -1969,12 +1969,12 @@ C3–C6, C65, DL and #9–#11 envelopes. Standard measurements also identify #9�
 | Length | Each encoded variant allows 255 UTF-16 units. With loss permission, truncation warns and stops between commands and Unicode scalars. |
 
 Calc automatic header and footer styles retain superscript (`101% 58%`), subscript
-(`-101% 58%`) and baseline reset (`0% 100%`). Other positions, Latin font fallback in live
-names and dates, fractional sizes, automatic color, images, tables, dynamic sizing or spacing,
-borders and painted backgrounds need loss permission. The automatic reserve uses the
-larger minimum height or gap. At 100% without fitting, one ordinary line with zero
-minimum and gap reserves space at its largest font. Edit results can reflow. Transparent
-backgrounds and empty image resets are accepted.
+(`-101% 58%`) and baseline reset (`0% 100%`). Other positions, Latin fallback for live
+names and dates, fractional sizes, automatic color, images, tables, dynamic sizing
+or spacing, borders and painted backgrounds need loss permission. The automatic
+reserve uses the larger minimum height or gap. At 100% without fitting, one ordinary line
+with zero minimum and gap reserves space at its largest font. Edits can reflow.
+Transparent backgrounds and empty image resets are accepted.
 
 Printer defaults accept empty `PrinterName` and `PrinterSetup`, enabled `AllowPrintJobCancel`
 and disabled `PrinterPaperFromSetup`. Other values need loss permission.
@@ -2013,24 +2013,29 @@ loss permission, and out-of-bounds rectangles fail.
 
 ### Workbook settings
 
-Explicit Excel A1 string references and scalar worksheet `INDIRECT` stay active. Other explicit
-modes require loss permission. Calc retains its combined A1 and Excel R1C1 modes. Combined A1
-accepts both sheet separators, and other editors can reject dots in reference text. Excel R1C1
-mode uses explicit R1C1 arguments in scalar `INDIRECT` and generated reference formulas.
+Explicit Excel A1 string references and scalar worksheet `INDIRECT` stay active. Other
+explicit modes need loss permission. Calc retains its combined A1 and Excel R1C1
+modes. Combined A1 accepts both sheet separators. Other editors can reject dots in
+reference text. Excel R1C1 mode uses explicit R1C1 arguments in scalar `INDIRECT` and
+generated reference formulas.
 
-- `ScriptConfiguration` keeps workbook (`*doc*`) and sheet `CodeName` independently of display names.
-  Empty or unassigned names stay absent. Identifiers allow 31 UTF-16 units. Incompatible names and
-  case-insensitive collisions warn and are omitted. Missing sheet bindings, duplicates and malformed
-  scalars fail. Macro projects are unsupported.
-- `LinkUpdateMode` keeps never-update (0), automatic (2) or application-selected (3). Forced prompt
-  (1) falls back to the application setting with loss permission. Conversion leaves links unopened.
-  Pinned Calc reports application-selected mode on import.
-- Nonpositive `ImagePreferredDPI` integers disable resolution. Positive values need loss permission.
-  Native save defaults disable `EmbedFonts`, `IsDocumentShared` and `EmbedOnlyUsedFonts` and enable
-  all three script selectors. Opposite values and embedded font assets need loss permission.
-- `LoadReadonly` is independent of the modify verifier, sheet protection and calculation. Nonzero
-  legacy 16-bit `ModifyPasswordHash` keeps the verifier under reservation name `Unknown`. Zero omits
-  it. Other forms keep the recommendation with loss permission. Cells remain unencrypted.
+- `ScriptConfiguration` keeps workbook (`*doc*`) and sheet `CodeName` independently
+  of display names. Empty or unassigned names stay absent. Identifiers allow
+  31 UTF-16 units. Incompatible names and case-insensitive collisions warn and are
+  omitted. Missing sheet bindings, duplicates and malformed scalars fail. Macro
+  projects are unsupported.
+- `LinkUpdateMode` keeps never-update (0), automatic (2) or application-selected (3).
+  Forced prompt (1) falls back to the application setting with loss permission.
+  Conversion leaves links unopened. Pinned Calc reports application-selected mode
+  on import.
+- Nonpositive `ImagePreferredDPI` disables resolution. Positive values need loss
+  permission. Native save defaults disable `EmbedFonts`, `IsDocumentShared` and
+  `EmbedOnlyUsedFonts` and enable all three script selectors. Opposite values and
+  embedded fonts need loss permission.
+- `LoadReadonly` is independent of modify verification, sheet protection and
+  calculation. Nonzero legacy 16-bit `ModifyPasswordHash` retains the verifier under
+  reservation name `Unknown`. Zero omits it. Other forms keep the recommendation
+  with loss permission. Cells remain unencrypted.
 
 [Editor save settings](properties.md#editor-save-settings) and [package previews](properties.md#package-thumbnails).
 

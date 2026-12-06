@@ -917,29 +917,27 @@ add a caret paragraph to an empty story.
 ### Stacked changes
 
 A once-used inline deletion can preserve an earlier insertion in the same Writer
-record. Body and surviving note content can contain plain text, complete bookmark
-ranges, named spans, direct web links and links to live bookmarks. One range can
-surround one or two named spans in otherwise plain text. Mixed spans require
+record. Body and surviving note content can retain plain text, complete bookmark
+ranges, named spans, direct web links and links to live bookmarks. In otherwise
+plain text, one range can wrap one or two named spans. Mixed spans require
 non-whitespace text. One named span in a surviving note can include explicit spaces
-between words. Rejecting the deletion restores the content and exposes the
-insertion for separate review. Other attachments need loss permission for omitted history.
+between words. Reject the deletion to restore the content and review the insertion
+separately. Other attachments need loss permission for omitted history.
 
-With loss permission, a hyperlink containing only the three revision markers can
-retain the deleted link and both attributions when the live and historical destinations and link styles
-match. Deleted content can include plain text, spaces and sibling named spans.
-An interior deletion point can retain one live named span on either side and a
-direct tab or manual break between historical runs. Word can review the earlier
-insertion in separate fragments. After DOCX reopen, Writer can extend the live link onto following text
-when it accepts the deletion, truncate surviving or restored destinations, or
-flatten restored footnote styles.
+With loss permission, a hyperlink containing only the three revision markers keeps
+the deleted link and both attributions when both destinations and link styles match.
+History supports plain text, spaces and sibling named spans. An interior deletion point
+allows a live named span on each side and a direct tab or break between historical runs. Word can review the prior insertion in
+fragments. After DOCX reopen, Writer can extend a live link onto following text on
+acceptance, truncate surviving or restored destinations, or flatten restored
+footnote styles.
 
-A saved prior text style can retain an earlier insertion within a formatting
-record. A missing prior style fails. A once-used inline deletion can retain an
-earlier format change for one styled fragment between adjacent reviews sharing the
-prior style, author and date. Writer rejection restores the text with formatting
-review pending. Other formatting attachments need loss permission. A character
-format change in one ordinary paragraph restores prior properties and can produce
-separate run and paragraph-mark revisions.
+A saved prior text style can keep an earlier insertion within a formatting record.
+Missing prior styles fail. A once-used inline deletion can keep prior formatting
+review for one styled fragment between adjacent reviews with matching prior style,
+author and date. Writer rejection restores text with that review pending. Other formatting
+attachments need loss permission. A character-format change in one ordinary
+paragraph restores prior properties and can yield separate run and mark revisions.
 
 ### Structure and stories
 
@@ -971,36 +969,37 @@ separate run and paragraph-mark revisions.
 
 ### Anchors in deletions
 
-An ordinary inline body deletion can keep static string getters in plain text and direct
-named spans. A once-used deletion can bind contained bookmark points and ranges around
-plain and styled text when all its getters and bookmarks qualify. Nested and overlapping
-ranges keep their endpoints. Word can expose an empty pending range or keep a boundary
-point on acceptance. Dangling references, crossing markers and other variable bindings
+An ordinary inline body deletion can keep static string getters in plain text and
+direct named spans. A once-used deletion can bind contained bookmark points and ranges
+around both when all getters and bookmarks qualify. Nested and overlapping ranges
+keep endpoints. Word can expose an empty pending range or keep a boundary point
+on acceptance. Dangling references, crossing markers and other variable bindings
 need loss permission.
 
-With loss permission, a once-used inline body deletion keeps footnotes and endnotes
-among plain text or direct named spans. A named span can wrap one anchor and keeps its
-formatting directly if a separate reference style applies. Restored notes retain named
-lists, unnumbered continuations, numbering restarts and up to nine inherited levels.
+With loss permission, a once-used inline body deletion keeps footnotes and
+endnotes in plain text or direct named spans. One span can wrap one anchor and keep
+direct formatting when a separate reference style applies. Restored notes retain
+named lists, unnumbered continuations, restarts and up to nine inherited levels.
 Word restores tables with direct rows and unmerged text cells. Writer can drop them.
 
-Note paragraphs keep two levels of named spans, spaces, tabs, line breaks, direct
-HTTP(S) and retained bookmark links, live body bookmark text references and document-wide
-string getters. Direct citations to surviving notes stay live in Word. Writer can keep
-the citation cache and discard the field. Direct decimal page counts update with
-pagination, and Word can save a provisional count. Inline PNG, JPEG and SVG keep
-editable dimensions and note-local relationships. SVG can keep a following raster
-alternative. Unresolved cross-references and formula displays keep their caches.
+Note paragraphs keep two named-span levels, spaces, tabs, line breaks, direct
+HTTP(S) and retained bookmark links, live body bookmark text references and
+document-wide string getters. Direct citations to surviving notes stay live in Word.
+Writer can keep the cache and drop the citation field. Direct decimal page counts
+update with pagination and Word can save a provisional count. Inline PNG, JPEG
+and SVG retain editable dimensions and note-local relationships. SVG can keep a
+following raster alternative. Unresolved cross-references and formula displays use
+their caches.
 
 Custom marks allow one to ten UTF-16 units without whitespace or controls.
-References, bodies and text share one review action. Word can count pending automatic
-notes when numbering later notes. Writer can lose custom marks when reopening ODT
-history or retain them as separate DOCX text. Ambiguous historical placeholder
-references use caches with loss permission.
+References, bodies and text share one review action. Word can count pending
+automatic notes when numbering later notes. Writer can lose custom marks on ODT
+reopen or keep them as separate DOCX text. Ambiguous historical placeholders use
+caches with loss permission.
 
-A plain deletion can also keep one interior point comment and one static string getter
-in either order. Word can retain the historical cache after a variable edit and rejection.
-Writer can split the imported deletion into separate actions.
+A plain deletion can keep one interior point comment and one static string getter
+in either order. Word can retain the historical cache after a variable edit and
+rejection. Writer can split the imported deletion into separate actions.
 
 ### Recording and fallback
 
