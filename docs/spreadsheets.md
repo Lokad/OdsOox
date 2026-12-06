@@ -1141,7 +1141,7 @@ same shape.
 | Ordered threshold and numeric literal | `COUNTIFS`, `SUMIFS`, `AVERAGEIFS` and Calc extrema aliases accept equal-height direct local columns. `AVERAGEIFS` accepts either criterion order. |
 | Two or three ordered thresholds | All five functions accept aligned direct local multi-cell areas and matching values where needed. `SUMIFS`, `AVERAGEIFS`, `MINIFS` and `MAXIFS` also accept one ordered threshold over equal-height direct local columns. |
 | Foreign ranges with ordered thresholds | Standalone value reductions accept aligned direct areas on other sheets with two local thresholds. `MINIFS` and `MAXIFS` also accept three. |
-| Ordered singletons | All five functions accept three ordered thresholds over local one-cell ranges with explicit identical relative endpoints. `SUMIFS` and `AVERAGEIFS` also accept two. |
+| Ordered singletons | All five functions accept two or three ordered thresholds over local one-cell ranges with explicit identical relative endpoints. |
 | Two bare thresholds or one bare and one ordered | All five standalone Calc functions accept aligned direct local multi-cell areas. Bare `N(cell)` and mixed thresholds may name direct cells on any workbook sheet. Mixed criteria work in either order with aligned direct multi-cell ranges on any workbook sheet. With two bare thresholds, `COUNTIFS` accepts foreign criteria areas, and `SUMIFS` and `AVERAGEIFS` accept a foreign value area with local criteria areas. |
 
 Live Calc value reductions skip blanks and text and count logicals as 1/0. A separate

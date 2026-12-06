@@ -817,10 +817,10 @@ internal sealed partial class OpenFormula
         if (calcProducer && liveFirst && ReadLiveOrderedCriterion(call, first + 3) is { } second)
         {
             // The column reduction already handles a live collapse to one row.
-            var singleton = !columns && call.Name is ("SUMIFS" or "AVERAGEIFS") && IsCalcWorksheetFormula()
-                && IsExplicitLocalRelativeSingleton(call.Arguments[0])
+            var singleton = !columns && IsCalcWorksheetFormula()
                 && IsExplicitLocalRelativeSingleton(call.Arguments[first])
-                && IsExplicitLocalRelativeSingleton(call.Arguments[first + 2]);
+                && IsExplicitLocalRelativeSingleton(call.Arguments[first + 2])
+                && (first == 0 || IsExplicitLocalRelativeSingleton(call.Arguments[0]));
             var area = columns || singleton ? null : AlignedOrderedCriteriaArea(call, first, allowQualified: first != 0);
             if (columns || singleton || area is not null)
             {
@@ -909,6 +909,8 @@ internal sealed partial class OpenFormula
         if (second.Reference.Contains('!')) { return null; }
         var hasValues = offset != 0;
         var nativePriority = call.Name is "AVERAGEIFS" or MinIfs or MaxIfs;
+        var authoredSingleton = alignedArea is null && IsExplicitLocalRelativeSingleton(call.Arguments[offset])
+            && (third is not null || call.Name is "COUNTIFS" or MinIfs or MaxIfs);
         var firstRange = TokenText(call.Arguments[offset]);
         var secondRange = TokenText(call.Arguments[offset + 2]);
         var valid = bindAreaCoordinates ? "_xlpm.zv" : "_xlpm.keyvalid";
@@ -993,7 +995,10 @@ internal sealed partial class OpenFormula
         {
             // Let Calc order missing criteria and threshold errors natively. Keep the explicit
             // reference fallback when a deleted value range can reopen as an unknown function.
-            expression = $"IF(IFERROR(AND({CalcRegexAvailable},{valueReference}),FALSE()),{native},{expression})";
+            var calcReferences = authoredSingleton
+                ? $"{valueReference},ISREF({first.Reference}),ISREF({second.Reference})"
+                : valueReference;
+            expression = $"IF(IFERROR(AND({CalcRegexAvailable},{calcReferences}),FALSE()),{native},{expression})";
         }
         if (alignedArea is not null)
         {
@@ -1007,7 +1012,6 @@ internal sealed partial class OpenFormula
         var qualifiedExtremum = call.Name is (MinIfs or MaxIfs)
             && (values.Contains('!') || firstRange.Contains('!') || secondRange.Contains('!')
                 || third is { } pair && pair.Range.Contains('!'));
-        var authoredSingleton = third is not null && alignedArea is null && IsExplicitLocalRelativeSingleton(call.Arguments[offset]);
         var lengthLimit = bindAreaCoordinates || qualifiedExtremum || authoredSingleton
             ? MaxFormulaLength - CriteriaExcelSaveLengthAllowance : MaxFormulaLength;
         if (expression.Length > lengthLimit)

@@ -459,6 +459,47 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("COUNTIFS", false, "SUMPRODUCT(")]
+    [InlineData("COUNTIFS", true, "SUMPRODUCT(")]
+    [InlineData("MINIFS", false, "MIN(")]
+    [InlineData("MINIFS", true, "MIN(")]
+    [InlineData("MAXIFS", false, "MAX(")]
+    [InlineData("MAXIFS", true, "MAX(")]
+    public async Task CalcPairedOrderedCountAndExtremaKeepExplicitSingletonRangesLive(string function, bool reverse, string reduction)
+    {
+        const string lower = """"[.A2:.A2];">="&N([.F2])"""";
+        const string upper = """"[.B2:.B2];"<="&N([.F3])"""";
+        var first = reverse ? upper : lower;
+        var second = reverse ? lower : upper;
+        var count = function == "COUNTIFS";
+        var call = count ? $"COUNTIFS({first};{second})" : $"COM.MICROSOFT.{function}([.C2:.C2];{first};{second})";
+        using var input = Input(call);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Contains("retains", Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.Contains($"IF(IFERROR(ISREF({(reverse ? "F2" : "F3")}),FALSE()),IF(ISERROR(", formula.Value);
+        Assert.Contains(reduction, formula.Value);
+        if (!count)
+        {
+            var firstThreshold = reverse ? "F3" : "F2";
+            var lastThreshold = reverse ? "F2" : "F3";
+            Assert.Contains($"ISREF(C2:C2),ISREF({firstThreshold}),ISREF({lastThreshold})", formula.Value, StringComparison.Ordinal);
+        }
+        Assert.True(formula.Value.Length <= 8096);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("MINIFS", "MIN")]
     [InlineData("MAXIFS", "MAX")]
     public async Task CalcExtremaKeepPairedOrderedCriteriaAndExplicitSingletonResults(string function, string reduction)
