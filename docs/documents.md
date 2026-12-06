@@ -460,21 +460,20 @@ Breaks, whitespace, formatting and hidden marks stay editable.
 
 ### Links and bookmarks
 
-Links keep labels, formatting, whitespace, tooltips, target frames and supported on-request, new
-and replace behavior. Repeated destinations share relationships. Relative links escaping the source
-package rebase to the target package. Targets stay unopened. Word’s Hyperlink style keeps the opaque
-color and single underline of ordinary Writer body links that declare Internet Link. Explicit span
-paint stays separate.
+Links keep labels, formatting, whitespace, tooltips, target frames and supported on-request,
+new and replace behavior. Repeated targets share relationships. Relative links leaving the
+source package rebase to the target package. Targets stay unopened. Word’s Hyperlink style
+carries opaque color and a single underline for ordinary Writer body links that declare
+Internet Link. Explicit span paint stays separate.
 
-Point and range bookmarks support forward links and overlapping or cross-paragraph ranges in one
-story. Safe ASCII names up to 40 characters survive. Renaming and collision resolution are
-deterministic. Internal links update. External deep links need the converted name. Self-links target
-the document start. Duplicate or unbalanced identities fail.
+Point and range bookmarks support forward links and overlapping or cross-paragraph ranges
+within one story. Safe ASCII names up to 40 characters survive. Other names and collisions
+are renamed deterministically. Internal links update, external deep links need the converted
+name, and self-links target the document start. Duplicate or unbalanced identities fail.
 
-Unmapped package/object/heading fragments, XML-ID/RDF semantics, named anchors,
-automatic activation, and visited styles require loss permission and keep the
-label. Tooltips over 260 characters and frame names over 255 are omitted with
-warnings.
+Unmapped package, object or heading fragments, XML-ID/RDF semantics, named anchors,
+automatic activation and visited styles keep labels with loss permission. Tooltips over
+260 characters and frame names over 255 are omitted with warnings.
 
 ## Lists, headings and tables
 
@@ -623,38 +622,37 @@ axis. Ends attach at ordinary sibling rectangles' side midpoints. Explicit sides
 allow two twips per axis of Writer rounding. Inferred sides need a unique match within
 0.01 mm per axis. Word reroutes after edits. Writer import can lose attachments.
 
-With loss permission, unqualified routing distances or endpoints keep saved routes
-and qualified sites. Standalone connectors become editable straight lines and qualified
-single open paths become freeforms, including cubics outside the presets. Both
-detached forms lose routing and attachments. Writer inline paths can use the saved
-baseline for missing starts when end displacement agrees. Two standard rectangle sites
-in one paragraph can establish a shared translation for free-floating paths with fixed paragraph offsets.
-Square-wrapped paths can overhang horizontally on fixed-margin single-column pages.
-Unsupported routes warn and are omitted.
+With loss permission, unqualified routing distances or ends keep saved routes and
+qualified sites. Standalone connectors become editable straight lines. Qualified single
+open paths become freeforms, including cubics outside presets. Both forms lose routing
+and attachments. Writer inline paths can use the saved baseline for missing starts when
+end displacement agrees. Two standard rectangle sites in one paragraph can establish
+a shared translation for free-floating paths with fixed paragraph offsets. Square-wrapped
+paths can overhang horizontally on fixed-margin single-column pages. Unsupported routes
+are omitted with a diagnostic.
 
-Text frames keep fixed width, fixed or content-sized height, inline or floating
-placement, solid backgrounds, uniform borders and padding. Fixed frames can join
-groups. Stories keep supported paragraphs, lists, tables, links and inline pictures.
-With loss permission, pictures attached directly to a fixed run-through frame keep
-offsets from its edge, content area or horizontal margins when insets are known.
-A visible uniform border contributes its width when it replaces a drawing stroke.
-Pictures on the frame's side of body text share a resizable, editable group with
-native stacking. Separate layers with explicit paragraph offsets stay anchored
-when the frame moves. Other floating pictures become inline with loss permission,
-in a separate paragraph when standalone.
+Text frames keep fixed width, fixed or content-sized height, inline or floating placement,
+solid backgrounds, uniform borders and padding. Fixed frames can join groups. Stories keep
+supported paragraphs, lists, tables, links and inline pictures. With loss permission,
+pictures directly attached to a fixed run-through frame keep edge, content-area or
+horizontal-margin offsets when insets are known. A visible uniform border supplies its
+width when it replaces a drawing stroke. Pictures on the frame's side of body text share
+an editable, resizable group with native stacking. Explicit paragraph offsets keep
+separate layers anchored when the frame moves. With loss permission, other floating
+pictures become inline, in separate paragraphs when standalone.
 
-In a single-column body, Word sizes unbounded nonwrapping frames using available
-width and font metrics. Lossy sizing keeps content and editability. Fixed-width
-frames wrap nonwrapping text. Variable width bounds, tables or manual line breaks
-in automatic-width frames, and `FrameAutowidthWithMorePara` also warn. With that rule,
-frames with multiple paragraphs use the container width. Equal positive bounds can
-fix width or height. Auto-height needs a positive extent for text and padding. With
-loss permission, it omits caps and uses positive minima as initial heights.
+In a single-column body, Word sizes unbounded nonwrapping frames using available width
+and font metrics. Lossy sizing keeps content editable. Fixed-width frames wrap nonwrapping
+text. Variable width bounds, tables or manual breaks in automatic-width frames, and
+`FrameAutowidthWithMorePara` warn. That rule gives multi-paragraph frames the container
+width. Equal positive bounds can fix width or height. Auto-height needs a positive extent
+for text and padding. With loss permission, it drops caps and uses positive minima as
+initial heights.
 
-Named fixed-size floating frames form editable chains within the body or a single
-header or footer. Continuations may have an empty placeholder paragraph. With loss
-permission, unmapped chains keep separate stories and repeated linked frames bind
-only the first expanded copy. Nested text boxes require loss permission.
+Named fixed-size floating frames form editable chains within the body or one header or
+footer. Continuations may use an empty paragraph. With loss permission, unmapped chains
+keep separate stories and repeated links bind only the first expanded copy. Nested text
+boxes require loss permission.
 
 ### Equations
 
