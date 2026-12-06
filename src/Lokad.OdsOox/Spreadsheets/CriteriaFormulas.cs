@@ -767,8 +767,7 @@ internal sealed partial class OpenFormula
 
     private FormulaArea? AlignedOrderedCriteriaArea(MappedCall call, int offset)
     {
-        if (offset != 0 && (call.Name is not (MinIfs or MaxIfs)
-            || !IsBoundedAlignedCriteriaArea(call.Arguments[offset], call.Arguments[0])))
+        if (offset != 0 && !IsBoundedAlignedCriteriaArea(call.Arguments[offset], call.Arguments[0]))
         { return null; }
 
         return AlignedCriteriaArea(call.Arguments[offset], call.Arguments[offset + 2]);
@@ -799,7 +798,10 @@ internal sealed partial class OpenFormula
         // A standalone third comparator lives in one private LAMBDA. Its bindings
         // need no invocation index, leaving room for longer worksheet addresses.
         var prefix = third is null ? CalendarPrefix(call, "_xlpm.c.", nested: true) : "_xlpm.c.";
-        var scope = new LetScope(prefix, nested: true);
+        var compactArea = alignedArea is not null && call.Name is ("SUMIFS" or "AVERAGEIFS");
+        var binding = 0;
+        Func<string>? allocateName = compactArea ? () => "_xlpm.g" + Dimension(++binding) : null;
+        var scope = new LetScope(prefix, nested: true, allocateName);
         var raw = scope.Bind("raw", rawParameter);
         var rendered = scope.Bind("t.text", BindCalcNumberText(scope, "t.", raw, pointwise: false, out var integral));
         var threshold = scope.Bind("threshold", BindOrderedCriteriaThreshold(scope, raw, rendered, integral));
@@ -812,7 +814,7 @@ internal sealed partial class OpenFormula
             ? CompileCriteriaGroupReduction(call.Name, selected, values, data)
             : $"SUMPRODUCT({selected})";
         var excel = alignedArea is { } area
-            ? hasValues ? CompileAreaExtremum() : $"_xlfn.LET({matcher},{predicate},{MapCriteriaAreaCount(firstRange, area, MatchGroup)})"
+            ? hasValues ? CompileAreaReduction() : $"_xlfn.LET({matcher},{predicate},{MapCriteriaAreaCount(firstRange, area, MatchGroup)})"
             : $"_xlfn.LET({matcher},{predicate},{selected},{MatchGroup(null)},{reduction})";
         var size = hasValues ? $",ROWS({values})=ROWS({firstRange})" : "";
         if (alignedArea is not null)
@@ -889,13 +891,23 @@ internal sealed partial class OpenFormula
             : $"The XLSX {call.Name} formula retains #REF! for a deleted criteria range and #VALUE! for unequal ranges. Calc can reopen the ODS with Err:504 and reports Err:502 for unequal ranges. Lossy conversion retains both live criteria.");
         return expression;
 
-        string CompileAreaExtremum()
+        string CompileAreaReduction()
         {
-            var outer = new LetScope("_xlpm.", nested: false);
+            var outer = new LetScope("_xlpm.", nested: false, allocateName);
             outer.BindName(matcher, predicate);
             const string samples = "_xlpm.val";
-            BindSelectedCriteriaArea(outer, values, samples, MatchGroup, bindCoordinates: false);
-            return outer.Finish(CompileSelectedCriteriaAreaReduction(call.Name, samples, compactVector: false), logical: false, out _);
+            var extremum = call.Name is MinIfs or MaxIfs;
+            if (extremum)
+            {
+                BindSelectedCriteriaArea(outer, values, samples, MatchGroup, bindCoordinates: false);
+            }
+            else
+            {
+                // Bind each mask once over its direct area, then flatten the matching values in Calc traversal order.
+                outer.BindName(selected, MatchGroup(null));
+                BindSelectedCriteriaArea(outer, values, samples, indices => $"INDEX({selected},{indices})", bindCoordinates: false);
+            }
+            return outer.Finish(CompileSelectedCriteriaAreaReduction(call.Name, samples, compactVector: !extremum), logical: false, out _);
         }
 
         string MatchGroup(string? indices)

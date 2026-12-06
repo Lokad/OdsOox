@@ -344,7 +344,6 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
 
     [Theory]
     [InlineData("""SUMIFS([.$XFC$1048569:.$XFC$1048576];[.$XFA$1048569:.$XFA$1048576];">="&N([.$XFD$1048575]);[.$XFB$1048569:.$XFB$1048576];"<="&N([.$XFD$1048576]))""")]
-    [InlineData("""SUMIFS([.A4:.H4];[.A2:.H2];">="&N([.F5]);[.A3:.H3];"<="&N([.F6]))""")]
     public async Task CalcSumIfsOutsidePairedOrderedProfileKeepsTheOriginalDiagnosticAndCache(string source)
     {
         const string message = "Criteria expressions require a literal number, logical value or string; dynamic criteria are omitted.";
@@ -945,6 +944,42 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Contains($"SUM(_xlfn.MAP(_xlfn.SEQUENCE({dimension}(", formula.Value);
         Assert.Contains("=COLUMNS(", formula.Value);
         Assert.Contains("ISBLANK(INDEX(", formula.Value);
+        if (laterSize is not null) { Assert.Contains(laterSize, formula.Value); }
+        Assert.True(formula.Value.Length <= 8192);
+    }
+
+    [Theory]
+    [InlineData("""SUMIFS([.A4:.H4];[.A2:.H2];">="&N([.F5]);[.A3:.H3];"<="&N([.F6]))""", null, null)]
+    [InlineData("""AVERAGEIFS([.A2:.C3];[.A4:.C5];">="&N([.H2]);[.A6:.C7];"<"&N([.H3]);[.A8:.C9];"<="&N([.H4]))""", null, "COLUMNS(A6:C7)=COLUMNS(A8:C9)")]
+    [InlineData("""SUMIFS([.A2:.B3];[.A4:.C5];">="&N([.H2]);[.A6:.C7];"<"&N([.H3]))""", "Multiple-criteria ranges must have identical row and column counts.", null)]
+    [InlineData("""1+AVERAGEIFS([.A2:.C2];[.A3:.C3];">="&N([.H2]);[.A4:.C4];"<"&N([.H3]))""", "dynamic criteria are omitted", null)]
+    public async Task CalcOrderedSumAndAverageKeepSeparateSelectedAreas(string source, string? omittedDiagnostic, string? laterSize)
+    {
+        using var input = Input(source);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+        if (omittedDiagnostic is not null)
+        {
+            Assert.Null(cell.Element(S + "f"));
+            Assert.Contains(omittedDiagnostic, Assert.Single(sink.Diagnostics).Message);
+            return;
+        }
+
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.Contains("_xlfn.MAP(", formula.Value);
+        Assert.Contains("_xlfn.REDUCE(", formula.Value);
+        Assert.Contains("MATCH(1,--ISERROR(_xlpm.val),0)", formula.Value);
+        Assert.Contains("COLUMNS(A2:", formula.Value);
         if (laterSize is not null) { Assert.Contains(laterSize, formula.Value); }
         Assert.True(formula.Value.Length <= 8192);
     }

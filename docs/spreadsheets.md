@@ -1132,15 +1132,15 @@ below 2^53. Excel can flush subnormal inputs to zero.
 | Calc `SUMIF` and `AVERAGEIF` with omitted values | With loss permission, one direct local column, row or rectangle supplies criteria and values. Rows and rectangles need at least two cells and are bounded to 1,048,576 positions. |
 | Calc ordered `COUNTIF` over rows and rectangles | With loss permission, one direct local area of two to 1,048,576 cells. A deleted area returns `#REF!` unless the threshold has an error. |
 | `COUNTIFS`, `SUMIFS`, `AVERAGEIFS` and Calc extrema aliases | With loss permission, one ordered threshold and one numeric literal over equal-height direct local columns. `AVERAGEIFS` supports either criterion order. |
-| Calc `SUMIFS`, `AVERAGEIFS`, `MINIFS`, `MAXIFS` | With loss permission, one to three ordered thresholds over equal-height direct local criteria and value columns. |
-| Calc `COUNTIFS`, `MINIFS` and `MAXIFS` | With loss permission, two or three ordered thresholds over aligned direct local criteria columns, rows or rectangles of multiple cells. Extrema need a matching direct local value area of up to 1,048,576 positions. |
+| Calc `SUMIFS`, `AVERAGEIFS`, `MINIFS`, `MAXIFS` | With loss permission, one to three ordered thresholds over equal-height direct local criteria and value columns. Two or three also work in aligned direct local rows and rectangles of multiple cells and a matching direct local value area. |
+| Calc `COUNTIFS` | With loss permission, two or three ordered thresholds over aligned direct local criteria columns, rows or rectangles of multiple cells. |
 | Standalone Calc `COUNTIFS`, `SUMIFS`, `AVERAGEIFS`, `MINIFS` and `MAXIFS` | With loss permission, two bare `N(local cell)` criteria or one bare equality and one ordered threshold in either order. Use aligned direct local rows, columns or rectangles of multiple cells and a matching direct local value area for value reductions. |
 
 These live Calc value reductions skip blanks and text and count logicals as 1/0.
 A separate value area propagates the first selected error in column order, including
 after a direct column shrinks to one row. Sums and averages use compensated accumulation.
 With no selected number or logical, sums and extrema give zero and averages give
-`#DIV/0!`. Paired value reductions allow up to 1,048,576 positions per area. An aligned
+`#DIV/0!`. Aligned area value reductions allow up to 1,048,576 positions per area. An aligned
 area grown past the cap returns `#VALUE!`.
 
 In Calc sums, averages and extrema, a single ordered threshold error precedes a
