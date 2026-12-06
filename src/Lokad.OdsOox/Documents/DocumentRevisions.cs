@@ -6,7 +6,7 @@ namespace Lokad.OdsOox;
 
 internal sealed record RevisionAttribution(string Author, string Date);
 internal enum WrappedLinkDeletion { None, EntireLink, Interior }
-internal enum StackedDeletionSupport { None, Supported, TwoNamedSpans, MixedLinkRuns }
+internal enum StackedDeletionSupport { None, Supported, TwoNamedSpans, MixedLinkRuns, LinkWithInlineControl }
 internal readonly record struct WordRunHistory(WordRevision Revision, WordRunFormat Font, string Style, bool ComplexScript)
 {
     public bool StyleOnly { get; init; }
@@ -676,7 +676,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         if (formattedInsertion) { source.PriorInsertion = insertion; }
                         else if (source.Deletion is { Count: 1, NumberedItem: null } body && wrapped is { } candidate
                             && await ReadStackedDeletionAsync(body, StackedDeletionBody.WrappedLink, links, candidate.Link).ConfigureAwait(false)
-                                is not StackedDeletionSupport.None and var support)
+                                is not StackedDeletionSupport.None and var support
+                            && (support != StackedDeletionSupport.LinkWithInlineControl || candidate.Extent == WrappedLinkDeletion.Interior))
                         {
                             source.PriorInsertion = insertion;
                             source.WrappedBody = support;
@@ -914,12 +915,14 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         var directText = false;
         var hasText = false;
         var extended = false;
+        var inlineControl = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == linkDepth)
             {
                 if (!hasText || !await xml.ReadAsync().ConfigureAwait(false) ||
                     reader.NodeType != XmlNodeType.EndElement || reader.Depth != depth) { break; }
+                if (inlineControl) { return StackedDeletionSupport.LinkWithInlineControl; }
                 if (extended || spans > 2 || spans > 0 && directText) { return StackedDeletionSupport.MixedLinkRuns; }
                 return spans == 2 ? StackedDeletionSupport.TwoNamedSpans : StackedDeletionSupport.Supported;
             }
@@ -932,6 +935,13 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                 extended |= span.Spaces || !span.Text;
             }
             else if (IsInlineSpace(xml)) { extended = true; }
+            else if (reader.IsEmptyElement && (xml.Is(OdfPackage.Text, "tab") || xml.Is(OdfPackage.Text, "line-break"))
+                && xml.FirstUnsupportedAttribute() is null)
+            {
+                if (inlineControl || !hasText) { break; }
+                inlineControl = true;
+                hasText = false;
+            }
             else if (IsHistoryText(reader.NodeType))
             {
                 directText = true;

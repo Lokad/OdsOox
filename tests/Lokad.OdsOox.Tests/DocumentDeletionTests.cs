@@ -227,6 +227,11 @@ public sealed class DocumentDeletionTests
     [InlineData("footnote", "1", "nested-style")]
     [InlineData("document", "", "sibling-styles")]
     [InlineData("document", "", "mixed-styles")]
+    [InlineData("document", "", "link-tab")]
+    [InlineData("footnote", "1", "link-break")]
+    [InlineData("endnote", "i", "link-tab")]
+    [InlineData("document", "", "link-two-tabs")]
+    [InlineData("document", "", "entire-link-tab")]
     [InlineData("document", "", "different-target")]
     [InlineData("document", "", "live-text")]
     public async Task WholeDeletedLinkRetainsTheEarlierInsertionWithLossPermission(string story, string citation, string profile)
@@ -250,6 +255,14 @@ public sealed class DocumentDeletionTests
             """;
         var siblingStyles = profile == "sibling-styles";
         var mixedStyles = profile == "mixed-styles";
+        var linkedControl = profile is "link-tab" or "link-break";
+        var controlMarkup = profile switch
+        {
+            "link-tab" or "entire-link-tab" => "<text:tab/>",
+            "link-break" => "<text:line-break/>",
+            "link-two-tabs" => "<text:tab/><text:tab/>",
+            _ => null,
+        };
         var reviewedText = profile switch
         {
             "styled" or "styled-interior" => span + "review target</text:span>",
@@ -257,11 +270,12 @@ public sealed class DocumentDeletionTests
             "sibling-styles" => span + "review </text:span><text:span text:style-name='Alternate'>target</text:span>",
             "mixed-styles" => span + "review</text:span> plain <text:span text:style-name='Alternate'>target</text:span>"
                 + "<text:s text:c='2'/>" + span + "last</text:span>",
-            _ => "review target",
+            _ => controlMarkup is null ? "review target"
+                : span + "review</text:span>" + controlMarkup + "<text:span text:style-name='Alternate'>target</text:span>",
         };
         var historical = $"<text:p><text:a xlink:href='{historicalHref}'>{reviewedText}</text:a></text:p>";
         var definitions = StackedDeletion(historical) + Definition("a", "Alice", date) + Definition("b", "Alice", date);
-        var interior = profile == "styled-interior";
+        var interior = profile == "styled-interior" || linkedControl || profile == "link-two-tabs";
         var wrapper = $"<text:a xlink:href='{activeHref}'>"
             + (interior ? span + "live lead</text:span>" : "")
             + End("a") + "<text:change text:change-id='d'/>" + Start("b")
@@ -272,15 +286,15 @@ public sealed class DocumentDeletionTests
         if (local) { body += $"<text:p><text:bookmark text:name='{bookmark}'/>Target.</text:p>"; }
         MemoryStream Input()
         {
-            var input = Package(Content(body, definitions, null), siblingStyles || mixedStyles ? styles + alternateStyle : styles, "");
+            var input = Package(Content(body, definitions, null), siblingStyles || mixedStyles || controlMarkup is not null ? styles + alternateStyle : styles, "");
             MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
             return input;
         }
 
-        var qualified = profile is "match" or "styled" or "styled-interior" or "sibling-styles" or "mixed-styles";
-        var diagnosis = mixedStyles ? "Writer can drop part of the restored destination or flatten historical styles"
+        var qualified = linkedControl || profile is "match" or "styled" or "styled-interior" or "sibling-styles" or "mixed-styles";
+        var diagnosis = mixedStyles || linkedControl ? "Writer can drop part of the restored destination or flatten historical styles"
             : siblingStyles ? "Writer can drop part of the restored destination"
-            : interior ? "Word reviews the earlier insertion in separate fragments"
+            : qualified && interior ? "Word reviews the earlier insertion in separate fragments"
             : qualified ? "Writer can extend a linked deletion" : "Earlier insertion history";
         using var strict = Input();
         var error = await Assert.ThrowsAsync<ConversionException>(() =>
@@ -294,17 +308,29 @@ public sealed class DocumentDeletionTests
         {
             using var zip = ZipFile.OpenRead(path);
             var active = Read(zip, story == "document" ? "word/document.xml" : "word/" + story + "s.xml");
-            var deletion = Assert.Single(active.Descendants(W + "del"));
-            var deletedText = deletion.Descendants(W + "delText").ToArray();
+            var deletions = active.Descendants(W + "del").ToArray();
+            Assert.NotEmpty(deletions);
+            var deletedText = deletions.SelectMany(deletion => deletion.Descendants(W + "delText")).ToArray();
             if (mixedStyles) { Assert.Equal("review plain target  last", string.Concat(deletedText.Select(text => text.Value))); }
+            else if (controlMarkup is not null)
+            {
+                Assert.Equal(new[] { "review", "target" }, deletedText.Select(text => text.Value));
+                var controlName = W + (profile == "link-break" ? "br" : "tab");
+                var count = profile == "link-two-tabs" ? 2 : 1;
+                var content = deletions.SelectMany(deletion => deletion.Descendants())
+                    .Where(node => node.Name == W + "delText" || node.Name == controlName).ToArray();
+                Assert.Equal(count, content.Count(node => node.Name == controlName));
+                Assert.Equal("review" + new string('|', count) + "target",
+                    string.Concat(content.Select(node => node.Name == W + "delText" ? node.Value : "|")));
+            }
             else { Assert.Equal(siblingStyles ? ["review ", "target"] : ["review target"], deletedText.Select(text => text.Value)); }
-            if (profile == "styled" || interior || siblingStyles || mixedStyles)
+            if (profile == "styled" || interior || siblingStyles || mixedStyles || controlMarkup is not null)
             {
                 var properties = deletedText[0].Parent?.Element(W + "rPr");
                 Assert.Equal("284AB0", properties?.Element(W + "color")?.Attribute(W + "val")?.Value);
                 Assert.Equal("1", properties?.Element(W + "i")?.Attribute(W + "val")?.Value);
             }
-            if (siblingStyles || mixedStyles)
+            if (siblingStyles || mixedStyles || controlMarkup is not null)
             {
                 var target = Assert.Single(deletedText, text => text.Value == "target");
                 var properties = target.Parent?.Element(W + "rPr");
@@ -313,6 +339,7 @@ public sealed class DocumentDeletionTests
             }
             if (qualified)
             {
+                var deletion = Assert.Single(deletions);
                 Assert.Equal(W + "ins", deletion.Parent?.Name);
                 Assert.Equal("Alice", deletion.Parent?.Attribute(W + "author")?.Value);
                 var hyperlinks = active.Descendants(W + "hyperlink").ToArray();
@@ -323,7 +350,7 @@ public sealed class DocumentDeletionTests
             }
             else
             {
-                Assert.DoesNotContain(deletion.Ancestors(), element => element.Name == W + "ins");
+                Assert.All(deletions, deletion => Assert.DoesNotContain(deletion.Ancestors(), element => element.Name == W + "ins"));
                 Assert.Empty(active.Descendants(W + "delInstrText"));
                 if (profile == "live-text") { Assert.Contains(active.Descendants(W + "hyperlink"), link => link.Value == "live"); }
             }

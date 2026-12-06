@@ -1524,7 +1524,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                             priorInsertion = null;
                         }
                     }
-                    if (wrappedDeletion != WrappedLinkDeletion.None && source.WrappedBody == StackedDeletionSupport.MixedLinkRuns)
+                    if (wrappedDeletion != WrappedLinkDeletion.None
+                        && source.WrappedBody is StackedDeletionSupport.MixedLinkRuns or StackedDeletionSupport.LinkWithInlineControl)
                     {
                         context.Unsupported("Writer can drop part of the restored destination or flatten historical styles in a linked deletion. Word can review the earlier insertion in separate fragments. Lossy conversion retains both attributions and the deleted hyperlink with its text runs in the DOCX.");
                     }

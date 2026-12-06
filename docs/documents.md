@@ -926,7 +926,8 @@ historical link. Its content can combine plain text, spaces and sibling named te
 spans. On DOCX reopen, Writer can extend the destination
 to following text after accepting the deletion and drop the restored link and formatting
 in a footnote. Word can review the earlier insertion in separate fragments.
-An interior deletion point can also keep a live named span on each side.
+An interior deletion point can also keep a live named span on each side and one
+direct tab or manual line break between historical text runs.
 Word reviews the linked fragments separately. Writer can drop part of the
 surviving link when it reopens the converted footnote. When restoring two historical
 runs, Writer can also lose part of the restored destination or flatten their footnote styles.
