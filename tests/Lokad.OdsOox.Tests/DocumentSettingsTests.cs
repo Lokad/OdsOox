@@ -438,6 +438,73 @@ public sealed class DocumentSettingsTests
     }
 
     [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, "Times New Roman")]
+    public async Task AppliedWriterListTextKeepsTheWesternFaceOwnerWithoutChangingNumbering(bool explicitLocalFace, string? western)
+    {
+        using var source = Copy(await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "fixtures", "producer", "writer-default.odt")));
+        XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        XNamespace text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+        XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+        Change(source, "styles.xml", styles =>
+        {
+            var named = Assert.Single(styles.Descendants(office + "styles"));
+            if (explicitLocalFace)
+            {
+                var list = Assert.Single(named.Elements(style + "style"), item => (string?)item.Attribute(style + "name") == "List");
+                Assert.IsType<XElement>(list.Element(style + "text-properties")).SetAttributeValue(fo + "font-family", "'Times New Roman'");
+            }
+            named.Add(new XElement(text + "list-style", new XAttribute(style + "name", "Numbering_20_123"),
+                new XElement(text + "list-level-style-number", new XAttribute(text + "level", 1),
+                    new XAttribute(style + "num-format", "1"), new XAttribute(style + "num-suffix", "."),
+                    new XElement(style + "list-level-properties", new XAttribute(text + "list-level-position-and-space-mode", "label-alignment"),
+                        new XElement(style + "list-level-label-alignment", new XAttribute(text + "label-followed-by", "listtab"),
+                            new XAttribute(text + "list-tab-stop-position", "0.2756in"),
+                            new XAttribute(fo + "text-indent", "-0.2756in"), new XAttribute(fo + "margin-left", "0.5236in"))))));
+        });
+        Change(source, "content.xml", content =>
+        {
+            Assert.Single(content.Descendants(office + "automatic-styles")).Add(
+                new XElement(style + "style", new XAttribute(style + "name", "AppliedList"), new XAttribute(style + "family", "paragraph"),
+                    new XAttribute(style + "parent-style-name", "List"), new XAttribute(style + "list-style-name", "Numbering_20_123")),
+                new XElement(style + "style", new XAttribute(style + "name", "InlineListFace"), new XAttribute(style + "family", "text"),
+                    new XElement(style + "text-properties", new XAttribute(fo + "font-family", "'Liberation Mono'"))));
+            Assert.Single(content.Descendants(office + "text")).Add(
+                new XElement(text + "p", new XAttribute(text + "style-name", "List"), "Plain List text ",
+                    new XElement(text + "span", new XAttribute(text + "style-name", "InlineListFace"), "explicit span")),
+                new XElement(text + "list", new XAttribute(text + "style-name", "Numbering_20_123"),
+                    new XElement(text + "list-item", new XElement(text + "p", new XAttribute(text + "style-name", "AppliedList"), "Numbered one")),
+                    new XElement(text + "list-item", new XElement(text + "p", new XAttribute(text + "style-name", "AppliedList"), "Numbered two"))));
+        });
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(source, UnsupportedContentHandling.AllowLossy, diagnostics);
+        await TextDocumentHeadingTests.Inspect(output, path =>
+        {
+            using var package = ZipFile.OpenRead(path);
+            var paragraphs = TextDocumentConversionTests.Read(package, "word/document.xml").Descendants(W + "p").ToArray();
+            var markers = new[] { "Plain List text explicit span", "Numbered one", "Numbered two" };
+            var selected = markers.Select(label => Assert.Single(paragraphs, node => TextDocumentConversionTests.Text(node) == label)).ToArray();
+            Assert.Collection(selected.SelectMany(node => node.Elements(W + "r")),
+                run => CheckFace(run, western), run => CheckFace(run, "Liberation Mono"),
+                run => CheckFace(run, western), run => CheckFace(run, western));
+            var styles = TextDocumentConversionTests.Read(package, "word/styles.xml").Descendants(W + "style").ToArray();
+            var automatic = Assert.Single(styles, node => (string?)node.Element(W + "name")?.Attribute(W + "val") == "AppliedList");
+            CheckFace(automatic, western);
+            var numbers = DocumentNumbering.Labels(path);
+            Assert.Equal(new[] { null, "1.", "2." }, selected.Select(node => numbers[Array.IndexOf(paragraphs, node)]));
+        });
+
+        static void CheckFace(XElement carrier, string? expected)
+        {
+            var fonts = carrier.Element(W + "rPr")?.Element(W + "rFonts");
+            Assert.Equal(expected, (string?)fonts?.Attribute(W + "ascii"));
+            Assert.Equal(expected, (string?)fonts?.Attribute(W + "hAnsi"));
+            Assert.Equal("NSimSun", (string?)fonts?.Attribute(W + "eastAsia"));
+        }
+    }
+
+    [Theory]
     [InlineData("writer-default.odt", false, "1.4173in")]
     [InlineData("writer-odf13.odt", true, "1.4173in")]
     [InlineData("writer-odf13.odt", false, "0in")]

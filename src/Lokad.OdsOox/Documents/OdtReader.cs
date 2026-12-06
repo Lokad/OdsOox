@@ -1032,9 +1032,16 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             }
             else if (styles.UseWriterHeadingFace(definition, format, title: true))
             { paragraph.UseNamedParagraphFace(false, false, false, false); }
-            else if (styles.InheritsWriterBodyFace(definition, format) || styles.InheritsWriterPreformattedFace(definition, format))
+            else if (styles.InheritsWriterBodyFace(definition, format) || styles.InheritsWriterPreformattedFace(definition, format)
+                || styles.InheritsWriterListFace(definition, format))
             { paragraph.UseNamedBodyFace(); }
         }
+        else if (ordinaryBlock && plannedLayout && noteBody is null && xml.Reader.Depth == 5 && xml.Is(OdfPackage.Text, "p")
+            && list is { VisibleLabel: true, Level: 0, Layout: { LegacyPositioning: false, Suffix: "tab" } }
+            && markFont is null && HasWriterBuiltInStyleProfile
+            && numbering.VisibleLevel(list) is { Format: "decimal", Text: "%1.", Font.Font: null, PictureId: null }
+            && styles.UseWriterNumberedListFace(definition, format))
+        { paragraph.UseNamedBodyFace(); }
         else if (ordinaryBlock && plannedLayout && noteBody is null && xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "h")
             && (list is null || list is { VisibleLabel: false, Layout: { Left: 0, FirstLine: 0, Tab: null } })
             && markFont is null && HasWriterBuiltInStyleProfile && styles.UseWriterHeadingFace(definition, format, title: false))

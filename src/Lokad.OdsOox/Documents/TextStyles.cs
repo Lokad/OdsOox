@@ -336,6 +336,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool UsesNamedTabPath { get; set; }
     public bool UsesInheritedWriterStandardFace { get; set; }
     public bool UsesInheritedWriterHeadingFace { get; set; }
+    public bool UsesInheritedWriterListFace { get; set; }
     public bool UsesInheritedWriterQuotationSize { get; set; }
     public bool UsesInheritedWriterStandardComplexSize { get; set; }
     public bool UsesInheritedWriterStandardKerning { get; set; }
@@ -1044,7 +1045,7 @@ internal sealed class TextStyles : IDisposable
                 Paragraph: { Left: 283, FirstLine: 0, Direction: not ParagraphDirection.RightToLeft, Borders: null } }
             && format.Run.Font is { Length: <= 31 } font && ParagraphFormat(owner).Run.Font == font;
 
-    public bool InheritsWriterListFace(TextStyleDefinition definition, WordStyleFormat format)
+    public bool InheritsWriterListFace(TextStyleDefinition? definition, WordStyleFormat format)
         => writerBodyText is { StylesDocument: true } owner
             && definition is { StylesDocument: true, Key: { Scope: TextStyleScope.Named, Paragraph: true, Name: "List" },
                 DisplayName: "List", Parent: WriterBodyTextStyle.SourceKey, FontAliases.Latin: null, Patch.Run.Font: null }
@@ -1055,6 +1056,19 @@ internal sealed class TextStyles : IDisposable
                     Direction: not ParagraphDirection.RightToLeft, Borders: null },
                 Run.Font: { Length: > 0 and <= 31 } font }
             && ParagraphFormat(owner).Run.Font == font;
+
+    public bool UseWriterNumberedListFace(TextStyleDefinition? definition, WordStyleFormat format)
+    {
+        if (definition is not { StylesDocument: false, Key: { Scope: TextStyleScope.ContentAutomatic, Paragraph: true },
+                Parent: "List", FontAliases.Any: false, Patch.ListStyle: { Name: "Numbering_20_123" } numbering }
+            || definition.Patch != (WordStyleFormat.Empty with { ListStyle = numbering })
+            || FindNamed(true, definition.Parent) is not { } nativeList)
+        { return false; }
+        var parent = ParagraphFormat(nativeList);
+        if (!InheritsWriterListFace(nativeList, parent) || format.Run.Font != parent.Run.Font) { return false; }
+        definition.UsesInheritedWriterListFace = true;
+        return true;
+    }
 
     public bool UseWriterStandardFace(TextStyleDefinition? definition, WordStyleFormat format,
         out bool usesStandardAsianFace, out bool usesStandardComplexSize, out bool usesStandardKerning)

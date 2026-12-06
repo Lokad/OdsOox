@@ -207,8 +207,10 @@ and Latin run size.
 
 Qualified Writer Caption follows parent Western face edits whether applied during conversion or
 later in the editor. Explicit and script-specific faces, caption margins and line-number suppression
-survive. Qualified Writer List follows the Body Text Western face when first applied in the
-editor. Local faces, script-specific faces and numbered-list format stay independent.
+survive. Qualified Writer List follows the Body Text Western face at first use and in
+existing unnumbered paragraphs. The same binding applies to first-level decimal
+Numbering 123 paragraphs whose automatic style adds only the numbering rule.
+Local and script-specific faces stay independent.
 Applied Writer Quotations without local run formatting inherit the Normal Western face
 and absolute size in otherwise unstyled body text. Explicit spans and quotation indents
 and spacing remain independent.
