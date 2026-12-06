@@ -1457,7 +1457,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     || item.Points is not null || item.DataLabel.HasCaptionSettings || item.Marker.Symbol is not null
                     || item.Trendlines is not null || item.XErrorBar is not null || item.YErrorBar is not null)))
         {
-            context.Unsupported("An area and line chart requires automatic layout, one overlapping area followed by one straight line, equally sized worksheet ranges with shared text categories, zero display for blanks, and no legend or series annotations. The value axis can be shared and automatic, or both axes must be fixed from zero with explicit major spacing. The chart is omitted.");
+            context.Unsupported("An area and line chart requires automatic layout, one overlapping area followed by one straight line, equally sized worksheet ranges with shared text categories, zero display for blanks, and no legend or series annotations. The value axis can be shared and automatic. Separate value axes must both be automatic or both be fixed from zero with explicit major spacing. The chart is omitted.");
             return null;
         }
         if (bubble && xAxis?.CategoriesSeen == true)
@@ -1577,6 +1577,24 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             Ticks: { MajorInterval: > 0, MinorDivisor: null },
             Visible: not false, Reversed: not true
         };
+
+        bool SupportsAreaLineValueAxes(ChartStyle? primary, string? secondaryStyleName)
+        {
+            ChartStyle? secondary = null;
+            if (secondaryStyleName is not null && (styles is null || !styles.TryGetValue(secondaryStyleName, out secondary)))
+            { return false; }
+            return HasFixedAreaLineValueScale(primary) && HasFixedAreaLineValueScale(secondary)
+                || IsAutomaticAreaLineValueAxis(primary) && IsAutomaticAreaLineValueAxis(secondary)
+                    && primary?.Crossing is null or { Kind: ChartCrossingKind.Automatic } or { Kind: ChartCrossingKind.Value, Value: 0 }
+                    && secondary?.Crossing is null or { Kind: ChartCrossingKind.Automatic or ChartCrossingKind.Maximum };
+
+            static bool IsAutomaticAreaLineValueAxis(ChartStyle? style) => style is null or
+            {
+                Scale: { Logarithmic: false, Minimum: null, Maximum: null },
+                Ticks: { MajorInterval: null, MinorDivisor: null },
+                Visible: not false, ShowLabels: not false, Reversed: not true
+            };
+        }
 
         static bool HasDefaultColumnSpacing(ChartStyle? style) => style?.GapWidth is (null or 100) && style?.Overlap is (null or 0);
 
@@ -2362,11 +2380,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         && priceStyle.Scale is { Logarithmic: false, Minimum: not null, Maximum: not null }
                         && priceStyle is { Visible: not false, ShowLabels: not false, Reversed: not true,
                             Crossing.Kind: ChartCrossingKind.Automatic or ChartCrossingKind.Maximum };
-                    var fixedAreaLineAxis = !isX && worksheetAreaLine && HasFixedAreaLineValueScale(primary.Style)
-                        && reader.GetAttribute("style-name", Chart) is { } areaAxisStyleName && styles is not null
-                        && styles.TryGetValue(areaAxisStyleName, out var areaAxisStyle) && HasFixedAreaLineValueScale(areaAxisStyle);
+                    var areaLineAxis = !isX && worksheetAreaLine
+                        && SupportsAreaLineValueAxes(primary.Style, reader.GetAttribute("style-name", Chart));
                     if ((!bars || horizontalBars) && !fixedStockAxis && !worksheetSecondaryLine
-                        && !(worksheetScatter && !isX) && !fixedAreaLineAxis || other is not null)
+                        && !(worksheetScatter && !isX) && !areaLineAxis || other is not null)
                     {
                         valid = false;
                         await OmitAsync(xml, "The chart has an unsupported additional axis.").ConfigureAwait(false);

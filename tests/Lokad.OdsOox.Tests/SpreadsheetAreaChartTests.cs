@@ -120,8 +120,20 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [InlineData("right-automatic", false)]
     [InlineData("right-floor", false)]
     [InlineData("wrong-axis", false)]
-    public async Task WorksheetAreaAndSecondaryLineKeepIndependentlyFixedZeroValueScales(string profile, bool supported)
+    public Task WorksheetAreaAndSecondaryLineKeepIndependentlyFixedZeroValueScales(string profile, bool supported)
+        => AssertWorksheetAreaLineValueAxesAsync(profile, supported);
+
+    [Theory]
+    [InlineData("automatic", true)]
+    [InlineData("left-automatic", false)]
+    [InlineData("automatic-alternate-interval", false)]
+    [InlineData("automatic-alternate-crossing", false)]
+    public Task WorksheetAreaAndSecondaryLineKeepBothValueScalesAutomatic(string profile, bool supported)
+        => AssertWorksheetAreaLineValueAxesAsync(profile, supported);
+
+    private async Task AssertWorksheetAreaLineValueAxesAsync(string profile, bool supported)
     {
+        var automaticLeft = profile == "left-automatic" || profile.StartsWith("automatic", StringComparison.Ordinal);
         using var source = await SpreadsheetChartTests.AlterAsync(zip =>
         {
             const string part = "Area1/content.xml";
@@ -130,11 +142,17 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             SpreadsheetChartTests.StyleProperties(chart, plot, "AreaLinePlot").SetAttributeValue(Chart + "treat-empty-cells", "use-zero");
             var left = Assert.Single(plot.Elements(Chart + "axis"), node => (string?)node.Attribute(Chart + "dimension") == "y");
             left.SetAttributeValue(Chart + "name", "left");
-            ConfigureScale(left, "AreaScale", "0", "100", "25");
+            if (automaticLeft) { ConfigureScale(left, "AreaScale", null, null, null, "0"); }
+            else { ConfigureScale(left, "AreaScale", "0", "100", "25", null); }
             var right = new XElement(Chart + "axis", new XAttribute(Chart + "name", "right"), new XAttribute(Chart + "dimension", "y"));
             left.AddAfterSelf(right);
-            if (profile != "right-automatic")
-            { ConfigureScale(right, "LineScale", profile == "right-floor" ? "200" : "0", "1000", "250"); }
+            if (profile.StartsWith("automatic", StringComparison.Ordinal))
+            {
+                ConfigureScale(right, "LineScale", null, null, profile == "automatic-alternate-interval" ? "250" : null,
+                    profile == "automatic-alternate-crossing" ? "start" : "end");
+            }
+            else if (profile != "right-automatic")
+            { ConfigureScale(right, "LineScale", profile == "right-floor" ? "200" : "0", "1000", "250", null); }
             var series = plot.Elements(Chart + "series").ToArray();
             Assert.Equal(2, series.Length);
             series[0].SetAttributeValue(Chart + "attached-axis", "left");
@@ -146,13 +164,14 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             Assert.Single(chart.Descendants(Chart + "legend")).Remove();
             SpreadsheetChartTests.Write(zip, part, chart);
 
-            void ConfigureScale(XElement axis, string name, string minimum, string maximum, string major)
+            void ConfigureScale(XElement axis, string name, string? minimum, string? maximum, string? major, string? crossing)
             {
                 axis.SetAttributeValue(Chart + "style-name", null);
                 var scale = SpreadsheetChartTests.StyleProperties(chart, axis, name);
                 scale.SetAttributeValue(Chart + "minimum", minimum);
                 scale.SetAttributeValue(Chart + "maximum", maximum);
                 scale.SetAttributeValue(Chart + "interval-major", major);
+                scale.SetAttributeValue(Chart + "axis-position", crossing);
             }
         }, Source);
 
@@ -180,9 +199,22 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 var cat = categories[j];
                 Assert.Equal(new[] { (string?)cat.Element(C + "axId")?.Attribute("val"), (string?)axis.Element(C + "axId")?.Attribute("val") },
                     group.Elements(C + "axId").Select(n => (string?)n.Attribute("val")));
-                Assert.Equal("0", (string?)axis.Element(C + "scaling")?.Element(C + "min")?.Attribute("val"));
-                Assert.Equal(j == 0 ? "100" : "1000", (string?)axis.Element(C + "scaling")?.Element(C + "max")?.Attribute("val"));
-                Assert.Equal(j == 0 ? "25" : "250", (string?)axis.Element(C + "majorUnit")?.Attribute("val"));
+                var scale = Assert.Single(axis.Elements(C + "scaling"));
+                if (automaticLeft)
+                {
+                    Assert.Null(scale.Element(C + "min"));
+                    Assert.Null(scale.Element(C + "max"));
+                    Assert.Null(axis.Element(C + "majorUnit"));
+                    Assert.Null(axis.Element(C + "minorUnit"));
+                    if (j == 0) { Assert.Equal("0", (string?)axis.Element(C + "crossesAt")?.Attribute("val")); }
+                    else { Assert.Equal("max", (string?)axis.Element(C + "crosses")?.Attribute("val")); }
+                }
+                else
+                {
+                    Assert.Equal("0", (string?)scale.Element(C + "min")?.Attribute("val"));
+                    Assert.Equal(j == 0 ? "100" : "1000", (string?)scale.Element(C + "max")?.Attribute("val"));
+                    Assert.Equal(j == 0 ? "25" : "250", (string?)axis.Element(C + "majorUnit")?.Attribute("val"));
+                }
                 Assert.Equal("midCat", (string?)axis.Element(C + "crossBetween")?.Attribute("val"));
                 var series = Assert.Single(group.Elements(C + "ser"));
                 Assert.Equal($"'Chart data'!${column}$2:${column}$4", (string?)series.Element(C + "val")?.Element(C + "numRef")?.Element(C + "f"));
