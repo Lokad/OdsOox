@@ -1392,6 +1392,63 @@ public sealed class TemporalValidationTests
         });
     }
 
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
+    [InlineData(true, true, true)]
+    public async Task Native1904OpposedDateNotBetweenTracksDisjointBoundBands(bool allow, bool reverse, bool overlap)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        var right = overlap ? ".E6" : ".H6";
+        var endpoints = reverse ? $"[{right}],[.B6]" : $"[.B6],[{right}]";
+        var validation = Rule("Interval", "date", $"-is-not-between({endpoints})", allow ? "true" : "false", "Entry.D6");
+        const string rows = """
+            <table:table-row table:number-rows-repeated="5"/>
+            <table:table-row>
+              <table:table-cell/>
+              <table:table-cell office:value-type="float" office:value="0.75"/>
+              <table:table-cell/>
+              <table:table-cell table:number-columns-repeated="2" table:content-validation-name="Interval"/>
+              <table:table-cell table:number-columns-repeated="2"/>
+              <table:table-cell office:value-type="date" office:date-value="1904-01-02T06:00:00"/>
+            </table:table-row>
+            """;
+        using var source = SpreadsheetStyleTests.Package("", "", epoch + $"<table:content-validations>{validation}</table:content-validations>"
+            + SpreadsheetValidationTests.Table(rows + (allow ? BoundCell("Interval", true) : "")));
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        await SpreadsheetCommentTests.Check(source, zip =>
+        {
+            var ns = SpreadsheetPrintTests.S;
+            var book = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            Assert.Equal("1", (string?)book.Descendants(ns + "workbookPr").Single().Attribute("date1904"));
+            var sheet = SpreadsheetPrintTests.Sheet(zip);
+            Assert.Equal(["0.75", "1.25"], sheet.Descendants(ns + "v").Select(value => value.Value));
+            var target = Assert.Single(sheet.Descendants(ns + "dataValidation"));
+            Assert.Equal(allow ? "D6:E7" : "D6:E6", (string?)target.Attribute("sqref"));
+            Assert.Equal("date", (string?)target.Attribute("type"));
+            Assert.Equal("notBetween", (string?)target.Attribute("operator"));
+            Assert.Equal(allow && !overlap ? "1" : "0", (string?)target.Attribute("allowBlank"));
+            if (overlap)
+            {
+                Assert.All(target.Elements(), f => Assert.DoesNotContain("_OdsOox.T", f.Value));
+                Assert.Null(zip.GetEntry("xl/worksheets/sheet2.xml"));
+                return;
+            }
+
+            var lower = Assert.Single(target.Elements(ns + "formula1")).Value;
+            var upper = Assert.Single(target.Elements(ns + "formula2")).Value;
+            Assert.Contains(allow ? ",1,IF(ISTEXT" : ",NA(),IF(ISTEXT", lower);
+            Assert.Contains("MIN(IFERROR(0+INDIRECT(_OdsOox.T00001,0),0),IFERROR(0+INDIRECT(_OdsOox.T00002,0),0))", lower);
+            Assert.Contains("MAX(IFERROR(0+INDIRECT(_OdsOox.T00001,0),0),IFERROR(0+INDIRECT(_OdsOox.T00002,0),0))", upper);
+            Assert.All(target.Elements(), f => Assert.InRange(f.Value.Length + 1, 1, 255));
+            var helpers = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml").Descendants(ns + "v");
+            Assert.Equal(["R[0]C[-2]", "R[0]C[4]"], helpers.Select(q => q.Value));
+        });
+    }
+
     [Fact]
     public async Task Native1904WorkbookKeepsGroupedTimeBoundsOnTheirExistingTracker()
     {
