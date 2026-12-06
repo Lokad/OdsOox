@@ -33,6 +33,7 @@ internal sealed partial class WordParagraph : IDisposable
     private bool useNamedParagraphFace;
     private bool useNamedParagraphAsianFace;
     private bool useNamedParagraphComplexSize;
+    private bool useNamedParagraphKerning;
     private bool bufferedNamedRunFormatting;
     private string? bufferedStyle;
     private WordHyperlink? link;
@@ -863,9 +864,15 @@ internal sealed partial class WordParagraph : IDisposable
                 id = null;
                 emitted = emitted with { AsianFont = null };
             }
-            if (useNamedParagraphComplexSize && bufferedNamedRunFormatting && id is null
+            if ((useNamedParagraphComplexSize || useNamedParagraphKerning) && bufferedNamedRunFormatting && id is null
                 && bufferedLink is null && nativeCombination is null)
-            { emitted = emitted with { ComplexSize = null }; }
+            {
+                emitted = emitted with
+                {
+                    ComplexSize = useNamedParagraphComplexSize ? null : emitted.ComplexSize,
+                    Kerning = useNamedParagraphKerning && emitted.Kerning is true ? null : emitted.Kerning
+                };
+            }
             await WritePropertiesAsync(emitted, id, 0, false, nativeCombination,
                 script == TextScript.Complex && complex, history).ConfigureAwait(false);
             await DocxWriter.Start(writer, deletion is null || deletion.Moved ? "t" : "delText").ConfigureAwait(false);
@@ -1140,11 +1147,12 @@ internal sealed partial class WordParagraph : IDisposable
     public void UseNamedEmphasis() => useNamedEmphasis = true;
     public void UseNamedBodyFace() => useNamedBodyFace = true;
 
-    public void UseNamedParagraphFace(bool inheritAsianFace, bool inheritComplexSize)
+    public void UseNamedParagraphFace(bool inheritAsianFace, bool inheritComplexSize, bool inheritKerning)
     {
         useNamedParagraphFace = true;
         useNamedParagraphAsianFace = inheritAsianFace;
         useNamedParagraphComplexSize = inheritComplexSize;
+        useNamedParagraphKerning = inheritKerning;
     }
 
     private bool UseNamedRunFormattingHere => (useNamedEmphasis || useNamedParagraphFace) && frames.Count == 0;

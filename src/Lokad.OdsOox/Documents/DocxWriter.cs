@@ -238,6 +238,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                         styleRun = styleRun with { Font = null };
                         if (definition.UsesInheritedWriterStandardComplexSize)
                         { styleRun = styleRun with { ComplexSize = null }; }
+                        if (definition.UsesInheritedWriterStandardKerning)
+                        { styleRun = styleRun with { Kerning = null }; }
                     }
                     await WriteStyleRunPropertiesAsync(writer, styleRun).ConfigureAwait(false);
                 }

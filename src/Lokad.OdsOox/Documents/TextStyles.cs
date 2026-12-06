@@ -336,6 +336,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool UsesNamedTabPath { get; set; }
     public bool UsesInheritedWriterStandardFace { get; set; }
     public bool UsesInheritedWriterStandardComplexSize { get; set; }
+    public bool UsesInheritedWriterStandardKerning { get; set; }
     public TextStyleDefinition? NamedTabIndentAncestor { get; set; }
     public bool UsesInheritedNamedTabIndents { get; set; }
     public StyleIndentOwnership IndentOwnership { get; } = indentOwnership;
@@ -982,10 +983,11 @@ internal sealed class TextStyles : IDisposable
             && format.Run.Font is { Length: <= 31 } font && ParagraphFormat(owner).Run.Font == font;
 
     public bool UseWriterStandardFace(TextStyleDefinition? definition, WordStyleFormat format,
-        out bool usesStandardAsianFace, out bool usesStandardComplexSize)
+        out bool usesStandardAsianFace, out bool usesStandardComplexSize, out bool usesStandardKerning)
     {
         usesStandardAsianFace = false;
         usesStandardComplexSize = false;
+        usesStandardKerning = false;
         if (writerStandard is not { StylesDocument: true } owner || definition is null
             || format is not { ControlsLayout: false, ListStyle: null, DefaultOutline: null,
                 Paragraph: { Direction: not ParagraphDirection.RightToLeft, Borders: null },
@@ -994,10 +996,12 @@ internal sealed class TextStyles : IDisposable
         if (standardRun.Font != font) { return false; }
         var sameComplexSize = format.Run is { Position: null, ComplexSize.Relative: false }
             && format.Run.ComplexSize == standardRun.ComplexSize;
+        var inheritsKerning = standardRun.Kerning is true && format.Run.Kerning is true;
         if (definition == owner)
         {
             usesStandardAsianFace = format.Run.AsianFont is not null;
             usesStandardComplexSize = sameComplexSize;
+            usesStandardKerning = inheritsKerning;
             return true;
         }
         if (definition is not { StylesDocument: false, Key: { Scope: TextStyleScope.ContentAutomatic, Paragraph: true },
@@ -1006,7 +1010,9 @@ internal sealed class TextStyles : IDisposable
             || definition.Patch.Run != WordStyleFormat.Empty.Run with { Bold = true }) { return false; }
         definition.UsesInheritedWriterStandardFace = true;
         definition.UsesInheritedWriterStandardComplexSize = sameComplexSize;
+        definition.UsesInheritedWriterStandardKerning = inheritsKerning;
         usesStandardComplexSize = sameComplexSize;
+        usesStandardKerning = inheritsKerning;
         return true;
     }
 

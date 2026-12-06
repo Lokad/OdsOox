@@ -265,6 +265,60 @@ public sealed class DocumentSettingsTests
     }
 
     [Theory]
+    [InlineData("writer-default.odt", false)]
+    [InlineData("writer-odf13.odt", true)]
+    public async Task AppliedWriterStandardKeepsPairKerningEditable(string sourceName, bool localTitleFace)
+    {
+        using var source = Copy(await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "fixtures", "producer", sourceName)));
+        XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        XNamespace text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+        XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+        Change(source, "content.xml", content =>
+        {
+            var definitions = Assert.Single(content.Descendants(office + "automatic-styles"));
+            if (localTitleFace)
+            {
+                var title = Assert.Single(definitions.Elements(style + "style"), item => (string?)item.Attribute(style + "name") == "P1");
+                var properties = Assert.IsType<XElement>(title.Element(style + "text-properties"));
+                properties.SetAttributeValue(fo + "font-family", "'Times New Roman'");
+            }
+            definitions.Add(new XElement(style + "style", new XAttribute(style + "name", "KernOn"), new XAttribute(style + "family", "text"),
+                new XElement(style + "text-properties", new XAttribute(style + "letter-kerning", "true"))));
+            definitions.Add(new XElement(style + "style", new XAttribute(style + "name", "KernOff"), new XAttribute(style + "family", "text"),
+                new XElement(style + "text-properties", new XAttribute(style + "letter-kerning", "false"),
+                    new XAttribute(fo + "letter-spacing", "1.5pt"))));
+            Assert.Single(content.Descendants(office + "text")).Add(new XElement(text + "p",
+                new XAttribute(text + "style-name", "Standard"), "Inherited AV ",
+                new XElement(text + "span", new XAttribute(text + "style-name", "KernOn"), "Explicit AV on"),
+                new XElement(text + "span", new XAttribute(text + "style-name", "KernOff"), "Explicit AV off")));
+        });
+        var output = await Convert(source, UnsupportedContentHandling.AllowLossy, new SpreadsheetConversionTests.DiagnosticSink());
+        using var package = new ZipArchive(new MemoryStream(output));
+        var declarations = TextDocumentConversionTests.Read(package, "word/styles.xml").Root!.Elements(W + "style");
+        string? Value(XElement? element, string property) => (string?)element?.Element(W + property)?.Attribute(W + "val");
+        string? Threshold(XElement element) => Value(element.Element(W + "rPr"), "kern");
+        var normal = Assert.Single(declarations, item => Value(item, "name") == "Normal");
+        Assert.Equal("2", Threshold(normal));
+        var paragraphs = TextDocumentConversionTests.Read(package, "word/document.xml").Descendants(W + "p");
+        XElement ForRun(string value) => Assert.Single(paragraphs.SelectMany(item => item.Elements(W + "r")),
+            item => ((string?)item.Element(W + "t"))?.Contains(value, StringComparison.Ordinal) == true);
+        var title = ForRun("Purchase note");
+        var titleStyleId = Value(Assert.IsType<XElement>(title.Parent).Element(W + "pPr"), "pStyle");
+        var titleStyle = Assert.Single(declarations, item => (string?)item.Attribute(W + "styleId") == titleStyleId);
+        Assert.Equal((string?)normal.Attribute(W + "styleId"), Value(titleStyle, "basedOn"));
+        Assert.Equal(localTitleFace ? "2" : null, Threshold(titleStyle));
+        Assert.Equal(localTitleFace ? "2" : null, Threshold(title));
+        Assert.Null(Threshold(ForRun("Deliver three widgets")));
+        Assert.Null(Threshold(ForRun("世界")));
+        Assert.Null(Threshold(ForRun("Inherited AV")));
+        Assert.Equal("2", Threshold(ForRun("Explicit AV on")));
+        var explicitOff = ForRun("Explicit AV off");
+        Assert.Equal("3277", Threshold(explicitOff));
+        Assert.Equal("30", Value(explicitOff.Element(W + "rPr"), "spacing"));
+    }
+
+    [Theory]
     [InlineData("writer-default.odt", true, false)]
     [InlineData("writer-odf13.odt", true, true)]
     [InlineData("writer-odf13.odt", false, false)]
