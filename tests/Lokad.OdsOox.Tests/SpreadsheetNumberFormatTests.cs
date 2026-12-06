@@ -461,7 +461,6 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData("time", """<number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/>""", "hi", "IN", "\u0967", "short")]
     [InlineData("time", """<number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long"/>""", "gu", "IN", "\u0ae7", "short")]
     [InlineData("time", """<number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long" number:decimal-places="2"/>""", "bn", "BD", "\u09e7", "short")]
-    [InlineData("number", """<number:number number:decimal-places="2"/>""", "gu", "IN", "\u0ae7", "short")]
     [InlineData("currency", "<number:currency-symbol number:language=\"hi\" number:country=\"IN\">₹</number:currency-symbol><number:number number:decimal-places=\"2\" number:grouping=\"true\"/>", "hi", "IN", "१", "short")]
     [InlineData("currency", "<number:currency-symbol number:language=\"en\" number:country=\"US\">$</number:currency-symbol><number:number number:decimal-places=\"2\"/>", "bn", "BD", "১", "short")]
     public async Task IndicDigitsRetainUnsupportedPictureAndSelectorDiagnostics(string family, string fields,

@@ -441,6 +441,66 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     }
 
     [Theory]
+    [InlineData(false, 2, false, "IN", "", "[$-7000447]0.00")]
+    [InlineData(true, 2, false, "IN", "", "[$-7000447]0.00%")]
+    [InlineData(false, 2, true, "IN", "", "[$-447]#,##0.00")]
+    [InlineData(false, 3, false, "IN", "", "[$-447]0.000")]
+    [InlineData(true, 1, false, "IN", "", "[$-447]0.0%")]
+    [InlineData(false, 2, false, "IN", "<number:text> કિગ્રા</number:text>", "[$-447]0.00\" કિગ્રા\"")]
+    [InlineData(false, 2, false, "US", "", "[$-447]0.00")]
+    public async Task GujaratiDecimalNumeralsRequireTheExactUngroupedTwoPlacePicture(bool percent, int places, bool grouping,
+        string transliterationCountry, string suffix, string expected)
+    {
+        var family = percent ? "percentage" : "number";
+        var valueType = percent ? "percentage" : "float";
+        var isQualified = expected.StartsWith("[$-7000447]", StringComparison.Ordinal);
+        using var source = WithNumberDefinition($"""
+            <number:{family}-style style:name="N" number:language="gu" number:country="IN"
+              number:transliteration-format="૧" number:transliteration-language="gu"
+              number:transliteration-country="{transliterationCountry}" number:transliteration-style="short">
+              <number:number number:decimal-places="{places}" number:grouping="{(grouping ? "true" : "false")}"/>
+              {(percent ? "<number:text>%</number:text>" : suffix)}
+            </number:{family}-style>
+            """, $"""
+            <table:table table:name="Locale"><table:table-row>
+              <table:table-cell table:style-name="Cell" office:value-type="{valueType}" office:value="0.03125"/>
+              <table:table-cell table:style-name="Cell" office:value-type="{valueType}" office:value="-0.000030517578125" table:formula="of:=[.A1]/(-1024)"/>
+            </table:table-row></table:table>
+            """);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (!isQualified)
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(source, output,
+                new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Equal(0, output.Length);
+            Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+            source.Position = 0;
+            sink.Diagnostics.Clear();
+        }
+        await SpreadsheetConverter.ConvertAsync(source, output,
+            new(isQualified ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml");
+        var format = Assert.Single(styles.Descendants(S + "numFmt"));
+        Assert.Equal(expected, (string?)format.Attribute("formatCode"));
+        var xfs = styles.Root!.Element(S + "cellXfs")!.Elements(S + "xf").ToArray();
+        var cells = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml").Descendants(S + "c").ToArray();
+        Assert.Equal(new[] { 0.03125, -0.000030517578125 }, cells.Select(cell => (double)cell.Element(S + "v")!));
+        Assert.Equal("A1/(-1024)", cells[1].Element(S + "f")?.Value);
+        Assert.All(cells, cell =>
+        {
+            Assert.Equal("n", (string?)cell.Attribute("t"));
+            Assert.Equal((string?)format.Attribute("numFmtId"), (string?)xfs[(int)cell.Attribute("s")!].Attribute("numFmtId"));
+        });
+        if (isQualified) { Assert.Empty(sink.Diagnostics); }
+        else { Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal); }
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("gregorian", "TW", true)]
     [InlineData("ROC", "TW", false)]
     [InlineData("gregorian", "CN", false)]

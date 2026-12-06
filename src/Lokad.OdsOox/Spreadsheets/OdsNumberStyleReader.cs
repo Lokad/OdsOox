@@ -112,14 +112,14 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var arabicHijriDate = kind == NumberFormatKind.Date && locale == SaudiArabicLocale && digits == DigitSystem.Western && !chart;
         if (Boolean(xml.Reader.GetAttribute("automatic-order", Number), false))
         {
-            RejectIndicDate();
+            RejectTentativeIndicPicture();
             context.Unsupported("Automatic locale-dependent format ordering is not implemented.");
         }
         var truncate = Boolean(xml.Reader.GetAttribute("truncate-on-overflow", Number), true);
         var formatSource = xml.Reader.GetAttribute("format-source", Number);
         if (formatSource is not (null or "fixed"))
         {
-            RejectIndicDate();
+            RejectTentativeIndicPicture();
             context.Unsupported("Language-selected short/long date and time fields are not implemented.");
         }
         var englishSignLocale = locale is UsEnglishLocale or BritishEnglishLocale;
@@ -165,7 +165,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             xml.Reader.MoveToElement();
         }
         var styleAttributes = volatileDiagnostic is null ? NumberStyleAttributes : VolatileNumberStyleAttributes;
-        if (IsIndicDate() && xml.FirstUnsupportedAttribute(styleAttributes) is not null) { RejectIndicDate(); }
+        if (IsTentativeIndicPicture() && xml.FirstUnsupportedAttribute(styleAttributes) is not null) { RejectTentativeIndicPicture(); }
         xml.CheckAttributes(styleAttributes);
         var accountingWidthProfile = signProfile && englishSignLocale && kind == NumberFormatKind.Currency && scope == StyleScope.Named;
         string? parenthesisWidthDiagnostic = null;
@@ -305,6 +305,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     }
                     else if (element is "number" or "scientific-number" or "fraction")
                     {
+                        if (element != "number" && IsGujaratiDecimal()) { RejectTentativeIndicPicture(); }
                         if (kind is NumberFormatKind.Date or NumberFormatKind.Time or NumberFormatKind.Text
                             || element == "fraction" && kind != NumberFormatKind.Number) { Unsupported("A numeric field in this style family has no preservation mapping."); }
                         if (++numericFields > 1)
@@ -359,7 +360,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         {
                             var scaleSource = xml.Reader.GetAttribute("display-factor", Number);
                             if (scaleSource is not null) { ExcludeExtendedPalette(); }
-                            var scaleExponent = DisplayScaleExponent(scaleSource);
+                            var scaleExponent = DisplayScaleExponent(scaleSource,
+                                scaleSource is not null && IsGujaratiDecimal() ? RejectTentativeIndicPicture : null);
                             if (scaleExponent != 0) { displayScale = (tokens.Count, decimals, scaleExponent); }
                         }
                         string code;
@@ -423,7 +425,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         {
                             CheckFieldAttributes((Number, "decimal-places"), (Number, "min-decimal-places"), (Number, "min-integer-digits"), (Number, "grouping"), (Number, "display-factor"), (Number, "decimal-replacement"));
                             var ordinary = code;
-                            code = await ReadEmbeddedTextAsync(xml, code, decimals, minimumIntegers, grouping).ConfigureAwait(false);
+                            code = await ReadEmbeddedTextAsync(xml, code, decimals, minimumIntegers, grouping,
+                                !xml.Reader.IsEmptyElement && IsGujaratiDecimal() ? RejectTentativeIndicPicture : null).ConfigureAwait(false);
                             var fixedPrecision = decimals >= 0 && minimumDecimals == decimals && replacement is null;
                             var optionalPrecision = minimumDecimals > 0 && minimumDecimals < decimals && replacement is (null or "");
                             var groupedOptionalPrecision = regionalDecimalSignProfile && grouping && minimumIntegers == 1 && optionalPrecision;
@@ -761,9 +764,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     _ => null
                 }
                 : null;
-            var qualified = gregorianDate is not null || millisecondClock || groupedTaka is not null || digits != DigitSystem.Gujarati
-                && ((kind, mainCode) is (NumberFormatKind.Number, "0.00") or (NumberFormatKind.Percentage, "0.00%")
-                    or (NumberFormatKind.Time, """hh":"mm":"ss""") || qualifiedCurrency);
+            var decimalPicture = (kind, mainCode) is (NumberFormatKind.Number, "0.00") or (NumberFormatKind.Percentage, "0.00%");
+            var qualified = gregorianDate is not null || millisecondClock || groupedTaka is not null || decimalPicture
+                || digits != DigitSystem.Gujarati && ((kind, mainCode) is (NumberFormatKind.Time, """hh":"mm":"ss""") || qualifiedCurrency);
             if (qualified && !omittedFields && context.WarningsReported == initialWarnings)
             {
                 if (groupedTaka is not null) { mainCode = groupedTaka; }
@@ -885,11 +888,14 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             if (sectionColor is not (NumberSectionColor.None or NumberSectionColor.Red)) { ReportPendingSignProperties(); }
         }
 
-        bool IsIndicDate() => kind == NumberFormatKind.Date && digits is DigitSystem.Devanagari or DigitSystem.Bengali or DigitSystem.Gujarati;
+        bool IsGujaratiDecimal() => digits == DigitSystem.Gujarati && kind is NumberFormatKind.Number or NumberFormatKind.Percentage;
 
-        void RejectIndicDate()
+        bool IsTentativeIndicPicture() => IsGujaratiDecimal()
+            || kind == NumberFormatKind.Date && digits is DigitSystem.Devanagari or DigitSystem.Bengali or DigitSystem.Gujarati;
+
+        void RejectTentativeIndicPicture()
         {
-            if (!IsIndicDate()) { return; }
+            if (!IsTentativeIndicPicture()) { return; }
             digits = DigitSystem.Western;
             context.Unsupported(UnsupportedDigitSystem);
         }
@@ -897,18 +903,18 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         void Unsupported(string message)
         {
             ReportPendingSignProperties();
-            // The tentative date path preserves the prior leading numeral diagnostic at the first incompatible field.
-            if (message != UnsupportedDigitSystem) { RejectIndicDate(); }
+            // Preserve the leading numeral diagnostic when a tentative picture encounters an incompatible field.
+            if (message != UnsupportedDigitSystem) { RejectTentativeIndicPicture(); }
             context.Unsupported(message);
         }
 
         void CheckFieldAttributes(params ReadOnlySpan<(string Namespace, string Name)> allowed)
         {
-            if ((volatileDiagnostic is not null || signMaps != 0 || signColors != 0 || IsIndicDate())
+            if ((volatileDiagnostic is not null || signMaps != 0 || signColors != 0 || IsTentativeIndicPicture())
                 && xml.FirstUnsupportedAttribute(allowed) is not null)
             {
                 ReportPendingSignProperties();
-                RejectIndicDate();
+                RejectTentativeIndicPicture();
             }
             xml.CheckAttributes(allowed);
         }
@@ -1184,11 +1190,11 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         void Literal(string text)
         {
             if (text.Length == 0) { return; }
-            if ((sectionColor is not (NumberSectionColor.None or NumberSectionColor.Red) || IsIndicDate())
+            if ((sectionColor is not (NumberSectionColor.None or NumberSectionColor.Red) || IsTentativeIndicPicture())
                 && text.AsSpan().IndexOfAnyInRange('\0', '\u001f') >= 0)
             {
                 ExcludeExtendedPalette();
-                RejectIndicDate();
+                RejectTentativeIndicPicture();
             }
             Add(LiteralCode(text), '\0');
         }
@@ -1206,7 +1212,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         return literal.Append('"').ToString();
     }
 
-    private async Task<string> ReadEmbeddedTextAsync(XmlPart xml, string picture, int decimals, int minimumIntegers, bool grouping)
+    private async Task<string> ReadEmbeddedTextAsync(XmlPart xml, string picture, int decimals, int minimumIntegers, bool grouping,
+        Action? beforeUnsupported)
     {
         if (xml.Reader.IsEmptyElement) { return picture; }
         SortedDictionary<int, StringBuilder>? literals = null;
@@ -1219,17 +1226,21 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             if (xml.Reader.NodeType != XmlNodeType.Element) { continue; }
             if (xml.Reader.NamespaceURI != Number || xml.Reader.LocalName != "embedded-text")
             {
+                beforeUnsupported?.Invoke();
                 context.Unsupported("Embedded number-format fields have no preservation mapping.");
                 await xml.SkipElementAsync().ConfigureAwait(false);
                 continue;
             }
             if (!int.TryParse(xml.Reader.GetAttribute("position", Number), NumberStyles.Integer, CultureInfo.InvariantCulture, out var position))
             { context.Invalid("An embedded number-format literal requires an integer position."); }
+            if (beforeUnsupported is not null && xml.FirstUnsupportedAttribute((Number, "position")) is not null)
+            { beforeUnsupported(); }
             xml.CheckAttributes((Number, "position"));
             var text = await ReadTextAsync(xml).ConfigureAwait(false);
             if (text.Length == 0) { continue; }
             if (position is < 1 or > 30 || decimals < 0 || grouping)
             {
+                beforeUnsupported?.Invoke();
                 context.Unsupported("Embedded number-format literals require explicit decimal places, no grouping and a position from 1 to 30. The literal is omitted.");
                 continue;
             }
@@ -1251,7 +1262,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         return result.ToString();
     }
 
-    private int DisplayScaleExponent(string? source)
+    private int DisplayScaleExponent(string? source, Action? beforeUnsupported)
     {
         if (source is null) { return 0; }
         if (OdfLexical.TryDouble(source.AsSpan().Trim(" \t\r\n"), out var divisor))
@@ -1265,6 +1276,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 { return exponent; }
             }
         }
+        beforeUnsupported?.Invoke();
         context.Unsupported("The display factor has no native scaling picture. The unscaled format is retained.");
         return 0;
     }
@@ -1323,7 +1335,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 || locale == "461" && Matches("ne", "NP"))) { return DigitSystem.Devanagari; }
             if (format == "\u09e7" && (locale == BengaliIndiaLocale && Matches("bn", "IN") || locale == BengaliBangladeshLocale && Matches("bn", "BD")))
             { return DigitSystem.Bengali; }
-            if (kind is (NumberFormatKind.Date or NumberFormatKind.Time) && format == "\u0ae7" && locale == "447" && Matches("gu", "IN"))
+            if (format == "\u0ae7" && locale == "447" && Matches("gu", "IN"))
             { return DigitSystem.Gujarati; }
         }
         context.Unsupported(UnsupportedDigitSystem);
