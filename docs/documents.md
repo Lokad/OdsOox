@@ -977,7 +977,10 @@ paragraph restores prior properties and can yield separate run and mark revision
   second paragraph can differ in named alignment, left indent and spacing before.
   It can also retain a named positive trailing indent as its sole difference when
   the survivor has no trailing indent. The same trailing-indent profile keeps
-  two independent named interior paragraphs in a three-paragraph deletion.
+  two independent named interiors in a three-paragraph deletion. Longer
+  deletions also qualify when the first paragraph and empty join use the same
+  named style as the survivor. An interior can reuse that style or differ only
+  in its named positive trailing indent.
 - **Moves.** One plain body paragraph can cross its immediate neighbor. Source
   point and full destination share identity, text and attribution. Both paragraphs
   need Default or Writer Standard, up to 512 printable ASCII characters with single

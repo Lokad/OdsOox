@@ -175,6 +175,42 @@ public sealed class DocumentDeletionBoundaryTests
         });
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(16, true)]
+    public async Task LongPlainDeletionFollowsNamedTrailingIndentsIncludingRepeatedStyles(int repeats, bool expandedJoin)
+    {
+        var deleted = LongStyledDeletion(Enumerable.Repeat(
+            """<text:p text:style-name="Survivor">Same style.</text:p><text:p text:style-name="Inner">Repeated style.</text:p>""", repeats), expandedJoin);
+        using var source = Package(Content(StyledSurvivor, Deletion(deleted), null), "", TwoTrailingIndentStyles(""));
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(source), path =>
+        {
+            var history = DocumentRevisionHistory.Read(path);
+            Assert.Empty(history.Errors);
+            Assert.Equal(["Survivor."], history.AcceptedParagraphs);
+            Assert.Equal(new[] { "First historical paragraph.", "Inner historical paragraph.", "Another inner paragraph.", "Third inner paragraph." }
+                .Concat(Enumerable.Range(0, repeats).SelectMany(_ => new[] { "Same style.", "Repeated style." }))
+                .Append("Survivor."), history.RejectedParagraphs);
+            using var zip = ZipFile.OpenRead(path);
+            var paragraphs = Read(zip, "word/document.xml").Descendants(W + "p").ToArray();
+            Assert.Equal(5 + repeats * 2, paragraphs.Length);
+            var styles = Read(zip, "word/styles.xml").Descendants(W + "style").ToDictionary(
+                style => style.Attribute(W + "styleId")!.Value, style => style.Element(W + "name")!.Attribute(W + "val")!.Value);
+            var names = paragraphs.Select(paragraph => styles[paragraph.Element(W + "pPr")!.Element(W + "pStyle")!.Attribute(W + "val")!.Value]);
+            Assert.Equal(new[] { "Survivor", "Inner", "AnotherInner", "Inner" }
+                .Concat(Enumerable.Range(0, repeats).SelectMany(_ => new[] { "Survivor", "Inner" })).Append("Survivor"), names);
+            Assert.All(paragraphs.Select((paragraph, index) => (paragraph, index)).Where(x => x.index is 1 or 2 or 3
+                || x.index >= 5 && x.index < paragraphs.Length - 1 && x.index % 2 == 1),
+                x => Assert.Null(x.paragraph.Element(W + "pPr")?.Element(W + "ind")));
+        });
+    }
+
+    private static string LongStyledDeletion(IEnumerable<string> extra, bool expandedJoin)
+        => AddSecondInterior(StyledDeletionBody).Replace("style-name=\"First\"", "style-name=\"Survivor\"", StringComparison.Ordinal)
+            .Replace("""<text:p text:style-name="Survivor"/>""", """<text:p text:style-name="Inner">Third inner paragraph.</text:p>"""
+                + string.Concat(extra) + (expandedJoin ? """<text:p text:style-name="Survivor"></text:p>""" : """<text:p text:style-name="Survivor"/>"""),
+                StringComparison.Ordinal);
+
     private static string AddSecondInterior(string deleted)
         => deleted.Replace("""<text:p text:style-name="Survivor"/>""",
             """<text:p text:style-name="AnotherInner">Another inner paragraph.</text:p><text:p text:style-name="Survivor"/>""",
@@ -200,6 +236,7 @@ public sealed class DocumentDeletionBoundaryTests
     [InlineData("trailing-indent-with-bottom-margin")]
     [InlineData("second-interior-with-bottom-margin")]
     [InlineData("four-deleted-paragraphs")]
+    [InlineData("long-deletion-with-mixed-layout")]
     public async Task UnqualifiedInnerParagraphStylesRetainTheLossDiagnostic(string boundary)
     {
         var current = StyledSurvivor;
@@ -222,6 +259,10 @@ public sealed class DocumentDeletionBoundaryTests
                     """<text:p text:style-name="Survivor">One more deleted paragraph.</text:p><text:p text:style-name="Survivor"/>""",
                     StringComparison.Ordinal);
                 styles = TwoTrailingIndentStyles("");
+                break;
+            case "long-deletion-with-mixed-layout":
+                historical = LongStyledDeletion([], false);
+                styles = TwoTrailingIndentStyles(" fo:margin-bottom=\"0.05in\"");
                 break;
             case "different-run-format":
                 styles = styles.Replace("""fo:margin-top="1cm"/>""", """fo:margin-top="1cm"/><style:text-properties fo:font-weight="bold"/>""", StringComparison.Ordinal);

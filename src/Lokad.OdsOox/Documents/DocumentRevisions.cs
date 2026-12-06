@@ -36,7 +36,15 @@ internal sealed record DeletedParagraphs(OdtSourceSnapshot Source, int Count, bo
     public HistoricalNoteKinds HistoricalNotes { get; init; }
 }
 
-internal readonly record struct StyledDeletionInterior(TextStyleDefinition Paragraph, TextStyleDefinition Join, TextStyleDefinition? SecondParagraph);
+internal readonly record struct StyledDeletionInterior(TextStyleDefinition Paragraph, TextStyleDefinition Join, TextStyleDefinition? SecondParagraph)
+{
+    public bool ExtendedTrailingIndents { get; init; }
+
+    public static bool KeepsNamedTrailingIndent(TextStyleDefinition style, WordStyleFormat historical, WordStyleFormat live)
+        => historical.Paragraph.Right is > 0 && live.Paragraph.Right is null or 0
+            && style.Patch.Paragraph.Right == historical.Paragraph.Right
+            && historical with { Paragraph = historical.Paragraph with { Right = live.Paragraph.Right } } == live;
+}
 internal sealed record DeletedNumberedItem(string ListStyle, string? ParagraphStyle, int? Restart);
 internal sealed record TerminalDeletion(XmlSourcePosition Previous, RevisionSource? Next);
 
@@ -786,9 +794,13 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             var count = 0; var supported = true; var depth = replay.Reader.Depth;
             var plain = tableRowCellNames.Contains(name); DeletedNumberedItem? numbered = null;
             var styled = document is null && !plain && !IsMoved(name);
+            TextStyleDefinition? first = null;
             TextStyleDefinition? inner = null;
             TextStyleDefinition? second = null;
             TextStyleDefinition? join = null;
+            WordStyleFormat? leadingFormat = null;
+            var extended = false;
+            var hasTrailingIndent = false;
             if (!replay.Reader.IsEmptyElement)
             {
                 while (await replay.ReadAsync().ConfigureAwait(false))
@@ -802,43 +814,45 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         else
                         {
                             plain = false;
-                            var style = styled && count <= 4 && replay.Is(OdfPackage.Text, "p")
+                            var style = styled && join is null && replay.Is(OdfPackage.Text, "p")
                                 && replay.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null
                                 ? styles.Find(true, replay.Reader.GetAttribute("style-name", OdfPackage.Text), false)
                                 : null;
-                            if (style is { Key.Scope: TextStyleScope.Named })
-                            {
-                                if (count < 3)
-                                {
-                                    styled = await ReadPlainDeletedTextAsync(replay).ConfigureAwait(false);
-                                    if (styled && count == 2) { inner = style; }
-                                }
-                                else if (count == 3)
-                                {
-                                    var paragraphDepth = replay.Reader.Depth;
-                                    if (replay.Reader.IsEmptyElement)
-                                    { join = style; }
-                                    else if (!await replay.ReadAsync().ConfigureAwait(false))
-                                    { styled = false; }
-                                    else if (replay.Reader.NodeType == XmlNodeType.EndElement && replay.Reader.Depth == paragraphDepth)
-                                    { join = style; }
-                                    else
-                                    {
-                                        styled = await ReadPlainDeletedTextBodyAsync(replay, paragraphDepth).ConfigureAwait(false);
-                                        if (styled) { second = style; }
-                                    }
-                                }
-                                else
-                                {
-                                    styled = second is not null && await ReadEmptyDeletedJoinAsync(replay).ConfigureAwait(false);
-                                    if (styled) { join = style; }
-                                    else if (second is null) { await replay.SkipElementAsync().ConfigureAwait(false); }
-                                }
-                            }
-                            else
+                            if (style is not { Key.Scope: TextStyleScope.Named })
                             {
                                 styled = false;
                                 await replay.SkipElementAsync().ConfigureAwait(false);
+                                continue;
+                            }
+
+                            var paragraphDepth = replay.Reader.Depth;
+                            var empty = replay.Reader.IsEmptyElement;
+                            if (!empty)
+                            {
+                                styled = await replay.ReadAsync().ConfigureAwait(false);
+                                empty = styled && replay.Reader.NodeType == XmlNodeType.EndElement && replay.Reader.Depth == paragraphDepth;
+                            }
+                            if (empty)
+                            {
+                                if (count >= 3) { join = style; }
+                                else { styled = false; }
+                                continue;
+                            }
+
+                            styled = styled && await ReadPlainDeletedTextBodyAsync(replay, paragraphDepth).ConfigureAwait(false);
+                            if (!styled) { continue; }
+                            switch (count)
+                            {
+                                case 1: first = style; break;
+                                case 2: inner = style; break;
+                                case 3: second = style; break;
+                                case 4 when first is { } leading && inner is { } one && second is { } two:
+                                    leadingFormat = styles.ParagraphFormat(leading);
+                                    extended = KeepsLeadingStyle(one, leading) && KeepsLeadingStyle(two, leading) && KeepsLeadingStyle(style, leading);
+                                    break;
+                                default:
+                                    if (extended && first is { } origin) { extended = KeepsLeadingStyle(style, origin); }
+                                    break;
                             }
                         }
                     }
@@ -853,8 +867,20 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                 }
             }
             if (numbered is not null && count != 0) { supported = false; context.Unsupported(UnsupportedDeletedBlock); }
+            var extendedTrailingIndents = count > 4 && extended && hasTrailingIndent && join == first;
             return (numbered is null ? count : 1, supported, numbered is null && plain && count == 1, numbered,
-                styled && count is 3 or 4 && inner is not null && join is not null ? new(inner, join, second) : null);
+                styled && (count is 3 or 4 || extendedTrailingIndents) && inner is not null && join is not null
+                    ? new(inner, join, second) { ExtendedTrailingIndents = extendedTrailingIndents } : null);
+
+            bool KeepsLeadingStyle(TextStyleDefinition style, TextStyleDefinition leading)
+            {
+                if (style == leading) { return true; }
+                if (leadingFormat is not { } format
+                    || !StyledDeletionInterior.KeepsNamedTrailingIndent(style, styles.ParagraphFormat(style), format))
+                { return false; }
+                hasTrailingIndent = true;
+                return true;
+            }
         }
     }
 
@@ -1215,19 +1241,6 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { valid = false; }
         }
         return valid && items == 2 ? new(listStyle, paragraphStyle, restartValue) : null;
-    }
-
-    private static async ValueTask<bool> ReadEmptyDeletedJoinAsync(XmlPart xml)
-    {
-        if (xml.Reader.IsEmptyElement) { return true; }
-        var depth = xml.Reader.Depth;
-        var empty = true;
-        while (await xml.ReadAsync().ConfigureAwait(false))
-        {
-            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return empty; }
-            empty = false;
-        }
-        return false;
     }
 
     private static async Task<bool> ReadPlainDeletedTextAsync(XmlPart xml)
