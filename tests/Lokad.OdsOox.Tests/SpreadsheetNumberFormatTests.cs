@@ -250,7 +250,8 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(false, "0", "TH", """[$-D00041E]hh\:mm\:ss\ AM/PM""", true)]
     [InlineData(true, "3", "TH", """[$-D00041E]AM/PM\ hh\:mm\:ss.000""", true)]
     [InlineData(false, "3", "TH", """[$-D00041E]hh\:mm\:ss.000\ AM/PM""", true)]
-    [InlineData(false, "2", "TH", """[$-41E]hh":"mm":"ss.00" "AM/PM""", false)]
+    [InlineData(false, "2", "TH", """[$-D00041E]hh:mm:ss.00\ AM/PM""", true)]
+    [InlineData(true, "2", "TH", """[$-41E]AM/PM" "hh":"mm":"ss.00""", false)]
     [InlineData(true, "0", "GB", """[$-41E]AM/PM" "hh":"mm":"ss""", false)]
     public Task ThaiMeridiemClocksRequirePaddedWrappedSecondsAndExactPrecision(bool leadingPeriod, string precision,
         string transliterationCountry, string expected, bool qualified)
@@ -261,8 +262,12 @@ public sealed class SpreadsheetNumberFormatTests
             """;
         const string period = "<number:am-pm/>";
         const string space = "<number:text> </number:text>";
-        return AssertThaiTimePicture(true, leadingPeriod ? period + space + clock : clock + space + period,
-            transliterationCountry, "short", expected, qualified);
+        var roundingLoss = qualified && precision == "2"
+            ? "Excel and Calc can round hundredth-second displays differently in this Thai clock picture."
+            : null;
+        return AssertExplicitTimePicture(("th", "TH", "๑"), true,
+            leadingPeriod ? period + space + clock : clock + space + period,
+            transliterationCountry, "short", expected, qualified, roundingLoss);
     }
 
     [Theory]
