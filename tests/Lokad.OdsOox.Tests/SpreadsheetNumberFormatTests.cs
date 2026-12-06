@@ -3160,6 +3160,43 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Fact]
+    public async Task FrenchFourthSectionKeepsTypedTextAndItsNativePrefixWithLossPermission()
+    {
+        const string prefix = "<number:text>texte </number:text><number:text-content/>";
+        const string displayLoss =
+            "Excel uses its configured decimal separator, and Calc can omit the text prefix in this French decimal picture.";
+        const string expected = """[$-40C]0.00;[RED]\(0.00\);\-;"texte "@""";
+        var cells = Table("""
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="-1.25"/>
+            <table:table-cell table:style-name="Cell" office:value-type="float" office:value="0"/>
+            <table:table-cell table:style-name="Cell" office:value-type="string" office:string-value="0042"><text:p>texte 0042</text:p></table:table-cell>
+            <table:table-cell table:style-name="Cell" office:value-type="string" office:string-value="Beta" table:formula="of:=&quot;Beta&quot;"/>
+            """);
+        using var source = SpreadsheetStyleTests.Package(FourSectionStyles(prefix, "Zero", "fr", "FR"), ThreeSignCellStyle("Native"), cells);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(
+            source, output, budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, output.Length);
+        Assert.Equal(displayLoss, Assert.Single(sink.Diagnostics).Message);
+
+        source.Position = 0;
+        sink.Diagnostics.Clear();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(displayLoss, Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var actual = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        Assert.Equal("-1.25", (string?)actual[0].Element(Main + "v"));
+        Assert.Equal("0", (string?)actual[1].Element(Main + "v"));
+        Assert.Equal("0042", (string?)actual[2].Element(Main + "is")?.Element(Main + "t"));
+        Assert.Equal("Beta", (string?)actual[3].Element(Main + "v"));
+        Assert.Equal("\"Beta\"", (string?)actual[3].Element(Main + "f"));
+        Assert.All(actual, cell => Assert.Equal(expected, Code(zip, cell)));
+    }
+
+    [Fact]
     public async Task FourthSectionRequiresAnIndependentZeroPicture()
     {
         using var source = SpreadsheetStyleTests.Package(FourSectionStyles("<number:text-content/>", "Negative"), ThreeSignCellStyle("Native"),
@@ -3342,18 +3379,21 @@ public sealed class SpreadsheetNumberFormatTests
             """;
     }
 
-    private static string FourSectionStyles(string textPicture, string zeroName) => $"""
+    private static string FourSectionStyles(string textPicture, string zeroName)
+        => FourSectionStyles(textPicture, zeroName, "en", "US");
+
+    private static string FourSectionStyles(string textPicture, string zeroName, string language, string country) => $"""
         <office:styles>
-          <number:number-style style:name="Positive" style:volatile="true" number:language="en" number:country="US">
+          <number:number-style style:name="Positive" style:volatile="true" number:language="{language}" number:country="{country}">
             {DecimalSignField}
           </number:number-style>
-          <number:number-style style:name="Negative" style:volatile="true" number:language="en" number:country="US">
+          <number:number-style style:name="Negative" style:volatile="true" number:language="{language}" number:country="{country}">
             <style:text-properties fo:color="#ff0000"/><number:text>(</number:text>{DecimalSignField}<number:text>)</number:text>
           </number:number-style>
-          <number:number-style style:name="Zero" style:volatile="true" number:language="en" number:country="US">
+          <number:number-style style:name="Zero" style:volatile="true" number:language="{language}" number:country="{country}">
             <number:text>-</number:text>
           </number:number-style>
-          <number:text-style style:name="Native" number:language="en" number:country="US">
+          <number:text-style style:name="Native" number:language="{language}" number:country="{country}">
             {textPicture}
             <style:map style:condition="value()&gt;0" style:apply-style-name="Positive"/>
             <style:map style:condition="value()&lt;0" style:apply-style-name="Negative"/>

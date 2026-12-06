@@ -114,6 +114,9 @@ currency codes. Omitted decimal precision uses native General and can display di
   pictures require loss permission in differential formats. A fourth section accepts one text
   placeholder with literal affixes. Calc can omit affixes on formula text and typed numeric-looking
   strings where Excel applies them.
+  Named ungrouped French two-decimal pictures can also use one literal prefix before the
+  text placeholder with red parenthesized negatives and a hyphen at exact zero. This requires
+  loss permission for decimal separators and text-prefix display.
 
 Named currency pairs with red parenthesized negatives require the same explicit symbol
 in both branches. For those en-US and en-GB pairs, matching two-decimal masks can reserve the

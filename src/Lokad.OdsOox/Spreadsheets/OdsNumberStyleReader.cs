@@ -171,7 +171,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             || regionalSignLocale && kind == NumberFormatKind.Number || regionalDecimalSignProfile)
             && selection.Name is null && digits == DigitSystem.Western;
         var signedEnglishPercent = signProfile && englishSignLocale && kind == NumberFormatKind.Percentage && scope == StyleScope.Named;
-        var textSectionsProfile = !chart && englishSignLocale && kind == NumberFormatKind.Text
+        var textSectionsProfile = !chart && (englishSignLocale || locale == FrenchLocale && scope == StyleScope.Named)
+            && kind == NumberFormatKind.Text
             && selection.Name is null && digits == DigitSystem.Western;
         string? volatileDiagnostic = null;
         if (signProfile && xml.Reader.GetAttribute("volatile", Style) == "true"
@@ -559,12 +560,14 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 {
-                    if ((signProfile || textSectionsProfile || NamedZeroDashPicture() || ThaiKilogramZeroPicture() || BengaliNumericZeroPicture()) && xml.Reader.IsEmptyElement && xml.Is(Style, "map")
+                    var mappedTextSections = textSectionsProfile
+                        && (locale != FrenchLocale || textFields == 1 && textPrefix.Length != 0 && textSuffix.Length == 0);
+                    if ((signProfile || mappedTextSections || NamedZeroDashPicture() || ThaiKilogramZeroPicture() || BengaliNumericZeroPicture()) && xml.Reader.IsEmptyElement && xml.Is(Style, "map")
                         && xml.Reader.GetAttribute("apply-style-name", Style) is { Length: > 0 } target
                         && xml.FirstUnsupportedAttribute((Style, "condition"), (Style, "apply-style-name")) is null)
                     {
                         var condition = xml.Reader.GetAttribute("condition", Style);
-                        var hasExplicitSigns = textSectionsProfile || englishSignLocale && kind == NumberFormatKind.Number
+                        var hasExplicitSigns = mappedTextSections || englishSignLocale && kind == NumberFormatKind.Number
                             || EnglishPercentNumericZeroPicture() || NamedZeroDashPicture() || NamedIndicAccountingNumericZeroPicture() || NamedRegionalCurrencyNumericZeroPicture()
                             || ThaiKilogramZeroPicture() || BengaliNumericZeroPicture() || FrenchCanadianForeignDollarZeroPicture();
                         if (signProfile && !namedBengaliDecimal && !indicAccountingCurrency && condition == "value()>=0") { nonnegativeStyle = target; }
@@ -579,7 +582,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         }
                         else if (hasExplicitSigns && condition == "value()>0") { positiveStyle = target; }
                         else if (hasExplicitSigns && condition == "value()<0") { negativeStyle = target; }
-                        else if (textSectionsProfile && condition == "value()=0") { zeroStyle = target; }
+                        else if (mappedTextSections && condition == "value()=0") { zeroStyle = target; }
                         else { condition = null; }
                         if (condition is not null)
                         {
@@ -1304,7 +1307,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             }
             return ReadStandaloneZeroSection();
 
-            NumberSignStyle? ReadStandaloneZeroSection() => englishSignLocale && (simpleZeroPicture || percentageZero)
+            NumberSignStyle? ReadStandaloneZeroSection() => (englishSignLocale && (simpleZeroPicture || percentageZero)
+                    || locale == FrenchLocale && NamedZeroDashPicture() && mainCode == "\"-\"")
                 && signMaps == 0 && (signColors == 0 || signColors == 1 && palettePicture) && volatileDiagnostic is not null
                 ? new NumberSignStyle("", locale, null, sectionColor, context.Part, volatileDiagnostic, null) { Section = NumberSignSection.Zero }
                 : null;

@@ -500,9 +500,10 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         {
             var mask = positiveSign.Mask;
             var frenchDecimal = french && positive.Kind == NumberFormatKind.Number;
+            var frenchText = frenchDecimal && sign.TextAffixes is not null;
             var zeroPicture = frenchDecimal ? "\"-\"" : swedish ? "\"– \"\"kr\"" : "\"–\"";
             if (negativeSign.Mask != mask || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red
-                || sections.Zero is not null || standalone != zeroPicture) { return; }
+                || sections.Zero is not null && !frenchText || (frenchText ? zero : standalone) != zeroPicture) { return; }
             if (swedish)
             {
                 if (positive.Kind != NumberFormatKind.Currency || mask is not ("0.00" or "#,##0.00")) { return; }
@@ -517,7 +518,9 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             {
                 if (mask != "0.00") { return; }
                 negativePicture = @"\(0.00\)";
-                Report(sign, "Excel uses its configured decimal separator in this French decimal picture.");
+                Report(sign, frenchText
+                    ? "Excel uses its configured decimal separator, and Calc can omit the text prefix in this French decimal picture."
+                    : "Excel uses its configured decimal separator in this French decimal picture.");
             }
             else if (french && positive.Kind == NumberFormatKind.Percentage && positivePicture.SequenceEqual(FrenchSpacedPercentage)
                 && negativePicture.SequenceEqual("\"(\"" + FrenchSpacedPercentage + "\")\""))
