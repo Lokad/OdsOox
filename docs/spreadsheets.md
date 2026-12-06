@@ -494,113 +494,113 @@ and `LAMBDA` for `RATE` and the `XIRR` retry grid. Pinned Calc uses native itera
 
 ### Scalar and text functions
 
-A complete worksheet `LET` supports one or two local bindings to `N(cell)`,
-numeric literals or arithmetic over earlier bindings. At least one `N` must
-read a direct cell. The body accepts numbers, locals and arithmetic over them.
-Other bindings, nested `LET` and array contexts require loss permission.
+A complete worksheet `LET` binds one or two locals to `N(cell)`, numeric
+literals or arithmetic over earlier locals. At least one `N` reads a direct
+cell. The body accepts numbers, locals and arithmetic. Other bindings,
+nesting and array contexts require loss permission.
 
 #### Text conversion
 
-These parsers use Microsoft 365 regex functions in Excel.
+Excel uses Microsoft 365 regex functions for these parsers.
 
 | Function | Live inputs and limits |
 | --- | --- |
-| `VALUE` | Qualified en-US numbers, currency, percentages, dates and clocks with the default worksheet epoch. Dates use the two-digit year window. Arrays also use `MAP`. Excel returns `#NUM!` for nonzero subnormals. Editable text in names or validation, unions and multi-sheet references require loss permission. |
-| `NUMBERVALUE` | Editable text and separators, with Calc rules for omitted separators, grouping before the decimal point, XML whitespace and trailing percentages. Excel also uses text functions and can round subnormals to zero, return `#VALUE!` or round large values to 15 significant digits. |
-| `DATEVALUE`, `TIMEVALUE` | Scalar dates, clocks and date-times. `DATEVALUE` requires the default epoch and applies the two-digit year window to short numeric and month-name dates. `TIMEVALUE` requires default date settings. Local spellings can vary by editor. |
+| `VALUE` | Qualified en-US numbers, currency, percentages, dates and clocks at the default epoch. Two-digit year window for dates. `MAP` for arrays. Nonzero subnormals give `#NUM!` in Excel. Editable text in names or validation, unions and multi-sheet references require loss permission. |
+| `NUMBERVALUE` | Editable text and separators. Calc rules for omitted separators, pre-decimal grouping, XML whitespace and trailing percentages. Excel also uses text functions and can round subnormals to zero, give `#VALUE!` or round large values to 15 significant digits. |
+| `DATEVALUE`, `TIMEVALUE` | Scalar dates, clocks and date-times. `DATEVALUE` needs the default epoch and applies the two-digit year window to short numeric or month-name dates. `TIMEVALUE` needs default date settings. Editor-specific local spellings. |
 
 `FIXED` can group digits. `DOLLAR` uses local currency and an en-US leading
-minus. Both use editor separators for editable scalars, floor precision within
+minus. Both use editor separators, floor editable scalar precision within
 −15 to 15 and default to two places. Explicit empty `DOLLAR` precision gives
 zero places. Excel can return `#NUM!` on scaling overflow and `#VALUE!` for
 extreme finite currency amounts.
 
-`TEXT` formats editable worksheet scalars with literal pictures up to 128
-characters. `IF`, `IFERROR`, `IFNA` and `CHOOSE` can select eligible pictures.
-Arbitrary format text and other codes require loss permission.
+`TEXT` accepts editable worksheet scalars and literal pictures up to 128
+characters. `IF`, `IFERROR`, `IFNA` and `CHOOSE` can select eligible
+pictures. Other format codes and arbitrary format text require loss permission.
 
 | Picture | Supported forms |
 | --- | --- |
 | Number | Decimals, grouping, scaling, percentages, scientific notation, quoted affixes, sign and zero sections, and two-section negative thresholds. |
-| Calendar | Default epoch with the Julian-to-Gregorian cutover. Supports `yyyy-mm-dd`, `yyyy/mm/dd`, `dd.mm.yyyy`, both slash orders with two- or four-digit years, `yy`, `yyyy`, `mmm`, `mmmm`, `ddd`, `dddd` and `NNNN`. Names and separators follow the editor locale. Excel parses date text with Microsoft 365 regex functions. |
-| Clock and elapsed time | Hours, minutes, seconds, AM/PM and up to nine fractional second digits. Standalone `[hh]:mm:ss` and similar pictures show signed elapsed time and give `#FMT` above 4,294,967,295 seconds. A full date and a space or quoted or escaped `T` can prefix the clock. In a combined picture, brackets stay visible. A date prefix or potentially nonnumeric operand requires the default epoch and qualified two-digit year window. |
-| Mixed fractions | One to three `?` positions on each side in `# ?/?`. A fixed denominator such as `# ?/16` accepts 1–9999 without leading zeros. Both keep Calc padding, rounding and `#FMT` at magnitudes of 2³² or greater. Editable inputs require the same date-system settings for date-text coercion. Excel uses Microsoft 365 array functions for variable denominators. |
+| Calendar | Default epoch with Julian-to-Gregorian cutover. `yyyy-mm-dd`, `yyyy/mm/dd`, `dd.mm.yyyy`, both slash orders with two- or four-digit years, `yy`, `yyyy`, `mmm`, `mmmm`, `ddd`, `dddd` and `NNNN`. Editor-local names and separators. Microsoft 365 regex for date text in Excel. |
+| Clock and elapsed time | Hours, minutes, seconds, AM/PM and up to nine fractional second digits. Standalone `[hh]:mm:ss` and similar pictures show signed elapsed time with `#FMT` above 4,294,967,295 seconds. A full date followed by a space or quoted or escaped `T` can prefix a clock, with brackets visible. Date prefixes and potentially nonnumeric operands need the default epoch and qualified two-digit year window. |
+| Mixed fractions | One to three `?` positions on each side in `# ?/?`. Fixed denominators 1–9999 without leading zeros, e.g. `# ?/16`. Calc padding and rounding with `#FMT` at magnitude ≥2³². Editable date-text coercion needs the same date settings. Variable denominators need Microsoft 365 array functions in Excel. |
 
-`COM.MICROSOFT.TEXTJOIN` and `COM.MICROSOFT.CONCAT` accept scalars and rectangles.
-Unions and 3-D ranges require loss permission. `TEXTJOIN` allows a rectangular
-delimiter, a scalar skip-empty flag and 252 text arguments.
+`COM.MICROSOFT.TEXTJOIN` and `COM.MICROSOFT.CONCAT` accept scalars and
+rectangles. Unions and 3-D ranges require loss permission.
 
-Whole-cell Calc `TEXTJOIN` with a literal text delimiter and `TRUE()` or `FALSE()`
-flag accepts literals, direct local cells and ordered local ranges. Its
-single-cell array keeps each range editable and preserves blanks, error order
-and Boolean `1` or `0`. Other rectangular fields use native Boolean coercion.
-Multiple-field translations over 8,192 characters keep the native formula
-with loss permission.
+`TEXTJOIN` allows a rectangular delimiter, scalar skip-empty flag and 252
+text arguments. Whole-cell Calc `TEXTJOIN` with a literal text delimiter
+and `TRUE()` or `FALSE()` accepts literals, direct local cells and ordered
+local ranges. Its single-cell array keeps each range editable and preserves blanks, error order
+and Boolean `1` or `0`. Other rectangular fields use native Boolean
+coercion. Multiple-field translations over 8,192 characters keep native
+`TEXTJOIN` with loss permission.
 
-The same fields work in whole-cell `IF`, `IFERROR` and `IFNA` within the
-8,192-character combined limit. `IF` tests a direct local cell with `ISBLANK`,
-`ISERROR` or `ISNA`, with eligible `TEXTJOIN` or literal text in either arm.
-`IFERROR` and `IFNA` take an eligible `TEXTJOIN` first and either eligible
-`TEXTJOIN` or literal text as fallback. A direct local-cell fallback needs
-loss permission because deletion and reopening can change its type.
+Eligible `TEXTJOIN` and literal-text arms work in whole-cell `IF` when
+`ISBLANK`, `ISERROR` or `ISNA` tests a direct local cell. `IFERROR` and
+`IFNA` require an eligible `TEXTJOIN` first and accept the same fallback
+arms. A direct local-cell fallback requires loss permission because
+deletion and reopening can change its type. The combined formula limit
+is 8,192 characters.
 
-`CONCAT` reads in row order, treats omissions as empty text and supports more
-than 253 arguments. Editors control text coercion and length. Generated
-`LET` keeps operand order for `CONCAT`, `TEXTJOIN` and `CONCATENATE`. Conditional
-character offsets, concatenation and reductions such as
-`SUM(LEN(...), LEN(...))` can share a scope. `EXACT` returns a live logical.
+`CONCAT` reads in row order, treats omissions as empty text and supports
+more than 253 arguments. Editors control text coercion and length.
+Generated `LET` preserves operand order in `CONCAT`, `TEXTJOIN` and
+`CONCATENATE`. Conditional character offsets, concatenation and reductions
+such as `SUM(LEN(...), LEN(...))` can share a scope. `EXACT` returns a live logical.
 
-`ORG.LIBREOFFICE.REGEX` supports live worksheet text and match positions.
-General patterns require Microsoft 365 regex functions in Excel. Patterns cover case-sensitive
-literals, ranges, nested unions, intersections and differences, common Unicode
-properties, groups, alternation, quantifiers and anchors. Replacements can use
-numbered and named captures. `IF`, `IFERROR`, `IFNA` and `CHOOSE` can select
-authored patterns and replacements.
+`ORG.LIBREOFFICE.REGEX` keeps worksheet text and match positions live.
+General patterns use Microsoft 365 regex in Excel. Supported syntax
+includes case-sensitive literals, ranges, nested unions, intersections
+and differences, common Unicode properties, groups, alternation,
+quantifiers and anchors. Numbered and named replacement captures work.
+`IF`, `IFERROR`, `IFNA` and `CHOOSE` can select authored patterns and replacements.
 
-Later matches generally require a consuming pattern or the empty pattern.
-A standalone `REGEX` with direct subject and occurrence cells, a literal
+Later matches generally need a consuming pattern or the empty pattern.
+A standalone call with direct subject and occurrence cells, a literal
 consuming pattern and optional literal replacement checks the raw numeric
-range and truncates toward zero before selecting a match.
-For a standalone call on a live cell, bare `^`, `\A` and `\z` also allow a
-direct live occurrence or `g` flag cell, with plain literal replacement text
-when supplied. The same anchors support a literal `g` or second occurrence.
-A second replacement keeps the text and a second extraction gives `#N/A`.
-Bare `$` and `\Z` accept the same direct occurrence or flag cell.
-They match at the end and before a final line terminator, with CRLF counted together.
-Calc can omit LF/CRLF when XLSX formulas read rich-text cells. Formula-produced
-line breaks remain visible. Unsupported syntax, excess Excel regex nesting
-and unbounded pattern or replacement text require loss permission.
+range and truncates toward zero. For standalone `REGEX` calls on a live cell, bare `^`,
+`\A`, `\z`, `$` and `\Z` also accept a direct occurrence or `g` flag cell
+and optional plain literal replacement. The first three anchors also take
+a literal `g` or second occurrence. Second replacement keeps the text
+and second extraction gives `#N/A`. The last two match at the end and before
+a final terminator, counting CRLF together.
+
+Calc XLSX reads can omit LF/CRLF in rich-text cells. Formula-produced line
+breaks remain visible. Unsupported syntax, excess Excel regex nesting
+and unbounded patterns or replacements require loss permission.
 
 | Scalar function | Character rules |
 | --- | --- |
-| `CLEAN` | Removes control and unassigned Unicode characters using `LET` and Unicode regex. Blanks give empty text, logicals give `1` or `0`, and errors propagate. Unicode assignments and decimal separators follow the editor. |
+| `CLEAN` | Removes control and unassigned Unicode characters with `LET` and Unicode regex. Blank → empty text, logical → `1` or `0`. Errors propagate. Editor-specific Unicode assignments and decimal separators. |
 | `CHAR` | Truncates numbers in [0, 256) to bytes and maps bytes above 127 to U+FFFD. |
-| `CODE` | Reads the first encoded byte of the leading UTF-16 code unit. Empty text and surrogates give zero. |
-| `UNICHAR` | Converts numbers to text, including NUL, noncharacters and isolated UTF-16 surrogates. Excel uses `REGEXREPLACE` for NUL and noncharacters. |
-| `UNICODE` | Reads the first code point, including isolated surrogates. Logicals use `1` and `0`. A hidden worksheet preserves Calc's leading-digit rounding for normal finite numbers. Subnormals use the editor's decoder. |
+| `CODE` | First encoded byte of the leading UTF-16 code unit. Empty text and surrogates give zero. |
+| `UNICHAR` | Number to text, including NUL, noncharacters and isolated UTF-16 surrogates. Excel uses `REGEXREPLACE` for NUL and noncharacters. |
+| `UNICODE` | First code point, including isolated surrogates. Logical → `1` or `0`. A hidden worksheet preserves Calc leading-digit rounding for normal finite numbers. Subnormals use the editor decoder. |
 
-`CHAR` and `CODE` follow Calc's UTF-8 rules and use Microsoft 365 regex
-functions in Excel. Explicit areas and unions require loss permission.
-With default calendar settings, `CLEAN` and `UNICHAR` accept live worksheet
-`INDEX` selectors. Zero positions intersect the caller. Areas without a
-scalar selector require loss permission.
+`CHAR` and `CODE` follow Calc UTF-8 rules and use Microsoft 365 regex in
+Excel. Explicit areas and unions require loss permission. With default
+calendar settings, `CLEAN` and `UNICHAR` accept live worksheet `INDEX`
+selectors. Zero positions intersect the caller. Areas without a scalar
+selector require loss permission.
 
 #### Numerals and radices
 
-`ROMAN`, `ARABIC`, `DECIMAL` and `BASE` intersect scalar worksheet references
-and operate elementwise in qualified reductions. All four and the signed
-radix conversions use `LET`. `ARABIC` and `DECIMAL` also use modern array
-functions. Explicit reference operators and multi-sheet ranges require loss
-permission, as do defined expressions and validation formulas for
-`ARABIC`, `DECIMAL`, `BASE` and signed radix conversions.
+`ROMAN`, `ARABIC`, `DECIMAL`, `BASE` and the signed radix conversions use
+`LET`. The first four intersect scalar worksheet references and support
+elementwise qualified reductions. `ARABIC` and `DECIMAL` also use modern
+array functions. Explicit reference operators and multi-sheet ranges
+require loss permission. So do defined expressions and validation formulas
+for `ARABIC`, `DECIMAL`, `BASE` and signed radix conversions.
 
 | Function | Rules |
 | --- | --- |
-| `ROMAN` | Formats 0–3999 in modes 0–4. Zero gives empty text. Omitted and blank modes use zero. Calc's approximate flooring and coercion apply, including logical modes 0/1. With the default epoch, ISO date text uses Calc serials, including January and February 1900. |
-| `ARABIC` | Reads case-insensitive Calc ASCII numerals for 0–3999. Blank and empty text give zero. Invalid numerals, numbers and logicals give `#VALUE!`. |
-| `DECIMAL` | Reads ASCII digits in bases 2–36, with leading spaces or tabs, hexadecimal `x` or `0x` prefixes and `h` suffixes, and binary `b` suffixes. Case is ignored. Blank and empty text give zero. Invalid digits give `#VALUE!`. Large values use editor binary64 precision. |
-| `BASE` | Zero-pads nonnegative numbers in bases 2–36 with Calc coercion and approximate flooring. Excel preserves unsigned integers below `2^64`. Wider values use `SCAN`, with `MAP` for wide array elements. Literal widths over 32,767 that produce text require loss permission. Edited widths above that limit give `#VALUE!`. |
-| Signed radix conversions | Read up to ten ASCII binary, octal or hexadecimal digits with two's-complement signs. Truncated widths must be 1–10. Empty text omits the width. A blank width cell gives zero and then `#VALUE!`. Calc rounding applies, including flooring negative fractions for `DEC2HEX`. Worksheets intersect first-operand ranges. Constant arrays can use a scalar width elementwise. Excel uses `REGEXTEST` for numeric and date text. |
+| `ROMAN` | 0–3999 in modes 0–4. Zero gives empty text. Omitted or blank mode → 0. Calc approximation and coercion, including logical modes 0/1. With default epoch, ISO dates use Calc serials, including January and February 1900. |
+| `ARABIC` | Case-insensitive Calc ASCII numerals for 0–3999. Blank or empty text → 0. Invalid numerals, numbers and logicals give `#VALUE!`. |
+| `DECIMAL` | Case-insensitive ASCII digits in bases 2–36. Leading spaces or tabs, hexadecimal `x`/`0x` and `h`, binary `b`. Blank or empty text → 0. Invalid digits give `#VALUE!`. Large values use editor binary64 precision. |
+| `BASE` | Zero-padded nonnegative numbers in bases 2–36, with Calc coercion and approximate floor. Excel preserves unsigned integers below `2^64`. Wider values use `SCAN` and wide array elements use `MAP`. Literal widths over 32,767 that produce text require loss permission. Edited widths beyond that give `#VALUE!`. |
+| Signed radix conversions | Up to ten ASCII binary, octal or hexadecimal digits with two’s-complement signs. Truncated width 1–10. Empty text omits width, blank width cells use zero and give `#VALUE!`. Calc rounding includes flooring negative `DEC2HEX` fractions. Worksheet intersection for first-operand ranges, scalar widths for elementwise constant arrays. Excel uses `REGEXTEST` for numeric and date text. |
 
 Signed radix conversions include `BIN2DEC`, `BIN2HEX`, `BIN2OCT`, `DEC2BIN`,
 `DEC2HEX`, `DEC2OCT`, `HEX2BIN`, `HEX2DEC`, `HEX2OCT`, `OCT2BIN`, `OCT2DEC`
@@ -608,313 +608,311 @@ and `OCT2HEX`.
 
 #### Type and reference tests
 
-With a `LibreOffice/` generator tag, standalone `ISNUMBER` on one live cell
-counts logicals as numbers. Blanks, text and errors give false. The saved
-result stays Boolean. A complete scalar `IF` can use the same test with
-literals, direct cells, cell negation or the tested cell times a numeric literal.
+With a `LibreOffice/` generator tag, standalone `ISNUMBER` on one live
+cell counts logicals as numbers and returns a Boolean. Blanks, text and
+errors give false. A complete scalar `IF` can use this test with literals,
+direct cells, cell negation or the tested cell times a numeric literal.
 
-Standalone Calc `COUNT` counts logicals in direct local cells and ordered local ranges.
-It skips blanks, text and errors. Separate arguments and members of one explicit local
-union (`~`) count independently, including repeats and overlaps. Deleting a complete union
-member makes the count zero.
+Standalone Calc `COUNT` counts logicals in direct local cells and ordered
+local ranges and skips blanks, text and errors. Separate arguments and
+members of one local union (`~`) count independently, including repeats
+and overlaps. Deleting a complete union member makes the count zero.
 
 | Whole-cell use | Supported operands and results |
 | --- | --- |
-| Arithmetic | Negate one direct reference or union count, or combine it with a numeric literal using `+`, `-`, `*` or `/`. The binary operations also accept two direct local union counts. |
-| Boolean comparison | Compare two direct local union counts, or a direct count with a nonnegative integer through 2^53 in either order. Two-union arithmetic and comparisons allow optional parentheses. |
-| `IF` on a comparison | One direct reference or union count allows scalar literals, direct cells and literal errors. Separate arguments qualify for text literals or `TRUE()`/`FALSE()` branches. A two-union comparison accepts two text or two Boolean literals. |
-| `NOT`, `N` | Negate a complete two-union comparison or convert it to 1/0. |
-| `AND`, `OR` | Combine exactly two comparisons, each over two unions. Either Boolean result can drive `IF` with two text, two Boolean or two numeric literals, text and either `NA()` or `1/0`, those two errors, or a numeric literal and `N(cell)` on a direct local cell. |
+| Arithmetic | Negate a direct reference or union count, or use `+`, `-`, `*` or `/` with a literal number or between two direct local union counts. |
+| Boolean comparison | Two direct local union counts, or a direct count and a nonnegative integer through 2^53 in either order. Optional parentheses in two-union arithmetic and comparisons. |
+| `IF` on a comparison | One direct reference or union count allows scalar literals, direct cells and literal errors. Separate arguments allow text literals or `TRUE()`/`FALSE()` branches. Two-union comparisons allow two text or two Boolean literals. |
+| `NOT`, `N` | Negation or 1/0 conversion of a complete two-union comparison. |
+| `AND`, `OR` | Exactly two comparisons, each over two unions. Its `IF` arms can be a pair of text, Boolean or numeric literals of the same kind, text with `NA()` or `1/0`, both errors, or a numeric literal with `N(cell)` on a direct local cell. |
 
-Only the selected `IF` arm supplies a result, including `#REF!` for a deleted `N(cell)`
-reference. With numeric or live-cell arms, Calc can show a selected number as logical
-after deleting a separate argument and reopening.
+Only the selected `IF` arm supplies a result, including `#REF!` for deleted
+`N(cell)`. After deleting a separate argument and reopening, Calc can show
+a selected number as logical when arms contain numbers or live cells.
+Excel drops a deleted separate argument immediately. Calc shows `#REF!`
+until reopen. Lossy whole-cell `IFERROR(COUNT(...), literal)` accepts
+separate direct local references and a text or signed numeric fallback.
+It counts logicals. After deletion Excel can return the surviving count
+while Calc selects the fallback. Formulas above the XLSX length limit keep
+native `COUNT` with loss permission.
 
-Excel drops a deleted separate argument immediately. Calc shows `#REF!` until reopen.
-Lossy whole-cell `IFERROR(COUNT(...), literal)` counts logicals in separate direct local
-references and accepts a text or signed numeric fallback. After deletion Excel can return
-the surviving count while Calc selects the fallback. Translations over the XLSX formula
-length limit use native `COUNT` with loss permission.
-
-`XOR` tests for an odd count of nonzero numbers or true logicals. Ranges,
-names and separate union members skip text and blanks. Direct text, text in
-arrays or no usable values give `#VALUE!`. Omissions count as false, and
-ordinary argument arithmetic uses scalar intersection.
+`XOR` checks for an odd number of nonzero numbers or true logicals.
+Ranges, names and union members skip text and blanks. Direct text, array
+text or no usable values give `#VALUE!`. Omissions are false. Ordinary
+argument arithmetic uses scalar intersection.
 
 `ERROR.TYPE` classifies seven standard errors and otherwise gives `#N/A`.
 Complete scalar `SQRT`, `LN`, `LOG10` and `LOG` keep Calc's `#N/A` domain
-classification, directly or through one `IFNA` with a literal or qualified
-error fallback. In two-argument `LOG`, a first-operand error literal precedes
-a computed base error. Direct multi-cell areas, unions and
+classification directly or inside one `IFNA` with a literal or qualified
+error fallback. In two-argument `LOG`, a first-operand error literal
+precedes a computed base error. Direct multi-cell areas, unions and
 `ORG.OPENOFFICE.ERRORTYPE` require loss permission.
 
-The classifier also covers directly selected math over literals, qualified
-errors or direct cells in the following complete operands.
+`ERROR.TYPE` also classifies directly selected math over literals,
+qualified errors or direct cells.
 
 - `IF`, `CHOOSE`, `IFERROR` and `IFNA` keep branches lazy. `CHOOSE` selectors
-  and `IFNA` primaries for classified fallbacks need a direct cell or qualified
-  constant. `IFERROR` catches primary domain errors.
-- `SWITCH` uses literal numeric match keys with a direct-cell or qualified
+  and `IFNA` primaries for classified fallbacks need a direct cell or
+  qualified constant. `IFERROR` catches primary domain errors.
+- `SWITCH` accepts literal numeric keys and a direct-cell or qualified
   constant selector, including typed keys for live cells. The optional
   default uses ordinary result mapping.
-- `IFS` allows direct math arms with one live direct-cell condition and an
+- `IFS` accepts direct math arms with one live direct-cell condition and
   optional `TRUE()` fallback. Other results must be qualified constants.
   See [Formulas and names](#formulas-and-names) for predicate coercion and
   literal result types.
 
-`TYPE` gives 1 for numbers, 2 for text, 4 for logicals, 16 for errors and 64
-for arrays. Formula references use the evaluated type. Computed predicates
-stay logical, including supported scalar `IF` branches. Scalar
+`TYPE` returns 1 for numbers, 2 for text, 4 for logicals, 16 for errors and
+64 for arrays. Formula references use evaluated types, with logical results
+for computed predicates and supported scalar `IF` branches. Scalar
 computed-pattern `XLOOKUP` keeps Calc's code 8 for successful formula
-references. Calc XLSX import can classify stored logicals as 8. Scalar areas
-intersect the caller and give `#VALUE!` on a miss. In `SUMPRODUCT`, Calc can
-repeat an array type code where Excel uses one scalar code. Direct unions
-and multi-sheet ranges require loss permission.
+references. Calc XLSX import can classify stored logicals as 8. Scalar
+areas intersect the caller and give `#VALUE!` on a miss. In `SUMPRODUCT`,
+Calc can repeat an array type code where Excel uses one scalar code.
+Direct unions and multi-sheet ranges require loss permission.
 
 `N` keeps numbers, maps logicals to 1/0 and gives zero for text and blanks.
 `T` keeps text and gives empty text for numbers, logicals and blanks. Both
-propagate errors. Explicit multi-cell areas and reference operators require
-loss permission.
+propagate errors. Explicit multi-cell areas and reference operators
+require loss permission.
 
-`ISFORMULA` tests direct single-cell references, qualifying names and
-reference expressions, including formulas that return an error. Values and
-invalid selections give false. Explicit multi-cell operands and reference
-operators require loss permission. Nested scalar `IF`, `IFERROR`, `IFNA` and
-`CHOOSE` preserve cell selection, including omitted `IF` branches and live
-`INDEX` over named ranges. `ISREF` tests reference identity, including ranges,
-unions and cells with errors. With default calendar settings, both accept
-live worksheet `INDEX` positions in scalar formulas. `ISFORMULA` intersects
-the caller for zero positions.
+`ISFORMULA` tests single-cell references, qualifying names and reference
+expressions, including error-returning formulas. Values and invalid
+selections give false. Explicit multi-cell operands and reference
+operators require loss permission. Nested scalar `IF`, `IFERROR`, `IFNA`
+and `CHOOSE` preserve cell selection, including omitted `IF` branches
+and live `INDEX` over named ranges. `ISREF` tests reference identity,
+including ranges, unions and cells with errors. With default calendar
+settings, both accept live worksheet `INDEX` positions in scalar formulas.
+`ISFORMULA` intersects the caller at zero positions.
 
 Saved `[#REF!]` references and `#REF!` literals keep their errors in value
-expressions and handlers. Geometry queries on a saved error give the native
-invalid-argument result (`Err:504` in Calc and `#VALUE!` in Excel).
-`OFFSET` checks position or size errors before the invalid reference.
+expressions and handlers. Geometry queries on saved errors give `Err:504`
+in Calc and `#VALUE!` in Excel. `OFFSET` checks position or size first.
 
-`SHEET` looks up the authored index by current sheet, a reference's first
-sheet or a case-insensitive name. `SHEETS` counts authored sheets in its
-reference or workbook. Calc's multi-argument form adds spans with repeats
-and overlaps. Three-dimensional endpoints follow sheet moves. Indexes,
-counts and lookups skip generated tabs even after moves. Generated ordinal
-tabs avoid referenced names. Invalid types and missing names give `#VALUE!`.
-Operand errors propagate.
+`SHEET` returns the authored index of the current sheet, the first sheet
+of a reference or a case-insensitive name. `SHEETS` counts authored sheets
+in the reference or workbook. Calc's multi-argument form adds spans with
+repeats and overlaps. Three-dimensional endpoints follow sheet moves.
+Both functions skip generated tabs after moves, and generated ordinal
+tabs avoid referenced names. Invalid types and missing names give
+`#VALUE!`. Operand errors propagate.
 
-Absent sheets give `#REF!` for cells and `#NAME?` for ranges. `IFERROR` catches
-calculated errors and passes through a selected absent cell reference. In a
-union, a selected absent sheet operand gives a catchable error.
+Absent sheets give `#REF!` for cells and `#NAME?` for ranges. `IFERROR`
+catches calculated errors and passes through a selected absent cell
+reference. In a union, a selected absent sheet operand gives a catchable error.
 
-Scalar `SUM` accepts a union with one `IF` choosing between two single cells,
-both live or one absent. Conditions include compiled scalar comparisons,
-`TRUE()`, `FALSE()` and `NA()`. Two live choices also allow `ISBLANK`, `ISTEXT`,
-`ISERROR` or `ISNA` on one live cell. Parentheses and additional numeric
-literals are supported. The union counts logicals numerically and keeps
-reference order and repeats. A bare cell condition with an absent choice
-requires loss permission because editor text coercion varies.
+Scalar `SUM` accepts a union with one `IF` selecting between two single
+cells, at most one absent. Conditions include compiled scalar comparisons,
+`TRUE()`, `FALSE()` and `NA()`. Two live choices also allow `ISBLANK`,
+`ISTEXT`, `ISERROR` or `ISNA` on one live cell. Parentheses and additional
+numeric literals qualify. The union counts logicals numerically and
+keeps order and repeats. A bare cell condition with an absent choice
+requires loss permission because text coercion varies by editor.
 
 | Complete reference argument | Result |
 | --- | --- |
-| `:` | Follows the outermost live endpoints, including across sheets and over every endpoint in a list. |
-| `!` | Intersects bracketed single-sheet references, qualified selectors and cross-sheet ranges built from live selectors. Lists retain each nonempty pair. An empty intersection gives `#NULL!`. Intersections needing native 3-D grid bounds require loss permission. |
+| `:` | Outermost live endpoints, including across sheets and all endpoints in a list. |
+| `!` | Intersects bracketed single-sheet references, qualified selectors and cross-sheet ranges from live selectors. Lists keep all nonempty pairs. Empty → `#NULL!`. Intersections that need native 3-D grid bounds require loss permission. |
 | `~` | Keeps every area across sheets, including duplicates and overlaps. |
 
-Sheet queries give the index or count for one surviving area and `#VALUE!`
-for multiple areas. `AREAS` counts surviving areas regardless of cell contents,
-with one area for a 3-D range. Its scalar inputs give `#VALUE!` and defined-name
-operands require loss permission.
-
-`CELL`, `AREAS`, `SHEET`, `SHEETS`, fixed `OFFSET` geometry and qualified
-`INDEX` positions retain resolved union errors. Scalar `IFERROR` and `IFNA`
-can select references for these queries, including through scalar `IF` or
-`CHOOSE`. Array error tests and unknown primary extents require loss permission.
-
-On absent or failed anchors, `OFFSET` accepts scalar `IF` positions and sizes
-that select bounded integers or explicit errors. `ERROR.TYPE` classifies a
-complete call directly or through `IFNA` with a literal or qualified explicit
-error fallback. Live fallback cells, arithmetic within the classifier
-argument, raw cell positions and live range geometry with an absent endpoint
+Sheet queries give an index or count for one surviving area and `#VALUE!`
+for multiple areas. `AREAS` counts areas regardless of contents, with one
+area for a 3-D range. Scalar inputs give `#VALUE!` and name operands
 require loss permission.
 
-`CELL` accepts literal `COL`, `ROW`, `SHEET`, `ADDRESS`, `CONTENTS` and `TYPE`.
-It reads the top-left cell of a single-sheet range, fixed range name or
-qualified `INDEX`, `OFFSET`, `IF`, `CHOOSE`, `IFERROR` or `IFNA` reference.
-Scalar error selectors use caller intersection. Failed references propagate
-errors, and out-of-grid `OFFSET` uses native editor errors.
+`CELL`, `AREAS`, `SHEET`, `SHEETS`, fixed `OFFSET` and qualified `INDEX`
+retain resolved union errors. Scalar `IFERROR` and `IFNA` can select their
+references, including through scalar `IF` or `CHOOSE`. Array error tests
+and unknown primary extents require loss permission.
 
-- `ADDRESS` returns absolute A1 text with rename-aware cross-sheet qualifiers.
-  Excel uses Microsoft 365 text and regex functions.
-- `CONTENTS` maps blanks and logicals to numbers and preserves text, numbers
+On absent or failed anchors, `OFFSET` accepts scalar `IF` positions and
+sizes selecting bounded integers or explicit errors. `ERROR.TYPE`
+classifies the complete call directly or inside `IFNA` with a literal or
+qualified explicit error fallback. Live fallback cells, classifier
+arithmetic, raw cell positions and live range geometry with an absent
+endpoint require loss permission.
+
+`CELL` accepts literal `COL`, `ROW`, `SHEET`, `ADDRESS`, `CONTENTS` and
+`TYPE`. It reads the top-left cell of a single-sheet range, fixed range
+name or qualified `INDEX`, `OFFSET`, `IF`, `CHOOSE`, `IFERROR` or `IFNA`
+reference. Scalar error selectors intersect the caller. Failed references
+propagate errors, and out-of-grid `OFFSET` uses native editor errors.
+
+- `ADDRESS` returns absolute A1 text with rename-aware cross-sheet
+  qualifiers. Excel uses Microsoft 365 text and regex functions.
+- `CONTENTS` maps blanks and logicals to numbers and preserves other values
   and errors.
-- `TYPE` gives `b` for blanks, `l` for text including empty strings, and `v`
-  for numbers, logicals, error cells, self references or omission.
+- `TYPE` returns `b` for blanks, `l` for text including empty strings, and
+  `v` for numbers, logicals, error cells, self references or omission.
 
-Omitted position and `ADDRESS` operands use the formula cell. Explicitly
+Omitting a position or `ADDRESS` reference uses the formula cell. Explicit
 empty references give `#REF!`. Omitted `CONTENTS` is circular and requires
 loss permission, as do unsupported properties.
 
 #### Arithmetic and rounding
 
-Use an editor with `LET` for live recalculation. Direct transpose dimension
-queries and fixed scalar matrix calculations in defined expressions and
-validation bounds can use simpler formulas. Explicit unreduced ranges in
-scalar-only groups require loss permission.
+Live recalculation uses `LET`. Direct transpose dimension queries and
+fixed scalar matrix calculations in defined expressions and validation
+bounds can use simpler formulas. Explicit unreduced ranges in scalar-only
+groups require loss permission.
 
 | Functions | Rules |
 | --- | --- |
-| `BITAND`, `BITOR`, `BITXOR`, `BITLSHIFT`, `BITRSHIFT` | Floor scalar operands. Masks and shift inputs must round to unsigned 48-bit integers. Negative counts reverse shifts. Wide right shifts clear the value. Left shifts scale by powers of two within editor limits. |
-| `COT`, `CSC`, `SEC` | Reduce scalar radians for precision near poles. Magnitudes above 2⁶⁴ give `#VALUE!`. `COT` and `CSC` give `#NUM!` at zero. |
+| `BITAND`, `BITOR`, `BITXOR`, `BITLSHIFT`, `BITRSHIFT` | Floor scalar operands. Masks and shift inputs must round to unsigned 48-bit integers. Negative counts reverse direction. Wide right shifts clear the value. Left shifts scale by powers of two within editor limits. |
+| `COT`, `CSC`, `SEC` | Scalar radians reduced for precision near poles. Magnitude above 2⁶⁴ → `#VALUE!`. Zero in `COT` and `CSC` → `#NUM!`. |
 | `DELTA`, `GESTEP` | Test numeric equality or a threshold. Omitted or empty-text second operands use zero. |
-| `EVEN`, `ODD`, `ISEVEN`, `ISODD` | One scalar, with error propagation. `EVEN` and `ODD` use Calc’s near-integer approximation, round away from zero, coerce numeric and logical text and treat blanks as zero. Predicates accept numbers and logicals and report errors for text and blank references. With default calendar settings, live `INDEX` selectors accept cells or calculations over one worksheet range. Zero selects a row, column or area for caller intersection. |
-| `QUOTIENT`, `MROUND` | Two scalars. `QUOTIENT` approximates near integers before truncation. `MROUND` follows Calc for opposite signs and decimal midpoints. Both treat blanks as zero and give `#VALUE!` for formula-produced empty text or overflow. With valid operands, a zero divisor gives `#VALUE!` and a zero multiple gives zero. Calc’s XLSX importer can reorder errors when both operands fail and `IF` or `CHOOSE` selects a cell reference. |
-| `MOD` | Calc’s approximate floor and subtraction give the remainder the divisor’s sign. Zero divisor gives `#DIV/0!`. Non-finite or out-of-range results give `#VALUE!`. Blanks and explicit empty arguments use zero. Supports worksheet intersection and elementwise `SUMPRODUCT` within editor numeric limits. |
-| `MUNIT` | Identity matrix from one scalar dimension with Calc numeric coercion and near-integer flooring. Unqualified array shapes require loss permission. |
+| `EVEN`, `ODD`, `ISEVEN`, `ISODD` | One scalar, with error propagation. `EVEN` and `ODD` approximate near integers, round away from zero, coerce numeric and logical text and use zero for blanks. Predicates accept numbers and logicals, with errors for text and blank references. Default calendar settings allow live `INDEX` selectors for cells or calculations over one worksheet range. Zero selects a row, column or area for caller intersection. |
+| `QUOTIENT`, `MROUND` | Two scalars. `QUOTIENT` approximates near integers before truncation. `MROUND` follows Calc for opposite signs and decimal midpoints. Both use zero for blanks and give `#VALUE!` for formula-produced empty text or overflow. With valid operands, zero divisor → `#VALUE!`, zero multiple → zero. Calc XLSX import can reorder two operand errors if `IF` or `CHOOSE` selects a reference. |
+| `MOD` | Calc approximate floor and subtraction preserve the divisor sign. Zero divisor → `#DIV/0!`. Non-finite or out-of-range results → `#VALUE!`. Blank and explicit empty arguments use zero. Worksheet intersection and elementwise `SUMPRODUCT` within editor numeric limits. |
+| `MUNIT` | Identity matrix with one scalar dimension, Calc numeric coercion and near-integer floor. Unqualified array shapes require loss permission. |
 
-Determinants, inverses and products accept numeric and logical matrix cells.
+Determinants, inverses and products accept numeric and logical cells.
 Text and blanks give `#VALUE!`. Computed matrices use worksheet arrays.
 Defined expressions and validation bounds require fixed scalar operands.
 
 | Functions | Matrix rules |
 | --- | --- |
-| `MDETERM` | Square matrices. A computed matrix cannot share a scalar formula with an implicitly intersected range or name. Extreme or near-singular determinants can differ by editor. |
-| `MINVERSE` | Follows `MDETERM` constraints. Returns an inverse to array consumers or fixed result ranges. Native singular-inverse errors become `#VALUE!` when the determinant is zero. |
-| `MMULT` | Evaluates worksheet arrays. Expression errors take priority. Mismatched dimensions give `#VALUE!`. Matrix-cell errors propagate by result position. |
+| `MDETERM` | Square matrices. Computed matrices cannot share a scalar formula with implicitly intersected ranges or names. Extreme or near-singular determinants can vary by editor. |
+| `MINVERSE` | `MDETERM` constraints. Inverse for array consumers or fixed result ranges. Native singular-inverse errors become `#VALUE!` at zero determinant. |
+| `MMULT` | Worksheet arrays. Expression errors take precedence. Mismatched dimensions give `#VALUE!`. Matrix-cell errors propagate by result position. |
 
 Transposition, filtering (including fallbacks), slicing, row and column
-selection, expansion, stacking, flattening and wrapping require loss permission
-to return possible physical blanks as empty text. A literal flattening mode
-that drops blanks avoids this fallback. Both sorts require loss permission
-for possible text or error keys, physical blanks in results and some singleton
-type queries.
+selection, expansion, stacking, flattening and wrapping require loss
+permission to return possible physical blanks as empty text. A literal
+flattening mode that drops blanks avoids this fallback. Sorts require
+loss permission for possible text or error keys, physical result blanks
+or some singleton type queries.
 
-Expansion, flattening and wrapping require cached results for grid-ending
-control ranges in array context, or for a constructed control array mixed
-with an implicitly intersected control range outside array context.
+Expansion, flattening and wrapping require caches for grid-ending
+control ranges in array context, or for a constructed control array
+mixed with an implicitly intersected control range outside array context.
 
 | Functions | Selection and array rules |
 | --- | --- |
 | `TRANSPOSE` | Swaps worksheet rows and columns. Strict mode accepts known value-producing operands and direct dimension queries. Arrays can conflict with neighboring implicit intersections. |
-| `COM.MICROSOFT.FILTER` | A live mask selects rows or columns on positive numbers or true. Mask text and errors give errors. The fallback can be a value or array. Complete scalar `COUNT(FILTER(...))` and `SUM(FILTER(...))` also accept potential blanks from a fixed local data column and a distinct, row-aligned fixed local mask with a numeric literal fallback. |
-| `COM.MICROSOFT.SEQUENCE` | Live row-major progression with scalar dimensions, start and step. Omitted or empty slots default to 1 in valid calls. Dimensions use Calc’s approximate floor and must fit the XLSX grid. Preserves fixed result rectangles. |
+| `COM.MICROSOFT.FILTER` | Positive numbers or true in a live mask select rows or columns. Mask text and errors give errors. Fallbacks can be values or arrays. Whole-cell scalar `COUNT(FILTER(...))` and `SUM(FILTER(...))` also accept possible blanks in a fixed local data column with a distinct row-aligned fixed local mask and numeric literal fallback. |
+| `COM.MICROSOFT.SEQUENCE` | Row-major progression with live scalar dimensions, start and step. Omitted or empty slots default to 1 in valid calls. Calc approximate floor on dimensions, bounded by the XLSX grid. Fixed result rectangles stay fixed. |
 | `COM.MICROSOFT.SORT` | Sorts rows or columns by live field indexes and orders, including matrix controls. The first occurrence sets a field’s order. Strict mode accepts qualified numeric and logical fields with companion text. Matrix direction flags require loss permission. |
 | `COM.MICROSOFT.SORTBY` | Sorts by live row or column keys with stable ties, scalar orders and fixed result rectangles. Strict mode accepts numeric and logical constant keys and supported type predicates. Matrix orders require loss permission. |
 | `COM.MICROSOFT.UNIQUE` | Live scalar flags select the first occurrence of each row or column, or only unique occurrences. Strict mode accepts qualified numeric, logical and simple text keys. Physical blanks, locale-sensitive keys and matrix flags require loss permission. |
-| `COM.MICROSOFT.TAKE`, `COM.MICROSOFT.DROP` | Slice a rectangular value array with live scalar counts. Positive counts start at the beginning, negative counts at the end and omission keeps the axis. Preserve fixed result rectangles. With loss permission, Calc’s whole-cell 4×3 array over a fixed local 4×3 reference plus zero, a fixed local two-row count range, and literal column count 1 retains both original count cells as live inputs. Inserting a cell between them can change the Calc result because the target excludes the inserted count. Other multi-cell counts require caches. |
-| `COM.MICROSOFT.CHOOSEROWS`, `COM.MICROSOFT.CHOOSECOLS` | Select, reorder or repeat rows or columns with live signed scalar or rectangular indexes. Read selector matrices down each column in turn. |
-| `COM.MICROSOFT.EXPAND` | Pads a rectangle with a live value and output dimensions. Dimension arrays are read per output position. Omitted axes keep their size. |
-| `COM.MICROSOFT.HSTACK`, `COM.MICROSOFT.VSTACK` | Append live values and rectangular arrays. Gaps between unequal inputs return `#N/A`. Referenced errors stay in place. |
-| `COM.MICROSOFT.TOCOL`, `COM.MICROSOFT.TOROW` | Flatten a rectangle in row or column order with live flags, including arrays read per output. Ignore modes can drop physical blanks, errors or both. Formula-produced empty text stays. Empty selections return `#N/A`. The unfiltered vector must fit the XLSX axis. |
-| `COM.MICROSOFT.WRAPCOLS`, `COM.MICROSOFT.WRAPROWS` | Wrap a vector into columns or rows with live count and padding, including arrays read per output. The count sets padding even beyond vector length. Omitted padding gives `#N/A` and explicit empty padding gives zero. Output must fit the XLSX grid. |
-| `COM.MICROSOFT.TEXTBEFORE`, `COM.MICROSOFT.TEXTAFTER` | Extract text by live delimiter match. In delimiter rectangles, the first delimiter in column order wins ties. Negative instances count backward through forward matches. Case mode, end matching and fallback stay live. Other arguments are scalar. Intermediate match arrays must fit the XLSX grid. |
-| `COM.MICROSOFT.TEXTSPLIT` | Splits rows, then columns. Live delimiter rectangles read text entries and break ties in column order. Empty-field and case modes stay live. Uneven rows use text padding or `#N/A` if omitted. Text, modes and padding are scalar. Intermediate arrays and the formula must fit XLSX limits. |
+| `COM.MICROSOFT.TAKE`, `COM.MICROSOFT.DROP` | Live scalar counts slice a rectangular value array and preserve fixed result rectangles. Positive from start, negative from end, omitted keeps axis. Lossy whole-cell Calc 4×3 array over fixed local 4×3 reference plus zero, fixed local two-row count range and literal column count 1 preserves both count cells. Inserting between the count cells can change the Calc result because XLSX excludes the new cell. Other multi-cell counts require caches. |
+| `COM.MICROSOFT.CHOOSEROWS`, `COM.MICROSOFT.CHOOSECOLS` | Live signed scalar or rectangular indexes select, reorder or repeat rows or columns. Selector matrices read down each column in turn. |
+| `COM.MICROSOFT.EXPAND` | Pads a rectangle with live value and dimensions. Dimension arrays read per output. Omitted axes keep size. |
+| `COM.MICROSOFT.HSTACK`, `COM.MICROSOFT.VSTACK` | Append live values and rectangles. Gaps between unequal inputs give `#N/A`. Referenced errors stay in place. |
+| `COM.MICROSOFT.TOCOL`, `COM.MICROSOFT.TOROW` | Row- or column-order flattening with live flags, including arrays read per output. Ignore modes drop physical blanks, errors or both. Formula-produced empty text stays. Empty selections give `#N/A`. The unfiltered vector must fit the XLSX axis. |
+| `COM.MICROSOFT.WRAPCOLS`, `COM.MICROSOFT.WRAPROWS` | Vector to columns or rows with live count and padding, including arrays read per output. Count can pad beyond vector length. Omitted padding → `#N/A`, explicit empty → zero. Output must fit the XLSX grid. |
+| `COM.MICROSOFT.TEXTBEFORE`, `COM.MICROSOFT.TEXTAFTER` | Live delimiter match with column-order ties in delimiter rectangles. Negative instances count backward through forward matches. Live case mode, end matching and fallback. Other arguments are scalar. Intermediate match arrays must fit the XLSX grid. |
+| `COM.MICROSOFT.TEXTSPLIT` | Splits rows, then columns. Live delimiter rectangles read text and break ties in column order. Live empty-field and case modes. Uneven rows take text padding or `#N/A` if omitted. Text, modes and padding are scalar. Intermediate arrays and formula must fit XLSX limits. |
 
 | Functions | Numeric rules |
 | --- | --- |
-| `GCD`, `LCM` | Live scalars, ranges, reference unions, names and integer constant arrays. Ranges skip text and blanks. Scalar numeric and logical coercion uses zero for omissions. Negative inputs give `#VALUE!`. LCM divides before multiplying and rounds live intermediates to editor precision. Range or name reductions and calls with more than two operands use `REDUCE` and `LAMBDA`. |
-| `SQRT`, `LN`, `LOG10`, `LOG`, `ASIN`, `ACOS`, `EXP` | Calc coercion and worksheet intersection, including elementwise `SUMPRODUCT`. Blank and empty literal cells use zero. Formula-produced empty text, negative square roots, nonpositive logarithm inputs and invalid bases give `#VALUE!`. One-argument `LOG` uses base ten. An empty argument in two-argument `LOG` uses zero. |
-| `FACT`, `FACTDOUBLE` | One scalar with Calc’s near-integer rounding. Values rounded above 170 and 300, respectively, give `#VALUE!`. `FACT` rejects negatives. |
-| `COMBIN`, `COMBINA`, `PERMUT` | Use Calc’s near-integer floor and reject oversized selections, including in `COMBINA`. `COMBINA(0;0)` gives zero. Recalculation uses `SEQUENCE`. See matrix `PERMUT` below. |
-| `PERMUTATIONA` | Uses Calc’s near-integer floor for both operands. Negative inputs give `#VALUE!` and zero selections give one. In `SUMPRODUCT`, paired statistics and supported matrices, singleton axes broadcast and missing positions in unequal operands give `#VALUE!`. Unequal arrays use `SEQUENCE`. |
+| `GCD`, `LCM` | Live scalars, ranges, unions, names and integer constant arrays. Ranges skip text and blanks. Scalar numeric and logical coercion uses zero for omissions. Negatives give `#VALUE!`. `LCM` divides before multiplying and rounds live intermediates to editor precision. Range or name reductions and more than two operands use `REDUCE` and `LAMBDA`. |
+| `SQRT`, `LN`, `LOG10`, `LOG`, `ASIN`, `ACOS`, `EXP` | Calc coercion and intersection, including elementwise `SUMPRODUCT`. Blank and empty literal cells use zero. Formula-produced empty text, negative square roots, nonpositive logarithm inputs and invalid bases give `#VALUE!`. One-argument `LOG` uses base ten. Two-argument `LOG` uses zero for an empty argument. |
+| `FACT`, `FACTDOUBLE` | One scalar with Calc near-integer rounding. Rounded values above 170 or 300, respectively, give `#VALUE!`. `FACT` rejects negatives. |
+| `COMBIN`, `COMBINA`, `PERMUT` | Calc near-integer floor. Oversized selections are invalid, including in `COMBINA`. `COMBINA(0;0)` gives zero. Recalculation uses `SEQUENCE`. See matrix `PERMUT` below. |
+| `PERMUTATIONA` | Calc near-integer floor on both operands. Negative inputs → `#VALUE!`, zero selections → one. In `SUMPRODUCT`, paired statistics and supported matrices, singleton axes broadcast and missing positions in unequal operands give `#VALUE!`. Unequal arrays use `SEQUENCE`. |
 | `MULTINOMIAL` | Scalars, rectangular ranges and constant arrays. The first operand uses Calc’s signed 32-bit coercion. Later operands round separately. Excel also uses `LAMBDA`, `REDUCE`, `HSTACK` and `SEQUENCE`. Unions and 3-D ranges require loss permission. |
 
-Directed rounding uses `LET` and Calc’s near-integer approximation on scalars.
-Sign checks use operand signs even when their product would underflow in Calc.
+Directed rounding uses `LET` and Calc's near-integer approximation.
+Sign checks use scalar operand signs even when Calc's product underflows.
 
 | Forms | Sign and mode |
 | --- | --- |
 | `CEILING`, `FLOOR` | OpenFormula sign constraint. Significance defaults to one. Explicit zero yields zero for valid operands. Mode changes rounding direction for negative values. |
 | `CEILING.MATH`, `FLOOR.MATH` and their `COM.MICROSOFT.` aliases | Ignore the significance sign and accept mode. |
 | `CEILING.PRECISE`, `FLOOR.PRECISE`, `ISO.CEILING` and their `COM.MICROSOFT.` aliases | Absolute significance and mathematical direction. |
-| `COM.MICROSOFT.CEILING`, `COM.MICROSOFT.FLOOR` | Legacy two-argument rules permit positive significance for a negative value. Legacy `FLOOR` with zero significance and nonzero value yields `#VALUE!`. |
+| `COM.MICROSOFT.CEILING`, `COM.MICROSOFT.FLOOR` | Legacy two-argument rules allow positive significance for negative values. Legacy `FLOOR` with zero significance and a nonzero value gives `#VALUE!`. |
 
-`ACOT`, `DEGREES`, `RADIANS` and the hyperbolic functions take one scalar
-with editor precision, coercion and domain errors. `ACOT` returns principal
-radians. `COTH`, `SECH` and `CSCH` use `LET` with reciprocal `TANH`, `COSH`
+`ACOT`, `DEGREES`, `RADIANS` and hyperbolic functions take one scalar with
+editor precision, coercion and domain errors. `ACOT` returns principal
+radians. `COTH`, `SECH` and `CSCH` use `LET` and reciprocal `TANH`, `COSH`
 and `SINH`. `COTH` and `CSCH` give numeric errors at zero.
 
-`POWER` and `^` preserve grouping and Calc’s scalar coercion, with `LET`
-as needed. A single retained scalar power parses text in Calc’s calculation
-locale and keeps Excel’s coercion. Retained powers in eager text concatenation
-can share one `LET` with that coercion, including one inner scalar power used
-directly as the base of a power with a positive literal exponent. A complete
-scalar `CHOOSE` with a local cell selector and two to thirty powers with
-positive normal literal bases selects the base and directly referenced local
-exponent before coercion. Thirty is Calc’s limit for `CHOOSE` value arms.
-The shared formula must fit XLSX limits.
+`POWER` and `^` preserve grouping and Calc scalar coercion, using `LET`
+as needed. A single retained scalar power parses text in Calc's calculation
+locale and keeps Excel coercion. Eager text concatenation can share that
+`LET`, including an inner scalar power directly used as the base of a
+power with a positive literal exponent. A complete scalar `CHOOSE` with
+a local cell selector and two to thirty powers with positive normal literal
+bases selects the base and directly referenced local exponent before
+coercion. Thirty is Calc's arm limit. Shared formulas must fit XLSX limits.
 
-Zero to the power zero gives one. Negative bases accept integer exponents
-and approximate reciprocals of odd integers. Calc’s range behavior can vary
-with platform and grouping. Excel gives `#NUM!` when powers of nonzero bases
-and exponents underflow its normal range. Matrices follow Calc coercion and
-errors. Singleton axes broadcast and other axes crop with `TAKE` to the
-shorter extent. Negative bases require integer exponents with two matrix
-operands. One matrix also supports odd roots. Precision near numeric limits
-and for subnormals depends on the editor.
+Zero to power zero is one. Negative bases accept integer exponents and
+approximate reciprocals of odd integers. Calc's numeric range can vary
+with platform and grouping. Excel gives `#NUM!` when powers of nonzero
+bases and exponents underflow its normal range. Matrices follow Calc
+coercion and errors, broadcast singleton axes and crop other axes to the shorter extent with
+`TAKE`. Two matrix operands require integer exponents for negative bases.
+One matrix also supports odd roots. Editors can differ near numeric limits
+and for subnormals.
 
-Matrix `PERMUT` in `SUMPRODUCT` and paired statistics uses `PERMUTATIONA`’s
-shape rules, multiplies in Calc order and gives `#NUM!` on overflow. Direct
-operands and products of live calls can share factors and preserve grouping,
-operand errors and overlaps on unequal non-singleton axes. Products of three
-or more calls accept `INDEX` over a rectangle with in-range integer literals
-selecting a cell, row, column or full range. Recalculation uses `VSTACK`,
-`HSTACK` and `TAKE`.
+Matrix `PERMUT` in `SUMPRODUCT` and paired statistics uses `PERMUTATIONA`
+shape rules, multiplies in Calc order and gives `#NUM!` on overflow.
+Direct operands and products of live calls retain shared factors,
+grouping, operand errors and overlaps on unequal non-singleton axes.
+Products of three or more calls accept `INDEX` over a rectangle with
+in-range integer literals selecting a cell, row, column or full range.
+Recalculation uses `VSTACK`, `HSTACK` and `TAKE`.
 
 #### Product sums and subtotals
 
-`SUMPRODUCT` evaluates computed operands once and sums products at matching positions.
-Mismatched dimensions give `#VALUE!`. Logicals count as 1/0, blanks and text
-as zero, and errors propagate beside a zero factor. A live depreciation slice
-skips the entire position when it contains text, including any error there.
-Arithmetic and comparisons retain array evaluation and scalar broadcasting.
-Rectangular constants fit within the 255-argument and formula limits. Wide
-calls keep literals and references direct and split computed operands across
-`LET` scopes, which pinned Calc can reject in compound formulas. With a numeric
-literal as its other argument, an outer `SUMPRODUCT` keeps a wide call live in
-literal addition or the true arm of a scalar `IF` with a numeric literal or
-qualified error as the alternate result.
+`SUMPRODUCT` evaluates computed operands once and sums products at
+matching positions. Mismatched dimensions give `#VALUE!`. Logicals count
+as 1/0, blanks and text as zero, and errors propagate beside a zero factor.
+A live depreciation slice skips any position with text, including errors
+there. Arithmetic and comparisons preserve array evaluation and scalar
+broadcasting. Rectangular constants fit within the 255-argument and formula
+limits. Wide calls keep literals and references direct and split computed
+operands into `LET` scopes that pinned Calc can reject in compound formulas.
+An outer `SUMPRODUCT` with a numeric literal as its other argument can
+keep the wide call live in literal addition or the true arm of scalar
+`IF` with a numeric literal or qualified error alternate.
 
-`SUBTOTAL` takes literal codes 1–11 or 101–111 and explicit same-sheet references.
-Both groups skip mapped filter-hidden rows and nested subtotals. Codes 101–111
-also skip manually hidden rows. With codes 1–11, XLSX's shared hidden flag can
-lose the distinction. Manually hidden rows inside a mapped AutoFilter or
+`SUBTOTAL` takes literal codes 1–11 or 101–111 and explicit same-sheet
+references. Both skip mapped filter-hidden rows and nested subtotals.
+Codes 101–111 also skip manually hidden rows. XLSX can lose that distinction
+with codes 1–11. Manually hidden rows inside a mapped AutoFilter or
 filter-hidden rows outside it require loss permission and keep the saved value.
 
-`COM.MICROSOFT.AGGREGATE` accepts literal COUNT (2), COUNTA (3) and SUM (9),
-literal options 0–7, and one ordered rectangle on the formula sheet. Use
-explicit range syntax such as `A2:A2`. Excel counts logicals as 1/0 in numeric
-reductions and reads cells in column order. Single-cell INDEX ranges preserve
-visibility and nested exclusions. Calc retains explicit range identity even
-after a shrink and reopen. A later manual hide overlapping a live filter can
-change upstream `SUBTOTAL` results in Excel.
+`COM.MICROSOFT.AGGREGATE` accepts literal COUNT (2), COUNTA (3), SUM (9),
+literal options 0–7 and one ordered rectangle on the formula sheet, using
+explicit range syntax such as `A2:A2`. Excel reads columns in order and counts
+logicals as 1/0 in numeric reductions. Single-cell INDEX ranges preserve
+visibility and nested exclusions. Calc preserves range identity after
+shrinking and reopening. Later manual hides overlapping a live filter
+can change Excel's upstream `SUBTOTAL` results.
 
-Option 6 maps complete scalar formulas over one ordered local rectangle to a
-single-cell XLSX array. The rectangle must fit in 1,048,576 positions. The
-sample counts logicals as 1/0, includes hidden and nested numbers, and skips
-errors. Excel can round subnormal values to zero. Growth past the limit gives
-`#VALUE!` in Excel, except for variance and deviation functions below.
+Option 6 maps complete scalar formulas over one ordered local rectangle
+of up to 1,048,576 positions to a single-cell XLSX array. The sample counts
+logicals as 1/0, includes hidden and nested numbers and skips errors.
+Excel can round subnormals to zero. Growth past the limit gives `#VALUE!`
+in Excel, with the variance and deviation exceptions below.
 
 | Function code | Result and arguments |
 | --- | --- |
 | AVERAGE (1) | Sums down columns with compensation and Calc's final cancellation rule. An empty sample gives `#DIV/0!`. |
 | MAX (4), MIN (5) | An empty sample gives zero. |
-| STDEV (7), STDEVP (8), VAR (10), VARP (11) | Use a compensated mean and Calc's approximate subtraction before squaring residuals. Excel retains normal results when squares are subnormal. Sample functions need two values and population functions need one, with `#DIV/0!` for insufficient data. If the range grows past the vector limit, Calc still reduces it and Excel gives `#NUM!` when enough values qualify. Full range deletion gives `#REF!` through reopening. |
+| STDEV (7), STDEVP (8), VAR (10), VARP (11) | Compensated mean and Calc approximate subtraction before squaring residuals. Excel retains normal results with subnormal squares. Sample needs two values, population one, otherwise `#DIV/0!`. Beyond the vector limit Calc still reduces, and Excel gives `#NUM!` when enough values qualify. Full range deletion gives `#REF!` through reopening. |
 | MEDIAN (12) | Halves the sum of the two center values for even samples. Empty samples give `#VALUE!`. |
 | MODE (13) | Smallest tied mode, or `#VALUE!` without repeats. Full range deletion gives `#REF!` through reopening. |
-| LARGE (14), SMALL (15) | A direct rank cell on the formula sheet propagates errors. Empty or invalid ranks give `#VALUE!`. Calc's integer approximation rounds positive ranks up for LARGE and down for SMALL. |
-| QUARTILE.INC (17) | Accepts a literal integer 0–4, a direct selector cell on the formula sheet, or that cell plus zero. Live selectors use Calc's approximate floor. An empty sample gives `#VALUE!`. |
-| QUARTILE.EXC (19) | Accepts live literals, direct cells, `cell+0` and `IF(ISBLANK(cell), number, cell)`. Calc's approximate floor applies before checking 1–3. Selector errors precede a deleted sample range. |
-| PERCENTILE.INC (16), PERCENTILE.EXC (18) | Accept live scalar selectors, including literals, direct cells, arithmetic and `IF(ISBLANK(cell), number, cell)`. Selector errors precede range reads. INC includes 0 and 1. EXC requires an interior percentile whose rank lies inside the sample, such as `0.5` for one value. |
+| LARGE (14), SMALL (15) | Direct rank cell on the formula sheet propagates errors. Empty or invalid rank gives `#VALUE!`. Calc integer approximation rounds positive ranks up for LARGE and down for SMALL. |
+| QUARTILE.INC (17) | Literal integer 0–4, direct selector cell on the formula sheet, or that cell plus zero. Calc approximate floor on live selectors. Empty sample gives `#VALUE!`. |
+| QUARTILE.EXC (19) | Live literals, direct cells, `cell+0` and `IF(ISBLANK(cell), number, cell)`. Calc approximate floor before the 1–3 check. Selector errors precede a deleted sample range. |
+| PERCENTILE.INC (16), PERCENTILE.EXC (18) | Live scalar selectors including literals, direct cells, arithmetic and `IF(ISBLANK(cell), number, cell)`. Selector errors precede range reads. INC includes 0 and 1. EXC requires an interior percentile and rank inside the sample, e.g. `0.5` for one value. |
 
-Both quartile functions use the median for quartile 2. Other quartiles and
-percentiles interpolate between neighboring ranks.
+Quartile 2 is the median. Other quartiles and percentiles interpolate
+between neighboring ranks.
 
-With a saved `[#REF!]` sample, QUARTILE.INC reports an invalid argument for
-invalid numeric selectors and the broken reference otherwise. PERCENTILE.INC,
-PERCENTILE.EXC and QUARTILE.EXC accept a direct local cell, numeric literal or
-`NA()` selector. QUARTILE.EXC also accepts a local cell plus zero. Invalid
-numeric selectors report an invalid argument. The exclusive functions
-propagate selector errors. After live deletion, XLSX can retain a selector
-error while reopened ODS reports the deleted reference.
+With a saved `[#REF!]` sample, QUARTILE.INC gives an invalid argument for
+invalid numeric selectors and otherwise the broken reference. PERCENTILE.INC,
+PERCENTILE.EXC and QUARTILE.EXC take a direct local cell, numeric literal
+or `NA()`. QUARTILE.EXC also takes a local cell plus zero. Invalid numeric
+selectors give an invalid argument. Exclusive functions propagate selector
+errors. After live deletion, XLSX can retain a selector error while
+reopened ODS reports the deleted reference.
 
-Other function codes, bare data cells, computed ranges, multiple areas, defined
+Other codes, bare data cells, computed ranges, multiple areas, defined
 expressions, validation rules and authored arrays require loss permission.
 
 ### Statistical formulas
