@@ -40,6 +40,8 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         // fixed profile before sending its ordinary paint and text to the shape reader.
         var qualified = true;
         string? preset = null;
+        var mirrorHorizontal = false;
+        var mirrorVertical = false;
         var geometry = false;
         var paragraph = false;
         using var snapshot = new OdtSourceSnapshot(budget, context);
@@ -51,7 +53,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         }
         await using var replay = new XmlPart(snapshot.Open(), budget, context, snapshot.Positions);
         await replay.ReadAsync().ConfigureAwait(false);
-        await ReadObjectAsync(replay, sheet, 0, 0, add, 0, preset).ConfigureAwait(false);
+        await ReadObjectAsync(replay, sheet, 0, 0, add, 0, (preset, mirrorHorizontal, mirrorVertical)).ConfigureAwait(false);
 
         Task? ReadChild(XmlPart child)
         {
@@ -70,11 +72,17 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                 {
                     return ReadCenteredTriangleAsync(child);
                 }
+                var horizontal = reader.GetAttribute("mirror-horizontal", Draw);
+                var vertical = reader.GetAttribute("mirror-vertical", Draw);
                 qualified &= reader.IsEmptyElement
+                    && (type == "right-triangle" ? horizontal is null or "true" && vertical is null or "true"
+                        : horizontal is null && vertical is null)
                     && child.FirstUnsupportedAttribute((Draw, "type"), (Draw, "enhanced-path"), (Draw, "text-areas"),
-                        (Draw, "glue-points"), (Svg, "viewBox")) is null;
+                        (Draw, "glue-points"), (Draw, "mirror-horizontal"), (Draw, "mirror-vertical"), (Svg, "viewBox")) is null;
                 if (qualified)
                 {
+                    mirrorHorizontal = horizontal == "true";
+                    mirrorVertical = vertical == "true";
                     preset = type switch
                     {
                         "diamond" when MatchesGeometry("M 10800 0 L 21600 10800 10800 21600 0 10800 10800 0 Z N",
@@ -316,7 +324,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         && reader.GetAttribute("display", Draw) is null;
 
     private async Task ReadObjectAsync(XmlPart xml, string sheet, int column, int row, Action<SpreadsheetDrawing> add, int groupDepth,
-        string? enhancedPreset)
+        (string Name, bool MirrorHorizontal, bool MirrorVertical)? enhancedPreset)
     {
         var grouped = groupDepth != 0;
         using var memory = context.Reserve(budget, 65536);
@@ -372,7 +380,8 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                 return result;
             }
         }
-        var flipHorizontal = !shape && style.PictureFlipHorizontal == true; var flipVertical = !shape && style.PictureFlipVertical == true;
+        var flipHorizontal = enhancedPreset?.MirrorHorizontal == true || !shape && style.PictureFlipHorizontal == true;
+        var flipVertical = enhancedPreset?.MirrorVertical == true || !shape && style.PictureFlipVertical == true;
         if (line)
         {
             var x1 = Endpoint("x1"); var y1 = Endpoint("y1"); var x2 = Endpoint("x2"); var y2 = Endpoint("y2");
@@ -811,7 +820,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                 "line" => "line",
                 "regular-polygon" => "polygon",
                 "polygon" or "polyline" or "path" => source,
-                "custom-shape" when enhancedPreset is not null => enhancedPreset,
+                "custom-shape" when enhancedPreset is { } geometry => geometry.Name,
                 _ => throw new InvalidOperationException("Unexpected shape source.")
             };
             if (partial) { preset = circleKind switch { "arc" => "arc", "cut" => "chord", _ => "pie" }; }

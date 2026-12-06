@@ -111,6 +111,7 @@ public sealed class SpreadsheetShapeConversionTests
 
     [Theory]
     [InlineData("diamond", true)]
+    [InlineData("horizontal", false)]
     [InlineData("contour", false)]
     [InlineData("text-area", false)]
     [InlineData("glue", false)]
@@ -124,7 +125,11 @@ public sealed class SpreadsheetShapeConversionTests
     [Theory]
     [InlineData("triangle", true)]
     [InlineData("contour", false)]
-    [InlineData("mirror", false)]
+    [InlineData("horizontal", true)]
+    [InlineData("vertical", true)]
+    [InlineData("both", true)]
+    [InlineData("mirrored-contour", false)]
+    [InlineData("mirrored-label", false)]
     [InlineData("label", false)]
     public Task CalcEnhancedRightTriangleRequiresNativeContourAndEmptyLabel(string profile, bool supported)
         => AssertCalcEnhancedPresetAsync("right-triangle", "rtTriangle", profile, supported,
@@ -165,11 +170,14 @@ public sealed class SpreadsheetShapeConversionTests
     private static async Task AssertCalcEnhancedPresetAsync(string sourceType, string nativeType, string profile,
         bool supported, string contour, string textArea, string glue, string geometryChildren)
     {
-        var path = profile == "contour" ? "M 9000 0" + contour[contour.IndexOf(" L ", StringComparison.Ordinal)..] : contour;
+        var path = profile is "contour" or "mirrored-contour" ? "M 9000 0" + contour[contour.IndexOf(" L ", StringComparison.Ordinal)..] : contour;
         var area = profile == "text-area" ? "5200 5400 16200 16200" : textArea;
         var sites = profile == "glue" ? "10800 0 400 10800 10800 21600 21600 10800" : glue;
-        var label = profile == "label" ? "<text:p>Authored label</text:p>" : "<text:p/>";
-        var mirror = profile == "mirror" ? """ draw:mirror-horizontal="true" """ : "";
+        var label = profile is "label" or "mirrored-label" ? "<text:p>Authored label</text:p>" : "<text:p/>";
+        var horizontal = profile is "horizontal" or "both" or "mirrored-contour" or "mirrored-label";
+        var vertical = profile is "vertical" or "both";
+        var mirror = horizontal ? """ draw:mirror-horizontal="true" """ : "";
+        if (vertical) { mirror += """ draw:mirror-vertical="true" """; }
         var adjustment = profile == "adjustment" ? " draw:modifiers=\"2400\""
             : geometryChildren.Length != 0 ? " draw:modifiers=\"10800\"" : "";
         var closeGeometry = geometryChildren.Length != 0 ? $">{geometryChildren}</draw:enhanced-geometry>" : "/>";
@@ -195,6 +203,9 @@ public sealed class SpreadsheetShapeConversionTests
             Assert.Single(drawing.Descendants(xdr + "absoluteAnchor"));
             Assert.Equal(nativeType, (string?)Assert.Single(drawing.Descendants(a + "prstGeom")).Attribute("prst"));
             Assert.Empty(drawing.Descendants(a + "custGeom"));
+            var transform = Assert.Single(drawing.Descendants(a + "xfrm"));
+            Assert.Equal(horizontal ? "1" : null, (string?)transform.Attribute("flipH"));
+            Assert.Equal(vertical ? "1" : null, (string?)transform.Attribute("flipV"));
         }
         else
         {

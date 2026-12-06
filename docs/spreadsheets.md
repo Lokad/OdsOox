@@ -1320,9 +1320,11 @@ Excel keeps editable corner guides. Calc can render them differently.
 Fixed, unlabeled Calc shapes support two editable profiles.
 
 - Sheet-anchored diamonds and right triangles keep native contours, text areas
-  and connection sites. Custom contours, adjustments, mirroring, labels and
-  attached connectors fall outside the profile. An upright isosceles triangle
-  with Calc's standard centered apex also keeps its editable native outline.
+  and connection sites. Fixed right triangles retain horizontal and vertical
+  flips. Calc can lose a vertically flipped shape if an edit moves it above or
+  left of the sheet. Custom contours, adjustments, labels, attached connectors
+  and mirroring on other shapes fall outside this profile. An upright isosceles
+  triangle with Calc's standard centered apex keeps its editable native outline.
 - Rectangles and full noncircular ellipses on left-to-right sheets keep rotation
   then translation up to 45° counterclockwise and below 45° clockwise. Other
   angles and skew need loss permission. Calc can lose rotated shapes moved above
