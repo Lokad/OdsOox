@@ -943,6 +943,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var usesNamedGridSnap = ordinaryBody && layouts.SingleSection && !layouts.MultipleColumns
             && layouts.Final?.Page.LinePitch is not null && !pages.HasUnqualifiedLineGrid
             && !pages.HasUnmappedPageWritingMode && styles.UseNamedGridSnap(definition, format, out inheritsNamedGridMargins);
+        var namedKeeps = ordinaryBody ? styles.UseNamedKeeps(definition, format, nativeBase.KeepNext == true,
+            !pages.HasUnmappedPageWritingMode && nativeBase.KeepLines == true) : default;
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,
             markFont, pageBreak && !styles.FollowsNamedPageBreak(definition), inheritsNamedLine || usesLocalNoteLine,
             usesStyleIndents || inheritsAlignmentIndents || inheritsTabIndents,
@@ -950,9 +952,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             xml.Is(OdfPackage.Text, "h"))
         {
             OrdinaryBody = ordinaryBody,
-            UsesNamedKeepNext = ordinaryBody && nativeBase.KeepNext == true && styles.UseNamedKeepNext(definition, format),
-            UsesNamedKeepLines = ordinaryBody && !pages.HasUnmappedPageWritingMode
-                && nativeBase.KeepLines == true && styles.UseNamedKeepLines(definition, format),
+            UsesNamedKeepNext = namedKeeps.KeepNext,
+            UsesNamedKeepLines = namedKeeps.KeepLines,
             NamedAlignment = namedAlignment,
             UsesNamedGridSnap = usesNamedGridSnap,
             UsesNamedTabs = usesNamedTabs || ordinaryBody && !pages.HasUnmappedPageWritingMode && HasWriterBuiltInStyleProfile

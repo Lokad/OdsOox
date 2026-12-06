@@ -418,6 +418,9 @@ property, and ordinarily a named owner and immediate named child.
 | `fo:keep-with-next` | Enabled on the owner. A plain named child can also inherit through one plain named intermediate when the owner has no descendant override. |
 | `fo:keep-together` | Enabled on the owner with fixed line height and widow control disabled. Keep With Next can also come from that owner. A plain named child can inherit through one plain named intermediate. Descendant overrides block inheritance of the qualified properties. |
 
+Both pagination flags can inherit through two plain named intermediates when they
+share the same qualified owner.
+
 Ancestor settings and descendant overrides stay direct. Named styles pass on top,
 middle and baseline character alignment, with automatic child overrides. Bottom or
 explicit automatic keeps inherited alignment with loss permission.

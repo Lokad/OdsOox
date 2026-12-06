@@ -708,46 +708,53 @@ internal sealed class TextStyles : IDisposable
         return useNamedLine;
     }
 
-    public bool UseNamedKeepNext(TextStyleDefinition? definition, WordStyleFormat format)
+    public (bool KeepNext, bool KeepLines) UseNamedKeeps(TextStyleDefinition? definition, WordStyleFormat format,
+        bool keepNext, bool keepLines)
     {
-        if (definition is not { Key.Scope: TextStyleScope.Named, NamedKeepOwner: { HasNamedKeepOverride: false } owner }
-            || !SupportsNamedLineGeometry(format)) { return false; }
-        if (!ReferenceEquals(definition, owner))
+        if (definition is not { Key.Scope: TextStyleScope.Named }) { return default; }
+        var nextOwner = keepNext && definition.NamedKeepOwner is { HasNamedKeepOverride: false } next
+            && SupportsNamedLineGeometry(format) ? next : null;
+        var linesOwner = keepLines
+            && definition.NamedKeepLinesOwner is { HasNamedKeepLinesOverride: false, HasPlainNamedKeepLinesChild: true } lines
+            && (lines.Patch.Paragraph.KeepNext != true || !lines.HasNamedKeepOverride)
+            && SupportsNamedKeepLines(format, lines, definition.NamedKeepOwner) ? lines : null;
+        if (nextOwner is not null && ReferenceEquals(nextOwner, linesOwner))
         {
-            if (definition.Parent != owner.Key.Name)
-            {
-                if (FindPlainNamedKeepIntermediate(definition, owner) is not { } intermediate) { return false; }
-                intermediate.UsesInheritedNamedKeep = true;
-            }
-            definition.UsesInheritedNamedKeep = true;
+            var follows = UseNamedKeepPath(definition, nextOwner, keepNext: true, keepLines: true);
+            return (follows, follows);
         }
-        return true;
+
+        return (nextOwner is not null && UseNamedKeepPath(definition, nextOwner, keepNext: true, keepLines: false),
+            linesOwner is not null && UseNamedKeepPath(definition, linesOwner, keepNext: false, keepLines: true));
     }
 
-    public bool UseNamedKeepLines(TextStyleDefinition? definition, WordStyleFormat format)
+    private bool UseNamedKeepPath(TextStyleDefinition definition, TextStyleDefinition owner, bool keepNext, bool keepLines)
     {
-        if (definition is not { Key.Scope: TextStyleScope.Named,
-                NamedKeepLinesOwner: { HasNamedKeepLinesOverride: false, HasPlainNamedKeepLinesChild: true } owner }
-            || owner.Patch.Paragraph.KeepNext == true && owner.HasNamedKeepOverride
-            || !SupportsNamedKeepLines(format, owner, definition.NamedKeepOwner)) { return false; }
-        if (!ReferenceEquals(definition, owner))
+        if (ReferenceEquals(definition, owner)) { return true; }
+        if (definition.Parent != owner.Key.Name)
         {
-            if (definition.Parent != owner.Key.Name)
+            if (definition.Patch != WordStyleFormat.Empty
+                || FindNamed(true, definition.Parent) is not { Patch: var patch } intermediate || patch != WordStyleFormat.Empty)
+            { return false; }
+            if (intermediate.Parent != owner.Key.Name)
             {
-                if (FindPlainNamedKeepIntermediate(definition, owner) is not { } intermediate) { return false; }
-                intermediate.UsesInheritedNamedKeepLines = true;
+                if (!keepNext || !keepLines
+                    || FindNamed(true, intermediate.Parent) is not { Patch: var upperPatch } upper
+                    || upperPatch != WordStyleFormat.Empty || upper.Parent != owner.Key.Name)
+                { return false; }
+                Inherit(upper);
             }
-            definition.UsesInheritedNamedKeepLines = true;
+            Inherit(intermediate);
         }
+        Inherit(definition);
         return true;
-    }
 
-    private TextStyleDefinition? FindPlainNamedKeepIntermediate(TextStyleDefinition definition, TextStyleDefinition owner) =>
-        definition.Patch == WordStyleFormat.Empty
-        && FindNamed(true, definition.Parent) is { Patch: var patch } intermediate
-        && intermediate.Parent == owner.Key.Name && patch == WordStyleFormat.Empty
-            ? intermediate
-            : null;
+        void Inherit(TextStyleDefinition style)
+        {
+            style.UsesInheritedNamedKeep |= keepNext;
+            style.UsesInheritedNamedKeepLines |= keepLines;
+        }
+    }
 
     public bool UseNamedGridSnap(TextStyleDefinition? definition, WordStyleFormat format, out bool inheritsSpacing)
     {

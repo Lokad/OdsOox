@@ -120,6 +120,56 @@ public sealed class DocumentKeepLinesTests
         }
     }
 
+    private const string DeepStyleChain = """
+        <style:style style:name="Intermediate" style:family="paragraph" style:parent-style-name="Child"/>
+        <style:style style:name="Deep" style:family="paragraph" style:parent-style-name="Intermediate"/>
+        """;
+
+    [Fact]
+    public async Task SharedNamedOwnerKeepsBothPaginationFlagsThroughTwoPlainIntermediates()
+    {
+        using var source = Package("""<text:p text:style-name="Deep">deep</text:p>""", "", Styles(WithBothKeeps(Named) + DeepStyleChain));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var paragraph = Paragraph(Read(zip, "word/document.xml"), "deep");
+        var owner = Style(styles, "Owner");
+        Assert.Equal("1", Value(owner, "keepNext"));
+        Assert.Equal("1", Value(owner, "keepLines"));
+        var parent = owner;
+        foreach (var name in new[] { "Child", "Intermediate", "Deep" })
+        {
+            var child = Style(styles, name);
+            Assert.Equal(Id(parent), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+            Assert.Null(Value(child, "keepNext"));
+            Assert.Null(Value(child, "keepLines"));
+            parent = child;
+        }
+        Assert.Equal(Id(parent), Value(paragraph, "pStyle"));
+        Assert.Null(Value(paragraph, "keepNext"));
+        Assert.Null(Value(paragraph, "keepLines"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ThreeIntermediatesOrAnInterveningLocalFormatKeepBothPaginationFlagsDirect(bool threeIntermediates)
+    {
+        const string deeper = """<style:style style:name="Deeper" style:family="paragraph" style:parent-style-name="Deep"/>""";
+        var body = threeIntermediates ? """<text:p text:style-name="Deeper">deep</text:p>""" : """<text:p text:style-name="Deep">deep</text:p>""";
+        var chain = threeIntermediates ? DeepStyleChain + deeper : DeepStyleChain.Replace(
+            """style:name="Intermediate" style:family="paragraph" style:parent-style-name="Child"/>""",
+            """
+            style:name="Intermediate" style:family="paragraph" style:parent-style-name="Child">
+                <style:paragraph-properties fo:margin-left="0.2in"/>
+            </style:style>
+            """, StringComparison.Ordinal);
+        using var source = Package(body, "", Styles(WithBothKeeps(Named) + chain));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var paragraph = Paragraph(Read(zip, "word/document.xml"), "deep");
+        Assert.Equal("1", Value(paragraph, "keepNext"));
+        Assert.Equal("1", Value(paragraph, "keepLines"));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
