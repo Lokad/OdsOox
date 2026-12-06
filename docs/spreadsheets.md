@@ -1576,8 +1576,9 @@ Empty style sections qualify. Embedded chart generators stay in the workbook app
   automatic ranges and tick labels. Other legends, axes and series annotations require
   loss permission to omit the plot.
   One overlapping area and one straight line can share column-oriented chart-local
-  data with an automatic value axis and explicit zero for blanks. The same plain
-  automatic right or wide bottom legends are supported. Series annotations require
+  data with an automatic value axis and explicit zero for blanks. An automatic
+  right or wide bottom legend can be transparent or use an opaque solid fill and
+  outline with one shared font size. Series annotations require
   loss permission. The area needs complete values. One interior Calc numeric
   blank in the line stays editable and plots at zero. Replacing the whole data
   table in Calc can duplicate the line as an area. Individual chart data edits
