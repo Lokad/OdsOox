@@ -921,6 +921,35 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData(false, false, "dash", 0, "CA", true, """[$$-1009]0;[RED]\([$$-1009]0\);[$$-1009]\–""")]
+    [InlineData(true, true, "dash", 0, "CA", true, """[$$-1009]#,##0;[RED]\([$$-1009]#,##0\);[$$-1009]\–""")]
+    [InlineData(false, false, "number", 0, "CA", true, """[$$-1009]0;[RED]\([$$-1009]0\);[$$-1009]0""")]
+    [InlineData(true, true, "number", 0, "CA", true, """[$$-1009]#,##0;[RED]\([$$-1009]#,##0\);[$$-1009]#,##0""")]
+    [InlineData(true, false, "dash", 0, "CA", true, null)]
+    [InlineData(true, true, "ungrouped-number", 0, "CA", true, null)]
+    [InlineData(true, true, "dash", 1, "CA", true, null)]
+    [InlineData(true, true, "dash", 0, "US", true, null)]
+    [InlineData(false, false, "em-dash", 0, "CA", true, null)]
+    [InlineData(false, false, "dash", 0, "CA", false, null)]
+    public Task NamedCanadianWholeDollarSectionsRequireMatchingMasksAndExactZero(bool positiveGrouped,
+        bool negativeGrouped, string zero, int precision, string negativeCountry, bool red, string? expected)
+    {
+        static string Symbol(string country) =>
+            $"""<number:currency-symbol number:language="en" number:country="{country}">$</number:currency-symbol>""";
+        static string Amount(bool grouped, int decimalPlaces, string country) =>
+            $"""{Symbol(country)}<number:number number:decimal-places="{decimalPlaces}" number:grouping="{(grouped ? "true" : "false")}"/>""";
+        var exactZero = zero switch
+        {
+            "number" => Amount(positiveGrouped, 0, "CA"),
+            "ungrouped-number" => Amount(false, 0, "CA"),
+            "em-dash" => Symbol("CA") + "<number:text>—</number:text>",
+            _ => Symbol("CA") + "<number:text>–</number:text>"
+        };
+        return AssertMappedZeroDash(("en", "CA", "CAD"), ("currency", exactZero), Amount(positiveGrouped, precision, "CA"),
+            Amount(negativeGrouped, precision, negativeCountry), red, expected);
+    }
+
+    [Theory]
     [InlineData(true, true, "", "", "–", "KR", """[$￦-412]#,##0;[RED]\([$￦-412]#,##0\);[$￦-412]\–""")]
     [InlineData(false, false, " ", " ", " –", "KR", "[$￦-412]\\ 0;[RED]\\([$￦-412]\\ 0\\);[$￦-412]\" –\"")]
     [InlineData(true, true, "\u00a0", "\u00a0", "\u00a0–", "KR", "[$￦-412]\\\u00a0#,##0;[RED]\\([$￦-412]\\\u00a0#,##0\\);[$￦-412]\"\u00a0–\"")]

@@ -100,7 +100,10 @@ currency codes. Omitted decimal precision uses native General and can display di
   Named currency pairs with red parenthesized negatives require the same explicit
   symbol in both branches. en-GB supports ungrouped whole pounds and grouped or
   ungrouped two-decimal pounds with a leading pound sign. en-CA and es-MX support grouped
-  or ungrouped two-decimal amounts with a local dollar or peso sign first. en-IE supports
+  or ungrouped two-decimal amounts with a local dollar or peso sign first. Named en-CA
+  whole-dollar worksheet formats also support matching grouped or ungrouped amounts, red
+  parenthesized negatives and either numeric zero or a dollar sign followed by an en dash at exact zero.
+  en-IE supports
   grouped or ungrouped two-decimal euros with a leading euro sign. de-CH keeps
   two-decimal francs with a leading `CHF` and one ordinary space. Grouped francs require
   loss permission because Excel uses its configured grouping separator. With loss permission,

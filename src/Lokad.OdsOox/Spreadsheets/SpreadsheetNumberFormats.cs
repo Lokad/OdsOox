@@ -282,6 +282,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         var indicAccountingPrefix = OdsNumberStyleReader.IndicAccountingLocalePrefix(sign.LocaleId);
         var localeZeroDash = french || swedish || sign.LocaleId == OdsNumberStyleReader.JapaneseLocale;
         var korean = sign.LocaleId == OdsNumberStyleReader.KoreanLocale;
+        var canadian = sign.LocaleId == OdsNumberStyleReader.CanadianEnglishLocale && positive.Kind == NumberFormatKind.Currency;
         var legacyKoreanWon = false;
         var negativePrefix = "";
         if (indicAccountingPrefix is not null)
@@ -352,6 +353,21 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             positivePicture = amount;
             negativePicture = "\\(" + amount + "\\)";
         }
+        if (canadian)
+        {
+            var mask = positiveSign.Mask;
+            if (mask is not ("0" or "#,##0") || mask != negativeSign.Mask || sections.Zero is not null
+                || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red)
+            { return; }
+            const string unit = "[$$-1009]";
+            var amount = unit + mask;
+            if (standalone == "\"$\"\"–\"") { zero = unit + @"\–"; }
+            else if (standalone == "\"$\"" + mask) { zero = amount; }
+            else { return; }
+            prefix = "";
+            positivePicture = amount;
+            negativePicture = @"\(" + amount + @"\)";
+        }
         if (localeZeroDash)
         {
             var mask = positiveSign.Mask;
@@ -391,7 +407,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         if (composite.Length > 255) { return; }
         Admit(composite.Length);
         sign.Composite = composite;
-        sign.WorksheetOnlyComposite = indicAccountingPrefix is not null || localeZeroDash || korean || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
+        sign.WorksheetOnlyComposite = indicAccountingPrefix is not null || localeZeroDash || korean || canadian || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
             || zeroColor.Length != 0 || percentageZero;
         sign.CompositeKind = positive.Kind;
         sign.LegacyKoreanWon = legacyKoreanWon;
