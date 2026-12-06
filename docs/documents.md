@@ -807,7 +807,10 @@ Ordinary, left and first stories preserve links, images, paragraphs, lists, tabl
 headings and navigation with part-local styles and separate heading counters.
 Missing variants fall back to ordinary. Absent or disabled stories clear inheritance,
 with disabled content kept in unused parts. Master changes govern first-page stories.
-Continuous column sections inherit stories.
+Continuous column sections inherit stories. In qualified Writer 26.8 ordinary headers
+with automatic height and no body gap, a named Header style keeps its centered and
+right tab stops editable from the style. A competing child style keeps its existing
+direct tab layout.
 
 Margins, borderless tables and one-twip carriers preserve fixed and minimum heights,
 body gaps, indents and dynamic spacing. Story and body heights must be positive.
