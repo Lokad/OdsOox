@@ -103,7 +103,8 @@ internal sealed partial class SpreadsheetValidations
 
     private bool IsSameRowTimeInterval(string type, string operation,
         ValidationOperand first, ValidationOperand second)
-        => type == "time" && calcProducer && SupportsDefaultCalendarA1TemporalTracker
+        => type == "time" && calcProducer && !formulas.UsesR1C1StringReferences
+            && (formulas.DateCalendarSupported || operation == "between" && formulas.Date1904)
             && first is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: 0, Column: not 0 } left }
             && second is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: 0, Column: not 0 } right }
             && left.Column != right.Column

@@ -971,12 +971,24 @@ public sealed class TemporalValidationTests
     [InlineData("G", "E", false, false, -5, -3)]
     [InlineData("O", "M", true, false, 3, 5)]
     [InlineData("H", "I", true, false, 0, 0)]
-    [InlineData("G", "E", false, true, 0, 0)]
-    public async Task CalcSameSideTimeBetweenTracksDisjointBandsInTheDefaultCalendar(string first, string second,
+    public Task CalcSameSideTimeBetweenTracksDisjointBandsInTheDefaultCalendar(string first, string second,
         bool allow, bool date1904, int leftOffset, int rightOffset)
+        => CheckSameSideTimeInterval(first, second, allow, date1904, "between", leftOffset, rightOffset);
+
+    [Theory]
+    [InlineData("G", "E", false, "between", -5, -3)]
+    [InlineData("O", "M", true, "between", 3, 5)]
+    [InlineData("G", "E", true, "notBetween", 0, 0)]
+    public Task CalcSameSideTimeBetweenTracksDisjointBandsInThe1904Calendar(string first, string second,
+        bool allow, string operation, int leftOffset, int rightOffset)
+        => CheckSameSideTimeInterval(first, second, allow, true, operation, leftOffset, rightOffset);
+
+    private static async Task CheckSameSideTimeInterval(string first, string second, bool allow, bool date1904,
+        string operation, int leftOffset, int rightOffset)
     {
         const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
-        var time = Rule("Time", "time", $"-is-between([.{first}6],[.{second}6])", allow ? "true" : "false", "Entry.J6");
+        var comparison = operation == "between" ? "between" : "not-between";
+        var time = Rule("Time", "time", $"-is-{comparison}([.{first}6],[.{second}6])", allow ? "true" : "false", "Entry.J6");
         const string row = """
             <table:table-row>
               <table:table-cell table:number-columns-repeated="9"/>
@@ -992,7 +1004,7 @@ public sealed class TemporalValidationTests
             var ns = SpreadsheetPrintTests.S;
             var target = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
             Assert.Equal("time", (string?)target.Attribute("type"));
-            Assert.Equal("between", (string?)target.Attribute("operator"));
+            Assert.Equal(operation, (string?)target.Attribute("operator"));
             Assert.Equal(allow ? "J6:K7" : "J6:K6", (string?)target.Attribute("sqref"));
             Assert.Equal(allow ? "1" : "0", (string?)target.Attribute("allowBlank"));
             if (leftOffset == 0)
