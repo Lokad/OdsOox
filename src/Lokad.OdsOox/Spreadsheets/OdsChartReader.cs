@@ -187,7 +187,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             new(Kind ?? parent.Kind, Name ?? parent.Name, Width ?? parent.Width, Height ?? parent.Height);
     }
     [Flags]
-    private enum AutomaticLegendPaint { None = 0, Transparent = 1, Solid = 2 }
+    private enum AutomaticLegendPaint { None = 0, Transparent = 1, Solid = 2, SolidWithOpacity = 4 }
     private readonly record struct AutomaticLegendOwner(string Name, AutomaticLegendPaint AllowedPaint);
     private sealed record AutomaticLegendStyle(int FontSize, bool Transparent, string Diagnostic);
 
@@ -412,9 +412,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     graphicOnly &= validPaint;
                     if (validPaint && automaticLegendOwner is { } owner && owner.Name == name)
                     {
-                        var paint = IsTransparentLegendPaint(graphic.Value) ? AutomaticLegendPaint.Transparent
-                            : IsAutomaticLegendPaint(graphic.Value) ? AutomaticLegendPaint.Solid : AutomaticLegendPaint.None;
-                        automaticLegendPaint = paint & owner.AllowedPaint;
+                        automaticLegendPaint = ClassifyAutomaticLegendPaint(graphic.Value) & owner.AllowedPaint;
                     }
                     await ChildrenAsync(xml, () =>
                     {
@@ -963,7 +961,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 if (legend is not null && combination)
                 {
                     var paint = plotKind != SpreadsheetChartKind.Area ? AutomaticLegendPaint.Solid
-                        : singleOverlay ? AutomaticLegendPaint.Solid | AutomaticLegendPaint.Transparent
+                        : singleOverlay ? AutomaticLegendPaint.Solid | AutomaticLegendPaint.Transparent | AutomaticLegendPaint.SolidWithOpacity
                         : AutomaticLegendPaint.Transparent;
                     return new(legend, paint);
                 }
@@ -1022,9 +1020,30 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         public void Report(ConversionDiagnostic diagnostic) { }
     }
 
-    private static bool IsAutomaticLegendPaint(GraphicStyle graphic) =>
-        graphic is { Fill: { Kind: "solid", Color: not null, Opacity: null },
-            Stroke: { Kind: null or "solid", Color: not null, Width: not null, Opacity: null } };
+    private static AutomaticLegendPaint ClassifyAutomaticLegendPaint(GraphicStyle graphic)
+    {
+        if (IsTransparentLegendPaint(graphic)) { return AutomaticLegendPaint.Transparent; }
+        if (graphic is not { Fill: { Kind: "solid", Color: not null },
+            Stroke: { Kind: null or "solid", Color: not null, Width: not null, Opacity: null } })
+        { return AutomaticLegendPaint.None; }
+        if (graphic.Fill.Opacity is not { } opacity) { return AutomaticLegendPaint.Solid; }
+        return IsEditableLegendOpacity(opacity) ? AutomaticLegendPaint.SolidWithOpacity : AutomaticLegendPaint.None;
+    }
+
+    private static bool IsEditableLegendOpacity(string value)
+    {
+        // Calc rounds fractional legend fill opacity differently across formats.
+        var text = value.AsSpan().Trim(" \t\r\n");
+        if (!text.EndsWith("%")) { return false; }
+        var percent = text[..^1];
+        var point = percent.IndexOf('.');
+        if (point >= 0)
+        {
+            if (!percent[(point + 1)..].TrimEnd('0').IsEmpty) { return false; }
+            percent = percent[..point];
+        }
+        return int.TryParse(percent, NumberStyles.None, CultureInfo.InvariantCulture, out var whole) && whole is > 0 and < 100;
+    }
 
     private static bool IsAreaLineLegendDock(string? position, string? expansion) =>
         position == "end" && expansion is null or "high" || position == "bottom" && expansion == "wide";
@@ -1922,7 +1941,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (code == "0%" || (localLine || localBars) && code == "[$-409]0%");
 
         string LocalAreaDiagnostic() => lineSeriesStart.HasValue
-            ? "A chart-local area and line chart requires automatic layout, one overlapping area followed by one straight line, typed column-oriented local categories and labels, complete area values, at most one interior blank in the line, zero display for blanks, and one shared automatic value axis, without series annotations. Legend paint requires an opaque solid fill and outline or no fill and outline, with an automatic right or wide bottom dock. The chart is omitted."
+            ? "A chart-local area and line chart requires automatic layout, one overlapping area followed by one straight line, typed column-oriented local categories and labels, complete area values, at most one interior blank in the line, zero display for blanks, and one shared automatic value axis, without series annotations. The automatic right or wide bottom legend can have no fill or outline, or a solid fill with whole-percent translucency and an opaque solid outline. The chart is omitted."
             : rowSeriesStyle is not null && grouping == ChartGrouping.PercentStacked
             ? "A chart-local area chart requires an automatic percentage-stacked plot with explicit zero handling, a fixed 20% value-axis interval and 0% format, and complete nonnegative typed row-oriented data. The chart is omitted."
             : rowSeriesStyle is not null && grouping == ChartGrouping.Stacked

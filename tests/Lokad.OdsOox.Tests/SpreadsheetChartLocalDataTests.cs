@@ -2117,13 +2117,23 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("painted-right-legend", true)]
     [InlineData("painted-wide-bottom-legend", true)]
     [InlineData("painted-high-bottom-legend", false)]
-    [InlineData("translucent-right-legend", false)]
+    [InlineData("translucent-right-legend", true)]
+    [InlineData("translucent-wide-bottom-legend", true)]
+    [InlineData("fractional-opacity-legend", false)]
+    [InlineData("translucent-outline-legend", false)]
     public async Task ChartLocalAreaAndLineKeepSeparateEditableDataOnOneScale(string profile, bool supported)
     {
         var plainLegend = profile is "right-legend" or "wide-bottom-legend" or "typed-line-blank-right-legend";
-        var paintedLegend = profile is "painted-right-legend" or "painted-wide-bottom-legend"
-            or "painted-high-bottom-legend" or "translucent-right-legend";
-        var wideBottomLegend = profile is "wide-bottom-legend" or "painted-wide-bottom-legend";
+        var fillOpacity = profile switch
+        {
+            "translucent-right-legend" => "55%",
+            "translucent-wide-bottom-legend" => "37%",
+            "fractional-opacity-legend" => "55.5%",
+            _ => null
+        };
+        var paintedLegend = fillOpacity is not null || profile is "painted-right-legend" or "painted-wide-bottom-legend"
+            or "painted-high-bottom-legend" or "translucent-outline-legend";
+        var wideBottomLegend = profile is "wide-bottom-legend" or "painted-wide-bottom-legend" or "translucent-wide-bottom-legend";
         var typedLineBlank = profile is "typed-line-blank" or "typed-line-blank-right-legend";
         using var source = await LocalAreaAsync("relative");
         using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
@@ -2149,7 +2159,8 @@ public sealed class SpreadsheetChartLocalDataTests
                     graphic.SetAttributeValue(Draw + "fill-color", "#efc14a");
                     graphic.SetAttributeValue(Svg + "stroke-color", "#6c21aa");
                     graphic.SetAttributeValue(Svg + "stroke-width", "0.055cm");
-                    if (profile == "translucent-right-legend") { graphic.SetAttributeValue(Draw + "opacity", "55%"); }
+                    graphic.SetAttributeValue(Draw + "opacity", fillOpacity);
+                    if (profile == "translucent-outline-legend") { graphic.SetAttributeValue(Svg + "stroke-opacity", "66%"); }
                 }
                 else { graphic.SetAttributeValue(Draw + "stroke", "none"); }
                 legendStyle.ReplaceNodes(
@@ -2231,8 +2242,17 @@ public sealed class SpreadsheetChartLocalDataTests
                 if (paintedLegend)
                 {
                     var outline = Assert.IsType<XElement>(paint.Element(A + "ln"));
-                    Assert.Equal("EFC14A", (string?)paint.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
-                    Assert.Equal("6C21AA", (string?)outline.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+                    var fill = Assert.IsType<XElement>(paint.Element(A + "solidFill")?.Element(A + "srgbClr"));
+                    Assert.Equal("EFC14A", (string?)fill.Attribute("val"));
+                    Assert.Equal(profile switch
+                    {
+                        "translucent-right-legend" => "55000",
+                        "translucent-wide-bottom-legend" => "37000",
+                        _ => null
+                    }, (string?)fill.Element(A + "alpha")?.Attribute("val"));
+                    var stroke = Assert.IsType<XElement>(outline.Element(A + "solidFill")?.Element(A + "srgbClr"));
+                    Assert.Equal("6C21AA", (string?)stroke.Attribute("val"));
+                    Assert.Null(stroke.Element(A + "alpha"));
                     Assert.Equal("19800", (string?)outline.Attribute("w"));
                 }
                 else { Assert.NotNull(paint.Element(A + "noFill")); }
