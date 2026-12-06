@@ -26,7 +26,7 @@ internal static class ConversionAdmissionAssertions
         using var baseline = new TrackingBudget(limit);
         var baselineSink = new SpreadsheetConversionTests.DiagnosticSink();
         await convert(original, expected, baseline, baselineSink, CancellationToken.None);
-        var expectedBytes = expected.ToArray();
+        Assert.True(expected.TryGetBuffer(out var expectedBytes));
         Assert.Equal(0, baseline.Current);
         Assert.False(baseline.Disposed);
         Assert.True(baseline.Admissions > 0, "The sweep must exercise actual admissions.");
@@ -69,7 +69,8 @@ internal static class ConversionAdmissionAssertions
                 output.SetLength(0);
                 sink.Diagnostics.Clear();
                 await convert(input, output, budget, sink, CancellationToken.None);
-                Assert.Equal(expectedBytes, output.ToArray());
+                Assert.True(output.TryGetBuffer(out var recoveredBytes));
+                Assert.Equal<byte>(expectedBytes.AsSpan(), recoveredBytes.AsSpan());
                 Assert.Equal(baselineSink.Diagnostics, sink.Diagnostics);
                 Assert.Equal(0, budget.Current);
                 Assert.False(budget.Disposed);
