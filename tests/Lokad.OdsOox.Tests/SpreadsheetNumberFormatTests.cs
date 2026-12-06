@@ -1157,6 +1157,43 @@ public sealed class SpreadsheetNumberFormatTests
             Amount(negativeGrouped, negativePrecision, negativeCountry), true, expected, separatorLoss);
     }
 
+    [Theory]
+    [InlineData(true, true, 2, "ordinary", "number", "PLN", "[$-415]#,##0.00\" zł\";[RED][$-415]\\(#,##0.00\" zł\"\\);[$-415]#,##0.00\" zł\"")]
+    [InlineData(true, true, 2, "ordinary", "dash", "PLN", "[$-415]#,##0.00\" zł\";[RED][$-415]\\(#,##0.00\" zł\"\\);[$-415]\"– zł\"")]
+    [InlineData(false, false, 2, "ordinary", "number", "PLN", "[$-415]0.00\" zł\";[RED][$-415]\\(0.00\" zł\"\\);[$-415]0.00\" zł\"")]
+    [InlineData(false, false, 2, "ordinary", "dash", "PLN", "[$-415]0.00\" zł\";[RED][$-415]\\(0.00\" zł\"\\);[$-415]\"– zł\"")]
+    [InlineData(true, false, 2, "ordinary", "number", "PLN", null)]
+    [InlineData(false, false, 1, "ordinary", "number", "PLN", null)]
+    [InlineData(true, true, 2, "no-break", "number", "PLN", null)]
+    [InlineData(false, false, 2, "ordinary", "dash", "USD", null)]
+    [InlineData(false, false, 2, "ordinary", "dash", "wrong-locale", null)]
+    [InlineData(false, false, 2, "ordinary", "grouped-zero", "PLN", null)]
+    [InlineData(false, false, 2, "ordinary", "em-dash", "PLN", null)]
+    public Task NamedPolishZlotyCentSectionsRequireMatchingMasksAndExplicitSuffixedCurrency(bool positiveGrouped,
+        bool negativeGrouped, int negativePrecision, string spacing, string zero, string negativeSymbol, string? expected)
+    {
+        const string separatorLoss = "Excel uses its configured decimal and grouping separators in this regional sign picture.";
+        const string zloty = """<number:currency-symbol number:language="pl" number:country="PL">zł</number:currency-symbol>""";
+        var space = spacing == "no-break" ? "\u00a0" : " ";
+        string Amount(bool grouped, int decimalPlaces, string symbol) =>
+            $"""<number:number number:decimal-places="{decimalPlaces}" number:grouping="{(grouped ? "true" : "false")}"/><number:text>{space}</number:text>{symbol}""";
+        var negative = negativeSymbol switch
+        {
+            "USD" => """<number:currency-symbol number:language="en" number:country="US">$</number:currency-symbol>""",
+            "wrong-locale" => """<number:currency-symbol number:language="en" number:country="US">zł</number:currency-symbol>""",
+            _ => zloty
+        };
+        var exactZero = zero switch
+        {
+            "number" => Amount(positiveGrouped, 2, zloty),
+            "grouped-zero" => Amount(true, 2, zloty),
+            "em-dash" => $"<number:text>—{space}</number:text>" + zloty,
+            _ => $"<number:text>–{space}</number:text>" + zloty
+        };
+        return AssertMappedZeroDash(("pl", "PL", "PLN"), ("currency", exactZero), Amount(positiveGrouped, 2, zloty),
+            Amount(negativeGrouped, negativePrecision, negative), true, expected, separatorLoss);
+    }
+
     [Fact]
     public Task AustrianEuroCentPairWithoutExactZeroKeepsItsFallback() =>
         AssertNamedCurrencySignPair("de", "AT", "EUR", "2", true, true, "AT", "€",

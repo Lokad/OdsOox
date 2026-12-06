@@ -298,6 +298,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         var austrian = sign.LocaleId == OdsNumberStyleReader.AustrianGermanLocale && positive.Kind == NumberFormatKind.Currency;
         var frenchCanadian = sign.LocaleId == OdsNumberStyleReader.CanadianFrenchLocale && positive.Kind == NumberFormatKind.Currency;
         var vietnamese = sign.LocaleId == OdsNumberStyleReader.VietnameseLocale && positive.Kind == NumberFormatKind.Currency;
+        var polish = sign.LocaleId == OdsNumberStyleReader.PolishLocale && positive.Kind == NumberFormatKind.Currency;
         var legacyKoreanWon = false;
         var negativePrefix = "";
         if (thaiKilograms)
@@ -438,6 +439,21 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             negativePicture = @"\(" + amount + @"\)";
             if (austrian) { Report(sign, RegionalSeparatorLoss); }
         }
+        if (polish)
+        {
+            var mask = positiveSign.Mask;
+            if (mask is not ("0.00" or "#,##0.00") || mask != negativeSign.Mask || sections.Zero is not null
+                || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red)
+            { return; }
+            var amount = mask + "\" zł\"";
+            if (standalone == "\"– \"\"zł\"") { zero = prefix + "\"– zł\""; }
+            else if (standalone == mask + "\" \"\"zł\"") { zero = prefix + amount; }
+            else { return; }
+            negativePrefix = prefix;
+            positivePicture = amount;
+            negativePicture = @"\(" + amount + @"\)";
+            Report(sign, RegionalSeparatorLoss);
+        }
         if (localeZeroDash)
         {
             var mask = positiveSign.Mask;
@@ -478,7 +494,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         Admit(composite.Length);
         sign.Composite = composite;
         sign.WorksheetOnlyComposite = bengaliDecimal || thaiKilograms || indicAccountingPrefix is not null || localeZeroDash || korean
-            || canadian || austrian || frenchCanadian || vietnamese || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
+            || canadian || austrian || frenchCanadian || vietnamese || polish || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
             || zeroColor.Length != 0 || percentageZero;
         sign.CompositeKind = positive.Kind;
         sign.LegacyKoreanWon = legacyKoreanWon;
