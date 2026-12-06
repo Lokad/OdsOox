@@ -15,11 +15,8 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference(name + " requires worksheet operands outside defined expressions and validation rules."); }
 
         var arrayContext = InAuthoredArrayCalculation();
-        if (arrayContext && (ArrayControlReachesGridEdge(call, 1) || ArrayControlReachesGridEdge(call, 2)))
-        { return UnsupportedReference(name + " flags that reach the grid edge have no qualified used-area mapping."); }
-        if (!arrayContext && (ArrayControlHasBareRange(call, 1) && ArrayControlIsConstructed(call, 2)
-            || ArrayControlHasBareRange(call, 2) && ArrayControlIsConstructed(call, 1)))
-        { return UnsupportedReference(name + " cannot combine an implicitly intersected range with a flag array."); }
+        if (ArrayReshapeControlError(call, name, arrayContext) is { } controlError)
+        { return UnsupportedReference(controlError); }
 
         arrayRequiringMatrixFunction ??= call.Name;
         requiresSingleCellArray = true;

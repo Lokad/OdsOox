@@ -139,6 +139,16 @@ internal sealed partial class OpenFormula
             && (area.First.Shape != 0 || Math.Max(area.First.Row, area.Last.Row) == SheetGeometry.MaxRows
                 || Math.Max(area.First.Column, area.Last.Column) == SheetGeometry.MaxColumns);
 
+    private string? ArrayReshapeControlError(MappedCall call, string name, bool arrayContext)
+    {
+        if (arrayContext && (ArrayControlReachesGridEdge(call, 1) || ArrayControlReachesGridEdge(call, 2)))
+        { return name + " flags that reach the grid edge have no qualified used-area mapping."; }
+        if (!arrayContext && (ArrayControlHasBareRange(call, 1) && ArrayControlIsConstructed(call, 2)
+            || ArrayControlHasBareRange(call, 2) && ArrayControlIsConstructed(call, 1)))
+        { return name + " cannot combine an implicitly intersected range with a flag array."; }
+        return null;
+    }
+
     private ArrayControl BindArrayControl(LetScope scope, MappedCall call, int index, string stem, bool arrayContext,
         List<string> eager, Func<string, bool, string> convert)
     {
