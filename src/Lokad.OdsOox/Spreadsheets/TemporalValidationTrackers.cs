@@ -103,12 +103,20 @@ internal sealed partial class SpreadsheetValidations
 
     private bool IsSameRowTimeInterval(string type, string operation,
         ValidationOperand first, ValidationOperand second)
-        => type == "time" && calcProducer && !formulas.UsesR1C1StringReferences
-            && (formulas.DateCalendarSupported || operation == "between" && formulas.Date1904)
-            && first is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: 0, Column: not 0 } left }
-            && second is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: 0, Column: not 0 } right }
-            && left.Column != right.Column
-            && (operation == "notBetween" || operation == "between" && (left.Column < 0) == (right.Column < 0));
+    {
+        if (type != "time" || !calcProducer || formulas.UsesR1C1StringReferences
+            || first is not LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: 0, Column: not 0 } left }
+            || second is not LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: 0, Column: not 0 } right }
+            || left.Column == right.Column) { return false; }
+
+        var sameSide = (left.Column < 0) == (right.Column < 0);
+        return operation switch
+        {
+            "between" => sameSide && (formulas.DateCalendarSupported || formulas.Date1904),
+            "notBetween" => formulas.DateCalendarSupported || formulas.Date1904 && sameSide,
+            _ => false
+        };
+    }
 
     private static bool IsOutsideCornerTemporalPair(OpenFormula.LocalValidationOffset first, OpenFormula.LocalValidationOffset second)
         => first is { Row: < 0, Column: < 0 } && second is { Row: > 0, Column: > 0 };

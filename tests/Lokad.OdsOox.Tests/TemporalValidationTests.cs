@@ -978,10 +978,21 @@ public sealed class TemporalValidationTests
     [Theory]
     [InlineData("G", "E", false, "between", -5, -3)]
     [InlineData("O", "M", true, "between", 3, 5)]
-    [InlineData("G", "E", true, "notBetween", 0, 0)]
     public Task CalcSameSideTimeBetweenTracksDisjointBandsInThe1904Calendar(string first, string second,
         bool allow, string operation, int leftOffset, int rightOffset)
         => CheckSameSideTimeInterval(first, second, allow, true, operation, leftOffset, rightOffset);
+
+    [Theory]
+    [InlineData("E", "G", false, -5, -3)]
+    [InlineData("G", "E", true, -5, -3)]
+    [InlineData("M", "O", true, 3, 5)]
+    [InlineData("O", "M", false, 3, 5)]
+    [InlineData("G", "O", true, 0, 0)]
+    [InlineData("E", "F", false, 0, 0)]
+    [InlineData("I", "O", true, 0, 0)]
+    public Task CalcSameSideTimeNotBetweenTracksOnlyDisjointBandsInThe1904Calendar(string first, string second,
+        bool allow, int leftOffset, int rightOffset)
+        => CheckSameSideTimeInterval(first, second, allow, true, "notBetween", leftOffset, rightOffset);
 
     private static async Task CheckSameSideTimeInterval(string first, string second, bool allow, bool date1904,
         string operation, int leftOffset, int rightOffset)
@@ -1017,12 +1028,14 @@ public sealed class TemporalValidationTests
             const string x = "INDIRECT(ADDRESS(ROW(),COLUMN(),4))";
             const string l = "INDIRECT(_OdsOox.T00001,0)";
             const string u = "INDIRECT(_OdsOox.T00002,0)";
-            var conditional = $"IF(ISTEXT({l})+ISTEXT({u}),--({x}=0),";
+            var text = operation == "between" ? $"--({x}=0)" : x;
+            var conditional = $"IF(ISTEXT({l})+ISTEXT({u}),{text},";
             var endpoints = $"(IFERROR(0+{l},0),IFERROR(0+{u},0)))";
             var lower = Assert.Single(target.Elements(ns + "formula1")).Value;
             var upper = Assert.Single(target.Elements(ns + "formula2")).Value;
-            Assert.Equal($"IF(ISBLANK({x}),{(allow ? "0" : "NA()")},{conditional}MIN{endpoints})", lower);
-            Assert.Equal(allow ? $"IF(ISBLANK({x}),0,{conditional}MAX{endpoints})" : conditional + "MAX" + endpoints, upper);
+            var blank = operation == "between" ? "0" : "1";
+            Assert.Equal($"IF(ISBLANK({x}),{(allow ? blank : "NA()")},{conditional}MIN{endpoints})", lower);
+            Assert.Equal(allow ? $"IF(ISBLANK({x}),{blank},{conditional}MAX{endpoints})" : conditional + "MAX" + endpoints, upper);
             Assert.All(target.Elements(), formula => Assert.InRange(formula.Value.Length + 1, 1, 255));
             var cached = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml").Descendants(ns + "v");
             Assert.Equal([$"R[0]C[{leftOffset}]", $"R[0]C[{rightOffset}]"], cached.Select(v => v.Value));
