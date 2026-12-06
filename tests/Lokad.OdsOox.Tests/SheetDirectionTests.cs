@@ -155,8 +155,22 @@ public sealed class SheetDirectionTests
     [InlineData(false)] [InlineData(true)]
     public async Task SynthesizedViewsAndResolvedDirectionsRefundEveryAdmissionAndCancellation(bool cancel)
     {
+        // The semantic fixture keeps all worksheet rows. One full sheet exercises every
+        // row admission here, while each sheet still contributes its direction and view.
         var source = await FeatureFixtureSource.ReadInputAsync("sheet-direction.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(source, SpreadsheetConversionTests.Convert, cancel, 32 * 1024 * 1024);
+        using var reduced = new MemoryStream(source.Length);
+        reduced.Write(source);
+        using (var zip = new ZipArchive(reduced, ZipArchiveMode.Update, true))
+        {
+            XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0", table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+            var content = Read(zip, "content.xml");
+            var sheets = content.Descendants(office + "spreadsheet").Single().Elements(table + "table");
+            sheets.Skip(1).Elements(table + "table-row").Remove();
+            zip.GetEntry("content.xml")?.Delete();
+            using var part = zip.CreateEntry("content.xml").Open();
+            content.Save(part, SaveOptions.DisableFormatting);
+        }
+        await ConversionAdmissionAssertions.SweepAsync(reduced.ToArray(), SpreadsheetConversionTests.Convert, cancel, 32 * 1024 * 1024);
     }
 
     private static MemoryStream Source(string common, string automatic, string pageDefault, string? pageMode, string tables)
