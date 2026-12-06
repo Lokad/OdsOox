@@ -242,6 +242,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     {
                         if (element == "currency-symbol" && kind != NumberFormatKind.Currency) { Unsupported("A currency symbol outside a currency style has no preservation mapping."); }
                         FormatLocale currency = default;
+                        string? reservedText = null;
                         if (element == "currency-symbol")
                         {
                             ExcludeExtendedPalette();
@@ -249,9 +250,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             if (signProfile && locale == UsEnglishLocale && currency is { FixedId: UsEnglishLocale, Name: null }) { usdSymbols++; }
                             CheckFieldAttributes((Number, "language"), (Number, "country"), (Number, "script"), (Number, "rfc-language-tag"));
                         }
-                        else if (accountingWidthProfile && volatileDiagnostic is not null && parenthesisWidthDiagnostic is null
-                            && tokens.Count == 2 && signMask is ("0.00" or "#,##0.00")
-                            && xml.Reader.GetAttribute("blank-width-char", Loext) == ")"
+                        else if (parenthesisWidthDiagnostic is null && xml.Reader.GetAttribute("blank-width-char", Loext) is { } width
+                            && (reservedText = ParenthesisReserveText(width)) is not null
                             && xml.FirstUnsupportedAttribute((Loext, "blank-width-char")) is null)
                         {
                             xml.Reader.MoveToAttribute("blank-width-char", Loext);
@@ -260,7 +260,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         }
                         else { CheckFieldAttributes(); }
                         var text = await ReadTextAsync(xml).ConfigureAwait(false);
-                        if (parenthesisWidthDiagnostic is not null && text != " ") { ReportPendingSignProperties(); }
+                        if (parenthesisWidthDiagnostic is not null && text != (reservedText ?? " ")) { ReportPendingSignProperties(); }
                         if (regionalCurrencySymbol is not null && currency.FixedId == locale && currency.Name is null
                             && (text == regionalCurrencySymbol || namedKoreanWon && text == SpreadsheetNumberFormats.LegacyKoreanWonSymbol))
                         {
@@ -899,23 +899,38 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
 
         bool IsGroupedSignFraction(string mask) => englishSignLocale && mask is ("#,##0 ??/??" or "#,##0 ???/???");
 
+        string? ParenthesisReserveText(string width)
+        {
+            var cents = signMask is "0.00" or "#,##0.00";
+            if (accountingWidthProfile && volatileDiagnostic is not null && width == ")" && cents && tokens.Count == 2) { return " "; }
+            if (!namedCanadianDollar || !signProfile || regionalCurrencySymbols != 1 || fill is not null
+                || signMaps != 0 || tokens.Count == 0 || tokens[0].Code != "\"$\"")
+            { return null; }
+            // Calc pairs a reserve glyph with its offset when the blank follows literal text in the same field.
+            if (width == ")1" && tokens.Count == 1 && volatileDiagnostic is null) { return "– "; }
+            return width == ")" && cents && tokens.Count == 2 ? " " : null;
+        }
+
         bool NamedZeroDashPicture() => !chart && scope == StyleScope.Named && selection.Name is null && fill is null
             && ((locale is FrenchLocale or JapaneseLocale || indicAccountingLocale && digits == DigitSystem.Western)
                 && kind == NumberFormatKind.Number && tokens.Count == 1 && tokens[0].Code == "\"–\""
                 || namedSwedishKrona && digits == DigitSystem.Western && regionalCurrencySymbols == 1
                 && tokens.Count == 2 && tokens[0].Code == "\"– \"" && tokens[1].Code == "\"kr\""
                 || namedCanadianDollar && digits == DigitSystem.Western && regionalCurrencySymbols == 1
-                && tokens.Count == 2 && tokens[0].Code == "\"$\"" && tokens[1].Code == "\"–\""
+                && tokens.Count == 2 && tokens[0].Code == "\"$\""
+                && (tokens[1].Code == "\"–\"" || parenthesisWidthDiagnostic is not null && tokens[1].Code == "\"– \"")
                 || namedKoreanWon && digits == DigitSystem.Western && regionalCurrencySymbols == 1
                 && tokens.Count == 2 && tokens[0].Code is ("\"￦\"" or "\"" + SpreadsheetNumberFormats.LegacyKoreanWonSymbol + "\"")
                 && tokens[1].Code is ("\"–\"" or "\" –\"" or "\"\u00a0–\""));
 
         bool NamedRegionalCurrencyNumericZeroPicture() => (namedKoreanWon || namedCanadianDollar) && signProfile
             && regionalCurrencySymbols == 1 && fill is null && volatileDiagnostic is null && signColors == 0
-            && !omittedFields && context.WarningsReported == initialWarnings && tokens.Count == 2
+            && !omittedFields && context.WarningsReported == initialWarnings
             && (namedCanadianDollar
-                ? decimalSignMask && tokens[0].Code == "\"$\"" && tokens[1].Code is ("0" or "#,##0")
-                : tokens[0].Code is ("\"￦\"" or "\"" + SpreadsheetNumberFormats.LegacyKoreanWonSymbol + "\"")
+                ? decimalSignMask && tokens.Count == (parenthesisWidthDiagnostic is null ? 2 : 3)
+                    && tokens[0].Code == "\"$\"" && tokens[1].Code == signMask && signMask is ("0" or "#,##0" or "0.00" or "#,##0.00")
+                    && (tokens.Count == 2 || tokens[2].Code == "\" \"")
+                : tokens.Count == 2 && tokens[0].Code is ("\"￦\"" or "\"" + SpreadsheetNumberFormats.LegacyKoreanWonSymbol + "\"")
                     && tokens[1].Code == "0");
 
         bool NamedIndicAccountingNumericZeroPicture() => indicAccountingCurrency && explicitIndicCurrencySymbol && fill is null
@@ -960,6 +975,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 return new("", locale, null, NumberSectionColor.None, context.Part, null, null)
                 {
                     Sections = new(positiveStyle, negativeStyle, zeroStyle),
+                    ClosingParenthesisWidthDiagnostic = parenthesisWidthDiagnostic,
                     TextAffixes = textSectionsProfile ? new(textPrefix, textSuffix) : null
                 };
             }
@@ -1015,10 +1031,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 return signMaps == 0 && signColors == 0 && fill is null && tokens.Count == 3 && mainCode == body + "\" \""
                     && volatileDiagnostic is not null
                     ? new(signMask, locale, null, NumberSectionColor.None, context.Part, volatileDiagnostic, null)
-                        { ClosingParenthesisWidthDiagnostic = parenthesisWidthDiagnostic }
+                        {
+                            ClosingParenthesisWidthDiagnostic = parenthesisWidthDiagnostic,
+                            Section = namedCanadianDollar ? NumberSignSection.Positive : NumberSignSection.None
+                        }
                     : null;
             }
-            var currencyZeroPartner = canadianWholePartner
+            var currencyZeroPartner = canadianWholePartner || namedCanadianDollar && signMask is ("0.00" or "#,##0.00")
                 || regionalCurrencySymbol is not null && locale is (FrenchLocale or JapaneseLocale or SwedishLocale or KoreanLocale);
             if (decimalSignMask && (kind is (NumberFormatKind.Number or NumberFormatKind.Percentage) || currencyZeroPartner)
                 && signMaps == 0 && signColors <= 1 && volatileDiagnostic is not null)

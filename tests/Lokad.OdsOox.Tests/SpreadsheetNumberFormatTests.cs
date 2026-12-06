@@ -699,11 +699,12 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData("GB", true, true, ")", true, """[$£-809]#,##0.00_);[RED]\([$£-809]#,##0.00\)""")]
     [InlineData("GB", true, false, ")", true, null)]
     [InlineData("GB", true, true, "W", true, null)]
+    [InlineData("CA", false, false, ")", true, null)]
     [InlineData("US", false, false, ")", false, null)]
     public Task NamedCurrencyAccountingReservesOnlyTheClosingParenthesisOfMatchingRedNegatives(string country,
         bool positiveGrouped, bool negativeGrouped, string glyph, bool red, string? expected)
     {
-        var (unit, symbol) = country == "GB" ? ("GBP", "£") : ("USD", "$");
+        var (unit, symbol) = country switch { "GB" => ("GBP", "£"), "CA" => ("CAD", "$"), _ => ("USD", "$") };
         var reserve = $"""
             <number:text xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"
                 loext:blank-width-char="{glyph}">{(glyph == "W" ? "   " : " ")}</number:text>
@@ -947,6 +948,39 @@ public sealed class SpreadsheetNumberFormatTests
         };
         return AssertMappedZeroDash(("en", "CA", "CAD"), ("currency", exactZero), Amount(positiveGrouped, precision, "CA"),
             Amount(negativeGrouped, precision, negativeCountry), red, expected);
+    }
+
+    [Theory]
+    [InlineData(true, true, "", "dash", "CA", """[$$-1009]#,##0.00;[RED]\([$$-1009]#,##0.00\);[$$-1009]\–""")]
+    [InlineData(false, false, "", "number", "CA", """[$$-1009]0.00;[RED]\([$$-1009]0.00\);[$$-1009]0.00""")]
+    [InlineData(true, true, ")", "dash", "CA", """[$$-1009]#,##0.00_);[RED]\([$$-1009]#,##0.00\);[$$-1009]\–_)""")]
+    [InlineData(false, false, ")", "number", "CA", """[$$-1009]0.00_);[RED]\([$$-1009]0.00\);[$$-1009]0.00_)""")]
+    [InlineData(true, false, ")", "dash", "CA", null)]
+    [InlineData(true, true, "]", "dash", "CA", null)]
+    [InlineData(true, true, ")", "plain-dash", "CA", null)]
+    [InlineData(true, true, ")", "literal-space", "CA", null)]
+    [InlineData(true, true, ")", "wrong-offset", "CA", null)]
+    [InlineData(false, false, ")", "dash", "US", null)]
+    public Task NamedCanadianCentSectionsKeepOnlyMatchingClosingParenthesisReserves(bool positiveGrouped,
+        bool negativeGrouped, string reserve, string zero, string negativeCountry, string? expected)
+    {
+        static string Symbol(string country) =>
+            $"""<number:currency-symbol number:language="en" number:country="{country}">$</number:currency-symbol>""";
+        static string Amount(bool grouped, string country) =>
+            $"""{Symbol(country)}<number:number number:decimal-places="2" number:grouping="{(grouped ? "true" : "false")}"/>""";
+        static string Blank(string glyph, string text) =>
+            $"""<number:text xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" loext:blank-width-char="{glyph}">{text}</number:text>""";
+        var width = reserve.Length == 0 ? "" : Blank(reserve, " ");
+        var exactZero = zero switch
+        {
+            "number" => Amount(positiveGrouped, "CA") + width,
+            "literal-space" => Symbol("CA") + "<number:text>– </number:text>",
+            "wrong-offset" => Symbol("CA") + Blank(reserve, "– "),
+            _ => Symbol("CA") + (reserve.Length == 0 || zero == "plain-dash"
+                ? "<number:text>–</number:text>" : Blank(reserve + "1", "– "))
+        };
+        return AssertMappedZeroDash(("en", "CA", "CAD"), ("currency", exactZero), Amount(positiveGrouped, "CA") + width,
+            Amount(negativeGrouped, negativeCountry), true, expected);
     }
 
     [Theory]

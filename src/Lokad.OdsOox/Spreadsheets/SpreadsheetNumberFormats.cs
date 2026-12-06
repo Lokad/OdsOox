@@ -164,7 +164,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 || nonnegative.CurrencyPrefixSpace != sign.CurrencyPrefixSpace) { continue; }
             var differentMasks = nonnegative.Mask != sign.Mask;
             var hasParenthesisReserve = nonnegative.ClosingParenthesisWidthDiagnostic is not null;
-            if (hasParenthesisReserve && (key.Scope != StyleScope.Named || differentMasks || sign.Color != NumberSectionColor.Red))
+            if (hasParenthesisReserve && (key.Scope != StyleScope.Named || differentMasks || sign.Color != NumberSectionColor.Red
+                || sign.LocaleId == OdsNumberStyleReader.CanadianEnglishLocale))
             { continue; }
             var displayLoss = (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.BrazilianPortugueseLocale)
                 ? RegionalSeparatorLoss : FractionSignDisplayLoss(sign.LocaleId, sign.Mask);
@@ -239,6 +240,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             if (!sign.IsVolatilePartner && sign.VolatileDiagnostic is { } diagnostic) { ReportVolatileFallback(sign, diagnostic); }
             if (sign.Sections is { } sections)
             {
+                ReportParenthesisWidthFallback(sign);
                 Report(sign, UnsupportedFormatProperty);
                 Report(sign, UnsupportedFormatProperty);
                 if (sections.Zero is not null) { Report(sign, UnsupportedFormatProperty); }
@@ -356,16 +358,20 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         if (canadian)
         {
             var mask = positiveSign.Mask;
-            if (mask is not ("0" or "#,##0") || mask != negativeSign.Mask || sections.Zero is not null
-                || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red)
+            var reserved = sign.ClosingParenthesisWidthDiagnostic is not null;
+            if (mask is not ("0" or "#,##0" or "0.00" or "#,##0.00") || mask != negativeSign.Mask || sections.Zero is not null
+                || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red
+                || reserved != (positiveSign.ClosingParenthesisWidthDiagnostic is not null))
             { return; }
             const string unit = "[$$-1009]";
             var amount = unit + mask;
-            if (standalone == "\"$\"\"–\"") { zero = unit + @"\–"; }
-            else if (standalone == "\"$\"" + mask) { zero = amount; }
+            var reserve = reserved ? "_)" : "";
+            var trailingText = reserved ? "\" \"" : "";
+            if (standalone == (reserved ? "\"$\"\"– \"" : "\"$\"\"–\"")) { zero = unit + @"\–" + reserve; }
+            else if (standalone == "\"$\"" + mask + trailingText) { zero = amount + reserve; }
             else { return; }
             prefix = "";
-            positivePicture = amount;
+            positivePicture = amount + reserve;
             negativePicture = @"\(" + amount + @"\)";
         }
         if (localeZeroDash)

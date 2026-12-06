@@ -101,8 +101,9 @@ currency codes. Omitted decimal precision uses native General and can display di
   symbol in both branches. en-GB supports ungrouped whole pounds and grouped or
   ungrouped two-decimal pounds with a leading pound sign. en-CA and es-MX support grouped
   or ungrouped two-decimal amounts with a local dollar or peso sign first. Named en-CA
-  whole-dollar worksheet formats also support matching grouped or ungrouped amounts, red
+  worksheet formats support matching grouped or ungrouped whole dollars or cents, red
   parenthesized negatives and either numeric zero or a dollar sign followed by an en dash at exact zero.
+  Cent formats can reserve the closing-parenthesis width in the positive and exact-zero sections.
   en-IE supports
   grouped or ungrouped two-decimal euros with a leading euro sign. de-CH keeps
   two-decimal francs with a leading `CHF` and one ordinary space. Grouped francs require
