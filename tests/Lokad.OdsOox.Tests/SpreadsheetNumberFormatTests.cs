@@ -2276,6 +2276,14 @@ public sealed class SpreadsheetNumberFormatTests
             : SpreadsheetStyleTests.Package("", styles, content);
     }
 
+    [Fact]
+    public Task NamedFixedSixteenthsKeepTwoZeroFilledNumeratorPositions()
+    {
+        var field = OptionalNumeratorField(2, 2, 2, """number:denominator-value="16" """);
+        return AssertGroupedFractionSignPair(true, "#ff0000", field, field, ("en", "US", "409"),
+            ("# 00/16", "Excel can change zero padding and midpoint rounding in this fixed-sixteenth fraction picture.", ""), true);
+    }
+
     private const string GroupedQuarterDisplayLoss =
         "Excel uses its configured grouping separator and can round fixed-quarter midpoint captions differently in this grouped fraction picture.";
 

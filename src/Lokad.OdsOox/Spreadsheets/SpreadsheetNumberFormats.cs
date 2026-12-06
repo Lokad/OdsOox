@@ -31,6 +31,7 @@ internal sealed record NumberSignStyle(string Mask, string LocaleId, string? Non
     public bool RejectedPair { get; init; }
     public char CurrencyPrefixSpace { get; init; }
     public string? ClosingParenthesisWidthDiagnostic { get; set; }
+    public (string First, string? Second)? FallbackFractionAttributes { get; set; }
     public bool DifferentialLossReported { get; set; }
     public string? Composite { get; set; }
     public NumberFormatKind? CompositeKind { get; set; }
@@ -65,6 +66,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     internal const string SaudiArabicIndicFractionDisplayLoss =
         "Excel can display a Western zero for suppressed fractions and can round small nonzero values differently in this Arabic-Indic mixed fraction picture.";
     internal const string FixedThirtySecondSignMask = "# ?/32";
+    internal const string ZeroFilledFixedSixteenthSignMask = "# 00/16";
     internal const string UngroupedQuarterSignMask = "# ?/4";
     internal const string GroupedQuarterSignMask = "#,##0 ?/4";
     private const string GroupedVariableFractionDisplayLoss =
@@ -106,6 +108,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     internal static string? FractionSignDisplayLoss(string? locale, string mask) => (locale, mask) switch
     {
         ("409", "?? ??/??" or "?? ???/???") => AlignedVariableFractionDisplayLoss,
+        (OdsNumberStyleReader.UsEnglishLocale, ZeroFilledFixedSixteenthSignMask) =>
+            "Excel can change zero padding and midpoint rounding in this fixed-sixteenth fraction picture.",
         (SaudiArabicIndicFractionLocale, ThresholdFractionMask) => SaudiArabicIndicFractionDisplayLoss,
         (OdsNumberStyleReader.BritishEnglishLocale, UngroupedQuarterSignMask) =>
             "Excel can change blank-fraction padding and midpoint rounding in this ungrouped fixed-quarter picture.",
@@ -155,6 +159,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         Admit(checked(key.Name.Length + PictureCharacters(picture) + (sign?.Mask.Length ?? 0)
             + (sign?.NonnegativeStyle?.Length ?? 0) + (sign?.VolatileDiagnostic?.Length ?? 0) + (sign?.NegativeBody?.Length ?? 0)
             + (sign?.ClosingParenthesisWidthDiagnostic?.Length ?? 0)
+            + (sign?.FallbackFractionAttributes?.First.Length ?? 0) + (sign?.FallbackFractionAttributes?.Second?.Length ?? 0)
             + (sign?.Sections?.Positive.Length ?? 0) + (sign?.Sections?.Negative.Length ?? 0) + (sign?.Sections?.Zero?.Length ?? 0)
             + (sign?.TextAffixes?.Prefix.Length ?? 0) + (sign?.TextAffixes?.Suffix.Length ?? 0)));
         if (!definitions.TryAdd(key, new(picture, kind, usesMinguoEra, sign, zeroFilledWorksheetDenominator))) { context.Invalid("A number-style name is duplicated in its scope."); }
@@ -265,6 +270,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             context.CancellationToken.ThrowIfCancellationRequested();
             if (definition.Sign is not { Composite: null } sign) { continue; }
             if (!sign.IsVolatilePartner && sign.VolatileDiagnostic is { } diagnostic) { ReportVolatileFallback(sign, diagnostic); }
+            else if (!sign.IsVolatilePartner) { ReportFractionAttributes(sign); }
             if (sign.Sections is { } sections)
             {
                 ReportParenthesisWidthFallback(sign);
@@ -585,7 +591,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         {
             if (definition.Sign is { } standalone) { ReportParenthesisWidthFallback(standalone); }
             if (definition.Sign is { IsVolatilePartner: true, VolatileDiagnostic: { } diagnostic } partnerStyle
-                && (partnerStyle.BengaliGroupedDecimal || partnerStyle.LocaleId == OdsNumberStyleReader.ThaiLocale
+                && (partnerStyle.FallbackFractionAttributes is not null || partnerStyle.BengaliGroupedDecimal
+                    || partnerStyle.LocaleId == OdsNumberStyleReader.ThaiLocale
                     || OdsNumberStyleReader.IndicAccountingLocalePrefix(partnerStyle.LocaleId) is not null))
             {
                 if (!partnerStyle.DirectFallbackReported)
@@ -631,8 +638,16 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         }
     }
 
+    private void ReportFractionAttributes(NumberSignStyle sign)
+    {
+        if (sign.FallbackFractionAttributes is not { } attributes) { return; }
+        Report(sign, attributes.First);
+        if (attributes.Second is { } second) { Report(sign, second); }
+    }
+
     private void ReportVolatileFallback(NumberSignStyle sign, string diagnostic)
     {
+        ReportFractionAttributes(sign);
         Report(sign, diagnostic);
         ReportParenthesisWidthFallback(sign);
         if (sign is { Color: not NumberSectionColor.None, DirectColorReported: false }) { Report(sign, UnsupportedFormatProperty); }
