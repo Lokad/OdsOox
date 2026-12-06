@@ -218,7 +218,8 @@ public sealed class SpreadsheetValidationSourceTests
     [Fact]
     public async Task HiddenCalcDirectRectangleAtCapacityRequiresTheLiveProjection()
     {
-        using var input = ListWithDisplayMode("[$Other.$A$1:.$B$128]", "no", "LibreOffice/26.8.2.2", false);
+        const string area = "[$Other.$A$1:.$B$128]";
+        using var input = ListWithDisplayMode(area, "no", "LibreOffice/26.8.2.2", false);
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(32 * 1024 * 1024);
         var strict = new SpreadsheetConversionTests.DiagnosticSink();
@@ -232,8 +233,10 @@ public sealed class SpreadsheetValidationSourceTests
         input.Position = 0;
         output.SetLength(0);
         var lossy = new SpreadsheetConversionTests.DiagnosticSink();
-        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
-        Assert.Equal(diagnostic.Message, Assert.Single(lossy.Diagnostics).Message);
+        var options = new SpreadsheetConversionOptions(UnsupportedContentHandling.AllowLossy);
+        await SpreadsheetConverter.ConvertAsync(input, output, options, budget, lossy, CancellationToken.None);
+        var directWarning = Assert.Single(lossy.Diagnostics);
+        Assert.Equal(diagnostic.Message, directWarning.Message);
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
@@ -243,6 +246,13 @@ public sealed class SpreadsheetValidationSourceTests
         Assert.Equal("1", (string?)rule.Attribute("showDropDown"));
         Assert.Equal("0", (string?)rule.Attribute("allowBlank"));
         Assert.StartsWith("OFFSET(_OdsOox.ValidationFixed1.Slots,", rule.Element(X14 + "formula1")?.Element(Xm + "f")?.Value);
+
+        using var transposed = ListWithDisplayMode("TRANSPOSE(" + area + ")", "no", "LibreOffice/26.8.2.2", false);
+        using var transposedOutput = new MemoryStream();
+        var transposedDiagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(transposed, transposedOutput, options, budget, transposedDiagnostics, CancellationToken.None);
+        Assert.Equal(directWarning, Assert.Single(transposedDiagnostics.Diagnostics));
+        Assert.Equal(output.ToArray(), transposedOutput.ToArray());
     }
 
     [Fact]
@@ -284,24 +294,6 @@ public sealed class SpreadsheetValidationSourceTests
         Assert.Contains("NA()", arrays[0].Value);
         Assert.Contains("ISBLANK", arrays[1].Value);
         Assert.Contains("ValidationFixed2.Box", arrays[2].Value);
-    }
-
-    [Fact]
-    public async Task HiddenCalcTransposedRectangleReusesDirectMembershipProjection()
-    {
-        const string area = "[$Other.$A$1:.$B$128]";
-        using var direct = ListWithDisplayMode(area, "no", "LibreOffice/26.8.2.2", false);
-        using var transposed = ListWithDisplayMode("TRANSPOSE(" + area + ")", "no", "LibreOffice/26.8.2.2", false);
-        using var directOutput = new MemoryStream();
-        using var transposedOutput = new MemoryStream();
-        using var budget = new TrackingBudget(32 * 1024 * 1024);
-        var directDiagnostics = new SpreadsheetConversionTests.DiagnosticSink();
-        var transposedDiagnostics = new SpreadsheetConversionTests.DiagnosticSink();
-        var options = new SpreadsheetConversionOptions(UnsupportedContentHandling.AllowLossy);
-        await SpreadsheetConverter.ConvertAsync(direct, directOutput, options, budget, directDiagnostics, CancellationToken.None);
-        await SpreadsheetConverter.ConvertAsync(transposed, transposedOutput, options, budget, transposedDiagnostics, CancellationToken.None);
-        Assert.Equal(Assert.Single(directDiagnostics.Diagnostics), Assert.Single(transposedDiagnostics.Diagnostics));
-        Assert.Equal(directOutput.ToArray(), transposedOutput.ToArray());
     }
 
     [Theory]
