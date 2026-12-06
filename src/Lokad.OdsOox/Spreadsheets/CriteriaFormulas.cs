@@ -709,7 +709,7 @@ internal sealed partial class OpenFormula
             var area = columns ? null : AlignedOrderedCriteriaArea(call, first, allowQualified: call.Name is "SUMIFS" or "AVERAGEIFS");
             if (columns || area is not null)
             {
-                return TryCompileLiveOrderedCriteriaGroup(call, first, values, criterion, second, null, area);
+                return TryCompileLiveOrderedCriteriaGroup(call, first, values, criterion, second, null, area, bindAreaCoordinates: false);
             }
         }
         if (!columns) { return null; }
@@ -766,7 +766,7 @@ internal sealed partial class OpenFormula
             ? AlignedOrderedCriteriaArea(call, offset, allowQualified: false) : null;
         if (!columns && area is null) { return null; }
 
-        return TryCompileLiveOrderedCriteriaGroup(call, offset, values, first, second, (TokenText(thirdArea), third), area);
+        return TryCompileLiveOrderedCriteriaGroup(call, offset, values, first, second, (TokenText(thirdArea), third), area, bindAreaCoordinates: false);
     }
 
     private FormulaArea? AlignedOrderedCriteriaArea(MappedCall call, int offset, bool allowQualified)
@@ -785,26 +785,26 @@ internal sealed partial class OpenFormula
     };
 
     private string? TryCompileLiveOrderedCriteriaGroup(MappedCall call, int offset, string values, LiveOrderedCriterion first,
-        LiveOrderedCriterion second, (string Range, LiveOrderedCriterion Criterion)? third, FormulaArea? alignedArea)
+        LiveOrderedCriterion second, (string Range, LiveOrderedCriterion Criterion)? third, FormulaArea? alignedArea, bool bindAreaCoordinates)
     {
         if (second.Reference.Contains('!')) { return null; }
         var hasValues = offset != 0;
         var nativePriority = call.Name is "AVERAGEIFS" or MinIfs or MaxIfs;
         var firstRange = TokenText(call.Arguments[offset]);
         var secondRange = TokenText(call.Arguments[offset + 2]);
-        const string valid = "_xlpm.keyvalid";
-        const string key = "_xlpm.keynum";
-        const string rawParameter = "_xlpm.rawnum";
-        const string direction = "_xlpm.direction";
-        const string inclusive = "_xlpm.inclimit";
-        const string matcher = "_xlpm.matcher";
-        const string selected = "_xlpm.sel";
+        var valid = bindAreaCoordinates ? "_xlpm.zv" : "_xlpm.keyvalid";
+        var key = bindAreaCoordinates ? "_xlpm.zk" : "_xlpm.keynum";
+        var rawParameter = bindAreaCoordinates ? "_xlpm.zr" : "_xlpm.rawnum";
+        var direction = bindAreaCoordinates ? "_xlpm.zd" : "_xlpm.direction";
+        var inclusive = bindAreaCoordinates ? "_xlpm.zi" : "_xlpm.inclimit";
+        var matcher = bindAreaCoordinates ? "_xlpm.zm" : "_xlpm.matcher";
+        var selected = bindAreaCoordinates ? "_xlpm.zs" : "_xlpm.sel";
         // A standalone third comparator lives in one private LAMBDA. Its bindings
         // need no invocation index, leaving room for longer worksheet addresses.
         var prefix = third is null ? CalendarPrefix(call, "_xlpm.c.", nested: true) : "_xlpm.c.";
         var compactArea = alignedArea is not null && call.Name is ("SUMIFS" or "AVERAGEIFS");
         var binding = 0;
-        Func<string>? allocateName = compactArea ? () => "_xlpm.g" + Dimension(++binding) : null;
+        Func<string>? allocateName = compactArea ? AllocateAreaBinding : null;
         var scope = new LetScope(prefix, nested: true, allocateName);
         var raw = scope.Bind("raw", rawParameter);
         var rendered = scope.Bind("t.text", BindCalcNumberText(scope, "t.", raw, pointwise: false, out var integral));
@@ -885,7 +885,20 @@ internal sealed partial class OpenFormula
             var calc = $"IFERROR(AND({CalcRegexAvailable},{referencesForCalc}),FALSE())";
             expression = $"IF({calc},{native},{expression})";
         }
-        if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
+        // On XLSX save Excel expands this fallback's eight fixed scientific literals
+        // by 66 characters. Leave additional space for small changes to its local references.
+        const int excelLiteralExpansion = 66;
+        const int localReferenceMargin = 30;
+        var lengthLimit = bindAreaCoordinates ? MaxFormulaLength - excelLiteralExpansion - localReferenceMargin : MaxFormulaLength;
+        if (expression.Length > lengthLimit)
+        {
+            // Preserve formulas that already fit. Use short bindings and pass each sample's
+            // coordinates directly when longer addresses would exceed the XLSX limit.
+            return compactArea && third is not null && !bindAreaCoordinates
+                ? TryCompileLiveOrderedCriteriaGroup(call, offset, values, first, second, third, alignedArea, bindAreaCoordinates: true)
+                : null;
+        }
+        if (!FitsNesting(expression)) { return null; }
         arrayFormula = true;
         var name = call.Name is MinIfs or MaxIfs ? nativeName[6..] : nativeName;
         context.Unsupported(third is not null
@@ -895,11 +908,25 @@ internal sealed partial class OpenFormula
             : $"The XLSX {call.Name} formula retains #REF! for a deleted criteria range and #VALUE! for unequal ranges. Calc can reopen the ODS with Err:504 and reports Err:502 for unequal ranges. Lossy conversion retains both live criteria.");
         return expression;
 
+        string AllocateAreaBinding()
+        {
+            if (!bindAreaCoordinates) { return "_xlpm.g" + Dimension(++binding); }
+            // This branch takes a whole-cell call with direct references and numeric
+            // thresholds, so there are no authored name expressions in its scope.
+            // Single letters other than R and C are neither A1 nor R1C1 references.
+            // Underscore starters avoid the compensated fold's generated names.
+            const string singleLetters = "ABDEFGHIJKLMNOPQSTUVWXYZ";
+            var index = binding++;
+            return "_xlpm." + (index < singleLetters.Length
+                ? singleLetters[index].ToString()
+                : "_" + XlsxWriter.ColumnName(index - singleLetters.Length + 1));
+        }
+
         string CompileAreaReduction()
         {
             var outer = new LetScope("_xlpm.", nested: false, allocateName);
             outer.BindName(matcher, predicate);
-            const string samples = "_xlpm.val";
+            var samples = bindAreaCoordinates ? "_xlpm.zp" : "_xlpm.val";
             var extremum = call.Name is MinIfs or MaxIfs;
             if (extremum)
             {
@@ -909,7 +936,7 @@ internal sealed partial class OpenFormula
             {
                 // Bind each mask once over its direct area, then flatten the matching values in Calc traversal order.
                 outer.BindName(selected, MatchGroup(null));
-                BindSelectedCriteriaArea(outer, values, samples, indices => $"INDEX({selected},{indices})", bindCoordinates: false);
+                BindSelectedCriteriaArea(outer, values, samples, indices => $"INDEX({selected},{indices})", bindCoordinates: bindAreaCoordinates);
             }
             return outer.Finish(CompileSelectedCriteriaAreaReduction(call.Name, samples, compactVector: !extremum), logical: false, out _);
         }

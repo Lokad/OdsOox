@@ -1062,9 +1062,35 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("""SUMIFS([.$CDA$6021:.$CDC$6023];[.$CDG$7042:.$CDI$7044];">="&N([.$CEZ$10101]);[.$CDM$8063:.$CDO$8065];"<"&N([.$CEZ$10102]);[.$CDS$9084:.$CDU$9086];">"&N([.$CEZ$10103]))""")]
+    [InlineData("""AVERAGEIFS([.$CDA$6021:.$CDC$6023];[.$CDS$9084:.$CDU$9086];">"&N([.$CEZ$10103]);[.$CDG$7042:.$CDI$7044];">="&N([.$CEZ$10101]);[.$CDM$8063:.$CDO$8065];"<"&N([.$CEZ$10102]))""")]
+    public async Task CalcKeepsThreeOrderedValueCriteriaForRectanglesAtLongFixedAddresses(string source)
+    {
+        using var input = Input(source);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Contains("retains three live ordered criteria", Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.True(formula.Value.Length <= 8096);
+        Assert.Contains("_xlfn.MAP(MOD(", formula.Value);
+        Assert.Contains("N($CEZ$10103)", formula.Value);
+        Assert.Contains("_xlfn.REDUCE(", formula.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("""SUMIFS([.$XFA$990000:.$XFA$999999];[.$XFB$990000:.$XFB$999999];">="&N([.$XFD$1048574]);[.$XFC$990000:.$XFC$999999];"<="&N([.$XFD$1048575]);[.$XFD$990000:.$XFD$999999];">"&N([.$XFD$1048576]))""")]
     [InlineData("""COUNTIFS([.B2:.B9];">="&N([.H2]);[.C2:.C9];"<="&N([.H3]);[.D2:.D9];">"&N([.H4]);[.E2:.E9];"<"&N([.H5]))""")]
     [InlineData("""AVERAGEIFS([.$XFA$990000:.$XFA$999999];[.$XFB$990000:.$XFB$999999];">="&N([.$XFD$1048574]);[.$XFC$990000:.$XFC$999999];"<="&N([.$XFD$1048575]);[.$XFD$990000:.$XFD$999999];">"&N([.$XFD$1048576]))""")]
+    [InlineData("""AVERAGEIFS([.$XEE$900000:.$XEG$900002];[.$XEI$901000:.$XEK$901002];">="&N([.$XFD$1048574]);[.$XEM$902000:.$XEO$902002];"<="&N([.$XFD$1048575]);[.$XEQ$903000:.$XES$903002];">"&N([.$XFD$1048576]))""")]
     public async Task CalcKeepsUnqualifiedOrderedThresholdCountsAndLengthsCached(string formula)
     {
         using var input = Input(formula);
