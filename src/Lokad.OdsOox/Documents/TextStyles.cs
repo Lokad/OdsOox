@@ -737,19 +737,21 @@ internal sealed class TextStyles : IDisposable
     private bool UseSplitNamedKeeps(TextStyleDefinition definition, WordStyleFormat format,
         TextStyleDefinition nextOwner, TextStyleDefinition linesOwner)
     {
-        if (!SupportsNamedKeepLineGeometry(format) || definition.Patch != WordStyleFormat.Empty
-            || FindNamed(true, definition.Parent) is not { Patch: var patch } bridge || patch != WordStyleFormat.Empty)
+        if (!SupportsNamedKeepLineGeometry(format) || definition.Patch != WordStyleFormat.Empty)
         { return false; }
 
-        if (IsSplitKeepLinesOwner(linesOwner, nextOwner) && bridge.Parent == linesOwner.Key.Name)
-        { linesOwner.UsesInheritedNamedKeep = true; }
-        else if (nextOwner.Parent == linesOwner.Key.Name && bridge.Parent == nextOwner.Key.Name
-            && nextOwner.Patch == WordStyleFormat.Empty with { Paragraph = new() { KeepNext = true } })
-        { nextOwner.UsesInheritedNamedKeepLines = true; }
-        else { return false; }
+        var nextFar = IsSplitKeepLinesOwner(linesOwner, nextOwner);
+        if (!nextFar && (nextOwner.Parent != linesOwner.Key.Name
+            || nextOwner.Patch != WordStyleFormat.Empty with { Paragraph = new() { KeepNext = true } }))
+        { return false; }
 
-        bridge.UsesInheritedNamedKeep = bridge.UsesInheritedNamedKeepLines = true;
-        definition.UsesInheritedNamedKeep = definition.UsesInheritedNamedKeepLines = true;
+        var nearerOwner = nextFar ? linesOwner : nextOwner;
+        if (definition.Parent == nearerOwner.Key.Name
+            || !UseNamedKeepPath(definition, nearerOwner, keepNext: true, keepLines: true))
+        { return false; }
+
+        nearerOwner.UsesInheritedNamedKeep |= nextFar;
+        nearerOwner.UsesInheritedNamedKeepLines |= !nextFar;
         return true;
     }
 

@@ -171,15 +171,37 @@ public sealed class DocumentKeepLinesTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task AdjacentNamedOwnersKeepIndependentPaginationFlagsThroughOnePlainIntermediate(bool nextFar)
+    [InlineData(true, 1)]
+    [InlineData(false, 1)]
+    [InlineData(true, 2)]
+    [InlineData(false, 2)]
+    [InlineData(true, 3)]
+    [InlineData(false, 3)]
+    public async Task AdjacentNamedOwnersPreserveIndependentPaginationOnQualifiedPlainPaths(bool nextFar, int intermediates)
     {
         const string body = """<text:p text:style-name="Deep">deep</text:p>""";
-        using var source = Package(body, "", Styles(SplitKeeps(nextFar) + DeepStyleChain));
+        var chain = DeepStyleChain;
+        var path = new List<string> { "Intermediate" };
+        for (var index = 2; index <= intermediates; index++)
+        {
+            var parentName = path[^1];
+            var name = $"Intermediate{index}";
+            chain = chain.Replace($"""style:parent-style-name="{parentName}"/>""",
+                $"""style:parent-style-name="{name}"/>""", StringComparison.Ordinal);
+            chain += $"""<style:style style:name="{name}" style:family="paragraph" style:parent-style-name="{parentName}"/>""";
+            path.Add(name);
+        }
+        path.Add("Deep");
+        using var source = Package(body, "", Styles(SplitKeeps(nextFar) + chain));
         using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
         var styles = Read(zip, "word/styles.xml");
         var paragraph = Paragraph(Read(zip, "word/document.xml"), "deep");
+        if (intermediates == 3)
+        {
+            Assert.Equal("1", Value(paragraph, "keepNext"));
+            Assert.Equal("1", Value(paragraph, "keepLines"));
+            return;
+        }
         var far = Style(styles, "Owner");
         var near = Style(styles, "Child");
         Assert.Equal("1", Value(far, nextFar ? "keepNext" : "keepLines"));
@@ -188,7 +210,7 @@ public sealed class DocumentKeepLinesTests
         Assert.Null(Value(near, nextFar ? "keepNext" : "keepLines"));
         Assert.Equal(Id(far), (string?)near.Element(W + "basedOn")?.Attribute(W + "val"));
         var parent = near;
-        foreach (var name in new[] { "Intermediate", "Deep" })
+        foreach (var name in path)
         {
             var child = Style(styles, name);
             Assert.Equal(Id(parent), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
