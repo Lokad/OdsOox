@@ -881,13 +881,15 @@ internal sealed class TextStyles : IDisposable
             { Paragraph = new() { Before = local.Before, After = 0, ContextualSpacing = false } };
         // Keep the exact or minimum line height on the applied note style and the
         // indents and paired stops on their existing named owners.
-        if (qualifyLocalLine && use == NamedBridgedTabUse.ExistingNote
+        var keepsLocalLine = qualifyLocalLine && use == NamedBridgedTabUse.ExistingNote
             && format.Paragraph is { Left: > 0 and var leading, FirstLine: > 0 and var firstLine,
                 Right: > 0 and var trailing, Tabs: [var leadingStop, var trailingStop],
                 LineSpacing: { Rule: WordLineSpacingRule.Exact or WordLineSpacingRule.AtLeast, HasCompetingLeading: false } line }
             && leading + (long)firstLine < leadingStop.Position && trailingStop.Position < (long)noteTextWidth - trailing
             && tabOwner.Resolved?.Paragraph.LineSpacing?.Rule is null or WordLineSpacingRule.Auto
-            && definition.Patch == WordStyleFormat.Empty with { Paragraph = new() { LineSpacing = line } })
+            && local.LineSpacing == line;
+        if (keepsLocalLine && definition.Patch == WordStyleFormat.Empty with
+            { Paragraph = new() { LineSpacing = local.LineSpacing } })
         {
             usesLocalLine = UseNamedTabs(definition, format, allowLocalFormatting: true, NamedTabChildIndent.None);
             return usesLocalLine;
@@ -912,9 +914,14 @@ internal sealed class TextStyles : IDisposable
                         FirstLine = keepFirst ? first : null,
                         AutomaticFirstLineIndent = keepFirst ? local.AutomaticFirstLineIndent : null,
                         Right = keepTrailing ? right : null,
+                        LineSpacing = keepsLocalLine ? local.LineSpacing : null,
                     },
                 })
-            { return UseNamedTabs(definition, format, allowLocalFormatting: false, localIndent); }
+            {
+                var usesNamedTabs = UseNamedTabs(definition, format, allowLocalFormatting: keepsLocalLine, localIndent);
+                usesLocalLine = usesNamedTabs && keepsLocalLine;
+                return usesNamedTabs;
+            }
         }
         return format.Paragraph is { Right: > 0, FirstLine: > 0 }
             && (keepLocalMargins || definition.Patch == WordStyleFormat.Empty || PassesNamedTabIndents(definition))

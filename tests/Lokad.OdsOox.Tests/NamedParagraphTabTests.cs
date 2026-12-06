@@ -100,6 +100,8 @@ public sealed class NamedParagraphTabTests
     [InlineData("footnote", "1", "paired", true)]
     [InlineData("endnote", "i", "paired", true)]
     [InlineData("footnote", "1", "paired-child-first", true)]
+    [InlineData("footnote", "1", "paired-three-fixed-first", true)]
+    [InlineData("endnote", "i", "paired-three-minimum-trailing", true)]
     [InlineData("footnote", "1", "paired-fixed-line", true)]
     [InlineData("endnote", "i", "paired-fixed-line", true)]
     [InlineData("footnote", "1", "paired-minimum-line", true)]
@@ -147,7 +149,8 @@ public sealed class NamedParagraphTabTests
             var patch = profile == "masked-bridge" ? """<style:paragraph-properties fo:margin-right="27pt"/>""" : "";
             extra = $"""<style:style style:name="Near" style:family="paragraph" style:parent-style-name="Bridge">{patch}</style:style>""";
             if (profile is "three-bridges" or "paired-three-bridges" or "paired-three-combined"
-                or "paired-three-combined-zero" or "paired-three-masked" or "paired-four-bridges")
+                or "paired-three-combined-zero" or "paired-three-masked" or "paired-four-bridges"
+                or "paired-three-fixed-first" or "paired-three-minimum-trailing")
             {
                 ownerParent = "Third";
                 var third = profile == "paired-three-masked" ? """<style:paragraph-properties fo:margin-right="27pt"/>""" : "";
@@ -162,7 +165,8 @@ public sealed class NamedParagraphTabTests
         var childIndent = profile switch
         {
             "paired-child-first" or "paired-child-replacement" or "paired-trailing-combined"
-                or "paired-combined-zero-trailing" or "paired-combined-past-stop" or "paired-three-combined" => 12,
+                or "paired-combined-zero-trailing" or "paired-combined-past-stop" or "paired-three-combined"
+                or "paired-three-fixed-first" => 12,
             "paired-child-zero" or "paired-combined-zero" or "paired-combined-zero-firstline" or "paired-three-combined-zero" => 0,
             "paired-combined-equal-firstline" => 9,
             "paired-child-past-stop" => 60,
@@ -173,7 +177,7 @@ public sealed class NamedParagraphTabTests
         var childTrailing = profile switch
         {
             "paired-trailing-local" or "paired-trailing-combined" or "paired-combined-zero-firstline"
-                or "paired-combined-equal-firstline" or "paired-three-combined" => 45,
+                or "paired-combined-equal-firstline" or "paired-three-combined" or "paired-three-minimum-trailing" => 45,
             "paired-trailing-zero" or "paired-combined-zero" or "paired-combined-zero-trailing" or "paired-three-combined-zero" => 0,
             "paired-trailing-past-stop" or "paired-combined-past-stop" => 100,
             _ => (int?)null,
@@ -181,10 +185,12 @@ public sealed class NamedParagraphTabTests
         var firstAttribute = childIndent is { } firstIndent
             ? $""" fo:text-indent="{firstIndent}pt" style:auto-text-indent="false" """ : "";
         var rightAttribute = childTrailing is { } trailing ? $""" fo:margin-right="{trailing}pt" """ : "";
-        var linePoints = profile is "paired-fixed-line" or "paired-minimum-line" or "paired-fixed-competing"
-            or "single-fixed-line" or "paired-fixed-tight" ? (kind == "footnote" ? 18 : 24) : (int?)null;
+        var minimum = profile is "paired-minimum-line" or "paired-three-minimum-trailing";
+        var linePoints = minimum || profile is "paired-fixed-line" or "paired-fixed-competing"
+            or "single-fixed-line" or "paired-fixed-tight" or "paired-three-fixed-first"
+            ? (kind == "footnote" ? 18 : 24) : (int?)null;
         var lineAttribute = linePoints is { } points
-            ? profile == "paired-minimum-line" ? $""" style:line-height-at-least="{points}pt" """
+            ? minimum ? $""" style:line-height-at-least="{points}pt" """
                 : $""" fo:line-height="{points}pt" """
             : "";
         var marginAttribute = profile == "paired-fixed-competing" ? """ fo:margin-top="6pt" """ : "";
@@ -296,7 +302,7 @@ public sealed class NamedParagraphTabTests
         {
             var styleSpacing = Assert.IsType<XElement>(Spacing(child));
             Assert.Equal(Twips(localLine), (string?)styleSpacing.Attribute(W + "line"));
-            var rule = profile == "paired-minimum-line" ? "atLeast" : "exact";
+            var rule = minimum ? "atLeast" : "exact";
             Assert.Equal(rule, (string?)styleSpacing.Attribute(W + "lineRule"));
             var direct = Spacing(childParagraph);
             Assert.Equal(inherits ? null : Twips(localLine), (string?)direct?.Attribute(W + "line"));
