@@ -1562,9 +1562,10 @@ Empty style sections qualify. Embedded chart generators stay in the workbook app
   blank in the line stays editable and plots at zero. Replacing the whole data
   table in Calc can duplicate the line as an area. Individual chart data edits
   keep both plots. Two or three stacked areas followed by one straight line can
-  also use chart-local columns and one shared automatic value scale. This
-  combination has no legend and accepts one typed interior blank across the
-  stacked areas and line, displayed at zero.
+  also use chart-local columns and one shared automatic value scale, with a
+  plain automatic right or wide bottom legend. Calc lists the areas in reverse
+  band order in the right legend. The wide bottom legend follows series order.
+  One typed interior blank across the areas and line displays at zero.
 - **Lines and XY scatter** accept unequal lengths. Lines can number categories.
   Scatter uses numeric axes and separate X and Y ranges, optionally reusing the
   first X. Two worksheet-linked scatter series can share or independently set X

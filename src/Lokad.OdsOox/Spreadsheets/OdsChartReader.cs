@@ -931,13 +931,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             return false;
         }
 
-        static async Task<AutomaticLegendOwner?> ReadCombinationAsync(XmlPart xml, SpreadsheetChartKind plotKind, bool singleOverlay)
+        static async Task<AutomaticLegendOwner?> ReadCombinationAsync(XmlPart xml, SpreadsheetChartKind plotKind, bool localArea)
         {
             var reader = xml.Reader;
             if (reader.IsEmptyElement) { return null; }
             var depth = reader.Depth;
             string? legend = null;
-            var combination = false;
+            var primaryCount = 0;
             while (await ReadChildAsync(xml, depth).ConfigureAwait(false))
             {
                 if (xml.Is(Chart, "legend"))
@@ -953,15 +953,16 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 }
                 else if (xml.Is(Chart, "plot-area"))
                 {
-                    if (!await HasCombinationSeriesAsync(xml, plotKind, singleOverlay).ConfigureAwait(false)) { return null; }
-                    combination = true;
+                    primaryCount = await CountCombinationPrimarySeriesAsync(xml, plotKind, localArea).ConfigureAwait(false);
+                    if (primaryCount == 0) { return null; }
                 }
                 else { await xml.SkipElementAsync().ConfigureAwait(false); }
 
-                if (legend is not null && combination)
+                if (legend is not null && primaryCount != 0)
                 {
                     var paint = plotKind != SpreadsheetChartKind.Area ? AutomaticLegendPaint.Solid
-                        : singleOverlay ? AutomaticLegendPaint.Solid | AutomaticLegendPaint.Transparent | AutomaticLegendPaint.SolidWithOpacity
+                        : localArea && primaryCount == 1
+                            ? AutomaticLegendPaint.Solid | AutomaticLegendPaint.Transparent | AutomaticLegendPaint.SolidWithOpacity
                         : AutomaticLegendPaint.Transparent;
                     return new(legend, paint);
                 }
@@ -969,12 +970,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             return null;
         }
 
-        static async Task<bool> HasCombinationSeriesAsync(XmlPart xml, SpreadsheetChartKind plotKind, bool singleOverlay)
+        static async Task<int> CountCombinationPrimarySeriesAsync(XmlPart xml, SpreadsheetChartKind plotKind, bool localArea)
         {
             var reader = xml.Reader;
-            if (reader.IsEmptyElement) { return false; }
+            if (reader.IsEmptyElement) { return 0; }
             var depth = reader.Depth;
-            var primary = false;
+            var primaryCount = 0;
             var lines = false;
             while (await ReadChildAsync(xml, depth).ConfigureAwait(false))
             {
@@ -982,13 +983,15 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 {
                     var value = reader.GetAttribute("class", Chart);
                     var kind = value is null ? plotKind : Kind(reader, value);
-                    if (kind == plotKind && !lines && (!singleOverlay || !primary)) { primary = true; }
-                    else if (kind == SpreadsheetChartKind.Line && primary && (!singleOverlay || !lines)) { lines = true; }
-                    else { return false; }
+                    if (kind == plotKind && !lines && (!localArea || primaryCount < 3))
+                    { primaryCount = localArea ? primaryCount + 1 : 1; }
+                    else if (kind == SpreadsheetChartKind.Line && primaryCount != 0 && (!localArea || !lines))
+                    { lines = true; }
+                    else { return 0; }
                 }
                 await xml.SkipElementAsync().ConfigureAwait(false);
             }
-            return lines;
+            return lines ? primaryCount : 0;
         }
 
         static async Task<bool> EnterChildAsync(XmlPart xml, string ns, string name)
@@ -1667,7 +1670,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         bool HasStackedAreaLineSeries(int firstLine) => firstLine is 2 or 3 && series.Count == firstLine + 1;
 
         bool HasQualifiedLocalAreaLine(int firstLine) => localAreaLine
-            && (grouping == ChartGrouping.Stacked ? HasStackedAreaLineSeries(firstLine) && !legendSeen
+            && (grouping == ChartGrouping.Stacked
+                ? HasStackedAreaLineSeries(firstLine) && (!legendSeen || transparentAreaLineLegend is not null)
                 : firstLine == 1 && series.Count == 2
                     && (!legendSeen || transparentAreaLineLegend is not null || legendPaint is { Style.AutomaticLegend: not null }))
             && secondaryYAxis is null && HasAreaLineBindings()
@@ -1947,7 +1951,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (code == "0%" || (localLine || localBars) && code == "[$-409]0%");
 
         string LocalAreaDiagnostic() => lineSeriesStart.HasValue && grouping == ChartGrouping.Stacked
-            ? "A chart-local stacked area and line chart requires automatic layout, two or three cumulative areas followed by one straight line, typed column-oriented local categories, labels and values, zero display for blanks, and one shared automatic value axis without a legend or series annotations. One typed interior blank is supported across all series. The chart is omitted."
+            ? "A chart-local stacked area and line chart requires automatic layout, two or three cumulative areas followed by one straight line, typed column-oriented local categories, labels and values, zero display for blanks, and one shared automatic value axis without series annotations. A plain automatic right or wide bottom legend and one typed interior blank across all series are supported. The chart is omitted."
             : lineSeriesStart.HasValue
             ? "A chart-local area and line chart requires automatic layout, one overlapping area followed by one straight line, typed column-oriented local categories and labels, complete area values, at most one interior blank in the line, zero display for blanks, and one shared automatic value axis, without series annotations. The automatic right or wide bottom legend can have no fill or outline, or a solid fill with whole-percent translucency and an opaque solid outline. The chart is omitted."
             : rowSeriesStyle is not null && grouping == ChartGrouping.PercentStacked
