@@ -328,7 +328,7 @@ to positive values or explicit zeros. The first stop must follow the line start.
 override needs both stops inside the single-column text area. Centered text near the trailing
 edge can shift across editors. On Return in a new note, the ordinary repeating successor can
 inherit the stops and indents with or without those local properties. In an existing note without a
-line grid, the immediate child can instead own only an exact line height when the paired stops fit the
+line grid, the immediate child can instead own only an exact or minimum line height when the paired stops fit the
 single-column text area. Inline formatting stays direct.
 
 Word allows 64 records per set, including clears, within ±22 inches after resolution. Paragraph

@@ -878,12 +878,12 @@ internal sealed class TextStyles : IDisposable
             && definition.PlainNamedLineChild && local.Before is > 0 && local.After == 0
             && definition.Patch == WordStyleFormat.Empty with
             { Paragraph = new() { Before = local.Before, After = 0, ContextualSpacing = false } };
-        // Keep the exact line height on the applied note style and the indents and
-        // paired stops on their existing named owners.
+        // Keep the exact or minimum line height on the applied note style and the
+        // indents and paired stops on their existing named owners.
         if (qualifyLocalLine && use == NamedBridgedTabUse.ExistingNote
             && format.Paragraph is { Left: > 0 and var leading, FirstLine: > 0 and var firstLine,
                 Right: > 0 and var trailing, Tabs: [var leadingStop, var trailingStop],
-                LineSpacing: { Rule: WordLineSpacingRule.Exact, HasCompetingLeading: false } line }
+                LineSpacing: { Rule: WordLineSpacingRule.Exact or WordLineSpacingRule.AtLeast, HasCompetingLeading: false } line }
             && leading + (long)firstLine < leadingStop.Position && trailingStop.Position < (long)noteTextWidth - trailing
             && tabOwner.Resolved?.Paragraph.LineSpacing?.Rule is null or WordLineSpacingRule.Auto
             && definition.Patch == WordStyleFormat.Empty with { Paragraph = new() { LineSpacing = line } })
