@@ -2101,6 +2101,12 @@ public sealed class SpreadsheetChartLocalDataTests
     [Theory]
     [InlineData("dense", true)]
     [InlineData("line-blank", false)]
+    [InlineData("typed-line-blank", true)]
+    [InlineData("line-zero", true)]
+    [InlineData("area-blank", false)]
+    [InlineData("line-first-blank", false)]
+    [InlineData("line-last-blank", false)]
+    [InlineData("line-two-blanks", false)]
     [InlineData("fixed-axis", false)]
     [InlineData("legend", false)]
     public async Task ChartLocalAreaAndLineKeepSeparateEditableDataOnOneScale(string profile, bool supported)
@@ -2121,11 +2127,31 @@ public sealed class SpreadsheetChartLocalDataTests
                 Assert.Single(part.Descendants(Style + "style"), e => (string?)e.Attribute(Style + "name") == styleName)
                     .Remove();
             }
-            if (profile == "line-blank")
+            if (profile is "line-zero" or "line-blank" or "typed-line-blank" or "area-blank"
+                or "line-first-blank" or "line-last-blank" or "line-two-blanks")
             {
                 var table = Assert.Single(part.Descendants(Table + "table"));
-                var middle = table.Descendants(Table + "table-row").ElementAt(2);
-                middle.Elements(Table + "table-cell").ElementAt(2).ReplaceWith(new XElement(Table + "table-cell"));
+                var rows = table.Descendants(Table + "table-row").ToArray();
+                var point = profile switch { "line-first-blank" => 1, "line-last-blank" => 3, _ => 2 };
+                var cell = rows[point].Elements(Table + "table-cell").ElementAt(profile == "area-blank" ? 1 : 2);
+                if (profile == "line-blank") { cell.ReplaceWith(new XElement(Table + "table-cell")); }
+                else { WriteNumeric(cell, profile == "line-zero" ? "0" : "NaN"); }
+                if (profile == "line-two-blanks")
+                {
+                    rows[^1].AddAfterSelf(new XElement(rows[^1]));
+                    Assert.Single(plot.Descendants(OdfChart + "categories"))
+                        .SetAttributeValue(Table + "cell-range-address", "local-table.A2:.A5");
+                    var series = plot.Elements(OdfChart + "series").ToArray();
+                    series[0].SetAttributeValue(OdfChart + "values-cell-range-address", "local-table.B2:.B5");
+                    series[1].SetAttributeValue(OdfChart + "values-cell-range-address", "local-table.C2:.C5");
+                    WriteNumeric(rows[3].Elements(Table + "table-cell").ElementAt(2), "NaN");
+                }
+            }
+
+            static void WriteNumeric(XElement cell, string value)
+            {
+                cell.SetAttributeValue(Office + "value", value);
+                Assert.Single(cell.Elements(Text + "p")).Value = value;
             }
             if (profile == "fixed-axis")
             {
@@ -2163,7 +2189,17 @@ public sealed class SpreadsheetChartLocalDataTests
             Assert.Equal(new[] { "Q1", "Edited quarter", "Q3" }, Points(areaSeries, "strLit"));
             Assert.Equal(new[] { "Q1", "Edited quarter", "Q3" }, Points(lineSeries, "strLit"));
             Assert.Equal(new[] { "10", "72", "15" }, Points(areaSeries, "numLit"));
-            Assert.Equal(new[] { "8", "13", "14" }, Points(lineSeries, "numLit"));
+            var expected = profile switch
+            {
+                "typed-line-blank" => new[] { "8", "14" },
+                "line-zero" => new[] { "8", "0", "14" },
+                _ => new[] { "8", "13", "14" }
+            };
+            Assert.Equal(expected, Points(lineSeries, "numLit"));
+            var literals = Assert.Single(lineSeries.Descendants(C + "numLit"));
+            Assert.Equal("3", (string?)Assert.Single(literals.Elements(C + "ptCount")).Attribute("val"));
+            Assert.Equal(profile == "typed-line-blank" ? new[] { "0", "2" } : new[] { "0", "1", "2" },
+                literals.Elements(C + "pt").Select(point => (string?)point.Attribute("idx")));
         }
         else
         {

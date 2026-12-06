@@ -1778,8 +1778,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         || qualifiedLocalBarPlot && grouping != ChartGrouping.Standard
                         || yAxis is not null && explicitLocalRadarBlankMode is (ChartBlankMode.Gap or ChartBlankMode.Zero)
                             && HasQualifiedSparseLocalRadar(localData),
-                    allowSingleInteriorGap: yAxis is null && explicitLocalRadarBlankMode == ChartBlankMode.Gap
-                        && HasQualifiedSparseLocalRadar(localData)));
+                    allowSingleInteriorGap: localAreaLine && lineSeriesStart.HasValue
+                        || yAxis is null && explicitLocalRadarBlankMode == ChartBlankMode.Gap && HasQualifiedSparseLocalRadar(localData),
+                    onlyInteriorGapSeries: localAreaLine ? lineSeriesStart : null));
 
         bool HasQualifiedSparseLocalRadar(ChartLocalData data) => data.PointCount >= 4 && HasConnectedMarkedRadarSeries();
 
@@ -1900,7 +1901,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (code == "0%" || (localLine || localBars) && code == "[$-409]0%");
 
         string LocalAreaDiagnostic() => lineSeriesStart.HasValue
-            ? "A chart-local area and line chart requires automatic layout, one overlapping area followed by one straight line, complete typed column-oriented local categories, labels and values, zero display for blanks, and one shared automatic value axis without a legend or series annotations. The chart is omitted."
+            ? "A chart-local area and line chart requires automatic layout, one overlapping area followed by one straight line, typed column-oriented local categories and labels, complete area values, at most one interior blank in the line, zero display for blanks, and one shared automatic value axis without a legend or series annotations. The chart is omitted."
             : rowSeriesStyle is not null && grouping == ChartGrouping.PercentStacked
             ? "A chart-local area chart requires an automatic percentage-stacked plot with explicit zero handling, a fixed 20% value-axis interval and 0% format, and complete nonnegative typed row-oriented data. The chart is omitted."
             : rowSeriesStyle is not null && grouping == ChartGrouping.Stacked

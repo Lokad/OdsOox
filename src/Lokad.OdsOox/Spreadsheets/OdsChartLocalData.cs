@@ -173,7 +173,7 @@ internal sealed partial class OdsChartReader
     }
 
     private bool MatchesLocalData(ChartLocalData data, ChartRange? categories, IReadOnlyList<ChartSeries> series,
-        bool nonnegativeValues, bool allowMissingValues, bool allowSingleInteriorGap)
+        bool nonnegativeValues, bool allowMissingValues, bool allowSingleInteriorGap, int? onlyInteriorGapSeries)
     {
         var lastPoint = data.PointCount + 1;
         if (series.Count != data.SeriesCount || data.SeriesCell(1, 1) != default || categories is not { } range
@@ -205,7 +205,8 @@ internal sealed partial class OdsChartReader
                 var cell = data.SeriesCell(point, seriesIndex);
                 if (!cell.Numeric || nonnegativeValues && cell.Text is { } number && number.StartsWith('-')) { return false; }
                 if (cell.Text is not null || allowMissingValues) { continue; }
-                if (!allowSingleInteriorGap || interiorGapSeen || point == 2 || point == lastPoint) { return false; }
+                if (!allowSingleInteriorGap || interiorGapSeen || point == 2 || point == lastPoint
+                    || onlyInteriorGapSeries.HasValue && onlyInteriorGapSeries.Value != i) { return false; }
                 interiorGapSeen = true;
             }
         }

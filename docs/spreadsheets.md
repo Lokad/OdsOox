@@ -1554,10 +1554,12 @@ Empty style sections qualify. Embedded chart generators stay in the workbook app
   automatic scale can show a plain right or bottom automatic legend with one shared font
   size and no fill or outline. The bottom dock requires explicit wide expansion. Other
   legends, axes and series annotations require loss permission to omit the plot.
-  One overlapping area and one straight line can also share complete column-oriented
-  chart-local data, an automatic value axis and explicit zero for blanks. This profile
-  has no legend or series annotations. Calc can duplicate the line as an area when
-  replacing the whole data table at once. Individual chart data edits keep both plots.
+  One overlapping area and one straight line can share column-oriented chart-local
+  data with an automatic value axis, explicit zero for blanks, and no legend or
+  series annotations. The area needs complete values. One interior Calc numeric
+  blank in the line stays editable and plots at zero. Replacing the whole data
+  table in Calc can duplicate the line as an area. Individual chart data edits
+  keep both plots.
 - **Lines and XY scatter** accept unequal lengths. Lines can number categories.
   Scatter uses numeric axes and separate X and Y ranges, optionally reusing the
   first X. Two worksheet-linked scatter series can share or independently set X
