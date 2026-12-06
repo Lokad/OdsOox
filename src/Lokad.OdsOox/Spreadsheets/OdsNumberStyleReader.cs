@@ -768,6 +768,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 }
                 : null;
             var millisecondClock = (kind, mainCode) is (NumberFormatKind.Time, """hh":"mm":"ss.000""") && fill is null;
+            var indicElapsedClock = !chart && (kind, locale, mainCode) is
+                ((NumberFormatKind.Time, "439" or BengaliBangladeshLocale or "447", """[hh]":"mm":"ss""")
+                or (NumberFormatKind.Time, "439" or BengaliIndiaLocale, """[hh]":"mm":"ss.000""")
+                or (NumberFormatKind.Time, BengaliBangladeshLocale, """[mm]":"ss.000"""));
             const string gujaratiLongMonth = @"d\ mmmm\ yyyy";
             var gregorianDate = kind == NumberFormatKind.Date && explicitGregorianOnly && fill is null
                 ? (mainCode, locale) switch
@@ -782,7 +786,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var decimalPicture = (kind, mainCode) is (NumberFormatKind.Number, "0.00") or (NumberFormatKind.Percentage, "0.00%")
                 || locale == BengaliBangladeshLocale && digits == DigitSystem.Bengali
                 && (kind, mainCode) is (NumberFormatKind.Number, "#,##0.00") or (NumberFormatKind.Percentage, "#,##0.00%");
-            var qualified = gregorianDate is not null || millisecondClock || groupedTaka is not null || decimalPicture
+            var qualified = gregorianDate is not null || millisecondClock || indicElapsedClock || groupedTaka is not null || decimalPicture
                 || digits != DigitSystem.Gujarati && ((kind, mainCode) is (NumberFormatKind.Time, """hh":"mm":"ss""") || qualifiedCurrency);
             if (qualified && !omittedFields && context.WarningsReported == initialWarnings)
             {
@@ -804,6 +808,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     if (gregorianDate == gujaratiLongMonth)
                     { context.Unsupported("Excel can spell Gregorian month names differently in this Gujarati date picture."); }
                 }
+                else if (indicElapsedClock) { mainCode = mainCode.Replace("\":\"", ":", StringComparison.Ordinal); }
                 else if (kind == NumberFormatKind.Time) { mainCode = millisecondClock ? @"hh\:mm\:ss.000" : "hh:mm:ss"; }
             }
             else { Unsupported(UnsupportedDigitSystem); }

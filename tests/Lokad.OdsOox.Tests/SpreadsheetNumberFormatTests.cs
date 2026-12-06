@@ -524,6 +524,26 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData("hi", "IN", "१", true, 0, "[$-4000439][hh]:mm:ss", true)]
+    [InlineData("bn", "BD", "১", true, 0, "[$-5000845][hh]:mm:ss", true)]
+    [InlineData("gu", "IN", "૧", true, 0, "[$-7000447][hh]:mm:ss", true)]
+    [InlineData("hi", "IN", "१", true, 3, "[$-4000439][hh]:mm:ss.000", true)]
+    [InlineData("bn", "IN", "১", true, 3, "[$-5000445][hh]:mm:ss.000", true)]
+    [InlineData("bn", "BD", "১", false, 3, "[$-5000845][mm]:ss.000", true)]
+    [InlineData("hi", "IN", "१", true, null, """[$-439][hh]":"mm""", false)]
+    public Task IndicElapsedPicturesKeepTotalHoursOrMinutes(string language, string country, string digit,
+        bool hours, int? precision, string expected, bool qualified)
+    {
+        const string hour = """<number:hours number:style="long"/><number:text>:</number:text>""";
+        const string minute = """<number:minutes number:style="long"/>""";
+        var seconds = precision is null ? "" : $"""
+            <number:text>:</number:text><number:seconds number:style="long" number:decimal-places="{precision}"/>
+            """;
+        return AssertExplicitTimePicture((language, country, digit), false, (hours ? hour : "") + minute + seconds,
+            country, "short", expected, qualified);
+    }
+
+    [Theory]
     [InlineData("number", "float", "")]
     [InlineData("percentage", "percentage", "%")]
     public Task BengaliBangladeshGroupedNumeralsKeepNumericValuesAndFormula(string family, string valueType, string suffix)
