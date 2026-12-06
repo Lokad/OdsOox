@@ -12,10 +12,12 @@ $projectPath = Join-Path $repoRoot 'src/Lokad.OdsOox/Lokad.OdsOox.csproj'
 $packageVersion = [string] $project.Project.PropertyGroup.Version
 $feed = Join-Path $repoRoot 'artifacts/nuget'
 $packagePath = Join-Path $feed "Lokad.OdsOox.$packageVersion.nupkg"
+$symbolsPath = Join-Path $feed "Lokad.OdsOox.$packageVersion.snupkg"
 if (-not (Test-Path -LiteralPath $packagePath)) { throw "Pack Release first: $packagePath" }
-if (-not (Test-Path -LiteralPath (Join-Path $feed "Lokad.OdsOox.$packageVersion.snupkg"))) { throw 'Missing symbol package.' }
+if (-not (Test-Path -LiteralPath $symbolsPath)) { throw 'Missing symbol package.' }
 
 $packageHash = (Get-FileHash -LiteralPath $packagePath -Algorithm SHA256).Hash
+$symbolsHash = (Get-FileHash -LiteralPath $symbolsPath -Algorithm SHA256).Hash
 $documentation = @('README.md') + @(
     Get-ChildItem -LiteralPath (Join-Path $repoRoot 'docs') -File -Filter '*.md' |
         ForEach-Object { 'docs/' + $_.Name })
@@ -71,6 +73,7 @@ $qualified = $false
 $failure = $null
 $catalogHash = $null
 $documentationLinks = $false
+$symbolsVerified = $false
 Push-Location $repoRoot
 try {
     foreach ($file in @('PackageConsumer.csproj', 'Program.cs', 'ExampleMemoryScope.cs', 'FixtureCatalog.cs', 'CatalogConsumer.cs')) {
@@ -81,6 +84,9 @@ try {
     & $DotNet $fixtureTool package-docs $packagePath
     if ($LASTEXITCODE -ne 0) { throw 'Packaged documentation links failed verification.' }
     $documentationLinks = $true
+    & $DotNet $fixtureTool package-symbols $packagePath $symbolsPath
+    if ($LASTEXITCODE -ne 0) { throw 'Packaged symbols failed verification.' }
+    $symbolsVerified = $true
     $catalogHash = (Get-FileHash -LiteralPath $FixtureCatalog -Algorithm SHA256).Hash
     & $DotNet $fixtureTool installed-prepare $FixtureCatalog $repoRoot $consumerRoot
     if ($LASTEXITCODE -ne 0) { throw 'Installed-fixture catalog preparation failed.' }
@@ -102,6 +108,7 @@ try {
         $qualifiedRuns[$framework] = Get-Content -LiteralPath (Join-Path $results 'qualified.json') -Raw | ConvertFrom-Json
     }
     if ((Get-FileHash -LiteralPath $packagePath -Algorithm SHA256).Hash -ne $packageHash) { throw 'Package changed during qualification.' }
+    if ((Get-FileHash -LiteralPath $symbolsPath -Algorithm SHA256).Hash -ne $symbolsHash) { throw 'Symbol package changed during qualification.' }
     $qualified = $true
 } catch {
     $failure = $_
@@ -119,6 +126,8 @@ try {
             qualified = $qualified
             package = $packagePath
             sha256 = $packageHash
+            symbolsSha256 = $symbolsHash
+            symbolsVerified = $symbolsVerified
             catalog = [IO.Path]::GetFullPath($FixtureCatalog)
             catalogSha256 = $catalogHash
             frameworks = @($qualifiedRuns.Keys | Sort-Object)

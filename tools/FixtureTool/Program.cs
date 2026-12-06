@@ -21,6 +21,10 @@ switch (args)
         var documentationErrors = PackageDocumentation.Check(packagePath);
         Console.WriteLine(JsonSerializer.Serialize(documentationErrors, json));
         return documentationErrors.Count == 0 ? 0 : 1;
+    case ["package-symbols", var packagePath, var symbolsPath]:
+        var symbolErrors = PackageSymbols.Check(packagePath, symbolsPath);
+        Console.WriteLine(JsonSerializer.Serialize(symbolErrors, json));
+        return symbolErrors.Count == 0 ? 0 : 1;
     case ["installed-prepare", var catalog, var repository, var consumer]:
         var prepared = InstalledPackageVerification.Prepare(catalog, repository, consumer);
         Console.WriteLine(JsonSerializer.Serialize(new { Fixtures = prepared.Fixtures.Length, prepared.CatalogSha256 }, json));
@@ -76,7 +80,7 @@ switch (args)
         return conversion.ExitCode;
     }
     default:
-        Console.Error.WriteLine("create <content.xml> <output.ods|odt> | compare <left> <right> | validate <xlsx|docx> | package-docs <nupkg> | installed-prepare <catalog> <repository> <consumer> | installed-verify <catalog> <repository> <consumer> <output> <framework> <nupkg> | semantic <xlsx|docx> <expectations.json> <fixture> | list-labels <docx> | fields <docx> | revisions <docx> [story-part] | producer <corpus.json> <new-output-directory> | convert-ods <ods> <new-xlsx> <strict|lossy> | convert-odt <odt> <new-docx> <strict|lossy> | replay-batch <cases.json> <new-output-directory>");
+        Console.Error.WriteLine("create <content.xml> <output.ods|odt> | compare <left> <right> | validate <xlsx|docx> | package-docs <nupkg> | package-symbols <nupkg> <snupkg> | installed-prepare <catalog> <repository> <consumer> | installed-verify <catalog> <repository> <consumer> <output> <framework> <nupkg> | semantic <xlsx|docx> <expectations.json> <fixture> | list-labels <docx> | fields <docx> | revisions <docx> [story-part] | producer <corpus.json> <new-output-directory> | convert-ods <ods> <new-xlsx> <strict|lossy> | convert-odt <odt> <new-docx> <strict|lossy> | replay-batch <cases.json> <new-output-directory>");
         Console.Error.WriteLine("Replay cases form a JSON array with Source (relative to the manifest or absolute), Output (a unique file name using ASCII letters, digits, periods, hyphens or underscores), Policy (strict or lossy), and optional ExpectedFailure (a ConversionFailure name). The JSON report is written to standard output.");
         Console.Error.WriteLine("replay-proposal <cases.json> <new-output-directory> <evidence-root> runs paired strict and lossy cases and writes a proposal plus any strict refusal witnesses. The lossy case uses the strict filename with -lossy before the extension. Inputs and outputs are relative to the evidence root in the generated proposal.");
         return 2;

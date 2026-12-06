@@ -8,8 +8,9 @@ Run the [delivery commands](../README.md#build-and-verify) on Windows and Linux 
 .NET 11. Record source, SDK, runtime, binary, documentation and package identities, including
 symbols. Retain failed and interrupted runs separately.
 
-Package verification checks guide bytes and links, then installs into a fresh directory and
-cache outside the checkout. `tools/PackageConsumer/fixtures.json` defines inputs, outputs and
+Package verification checks guide bytes and links and matches both portable PDBs to their
+assembled DLLs. It installs into a fresh directory and cache outside the checkout.
+`tools/PackageConsumer/fixtures.json` defines inputs, outputs and
 intents for both frameworks. Fixtures check borrowed ownership with seekable and buffered
 streams. Matching output sizes and hashes permit shared schema and semantic checks. Loss
 fixtures verify strict refusal and exact warnings. Success keeps inputs, outputs and receipts
