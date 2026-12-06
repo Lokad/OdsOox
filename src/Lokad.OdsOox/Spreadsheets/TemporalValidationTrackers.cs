@@ -207,6 +207,12 @@ internal sealed partial class SpreadsheetValidations
         => lower is { FixedRow: false, FixedColumn: false, Row: 0, Column: < 0 }
             && upper is { FixedRow: false, FixedColumn: false, Row: 0, Column: > 0 };
 
+    private static bool IsSameSideRowTemporalPair(OpenFormula.LocalValidationOffset first, OpenFormula.LocalValidationOffset second)
+        => first is { FixedRow: false, FixedColumn: false, Row: 0 }
+            && second is { FixedRow: false, FixedColumn: false, Row: 0 }
+            && first.Column != second.Column
+            && (first.Column < 0 && second.Column < 0 || first.Column > 0 && second.Column > 0);
+
     private static bool IsSameSideColumnTemporalPair(OpenFormula.LocalValidationOffset first, OpenFormula.LocalValidationOffset second)
         => first is { FixedRow: false, FixedColumn: false, Column: 0 }
             && second is { FixedRow: false, FixedColumn: false, Column: 0 }
@@ -214,19 +220,23 @@ internal sealed partial class SpreadsheetValidations
             && (first.Row < 0 && second.Row < 0 || first.Row > 0 && second.Row > 0);
 
     public (string Lower, string Upper)? GroupedTemporalBounds(ValidationCondition condition, ValidationRange binding,
-        string sheet, string blankBound)
+        string sheet, string blankBound, out bool sameSideDate1904)
     {
+        sameSideDate1904 = false;
         if (condition is not { GroupedTemporalOrigin: { } origin, First: LocalValidationOperand first, Second: LocalValidationOperand second }
             || origin.Row != binding.FirstRow || origin.Column != binding.FirstColumn
             || !origin.Sheet.Equals(sheet, StringComparison.OrdinalIgnoreCase))
         { return null; }
         var verticalDate1904 = false;
         var horizontalDate1904 = false;
+        var horizontalSameSideDate1904 = false;
         if (condition.Type == "date" && !formulas.DateCalendarSupported)
         {
             if (!formulas.Date1904 || formulas.UsesR1C1StringReferences) { return null; }
             verticalDate1904 = condition.Operator == "notBetween" && IsSameSideColumnTemporalPair(first.Offset, second.Offset);
-            horizontalDate1904 = IsOpposedSameRowNotBetween(first.Offset, second.Offset, condition.Operator);
+            horizontalSameSideDate1904 = condition.Operator == "notBetween" && IsSameSideRowTemporalPair(first.Offset, second.Offset);
+            horizontalDate1904 = horizontalSameSideDate1904
+                || IsOpposedSameRowNotBetween(first.Offset, second.Offset, condition.Operator);
             if (!verticalDate1904 && !horizontalDate1904
                 && !IsOpposedSameRowTemporalInterval(first.Offset, second.Offset, condition.Operator))
             { return null; }
@@ -297,6 +307,7 @@ internal sealed partial class SpreadsheetValidations
         temporalSheet ??= ReserveTemporalSheetName();
         if (addLower) { AddAddress(lower, lowerRow); }
         if (addUpper) { AddAddress(upper, upperRow); }
+        sameSideDate1904 = horizontalSameSideDate1904;
         return (lowerFormula, upperFormula);
 
         void AddAddress(TemporalAddress address, int row)

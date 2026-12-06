@@ -297,6 +297,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             && lower is LocalValidationOperand left && upper is LocalValidationOperand right
             && (IsOpposedSameRowTemporalInterval(left.Offset, right.Offset, op)
                 || IsOpposedSameRowNotBetween(left.Offset, right.Offset, op)
+                || op == "notBetween" && IsSameSideRowTemporalPair(left.Offset, right.Offset)
                 || op == "notBetween" && IsSameSideColumnTemporalPair(left.Offset, right.Offset));
         var groupedOrigin = (recipientDate || defaultForeignRecipientDate || foreignRecipientTime || trackedDate1904
             || IsDefaultCalendarOpposedDateNotBetween(type, op, lower, upper)
