@@ -97,7 +97,12 @@ public sealed class NamedParagraphTabTests
     [InlineData("footnote", "1", "paired-trailing-local", true)]
     [InlineData("endnote", "i", "paired-trailing-zero", true)]
     [InlineData("footnote", "1", "paired-trailing-past-stop", false)]
-    [InlineData("endnote", "i", "paired-trailing-combined", false)]
+    [InlineData("endnote", "i", "paired-trailing-combined", true)]
+    [InlineData("footnote", "1", "paired-combined-zero", true)]
+    [InlineData("endnote", "i", "paired-combined-zero-trailing", true)]
+    [InlineData("footnote", "1", "paired-combined-zero-firstline", true)]
+    [InlineData("endnote", "i", "paired-combined-past-stop", false)]
+    [InlineData("footnote", "1", "paired-combined-equal-firstline", false)]
     [InlineData("endnote", "i", "paired-child-zero", true)]
     [InlineData("footnote", "1", "paired-child-past-stop", false)]
     [InlineData("endnote", "i", "paired-child-replacement", false)]
@@ -109,22 +114,20 @@ public sealed class NamedParagraphTabTests
     {
         const string left = """<style:tab-stop style:position="72pt"/>""";
         const string centerDot = """<style:tab-stop style:position="168pt" style:type="center" style:leader-text="."/>""";
+        var paired = profile.StartsWith("paired", StringComparison.Ordinal);
         var stops = profile switch
         {
             "multiple" => Stops,
-            "paired" or "paired-child-first" or "paired-child-zero" or "paired-child-past-stop" or "paired-child-replacement"
-                or "paired-trailing-local" or "paired-trailing-zero" or "paired-trailing-past-stop" or "paired-trailing-combined"
-                => $"<style:tab-stops>{left}{centerDot}</style:tab-stops>",
             "paired-right" => $"<style:tab-stops>{left}{centerDot.Replace("center", "right", StringComparison.Ordinal)}</style:tab-stops>",
             "paired-unled" => $"<style:tab-stops>{left}" + """<style:tab-stop style:position="168pt" style:type="center"/></style:tab-stops>""",
             "paired-three" => $"<style:tab-stops>{left}{centerDot}" + """<style:tab-stop style:position="240pt"/></style:tab-stops>""",
+            _ when paired => $"<style:tab-stops>{left}{centerDot}</style:tab-stops>",
             _ => $"<style:tab-stops>{left}</style:tab-stops>",
         };
         var group = profile == "unindented" ? ""
             : """<style:paragraph-properties fo:margin-left="36pt" fo:margin-right="18pt" fo:text-indent="9pt"/>""";
         var ownerParent = "Bridge";
         var extra = "";
-        var paired = profile.StartsWith("paired", StringComparison.Ordinal);
         if (paired || profile is "two-bridges" or "masked-bridge" or "three-bridges")
         {
             ownerParent = "Near";
@@ -138,8 +141,10 @@ public sealed class NamedParagraphTabTests
         }
         var childIndent = profile switch
         {
-            "paired-child-first" or "paired-child-replacement" or "paired-trailing-combined" => 12,
-            "paired-child-zero" => 0,
+            "paired-child-first" or "paired-child-replacement" or "paired-trailing-combined"
+                or "paired-combined-zero-trailing" or "paired-combined-past-stop" => 12,
+            "paired-child-zero" or "paired-combined-zero" or "paired-combined-zero-firstline" => 0,
+            "paired-combined-equal-firstline" => 9,
             "paired-child-past-stop" => 60,
             _ => (int?)null,
         };
@@ -147,9 +152,10 @@ public sealed class NamedParagraphTabTests
             ? """<style:tab-stops><style:tab-stop style:position="84pt"/></style:tab-stops>""" : "";
         var childTrailing = profile switch
         {
-            "paired-trailing-local" or "paired-trailing-combined" => 45,
-            "paired-trailing-zero" => 0,
-            "paired-trailing-past-stop" => 100,
+            "paired-trailing-local" or "paired-trailing-combined" or "paired-combined-zero-firstline"
+                or "paired-combined-equal-firstline" => 45,
+            "paired-trailing-zero" or "paired-combined-zero" or "paired-combined-zero-trailing" => 0,
+            "paired-trailing-past-stop" or "paired-combined-past-stop" => 100,
             _ => (int?)null,
         };
         var firstAttribute = childIndent is { } firstIndent
@@ -195,12 +201,9 @@ public sealed class NamedParagraphTabTests
         string[] positions = profile switch
         {
             "multiple" or "paired-right" => ["left:1440", "right:3360"],
-            "paired" or "paired-unled" or "paired-child-first" or "paired-child-zero"
-                or "paired-child-past-stop" or "paired-child-replacement"
-                or "paired-trailing-local" or "paired-trailing-zero" or "paired-trailing-past-stop" or "paired-trailing-combined"
-                => ["left:1440", "center:3360"],
             "paired-three" => ["left:1440", "center:3360", "left:4800"],
             "relative" => ["left:2160"],
+            _ when paired => ["left:1440", "center:3360"],
             _ => ["left:1440"],
         };
         Assert.Equal(positions, TabStops(owner));
@@ -220,7 +223,8 @@ public sealed class NamedParagraphTabTests
         Assert.Equal(Id(child), Binding(childParagraph));
         var replacement = profile == "paired-child-replacement";
         Assert.Equal(inherits ? [] : replacement ? ["clear:1440", "left:1680", "clear:3360"] : positions, TabStops(child));
-        var ownerInherits = inherits || profile is "paired-child-past-stop" or "paired-trailing-past-stop" or "paired-trailing-combined";
+        var ownerInherits = inherits || profile is "paired-child-past-stop" or "paired-trailing-past-stop"
+            or "paired-combined-past-stop" or "paired-combined-equal-firstline";
         Assert.Equal(ownerInherits ? [] : positions, TabStops(ownerParagraph));
         Assert.Equal(inherits ? [] : replacement ? ["left:1680"] : positions, TabStops(childParagraph));
         if (inherits)
@@ -230,19 +234,12 @@ public sealed class NamedParagraphTabTests
             Assert.Equal("180", (string?)Indent(ancestor)?.Attribute(W + "firstLine"));
             Assert.Equal("720", (string?)Indent(first)?.Attribute(W + "left"));
             Assert.All(new[] { bridge, owner, ownerParagraph, childParagraph }, node => Assert.Null(Indent(node)));
-            if (childIndent is { } local)
+            if (childIndent is not null || childTrailing is not null)
             {
                 var indentation = Assert.IsType<XElement>(Indent(child));
-                Assert.Equal(((uint)local * 20).ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    (string?)indentation.Attribute(W + "firstLine"));
-                Assert.Single(indentation.Attributes());
-            }
-            else if (childTrailing is { } right)
-            {
-                var indentation = Assert.IsType<XElement>(Indent(child));
-                Assert.Equal(((uint)right * 20).ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    (string?)indentation.Attribute(W + "right"));
-                Assert.Single(indentation.Attributes());
+                Assert.Equal(childIndent is { } firstPoints ? Twips(firstPoints) : null, (string?)indentation.Attribute(W + "firstLine"));
+                Assert.Equal(childTrailing is { } right ? Twips(right) : null, (string?)indentation.Attribute(W + "right"));
+                Assert.Equal(childIndent is not null && childTrailing is not null ? 2 : 1, indentation.Attributes().Count());
             }
             else { Assert.Null(Indent(child)); }
             if (ownerParent == "Near")
@@ -261,6 +258,7 @@ public sealed class NamedParagraphTabTests
         }
 
         XElement NoteParagraph(string label) => story.Descendants(W + "p").Single(p => Text(p) == label + (paired ? "\tmid\tright" : "\tright"));
+        static string Twips(int points) => (points * 20).ToString(System.Globalization.CultureInfo.InvariantCulture);
         static XElement? Indent(XElement node) => node.Element(W + "pPr")?.Element(W + "ind");
     }
 
