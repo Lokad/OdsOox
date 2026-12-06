@@ -1954,61 +1954,62 @@ are outside the profile.
 ### Print layout
 
 Table, master and page layouts inherit within their declaring part. Absolute same-sheet
-unions keep all print cells. Page settings retain paper size, orientation, margins, order,
-centering, grid, headings, end comments, first-page numbering and contiguous top and left print titles.
-Margins default to zero, or 2 cm in a referenced Calc layout without workbook defaults.
-Exact Calc decimal-inch sizes identify A2–A6, ISO B4/B5, JIS B5/B6, C3–C6, C65, DL and
-#9–#11 envelopes. Exact standard measurements also identify #9–#12 and #14 envelopes.
+unions retain all print cells. Page settings preserve paper, orientation, margins,
+page order, centering, grid, headings, end comments, first page and contiguous top and
+left titles. Margins default to zero or to 2 cm in a referenced Calc layout without
+workbook defaults. Exact Calc decimal-inch sizes identify A2–A6, ISO B4/B5, JIS B5/B6,
+C3–C6, C65, DL and #9–#11 envelopes. Standard measurements also identify #9–#12 and #14.
 
 | Layout | Supported behavior and limits |
 | --- | --- |
-| Page breaks | `fo:break-before` and `fo:break-after` inherit, repeat and reset with `auto`. Adjacent declarations share a full-axis break. Grid edges create no empty page. Fitting can suppress breaks. Style edits leave them fixed. Excel and XSD allow 1,024 breaks per axis. The SDK allows 1,022 row and 1,023 column breaks. Column-flow breaks require loss permission. |
-| Pagination | Integer scales of 10–400%, independent axis fitting and one-page fitting. With loss permission, a two-page total fits one wide by two tall for a single explicit multirow column on portrait Letter without printed notes, headers or footers. Other page totals use 100%. First-page and fitting counts reach 32,767. Rounded or clamped scales, side-specific layouts, automatic master sequences, separate display or graphics policies and custom dimensions require loss permission. Excel ignores custom dimensions and validators disagree. |
-| Headers and footers | Align rich multiline text and retain first/even variants, explicit blanks and ordinary fallback. Empty disabled Calc variants share ordinary stories when neither role needs a variant. Fixed height includes the gap and reserves body margins even for enabled blanks. Scaling adjusts the reserve. Fit-to-page with fixed height requires loss permission. Excel can show lines Calc clips. |
-| Fields | Live page number/count, sheet name, file name/path and plain date/time. Calc's generated two-decimal style stays live with canonical date or nanosecond time caches. A fitting generated title snapshots printable ASCII, Latin-1, Extended-A, Extended-B and Latin Extended Additional letters, en and em dashes, curly double quotes and ellipses if it begins with neither `+` nor `-`. Other titles and fixed, adjusted, unrecognized, formatted or explicitly valued fields use caches. Literal and cache fallbacks warn. |
-| Length | Each encoded variant allows 255 UTF-16 code units. With loss permission, excess length warns and truncates between commands and Unicode scalars. |
+| Page breaks | Inherit and repeat `fo:break-before` and `fo:break-after`. `auto` resets them. Adjacent declarations share a full-axis break and grid edges create no empty page. Breaks stay fixed during style edits. Fitting can suppress them. Excel and XSD allow 1,024 per axis. The SDK allows 1,022 row and 1,023 column breaks. Column-flow breaks require loss permission. |
+| Pagination | Keep integer scales of 10–400%, independent axis fitting and one-page fitting. With loss permission, a total of two fits one wide by two tall for one explicit multirow column on portrait Letter without printed notes, headers or footers. Other totals use 100%. First-page and fitting counts reach 32,767. Rounded or clamped scales, side layouts, automatic master sequences, separate display or graphics policies and custom dimensions need loss permission. Excel ignores custom dimensions and validators disagree. |
+| Headers and footers | Align rich multiline text and preserve first/even variants, explicit blanks and ordinary fallback. Empty disabled variants share ordinary stories when neither role needs a variant. Fixed height includes the gap and reserves body margins even for enabled blanks. Scaling adjusts the reserve. Fitting with fixed height needs loss permission. Excel can show lines Calc clips. |
+| Fields | Live page number/count, sheet name, file name/path and plain date/time. Calc's generated two-decimal style stays live for canonical date or nanosecond time caches. A fitting generated title snapshots printable ASCII, Latin-1, Extended-A, Extended-B and Latin Extended Additional letters, en and em dashes, curly double quotes and ellipses if it starts with neither `+` nor `-`. Other titles and fixed, adjusted, unrecognized, formatted or explicitly valued fields use caches. Literal and cache fallbacks warn. |
+| Length | Each encoded variant allows 255 UTF-16 units. With loss permission, truncation warns and stops between commands and Unicode scalars. |
 
 Calc automatic header and footer styles retain superscript (`101% 58%`), subscript
-(`-101% 58%`) and baseline reset (`0% 100%`). Other positions require loss permission,
-as do Latin font fallback in live names and dates, fractional sizes, automatic color, images,
-tables, dynamic sizing or spacing, borders and painted backgrounds. An automatic fallback
-reserves the larger of the minimum height and body gap. At 100% without fitting, one ordinary
-line with zero minimum and no gap reserves one line at its largest font. Edits can change layout.
-Transparent backgrounds and empty image resets are accepted.
+(`-101% 58%`) and baseline reset (`0% 100%`). Other positions, Latin font fallback in live
+names and dates, fractional sizes, automatic color, images, tables, dynamic sizing or spacing,
+borders and painted backgrounds need loss permission. The automatic reserve uses the
+larger minimum height or gap. At 100% without fitting, one ordinary line with zero
+minimum and gap reserves space at its largest font. Edit results can reflow. Transparent
+backgrounds and empty image resets are accepted.
 
 Printer defaults accept empty `PrinterName` and `PrinterSetup`, enabled `AllowPrintJobCancel`
-and disabled `PrinterPaperFromSetup`. Other values require loss permission.
+and disabled `PrinterPaperFromSetup`. Other values need loss permission.
 
 ### Saved views
 
-Views keep selections, scrolling, origin-relative freezes, zoom, preview, and grid, header,
-zero, outline and tab flags. Movable panes keep origins, the active pane and positive twip
-positions per axis. Page-break preview needs sheet-local zoom. With loss permission, legacy
-pixel distances, mixed freezes and splits, and other preview splits use active-pane scrolling.
-Zoom defaults to 100%, or 60% in preview, and warns before clamping to 10–400%. Fixed heights
-cover rows and empty ranges. Dynamic fitting and conflicting view and print-zero flags need loss
-permission.
+Views retain selections, scrolling, origin-relative freezes, zoom, preview, and
+grid, header, zero, outline and tab flags. Movable panes keep their origins, active
+pane and positive twip positions per axis. Page-break preview requires sheet-local
+zoom. Legacy pixel offsets, mixed freezes and splits, and other preview splits use
+active-pane scrolling with loss permission. Default zoom is 100% or 60% in preview.
+Clamping to 10–400% warns. Fixed heights cover rows and empty ranges. Dynamic fitting
+and conflicting view and print-zero flags need loss permission.
 
-With loss permission, grouped rows keep cells, formulas, initial visibility and up to seven
-outline levels. Group boundaries and collapse controls can differ. Grouped columns keep their
-definitions and initial visibility and lose outline controls.
+Grouped rows retain cells, formulas, initial visibility and up to seven outline
+levels with loss permission. Group boundaries and collapse controls can differ.
+Grouped columns keep definitions and initial visibility with diagnosed loss of
+outline controls.
 
-Hidden sheets keep cells and references. A hidden saved tab yields to the next visible tab or
-nearest preceding one. With no saved tab, the first visible sheet opens. With loss permission,
-an all-hidden workbook unhides and opens its first sheet.
+Hidden sheets retain cells and references. A hidden saved tab yields to the next
+visible tab or nearest preceding one. With no saved tab the first visible sheet opens.
+An all-hidden workbook unhides and opens its first sheet with loss permission.
 
 | Setting | Mapping and limits |
 | --- | --- |
-| Tab colors | Inherit from table styles, including explicit black and the older OpenOffice spelling. Conflicts keep the standard color with loss permission. |
-| `ShowPageBreaks` | Sheet guides are independent of views, preview, manual breaks and scaling. Excel pagination queries can initialize them. Calc drops the hide flag on resave. View-scoped flags require loss permission. |
-| `GridColor` | Supports 24-bit RGB and automatic `-1` resets, with a shared palette of 64 colors. Visibility, cell RGB and automatic foregrounds are independent. Other alpha colors require loss permission. |
+| Tab colors | Inherit table-style colors, including explicit black and the older OpenOffice spelling. Conflicts keep the standard color with loss permission. |
+| `ShowPageBreaks` | Sheet guides are independent of views, preview, breaks and scaling. Excel pagination queries can initialize them. Calc drops the hide flag on resave. View-scoped flags need loss permission. |
+| `GridColor` | Supports 24-bit RGB and `-1` resets in a 64-color palette. Visibility, cell RGB and automatic foregrounds are independent. Other alpha colors need loss permission. |
 
-Configuration flags use unique typed Booleans and diagnostics name unmapped keys or registries.
-`VisibleAreaLeft/Top/Width/Height` set the embedded window on the first view's sheet.
-Twip-rounded widths and cached heights include repeated blanks and hidden dimensions. RTL mirrors
-horizontal coordinates from the sheet origin. Missing or zero dimensions use defaults. Partial
-cells snap with a warning. Unknown or out-of-space geometry needs loss permission. Out-of-bounds
-rectangles fail.
+Configuration requires unique typed Booleans. Diagnostics name unmapped keys or
+registries. `VisibleAreaLeft/Top/Width/Height` set the embedded window on the first
+view's sheet. Twip-rounded widths and cached heights include blank repeats and
+hidden dimensions. RTL mirrors horizontal offsets. Missing or zero dimensions use
+defaults. Partial cells snap with a warning. Unknown or out-of-space geometry needs
+loss permission, and out-of-bounds rectangles fail.
 
 ### Workbook settings
 

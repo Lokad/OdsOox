@@ -199,7 +199,8 @@ formatting stay separate.
 
 Ordinary Writer paragraphs using the qualified Standard style, including an immediate
 bold-only automatic child, keep their Western face editable through Normal.
-Inherited absolute complex-script size also follows Normal in otherwise unstyled runs and the same bold-only child.
+Inherited absolute complex-script size follows Normal in otherwise unstyled runs and the same
+bold-only child. Pair kerning enabled by Standard stays editable through Normal in these paragraphs.
 Explicit inline faces and complex-script formatting stay local. In ordinary Standard
 paragraphs, unstyled East Asian runs inherit their face from Normal and keep their
 script-specific size. Writer can retain the original East Asian face and the Latin
@@ -518,22 +519,21 @@ conditional styles and broader heading references remain outside the profile.
 
 ### Tables
 
-- **Structure.** Tables keep up to 63 columns, rectangular merges, unmerged repeats, nesting,
-  paragraphs and lists. Out-of-grid or overlapping merges, missing covered cells and vertical
-  merges in repeated rows fail. Missing trailing cells become empty. Repeated XML identities
-  warn and bind to the first.
-- **Styles.** Cells resolve parent, row, column and family properties and resets. Paragraph
-  and span formatting overrides cell text styles. Table-style identities survive, table names
+- **Structure.** Tables preserve rectangular merges, unmerged repeats, nesting,
+  paragraphs and lists in up to 63 columns. Out-of-grid or overlapping merges,
+  missing covered cells and vertical merges in repeated rows fail. Missing trailing
+  cells become empty. Duplicate XML identities warn and bind to the first.
+- **Styles.** Cells resolve parent, row, column and family properties and resets.
+  Paragraphs and spans can override cell text. Table-style identities survive, names
   become captions, and row, column and cell styles store resolved properties.
-- **Layout.** Physical widths, alignment on both axes, indents, row heights and splitting,
-  contiguous leading headers, fills, padding and basic borders stay native. Fixed widths
-  support weights. Fixed and minimum heights inherit separately. Optimal rows grow from their
-  minima. Heights max out at 31,680 twips. Fixed heights round to at least one twip.
-  In direct paragraphs of qualified fixed-width body tables, named absolute tabs and inherited
-  indents stay editable when the stops fit the cell. This covers left-aligned tables and centered
-  tables with multiple absolute columns whose total width fits the body.
-  An immediate named child can keep local bold, italic or opaque text color while
-  inheriting those tab stops and indents.
+- **Layout.** Keep physical widths, alignment on both axes, indents, heights, splitting,
+  leading contiguous headers, fills, padding and basic borders. Fixed widths support
+  weights. Fixed and minimum heights inherit independently, and optimal rows grow
+  from their minima. Heights max out at 31,680 twips, with fixed heights rounding to
+  at least one twip. Direct paragraphs in left-aligned fixed-width body tables preserve
+  editable named absolute tabs and inherited indents when stops fit the cell. Centered tables
+  qualify when multiple absolute columns fit the body. An immediate child can keep local
+  bold, italic or opaque text color with inherited stops and indents.
 
 With loss permission, direct `tb-rl` maps to editable `tbRlV` in unmerged, unrepeated,
 top-aligned cells in fixed-height body rows of a left-aligned fixed body table with multiple
@@ -784,45 +784,48 @@ is inactive without paint. With paint, it needs loss permission and Word's prefe
 
 ### Headers and footers
 
-Ordinary, left and first stories retain links, images, paragraphs, lists, tables,
-headings and navigation, with part-local styles and separate heading counters.
-Missing variants fall back to the ordinary story. Absent or disabled stories clear
-inheritance, with disabled content in unused parts. Master changes control first-page
-activation. Continuous column sections inherit stories.
+Ordinary, left and first stories preserve links, images, paragraphs, lists, tables,
+headings and navigation with part-local styles and separate heading counters.
+Missing variants fall back to ordinary. Absent or disabled stories clear inheritance,
+with disabled content kept in unused parts. Master changes govern first-page stories.
+Continuous column sections inherit stories.
 
-Margins, borderless tables and one-twip carriers retain fixed and minimum heights,
+Margins, borderless tables and one-twip carriers preserve fixed and minimum heights,
 body gaps, indents and dynamic spacing. Story and body heights must be positive.
 Nonzero outer margins, borders, backgrounds, padding, page or column controls,
-notes and variable updates need loss permission. Automatic next masters with
-different stories are unsupported.
+notes and variable updates need loss permission. Automatic next masters require
+matching stories.
 
 ### Footnotes and endnotes
 
 Body notes keep editable references, cross-story links, separate parts and custom marks.
-Decimal footnotes start at one at the page bottom, and lower-Roman endnotes start at one
-at the document end. Footnotes can restart at one per page. LibreOffice `meta:generator`
-selects a zero-based offset. Other inputs declare the first number. Repeats get distinct
-IDs and bodies, and custom marks leave counters unchanged.
+Decimal footnotes start at one at the page bottom and lower-Roman endnotes at one at
+the document end. Footnotes can restart per page. LibreOffice `meta:generator` selects
+a zero-based offset. Other inputs declare the first number. Repeats receive distinct
+IDs and bodies. Custom marks leave counters unchanged.
 
-Nondefault continuous Roman or decimal numbering without an active endnote needs loss permission.
-A first insertion can use the authored section settings. Writer can drop them if the DOCX is
-saved before that insertion.
+Nondefault continuous Roman or decimal numbering without an active endnote needs loss
+permission. A first insertion can use the authored section settings. Writer can drop
+them if it saves the DOCX before that insertion.
 
-`text:citation-body-style-name` styles references and `text:citation-style-name` styles note marks.
-A qualified named `text:default-style-name` supplies new paragraphs through Footnote Text or Endnote
-Text, alongside distinct existing Writer Footnote or Endnote paragraph styles. Native name conflicts
-or incompatible parent layout leave native insertion behavior. With loss permission, a noncontextual
-creation style can continue to a named contextual style with positive margins above and below.
-The contextual style can repeat or lead to an ordinary repeating style with zero margin above and
-positive margin below. The latter requires zero margin after the creation style. Word follows later
-named-style edits. Writer can retain direct spacing from the second consecutive contextual paragraph
-or from a saved note's last terminal paragraph, then copy terminal spacing on the next Return.
-DOCX citation size and endnote pagination can differ.
-A creation style or its ordinary repeating successor can inherit named script fonts, languages,
-sizes and color when the Latin and East Asian sizes match. A complete local East Asian locale,
-an East Asian or complex-script face, or an absolute complex-script size can remain independent.
-Word can carry a typed locale into the next paragraph and render newly typed Arabic at the
-shared size in left-to-right notes.
+`text:citation-body-style-name` styles references and `text:citation-style-name` styles
+marks. A qualified named `text:default-style-name` creates paragraphs through Footnote
+Text or Endnote Text, alongside distinct existing Writer note styles. Native name
+conflicts or incompatible parent layouts retain native insertion behavior.
+
+With loss permission, a noncontextual creation style can lead to a named contextual
+style with positive margins above and below. The contextual style can repeat. It can
+lead to an ordinary repeating style with zero top and positive bottom margin when
+the creation style has zero bottom margin. Word follows named-style edits. Writer
+can retain direct spacing from the second contextual paragraph or the last saved
+terminal paragraph, then copy terminal spacing on Return. Citation size and endnote
+pagination can differ.
+
+A creation style or its ordinary repeating successor can inherit named script fonts,
+languages, sizes and color when Latin and East Asian sizes match. A local complete
+East Asian locale, East Asian or complex-script face, or absolute complex-script size can
+remain independent. In left-to-right notes, Word can carry a typed locale to the next
+paragraph and use the shared size for new Arabic text.
 Direct note continuations keep an editable exact or minimum line height from a
 named style that adds only that height. The first, numbered paragraph keeps its
 direct spacing. An immediate child can have a positive top margin and zero bottom
