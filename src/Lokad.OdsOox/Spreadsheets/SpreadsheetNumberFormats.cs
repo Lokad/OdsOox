@@ -45,6 +45,10 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     internal const string FrenchSpacedPercentage = "0.00\" \"%";
     private const string RegionalSeparatorLoss = "Excel uses its configured decimal and grouping separators in this regional sign picture.";
     private const string JapaneseYenUnit = "[$￥-411]";
+    internal const string ThaiKilogramUnit = "\" กก.\"";
+    internal const string ThaiKilogramNegativeUnit = "\" กก.)\"";
+    internal const string ThaiKilogramDash = "\"– กก.\"";
+    private const string ThaiNumeralPrefix = "[$-" + OdsNumberStyleReader.ThaiNumeralLocale + "]";
     internal const string LegacyKoreanWonSymbol = "₩";
     private const string LegacyKoreanWonUnit = "[$" + LegacyKoreanWonSymbol + "-" + OdsNumberStyleReader.KoreanLocale + "]";
     public const string UnsupportedFormatProperty = "Conditional, colored or extended number-format properties are not implemented.";
@@ -261,7 +265,10 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             || positive.Kind != negative.Kind || positiveSign.LocaleId != sign.LocaleId || negativeSign.LocaleId != sign.LocaleId)
         { return; }
         var prefix = $"[$-{sign.LocaleId}]";
-        var standalone = definition.Picture.StandardCode[prefix.Length..];
+        var thaiKilograms = sign.LocaleId == OdsNumberStyleReader.ThaiLocale;
+        var standalonePrefix = thaiKilograms && definition.Picture.StandardCode.StartsWith(ThaiNumeralPrefix, StringComparison.Ordinal)
+            ? ThaiNumeralPrefix : prefix;
+        var standalone = definition.Picture.StandardCode[standalonePrefix.Length..];
         var zero = standalone;
         var text = "";
         NumberSignStyle? zeroSign = null;
@@ -289,6 +296,20 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         var frenchCanadian = sign.LocaleId == OdsNumberStyleReader.CanadianFrenchLocale && positive.Kind == NumberFormatKind.Currency;
         var legacyKoreanWon = false;
         var negativePrefix = "";
+        if (thaiKilograms)
+        {
+            var mask = positiveSign.Mask;
+            if (positive.Kind != NumberFormatKind.Number || mask != negativeSign.Mask || sections.Zero is not null
+                || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red)
+            { return; }
+            var amount = mask + ThaiKilogramUnit;
+            if (standalonePrefix == ThaiNumeralPrefix && standalone == amount) { zero = ThaiNumeralPrefix + amount; }
+            else if (standalonePrefix == prefix && standalone == ThaiKilogramDash) { zero = standalone; }
+            else { return; }
+            prefix = negativePrefix = ThaiNumeralPrefix;
+            positivePicture = amount;
+            negativePicture = @"\(" + mask + ThaiKilogramNegativeUnit;
+        }
         if (indicAccountingPrefix is not null)
         {
             if (positive.Kind != NumberFormatKind.Currency || positiveSign.Mask != negativeSign.Mask
@@ -432,7 +453,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         if (composite.Length > 255) { return; }
         Admit(composite.Length);
         sign.Composite = composite;
-        sign.WorksheetOnlyComposite = indicAccountingPrefix is not null || localeZeroDash || korean || canadian || austrian || frenchCanadian || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
+        sign.WorksheetOnlyComposite = thaiKilograms || indicAccountingPrefix is not null || localeZeroDash || korean
+            || canadian || austrian || frenchCanadian || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
             || zeroColor.Length != 0 || percentageZero;
         sign.CompositeKind = positive.Kind;
         sign.LegacyKoreanWon = legacyKoreanWon;
@@ -463,7 +485,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         {
             if (definition.Sign is { } standalone) { ReportParenthesisWidthFallback(standalone); }
             if (definition.Sign is { IsVolatilePartner: true, VolatileDiagnostic: { } diagnostic } partnerStyle
-                && OdsNumberStyleReader.IndicAccountingLocalePrefix(partnerStyle.LocaleId) is not null)
+                && (partnerStyle.LocaleId == OdsNumberStyleReader.ThaiLocale
+                    || OdsNumberStyleReader.IndicAccountingLocalePrefix(partnerStyle.LocaleId) is not null))
             {
                 if (!partnerStyle.DirectFallbackReported)
                 {
@@ -513,7 +536,9 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         Report(sign, diagnostic);
         ReportParenthesisWidthFallback(sign);
         if (sign is { Color: not NumberSectionColor.None, DirectColorReported: false }) { Report(sign, UnsupportedFormatProperty); }
-        if (OdsNumberStyleReader.IndicAccountingLocalePrefix(sign.LocaleId) is not null) { Report(sign, OdsNumberStyleReader.UnsupportedDigitSystem); }
+        if (OdsNumberStyleReader.IndicAccountingLocalePrefix(sign.LocaleId) is not null
+            || sign.LocaleId == OdsNumberStyleReader.ThaiLocale)
+        { Report(sign, OdsNumberStyleReader.UnsupportedDigitSystem); }
     }
 
     private void ReportParenthesisWidthFallback(NumberSignStyle sign)

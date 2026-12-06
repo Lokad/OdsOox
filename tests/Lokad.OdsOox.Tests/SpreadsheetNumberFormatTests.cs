@@ -125,6 +125,77 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData(false, false, "–", " กก.", true, true, "[$-D00041E]0.00\" กก.\";[RED][$-D00041E]\\(0.00\" กก.)\";\"– กก.\"")]
+    [InlineData(true, true, "–", " กก.", true, true, "[$-D00041E]#,##0.00\" กก.\";[RED][$-D00041E]\\(#,##0.00\" กก.)\";\"– กก.\"")]
+    [InlineData(true, true, "number", " กก.", true, true, "[$-D00041E]#,##0.00\" กก.\";[RED][$-D00041E]\\(#,##0.00\" กก.)\";[$-D00041E]#,##0.00\" กก.\"")]
+    [InlineData(true, false, "–", " กก.", true, true, null)]
+    [InlineData(false, false, "–", " กก.", false, true, null)]
+    [InlineData(false, false, "–", " kg", true, true, null)]
+    [InlineData(false, false, "—", " กก.", true, true, null)]
+    [InlineData(false, false, "–", " กก.", true, false, null)]
+    public async Task NamedThaiKilogramSectionsRequireMatchingMasksDigitsAndExactZero(bool grouped,
+        bool negativeGrouped, string zero, string unit, bool negativeDigits, bool red, string? expected)
+    {
+        const string digits = """ number:transliteration-format="๑" number:transliteration-language="th" number:transliteration-country="TH" number:transliteration-style="short" """;
+        static string Number(bool grouping) => $"""<number:number number:decimal-places="2" number:grouping="{(grouping ? "true" : "false")}"/>""";
+        var sample = $"""
+            <office:styles>
+              <number:number-style style:name="ThPositive" style:volatile="true" number:language="th" number:country="TH"{digits}>
+                {Number(grouped)}<number:text>{unit}</number:text>
+              </number:number-style>
+              <number:number-style style:name="ThNegative" style:volatile="true" number:language="th" number:country="TH"{(negativeDigits ? digits : "")}>
+                {(red ? """<style:text-properties fo:color="#ff0000"/>""" : "")}
+                <number:text>(</number:text>{Number(negativeGrouped)}<number:text>{unit})</number:text>
+              </number:number-style>
+              <number:number-style style:name="ThAmount" number:language="th" number:country="TH"{(zero == "number" ? digits : "")}>
+                {(zero == "number" ? Number(grouped) + $"<number:text>{unit}</number:text>" : $"<number:text>{zero}{unit}</number:text>")}
+                <style:map style:condition="value()&gt;0" style:apply-style-name="ThPositive"/>
+                <style:map style:condition="value()&lt;0" style:apply-style-name="ThNegative"/>
+              </number:number-style>
+            </office:styles>
+            """;
+        const string styles = """
+            <office:automatic-styles>
+              <style:style style:name="Weight" style:family="table-cell" style:data-style-name="ThAmount"/>
+            </office:automatic-styles>
+            """;
+        const string cellsXml = """
+            <table:table-cell table:style-name="Weight" office:value-type="float" office:value="0.125"/>
+            <table:table-cell table:style-name="Weight" office:value-type="float" office:value="-0.00390625" table:formula="of:=-[.A1]/32"/>
+            <table:table-cell table:style-name="Weight" office:value-type="float" office:value="0" table:formula="of:=[.B1]*0"/>
+            """;
+        using var source = SpreadsheetStyleTests.Package(sample, styles, Table(cellsXml));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (expected is null)
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(
+                source, output, budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Equal(0, output.Length);
+            source.Position = 0;
+            sink.Diagnostics.Clear();
+        }
+        await SpreadsheetConverter.ConvertAsync(source, output, new(expected is null ? UnsupportedContentHandling.AllowLossy
+            : UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        Assert.Equal(new[] { "0.125", "-0.00390625", "0" }, cells.Select(c => (string?)c.Element(Main + "v")));
+        Assert.Equal("-A1/32", (string?)cells[1].Element(Main + "f"));
+        Assert.Equal("B1*0", (string?)cells[2].Element(Main + "f"));
+        Assert.All(cells, cell =>
+        {
+            Assert.Equal("n", (string?)cell.Attribute("t"));
+            if (expected is null) { Assert.DoesNotContain(';', Code(zip, cell)); }
+            else { Assert.Equal(expected, Code(zip, cell)); }
+        });
+        if (expected is null) { Assert.NotEmpty(sink.Diagnostics); }
+        else { Assert.Empty(sink.Diagnostics); }
+    }
+
+    [Theory]
     [InlineData(true, "long", "0", "TH", "short", """[$-D00041E]hh\:mm\:ss""", true)]
     [InlineData(true, "long", "3", "TH", "short", """[$-D00041E]hh\:mm\:ss.000""", true)]
     [InlineData(true, "long", "2", "TH", "short", """[$-41E]hh":"mm":"ss.00""", false)]

@@ -134,6 +134,8 @@ currency codes. Omitted decimal precision uses native General and can display di
   percentage pairs keep a matching nonnegative picture and red parenthesized negatives.
   French ungrouped two-decimal percentages can show an en dash at exact zero and keep
   one ordinary space before `%` in both sign sections.
+  Named Thai kilogram formats keep two decimal places, optional grouping, red parenthesized
+  negatives, and either a Thai-digit amount or an en dash at exact zero, with the suffix ` กก.`.
   Grouped pictures with one required whole digit allow optional fractional digits after at least
   one required fractional digit. A decimal pair can share a suffix of a space and ASCII letters,
   with an optional degree sign before the letters. German two-decimal pairs also keep

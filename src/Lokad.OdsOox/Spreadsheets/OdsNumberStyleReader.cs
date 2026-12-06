@@ -42,8 +42,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private const string PersianLocale = "429";
     private const string SaudiArabicLocale = "401";
     private const string TaiwaneseLocale = "404";
-    private const string ThaiLocale = "41E";
-    private const string ThaiNumeralLocale = "D00041E";
+    internal const string ThaiLocale = "41E";
+    internal const string ThaiNumeralLocale = "D00041E";
     private const string ThaiBahtPicture = "[$฿-41E]";
     private const string UnsupportedEra = "An era field requires an explicit Japanese calendar in ja-JP or a Minguo calendar in zh-TW. The field is omitted.";
     internal const string UnsupportedDigitSystem = "This numeral transliteration has no qualified mapping; Western digits are used.";
@@ -107,6 +107,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var thaiTime = digits == DigitSystem.Thai && kind == NumberFormatKind.Time;
         var burmeseTime = digits == DigitSystem.Burmese && kind == NumberFormatKind.Time;
         var thaiNumeric = digits == DigitSystem.Thai && !thaiDate && !thaiTime;
+        var namedThaiNumber = !chart && kind == NumberFormatKind.Number && scope == StyleScope.Named
+            && locale == ThaiLocale && selection.Name is null;
+        var thaiVolatilePartner = namedThaiNumber && thaiNumeric && xml.Reader.GetAttribute("volatile", Style) == "true";
         var indicCurrencySymbol = kind == NumberFormatKind.Currency && digits is DigitSystem.Devanagari or DigitSystem.Bengali
             ? IndicCurrencySymbol(locale) : null;
         var explicitIndicCurrencySymbol = false;
@@ -152,7 +155,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var indicAccountingLocale = IndicAccountingLocalePrefix(locale) is not null;
         var indicAccountingCurrency = !chart && scope == StyleScope.Named && indicAccountingLocale
             && kind == NumberFormatKind.Currency && digits is (DigitSystem.Bengali or DigitSystem.Devanagari) && selection.Name is null;
-        var signProfile = indicAccountingCurrency || arabicFractionSignProfile || !chart && (englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
+        var signProfile = indicAccountingCurrency || arabicFractionSignProfile || thaiVolatilePartner || !chart && (englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
             || kind == NumberFormatKind.Currency && (locale == UsEnglishLocale || regionalCurrencySymbol is not null)
             || regionalSignLocale && kind == NumberFormatKind.Number || regionalDecimalSignProfile)
             && selection.Name is null && digits == DigitSystem.Western;
@@ -537,13 +540,14 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 {
-                    if ((signProfile || textSectionsProfile || NamedZeroDashPicture()) && xml.Reader.IsEmptyElement && xml.Is(Style, "map")
+                    if ((signProfile || textSectionsProfile || NamedZeroDashPicture() || ThaiKilogramZeroPicture()) && xml.Reader.IsEmptyElement && xml.Is(Style, "map")
                         && xml.Reader.GetAttribute("apply-style-name", Style) is { Length: > 0 } target
                         && xml.FirstUnsupportedAttribute((Style, "condition"), (Style, "apply-style-name")) is null)
                     {
                         var condition = xml.Reader.GetAttribute("condition", Style);
                         var hasExplicitSigns = textSectionsProfile || englishSignLocale && kind == NumberFormatKind.Number
-                            || NamedZeroDashPicture() || NamedIndicAccountingNumericZeroPicture() || NamedRegionalCurrencyNumericZeroPicture();
+                            || NamedZeroDashPicture() || NamedIndicAccountingNumericZeroPicture() || NamedRegionalCurrencyNumericZeroPicture()
+                            || ThaiKilogramZeroPicture();
                         if (signProfile && !indicAccountingCurrency && condition == "value()>=0") { nonnegativeStyle = target; }
                         else if (condition == "value()>=1" && scope == StyleScope.Named && signProfile && locale == UsEnglishLocale
                             && kind == NumberFormatKind.Number && signMask == SpreadsheetNumberFormats.ThresholdFractionMask
@@ -616,6 +620,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var elapsed = !truncate && kind == NumberFormatKind.Time
             ? tokens.Any(t => t.Field == 'h') ? 'h' : tokens.Any(t => t.Field == 'm') ? 'm' : 's' : '\0';
         if (elapsed != '\0' && tokens.Any(t => t.Field == 'a')) { Unsupported("Elapsed time combined with AM/PM has no preservation mapping."); }
+        var thaiKilogramPartner = ReadThaiKilogramPartner();
         var hasDateField = kind == NumberFormatKind.Date && tokens.Any(t => t.Field is 'y' or 'M' or 'd');
         if (thaiDate && hasDateField)
         {
@@ -654,12 +659,14 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 NumberFormatKind.Currency => thaiBahtPrefix && thaiDecimalIndex == 1 && tokens.Count == 2,
                 _ => false
             };
-            if (display && numericFields == 1 && fill is null && !omittedFields && context.WarningsReported == initialWarnings)
+            if (display && !thaiVolatilePartner && numericFields == 1 && fill is null
+                && !omittedFields && context.WarningsReported == initialWarnings)
             {
                 locale = ThaiNumeralLocale;
                 if (kind == NumberFormatKind.Currency) { tokens[0] = (ThaiBahtPicture, '\0'); }
             }
-            else { Unsupported(UnsupportedDigitSystem); }
+            // A volatile branch receives the native digit selector only when its sections bind.
+            else if (thaiKilogramPartner.Mask is null) { Unsupported(UnsupportedDigitSystem); }
         }
         else if (digits == DigitSystem.Thai && !thaiTime) { Unsupported("Thai numerals in a style without date fields have no qualified mapping; Western digits are used."); }
         else if (digits == DigitSystem.Burmese && !burmeseTime) { locale = "10010455"; } // Burmese numerals, Gregorian calendar, Myanmar locale.
@@ -859,7 +866,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         if (numericFields == 0 && tokens.All(t => t.Field == '\0'))
         {
             // An unbound zero map still has the numeric fallback of the rejected format.
-            outputKind = omittedFields || signStyle?.Sections is not null && NamedZeroDashPicture()
+            outputKind = omittedFields || signStyle?.Sections is not null && (NamedZeroDashPicture() || ThaiKilogramZeroPicture())
                 ? NumberFormatKind.Number : NumberFormatKind.Literal;
         }
         var picture = mainCode.Length == 0 ? new NumberFormatPicture(omittedFields ? "General" : ";;;", null)
@@ -935,6 +942,31 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             return width == ")" && cents && tokens.Count == 2 ? " " : null;
         }
 
+        string? ThaiKilogramMask(int index, string finalToken)
+        {
+            if (fill is not null || numericFields != 1 || thaiDecimalIndex != index || tokens.Count != index + 2
+                || tokens[index + 1].Code != finalToken)
+            { return null; }
+            return tokens[index].Code is "0.00" or "#,##0.00" ? tokens[index].Code : null;
+        }
+
+        bool ThaiKilogramZeroPicture() => namedThaiNumber && fill is null
+            && (digits == DigitSystem.Thai && ThaiKilogramMask(0, SpreadsheetNumberFormats.ThaiKilogramUnit) is not null
+                || digits == DigitSystem.Western && tokens.Count == 1 && tokens[0].Code == SpreadsheetNumberFormats.ThaiKilogramDash);
+
+        (string? Mask, NumberSignSection Section) ReadThaiKilogramPartner()
+        {
+            if (!thaiVolatilePartner || volatileDiagnostic is null || omittedFields || signMaps != 0
+                || context.WarningsReported != initialWarnings)
+            { return default; }
+            if (signColors == 0 && ThaiKilogramMask(0, SpreadsheetNumberFormats.ThaiKilogramUnit) is { } positive)
+            { return (positive, NumberSignSection.Positive); }
+            if (signColors == 1 && sectionColor == NumberSectionColor.Red
+                && ThaiKilogramMask(1, SpreadsheetNumberFormats.ThaiKilogramNegativeUnit) is { } negative && tokens[0].Code == "\"(\"")
+            { return (negative, NumberSignSection.Negative); }
+            return default;
+        }
+
         bool NamedZeroDashPicture() => !chart && scope == StyleScope.Named && selection.Name is null && fill is null
             && ((locale is FrenchLocale or JapaneseLocale || indicAccountingLocale && digits == DigitSystem.Western)
                 && kind == NumberFormatKind.Number && tokens.Count == 1 && tokens[0].Code == "\"–\""
@@ -989,6 +1021,21 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         NumberSignStyle? SignStyle()
         {
             if (locale is null || omittedFields || context.WarningsReported != initialWarnings) { return null; }
+            if (namedThaiNumber)
+            {
+                if (thaiKilogramPartner.Mask is { } kilogramMask)
+                {
+                    return new(kilogramMask, ThaiLocale, null, sectionColor, context.Part, volatileDiagnostic, null)
+                        { Section = thaiKilogramPartner.Section };
+                }
+                if (positiveStyle is not null && negativeStyle is not null && signMaps == 2 && signColors == 0
+                    && volatileDiagnostic is null && ThaiKilogramZeroPicture())
+                {
+                    return new("", ThaiLocale, null, NumberSectionColor.None, context.Part, null, null)
+                        { Sections = new(positiveStyle, negativeStyle, null) };
+                }
+                return null;
+            }
             var simpleZeroPicture = kind == NumberFormatKind.Number && fill is null && tokens.Count != 0
                 && (numericFields == 0 || decimalSignMask) && tokens.All(token => token.Code == signMask || token.Code.StartsWith('"'));
             var percentageZero = palettePicture && kind == NumberFormatKind.Percentage && fill is null && numericFields == 1
