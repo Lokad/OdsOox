@@ -1600,8 +1600,9 @@ empty style sections and preserve the generator as a workbook application proper
   for hierarchical categories with stacks, horizontal plots, percentage stacks or interleaving.
   Automatic clustered columns followed by lines can use a column-oriented chart-local table.
   Solid line overlays keep series-level square or diamond markers when the source marker fill
-  matches the line color. The editor supplies the marker outline. Explicit gaps keep blank
-  positions, including an empty line series. Both value axes keep independent scales and number
+  matches the line color. The editor supplies the marker outline. One square or diamond point
+  override per marked line keeps its own shape and size using the series marker paint. Explicit
+  gaps keep blank positions, including an empty line series. Both value axes keep independent scales and number
   formats. The chart data stays editable apart from the worksheet.
 - **Radar** requires categories and equally sized values. It keeps solid outlines, filled-radar paint
   and opacity, marker and point overrides, and independent axis directions. Blanks allow gaps, zero

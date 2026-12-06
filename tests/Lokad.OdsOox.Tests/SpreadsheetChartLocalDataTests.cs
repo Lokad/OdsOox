@@ -99,7 +99,10 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("sparse", true, true)]
     [InlineData("empty-line", true, true)]
     [InlineData("conflicting-paint", true, false)]
-    [InlineData("point-marker", true, false)]
+    [InlineData("point-marker", true, true)]
+    [InlineData("point-marker-with-paint", true, false)]
+    [InlineData("point-marker-repeated", true, false)]
+    [InlineData("two-marker-points", true, false)]
     public async Task ChartLocalCombinationKeepsQualifiedLineMarkers(string shape, bool secondary, bool retained)
     {
         using var source = await LocalCombinationAsync(secondary, false, (document, line) =>
@@ -110,11 +113,21 @@ public sealed class SpreadsheetChartLocalDataTests
                 new XAttribute(Svg + "stroke-width", "0.04cm"),
                 new XAttribute(Svg + "stroke-color", "#993311"),
                 new XAttribute(Draw + "fill-color", shape == "conflicting-paint" ? "#44AA88" : "#993311")));
-            if (shape == "point-marker")
+            if (shape.StartsWith("point-marker", StringComparison.Ordinal) || shape == "two-marker-points")
             {
                 var point = new XElement(OdfChart + "data-point");
-                line.AddFirst(point);
-                SetMarker(SpreadsheetChartTests.StyleProperties(document, point, "PointMarker"), "square");
+                line.AddFirst(new XElement(OdfChart + "data-point"), point);
+                var pointProperties = SpreadsheetChartTests.StyleProperties(document, point, "PointMarker");
+                SetMarker(pointProperties, "square");
+                pointProperties.SetAttributeValue(OdfChart + "symbol-width", "10pt");
+                pointProperties.SetAttributeValue(OdfChart + "symbol-height", "10pt");
+                if (shape == "point-marker-with-paint")
+                {
+                    pointProperties.AddAfterSelf(new XElement(Style + "graphic-properties",
+                        new XAttribute(Svg + "stroke-color", "#336699")));
+                }
+                if (shape == "point-marker-repeated") { point.SetAttributeValue(OdfChart + "repeated", "2"); }
+                if (shape == "two-marker-points") { line.Add(new XElement(point)); }
             }
             if (shape is "sparse" or "empty-line")
             {
@@ -160,6 +173,18 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.Equal("diamond", (string?)marker.Element(C + "symbol")?.Attribute("val"));
         Assert.Equal("8", (string?)marker.Element(C + "size")?.Attribute("val"));
         Assert.Equal("993311", (string?)marker.Element(C + "spPr")?.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        Assert.Empty(columnSeries.Elements(C + "dPt"));
+        if (shape == "point-marker")
+        {
+            var point = Assert.Single(lineSeries.Elements(C + "dPt"));
+            Assert.Equal("1", (string?)point.Element(C + "idx")?.Attribute("val"));
+            var pointMarker = Assert.Single(point.Elements(C + "marker"));
+            Assert.Equal("square", (string?)pointMarker.Element(C + "symbol")?.Attribute("val"));
+            Assert.Equal("10", (string?)pointMarker.Element(C + "size")?.Attribute("val"));
+            Assert.Equal("993311", (string?)pointMarker.Element(C + "spPr")?.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+            Assert.Null(point.Element(C + "spPr"));
+        }
+        else { Assert.Empty(lineSeries.Elements(C + "dPt")); }
         Assert.Equal(secondary, (string?)columns.Elements(C + "axId").Last().Attribute("val")
             != (string?)overlay.Elements(C + "axId").Last().Attribute("val"));
         Assert.Equal(shape == "sparse" ? new[] { "0", "2" } : ["0", "1", "2"], Indices(columnSeries));

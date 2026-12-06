@@ -1651,7 +1651,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (lineSeriesStart.HasValue
                 ? qualifiedLocalColumnLinePlot && (!styledLegend || plainLegendPlot && legendPaint is not null)
                     && secondaryYAxis?.Style?.LinkNumberFormat != true && secondaryYAxis?.Title?.Source is null
-                    && series.All(item => item.Points is null)
+                    && series.All(item => item.Points is null or [{ MarkerInheritsSeriesPaint: true }])
                 : secondaryXAxis is null && secondaryYAxis is null)
             && title?.Source is null && xAxis?.Title?.Source is null && yAxis?.Title?.Source is null
             && (localScatter ? qualifiedLocalScatterPlot && HasLocalScatterAxis(xAxis) && HasLocalScatterAxis(yAxis)
@@ -2724,10 +2724,15 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var area = !circular || style is null ? default : style.NativeFill ??= ReadFill(style.Graphic.Fill);
                 var outline = !circular || style is null ? default : style.NativeStroke ??= ReadStroke(style.Graphic.Stroke, null, default);
                 var offset = circular ? style?.SliceOffset : null;
-                var inheritsMarkerPaint = (localLine || localScatter) && (count == 1 || withinRange == count)
-                    && pointLabel == default && style is not null
-                    && style.Graphic == default && style.Marker is { Kind: MarkerKind.Named, Name: "square" or "diamond" or "circle" }
-                    && HasSupportedLocalMarker(style.Marker);
+                var localOverlay = localBars && overlay;
+                var inheritsMarkerPaint = pointLabel == default && style is { Graphic: var pointPaint, Marker.Kind: MarkerKind.Named }
+                    && pointPaint == default && HasSupportedLocalMarker(style.Marker)
+                    && ((localLine || localScatter) && (count == 1 || withinRange == count)
+                        && style.Marker.Name is ("square" or "diamond" or "circle")
+                        || localOverlay && count == 1 && withinRange == 1 && overlayMarkerColor is not null
+                        && style.Marker.Name is ("square" or "diamond"));
+                if (localOverlay && style is { Marker: var overlayPointMarker }
+                    && overlayPointMarker != default && !inheritsMarkerPaint) { valid = false; }
                 var pointMarker = seriesSupportsMarkers && style is not null ? ReadPointMarker(style, inheritsMarkerPaint) : null;
                 if (area == default && outline == default && offset is null && pointLabel == default && pointMarker is null) { return; }
                 if (withinRange < count) { xml.Unsupported("Chart point styles outside the worksheet value range are omitted."); }
