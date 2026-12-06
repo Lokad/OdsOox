@@ -280,8 +280,10 @@ Loss permission covers local `text:line-number` restarts in explicitly enabled g
 disabled configurations, other margins or formats, skipped empty lines, counted text boxes,
 separators and native role collisions. Qualified single-section Writer documents keep
 dormant interval and offset in an active section. Clear Normal's line-number suppression to resume
-numbering. Caption and Index remain excluded. Other disabled profiles resume with native defaults. Section changes can alter pagination
-and empty-paragraph counts by editor.
+numbering. Caption and Index remain excluded. For an implicit dormant line-number style in
+Writer 26.8, resumed left decimal numbers use the paragraph document default's authored Western
+face, absolute size and text color. Other disabled profiles resume with native defaults. Section
+changes can alter pagination and empty-paragraph counts by editor.
 
 #### Hyphenation
 

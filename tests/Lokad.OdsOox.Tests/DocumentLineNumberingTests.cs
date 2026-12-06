@@ -160,6 +160,12 @@ public sealed class DocumentLineNumberingTests
         static string? Suppression(XElement style) => Property(Assert.IsType<XElement>(style.Element(W + "pPr")), "suppressLineNumbers");
         var normal = Named("Normal");
         var bridge = Named("Line Number Eligible Base");
+        var marker = Assert.IsType<XElement>(Named("Line Number").Element(W + "rPr"));
+        var fonts = Assert.IsType<XElement>(marker.Element(W + "rFonts"));
+        Assert.Equal("Times New Roman", (string?)fonts.Attribute(W + "ascii"));
+        Assert.Equal("Times New Roman", (string?)fonts.Attribute(W + "hAnsi"));
+        Assert.Equal("24", Property(marker, "sz"));
+        Assert.Equal("auto", Property(marker, "color"));
         Assert.Equal("1", Suppression(normal));
         Assert.Equal("0", Suppression(bridge));
         Assert.Equal((string?)normal.Attribute(W + "styleId"), Property(bridge, "basedOn"));

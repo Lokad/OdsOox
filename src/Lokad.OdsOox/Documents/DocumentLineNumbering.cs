@@ -47,7 +47,7 @@ internal sealed class DocumentLineNumbering(bool enabled, bool offsetOmitted, in
         finally { context.Part = previous; }
     }
 
-    public void PrepareDormant(TextStyles styles, bool simpleBody, ConversionContext context)
+    public void PrepareDormant(TextStyles styles, bool simpleBody, bool writerBuiltInProfile, ConversionContext context)
     {
         if (!dormantCandidate) { return; }
         var previous = context.Part;
@@ -56,11 +56,23 @@ internal sealed class DocumentLineNumbering(bool enabled, bool offsetOmitted, in
         {
             if (simpleBody && DormantStyles(styles) is { } normal
                 && styles.Default.Paragraph.SuppressLineNumbers is null
-                && HasOnlyDormantStyleOverrides(styles, normal, context))
+                && HasOnlyDormantStyleOverrides(styles, normal, context, out var hasWriterLineNumberStyle))
             {
                 DormantNormal = normal;
                 context.Unsupported("Line numbering uses an active section to keep its interval and distance while Normal suppresses the labels. Clear line-number suppression on Normal to resume numbering; Caption and Index remain excluded.");
-                Font = styles.TextDefault.ForLabel("1", context);
+                var label = styles.TextDefault.ForLabel("1", context);
+                var paragraph = styles.ParagraphSourceFont(null);
+                // The implicit Writer role uses the paragraph document defaults, independently of Normal.
+                var hasParagraphColor = paragraph.Color is not null || paragraph.AutomaticColor is not null;
+                Font = writerBuiltInProfile && !hasWriterLineNumberStyle && paragraph is { Font: not null, Size: { Relative: false } }
+                    ? label with
+                    {
+                        Font = paragraph.Font,
+                        Size = paragraph.Size,
+                        Color = hasParagraphColor ? paragraph.Color : label.Color,
+                        AutomaticColor = hasParagraphColor ? paragraph.AutomaticColor : label.AutomaticColor
+                    }
+                    : label;
             }
         }
         finally { context.Part = previous; }
@@ -80,15 +92,23 @@ internal sealed class DocumentLineNumbering(bool enabled, bool offsetOmitted, in
             && style.Parent == normal.Key.Name && styles.WordName(style) == role;
     }
 
-    private static bool HasOnlyDormantStyleOverrides(TextStyles styles, TextStyleDefinition normal, ConversionContext context)
+    private static bool HasOnlyDormantStyleOverrides(TextStyles styles, TextStyleDefinition normal, ConversionContext context,
+        out bool hasWriterLineNumberStyle)
     {
+        hasWriterLineNumberStyle = false;
         foreach (var style in styles.Definitions)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var name = styles.WordName(style);
             if (name.Equals(DormantBaseName, StringComparison.OrdinalIgnoreCase)
                 || name.Equals("Line Number", StringComparison.OrdinalIgnoreCase)) { return false; }
-            if (!style.Key.Paragraph || style == normal) { continue; }
+            if (!style.Key.Paragraph)
+            {
+                hasWriterLineNumberStyle |= name.Equals("Line numbering", StringComparison.OrdinalIgnoreCase)
+                    || style.Key.Name.Equals("Line_20_numbering", StringComparison.OrdinalIgnoreCase);
+                continue;
+            }
+            if (style == normal) { continue; }
             if (style.Key is { Scope: TextStyleScope.Named, Name: "Caption" or "Index" }) { continue; }
             if (style.Patch.Paragraph.SuppressLineNumbers is not null) { return false; }
             if (style.Parent != normal.Key.Name &&
