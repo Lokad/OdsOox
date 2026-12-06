@@ -404,13 +404,26 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     [Theory]
     [InlineData("gu", "૧", false, true, "gregorian", true, """[$-7000447]d\ mmmm\ yyyy""")]
     [InlineData("gu", "૧", false, false, "gregorian", false, """[$-447]d" "mmm" "yyyy""")]
-    [InlineData("hi", "१", false, true, "gregorian", false, """[$-439]d" "mmmm" "yyyy""")]
     [InlineData("gu", "૧", false, true, null, false, """[$-447]d" "mmmm" "yyyy""")]
     [InlineData("gu", "૧", true, true, "gregorian", false, """[$-447]dd" "mmmm" "yyyy""")]
     public Task GujaratiLongMonthNamesRequireTheExactGregorianPicture(string language, string digit, bool paddedDay,
         bool longMonth, string? monthCalendar, bool qualified, string expected)
+        => AssertIndicLongMonthPicture(language, digit, paddedDay, longMonth, monthCalendar, expected, qualified,
+            "Excel can spell Gregorian month names differently in this Gujarati date picture.");
+
+    [Theory]
+    [InlineData(false, true, "gregorian", true, """[$-4000439]d\ mmmm\ yyyy""")]
+    [InlineData(false, false, "gregorian", false, """[$-439]d" "mmm" "yyyy""")]
+    [InlineData(false, true, null, false, """[$-439]d" "mmmm" "yyyy""")]
+    [InlineData(true, true, "gregorian", false, """[$-439]dd" "mmmm" "yyyy""")]
+    public Task HindiLongMonthNamesRequireTheExactGregorianPicture(bool paddedDay, bool longMonth, string? monthCalendar,
+        bool qualified, string expected)
+        => AssertIndicLongMonthPicture("hi", "१", paddedDay, longMonth, monthCalendar, expected, qualified,
+            "Excel can spell Gregorian month names differently in this Hindi date picture.");
+
+    private static Task AssertIndicLongMonthPicture(string language, string digit, bool paddedDay, bool longMonth,
+        string? monthCalendar, string expected, bool qualified, string monthNameLoss)
     {
-        const string monthNameLoss = "Excel can spell Gregorian month names differently in this Gujarati date picture.";
         static string Width(bool padded) => padded ? "number:style=\"long\"" : "";
         var calendar = monthCalendar is null ? "" : $"number:calendar=\"{monthCalendar}\"";
         var fields = $"""

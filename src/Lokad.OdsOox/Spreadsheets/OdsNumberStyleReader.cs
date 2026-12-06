@@ -805,14 +805,14 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var indicMeridiemClock = !chart && truncate && fill is null && (kind, digits, locale, mainCode) is
                 ((NumberFormatKind.Time, DigitSystem.Devanagari, "439", minuteClock + trailingPeriod or leadingPeriod + minuteClock)
                 or (NumberFormatKind.Time, DigitSystem.Bengali, BengaliBangladeshLocale, minuteClock + trailingPeriod));
-            const string gujaratiLongMonth = @"d\ mmmm\ yyyy";
+            const string indicLongMonth = @"d\ mmmm\ yyyy";
             var gregorianDate = kind == NumberFormatKind.Date && explicitGregorianOnly && fill is null
                 ? (mainCode, locale) switch
                 {
                     ("""yyyy"-"mm"-"dd""", _) => @"yyyy\-mm\-dd",
                     ("""dd"/"mm"/"yyyy""", "439" or "445") => @"dd\/mm\/yyyy",
                     ("""d"/"m"/"yyyy""", "447" or BengaliBangladeshLocale) => @"d\/m\/yyyy",
-                    ("""d" "mmmm" "yyyy""", "447") when !chart => gujaratiLongMonth,
+                    ("""d" "mmmm" "yyyy""", "439" or "447") when !chart => indicLongMonth,
                     _ => null
                 }
                 : null;
@@ -838,8 +838,11 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 if (gregorianDate is not null)
                 {
                     mainCode = gregorianDate;
-                    if (gregorianDate == gujaratiLongMonth)
-                    { context.Unsupported("Excel can spell Gregorian month names differently in this Gujarati date picture."); }
+                    if (gregorianDate == indicLongMonth)
+                    {
+                        var language = digits == DigitSystem.Devanagari ? "Hindi" : "Gujarati";
+                        context.Unsupported($"Excel can spell Gregorian month names differently in this {language} date picture.");
+                    }
                 }
                 else if (indicMeridiemClock)
                 {
