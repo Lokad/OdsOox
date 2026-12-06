@@ -763,9 +763,10 @@ internal sealed class SpreadsheetStyles : IDisposable
                 if (path[index].Patch.Font.Latin.Bold is not null) { westernBoldOwner = path[index]; }
                 path[index].WesternBoldOwner = westernBoldOwner;
             }
+            var shared = ReferenceEquals(inherited, declared);
             inherited = inherited.Overlay(path[index].Patch);
             path[index].Resolved = inherited;
-            declared = declared.Overlay(path[index].Patch);
+            declared = shared ? inherited : declared.Overlay(path[index].Patch);
             path[index].Declared = declared;
             path[index].Visiting = false;
         }
