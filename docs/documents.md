@@ -968,7 +968,8 @@ paragraph restores prior properties and can yield separate run and mark revision
   under one review. The first and empty join follow the surviving style. Only the
   second paragraph can differ in named alignment, left indent and spacing before.
   It can also retain a named positive trailing indent as its sole difference when
-  the survivor has no trailing indent.
+  the survivor has no trailing indent. The same trailing-indent profile keeps
+  two independent named interior paragraphs in a three-paragraph deletion.
 - **Moves.** One plain body paragraph can cross its immediate neighbor. Source
   point and full destination share identity, text and attribution. Both paragraphs
   need Default or Writer Standard, up to 512 printable ASCII characters with single

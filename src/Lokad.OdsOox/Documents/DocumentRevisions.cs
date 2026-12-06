@@ -36,7 +36,7 @@ internal sealed record DeletedParagraphs(OdtSourceSnapshot Source, int Count, bo
     public HistoricalNoteKinds HistoricalNotes { get; init; }
 }
 
-internal readonly record struct StyledDeletionInterior(TextStyleDefinition Paragraph, TextStyleDefinition Join);
+internal readonly record struct StyledDeletionInterior(TextStyleDefinition Paragraph, TextStyleDefinition Join, TextStyleDefinition? SecondParagraph);
 internal sealed record DeletedNumberedItem(string ListStyle, string? ParagraphStyle, int? Restart);
 internal sealed record TerminalDeletion(XmlSourcePosition Previous, RevisionSource? Next);
 
@@ -787,6 +787,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             var plain = tableRowCellNames.Contains(name); DeletedNumberedItem? numbered = null;
             var styled = document is null && !plain && !IsMoved(name);
             TextStyleDefinition? inner = null;
+            TextStyleDefinition? second = null;
             TextStyleDefinition? join = null;
             if (!replay.Reader.IsEmptyElement)
             {
@@ -801,16 +802,38 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         else
                         {
                             plain = false;
-                            var style = styled && count <= 3 && replay.Is(OdfPackage.Text, "p")
+                            var style = styled && count <= 4 && replay.Is(OdfPackage.Text, "p")
                                 && replay.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null
                                 ? styles.Find(true, replay.Reader.GetAttribute("style-name", OdfPackage.Text), false)
                                 : null;
                             if (style is { Key.Scope: TextStyleScope.Named })
                             {
-                                styled = count == 3 ? await ReadEmptyDeletedJoinAsync(replay).ConfigureAwait(false)
-                                    : await ReadPlainDeletedTextAsync(replay).ConfigureAwait(false);
-                                if (styled && count == 2) { inner = style; }
-                                if (styled && count == 3) { join = style; }
+                                if (count < 3)
+                                {
+                                    styled = await ReadPlainDeletedTextAsync(replay).ConfigureAwait(false);
+                                    if (styled && count == 2) { inner = style; }
+                                }
+                                else if (count == 3)
+                                {
+                                    var paragraphDepth = replay.Reader.Depth;
+                                    if (replay.Reader.IsEmptyElement)
+                                    { join = style; }
+                                    else if (!await replay.ReadAsync().ConfigureAwait(false))
+                                    { styled = false; }
+                                    else if (replay.Reader.NodeType == XmlNodeType.EndElement && replay.Reader.Depth == paragraphDepth)
+                                    { join = style; }
+                                    else
+                                    {
+                                        styled = await ReadPlainDeletedTextBodyAsync(replay, paragraphDepth).ConfigureAwait(false);
+                                        if (styled) { second = style; }
+                                    }
+                                }
+                                else
+                                {
+                                    styled = second is not null && await ReadEmptyDeletedJoinAsync(replay).ConfigureAwait(false);
+                                    if (styled) { join = style; }
+                                    else if (second is null) { await replay.SkipElementAsync().ConfigureAwait(false); }
+                                }
                             }
                             else
                             {
@@ -831,7 +854,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             }
             if (numbered is not null && count != 0) { supported = false; context.Unsupported(UnsupportedDeletedBlock); }
             return (numbered is null ? count : 1, supported, numbered is null && plain && count == 1, numbered,
-                styled && count == 3 && inner is not null && join is not null ? new(inner, join) : null);
+                styled && count is 3 or 4 && inner is not null && join is not null ? new(inner, join, second) : null);
         }
     }
 

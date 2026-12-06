@@ -149,6 +149,44 @@ public sealed class DocumentDeletionBoundaryTests
         });
     }
 
+    [Fact]
+    public async Task ThreeDeletedParagraphsKeepBothNamedTrailingIndents()
+    {
+        var deleted = AddSecondInterior(StyledDeletionBody);
+        using var source = Package(Content(StyledSurvivor, Deletion(deleted), null), "", TwoTrailingIndentStyles(""));
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(source), path =>
+        {
+            var history = DocumentRevisionHistory.Read(path);
+            Assert.Empty(history.Errors);
+            Assert.Equal(["Survivor."], history.AcceptedParagraphs);
+            Assert.Equal(["First historical paragraph.", "Inner historical paragraph.", "Another inner paragraph.", "Survivor."],
+                history.RejectedParagraphs);
+            using var zip = ZipFile.OpenRead(path);
+            var paragraphs = Read(zip, "word/document.xml").Descendants(W + "p").ToArray();
+            Assert.Equal(4, paragraphs.Length);
+            var styles = Read(zip, "word/styles.xml");
+            var inner = paragraphs.Skip(1).Take(2).Select(paragraph => paragraph.Element(W + "pPr")!).ToArray();
+            Assert.All(inner, properties => Assert.Null(properties.Element(W + "ind")));
+            var applied = inner.Select(properties => properties.Element(W + "pStyle")?.Attribute(W + "val")?.Value).ToArray();
+            Assert.NotEqual(applied[0], applied[1]);
+            var indents = applied.Select(id => Assert.Single(styles.Descendants(W + "style"), p => p.Attribute(W + "styleId")?.Value == id))
+                .Select(style => style.Element(W + "pPr")?.Element(W + "ind"));
+            Assert.Equal(["1440", "720"], indents.Select(indent => indent?.Attribute(W + "right")?.Value ?? indent?.Attribute(W + "end")?.Value));
+        });
+    }
+
+    private static string AddSecondInterior(string deleted)
+        => deleted.Replace("""<text:p text:style-name="Survivor"/>""",
+            """<text:p text:style-name="AnotherInner">Another inner paragraph.</text:p><text:p text:style-name="Survivor"/>""",
+            StringComparison.Ordinal);
+
+    private static string TwoTrailingIndentStyles(string secondExtra)
+        => TrailingIndentStyles("").Replace("</office:styles>",
+            """
+            <style:style style:name="AnotherInner" style:family="paragraph">
+                <style:paragraph-properties fo:text-align="start" fo:margin-left="3cm" fo:margin-top="2cm" fo:margin-right="0.5in"
+            """ + secondExtra + "/></style:style></office:styles>", StringComparison.Ordinal);
+
     private static string TrailingIndentStyles(string other)
         => StyledDeletionStyles.Replace("""fo:text-align="center" fo:margin-left="2cm" fo:margin-top="1cm"/>""",
             "fo:text-align=\"start\" fo:margin-left=\"3cm\" fo:margin-top=\"2cm\" fo:margin-right=\"1in\"" + other + "/>",
@@ -160,6 +198,8 @@ public sealed class DocumentDeletionBoundaryTests
     [InlineData("reused-change")]
     [InlineData("different-run-format")]
     [InlineData("trailing-indent-with-bottom-margin")]
+    [InlineData("second-interior-with-bottom-margin")]
+    [InlineData("four-deleted-paragraphs")]
     public async Task UnqualifiedInnerParagraphStylesRetainTheLossDiagnostic(string boundary)
     {
         var current = StyledSurvivor;
@@ -172,6 +212,16 @@ public sealed class DocumentDeletionBoundaryTests
             case "reused-change": current += current; break;
             case "trailing-indent-with-bottom-margin":
                 styles = TrailingIndentStyles(" fo:margin-bottom=\"0.05in\"");
+                break;
+            case "second-interior-with-bottom-margin":
+                historical = AddSecondInterior(historical);
+                styles = TwoTrailingIndentStyles(" fo:margin-bottom=\"0.05in\"");
+                break;
+            case "four-deleted-paragraphs":
+                historical = AddSecondInterior(historical).Replace("""<text:p text:style-name="Survivor"/>""",
+                    """<text:p text:style-name="Survivor">One more deleted paragraph.</text:p><text:p text:style-name="Survivor"/>""",
+                    StringComparison.Ordinal);
+                styles = TwoTrailingIndentStyles("");
                 break;
             case "different-run-format":
                 styles = styles.Replace("""fo:margin-top="1cm"/>""", """fo:margin-top="1cm"/><style:text-properties fo:font-weight="bold"/>""", StringComparison.Ordinal);

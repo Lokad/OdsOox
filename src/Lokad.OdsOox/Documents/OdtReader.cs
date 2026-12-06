@@ -1527,7 +1527,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     var interior = leading && xml.Reader.Depth == 4 && body.StyledInterior is { } styled
                         && source.PointUses == 1 && CurrentRevisions.ActiveCount == 0 && CurrentRevisions.HasSingleDeletionAnchor(current.Position)
                         && !stylesDocument && noteBody is null && !textBoxStory && cellDepth == 0 && !suppressIdentities
-                        ? StyledDeletionContinuation(styled, current) : null;
+                        ? StyledDeletionContinuations(styled, current) : default;
                     var priorInsertion = source.PriorInsertion;
                     if (priorInsertion is not null)
                     {
@@ -1638,20 +1638,30 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         finally { deletionBody = previous; }
     }
 
-    private ParagraphContinuation? StyledDeletionContinuation(StyledDeletionInterior styled, ParagraphContinuation current)
+    private (ParagraphContinuation? First, ParagraphContinuation? Second) StyledDeletionContinuations(
+        StyledDeletionInterior styled, ParagraphContinuation current)
     {
-        if (current.Style != styled.Join.Id || current.Style == styled.Paragraph.Id || current.Heading || current.List is not null
+        var first = StyledDeletionContinuation(styled.Paragraph, styled.Join, current);
+        if (styled.SecondParagraph is not { } secondStyle) { return (first, null); }
+        var second = StyledDeletionContinuation(secondStyle, styled.Join, current);
+        return first is { UseStyleIndents: true } && second is { UseStyleIndents: true } && first.Value.Style != second.Value.Style
+            ? (first, second) : default;
+    }
+
+    private ParagraphContinuation? StyledDeletionContinuation(TextStyleDefinition style, TextStyleDefinition join, ParagraphContinuation current)
+    {
+        if (current.Style != join.Id || current.Style == style.Id || current.Heading || current.List is not null
             || current.Format.ControlsLayout || current.Format.Paragraph.ContextualSpacing == true || current.MarkFont is not null
             || current.PageBreak || current.Ending is not null || inherited != WordStyleFormat.Empty)
         { return null; }
 
-        var historical = styles.ParagraphFormat(styled.Paragraph);
+        var historical = styles.ParagraphFormat(style);
         var live = current.Format.Paragraph;
         var paragraph = historical.Paragraph;
         // Only the measured paragraph geometry may differ. The existing deleted
         // text stream still uses the survivor's run defaults and revision owner.
         var keepsNamedTrailingIndent = paragraph.Right is > 0 && live.Right is null or 0
-            && styled.Paragraph.Patch.Paragraph.Right == paragraph.Right
+            && style.Patch.Paragraph.Right == paragraph.Right
             && historical with { Paragraph = paragraph with { Right = live.Right } } == current.Format;
         if (!keepsNamedTrailingIndent
             && historical with { Paragraph = paragraph with { Alignment = live.Alignment, Left = live.Left, Before = live.Before } } != current.Format)
@@ -1660,16 +1670,16 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         return current with
         {
             Format = historical,
-            Style = styled.Paragraph.Id,
+            Style = style.Id,
             NativeBase = paragraph,
-            Margins = DirectMargins(paragraph, true, paragraph, styled.Paragraph, styled.Paragraph),
+            Margins = DirectMargins(paragraph, true, paragraph, style, style),
             UseStyleIndents = keepsNamedTrailingIndent
         };
     }
 
     private async Task WriteDeletedInlineAsync(RevisionSource source, DeletedParagraphs body, XmlWriter writer, WordParagraph history,
         ParagraphContinuation current, XmlSourcePosition position, bool plainHistoricalFragment, CrossingCommentStarts? crossingComments,
-        ParagraphContinuation? interior, RevisionAttribution? priorInsertion, RevisionSource? priorFormatting, HistoricalNoteKinds historicalNotes)
+        (ParagraphContinuation? First, ParagraphContinuation? Second) interior, RevisionAttribution? priorInsertion, RevisionSource? priorFormatting, HistoricalNoteKinds historicalNotes)
     {
         var previous = deletionBody; deletionBody = source;
         try
@@ -1761,7 +1771,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         }
         finally { deletionBody = previous; }
 
-        ParagraphContinuation PropertiesAt(int index) => index == 1 && interior is { } original ? original : current;
+        ParagraphContinuation PropertiesAt(int index) => index switch
+        {
+            1 => interior.First ?? current,
+            2 => interior.Second ?? current,
+            _ => current
+        };
     }
 
     private readonly record struct ParagraphContinuation(XmlSourcePosition Position, WordStyleFormat Format, string? Style, WordListParagraph? List,
