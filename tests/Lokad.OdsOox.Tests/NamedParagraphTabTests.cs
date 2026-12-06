@@ -330,6 +330,95 @@ public sealed class NamedParagraphTabTests
     }
 
     [Theory]
+    [InlineData("footnote", "1", 45, true)]
+    [InlineData("endnote", "i", 45, true)]
+    [InlineData("footnote", "1", 0, false)]
+    [InlineData("endnote", "i", 100, false)]
+    public async Task NoteTabOwnerKeepsItsOwnTrailingIndentAndIndependentInheritedIndents(
+        string kind, string citation, int trailing, bool inherits)
+    {
+        var named = $"""
+            <style:default-style style:family="paragraph">
+              <style:paragraph-properties text:relative-tab-stop-position="false"/>
+            </style:default-style>
+            <style:style style:name="Standard" style:family="paragraph"/>
+            <style:style style:name="Indents" style:family="paragraph" style:parent-style-name="Standard">
+              <style:paragraph-properties fo:margin-left="36pt" fo:margin-right="18pt" fo:text-indent="9pt"/>
+            </style:style>
+            <style:style style:name="Bridge" style:family="paragraph" style:parent-style-name="Indents"/>
+            <style:style style:name="Near" style:family="paragraph" style:parent-style-name="Bridge"/>
+            <style:style style:name="Third" style:family="paragraph" style:parent-style-name="Near"/>
+            <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="Third">
+              <style:paragraph-properties fo:margin-right="{trailing}pt">
+                <style:tab-stops>
+                  <style:tab-stop style:position="72pt"/>
+                  <style:tab-stop style:position="168pt" style:type="center" style:leader-text="."/>
+                </style:tab-stops>
+              </style:paragraph-properties>
+            </style:style>
+            <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner"/>
+            """;
+        const string page = """
+            <office:automatic-styles><style:page-layout style:name="Page">
+              <style:page-layout-properties fo:page-width="360pt" fo:page-height="612pt" fo:margin="48pt"/>
+            </style:page-layout></office:automatic-styles>
+            <office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Page"/></office:master-styles>
+            """;
+        const string noteBody = """
+            <text:p text:style-name="Owner">citation<text:tab/>mid<text:tab/>right</text:p>
+            <text:p text:style-name="Owner">owner<text:tab/>mid<text:tab/>right</text:p>
+            <text:p text:style-name="Child">child<text:tab/>mid<text:tab/>right</text:p>
+            """;
+        var note = TextDocumentNoteTests.Note(kind, citation, noteBody, "");
+        using var source = Package("<text:p>call" + note + "</text:p>", "", "<office:styles>" + named + "</office:styles>" + page);
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var story = Read(zip, $"word/{kind}s.xml");
+        var owner = Style(styles, "Owner");
+        var child = Style(styles, "Child");
+        var original = Style(styles, "Indents");
+        var sections = new[] { "Indents", "Bridge", "Near", "Third", "Owner", "Child" };
+        for (var index = 1; index < sections.Length; index++)
+        {
+            var parent = Style(styles, sections[index - 1]);
+            var descendant = Style(styles, sections[index]);
+            Assert.Equal(Id(parent), Val(descendant.Element(W + "basedOn")));
+        }
+        var tabStops = new[] { "left:1440", "center:3360" };
+        Assert.Equal(tabStops, TabStops(owner));
+        Assert.Equal("dot", (string?)Assert.Single(owner.Descendants(W + "tab"), n => Val(n) == "center").Attribute(W + "leader"));
+        var first = NoteParagraph("citation");
+        Assert.Equal(tabStops, TabStops(first));
+        Assert.Equal("720", (string?)Indent(first)?.Attribute(W + "left"));
+        var ownerParagraph = NoteParagraph("owner");
+        var childParagraph = NoteParagraph("child");
+        Assert.Equal(Id(owner), Binding(ownerParagraph));
+        Assert.Equal(Id(child), Binding(childParagraph));
+        Assert.Equal(inherits ? [] : tabStops, TabStops(ownerParagraph));
+        Assert.Equal(inherits ? [] : tabStops, TabStops(childParagraph));
+        Assert.Equal(inherits ? [] : tabStops, TabStops(child));
+        var twips = (trailing * 20).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(twips, (string?)Indent(first)?.Attribute(W + "right"));
+        Assert.Equal(twips, (string?)Indent(owner)?.Attribute(W + "right"));
+        if (inherits)
+        {
+            Assert.Equal("720", (string?)Indent(original)?.Attribute(W + "left"));
+            Assert.Equal("360", (string?)Indent(original)?.Attribute(W + "right"));
+            Assert.Equal("180", (string?)Indent(original)?.Attribute(W + "firstLine"));
+            Assert.Equal(W + "right", Assert.Single(Assert.IsType<XElement>(Indent(owner)).Attributes()).Name);
+            Assert.All(sections[1..4], name => Assert.Null(Indent(Style(styles, name))));
+            Assert.All(new[] { child, ownerParagraph, childParagraph }, node => Assert.Null(Indent(node)));
+        }
+        else
+        {
+            Assert.Equal(twips, (string?)Indent(childParagraph)?.Attribute(W + "right"));
+        }
+
+        XElement NoteParagraph(string label) => story.Descendants(W + "p").Single(p => Text(p) == label + "\tmid\tright");
+        static XElement? Indent(XElement node) => node.Element(W + "pPr")?.Element(W + "ind");
+    }
+
+    [Theory]
     [InlineData("left", 300, true)]
     [InlineData("right", 300, false)]
     [InlineData("left", 150, false)]

@@ -865,10 +865,24 @@ internal sealed class TextStyles : IDisposable
                 Tabs: [{ Alignment: "left", Leader: "none", Position: > 0 }]
                     or [{ Alignment: "left", Leader: "none", Position: > 0 }, { Alignment: "center", Leader: "dot", Position: > 0 }] }
             || definition is not { NamedTabOwner: { NamedTabIndentAncestor: { } indentOwner,
-                Patch.Paragraph: { Left: null, Right: null, FirstLine: null } } tabOwner }
+                Patch.Paragraph: { Left: null, FirstLine: null } } tabOwner }
             || !HasPlainBridges(tabOwner, indentOwner,
                 use == NamedBridgedTabUse.ExistingNote && format.Paragraph.Tabs is { Count: 2 } ? 3 : 2))
         { return false; }
+
+        if (tabOwner.Patch.Paragraph.Right is { } tabOwnerRight)
+        {
+            // Keep the trailing indent on the tab owner and the other indents on its ancestor.
+            return use == NamedBridgedTabUse.ExistingNote && tabOwnerRight > 0
+                && format.Paragraph is { Left: > 0 and var leadingIndent, FirstLine: > 0 and var firstIndent,
+                    Tabs: [var firstOwnerStop, var lastOwnerStop] }
+                && leadingIndent + (long)firstIndent < firstOwnerStop.Position
+                && lastOwnerStop.Position < (long)noteTextWidth - tabOwnerRight
+                && tabOwner.Patch == WordStyleFormat.Empty with
+                { Paragraph = new() { Right = tabOwnerRight, Tabs = tabOwner.Patch.Paragraph.Tabs } }
+                && (definition == tabOwner || definition.Parent == tabOwner.Key.Name && definition.Patch == WordStyleFormat.Empty)
+                && UseNamedTabs(definition, format);
+        }
 
         if (definition == tabOwner) { return format.Paragraph is { Right: > 0, FirstLine: > 0 } && UseNamedTabs(definition, format); }
         if (definition.Parent != tabOwner.Key.Name) { return false; }

@@ -323,6 +323,8 @@ Custom stops replace inherited sets, including empty resets. The default origin 
 Footnote and endnote continuations need three positive indents and an outer-margin left stop
 without a leader. An optional second stop is centered with a dot leader. One or two plain named
 styles can connect the indent and tab owners. Existing notes with paired stops allow three.
+An existing note can keep a positive trailing indent on the paired-tab owner when the leading
+and first-line indents come from the separate ancestor and both stops fit.
 
 The immediate child can set bold, italic or opaque color. Plain Latin text follows edits to
 all three when the child sets them together and ancestors have no bold or italic. In existing
