@@ -91,6 +91,12 @@ public sealed class NamedParagraphTabTests
     [InlineData("endnote", "i", "two-bridges", true)]
     [InlineData("footnote", "1", "masked-bridge", false)]
     [InlineData("endnote", "i", "three-bridges", false)]
+    [InlineData("footnote", "1", "paired-three-bridges", true)]
+    [InlineData("endnote", "i", "paired-three-bridges", true)]
+    [InlineData("footnote", "1", "paired-three-combined", true)]
+    [InlineData("endnote", "i", "paired-three-combined-zero", true)]
+    [InlineData("footnote", "1", "paired-three-masked", false)]
+    [InlineData("endnote", "i", "paired-four-bridges", false)]
     [InlineData("footnote", "1", "paired", true)]
     [InlineData("endnote", "i", "paired", true)]
     [InlineData("footnote", "1", "paired-child-first", true)]
@@ -133,17 +139,24 @@ public sealed class NamedParagraphTabTests
             ownerParent = "Near";
             var patch = profile == "masked-bridge" ? """<style:paragraph-properties fo:margin-right="27pt"/>""" : "";
             extra = $"""<style:style style:name="Near" style:family="paragraph" style:parent-style-name="Bridge">{patch}</style:style>""";
-            if (profile == "three-bridges")
+            if (profile is "three-bridges" or "paired-three-bridges" or "paired-three-combined"
+                or "paired-three-combined-zero" or "paired-three-masked" or "paired-four-bridges")
             {
                 ownerParent = "Third";
-                extra += """<style:style style:name="Third" style:family="paragraph" style:parent-style-name="Near"/>""";
+                var third = profile == "paired-three-masked" ? """<style:paragraph-properties fo:margin-right="27pt"/>""" : "";
+                extra += $"""<style:style style:name="Third" style:family="paragraph" style:parent-style-name="Near">{third}</style:style>""";
+                if (profile == "paired-four-bridges")
+                {
+                    ownerParent = "Fourth";
+                    extra += """<style:style style:name="Fourth" style:family="paragraph" style:parent-style-name="Third"/>""";
+                }
             }
         }
         var childIndent = profile switch
         {
             "paired-child-first" or "paired-child-replacement" or "paired-trailing-combined"
-                or "paired-combined-zero-trailing" or "paired-combined-past-stop" => 12,
-            "paired-child-zero" or "paired-combined-zero" or "paired-combined-zero-firstline" => 0,
+                or "paired-combined-zero-trailing" or "paired-combined-past-stop" or "paired-three-combined" => 12,
+            "paired-child-zero" or "paired-combined-zero" or "paired-combined-zero-firstline" or "paired-three-combined-zero" => 0,
             "paired-combined-equal-firstline" => 9,
             "paired-child-past-stop" => 60,
             _ => (int?)null,
@@ -153,8 +166,8 @@ public sealed class NamedParagraphTabTests
         var childTrailing = profile switch
         {
             "paired-trailing-local" or "paired-trailing-combined" or "paired-combined-zero-firstline"
-                or "paired-combined-equal-firstline" => 45,
-            "paired-trailing-zero" or "paired-combined-zero" or "paired-combined-zero-trailing" => 0,
+                or "paired-combined-equal-firstline" or "paired-three-combined" => 45,
+            "paired-trailing-zero" or "paired-combined-zero" or "paired-combined-zero-trailing" or "paired-three-combined-zero" => 0,
             "paired-trailing-past-stop" or "paired-combined-past-stop" => 100,
             _ => (int?)null,
         };
@@ -242,11 +255,17 @@ public sealed class NamedParagraphTabTests
                 Assert.Equal(childIndent is not null && childTrailing is not null ? 2 : 1, indentation.Attributes().Count());
             }
             else { Assert.Null(Indent(child)); }
-            if (ownerParent == "Near")
+            if (ownerParent is "Near" or "Third")
             {
                 var near = Style(styles, "Near");
                 Assert.Equal(Id(bridge), Val(near.Element(W + "basedOn")));
                 Assert.Null(Indent(near));
+                if (ownerParent == "Third")
+                {
+                    var third = Style(styles, "Third");
+                    Assert.Equal(Id(near), Val(third.Element(W + "basedOn")));
+                    Assert.Null(Indent(third));
+                }
             }
         }
 

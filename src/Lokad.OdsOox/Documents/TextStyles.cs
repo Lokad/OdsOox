@@ -862,11 +862,8 @@ internal sealed class TextStyles : IDisposable
                     or [{ Alignment: "left", Leader: "none", Position: > 0 }, { Alignment: "center", Leader: "dot", Position: > 0 }] }
             || definition is not { NamedTabOwner: { NamedTabIndentAncestor: { } indentOwner,
                 Patch.Paragraph: { Left: null, Right: null, FirstLine: null } } tabOwner }
-            || FindNamed(true, tabOwner.Parent) is not { Parent: { } bridgeParent } bridge
-            || bridge.Patch != WordStyleFormat.Empty
-            || bridgeParent != indentOwner.Key.Name
-                && !(FindNamed(true, bridgeParent) is { } outerBridge && outerBridge.Parent == indentOwner.Key.Name
-                    && outerBridge.Patch == WordStyleFormat.Empty))
+            || !HasPlainBridges(tabOwner, indentOwner,
+                use == NamedBridgedTabUse.ExistingNote && format.Paragraph.Tabs is { Count: 2 } ? 3 : 2))
         { return false; }
 
         if (definition == tabOwner) { return format.Paragraph is { Right: > 0, FirstLine: > 0 } && UseNamedTabs(definition, format); }
@@ -906,6 +903,18 @@ internal sealed class TextStyles : IDisposable
         return format.Paragraph is { Right: > 0, FirstLine: > 0 }
             && (keepLocalMargins || definition.Patch == WordStyleFormat.Empty || PassesNamedTabIndents(definition))
             && UseNamedTabs(definition, format, keepLocalMargins, NamedTabChildIndent.None);
+
+        bool HasPlainBridges(TextStyleDefinition style, TextStyleDefinition indentOwner, int limit)
+        {
+            for (var depth = 1; depth <= limit; depth++)
+            {
+                if (FindNamed(true, style.Parent) is not { Parent: { } parent } bridge
+                    || bridge.Patch != WordStyleFormat.Empty) { return false; }
+                if (parent == indentOwner.Key.Name) { return true; }
+                style = bridge;
+            }
+            return false;
+        }
     }
 
     public bool UseNamedNoteEmphasis(TextStyleDefinition? definition, WordRunFormat format)
