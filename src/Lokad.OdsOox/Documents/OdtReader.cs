@@ -850,12 +850,15 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 || definition.InheritsNamedLine && nativeBase.LineSpacing == minimum)
             && markFont is null && layouts.SingleSection && layouts.Final?.Page.LinePitch is null
             && TextStyles.SupportsNamedLineGeometry(format);
+        var hasNamedCellMargins = definition is { Key.Scope: TextStyleScope.Named, PlainNamedLineChild: true,
+            InheritsNamedLine: true, Patch.Paragraph: { Before: > 0, After: 0, ContextualSpacing: false } }
+            && definition == nativeDefinition && margins is (null, null);
         var inheritsNamedCellLine = ordinaryCell && !pages.HasUnmappedPageWritingMode && markFont is null
             && layouts.SingleSection && layouts.Final?.Page.LinePitch is null
             && format.Paragraph.LineSpacing is { Rule: WordLineSpacingRule.Exact, HasCompetingLeading: false } cellLine
             && nativeBase.LineSpacing == cellLine && definition is { Key.Scope: TextStyleScope.Named, HasNamedFixedLineChain: true }
             && (definition.Patch.Paragraph.LineSpacing == cellLine
-                || definition.InheritsNamedLine && definition.Patch == WordStyleFormat.Empty);
+                || definition.InheritsNamedLine && (definition.Patch == WordStyleFormat.Empty || hasNamedCellMargins));
         var inheritsNamedNoteMargins = false;
         var inheritsNamedLine = inheritsNamedMinimum || inheritsNamedCellLine
             || ordinaryNoteContinuation && !pages.HasUnmappedPageWritingMode && markFont is null && layouts.Final?.Page.LinePitch is null
@@ -914,7 +917,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             UsesNamedGridSnap = usesNamedGridSnap,
             UsesNamedTabs = usesNamedTabs || ordinaryBody && !pages.HasUnmappedPageWritingMode && HasWriterBuiltInStyleProfile
                 && WriterBodyFormattingDefaults.KeepsAbsoluteHangingTab(styles, definition, format),
-            InheritsNamedContextualSpacing = inheritsNamedNoteMargins || inheritsNamedGridMargins,
+            InheritsNamedContextualSpacing = inheritsNamedNoteMargins || inheritsNamedGridMargins
+                || inheritsNamedCellLine && hasNamedCellMargins,
             HasLocalGlyphAlignment = nativeDefinition != definition && definition?.Patch.Paragraph.GlyphAlignment is not null,
             ExtendedCommentId = currentComment is { } comment && comment.ExtendedParagraph == xml.ParagraphPosition ? comment.Id : null
         };

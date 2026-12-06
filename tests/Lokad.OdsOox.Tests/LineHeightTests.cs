@@ -596,6 +596,7 @@ public sealed class LineHeightTests
                 <table:table-cell>
                   <text:p text:style-name="Pitch">cell owner<text:line-break/>owner next</text:p>
                   <text:p text:style-name="Child">cell child</text:p>
+                  <text:p text:style-name="MarginChild">child margin</text:p>
                 </table:table-cell>
                 <table:table-cell>
                   <text:p text:style-name="Peer">cell peer</text:p>
@@ -622,6 +623,9 @@ public sealed class LineHeightTests
                 <style:paragraph-properties fo:line-height="24pt"/>
               </style:style>
               <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Pitch"/>
+              <style:style style:name="MarginChild" style:family="paragraph" style:parent-style-name="Pitch">
+                <style:paragraph-properties fo:margin-top="5pt" fo:margin-bottom="0pt" style:contextual-spacing="false"/>
+              </style:style>
               <style:style style:name="Peer" style:family="paragraph">
                 <style:paragraph-properties fo:line-height="30pt"/>
               </style:style>
@@ -641,6 +645,10 @@ public sealed class LineHeightTests
         var owner = FindStyle(styles, "Pitch");
         var child = FindStyle(styles, "Child");
         var peer = FindStyle(styles, "Peer");
+        var marginChild = FindStyle(styles, "MarginChild").Element(W + "pPr");
+        Assert.Equal("100", (string?)marginChild?.Element(W + "spacing")?.Attribute(W + "before"));
+        Assert.Equal("0", (string?)marginChild?.Element(W + "spacing")?.Attribute(W + "after"));
+        Assert.Equal("0", (string?)marginChild?.Element(W + "contextualSpacing")?.Attribute(W + "val"));
         Assert.Equal("480", Line(owner));
         Assert.Null(Line(child));
         Assert.Equal("600", Line(peer));
@@ -648,9 +656,11 @@ public sealed class LineHeightTests
 
         var document = Read(zip, "word/document.xml");
         var selected = document.Descendants(W + "p").Where(p => p.Descendants(W + "t").Any()).ToArray();
-        Assert.Equal(new[] { null, fixedWidth ? null : "480", fixedWidth ? null : "480", fixedWidth ? null : "600", "480", "240" },
+        Assert.Equal(new[] { null, fixedWidth ? null : "480", fixedWidth ? null : "480", fixedWidth ? null : "480", fixedWidth ? null : "600", "480", "240" },
             selected.Select(Line));
         Assert.Equal((string?)child.Attribute(W + "styleId"), (string?)selected[2].Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val"));
+        Assert.Equal(fixedWidth ? null : "0",
+            (string?)selected[3].Element(W + "pPr")?.Element(W + "contextualSpacing")?.Attribute(W + "val"));
         Assert.Equal("auto", (string?)selected[^1].Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "lineRule"));
 
         static string? Line(XElement owner) => (string?)owner.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "line");
