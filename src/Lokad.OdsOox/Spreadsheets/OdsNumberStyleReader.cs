@@ -106,6 +106,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var persianDate = kind == NumberFormatKind.Date && locale == PersianLocale;
         var arabic = IsArabicLocale(locale);
         var digits = ReadDigits(xml.Reader, locale, kind.Value);
+        var truncateSource = xml.Reader.GetAttribute("truncate-on-overflow", Number);
+        var taiwaneseElapsed = kind == NumberFormatKind.Time && locale == TaiwaneseLocale
+            && truncateSource?.Trim(' ', '\t', '\r', '\n') is "false" or "0";
         var thaiTime = digits == DigitSystem.Thai && kind == NumberFormatKind.Time;
         var burmeseTime = digits == DigitSystem.Burmese && kind == NumberFormatKind.Time;
         var thaiNumeric = digits == DigitSystem.Thai && !thaiDate && !thaiTime;
@@ -118,14 +121,14 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var arabicHijriDate = kind == NumberFormatKind.Date && locale == SaudiArabicLocale && digits == DigitSystem.Western && !chart;
         if (Boolean(xml.Reader.GetAttribute("automatic-order", Number), false))
         {
-            RejectTentativeIndicPicture();
+            RejectTentativeNumeralPicture();
             context.Unsupported("Automatic locale-dependent format ordering is not implemented.");
         }
-        var truncate = Boolean(xml.Reader.GetAttribute("truncate-on-overflow", Number), true);
+        var truncate = Boolean(truncateSource, true);
         var formatSource = xml.Reader.GetAttribute("format-source", Number);
         if (formatSource is not (null or "fixed"))
         {
-            RejectTentativeIndicPicture();
+            RejectTentativeNumeralPicture();
             context.Unsupported("Language-selected short/long date and time fields are not implemented.");
         }
         var englishSignLocale = locale is UsEnglishLocale or BritishEnglishLocale;
@@ -179,7 +182,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             xml.Reader.MoveToElement();
         }
         var styleAttributes = volatileDiagnostic is null ? NumberStyleAttributes : VolatileNumberStyleAttributes;
-        if (IsTentativeIndicPicture() && xml.FirstUnsupportedAttribute(styleAttributes) is not null) { RejectTentativeIndicPicture(); }
+        if (IsTentativeNumeralPicture() && xml.FirstUnsupportedAttribute(styleAttributes) is not null) { RejectTentativeNumeralPicture(); }
         xml.CheckAttributes(styleAttributes);
         var accountingWidthProfile = signProfile && englishSignLocale && kind == NumberFormatKind.Currency && scope == StyleScope.Named;
         string? parenthesisWidthDiagnostic = null;
@@ -319,7 +322,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     }
                     else if (element is "number" or "scientific-number" or "fraction")
                     {
-                        if (element != "number" && IsGujaratiDecimal()) { RejectTentativeIndicPicture(); }
+                        if (element != "number" && IsGujaratiDecimal()) { RejectTentativeNumeralPicture(); }
                         if (kind is NumberFormatKind.Date or NumberFormatKind.Time or NumberFormatKind.Text
                             || element == "fraction" && kind != NumberFormatKind.Number) { Unsupported("A numeric field in this style family has no preservation mapping."); }
                         if (++numericFields > 1)
@@ -375,7 +378,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             var scaleSource = xml.Reader.GetAttribute("display-factor", Number);
                             if (scaleSource is not null) { ExcludeExtendedPalette(); }
                             var scaleExponent = DisplayScaleExponent(scaleSource,
-                                scaleSource is not null && IsGujaratiDecimal() ? RejectTentativeIndicPicture : null);
+                                scaleSource is not null && IsGujaratiDecimal() ? RejectTentativeNumeralPicture : null);
                             if (scaleExponent != 0) { displayScale = (tokens.Count, decimals, scaleExponent); }
                         }
                         string code;
@@ -440,7 +443,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             CheckFieldAttributes((Number, "decimal-places"), (Number, "min-decimal-places"), (Number, "min-integer-digits"), (Number, "grouping"), (Number, "display-factor"), (Number, "decimal-replacement"));
                             var ordinary = code;
                             code = await ReadEmbeddedTextAsync(xml, code, decimals, minimumIntegers, grouping,
-                                !xml.Reader.IsEmptyElement && IsGujaratiDecimal() ? RejectTentativeIndicPicture : null).ConfigureAwait(false);
+                                !xml.Reader.IsEmptyElement && IsGujaratiDecimal() ? RejectTentativeNumeralPicture : null).ConfigureAwait(false);
                             var fixedPrecision = decimals >= 0 && minimumDecimals == decimals && replacement is null;
                             var optionalPrecision = minimumDecimals > 0 && minimumDecimals < decimals && replacement is (null or "");
                             var groupedOptionalPrecision = regionalDecimalSignProfile && grouping && minimumIntegers == 1 && optionalPrecision;
@@ -848,6 +851,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var japaneseWeekdayPicture = !chart && locale == JapaneseLocale && kind == NumberFormatKind.Date && mainCode is
                 ("yyyy\"年\"m\"月\"d\"日（\"ddd\"）\"" or "yyyy\"年\"mm\"月\"dd\"日（\"dddd\"）\""
                     or "yyyy\"-\"mm\"-\"dd\" \"ddd" or "ggge\"年\"mm\"月\"dd\"日（\"ddd\"）\"" or "ggge\"年\"mm\"月\"dd\"日（\"dddd\"）\"");
+            const string taiwaneseElapsedClock = """[hh]":"mm":"ss""";
             var fullwidthLocale = (locale, kind, mainCode) switch
             {
                 (JapaneseLocale, NumberFormatKind.Time, "hh\":\"mm\":\"ss" or "hh\":\"mm\":\"ss.000") => "1D000411",
@@ -858,6 +862,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 (JapaneseLocale, NumberFormatKind.Date, _) when japaneseWeekdayPicture && japaneseGregorianOnly => "1D000411",
                 (JapaneseLocale, NumberFormatKind.Date, _) when japaneseWeekdayPicture && japaneseGengouOnly => "1D030411",
                 (TaiwaneseLocale, NumberFormatKind.Date, "yyyy\"-\"mm\"-\"dd") when explicitGregorianOnly => "23000404",
+                (TaiwaneseLocale, NumberFormatKind.Time, taiwaneseElapsedClock) when fill is null => "23000404",
                 (TaiwaneseLocale, NumberFormatKind.Time, "hh\":\"mm\":\"ss" or "hh\":\"mm\":\"ss.000"
                     or "AM/PM\" \"hh\":\"mm\":\"ss" or "AM/PM\" \"hh\":\"mm\":\"ss.000") => "23000404",
                 _ => null
@@ -866,6 +871,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             {
                 if (locale == TaiwaneseLocale)
                 {
+                    if (kind == NumberFormatKind.Time && mainCode == taiwaneseElapsedClock)
+                    { context.Unsupported("Excel can display elapsed hours with Chinese numeral-unit characters in this Taiwanese fullwidth time picture."); }
                     mainCode = kind == NumberFormatKind.Date ? @"yyyy\-mm\-dd"
                         : mainCode.Replace("\":\"", @"\:", StringComparison.Ordinal).Replace("\" \"", @"\ ", StringComparison.Ordinal);
                 }
@@ -953,12 +960,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
 
         bool IsGujaratiDecimal() => digits == DigitSystem.Gujarati && kind is NumberFormatKind.Number or NumberFormatKind.Percentage;
 
-        bool IsTentativeIndicPicture() => IsGujaratiDecimal()
-            || kind == NumberFormatKind.Date && digits is DigitSystem.Devanagari or DigitSystem.Bengali or DigitSystem.Gujarati;
+        bool IsTentativeNumeralPicture() => IsGujaratiDecimal()
+            || kind == NumberFormatKind.Date && digits is DigitSystem.Devanagari or DigitSystem.Bengali or DigitSystem.Gujarati
+            || taiwaneseElapsed && digits == DigitSystem.Fullwidth;
 
-        void RejectTentativeIndicPicture()
+        void RejectTentativeNumeralPicture()
         {
-            if (!IsTentativeIndicPicture()) { return; }
+            if (!IsTentativeNumeralPicture()) { return; }
             digits = DigitSystem.Western;
             context.Unsupported(UnsupportedDigitSystem);
         }
@@ -967,17 +975,17 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         {
             ReportPendingSignProperties();
             // Preserve the leading numeral diagnostic when a tentative picture encounters an incompatible field.
-            if (message != UnsupportedDigitSystem) { RejectTentativeIndicPicture(); }
+            if (message != UnsupportedDigitSystem) { RejectTentativeNumeralPicture(); }
             context.Unsupported(message);
         }
 
         void CheckFieldAttributes(params ReadOnlySpan<(string Namespace, string Name)> allowed)
         {
-            if ((volatileDiagnostic is not null || signMaps != 0 || signColors != 0 || IsTentativeIndicPicture())
+            if ((volatileDiagnostic is not null || signMaps != 0 || signColors != 0 || IsTentativeNumeralPicture())
                 && xml.FirstUnsupportedAttribute(allowed) is not null)
             {
                 ReportPendingSignProperties();
-                RejectTentativeIndicPicture();
+                RejectTentativeNumeralPicture();
             }
             xml.CheckAttributes(allowed);
         }
@@ -1345,11 +1353,11 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         void Literal(string text)
         {
             if (text.Length == 0) { return; }
-            if ((sectionColor is not (NumberSectionColor.None or NumberSectionColor.Red) || IsTentativeIndicPicture())
+            if ((sectionColor is not (NumberSectionColor.None or NumberSectionColor.Red) || IsTentativeNumeralPicture())
                 && text.AsSpan().IndexOfAnyInRange('\0', '\u001f') >= 0)
             {
                 ExcludeExtendedPalette();
-                RejectTentativeIndicPicture();
+                RejectTentativeNumeralPicture();
             }
             Add(LiteralCode(text), '\0');
         }
@@ -1481,7 +1489,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         if (!chart && format == "\uff11" && style == "short"
             && (locale == JapaneseLocale && kind is (NumberFormatKind.Date or NumberFormatKind.Time) && Matches("ja", "JP")
                 || locale == TaiwaneseLocale && Matches("zh", "TW") && (kind == NumberFormatKind.Date
-                    || kind == NumberFormatKind.Time && reader.GetAttribute("truncate-on-overflow", Number)?.Trim(' ', '\t', '\r', '\n') is null or "true" or "1")))
+                    || kind == NumberFormatKind.Time && reader.GetAttribute("truncate-on-overflow", Number)?.Trim(' ', '\t', '\r', '\n') is null or "true" or "1" or "false" or "0")))
         { return DigitSystem.Fullwidth; }
         if (!chart && style == "short" && (kind is NumberFormatKind.Number or NumberFormatKind.Percentage or NumberFormatKind.Date or NumberFormatKind.Time
             || kind == NumberFormatKind.Currency && IndicCurrencySymbol(locale) is not null))

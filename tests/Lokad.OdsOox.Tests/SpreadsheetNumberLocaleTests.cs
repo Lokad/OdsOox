@@ -643,7 +643,8 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     [Theory]
     [InlineData("before", "long", "true", "TW", """[$-23000404]AM/PM\ hh\:mm\:ss""", true)]
     [InlineData("none", "long", "1", "TW", """[$-23000404]hh\:mm\:ss""", true)]
-    [InlineData("none", "long", "false", "TW", """[$-404][hh]":"mm":"ss""", false)]
+    [InlineData("none", "long", "false", "TW", """[$-23000404][hh]\:mm\:ss""", false)]
+    [InlineData("none", "short", "false", "TW", """[$-404][h]":"mm":"ss""", false)]
     [InlineData("none", "short", "true", "TW", """[$-404]h":"mm":"ss""", false)]
     [InlineData("after", "long", "true", "TW", """[$-404]hh":"mm":"ss" "AM/PM""", false)]
     [InlineData("before", "long", "true", "CN", """[$-404]AM/PM" "hh":"mm":"ss""", false)]
@@ -666,13 +667,16 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var expectedWarning = truncate == "false" && hours == "long"
+            ? "Excel can display elapsed hours with Chinese numeral-unit characters in this Taiwanese fullwidth time picture."
+            : "This numeral transliteration has no qualified mapping; Western digits are used.";
         if (!qualified)
         {
             var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(source, output,
                 new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
             Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
             Assert.Equal(0, output.Length);
-            Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+            Assert.Equal(expectedWarning, Assert.Single(sink.Diagnostics).Message);
             source.Position = 0;
             sink.Diagnostics.Clear();
         }
@@ -685,7 +689,7 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
         Assert.Equal("n", (string?)cell.Attribute("t"));
         Assert.Equal("1234.5678", cell.Element(S + "v")?.Value);
         if (qualified) { Assert.Empty(sink.Diagnostics); }
-        else { Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal); }
+        else { Assert.Equal(expectedWarning, Assert.Single(sink.Diagnostics).Message); }
         Assert.Equal(0, budget.Current);
     }
 
