@@ -1052,57 +1052,67 @@ mixed or structural histories and anchors outside the [supported comment profile
 
 ## Fields, properties and indexes
 
-Fields keep authored caches, request recalculation by default and lock fixed values. Invalid
-flags, typed values and markup in character-only fields fail. `FieldAutoUpdate` is inactive
-without refresh-dependent fields. Manual refresh keeps caches for body bookmark text, simple
-variables, sequences and sequence references. Automatic editing refresh, secondary stories
-and manual refresh mixed with live pagination or metadata require loss permission.
+### Fields
 
-| Source field | Native mapping and limits |
+Fields keep authored caches, request recalculation by default and lock fixed
+values. Invalid flags or typed values fail. Character-only fields reject markup.
+Manual `FieldAutoUpdate` keeps body bookmark text, simple variable, sequence
+and sequence-reference caches. It is inactive without refresh-dependent fields.
+Automatic editing refresh, secondary stories and manual refresh with live
+pagination or metadata need loss permission.
+
+| Source | Native mapping and limits |
 | --- | --- |
-| Page number/count | `PAGE`/`NUMPAGES` with numbering switches. Adjacent or adjusted pages use diagnosed caches. |
+| Page number/count | `PAGE`/`NUMPAGES` with numbering switches. Adjacent and adjusted pages use diagnosed caches. |
 | Bookmark/note reference | `REF`/`PAGEREF`/`NOTEREF` for text, citation, page or direction, including forward targets. Missing targets and unsupported formats use diagnosed caches. |
-| Date/time | `DATE`/`TIME` with scoped Gregorian pictures, language and color. Typed XML values are independent of caches. |
+| Date/time | `DATE`/`TIME` retain scoped Gregorian pictures, language and color. |
 | Metadata | Built-ins or `DOCPROPERTY` keep fixed/live state and caches even without `meta.xml`. [Document properties](properties.md) |
-| Simple string variable | A main-body literal `SET` binds later display and getter `REF` fields. Edited setters update bound fields. Inserting a setter keeps existing bindings. |
-| Static string user variable | `docVars` and cross-story `DOCVARIABLE` getters. |
+| Simple string variable | A main-body literal `SET` binds display and getter `REF` fields. Insertion preserves bindings and edits update bound fields. |
+| Static string user variable | `docVars` with cross-story `DOCVARIABLE` getters. |
 | Basic sequence | `SEQ` supports ODF/OpenOffice increments, repeats and nonnegative resets with Arabic, Roman or Latin numbering. Bookmarks and `REF`/`PAGEREF` bind named value, page and direction. |
 
-Page and reference fields work in body text, spans, links, lists, cells, secondary stories and
-notes. Repeated identities bind to the first copy and warn. Gregorian pictures cover two- and
-four-digit years, numeric and named months, days, weekdays, hours, minutes, seconds and AM/PM.
-Picture literals escape independently of field arguments. Adjustments, alternate calendars,
-elapsed or fractional seconds, automatic ordering, conditional styles and apostrophes use caches.
+Page and reference fields work in body text, spans, links, lists, cells,
+secondary stories and notes. Repeated identities bind to the first copy and
+warn. Gregorian pictures cover two- and four-digit years, numeric and named
+months, days, weekdays, hours, minutes, seconds and AM/PM. Typed values stay
+independent of caches. Picture literals escape independently of field arguments.
+Adjustments, alternate calendars, elapsed or fractional seconds, automatic
+ordering, conditional styles and apostrophes use caches.
 
-Computed, numeric and temporal variables, chapter sequences, caption/chapter projections,
-interactive inputs and getters before assignment or outside the main body use caches. Hidden
-setters and case-safe aliases still bind. Updates in omitted structures or outside the main
-body invalidate definitions. Missing or duplicate declarations and type conflicts fail.
+Computed, numeric and temporal variables, chapter sequences, caption/chapter
+projections, interactive inputs and getters before assignment or outside the main
+body use caches. Hidden setters and case-safe aliases bind. Updates in omitted
+structures or outside the main body invalidate definitions. Missing or duplicate
+declarations and type conflicts fail.
+
+### Tables of contents
 
 Document-wide TOCs select headings, named paragraph styles or both. Style fields
-include automatic and contextual variants. Disabled selectors have no effect.
-Heading fields retain outline bounds and links. Mixed selection within the
-requested depth requires matching native outline levels. A heading selected twice
-uses its outline level. Word's 255-character argument uses the editor's list separator.
+include automatic and contextual variants. Disabled selectors are inactive.
+Heading fields retain outline bounds and links. Mixed selection requires matching
+native levels within the requested depth. A heading selected twice uses its outline
+level. Word's 255-character argument follows its list separator.
 
-Loss permission covers style classes, ambiguous names, `Normal`, unstyled paragraphs,
-levels beyond the requested depth or nine levels, and secondary-story styles. Marks,
-chapter scope, margin-relative tabs, other index types, nested indexes, indexes in
-secondary stories or cells, and non-paragraph caches also need loss permission.
+Style classes, ambiguous names, `Normal`, unstyled paragraphs, levels beyond
+the requested depth or nine levels, and secondary-story styles need loss
+permission. Marks, chapter scope, margin-relative tabs, other index types,
+nested indexes, indexes in secondary stories or cells, and non-paragraph
+caches also need it.
 
-Templates keep links, dotted right-edge page numbers and one contiguous range without
-numbers. Matching outlined styles allow decimal chapter numbers followed by a space.
-Generated TOC styles inherit compatible formatting and custom tabs. Word provides
-the right-edge tab. With custom stops, page numbers regenerate when the first saved
-entry has one dotted right tab. Other templates and conflicting styles need loss
-permission. Unsaved Writer `Contents` styles inherit `Index` with 5 mm indent steps.
-Unsaved `Index Link` is a plain link. Declared styles keep their formatting.
+Templates retain links, dotted right-edge page numbers and one contiguous range
+without numbers. Matching outlined styles allow decimal chapter numbers plus
+a space. Generated styles inherit compatible formatting and custom tabs. Word
+provides the right-edge tab. With custom stops, page numbers regenerate if the
+first saved entry has one dotted right tab. Other templates and conflicting styles
+need loss permission. Unsaved Writer `Contents` styles inherit `Index` with
+5 mm indent steps. Unsaved `Index Link` is a plain link. Declared styles keep
+their formatting.
 
-Titles stay outside the field. Nonempty creation titles need loss permission. Clean,
-unlocked fields retain text, tabs, formatting, links, nested fields and stale entries.
-Nested live fields start clean. Empty caches use one-twip carriers. Unsupported
-generation can keep supported caches as ordinary content with loss permission.
-Indexes follow section protection.
+Titles stay outside the field. Nonempty creation titles need loss permission.
+Clean, unlocked fields keep text, tabs, formatting, links, nested fields and
+stale entries. Nested live fields start clean. Empty caches use one-twip carriers.
+With loss permission, unsupported generators can keep supported caches as
+ordinary content. Indexes follow section protection.
 
 ## Loss policy and working set
 
