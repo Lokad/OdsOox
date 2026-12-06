@@ -270,6 +270,41 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
         <number:text>年</number:text><number:month number:style="long"/>
         <number:text>月</number:text><number:day number:style="long"/><number:text>日</number:text>
         """, "[$-411]ggge\"年\"mm\"月\"dd\"日\"", false)]
+    [InlineData("""
+        <number:year number:style="long"/><number:text>年</number:text>
+        <number:month/><number:text>月</number:text><number:day/><number:text>日（</number:text>
+        <number:day-of-week/><number:text>）</number:text>
+        """, """[$-1D000411]yyyy\年m\月d"日（"ddd\）""", true)]
+    [InlineData("""
+        <number:year number:style="long"/><number:text>年</number:text>
+        <number:month number:style="long"/><number:text>月</number:text>
+        <number:day number:style="long"/><number:text>日（</number:text>
+        <number:day-of-week number:style="long"/><number:text>）</number:text>
+        """, """[$-1D000411]yyyy\年mm\月dd"日（"dddd\）""", true)]
+    [InlineData("""
+        <number:year number:style="long"/><number:text>-</number:text>
+        <number:month number:style="long"/><number:text>-</number:text>
+        <number:day number:style="long"/><number:text> </number:text><number:day-of-week/>
+        """, """[$-1D000411]yyyy\-mm\-dd\ ddd""", true)]
+    [InlineData("""
+        <number:era number:calendar="gengou" number:style="long"/><number:year number:calendar="gengou"/>
+        <number:text>年</number:text><number:month number:calendar="gengou" number:style="long"/>
+        <number:text>月</number:text><number:day number:calendar="gengou" number:style="long"/>
+        <number:text>日（</number:text><number:day-of-week number:calendar="gengou"/><number:text>）</number:text>
+        """, """[$-1D030411]ggge\年mm\月dd"日（"ddd\）""", true)]
+    [InlineData("""
+        <number:era number:calendar="gengou" number:style="long"/><number:year number:calendar="gengou"/>
+        <number:text>年</number:text><number:month number:calendar="gengou" number:style="long"/>
+        <number:text>月</number:text><number:day number:calendar="gengou" number:style="long"/>
+        <number:text>日（</number:text><number:day-of-week number:calendar="gengou" number:style="long"/>
+        <number:text>）</number:text>
+        """, """[$-1D030411]ggge\年mm\月dd"日（"dddd\）""", true)]
+    [InlineData("""
+        <number:era number:calendar="gengou" number:style="long"/><number:year number:calendar="gengou"/>
+        <number:text>年</number:text><number:month number:calendar="gengou" number:style="long"/>
+        <number:text>月</number:text><number:day number:calendar="gengou" number:style="long"/>
+        <number:text>日（</number:text><number:day-of-week number:calendar="gregorian"/><number:text>）</number:text>
+        """, "[$-411]ggge\"年\"mm\"月\"dd\"日（\"ddd\"）\"", false)]
     public async Task JapaneseFullwidthDateLiteralsKeepTypedDatesInOneCalendar(string fields, string expected, bool qualified)
     {
         const string sheet = """

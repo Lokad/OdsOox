@@ -832,6 +832,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         }
         if (digits == DigitSystem.Fullwidth)
         {
+            var japaneseWeekdayPicture = !chart && locale == JapaneseLocale && kind == NumberFormatKind.Date && mainCode is
+                ("yyyy\"年\"m\"月\"d\"日（\"ddd\"）\"" or "yyyy\"年\"mm\"月\"dd\"日（\"dddd\"）\""
+                    or "yyyy\"-\"mm\"-\"dd\" \"ddd" or "ggge\"年\"mm\"月\"dd\"日（\"ddd\"）\"" or "ggge\"年\"mm\"月\"dd\"日（\"dddd\"）\"");
             var fullwidthLocale = (locale, kind, mainCode) switch
             {
                 (JapaneseLocale, NumberFormatKind.Time, "hh\":\"mm\":\"ss" or "hh\":\"mm\":\"ss.000") => "1D000411",
@@ -839,6 +842,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     when japaneseGregorianOnly => "1D000411",
                 (JapaneseLocale, NumberFormatKind.Date, "ggge\"/\"mm\"/\"dd" or "ggge\"年\"mm\"月\"dd\"日\"")
                     when japaneseGengouOnly => "1D030411",
+                (JapaneseLocale, NumberFormatKind.Date, _) when japaneseWeekdayPicture && japaneseGregorianOnly => "1D000411",
+                (JapaneseLocale, NumberFormatKind.Date, _) when japaneseWeekdayPicture && japaneseGengouOnly => "1D030411",
                 (TaiwaneseLocale, NumberFormatKind.Date, "yyyy\"-\"mm\"-\"dd") when explicitGregorianOnly => "23000404",
                 (TaiwaneseLocale, NumberFormatKind.Time, "hh\":\"mm\":\"ss" or "hh\":\"mm\":\"ss.000"
                     or "AM/PM\" \"hh\":\"mm\":\"ss" or "AM/PM\" \"hh\":\"mm\":\"ss.000") => "23000404",
@@ -854,6 +859,12 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 else if ((locale, kind, mainCode) is (JapaneseLocale, NumberFormatKind.Time, "hh\":\"mm\":\"ss.000"))
                 {
                     mainCode = @"hh\:mm\:ss.000";
+                }
+                else if (japaneseWeekdayPicture)
+                {
+                    mainCode = mainCode.Replace("\"年\"", @"\年", StringComparison.Ordinal)
+                        .Replace("\"月\"", @"\月", StringComparison.Ordinal).Replace("\"）\"", @"\）", StringComparison.Ordinal)
+                        .Replace("\"-\"", @"\-", StringComparison.Ordinal).Replace("\" \"", @"\ ", StringComparison.Ordinal);
                 }
                 else if (locale == JapaneseLocale && kind == NumberFormatKind.Date && mainCode.EndsWith("\"日\"", StringComparison.Ordinal))
                 {
