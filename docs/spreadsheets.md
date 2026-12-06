@@ -222,21 +222,17 @@ and General in XLSX. Other editors can ignore large maxima or source style scope
 
 ## Styles and geometry
 
-Inherited styles and rich runs retain roman, swiss, modern, script and decorative font hints.
-Direct hints need a face on the same element. Matching names merge hints within scope. Conflicts
-keep the alias with loss permission. A face change clears its old classification.
+Styles resolve within their declaring part and family. Cell style, parents, row, column and family
+defaults apply in that order. Omission continues lookup. `normal` and `none` reset properties.
+Cycles and missing references fail. Flattening keeps gallery names and nondefault styled blanks.
 
-System-family selection and active pitch need loss permission and keep the explicit names. An
-empty content-local declaration can skip the pitch warning when there are no alias references
-or embedded drawings with uncertain scope. Unused faces can omit a family. Unbound faces use
-direct or inherited names with loss permission. A named Calc reset can use the workbook default.
-Family lists keep only the first name with loss permission. Quoted internal commas survive with loss
-permission because Calc can normalize them on XLSX save. Conditional family changes and header/footer hints also need it.
-
-Styles keep their declaring-part scope and resolve parents within each family. Cycles and missing references fail.
-Properties resolve through cell style, parents, row, column and family defaults. Omission continues
-lookup. `normal` and `none` reset it. Flattening keeps gallery names and styled blank intersections
-where formatting differs from native defaults.
+Styling retains roman, swiss, modern, script and decorative font hints. Direct hints need a face on
+the same element. Matching names share hints within scope, and a face change clears its classification.
+Loss permission covers conflicting hints (the alias wins), system-family selection, active pitch,
+unbound faces, secondary family names, quoted internal commas, conditional family changes and
+header/footer hints. Explicit or inherited names survive. A named Calc reset can use the workbook
+default. Unused faces can omit a family. An empty content-local declaration can omit the pitch warning
+when its aliases go unused and drawing scope is known.
 
 | Property group | Supported values and bounds |
 | --- | --- |
@@ -246,34 +242,34 @@ where formatting differs from native defaults.
 | Style tables | Named styles allow 255 UTF-16 units. A workbook can have up to 65,490 cell formats. |
 | Lengths | pt, pc, in, cm and mm. Row heights reach 409 pt. Column widths reach 255 units of the default font. |
 
-Border shorthands need width, style and RGB. Solid outer borders from 0.255 mm inclusive to
-0.275 mm exclusive map to thin. Other profiles allow 0.01 pt around 0.75, 1.5 and 2.25 pt.
-Quantization outside those tolerances and independent double-line widths need loss permission.
-Both diagonals, `style:diagonal-bl-tr` and `style:diagonal-tl-br`, inherit and reset independently. Conflicting diagonals keep the top-left to bottom-right line
-with loss permission, which also covers padding, language and other unmapped properties.
+Border shorthands need width, style and RGB. Solid outer borders in [0.255, 0.275) mm map to thin.
+Other profiles allow 0.01 pt around 0.75, 1.5 and 2.25 pt. Wider quantization, independent double-line
+widths, padding, language and other unmapped properties need loss permission. `style:diagonal-bl-tr`
+and `style:diagonal-tl-br` inherit and reset independently. Conflicting diagonals keep the top-left
+to bottom-right line with loss permission.
 
-`style:text-align-source="fix"` uses inherited paragraph alignment or left. `value-type` aligns
-strings left and other fixed scalars right, including Booleans and errors. The selector and
-paragraph alignment inherit independently. Omission uses paragraph or native general alignment.
-Type-dependent formula alignment use general alignment with loss permission. Conditional selectors and
-rich numeric or Boolean displays also require it. Typed caches survive. Dormant alignment is
-lost on edits. Nested spans inherit and reset against the effective cell font. Underline type and
-style inherit separately. Width `auto` and color `font-color` use native size and text color.
-Separate cell underline colors and thicknesses need loss permission.
+`style:text-align-source="fix"` uses paragraph alignment or left. `value-type` aligns strings left
+and other fixed scalars right, including Booleans and errors. The selector and paragraph alignment
+inherit independently. Omission uses paragraph or native General alignment. Type-dependent formula
+alignment uses General with loss permission. Conditional selectors and rich numeric or Boolean
+displays also require it. Typed caches survive, and dormant alignment is lost on edits.
 
-Script profiles inherit independently and default to Latin. Literal cells, notes and print text use ODF script classes
-and part-scoped aliases. Weak characters follow the preceding script from an initial Latin state.
-Tabs and breaks use Latin. Existing runs retain their font. Dormant script choices are lost on
-edits. With loss permission, font sources and embedded fonts are omitted and names survive.
-Conversion leaves font sources unopened. Fixed literal pictures can use one font. Formula results and pictures
-needing multiple script fonts, relative sizes or script overrides require loss permission.
-Unknown recalculated types and values use Latin.
+Nested spans inherit and reset against the cell font. Underline type and style inherit independently.
+Width `auto` and color `font-color` use native size and text color. Separate cell underline colors
+and thicknesses need loss permission.
 
-`style:use-window-font-color` selects automatic text color independently of RGB. Full opacity
-and Calc's zero marker with explicit automatic color map to opaque text. Other opacity values
-need loss permission. RGB inherits while automatic color is active. Explicit false restores
-inherited RGB or black. Flattened cell, run, note and conditional styles lose dormant RGB for
-edits. Automatic color depends on system settings. Dark-background printing remains unqualified.
+Script profiles inherit independently, with Latin as the default. Literal cells, notes and print text
+use ODF script classes and scoped aliases. Weak characters follow the preceding script. Tabs, breaks
+and unknown recalculated types or values use Latin. Existing runs retain their font and edits can
+lose dormant script choices. With loss permission, font names survive while font sources and embedded
+fonts stay unopened and are omitted. Fixed literal pictures can use one font. Formula results and
+pictures needing multiple script fonts, relative sizes or script overrides require loss permission.
+
+`style:use-window-font-color` selects automatic color independently of RGB. Full opacity and Calc's
+zero marker with explicit automatic color produce opaque text. Other opacity values need loss
+permission. RGB inherits while automatic color is active. Explicit false restores inherited RGB or
+black. Flattened cell, run, note and conditional styles lose dormant RGB on edits. System settings
+govern automatic color. Dark-background printing remains unqualified.
 
 Rows use saved heights, including optimal heights. An explicit default without a cache uses
 15 pt. Fixed repeats keep separate row records. Explicit styled blanks keep their own style

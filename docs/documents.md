@@ -840,44 +840,37 @@ fully inherited positive leading, trailing and first-line indents.
 
 ## Comments
 
-Main-story comments stay editable across paragraphs and tables. Repeats get distinct
-bodies and IDs. Comment paragraphs and lists keep supported spans, links, bookmarks,
-fields and PNG/JPEG/SVG pictures. Resolved comment formatting stays fixed during native
-style edits.
-
-The following anchors require plain comment bodies and top-level body paragraphs unless
-the table-cell row applies.
+Main-story comments stay editable across paragraphs and tables. Repeats get separate bodies and IDs.
+Paragraphs and lists keep supported spans, links, bookmarks, fields and PNG/JPEG/SVG pictures.
+Resolved formatting stays fixed during native style edits. Thread anchors need plain bodies in
+top-level paragraphs or the table cells described below.
 
 | Form | Supported anchors |
 | --- | --- |
-| Standalone resolved comment | One unique anchor. Absent or false resolution stays open. |
-| Same-point thread | Named root immediately followed by up to three consecutive unnamed replies. All open or all resolved. |
-| Enclosing reply | One reply can enclose the named root's plain text range. |
-| Shared edge | One open named root and one open named reply can share either edge. Direct plain text extends one range at the other edge. |
-| Separate replies inside one root | Up to eight open named replies strictly inside one open named root, or two named replies with exactly one resolved in Word mode 15. Direct plain text separates replies and fills both root-only edges. |
-| Shared range | Two to eight replies. The root starts first or last. End markers follow opening order or its reverse. Plain text for three or more replies. Two replies can include up to two direct text-only styled spans or one direct tab between plain text. |
-| Table-cell thread | Direct paragraph in an unmerged, nonrepeated cell of a top-level body table. Up to three same-point replies, of which the first can be named. Up to three shared-range replies with the marker order above and up to two direct text-only styled spans. Two replies allow up to two direct tabs, three replies allow one. Each tab needs text on both sides, with plain text between tabs. |
+| Resolved standalone | One unique anchor. Absent or false resolution stays open. |
+| Same point | A named root and up to three immediately following unnamed replies, all open or all resolved. |
+| Enclosing reply | One reply encloses the named root's plain text range. |
+| Shared edge | One open named root and one open named reply share an edge. Direct plain text extends one range at the other edge. |
+| Separate replies | Up to eight open named replies inside one open named root, or two named replies with exactly one resolved in Word mode 15. Direct plain text separates replies and fills both root-only edges. |
+| Shared range | Two to eight replies. The root starts first or last. Ends follow opening order or its reverse. Two replies allow up to two direct text-only styled spans or one direct tab between plain text. Larger threads use plain text. |
+| Table cell | Direct paragraph in an unmerged, nonrepeated cell of a top-level body table. Up to three same-point replies, with the first optionally named. Up to three shared-range replies use the marker order above and up to two direct text-only styled spans. Two replies allow two direct tabs, and three replies allow one. Tabs require text on both sides and plain text between them. |
 
-Replies reference the root's name. They share its resolution state except in
-the two-reply profile above and when four replies share a plain body range.
-Resolved body threads need a table-free layout. Any resolved comment normally
-needs Word mode 15 with justified shrinking. A plain four-reply body range with mixed states
-can also use mode 14 with external leading and justified shrinking explicitly
-off. This mode excludes lists, regions, explicit page sequences and page-wide
-footnotes. Drawings, positive paragraph hyphenation zones, deferred list tabs
-and enabled page-start spacing exclude the mapping. Other replies and resolved
-comments need loss permission.
+Replies reference the root's name and usually share its resolution state. Mixed states qualify for
+the two-reply profile above and for four replies sharing a plain body range. Resolved body threads
+need a table-free layout. Resolved comments normally require Word mode 15 with justified shrinking.
+The plain four-reply mixed range can also use mode 14 with external leading and justified shrinking
+explicitly off. Mode 14 excludes lists, regions, explicit page sequences and page-wide footnotes.
+Drawings, positive paragraph hyphenation zones, deferred list tabs and enabled page-start spacing
+exclude the mapping. Other replies and resolved comments need loss permission.
 
-Authors allow 255 UTF-16 units and initials allow nine. Missing authors become
-empty strings. Initials and dates keep their optional state. Dates need positive
-four-digit years. Hour 24 advances to midnight, preserving fractions and offsets.
-Invalid values fail.
+Author and initial limits are 255 and nine UTF-16 units. Missing authors become empty strings.
+Initials and dates stay optional. Dates require positive four-digit years. Hour 24 advances to
+midnight, preserving fractions and offsets. Invalid values fail.
 
-Ranges need unique names and must stay in one story. Points can repeat names. Unmatched
-ends are ignored. In repeats, extra starts become points and extra ends are
-omitted with a warning. Loss permission covers anchors in notes, headers,
-footers, text frames or comments, plus unmapped blocks, box geometry, initially
-open boxes and date captions.
+Each range needs a unique name and stays in one story. Points can repeat names. Unmatched ends are
+ignored. Within repeats, extra starts become points and extra ends warn and are omitted. Loss
+permission covers anchors in notes, headers, footers, frames and comments, plus unmapped blocks, box
+geometry, initially open boxes and date captions.
 
 Ordinary body paragraphs support these comment anchors in plain inline deletions.
 A Writer helper at a historical start cannot have a live annotation or reference.
@@ -889,22 +882,17 @@ A Writer helper at a historical start cannot have a live annotation or reference
 | Crossing | A Writer helper starts the range in a once-used deletion and the end lies in the same live paragraph. Two ranges can share a surviving start with distinct ends. Two deletions can each hold a start if the first range ends before the second deletion. |
 | Crossing with points | One crossing range shares a deletion with one or two distinct interior points separated by text. |
 
-A crossing helper can sit between two direct text-only styled spans. The live
-start can be direct or in an annotation-only styled span. A separate styled span
-can hold surviving text before the direct end. Other boundary anchors and mixed
-deleted content need loss permission. Accept removes contained comments and
-keeps surviving crossing ranges. Reject restores contained anchors with deleted
-text and crossing starts by name.
+A crossing helper can sit between two direct text-only styled spans. The live start can be direct
+or in an annotation-only styled span. A separate styled span can hold surviving text before the
+direct end. Other boundary anchors and mixed deleted content need loss permission. Acceptance
+removes contained comments and keeps crossing ranges. Rejection restores contained anchors with
+deleted text and crossing starts by name.
 
-A single interior Writer point in a styled text deletion can stay anchored with loss
-permission. Word keeps the deletion in one review action. Writer can split it and leave
-the point and some text pending after accepting one action.
-
-A range strictly inside a singly used Writer deletion can span up to four named
-text-only spans, including a span containing only its start. The Writer helper
-must be unused. If change recording is enabled, the range needs loss permission.
-Removing the pending comment and reopening can recreate a point and split the
-deletion in Writer.
+A single interior Writer point in styled deleted text needs loss permission. Word keeps one review
+action. Writer can split it and leave the point and some text pending after acceptance. An interior
+range in a once-used deletion can span up to four named text-only spans, including a start-only span.
+Its Writer helper must be unused. Change recording requires loss permission. Removing the pending
+comment and reopening in Writer can recreate a point and split the deletion.
 
 ## Tracked changes
 
