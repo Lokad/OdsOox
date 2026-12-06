@@ -378,9 +378,23 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         string? title = null, description = null;
         if (shape)
         {
-            RejectTransform();
+            var rectanglePlacement = ReadRectangleTransform();
+            if (rectanglePlacement is null) { RejectTransform(); }
             using var scratch = new RowBuffer(budget, context);
-            if (await ReadShapeAsync(scratch, false, false).ConfigureAwait(false) is { } content) { AddShape(content); }
+            if (await ReadShapeAsync(scratch, false, false).ConfigureAwait(false) is { } content)
+            {
+                if (rectanglePlacement is { } placement)
+                {
+                    if (content.Paragraphs.Any(paragraph => paragraph.Text.Length != 0)) { RejectTransform(); }
+                    else
+                    {
+                        x = Coordinate(placement.X, true);
+                        y = Coordinate(placement.Y, true);
+                        content = content with { Rotation = placement.Rotation };
+                    }
+                }
+                AddShape(content);
+            }
             return;
         }
         var representations = new ImageRepresentations();
@@ -564,6 +578,34 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         long? Length(string attribute, bool negative) => r.GetAttribute(attribute, Svg) is { } value ? Measure(value, negative) : null;
         long? Measure(string value, bool negative) => OdfDrawingLength.Read(value, negative, context);
         long Coordinate(decimal value, bool negative) => OdfDrawingLength.Round(value, negative, context);
+        PictureTransform? ReadRectangleTransform()
+        {
+            if (transformText is null || source != "rect" || grouped || start is not null || endText is not null
+                || width is not > 0 || height is not > 0 || radius is not null || anchorDirection != OdfWritingMode.LeftToRight
+                || r.GetAttribute("x", Svg) is not null || r.GetAttribute("y", Svg) is not null
+                || style.Shape.Fill is not (null or "none" or "solid") || style.Shape.Stroke is not (null or "none" or "solid")
+                || style.Shape.Shadow.Visible == true) { return null; }
+
+            // Calc saves a fixed rectangle's origin in this two-operation list.
+            // Keep skew, including nonzero rounding residues, outside that profile.
+            const string whitespace = " \t\r\n";
+            var text = transformText.AsSpan().Trim(whitespace);
+            var open = text.IndexOf('(');
+            var close = text.IndexOf(')');
+            if (open < 0 || close <= open || !text[..open].TrimEnd(whitespace).SequenceEqual("rotate")) { return null; }
+            var translation = text[(close + 1)..].TrimStart(whitespace);
+            var translateOpen = translation.IndexOf('(');
+            if (translateOpen < 0 || !translation[..translateOpen].TrimEnd(whitespace).SequenceEqual("translate")
+                || translation.IndexOf(')') != translation.Length - 1) { return null; }
+            if (OdfPictureTransform.Read(transformText, context) is not { } transform) { return null; }
+            var position = transform.Place(x, y, width.Value, height.Value);
+            // Calc swaps an absolute anchor's unrotated axes at 45 degrees clockwise,
+            // but only beyond 45 degrees counterclockwise.
+            const int unitsPerDegree = 60000;
+            return position.Rotation is > 0 and < 45 * unitsPerDegree
+                or >= 315 * unitsPerDegree and < 360 * unitsPerDegree ? position : null;
+        }
+
         void RejectTransform()
         {
             if (transformText is not null)

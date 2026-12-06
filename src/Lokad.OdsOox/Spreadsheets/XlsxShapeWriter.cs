@@ -28,9 +28,10 @@ internal static class XlsxShapeWriter
         await End().ConfigureAwait(false); await End().ConfigureAwait(false);
         await Start(Xdr, "spPr").ConfigureAwait(false);
         await Start(A, "xfrm").ConfigureAwait(false);
+        if (shape.Rotation != 0) { await Number("rot", shape.Rotation).ConfigureAwait(false); }
         if (drawing.FlipHorizontal) { await Attr("flipH", "1").ConfigureAwait(false); }
         if (drawing.FlipVertical) { await Attr("flipV", "1").ConfigureAwait(false); }
-        if (placement.End is null) { await XlsxDrawingWriter.WriteBoundsAsync(writer, drawing, grouped).ConfigureAwait(false); }
+        if (placement.End is null) { await XlsxDrawingWriter.WriteBoundsAsync(writer, drawing, grouped || shape.Rotation != 0).ConfigureAwait(false); }
         await End().ConfigureAwait(false);
         if (shape.Arc is { } arc) { await PartialEllipse(arc).ConfigureAwait(false); }
         else if (shape.Path is { } path) { await DrawingShapeWriter.WritePathAsync(writer, path, context).ConfigureAwait(false); }

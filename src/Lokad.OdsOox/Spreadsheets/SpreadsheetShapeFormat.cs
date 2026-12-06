@@ -5,6 +5,7 @@ internal sealed record SpreadsheetShapeContent(string Preset, long? CornerRadius
 {
     public DrawingPathGeometry? Path { get; init; }
     public DrawingArc? Arc { get; init; }
+    public int Rotation { get; init; }
     public bool TextBox { get; init; }
     public bool AutoGrowHeight { get; init; }
     public bool Decorative { get; init; }

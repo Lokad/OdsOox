@@ -1329,6 +1329,11 @@ permission. Excel retains editable corner guides. Calc can render them different
 A fixed, unlabeled, sheet-anchored Calc diamond with the native four-vertex
 contour, text area, and connection sites stays editable as a diamond.
 Custom contours, adjustments, labels, and attached connectors are outside this profile.
+A fixed, unlabeled, sheet-anchored Calc rectangle on a left-to-right sheet
+keeps an authored rotation of up to 45° counterclockwise or less than 45°
+clockwise with a pure rotation followed by translation. Other angles and skew
+remain diagnosed. Moving the rotated shape above the sheet can make Calc lose
+it on an XLSX resave.
 
 Lossy conversion preserves an editable two-color linear gradient on a plain,
 fixed worksheet rectangle when Calc saved matching drawing and insertion

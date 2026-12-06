@@ -169,6 +169,71 @@ public sealed class SpreadsheetShapeConversionTests
     }
 
     [Theory]
+    [InlineData("positive", "rotate (0.523598775598299) translate (1in 2in)", 19800000, 997938, 1420569)]
+    [InlineData("negative", "rotate (-0.523598775598299) translate (1in 2in)", 1800000, 637938, 2140569)]
+    [InlineData("boundary", "rotate (0.785398163397448) translate (1in 2in)", 18900000, 958075, 1214242)]
+    [InlineData("clockwise boundary", "rotate (-0.785398163397449) translate (1in 2in)", 0, 0, 0)]
+    [InlineData("steeper", "rotate (0.785572696322648) translate (1in 2in)", 0, 0, 0)]
+    [InlineData("skew", "skewX (0.2) rotate (0.523598775598299) translate (1in 2in)", 0, 0, 0)]
+    [InlineData("label", "rotate (0.523598775598299) translate (1in 2in)", 0, 0, 0)]
+    [InlineData("cell", "rotate (0.523598775598299) translate (1in 2in)", 0, 0, 0)]
+    public async Task CalcFixedRectangleKeepsTheQualifiedNativeRotation(string profile, string transformation,
+        int angle, int left, int top)
+    {
+        var label = profile == "label" ? "Authored label" : "";
+        using var source = Source($"<draw:rect draw:style-name=\"G\" svg:width=\"4cm\" svg:height=\"2cm\" draw:transform=\"{transformation}\"><text:p>{label}</text:p></draw:rect>",
+            "", profile == "cell");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (angle != 0)
+        {
+            await SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None);
+            Assert.Empty(sink.Diagnostics);
+            await SpreadsheetFormulaTests.Validate(output);
+        }
+        else
+        {
+            const string message = "Drawing transforms require an ungrouped fixed-size picture with an absolute anchor on a left-to-right worksheet. The transform is omitted.";
+            var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(
+                source, output, budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+            Assert.Equal(message, Assert.Single(sink.Diagnostics).Message);
+
+            source.Position = 0;
+            output.SetLength(0);
+            var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+            await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+            Assert.NotEmpty(lossy.Diagnostics);
+            Assert.Equal(message, lossy.Diagnostics[0].Message);
+        }
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
+        var a = SpreadsheetImageTests.A;
+        var xdr = SpreadsheetImageTests.D;
+        var transforms = drawing.Descendants(a + "xfrm").ToArray();
+        if (angle == 0)
+        {
+            Assert.NotEmpty(transforms);
+            Assert.All(transforms, transform => Assert.Null(transform.Attribute("rot")));
+        }
+        else
+        {
+            var native = Assert.Single(transforms);
+            var anchor = Assert.Single(drawing.Descendants(xdr + "absoluteAnchor"));
+            Assert.Equal(angle, (int?)native.Attribute("rot"));
+            var position = Assert.Single(anchor.Elements(xdr + "pos"));
+            var inner = Assert.Single(native.Elements(a + "off"));
+            Assert.Equal(left, (int?)position.Attribute("x"));
+            Assert.Equal(top, (int?)position.Attribute("y"));
+            Assert.Equal(left, (int?)inner.Attribute("x"));
+            Assert.Equal(top, (int?)inner.Attribute("y"));
+            Assert.Equal("rect", (string?)Assert.Single(drawing.Descendants(a + "prstGeom")).Attribute("prst"));
+        }
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData(true, "0%", true)]
     [InlineData(false, "0%", false)]
     [InlineData(true, "25%", true)]
