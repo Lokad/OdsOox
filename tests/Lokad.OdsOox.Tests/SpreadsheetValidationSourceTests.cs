@@ -1565,14 +1565,38 @@ public sealed class SpreadsheetValidationSourceTests
     [InlineData("shadowed-alias")]
     [InlineData("shadowed-target")]
     [InlineData("chain")]
-    public async Task HiddenCalcBlankAllowedVectorKeepsOneForeignWorkbookAlias(string form)
+    [InlineData("chain-column")]
+    [InlineData("chain-shadowed-middle")]
+    [InlineData("chain-shadowed-target")]
+    [InlineData("chain-same-sheet")]
+    [InlineData("three-hop")]
+    [InlineData("chain-cycle")]
+    [InlineData("chain-orphan")]
+    public async Task HiddenCalcBlankAllowedVectorKeepsForeignWorkbookAliases(string form)
     {
-        var row = form != "column";
+        var row = form is not ("column" or "chain-column");
         var address = row ? "$B$2:.$G$2" : "$B$2:.$B$7";
-        var target = form == "chain" ? "Middle" : "Vector";
-        var middle = form == "chain" ? """<table:named-expression table:name="Middle" table:expression="Vector"/>""" : "";
-        var shadow = form is "shadowed-alias" or "shadowed-target"
-            ? $"""<table:named-expressions><table:named-range table:name="{(form == "shadowed-alias" ? "Choices" : "Vector")}" table:cell-range-address="$Other.$K$3:.$K$6"/></table:named-expressions>"""
+        var chain = form.StartsWith("chain", StringComparison.Ordinal) || form == "three-hop";
+        var target = chain ? "Middle" : "Vector";
+        var middleTarget = form switch
+        {
+            "three-hop" => "Extra",
+            "chain-cycle" => "Choices",
+            "chain-orphan" => "Missing",
+            _ => "Vector"
+        };
+        var middle = chain ? $"""<table:named-expression table:name="Middle" table:expression="{middleTarget}"/>""" : "";
+        var extra = form == "three-hop" ? """<table:named-expression table:name="Extra" table:expression="Vector"/>""" : "";
+        var terminalSheet = form == "chain-same-sheet" ? "$Entry" : "$Other";
+        var shadowName = form switch
+        {
+            "shadowed-alias" => "Choices",
+            "shadowed-target" or "chain-shadowed-target" => "Vector",
+            "chain-shadowed-middle" => "Middle",
+            _ => null
+        };
+        var shadow = shadowName is not null
+            ? $"""<table:named-expressions><table:named-range table:name="{shadowName}" table:cell-range-address="$Other.$K$3:.$K$6"/></table:named-expressions>"""
             : "";
         using var input = SpreadsheetStyleTests.Package("", "", $$"""
             <table:content-validations>
@@ -1586,12 +1610,12 @@ public sealed class SpreadsheetValidationSourceTests
             <table:table table:name="Other"><table:table-row><table:table-cell/></table:table-row>{{shadow}}</table:table>
             <table:named-expressions>
               <table:named-expression table:name="Choices" table:base-cell-address="$Entry.$A$1" table:expression="{{target}}"/>
-              {{middle}}
-              <table:named-range table:name="Vector" table:cell-range-address="$Other.{{address}}"/>
+              {{middle}}{{extra}}
+              <table:named-range table:name="Vector" table:cell-range-address="{{terminalSheet}}.{{address}}"/>
             </table:named-expressions>
             """);
         MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
-        if (form is not ("row" or "column"))
+        if (form is not ("row" or "column" or "chain" or "chain-column"))
         {
             await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput);
             return;
@@ -1608,7 +1632,8 @@ public sealed class SpreadsheetValidationSourceTests
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName")
             .ToDictionary(n => (string)n.Attribute("name")!, n => n.Value);
-        Assert.Equal("Vector", names["Choices"]);
+        Assert.Equal(target, names["Choices"]);
+        if (chain) { Assert.Equal("Vector", names["Middle"]); }
         Assert.Equal(row ? "'Other'!$B$2:$G$2" : "'Other'!$B$2:$B$7", names["Vector"]);
         Assert.Equal("Choices", names["_OdsOox.ValidationFixed1.Box"]);
         var sheet = SpreadsheetPrintTests.Sheet(zip);

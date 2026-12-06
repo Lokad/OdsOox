@@ -255,33 +255,36 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         {
             return binding.Range.Bounds is ({ Rows: 1 } or { Columns: 1 }) && ContainsWorksheet(sheet);
         }
-        return caller is not null && ForeignFixedValidationVector(binding, caller).HasValue;
+        return caller is not null && ForeignFixedValidationVector(binding, caller, allowChainedWorkbookAlias: false).HasValue;
     }
 
     public NamedValidationRange? FixedValidationVector(string name, string? caller)
     {
         if (caller is null || !global.TryGetValue(name, out var binding) || HasLocalName(name)
-            || ForeignFixedValidationVector(binding, caller) is not { } vector) { return null; }
+            || ForeignFixedValidationVector(binding, caller, allowChainedWorkbookAlias: true) is not { } vector) { return null; }
         return new(binding.Name, (long)vector.Bounds.Rows * vector.Bounds.Columns, LocalProjectionBox: false, Scope: null,
             FixedSourceSheet: vector.Sheet, WorksheetAlias: false) { Vector = true };
     }
 
-    private (string Sheet, LookupRangeBounds Bounds)? ForeignFixedValidationVector(NameEntry binding, string caller)
+    private (string Sheet, LookupRangeBounds Bounds)? ForeignFixedValidationVector(NameEntry binding, string caller,
+        bool allowChainedWorkbookAlias)
     {
         var source = binding;
         string? aliasTarget = null;
+        string? aliasTerminal = null;
         if (binding.FixedRangeSheet is null)
         {
-            if (binding.Dependency is not { Selector: false, Targets: [{ Sheet: null } target] }
-                || !global.TryGetValue(target.Name, out source)) { return null; }
-            aliasTarget = target.Name;
+            if (ResolveWorkbookValidationAliases(binding, allowChainedWorkbookAlias) is not { Target: not null } aliases)
+            { return null; }
+            (source, aliasTarget, aliasTerminal) = aliases;
         }
         if (source.FixedRangeSheet is not { } sheet
             || string.Equals(sheet, caller, StringComparison.OrdinalIgnoreCase)
             || source.Range.Bounds is not { } bounds
             || bounds is not ({ Rows: 1, Columns: > 1 } or { Rows: > 1, Columns: 1 })
             || !ContainsWorksheet(sheet)
-            || aliasTarget is not null && HasLocalName(aliasTarget)) { return null; }
+            || aliasTarget is not null && HasLocalName(aliasTarget)
+            || aliasTerminal is not null && HasLocalName(aliasTerminal)) { return null; }
         return (sheet, bounds);
     }
 
@@ -304,25 +307,34 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         }
         if (!global.TryGetValue(name, out var binding)) { return null; }
 
-        var source = binding;
-        var chained = false;
-        if (binding.Dependency is { Selector: false, Targets: [{ Sheet: null } target] })
+        if (ResolveWorkbookValidationAliases(binding, allowChainedWorkbookAlias) is not { } aliases) { return null; }
+        var (source, target, terminal) = aliases;
+        if (target is not null)
         {
-            if (!global.TryGetValue(target.Name, out source)) { return null; }
-            if (source.FixedRangeSheet is null && allowChainedWorkbookAlias
-                && source.Dependency is { Selector: false, Targets: [{ Sheet: null } terminal] })
-            {
-                if (!global.TryGetValue(terminal.Name, out source) || source.FixedRangeSheet is not { } foreign
-                    || string.Equals(foreign, scope.Name, StringComparison.OrdinalIgnoreCase)
-                    || HasLocalName(binding.Name) || HasLocalName(terminal.Name)) { return null; }
-                chained = true;
-            }
+            if (terminal is not null && (source.FixedRangeSheet is not { } foreign
+                || string.Equals(foreign, scope.Name, StringComparison.OrdinalIgnoreCase)
+                || HasLocalName(binding.Name) || HasLocalName(terminal))) { return null; }
             if (source.FixedRangeSheet is null || source.Range.Bounds is not { Rows: > 1, Columns: > 1 }
-                || HasLocalName(target.Name)) { return null; }
+                || HasLocalName(target)) { return null; }
         }
         return ValidationRectangle(binding, source, null) is { } rectangle
-            ? rectangle with { ChainedWorkbookAlias = chained }
+            ? rectangle with { ChainedWorkbookAlias = terminal is not null }
             : null;
+    }
+
+    private (NameEntry Source, string? Target, string? Terminal)? ResolveWorkbookValidationAliases(NameEntry binding,
+        bool allowChainedWorkbookAlias)
+    {
+        var target = UnqualifiedAliasTarget(binding);
+        if (target is null) { return (binding, null, null); }
+        if (!global.TryGetValue(target, out var source)) { return null; }
+        if (!allowChainedWorkbookAlias || source.FixedRangeSheet is not null) { return (source, target, null); }
+
+        var terminal = UnqualifiedAliasTarget(source);
+        return terminal is null || global.TryGetValue(terminal, out source) ? (source, target, terminal) : null;
+
+        static string? UnqualifiedAliasTarget(NameEntry entry)
+            => entry.Dependency is { Selector: false, Targets: [{ Sheet: null } alias] } ? alias.Name : null;
     }
 
     public void UseFixedValidationAlias(NamedValidationRange rectangle)
