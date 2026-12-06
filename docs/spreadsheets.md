@@ -1095,167 +1095,154 @@ as blank or reject nested `LET`.
 
 ### Criteria and lookup formulas
 
-**Matching.** Text criteria and lookup keys compare whole cells without regard
-to case. Logicals become `TRUE` or `FALSE`. Number-to-text conversion and
-Unicode case folding (such as `ß` to `ss`) can vary by editor.
+**Matching.** Text criteria and lookup keys compare whole cells without regard to case.
+Logicals become `TRUE` or `FALSE`. Number-to-text conversion and Unicode folds such as
+`ß` to `ss` can vary by editor.
 
-| Source mode | Text criteria and keys |
+| ODF mode | Text criteria and keys |
 | --- | --- |
-| Default ODF regex | Escaped punctuation is literal. Regex operators in criteria require loss permission. |
+| Default regex | Escaped punctuation is literal. Criteria with regex operators require loss permission. Regex lookups skip blanks and need Microsoft 365 regex functions plus an authored pattern or choice of patterns. Unsupported ICU syntax and arbitrary editable regex keys require loss permission. |
 | Literal | Punctuation is literal. |
-| Wildcard | Editable keys support `*`, `?`, `~*`, `~?`, `~~`. Active wildcards in criteria require **Microsoft 365** or equivalent `REGEXTEST` support. |
+| Wildcard | Editable keys support `*`, `?`, `~*`, `~?` and `~~`. Active criteria wildcards require Microsoft 365 or equivalent `REGEXTEST` support. |
 
-Regex lookup matches whole nonblank cells and needs Microsoft 365 regex
-functions and an authored pattern or choice of patterns. Unsupported ICU
-syntax and arbitrary editable regex keys require loss permission.
-
-**Conditional aggregates.** Explicit ranges take numeric and logical literals, numeric
-comparisons, empty strings and whole-cell text equality or inequality. Names and validation
-helpers need fixed sheets and axes. Single-cell arrays distinguish numbers, text, logicals,
+**Conditional aggregates.** Explicit ranges support numeric and logical literals, numeric
+comparisons, empty strings, and whole-cell text equality and inequality. Names and validation
+helpers require fixed sheets and axes. Single-cell arrays distinguish numbers, text, logicals,
 blanks and errors.
 
-`SUMIF` and `AVERAGEIF` default to the criteria range. Explicit value ranges resize
-from their top-left cell to the criteria shape, clipped to the grid. Standalone literal
-`COUNTIF` over a direct bounded local area returns zero for a live range with no matches
-and retains `#REF!` after full deletion if the guard fits the XLSX formula limits.
+`SUMIF` and `AVERAGEIF` default to the criteria range. An explicit value range follows
+the criteria shape from its top-left cell, clipped to the grid. Standalone literal `COUNTIF`
+over a bounded direct local area returns zero for no matches and `#REF!` after full deletion
+if the guard fits the XLSX formula limits.
 
-| Functions | Range and result rules |
+`COUNTIFS`, `SUMIFS`, `AVERAGEIFS`, `COM.MICROSOFT.MINIFS` and
+`COM.MICROSOFT.MAXIFS` AND up to 127 pairs over equal-shaped ranges. Literal
+conditional averages, `MINIFS` and `MAXIFS` skip blanks and text and propagate selected
+errors. Literal averages share the match mask with `LET`, skip logicals (which Calc can
+count) and return `#DIV/0!` without numbers. Extrema count logicals as 1/0 and return
+zero without numeric or logical matches.
+
+Standalone Calc `COUNTIF` compares `N(local cell)` to numbers and logicals in a direct
+multi-cell row, column or rectangle on one workbook sheet, skipping blanks, text and
+range errors. A criterion error precedes `#REF!` for a deleted range or sheet. With loss
+permission, `"="&N(cell)` over a formula-sheet range also matches Calc's exact numeric
+text, using the active editor's decimal separator. The threshold must be an exact integer
+with magnitude below 2^53 or match the binary value of a multiple of 0.01 with magnitude
+below 10^12. Other thresholds return `#N/A`. Unsupported areas or other uses keep the
+saved result.
+
+Ordered live criteria join `"<"`, `"<="`, `">"` or `">="` with `N(cell)`. Blank and text
+thresholds become zero. Comparisons use Calc's rendered precision, including the upper
+finite scientific decade, and approximate outside exact integers below 2^53. Excel can
+flush subnormals to zero.
+
+Ordered `COUNTIF` and `SUMIF` support direct columns. An explicit `SUMIF` value
+column must have equal height. The profiles below require loss permission.
+
+| Live profile | Range and criteria requirements |
 | --- | --- |
-| `COUNTIFS`, `SUMIFS`, `AVERAGEIFS`, `COM.MICROSOFT.MINIFS`, `COM.MICROSOFT.MAXIFS` | AND up to 127 pairs over equal-shaped ranges. |
-| Literal conditional averages | Skip blanks, text and logicals (Calc can count logicals). Selected errors propagate. No numbers gives `#DIV/0!`. `LET` shares the match mask. |
-| `MINIFS`, `MAXIFS` | Skip blanks and text, count logicals as 1/0 and propagate selected errors. Return zero when no number or logical matches. |
+| Calc ordered `SUMIF` and `AVERAGEIF` with omitted values | One direct local column, row or rectangle supplies both operands. Rows and rectangles require two to 1,048,576 positions. |
+| Calc ordered `COUNTIF` over rows and rectangles | One direct local area of two to 1,048,576 cells. A threshold error precedes `#REF!` for deletion. |
+| Calc ordered `SUMIF` and `AVERAGEIF` with explicit values | Direct criteria area and direct value anchor or range on one sheet each, with a local threshold and the clipped top-left value window described above. |
+| `COUNTIFS`, `SUMIFS`, `AVERAGEIFS` and Calc extrema aliases | One ordered threshold and one numeric literal over equal-height direct local columns. `AVERAGEIFS` accepts either criterion order. |
+| Calc `SUMIFS`, `AVERAGEIFS`, `MINIFS` and `MAXIFS` | One to three ordered thresholds over equal-height direct local columns. Two or three support aligned direct local multi-cell rows or rectangles with a matching direct local value area. Standalone functions accept aligned direct areas on other sheets with two local thresholds. Extrema also accept three. |
+| Calc `COUNTIFS` | Two or three ordered thresholds over aligned direct local multi-cell columns, rows or rectangles. |
+| Standalone Calc `COUNTIFS`, `SUMIFS`, `AVERAGEIFS`, `MINIFS` and `MAXIFS` | Two bare `N(local cell)` criteria, or a bare equality and an ordered threshold in either order. Align direct local multi-cell rows, columns or rectangles and any matching direct local value area. `COUNTIFS`, `SUMIFS` and `AVERAGEIFS` also accept aligned direct ranges on other workbook sheets. Each range stays on one sheet. |
 
-Standalone Calc `COUNTIF` compares `N(cell)` on the formula sheet to numbers and
-logicals in a direct row, column or rectangle of multiple cells on one sheet in the
-workbook. It skips blanks, text and range errors and checks a criterion error before
-`#REF!` for a deleted range or sheet. With loss permission, a range on the formula
-sheet can use `"="&N(cell)` to also match
-text in Calc's exact numeric spelling. The threshold must be an exact integer of
-magnitude below 2^53 or match the binary value of a multiple of 0.01 with magnitude
-below 10^12. Text uses the active editor's decimal separator. Other thresholds
-return `#N/A`. Unsupported areas or other uses keep the saved result.
+Live Calc value reductions skip blanks and text and count logicals as 1/0. A separate
+value area propagates the first selected error in column order even after shrinking to one row.
+Sums and averages use compensated accumulation. Without selected numbers or logicals, sums
+and extrema return zero and averages return `#DIV/0!`. Aligned reductions allow 1,048,576
+positions per area. Growth above that cap gives `#VALUE!`.
 
-An ordered live criterion joins `"<"`, `"<="`, `">"` or `">="` with `N(cell)`.
-Blank and text thresholds become zero. Comparisons use Calc's rendered precision,
-including the upper finite scientific decade, and approximate outside exact integers
-below 2^53. Excel can flush subnormal inputs to zero.
+Calc sums, averages and extrema check thresholds before their missing ranges, in reverse
+criteria order. A single ordered threshold error also precedes unequal ranges. With
+three ordered criteria, unequal sizes in the last two ranges precede the first threshold
+error. XLSX reports unequal ranges as `#VALUE!` (Calc `Err:502`) and deletion as `#REF!`
+(Calc can reopen deleted ordered criteria and deleted wildcard `SUMIF` inputs as
+`Err:504`). Generated formulas must fit XLSX size and nesting limits.
 
-| Live profile | Ranges and criteria |
-| --- | --- |
-| Ordered `COUNTIF` and `SUMIF` | Direct columns. An explicit `SUMIF` value column needs equal height. |
-| Calc `SUMIF` and `AVERAGEIF` with omitted values | With loss permission, one direct local column, row or rectangle supplies criteria and values. Rows and rectangles need at least two cells and are bounded to 1,048,576 positions. |
-| Calc ordered `COUNTIF` over rows and rectangles | With loss permission, one direct local area of two to 1,048,576 cells. A deleted area returns `#REF!` unless the threshold has an error. |
-| Calc ordered `SUMIF` and `AVERAGEIF` with explicit values | With loss permission, a direct criteria area and a direct value anchor or range on one sheet each. The value window follows the current criteria shape from the authored top-left, clipped to the worksheet grid. The criterion threshold is local. |
-| `COUNTIFS`, `SUMIFS`, `AVERAGEIFS` and Calc extrema aliases | With loss permission, one ordered threshold and one numeric literal over equal-height direct local columns. `AVERAGEIFS` supports either criterion order. |
-| Calc `SUMIFS`, `AVERAGEIFS`, `MINIFS`, `MAXIFS` | With loss permission, one to three ordered thresholds over equal-height direct local criteria and value columns. Two or three also work in aligned direct local rows and rectangles of multiple cells and a matching direct local value area. Standalone functions also accept aligned direct areas on other sheets with two thresholds. `MINIFS` and `MAXIFS` also accept those areas with three local thresholds. |
-| Calc `COUNTIFS` | With loss permission, two or three ordered thresholds over aligned direct local criteria columns, rows or rectangles of multiple cells. |
-| Standalone Calc `COUNTIFS`, `SUMIFS`, `AVERAGEIFS`, `MINIFS` and `MAXIFS` | With loss permission, two bare `N(local cell)` criteria or one bare equality and one ordered threshold in either order. Use aligned direct local rows, columns or rectangles of multiple cells and a matching direct local value area for value reductions. `COUNTIFS`, `SUMIFS` and `AVERAGEIFS` also accept aligned direct ranges on other sheets in the workbook. Each range stays on one sheet. |
-
-These live Calc value reductions skip blanks and text and count logicals as 1/0.
-A separate value area propagates the first selected error in column order, including
-after a direct column shrinks to one row. Sums and averages use compensated accumulation.
-With no selected number or logical, sums and extrema give zero and averages give
-`#DIV/0!`. Aligned area value reductions allow up to 1,048,576 positions per area. An aligned
-area grown past the cap returns `#VALUE!`.
-
-In Calc sums, averages and extrema, a single ordered threshold error precedes a
-deleted or unequal range. Multiple live criteria are checked in reverse authored
-order, each threshold before its own missing range. With three ordered criteria,
-unequal sizes in the last two criteria ranges take precedence over an error in the
-first threshold. Excel uses `#VALUE!` for unequal ranges where Calc reports `Err:502`.
-Deleted criteria give `#REF!` in XLSX. Calc can reopen deleted ordered criteria as
-`Err:504`. Generated formulas must fit the XLSX size and nesting limits.
-
-Wildcard `COUNTIF` and `SUMIF` need loss permission. They use one editable local criterion
-cell in whole-cell wildcard mode and bounded local criteria and sum areas of matching
-shape. Matching and coercion follow the editor. Deleted references give `#REF!`, and
-Calc can reopen a deleted `SUMIF` input as `Err:504`. Other dynamic criteria,
-locale-dependent coercion, unqualified tilde escapes, ordered text criteria and 3-D
-ranges require loss permission.
+With loss permission, `COUNTIF` and `SUMIF` in whole-cell wildcard mode take one
+editable local criterion cell and bounded, matching local criteria and sum areas.
+Matching and coercion follow the editor. Deleted references give `#REF!`. Other dynamic
+criteria, locale-dependent coercion, unqualified tilde escapes, ordered text criteria
+and 3-D ranges require loss permission.
 
 **Database functions.** `DSUM`, `DCOUNT`, `DCOUNTA`, `DAVERAGE`, `DMIN`, `DMAX`,
-`DPRODUCT`, `DGET`, `DVAR`, `DVARP`, `DSTDEV` and `DSTDEVP` use editable
-database and criteria rectangles in literal and wildcard modes, with numeric
-or header-text fields. Criteria use headers and up to 16,384 condition cells,
-AND within rows and OR across populated rows, including inserted rows.
-Headers alone or an empty condition area match all records.
+`DPRODUCT`, `DGET`, `DVAR`, `DVARP`, `DSTDEV` and `DSTDEVP` use editable database and
+criteria rectangles in literal and wildcard modes. Fields use numeric indexes or header text.
+Criteria allow 16,384 condition cells under headers, with AND within rows and OR across
+populated rows, including insertions. Headers alone and empty conditions match all records.
 
-Ranges accept fixed workbook or sheet-local names, aliases, authored database
-range names and named reference expressions. Inline and named `OFFSET`,
-`IF`, `CHOOSE` and `INDEX` return ranges. `IF` accepts an `NA()` branch.
-`INDEX` uses scalar positions to select among same-sheet areas. Named
-`CHOOSE` and `INDEX` can read cells on a very hidden sheet. Caller-relative positions
-accept `NORMDIST`, `NORMINV`, `LEGACY.NORMSDIST`, `LEGACY.NORMSINV`,
-`LOGNORMDIST`, `LOGINV`, `EXPONDIST`, `WEIBULL`, `PHI`, `GAUSS`, `ERF`, `ERFC`,
-`STANDARDIZE`, `MOD`, `POWER`, `^`, `SQRT`, `LN`, `LOG10`, `LOG`, `ASIN`, `ACOS`,
-`EXP`, corresponding producer aliases and supported native scalar formulas.
-Scalar `IF` accepts all six comparisons of those results, cells or numeric
-literals, plus case-sensitive equality and inequality between cells. `AND`,
-`OR` and `NOT` accept numeric predicates, and `AND` and `OR` also accept direct
-cells. `IFNA` catches `#N/A` in positions and predicates. Short caller-sheet
-addresses can keep long positions within XLSX limits. Out-of-grid relative
-positions give reference errors.
+Ranges support fixed workbook and sheet-local names, aliases, authored database range names
+and named reference expressions. Inline and named `OFFSET`, `IF` (including an `NA()`
+branch), `CHOOSE` and `INDEX` return ranges. `INDEX` selects same-sheet areas by scalar
+position. Named `CHOOSE` and `INDEX` can read very hidden sheets.
+
+Caller-relative positions accept `NORMDIST`, `NORMINV`, `LEGACY.NORMSDIST`,
+`LEGACY.NORMSINV`, `LOGNORMDIST`, `LOGINV`, `EXPONDIST`, `WEIBULL`, `PHI`,
+`GAUSS`, `ERF`, `ERFC`, `STANDARDIZE`, `MOD`, `POWER`, `^`, `SQRT`, `LN`,
+`LOG10`, `LOG`, `ASIN`, `ACOS`, `EXP`, corresponding producer aliases and supported
+native scalars. Scalar `IF` supports all six comparisons of those results, cells or
+numeric literals, plus case-sensitive cell equality and inequality. `AND`, `OR` and
+`NOT` support numeric predicates. `AND` and `OR` also accept direct cells. `IFNA`
+catches `#N/A` in positions and predicates. Out-of-grid relative positions give
+reference errors.
 
 | Functions | Sample and result rules |
 | --- | --- |
-| Numeric reductions | Use numbers, count logicals as 1/0 and propagate selected field errors. With no numbers or logicals, `DAVERAGE`, variance and standard deviation give `#DIV/0!`. Sums, products and extrema give zero. Sample variance and deviation need two values. Excel flushes subnormal results to zero. |
-| `DCOUNT`, `DCOUNTA` | Count all matches if the field is omitted, its index rounds to zero, or it repeats the database rectangle (aliases included). Other multi-cell named fields give an argument error. `DCOUNTA` counts nonblank cells, including empty formula results. |
-| `DGET` | Returns one matching field, including text, logicals and errors, and can return a value in a defined expression. No match or a selected physical blank gives `#VALUE!`. Multiple matches give `#NUM!` even with blank fields. |
+| Numeric reductions | Use numbers, count logicals as 1/0 and propagate selected field errors. Without numbers or logicals, averages, variance and deviation give `#DIV/0!`, and sums, products and extrema give zero. Sample variance and deviation require two values. Excel flushes subnormal results to zero. |
+| `DCOUNT`, `DCOUNTA` | Count all matches when the field is omitted, its index rounds to zero or it repeats the database rectangle, including aliases. Other multi-cell named fields give an argument error. `DCOUNTA` counts nonblank cells, including empty formula results. |
+| `DGET` | Returns one matching field, including text, logicals and errors, also in defined expressions. No match or a selected physical blank gives `#VALUE!`. Multiple matches give `#NUM!` even with blank fields. |
 
-Database recalculation needs current array functions. Naming a complex `OFFSET`
-range can keep its call within the formula limit. Regex criteria need loss
-permission. Calc’s XLSX import can lose literal empty text and embedded line
-feeds, changing matches and nonblank counts.
+Recalculation needs current array functions. Named complex `OFFSET` ranges and short
+caller-sheet addresses can help formulas fit XLSX limits. Regex criteria require loss
+permission. Calc's XLSX import can lose literal empty text and embedded line feeds,
+changing matches and nonblank counts.
 
-**Lookups.** Bounded ranges accept absolute range names. Sheet-local names
-shadow workbook names, and a qualifier selects its sheet's name. Numeric and
-logical keys share a match class. Exact lookup accepts literal and referenced
-text, including simple numeric and logical strings. Format-dependent text
-and locale-specific casing can vary by editor.
+**Lookups.** Bounded ranges accept absolute names. Sheet-local names shadow workbook names.
+Qualifiers select their sheet’s name. Numbers and logicals share a match class. Exact
+text keys include literals, references and simple numeric or logical strings. Casing
+and format-dependent text can vary by editor and locale.
 
-| Lookup | Qualified operands and behavior |
+| Lookup | Operands and behavior |
 | --- | --- |
-| Exact `MATCH`, `VLOOKUP`, `HLOOKUP` | `0`, `FALSE()` or an empty final slot selects exact mode over bounded rectangles. After edits `MATCH` needs a row, column or cell. Literal and wildcard modes accept live scalar keys and fixed single-cell names. Text keys search the input text of nonblank cells, including numbers and errors. |
-| Sorted `MATCH`, `VLOOKUP`, `HLOOKUP` | Sorted numeric ranges with numeric or logical scalar keys, including `N(A1)` and other supported expressions. `MATCH` uses ascending order for `1` or omission and descending order for `-1`. `VLOOKUP` and `HLOOKUP` use ascending order for `TRUE()`, nonzero numeric literals or omission. |
-| Legacy modes and result indexes | With numeric or logical keys, modes accept scalar cells, fixed single-cell names and scalar expressions, including numeric text and Boolean spellings. `VLOOKUP` and `HLOOKUP` floor scalar result indexes, check live dimensions with `LET` and use editor numeric-text coercion. Multi-cell indexes require loss permission. |
-| `LOOKUP` | Scalar numeric or logical keys over ascending ranges. Search the first column of square or tall tables and the first row of wide tables. Omission uses the opposite edge for results. An empty third argument supplies one zero. Explicit vectors can extend within the sheet. Explicit named result vectors follow edits through volatile `OFFSET`. A direct text result passed to `SUM` gives `#VALUE!`. |
-| `COM.MICROSOFT.XMATCH`, `COM.MICROSOFT.XLOOKUP` | Scalar keys, bounded vectors and fixed single-cell names for keys and fallbacks. Forward and reverse searches support exact, nearest, wildcard and regex modes. Exact and nearest searches also support binary search on sorted keys. A blank key searches empty text. An omitted `XLOOKUP` key searches blank cells. `XLOOKUP` uses zero for an error-valued key cell to decide between the key error and the fallback. |
-| Live first or last exact lookup | With loss permission, complete Calc `XMATCH` and `XLOOKUP` accept `IF(local cell,1,-1)` or its reversed branches as the search mode. The key and any fallback are direct local cells. The search and any return range are direct local rows or columns, with the same axis and length. The mode error precedes reference and key errors. XLSX retains `#REF!` for removed ranges and reports `#VALUE!` for invalid direction text or unequal ranges. Calc can report `Err:509` after removal and reopen removed ranges with `Err:504`. |
-| `XLOOKUP` array results | Authored arrays return rows or columns matching the search axis within bounded ranges. A single search cell uses the vertical axis. Multi-value results convert logicals to numbers. Numeric reduction keys may run more than once. |
+| Exact `MATCH`, `VLOOKUP`, `HLOOKUP` | `0`, `FALSE()` or an empty final slot selects exact mode over bounded rectangles. After edits `MATCH` needs a row, column or cell. Literal and wildcard modes accept live scalar keys and fixed single-cell names. Text keys search input text of nonblank cells, including numbers and errors. |
+| Sorted legacy lookups | Sorted numeric ranges accept scalar numeric and logical keys, including `N(A1)` and other supported expressions. `MATCH` ascends for `1` or omission, descends for `-1`, and truncates modes toward zero. `VLOOKUP` and `HLOOKUP` ascend for `TRUE()`, nonzero numeric literals or omission. |
+| Legacy modes and result indexes | With numeric or logical keys, modes accept cells, fixed single-cell names and scalar expressions, including numeric text and Boolean spellings. `VLOOKUP` and `HLOOKUP` floor scalar result indexes, check live dimensions via `LET` and follow editor numeric-text coercion. Multi-cell indexes require loss permission. |
+| `LOOKUP` | Scalar numeric or logical keys search ascending ranges. Search the first column of square or tall tables or first row of wide tables. Omitted results use the opposite edge. An empty third argument supplies one zero. Explicit vectors can extend within the sheet. Named result vectors follow edits via volatile `OFFSET`. `SUM` of a direct text result gives `#VALUE!`. |
+| `COM.MICROSOFT.XMATCH`, `COM.MICROSOFT.XLOOKUP` | Scalar keys, bounded vectors and fixed single-cell key and fallback names. Forward and reverse searches support exact, nearest, wildcard and regex modes. Sorted keys allow exact and nearest binary searches. A blank key searches empty text. An omitted `XLOOKUP` key searches blanks. For an error-valued key cell, `XLOOKUP` uses zero to choose the key error or fallback. |
+| Live first or last exact lookup | Loss permission. Complete Calc `XMATCH` and `XLOOKUP` accept `IF(local cell,1,-1)` or the reverse. Key and fallback must be direct local cells. Search and return ranges must be direct local rows or columns of the same axis and length. Mode errors precede reference and key errors. XLSX gives `#REF!` for removed ranges and `#VALUE!` for invalid direction text or unequal ranges. Calc can report `Err:509` after removal and `Err:504` after reopen. |
+| `XLOOKUP` array results | Authored arrays return rows or columns matching the bounded search axis. A single search cell uses the vertical axis. Multi-value results convert logicals to numbers. Numeric reduction keys may run more than once. |
 
-`MATCH` truncates modes toward zero. For nearest `XMATCH` and `XLOOKUP`,
-linear search considers the key's match class
-and physical blanks. A later blank can beat the nearest value. Binary search
-skips blanks and can still scan the vector. Collation governs text order.
-Calc 26.8 can miss keys or exceed the nearest-match bound in horizontal binary
-search. Computed keys outside mapped numeric reductions use native exact or
-nearest behavior.
+For nearest `XMATCH` and `XLOOKUP`, linear searches consider the key's match class and
+physical blanks. A later blank can beat the nearest value. Binary search skips blanks and
+can still scan the vector. Collation governs text order. Calc 26.8 can miss keys or exceed
+the nearest-match bound in horizontal binary search. Unmapped computed keys use native exact or nearest behavior.
 
-`VLOOKUP` and `HLOOKUP` return logicals as numbers. Excel can display selected
-blanks as empty text in standalone results or conditional branches. Type
-checks and arithmetic can distinguish those blanks from formula-produced
-empty text.
+`VLOOKUP` and `HLOOKUP` return logicals as numbers. Excel can display selected blanks as
+empty text in standalone results or conditional branches. Type checks and arithmetic
+can distinguish them from formula-produced empty text.
 
-Loss permission is required for Calc-locale sorted text in `LOOKUP`, `MATCH`,
-`VLOOKUP` and `HLOOKUP`, as well as whole axes, 3-D areas, named lookup
-definitions and unqualified literal criteria. It also covers `LOOKUP`
-extensions of single-cell results or across sheet edges, where Calc and
-OpenFormula disagree.
+Loss permission covers Calc-locale sorted text in `LOOKUP`, `MATCH`, `VLOOKUP` and
+`HLOOKUP`, whole axes, 3-D areas, named lookup definitions and unqualified literal
+criteria. It also covers `LOOKUP` extensions of single-cell results or across sheet edges,
+where Calc and OpenFormula disagree.
 
-**Text positions.** `LEN`, `LEFT`, `RIGHT`, `MID`, `REPLACE`, `FIND` and `SEARCH`
-request Excel Compatibility Version 2 to count supplementary characters once.
-Older Excel can count them twice.
+**Text positions.** `LEN`, `LEFT`, `RIGHT`, `MID`, `REPLACE`, `FIND` and `SEARCH` request
+Excel Compatibility Version 2 to count supplementary characters once. Older Excel can
+count them twice.
 
 | Function | Scalar profiles and editor limits |
 | --- | --- |
-| `SEARCH` | Needle, subject and optional start. Literal mode escapes live wildcards, wildcard mode uses the criteria tokens, and regex mode accepts literals and whole `\Q…\E` quotations. Other regex requires loss permission. Direct-cell literal and wildcard calls check start, subject and needle in that order. Starts accept logical text. |
-| Direct-cell `SEARCH` positions | Read an explicit UTF-16 start and return a character position, including after Calc resave. In wildcard mode an intact supplementary pair is one character and a start inside it leaves one wildcard-matchable unit. Needs Microsoft 365 Excel with `LET`, `SEQUENCE`, `MAP` and `SCAN`. Supplementary wildcard matching also needs `REGEXREPLACE`, `REGEXTEST` and `REGEXEXTRACT`. In literal and wildcard modes, a whole-cell `IFERROR` can use this mapping with `SEARCH` as its first argument and a numeric literal fallback. A whole-cell `ISNUMBER(SEARCH(...))` also keeps the same position-aware match test. The needle can be a direct cell or nonempty literal. Calc can return different wildcard positions or match results around line feeds after opening XLSX. Excel can miss multi-character case folds that Calc finds. |
-| `FIND` | One-based, case-sensitive literal search. An empty needle gives `#VALUE!`. Logical values in text arguments become `1` or `0`. Authored arrays apply these rules per position. |
-| Scalar `FIND` positions | Direct cells or literals preserve an explicit UTF-16 start and return character positions. Omitted starts and literal starts truncating to one preserve positions after loss of the compatibility flag, using `LET` and `SEQUENCE` for width-two calculation. A whole-cell `IFERROR` also supports `FIND` on two direct cells with an omitted or direct-cell start and a numeric literal fallback. |
+| `SEARCH` | Needle, subject and optional start. Literal mode escapes live wildcards. Wildcard mode uses criteria tokens. Regex mode accepts literals and whole `\Q…\E` quotations. Other regex requires loss permission. Direct-cell literal and wildcard calls check start, subject and needle in that order. Starts accept logical text. |
+| Direct-cell `SEARCH` positions | Takes an explicit UTF-16 start and returns a character position, including after Calc resave. In wildcard mode an intact supplementary pair is one character and an interior start leaves one wildcard-matchable unit. Needs Microsoft 365 Excel with `LET`, `SEQUENCE`, `MAP` and `SCAN`. Supplementary wildcard matching also needs `REGEXREPLACE`, `REGEXTEST` and `REGEXEXTRACT`. Whole-cell `IFERROR(SEARCH(...), number)` and `ISNUMBER(SEARCH(...))` keep the mapping in literal and wildcard modes. The needle can be a direct cell or nonempty literal. Calc can return different positions or matches around line feeds after opening XLSX. Excel can miss multi-character case folds that Calc finds. |
+| `FIND` | One-based case-sensitive literal search, applied per position in authored arrays. An empty needle gives `#VALUE!`. Logical text arguments become `1` or `0`. |
+| Scalar `FIND` positions | Direct cells or literals preserve an explicit UTF-16 start and return character positions. `LET` and `SEQUENCE` preserve width-two positions after compatibility flag loss if start is omitted or a literal truncating to one. Whole-cell `IFERROR` supports `FIND` on two direct cells with an omitted or direct-cell start and a numeric literal fallback. |
 
-Empty or BMP-only subjects, wildcard patterns above 4,679 units measured by
-Excel’s `LEN`, and formulas exceeding the generated size or nesting bound use
-native `SEARCH`. Case folding can vary by editor.
+Empty or BMP-only subjects, wildcard patterns above 4,679 Excel `LEN` units and formulas
+exceeding generated size or nesting limits use native `SEARCH`. Case folding varies by
+editor.
 
 ### Defined names and saved results
 
