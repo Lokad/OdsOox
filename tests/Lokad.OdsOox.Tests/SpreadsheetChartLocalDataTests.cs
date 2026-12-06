@@ -209,6 +209,75 @@ public sealed class SpreadsheetChartLocalDataTests
             Assert.Single(series.Descendants(C + "numLit")).Elements(C + "pt").Select(point => (string?)point.Attribute("idx"));
     }
 
+    [Theory]
+    [InlineData(false, false, "400%", true)]
+    [InlineData(true, true, "400%", true)]
+    [InlineData(true, false, "0.4cm", false)]
+    public async Task ChartLocalCombinationPreservesQualifiedOverlayDash(bool secondary, bool marked, string length, bool relative)
+    {
+        using var source = await LocalCombinationAsync(secondary, false, (document, line) =>
+        {
+            var properties = SpreadsheetChartTests.StyleProperties(document, line, "OverlayDash");
+            properties.SetAttributeValue(OdfChart + "symbol-type", marked ? "named-symbol" : "none");
+            var paint = new XElement(Style + "graphic-properties", new XAttribute(Draw + "stroke", "dash"),
+                new XAttribute(Draw + "stroke-dash", "NamedDash"), new XAttribute(Svg + "stroke-width", "1mm"),
+                new XAttribute(Svg + "stroke-color", "#993311"));
+            if (marked)
+            {
+                properties.SetAttributeValue(OdfChart + "symbol-name", "diamond");
+                properties.SetAttributeValue(OdfChart + "symbol-width", "8pt");
+                properties.SetAttributeValue(OdfChart + "symbol-height", "8pt");
+                paint.SetAttributeValue(Draw + "fill-color", "#993311");
+            }
+            properties.AddAfterSelf(paint);
+        });
+        using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
+        {
+            var dash = new XElement(Draw + "stroke-dash", new XAttribute(Draw + "name", "NamedDash"),
+                new XAttribute(Draw + "style", "rect"), new XAttribute(Draw + "dots2", "1"),
+                new XAttribute(Draw + "dots2-length", length),
+                new XAttribute(Draw + "distance", relative ? "200%" : "0.2cm"));
+            WriteChartDash(zip, dash, false);
+        }
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, output, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, budget.Current);
+        var firstDiagnostic = Assert.Single(strict.Diagnostics).Message;
+        Assert.Contains(relative ? "A named chart dash preset cannot retain shared editing in XLSX."
+            : "This embedded chart style content has no native mapping", firstDiagnostic);
+
+        output.SetLength(0);
+        source.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        Assert.Equal(relative ? 1 : 3, lossy.Diagnostics.Count);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var converted = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(converted, "xl/charts/chart1.xml");
+        Assert.Empty(chart.Descendants(C + "f"));
+        var column = Assert.Single(chart.Descendants(C + "barChart"));
+        var line = Assert.Single(chart.Descendants(C + "lineChart"));
+        Assert.Empty(column.Descendants(A + "ds"));
+        var overlay = Assert.Single(line.Elements(C + "ser"));
+        Assert.Equal(marked ? "diamond" : "none", (string?)overlay.Element(C + "marker")?.Element(C + "symbol")?.Attribute("val"));
+        Assert.Equal(secondary, (string?)column.Elements(C + "axId").Last().Attribute("val")
+            != (string?)line.Elements(C + "axId").Last().Attribute("val"));
+        if (relative)
+        {
+            var stroke = Assert.Single(Assert.Single(overlay.Elements(C + "spPr")).Elements(A + "ln"));
+            var segment = Assert.Single(stroke.Descendants(A + "ds"));
+            Assert.Equal("400000", (string?)segment.Attribute("d"));
+            Assert.Equal("200000", (string?)segment.Attribute("sp"));
+        }
+        else { Assert.Empty(overlay.Descendants(A + "ds")); }
+    }
+
     private static async Task<MemoryStream> LocalCombinationAsync(bool secondary, bool linkedAxis, Action<XDocument, XElement>? configureLine)
     {
         var source = await LocalChartAsync("Plan", "72.125", "complete");
@@ -1727,16 +1796,7 @@ public sealed class SpreadsheetChartLocalDataTests
                     new XAttribute(Draw + "style", "rect"), new XAttribute(Draw + "dots2", "1"),
                     new XAttribute(Draw + "dots2-length", length), new XAttribute(Draw + "distance", space));
                 changeDash?.Invoke(dash);
-                var styles = new XElement(Office + "styles", dash);
-                if (duplicate) { styles.Add(new XElement(dash)); }
-                const string companion = "Quarterly results/styles.xml";
-                SpreadsheetChartTests.Write(zip, companion,
-                    new XDocument(new XElement(Office + "document-styles", new XAttribute(Office + "version", "1.3"), styles)));
-                XNamespace manifest = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0";
-                var package = SpreadsheetConversionTests.ReadXml(zip, "META-INF/manifest.xml");
-                Assert.IsType<XElement>(package.Root).Add(new XElement(manifest + "file-entry",
-                    new XAttribute(manifest + "full-path", companion), new XAttribute(manifest + "media-type", "text/xml")));
-                SpreadsheetChartTests.Write(zip, "META-INF/manifest.xml", package);
+                WriteChartDash(zip, dash, duplicate);
             }
             source.Position = 0;
             return source;
@@ -1746,6 +1806,20 @@ public sealed class SpreadsheetChartLocalDataTests
             await source.DisposeAsync();
             throw;
         }
+    }
+
+    private static void WriteChartDash(ZipArchive zip, XElement dash, bool duplicate)
+    {
+        var styles = new XElement(Office + "styles", dash);
+        if (duplicate) { styles.Add(new XElement(dash)); }
+        const string companion = "Quarterly results/styles.xml";
+        SpreadsheetChartTests.Write(zip, companion,
+            new XDocument(new XElement(Office + "document-styles", new XAttribute(Office + "version", "1.3"), styles)));
+        XNamespace manifest = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0";
+        var package = SpreadsheetConversionTests.ReadXml(zip, "META-INF/manifest.xml");
+        Assert.IsType<XElement>(package.Root).Add(new XElement(manifest + "file-entry",
+            new XAttribute(manifest + "full-path", companion), new XAttribute(manifest + "media-type", "text/xml")));
+        SpreadsheetChartTests.Write(zip, "META-INF/manifest.xml", package);
     }
 
     [Theory]

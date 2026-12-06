@@ -1589,10 +1589,11 @@ empty style sections and preserve the generator as a workbook application proper
   columns and lines with one direction and matching point counts. Loss permission omits the chart
   for hierarchical categories with stacks, horizontal plots, percentage stacks or interleaving.
   Automatic clustered columns followed by lines can use a column-oriented chart-local table.
-  Solid line overlays keep series-level square or diamond markers when the source marker fill
-  matches the line color. The editor supplies the marker outline. One square or diamond point
+  Solid line overlays and those with a qualified dash keep square or diamond series markers
+  when the source marker fill  matches the line color. The editor supplies the marker outline. One square or diamond point
   override per marked line keeps its own shape and size using the series marker paint. Explicit
-  gaps keep blank positions, including an empty line series. Both value axes keep independent scales and number
+  gaps keep blank positions, including an empty line series. With loss permission, one rectangular
+  dash segment keeps its width-relative length and spacing. Shared preset edits are lost. Both value axes keep independent scales and number
   formats. The chart data stays editable apart from the worksheet.
 - **Radar** requires categories and equally sized values. It keeps solid outlines, filled-radar paint
   and opacity, marker and point overrides, and independent axis directions. Blanks allow gaps, zero

@@ -1757,17 +1757,22 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
 
         string? LocalRadarMarkerColor(ChartStyle? style) => localRadar && lineRadar
-            ? PairedLocalMarkerColor(style, allowNoStroke: true) : null;
+            ? PairedLocalMarkerColor(style, allowNoStroke: true, allowDash: false) : null;
 
         string? LocalOverlayMarkerColor(ChartStyle? style) => localBars
-            ? PairedLocalMarkerColor(style, allowNoStroke: false) : null;
+            ? PairedLocalMarkerColor(style, allowNoStroke: false, allowDash: HasQualifiedLocalOverlayDash(style)) : null;
 
-        static string? PairedLocalMarkerColor(ChartStyle? style, bool allowNoStroke)
+        bool HasQualifiedLocalOverlayDash(ChartStyle? style) => grouping == ChartGrouping.Standard
+            && style?.Graphic.Stroke is { Color: not null, Width: not null, Opacity: null,
+                Dash: { FirstCount: 1, SecondCount: 0, Cap: ChartDashCap.Default } };
+
+        static string? PairedLocalMarkerColor(ChartStyle? style, bool allowNoStroke, bool allowDash)
         {
             if (style is not { Marker: { Kind: MarkerKind.Named, Name: "square" or "diamond" },
-                Graphic: { Stroke: { Kind: null or "none" or "solid", Color: { } stroke, Opacity: null },
+                Graphic: { Stroke: { Kind: null or "none" or "solid" or "dash", Color: { } stroke, Opacity: null },
                     Fill: { Kind: null or "solid", Color: { } fill, Opacity: null } } }
                 || !allowNoStroke && style.Graphic.Stroke.Kind == "none"
+                || !allowDash && style.Graphic.Stroke.Kind == "dash"
                 || !HasSupportedLocalMarker(style.Marker)
                 || !OdfLexical.TryRgbColor(stroke, out var strokeColor) || !OdfLexical.TryRgbColor(fill, out var fillColor)
                 || !string.Equals(strokeColor, fillColor, StringComparison.OrdinalIgnoreCase)) { return null; }
@@ -2528,7 +2533,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var bubblePointCaption = false;
             // A series flag takes precedence over the legacy scatter plot default and graphic stroke visibility.
             var lineVisibility = connected || overlay ? seriesStyle?.Lines ?? (hideScatterLines ? false : null) : null;
-            var dash = localLine && grouping == ChartGrouping.Standard ? seriesStyle?.Graphic.Stroke.Dash ?? default : default;
+            var dash = localLine && grouping == ChartGrouping.Standard || localBars && overlay && HasQualifiedLocalOverlayDash(seriesStyle)
+                ? seriesStyle?.Graphic.Stroke.Dash ?? default : default;
             var markerStyle = (seriesStyle?.Marker ?? default).Inherit(plotMarker);
             var radarMarkerColor = seriesStyle?.Marker == markerStyle ? LocalRadarMarkerColor(seriesStyle) : null;
             var stroke = seriesStyle is null ? new ChartStroke(null, null, null, lineVisibility)
