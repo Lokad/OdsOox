@@ -1844,7 +1844,7 @@ opposite-side Calc DATE profile with A1-compatible calculation.
 | Both above a multi-row group in the caller's column | Blanks allowed. Denial also qualifies for Calc in default-calendar A1 mode. | Blanks disallowed. Allowing blanks also qualifies for Calc in default-calendar A1 mode. |
 | Both below a multi-row Calc group in the caller's column, with default-calendar A1 calculation | Either blank policy | Either blank policy |
 | Opposite sides of the base column, on its row, in a multi-column group | Blanks allowed. Denial also qualifies for Calc DATE in A1-compatible mode. | TIME in default-calendar Calc A1 mode, with either blank policy and both bound ranges outside the group. |
-| Same row and both bounds on the same side of a multi-column group, TIME only | — | Either blank policy in default-calendar Calc A1 mode, with both translated bound ranges disjoint from each other and the group. |
+| Same row and both bounds on the same side of a multi-column TIME group, with default-calendar Calc A1 calculation and both translated bound ranges disjoint from each other and the group | Either blank policy | Either blank policy |
 | Same row and opposite sides, one column across multiple rows, TIME only | Either blank policy | — |
 
 Calc groups in default-calendar A1 mode accept either reference order. A bound can share the group’s row or column span when both bound ranges stay outside the recipients.

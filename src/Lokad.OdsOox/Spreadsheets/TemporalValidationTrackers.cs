@@ -101,13 +101,13 @@ internal sealed partial class SpreadsheetValidations
                 || IsCrossedCornerTemporalPair(lower, upper) || IsCrossedCornerTemporalPair(upper, lower));
     }
 
-    private bool IsSameRowTimeNotBetween(string type, string operation,
+    private bool IsSameRowTimeInterval(string type, string operation,
         ValidationOperand first, ValidationOperand second)
-        => type == "time" && operation == "notBetween" && calcProducer
-            && SupportsDefaultCalendarA1TemporalTracker
+        => type == "time" && calcProducer && SupportsDefaultCalendarA1TemporalTracker
             && first is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: 0, Column: not 0 } left }
             && second is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: 0, Column: not 0 } right }
-            && left.Column != right.Column;
+            && left.Column != right.Column
+            && (operation == "notBetween" || operation == "between" && (left.Column < 0) == (right.Column < 0));
 
     private static bool IsOutsideCornerTemporalPair(OpenFormula.LocalValidationOffset first, OpenFormula.LocalValidationOffset second)
         => first is { Row: < 0, Column: < 0 } && second is { Row: > 0, Column: > 0 };
@@ -146,7 +146,7 @@ internal sealed partial class SpreadsheetValidations
             { return null; }
             if (verticalDate1904 && first.Offset.Row > second.Offset.Row) { (first, second) = (second, first); }
         }
-        var trackHorizontalTime = IsSameRowTimeNotBetween(condition.Type, condition.Operator, first, second);
+        var trackHorizontalTime = IsSameRowTimeInterval(condition.Type, condition.Operator, first, second);
         if (trackHorizontalTime)
         {
             if (first.Offset.Column > second.Offset.Column) { (first, second) = (second, first); }
