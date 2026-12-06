@@ -155,7 +155,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var indicAccountingLocale = IndicAccountingLocalePrefix(locale) is not null;
         var indicAccountingCurrency = !chart && scope == StyleScope.Named && indicAccountingLocale
             && kind == NumberFormatKind.Currency && digits is (DigitSystem.Bengali or DigitSystem.Devanagari) && selection.Name is null;
-        var signProfile = indicAccountingCurrency || arabicFractionSignProfile || thaiVolatilePartner || !chart && (englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
+        var namedBengaliDecimal = !chart && scope == StyleScope.Named && locale == BengaliBangladeshLocale
+            && digits == DigitSystem.Bengali && selection.Name is null && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage);
+        var bengaliVolatilePartner = namedBengaliDecimal && xml.Reader.GetAttribute("volatile", Style) == "true";
+        var signProfile = bengaliVolatilePartner || indicAccountingCurrency || arabicFractionSignProfile || thaiVolatilePartner || !chart && (englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
             || kind == NumberFormatKind.Currency && (locale == UsEnglishLocale || regionalCurrencySymbol is not null)
             || regionalSignLocale && kind == NumberFormatKind.Number || regionalDecimalSignProfile)
             && selection.Name is null && digits == DigitSystem.Western;
@@ -540,15 +543,15 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 {
-                    if ((signProfile || textSectionsProfile || NamedZeroDashPicture() || ThaiKilogramZeroPicture()) && xml.Reader.IsEmptyElement && xml.Is(Style, "map")
+                    if ((signProfile || textSectionsProfile || NamedZeroDashPicture() || ThaiKilogramZeroPicture() || BengaliNumericZeroPicture()) && xml.Reader.IsEmptyElement && xml.Is(Style, "map")
                         && xml.Reader.GetAttribute("apply-style-name", Style) is { Length: > 0 } target
                         && xml.FirstUnsupportedAttribute((Style, "condition"), (Style, "apply-style-name")) is null)
                     {
                         var condition = xml.Reader.GetAttribute("condition", Style);
                         var hasExplicitSigns = textSectionsProfile || englishSignLocale && kind == NumberFormatKind.Number
                             || NamedZeroDashPicture() || NamedIndicAccountingNumericZeroPicture() || NamedRegionalCurrencyNumericZeroPicture()
-                            || ThaiKilogramZeroPicture();
-                        if (signProfile && !indicAccountingCurrency && condition == "value()>=0") { nonnegativeStyle = target; }
+                            || ThaiKilogramZeroPicture() || BengaliNumericZeroPicture();
+                        if (signProfile && !namedBengaliDecimal && !indicAccountingCurrency && condition == "value()>=0") { nonnegativeStyle = target; }
                         else if (condition == "value()>=1" && scope == StyleScope.Named && signProfile && locale == UsEnglishLocale
                             && kind == NumberFormatKind.Number && signMask == SpreadsheetNumberFormats.ThresholdFractionMask
                             && volatileDiagnostic is null && signMaps == 0 && signColors == 1 && sectionColor == NumberSectionColor.Red
@@ -705,6 +708,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             if (token.Field != '\0') { previous = token.Field; }
         }
         var mainCode = result.ToString();
+        var bengaliPartner = ReadBengaliGroupedPartner();
+        var bengaliMappedZero = BengaliNumericZeroPicture() && signMaps == 2 && positiveStyle is not null && negativeStyle is not null
+            && signColors == 0 && volatileDiagnostic is null && !omittedFields && context.WarningsReported == initialWarnings;
         var indicAccountingPartner = ReadIndicAccountingPartner();
         var indicAccountingMappedZero = NamedIndicAccountingNumericZeroPicture() && signMaps == 2 && positiveStyle is not null && negativeStyle is not null;
         if (thaiEraLong is { } longEra)
@@ -746,7 +752,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             }
             else { Unsupported(UnsupportedDigitSystem); }
         }
-        else if (digits is (DigitSystem.Devanagari or DigitSystem.Bengali or DigitSystem.Gujarati) && indicAccountingPartner is null && !indicAccountingMappedZero)
+        else if (digits is (DigitSystem.Devanagari or DigitSystem.Bengali or DigitSystem.Gujarati) && indicAccountingPartner is null && !indicAccountingMappedZero && bengaliPartner is null && !bengaliMappedZero)
         {
             var literalCurrency = $"\"{indicCurrencySymbol}\"";
             var qualifiedCurrency = explicitIndicCurrencySymbol
@@ -854,7 +860,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             }
             else { zeroCode = zeroPicture.ToString(); }
         }
-        var signStyle = indicAccountingPartner ?? SignStyle();
+        var signStyle = bengaliPartner ?? indicAccountingPartner ?? SignStyle();
         if (signStyle is null)
         {
             if (blankWholeFraction && fractionDisplayLoss && signMaps == 0 && signColors == 0
@@ -1004,6 +1010,25 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 ? tokens[0].Code == "\"৳\"" && tokens[1].Code == "#,##0.00"
                 : tokens[0].Code == "\"₹\"" && tokens[1].Code is ("0" or "0.00"));
 
+        bool BengaliNumericZeroPicture() => namedBengaliDecimal && fill is null && numericFields == 1
+            && (kind == NumberFormatKind.Number ? tokens.Count == 1 && tokens[0].Code == "0.00"
+                : tokens.Count == 2 && tokens[0].Code == "0.00" && tokens[1].Code == "%");
+
+        NumberSignStyle? ReadBengaliGroupedPartner()
+        {
+            if (!bengaliVolatilePartner || volatileDiagnostic is null || fill is not null || numericFields != 1
+                || signMaps != 0 || omittedFields || context.WarningsReported != initialWarnings)
+            { return null; }
+            var mask = kind == NumberFormatKind.Percentage ? "#,##0.00%" : "#,##0.00";
+            var code = signColors == 0 ? mask : "\"(\"" + mask + "\")\"";
+            if (signColors > 1 || mainCode != code) { return null; }
+            return new(mask, BengaliBangladeshLocale, null, sectionColor, context.Part, volatileDiagnostic, null)
+            {
+                BengaliGroupedDecimal = true,
+                Section = signColors == 0 ? NumberSignSection.Positive : NumberSignSection.Negative
+            };
+        }
+
         NumberSignStyle? ReadIndicAccountingPartner()
         {
             if (!indicAccountingCurrency || locale is null || !explicitIndicCurrencySymbol || fill is not null || volatileDiagnostic is null
@@ -1049,12 +1074,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     ? zeroStyle is not null && signMaps == 3 && textFields == 1 && fill is null
                         && tokens.All(token => token.Field == 't' || token.Code.StartsWith('"'))
                     : signMaps == 2 && (indicAccountingMappedZero || NamedZeroDashPicture() || NamedRegionalCurrencyNumericZeroPicture()
-                        || simpleZeroPicture && locale is not (FrenchLocale or JapaneseLocale));
+                        || bengaliMappedZero || simpleZeroPicture && locale is not (FrenchLocale or JapaneseLocale));
                 if (positiveStyle is null || negativeStyle is null || !sectionsMatch || signColors != 0 || volatileDiagnostic is not null)
                 { return null; }
                 return new("", locale, null, NumberSectionColor.None, context.Part, null, null)
                 {
                     Sections = new(positiveStyle, negativeStyle, zeroStyle),
+                    BengaliGroupedDecimal = bengaliMappedZero,
                     ClosingParenthesisWidthDiagnostic = parenthesisWidthDiagnostic,
                     TextAffixes = textSectionsProfile ? new(textPrefix, textSuffix) : null
                 };

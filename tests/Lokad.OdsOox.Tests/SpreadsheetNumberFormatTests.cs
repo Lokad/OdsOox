@@ -1254,6 +1254,29 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData("number", "BD", 2, false, """[$-5000845]#,##0.00;[RED][$-5000845]\(#,##0.00\);\–""")]
+    [InlineData("percentage", "BD", 2, false, """[$-5000845]#,##0.00%;[RED][$-5000845]\(#,##0.00%\);\–""")]
+    [InlineData("number", "BD", 2, true, """[$-5000845]#,##0.00;[RED][$-5000845]\(#,##0.00\);[$-5000845]0.00""")]
+    [InlineData("percentage", "BD", 2, true, """[$-5000845]#,##0.00%;[RED][$-5000845]\(#,##0.00%\);[$-5000845]0.00%""")]
+    [InlineData("number", "IN", 2, false, null)]
+    [InlineData("number", "BD", 3, false, null)]
+    public Task BengaliGroupedSignSectionsRequireMatchingAmountsAndIndependentZero(string family, string country,
+        int negativeDecimals, bool numericZero, string? expected)
+    {
+        var transliteration = $"""
+             number:transliteration-format="১" number:transliteration-language="bn"
+             number:transliteration-country="{country}" number:transliteration-style="short"
+            """;
+        const string ungrouped = """<number:number number:decimal-places="2"/>""";
+        const string grouped = """<number:number number:decimal-places="2" number:grouping="true"/>""";
+        var suffix = family == "percentage" ? "<number:text>%</number:text>" : "";
+        var negative = $"""<number:number number:decimal-places="{negativeDecimals}" number:grouping="true"/>""";
+        var zero = numericZero ? (family, ungrouped + suffix, transliteration) : ("number", "<number:text>–</number:text>", "");
+        return AssertMappedZeroDash(("bn", country, null), family, zero, grouped + suffix, negative + suffix,
+            true, expected, null, transliteration);
+    }
+
+    [Theory]
     [InlineData(true, true, false, false, "–", true, """[$-5000845]\৳#,##0.00;[RED][$-5000845]"(৳"#,##0.00\);\–""")]
     [InlineData(true, true, true, true, "–", true, """[$-5000845]#,##0.00" ৳";[RED][$-5000845]\(#,##0.00" ৳)";\–""")]
     [InlineData(false, false, false, false, "–", true, """[$-5000845]\৳0.00;[RED][$-5000845]"(৳"0.00\);\–""")]

@@ -30,6 +30,7 @@ internal sealed record NumberSignStyle(string Mask, string LocaleId, string? Non
     public bool DifferentialLossReported { get; set; }
     public string? Composite { get; set; }
     public NumberFormatKind? CompositeKind { get; set; }
+    public bool BengaliGroupedDecimal { get; init; }
     public bool LegacyKoreanWon { get; set; }
     public NumberSignStyle? VolatilePartner { get; set; }
     public NumberSignStyle? NegativeVolatilePartner { get; set; }
@@ -251,6 +252,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 if (OdsNumberStyleReader.IndicAccountingLocalePrefix(sign.LocaleId) is not null && definition.Kind == NumberFormatKind.Currency)
                 { Report(sign, OdsNumberStyleReader.UnsupportedDigitSystem); }
             }
+            if (sign is { BengaliGroupedDecimal: true, Sections: not null })
+            { Report(sign, OdsNumberStyleReader.UnsupportedDigitSystem); }
             if (sign.NonnegativeStyle is null) { continue; }
             if (sign.Color != NumberSectionColor.None) { Report(sign, UnsupportedFormatProperty); }
             Report(sign, UnsupportedFormatProperty);
@@ -310,7 +313,22 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             positivePicture = amount;
             negativePicture = @"\(" + mask + ThaiKilogramNegativeUnit;
         }
-        if (indicAccountingPrefix is not null)
+        var bengaliDecimal = positiveSign.BengaliGroupedDecimal || negativeSign.BengaliGroupedDecimal;
+        if (bengaliDecimal)
+        {
+            var mask = positiveSign.Mask;
+            if (indicAccountingPrefix is null || !positiveSign.BengaliGroupedDecimal || !negativeSign.BengaliGroupedDecimal
+                || negativeSign.Mask != mask || positiveSign.Color != NumberSectionColor.None
+                || negativeSign.Color != NumberSectionColor.Red || sections.Zero is not null)
+            { return; }
+            if (sign.BengaliGroupedDecimal && definition.Kind == positive.Kind) { zero = indicAccountingPrefix + standalone; }
+            else if (standalone == "\"–\"") { zero = @"\–"; }
+            else { return; }
+            prefix = negativePrefix = indicAccountingPrefix;
+            positivePicture = mask;
+            negativePicture = @"\(" + mask + @"\)";
+        }
+        else if (indicAccountingPrefix is not null)
         {
             if (positive.Kind != NumberFormatKind.Currency || positiveSign.Mask != negativeSign.Mask
                 || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red
@@ -453,7 +471,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         if (composite.Length > 255) { return; }
         Admit(composite.Length);
         sign.Composite = composite;
-        sign.WorksheetOnlyComposite = thaiKilograms || indicAccountingPrefix is not null || localeZeroDash || korean
+        sign.WorksheetOnlyComposite = bengaliDecimal || thaiKilograms || indicAccountingPrefix is not null || localeZeroDash || korean
             || canadian || austrian || frenchCanadian || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
             || zeroColor.Length != 0 || percentageZero;
         sign.CompositeKind = positive.Kind;
@@ -485,7 +503,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         {
             if (definition.Sign is { } standalone) { ReportParenthesisWidthFallback(standalone); }
             if (definition.Sign is { IsVolatilePartner: true, VolatileDiagnostic: { } diagnostic } partnerStyle
-                && (partnerStyle.LocaleId == OdsNumberStyleReader.ThaiLocale
+                && (partnerStyle.BengaliGroupedDecimal || partnerStyle.LocaleId == OdsNumberStyleReader.ThaiLocale
                     || OdsNumberStyleReader.IndicAccountingLocalePrefix(partnerStyle.LocaleId) is not null))
             {
                 if (!partnerStyle.DirectFallbackReported)
@@ -536,7 +554,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         Report(sign, diagnostic);
         ReportParenthesisWidthFallback(sign);
         if (sign is { Color: not NumberSectionColor.None, DirectColorReported: false }) { Report(sign, UnsupportedFormatProperty); }
-        if (OdsNumberStyleReader.IndicAccountingLocalePrefix(sign.LocaleId) is not null
+        if (sign.BengaliGroupedDecimal || OdsNumberStyleReader.IndicAccountingLocalePrefix(sign.LocaleId) is not null
             || sign.LocaleId == OdsNumberStyleReader.ThaiLocale)
         { Report(sign, OdsNumberStyleReader.UnsupportedDigitSystem); }
     }
