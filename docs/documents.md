@@ -465,23 +465,25 @@ warnings.
 
 ### Lists
 
-Numbering keeps nine levels, headers, multi-paragraph items, continuation, starts and restarts.
-The first direct paragraph advances the counter. Sublists alone keep implicit ancestors.
-Explicit continuation overrides the flag and works across gaps. Named and automatic scopes,
-inherited levels and declaring-part font aliases survive. Active levels above nine and
-out-of-range counters fail. Extra definitions and names beyond 253 UTF-16 units need loss
-permission. Shortened names retain character boundaries, bindings, counters and commas.
+Numbering retains nine levels, headers, multi-paragraph items, continuation,
+starts and restarts. The first direct paragraph advances the counter. Sublists
+keep implicit ancestors. Explicit continuation overrides the flag across gaps.
+Named and automatic scopes, inherited levels and declaring-part font aliases
+survive. Active levels above nine and out-of-range counters fail. Extra
+definitions and names beyond 253 UTF-16 units need loss permission. Shortening
+preserves character boundaries, bindings, counters and commas.
 
-Labels support decimals, repeated Latin letters (a…z, aa, bb…), Roman numerals, suppression and
-Unicode bullets. Modern alignment keeps indents, margins, tabs, separators and fonts. Legacy
-alignment keeps the minimum distance. Physical alignment in mixed-direction levels and first-line
-offsets with reserved label space need loss permission.
+Labels include decimals, repeated Latin letters (a…z, aa, bb…), Roman numerals,
+suppression and Unicode bullets. Modern alignment keeps indents, margins, tabs, separators
+and fonts. Legacy alignment keeps minimum distance. Mixed-direction physical
+alignment and first-line offsets with reserved label space need loss permission.
 
-Separators survive visible labels and, with `NoNumberingShowFollowBy`, empty labels. The flag
-also allows tabs after empty labels. `TabAtLeftIndentForParagraphsInList=true` enables the
-hanging indent and list stop. Later stops require loss permission when Word mode 15 uses an
-indent Writer skips. With the indent stop off, body tabs between a stop inside the indent and
-a later list stop also need loss permission. Authored tabs stay editable.
+Separators survive visible labels and, with `NoNumberingShowFollowBy`, empty
+labels and their tabs. `TabAtLeftIndentForParagraphsInList=true` enables the
+hanging indent and list stop. Later stops need loss permission when Word mode 15
+uses an indent Writer skips. With the indent stop off, body tabs between a stop
+inside the indent and a later list stop also need loss permission. Authored tabs
+remain editable.
 
 | Label format | Behavior |
 | --- | --- |
@@ -757,15 +759,15 @@ Active separators become centered black rules between occupied columns with loss
 Width, pattern, position and extent can differ, especially in asymmetric layouts. Disabled and
 zero-size separators stay off. Column breaks override separator changes.
 
-Password-free protection keeps body regions across text, lists, tables and supported column
-boundaries, including defaults, nested exceptions and adjacent or terminal locks. Word can
-split nested ranges into editable fragments. Password keys, empty ranges and cell,
-secondary-story or history protection need loss permission.
+Password-free body protection retains defaults, nested exceptions and adjacent
+or terminal locks across text, lists, tables and supported column boundaries.
+Word can split nested ranges into editable fragments. Password keys, empty
+ranges, and cell, secondary-story or history protection need loss permission.
 
-Loss permission covers different automatic masters, side-only pages, outer indents, unbalanced
-columns, conditional, hidden or linked sections, cell column/page changes and incompatible
-boundaries. Cached section text survives. Links stay unopened. Invalid, cyclic or missing
-references and unrepresentable geometry fail.
+Different automatic masters, side-only pages, outer indents, unbalanced columns,
+conditional, hidden or linked sections, cell column/page changes and incompatible
+boundaries need loss permission. Cached text stays editable and links stay
+unopened. Invalid, cyclic or missing references and unrepresentable geometry fail.
 
 #### Page backgrounds
 
@@ -781,16 +783,17 @@ is inactive without paint. With paint, it needs loss permission and Word's prefe
 
 ### Headers and footers
 
-Ordinary, left and first stories keep links and images. Missing variants use the ordinary story.
-Absent and disabled stories clear inheritance, with disabled content kept in unused parts.
-Master changes control first-page activation. Continuous column sections inherit stories.
-Paragraphs, lists, tables, pictures, headings and navigation keep part-local styles and
-separate heading counters.
+Ordinary, left and first stories retain links, images, paragraphs, lists, tables,
+headings and navigation, with part-local styles and separate heading counters.
+Missing variants fall back to the ordinary story. Absent or disabled stories clear
+inheritance, with disabled content in unused parts. Master changes control first-page
+activation. Continuous column sections inherit stories.
 
-Margins, borderless tables and one-twip carriers keep fixed and minimum heights, body gaps,
-indents and dynamic spacing. Story and body heights must be positive. Nonzero outer margins,
-borders, backgrounds, padding, page or column controls, notes and variable updates need loss
-permission. Automatic next masters with different stories are unsupported.
+Margins, borderless tables and one-twip carriers retain fixed and minimum heights,
+body gaps, indents and dynamic spacing. Story and body heights must be positive.
+Nonzero outer margins, borders, backgrounds, padding, page or column controls,
+notes and variable updates need loss permission. Automatic next masters with
+different stories are unsupported.
 
 ### Footnotes and endnotes
 
