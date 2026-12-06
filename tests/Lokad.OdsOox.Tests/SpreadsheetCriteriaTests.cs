@@ -1135,18 +1135,27 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("COUNTIFS", "", false)]
     [InlineData("SUMIFS", "[.A2:.A9];", true)]
     public Task CalcKeepsThreeOrderedThresholdsLive(string name, string values, bool sum)
-        => AssertThreeOrderedThresholdsLive(name, values, sum ? "_xlfn.REDUCE(" : "SUMPRODUCT(_xlpm.sel)");
+        => AssertThreeOrderedThresholdsLive(name, values, sum ? "_xlfn.REDUCE(" : "SUMPRODUCT(_xlpm.sel)", 9);
 
     [Theory]
     [InlineData("AVERAGEIFS", "/_xlpm.an")]
     [InlineData("COM.MICROSOFT.MINIFS", "MIN(IF(ISNUMBER(_xlpm.c.samples)")]
     [InlineData("COM.MICROSOFT.MAXIFS", "MAX(IF(ISNUMBER(_xlpm.c.samples)")]
     public Task CalcKeepsThreeOrderedAverageAndExtremaThresholdsLive(string name, string reducer)
-        => AssertThreeOrderedThresholdsLive(name, "[.A2:.A9];", reducer);
+        => AssertThreeOrderedThresholdsLive(name, "[.A2:.A9];", reducer, 9);
 
-    private static async Task AssertThreeOrderedThresholdsLive(string name, string values, string reducer)
+    [Theory]
+    [InlineData("COUNTIFS", "", "SUMPRODUCT(_xlpm.sel)")]
+    [InlineData("SUMIFS", "[.A2:.A2];", "_xlfn.REDUCE(")]
+    [InlineData("AVERAGEIFS", "[.A2:.A2];", "/_xlpm.an")]
+    [InlineData("COM.MICROSOFT.MINIFS", "[.A2:.A2];", "MIN(IF(ISNUMBER(_xlpm.c.samples)")]
+    [InlineData("COM.MICROSOFT.MAXIFS", "[.A2:.A2];", "MAX(IF(ISNUMBER(_xlpm.c.samples)")]
+    public Task CalcKeepsThreeOrderedExplicitSingletonRangesLive(string name, string values, string reducer)
+        => AssertThreeOrderedThresholdsLive(name, values, reducer, 2);
+
+    private static async Task AssertThreeOrderedThresholdsLive(string name, string values, string reducer, int lastRow)
     {
-        using var input = Input($$"""{{name}}({{values}}[.B2:.B9];">="&N([.H2]);[.C2:.C9];"<="&N([.H3]);[.D2:.D9];">"&N([.H4]))""");
+        using var input = Input($$"""{{name}}({{values}}[.B2:.B{{lastRow}}];">="&N([.H2]);[.C2:.C{{lastRow}}];"<="&N([.H3]);[.D2:.D{{lastRow}}];">"&N([.H4]))""");
         MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var strict = new SpreadsheetConversionTests.DiagnosticSink();
@@ -1167,9 +1176,9 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Equal("999", cell.Element(S + "v")?.Value);
         var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
         Assert.Equal("array", (string?)formula.Attribute("t"));
-        Assert.True(formula.Value.Length <= 8192);
-        Assert.Contains("IF(ISERROR(N(H4)),N(H4),IF(ISREF(D2:D9)", formula.Value);
-        Assert.Contains("IF(ISERROR(N(H3)),N(H3),IF(ISREF(C2:C9),IF(ROWS(C2:C9)=ROWS(D2:D9),IF(IFERROR(ISREF(H2)", formula.Value);
+        Assert.True(formula.Value.Length <= (lastRow == 2 ? 8096 : 8192));
+        Assert.Contains($"IF(ISERROR(N(H4)),N(H4),IF(ISREF(D2:D{lastRow})", formula.Value);
+        Assert.Contains($"IF(ISERROR(N(H3)),N(H3),IF(ISREF(C2:C{lastRow}),IF(ROWS(C2:C{lastRow})=ROWS(D2:D{lastRow}),IF(IFERROR(ISREF(H2)", formula.Value);
         Assert.Equal(3, formula.Value.Split("_xlpm.matcher(", StringSplitOptions.None).Length - 1);
         Assert.Contains(reducer, formula.Value);
         Assert.Equal(0, budget.Current);
@@ -1205,6 +1214,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("""COUNTIFS([.B2:.B9];">="&N([.H2]);[.C2:.C9];"<="&N([.H3]);[.D2:.D9];">"&N([.H4]);[.E2:.E9];"<"&N([.H5]))""")]
     [InlineData("""AVERAGEIFS([.$XFA$990000:.$XFA$999999];[.$XFB$990000:.$XFB$999999];">="&N([.$XFD$1048574]);[.$XFC$990000:.$XFC$999999];"<="&N([.$XFD$1048575]);[.$XFD$990000:.$XFD$999999];">"&N([.$XFD$1048576]))""")]
     [InlineData("""AVERAGEIFS([.$XEE$900000:.$XEG$900002];[.$XEI$901000:.$XEK$901002];">="&N([.$XFD$1048574]);[.$XEM$902000:.$XEO$902002];"<="&N([.$XFD$1048575]);[.$XEQ$903000:.$XES$903002];">"&N([.$XFD$1048576]))""")]
+    [InlineData("""AVERAGEIFS([.A1000:.A1000];[.B1000:.B1000];">="&N([.H1000]);[.C1000:.C1000];"<="&N([.H1001]);[.D1000:.D1000];">"&N([.H1002]))""")]
+    [InlineData("""COUNTIFS([.B2];">="&N([.H2]);[.C2:.C2];"<="&N([.H3]);[.D2:.D2];">"&N([.H4]))""")]
     public async Task CalcKeepsUnqualifiedOrderedThresholdCountsAndLengthsCached(string formula)
     {
         using var input = Input(formula);

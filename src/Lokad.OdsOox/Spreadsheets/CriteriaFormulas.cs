@@ -816,10 +816,13 @@ internal sealed partial class OpenFormula
             && IsLocalCriteriaVector(secondArea, out var secondHeight) && secondHeight == height
             && IsLocalCriteriaVector(thirdArea, out var thirdHeight) && thirdHeight == height
             && (offset == 0 || IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height);
+        var singleton = !columns && IsExplicitLocalRelativeSingleton(firstArea)
+            && IsExplicitLocalRelativeSingleton(secondArea) && IsExplicitLocalRelativeSingleton(thirdArea)
+            && (offset == 0 || IsExplicitLocalRelativeSingleton(call.Arguments[0]));
         var allowQualified = call.Name is MinIfs or MaxIfs;
-        var area = !columns && AlignedCriteriaArea(firstArea, thirdArea, allowQualified) is not null
+        var area = !columns && !singleton && AlignedCriteriaArea(firstArea, thirdArea, allowQualified) is not null
             ? AlignedOrderedCriteriaArea(call, offset, allowQualified) : null;
-        if (!columns && area is null) { return null; }
+        if (!columns && !singleton && area is null) { return null; }
 
         return TryCompileLiveOrderedCriteriaGroup(call, offset, values, first, second, (TokenText(thirdArea), third), area, bindAreaCoordinates: false);
     }
@@ -943,7 +946,8 @@ internal sealed partial class OpenFormula
         var qualifiedExtremum = call.Name is (MinIfs or MaxIfs)
             && (values.Contains('!') || firstRange.Contains('!') || secondRange.Contains('!')
                 || third is { } pair && pair.Range.Contains('!'));
-        var lengthLimit = bindAreaCoordinates || qualifiedExtremum
+        var authoredSingleton = third is not null && alignedArea is null && IsExplicitLocalRelativeSingleton(call.Arguments[offset]);
+        var lengthLimit = bindAreaCoordinates || qualifiedExtremum || authoredSingleton
             ? MaxFormulaLength - CriteriaExcelSaveLengthAllowance : MaxFormulaLength;
         if (expression.Length > lengthLimit)
         {
