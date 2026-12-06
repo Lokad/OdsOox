@@ -925,6 +925,9 @@ the deleted link, a single named text span and both attributions when its destin
 and styles match the historical link. On DOCX reopen, Writer can extend the destination
 to following text after accepting the deletion and drop the restored link and formatting
 in a footnote. Word can review the earlier insertion in separate fragments.
+An interior deletion point can also keep a live named span on each side.
+Word reviews the linked fragments separately. Writer can drop part of the
+surviving link when it reopens the converted footnote.
 
 A formatting range with a saved prior text style can retain an earlier insertion in the
 same record. A missing prior style fails. A once-used inline deletion can also keep

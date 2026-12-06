@@ -223,6 +223,7 @@ public sealed class DocumentDeletionTests
     [InlineData("footnote", "1", "match")]
     [InlineData("endnote", "i", "match")]
     [InlineData("footnote", "1", "styled")]
+    [InlineData("endnote", "i", "styled-interior")]
     [InlineData("footnote", "1", "nested-style")]
     [InlineData("document", "", "different-target")]
     [InlineData("document", "", "live-text")]
@@ -242,14 +243,18 @@ public sealed class DocumentDeletionTests
         const string span = "<text:span text:style-name='Historical'>";
         var reviewedText = profile switch
         {
-            "styled" => span + "review target</text:span>",
+            "styled" or "styled-interior" => span + "review target</text:span>",
             "nested-style" => span + span + "review target</text:span></text:span>",
             _ => "review target",
         };
         var historical = $"<text:p><text:a xlink:href='{historicalHref}'>{reviewedText}</text:a></text:p>";
         var definitions = StackedDeletion(historical) + Definition("a", "Alice", date) + Definition("b", "Alice", date);
-        var wrapper = $"<text:a xlink:href='{activeHref}'>" + End("a") + "<text:change text:change-id='d'/>"
-            + Start("b") + (profile == "live-text" ? "live" : "") + "</text:a>";
+        var interior = profile == "styled-interior";
+        var wrapper = $"<text:a xlink:href='{activeHref}'>"
+            + (interior ? span + "live lead</text:span>" : "")
+            + End("a") + "<text:change text:change-id='d'/>" + Start("b")
+            + (interior ? span + "<text:s/>live tail</text:span>" : profile == "live-text" ? "live" : "")
+            + "</text:a>";
         var paragraph = "<text:p>Before " + Start("a") + "Added " + wrapper + "Later" + End("b") + " After.</text:p>";
         var body = story == "document" ? paragraph : "<text:p>Call" + TextDocumentNoteTests.Note(story, citation, paragraph, "") + "</text:p>";
         if (local) { body += $"<text:p><text:bookmark text:name='{bookmark}'/>Target.</text:p>"; }
@@ -260,8 +265,9 @@ public sealed class DocumentDeletionTests
             return input;
         }
 
-        var qualified = profile is "match" or "styled";
-        var diagnosis = qualified ? "Writer can extend a linked deletion" : "Earlier insertion history";
+        var qualified = profile is "match" or "styled" or "styled-interior";
+        var diagnosis = interior ? "Word reviews the earlier insertion in separate fragments"
+            : qualified ? "Writer can extend a linked deletion" : "Earlier insertion history";
         using var strict = Input();
         var error = await Assert.ThrowsAsync<ConversionException>(() =>
             DocumentInsertionBoundaryTests.Convert(strict, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
@@ -277,7 +283,7 @@ public sealed class DocumentDeletionTests
             var deletion = Assert.Single(active.Descendants(W + "del"));
             var deletedText = Assert.Single(deletion.Descendants(W + "delText"));
             Assert.Equal("review target", deletedText.Value);
-            if (profile == "styled")
+            if (profile == "styled" || interior)
             {
                 var properties = deletedText.Parent?.Element(W + "rPr");
                 Assert.Equal("284AB0", properties?.Element(W + "color")?.Attribute(W + "val")?.Value);
@@ -287,7 +293,9 @@ public sealed class DocumentDeletionTests
             {
                 Assert.Equal(W + "ins", deletion.Parent?.Name);
                 Assert.Equal("Alice", deletion.Parent?.Attribute(W + "author")?.Value);
-                Assert.Empty(active.Descendants(W + "hyperlink"));
+                var hyperlinks = active.Descendants(W + "hyperlink").ToArray();
+                Assert.Equal(interior ? ["live lead", " live tail"] : [], hyperlinks.Select(link => link.Value));
+                Assert.DoesNotContain(deletion.Ancestors(), element => element.Name == W + "hyperlink");
                 var field = Assert.Single(deletion.Descendants(W + "delInstrText"));
                 Assert.Equal(local ? " HYPERLINK \\l \"OdsOox1\" " : $" HYPERLINK \"{address}\" ", field.Value);
             }

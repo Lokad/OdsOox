@@ -128,7 +128,7 @@ internal sealed class DocumentLinks : IDisposable
         {
             var reader = xml.Reader;
             if (wrappedDeletion.Active && wrappedDeletion.Observe(xml))
-            { revisions.CompleteWrappedDeletion(wrappedDeletion.Change!, wrappedDeletion.Position, wrappedDeletion.Link); }
+            { revisions.CompleteWrappedDeletion(wrappedDeletion.Change!, wrappedDeletion.Position, wrappedDeletion.Link, wrappedDeletion.Interior); }
             if (styledDeletedComment.Active) { styledDeletedComment.Observe(xml); }
             if (styledDeletedBookmark.Active) { styledDeletedBookmark.Observe(xml); }
             if (!story)
@@ -622,20 +622,48 @@ internal sealed class DocumentLinks : IDisposable
     private struct WrappedDeletionScan(int depth, XmlSourcePosition position, HistoryLink link)
     {
         private int markers;
+        private bool leadingSpan;
+        private bool trailingSpan;
+        private bool insideSpan;
+        private bool spanHasText;
         public bool Active { get; private set; } = true;
         public string? Change { get; private set; }
         public readonly XmlSourcePosition Position => position;
         public readonly HistoryLink Link => link;
+        public readonly bool Interior => leadingSpan;
 
         public readonly bool IsPoint(XmlPart xml) => Active && markers == 2 && xml.Is(OdfPackage.Text, "change");
 
         public bool Observe(XmlPart xml)
         {
             var reader = xml.Reader;
+            if (insideSpan)
+            {
+                if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth + 1)
+                {
+                    insideSpan = false;
+                    Active = spanHasText;
+                }
+                else if (reader.Depth == depth + 2 && reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+                { spanHasText = true; }
+                else if (!(reader.Depth == depth + 2 && reader.IsEmptyElement && xml.Is(OdfPackage.Text, "s")
+                    && xml.FirstUnsupportedAttribute((OdfPackage.Text, "c")) is null))
+                { Active = false; }
+                return false;
+            }
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
             {
                 Active = false;
-                return markers == 3 && Change is not null;
+                return markers == 3 && leadingSpan == trailingSpan && Change is not null;
+            }
+            if (reader.Depth == depth + 1 && (markers == 0 && !leadingSpan || markers == 3 && leadingSpan && !trailingSpan)
+                && IsNamedTextSpan(xml))
+            {
+                leadingSpan |= markers == 0;
+                trailingSpan |= markers == 3;
+                insideSpan = true;
+                spanHasText = false;
+                return false;
             }
             var expected = markers switch { 0 => "change-end", 1 => "change", 2 => "change-start", _ => null };
             if (expected is null || reader.Depth != depth + 1 || !reader.IsEmptyElement || !xml.Is(OdfPackage.Text, expected)

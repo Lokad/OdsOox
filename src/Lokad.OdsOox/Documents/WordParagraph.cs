@@ -140,10 +140,11 @@ internal sealed partial class WordParagraph : IDisposable
         GrowMarkers(); markers.Add((bookmark, end, hyperlink, null, comment, revision, null));
     }
 
-    public async Task DeletedAsync(RevisionSource source, Func<WordParagraph, Task> write)
+    public async Task DeletedAsync(RevisionSource source, bool inheritHyperlink, Func<WordParagraph, Task> write)
     {
         whitespaceLineHeight.ObserveOpaqueContent();
-        var sourceFont = EffectiveFont; var sourceStyle = style; var sourceLink = link; var sourceContent = content; var sourceScript = textScript;
+        var sourceFont = EffectiveFont; var sourceStyle = style; var sourceLink = inheritHyperlink ? link : null;
+        var sourceContent = content; var sourceScript = textScript;
         if (pendingSpace is null) { await WriteAsync(RawSpaceState.None).ConfigureAwait(false); }
         else { GrowMarkers(); markers.Add((null, false, null, null, null, null, WriteAsync)); }
         async Task WriteAsync(RawSpaceState precedingRawSpace)

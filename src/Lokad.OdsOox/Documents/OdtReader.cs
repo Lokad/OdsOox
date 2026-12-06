@@ -603,7 +603,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     }
                 }
             }
-            else if (IsChangeMarker(xml)) { await ReadChangeMarkerAsync(xml, writer, null, null, false).ConfigureAwait(false); }
+            else if (IsChangeMarker(xml))
+            { await ReadChangeMarkerAsync(xml, writer, null, null, false, WrappedLinkDeletion.None).ConfigureAwait(false); }
             else if (depth == 2 && !stylesDocument && !textBoxStory && !commentBody && noteBody is null
                 && xml.Reader.Depth == depth + 1 && layouts.ExplicitPages.Count != 0 && xml.Is(OdfPackage.Text, "page-sequence"))
             {
@@ -1232,7 +1233,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     {
         using var nestedRubies = rubyFallback ? new RubyFallbackFrames(this, budget, context) : null;
         var firstChild = true;
-        var wrappedDeletion = false;
+        var wrappedDeletion = WrappedLinkDeletion.None;
         if (current || !xml.Reader.IsEmptyElement)
         {
             while (current || await xml.ReadAsync().ConfigureAwait(false))
@@ -1247,9 +1248,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     if (reader.Depth == depth) { break; }
                     if (reader.Depth == anchorDepth)
                     {
-                        if (!wrappedDeletion) { await paragraph.EndLinkAsync().ConfigureAwait(false); }
+                        if (wrappedDeletion != WrappedLinkDeletion.EntireLink) { await paragraph.EndLinkAsync().ConfigureAwait(false); }
                         anchorDepth = null;
-                        wrappedDeletion = false;
+                        wrappedDeletion = WrappedLinkDeletion.None;
                     }
                     paragraph.Exit(reader.Depth);
                 }
@@ -1289,10 +1290,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 {
                     if (anchorDepth is not null) { context.Invalid("Nested source hyperlinks are not valid paragraph markup."); }
                     wrappedDeletion = deletionBody is null && continuation is { Heading: false, List: null, Format.ControlsLayout: false }
-                        && !stylesDocument && !textBoxStory && !suppressIdentities && CurrentRevisions.WritesWrappedDeletion(xml.Position)
+                        && !stylesDocument && !textBoxStory && !suppressIdentities
                         && (noteBody is null ? reader.Depth == 4 && cellDepth == 0
-                            : reader.Depth == noteChangeMarkerDepth && cellDepth == 1);
-                    if (!wrappedDeletion) { BeginParagraphLink(xml, paragraph, continuation is { OrdinaryBody: true }); }
+                            : reader.Depth == noteChangeMarkerDepth && cellDepth == 1)
+                        ? CurrentRevisions.WrappedDeletionAt(xml.Position) : WrappedLinkDeletion.None;
+                    if (wrappedDeletion != WrappedLinkDeletion.EntireLink)
+                    { BeginParagraphLink(xml, paragraph, continuation is { OrdinaryBody: true }); }
                     anchorDepth = reader.Depth;
                     if (reader.IsEmptyElement)
                     {
@@ -1467,7 +1470,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private static bool IsChangeMarker(XmlPart xml) => xml.Reader.NodeType == XmlNodeType.Element && xml.Reader.NamespaceURI == OdfPackage.Text && xml.Reader.LocalName is "change" or "change-start" or "change-end";
 
     private async Task ReadChangeMarkerAsync(XmlPart xml, XmlWriter writer, WordParagraph? paragraph, ParagraphContinuation? continuation,
-        bool leading, bool wrappedDeletion = false)
+        bool leading, WrappedLinkDeletion wrappedDeletion)
     {
         xml.CheckAttributes((OdfPackage.Text, "change-id"));
         if (commentBody && Revisions.HasDeclarations)
@@ -1506,16 +1509,20 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     {
                         var plainNoteFragment = ordinaryFragment && noteBody is not null
                             && xml.Reader.Depth == noteChangeMarkerDepth && cellDepth == 1;
-                        if ((!plainHistoricalFragment && !plainNoteFragment && !wrappedDeletion) || source.PointUses != 1
+                        if ((!plainHistoricalFragment && !plainNoteFragment && wrappedDeletion == WrappedLinkDeletion.None) || source.PointUses != 1
                             || CurrentRevisions.ActiveCount != 0 || current.Format.ControlsLayout)
                         {
                             OmitPriorInsertion();
                             priorInsertion = null;
                         }
                     }
-                    if (wrappedDeletion)
+                    if (wrappedDeletion == WrappedLinkDeletion.EntireLink)
                     {
                         context.Unsupported("Writer can extend a linked deletion's destination to following text after accepting it. Word can review the earlier insertion in separate fragments. Lossy conversion retains both attributions and the deleted hyperlink.");
+                    }
+                    else if (wrappedDeletion == WrappedLinkDeletion.Interior)
+                    {
+                        context.Unsupported("Word reviews the earlier insertion in separate fragments. Writer can drop part of the hyperlink when reopening a converted footnote. Lossy conversion retains both attributions and the surviving and deleted linked text.");
                     }
                     var priorFormatting = source.PriorFormatting;
                     if (priorFormatting is not null && (!plainHistoricalFragment || CurrentRevisions.ActiveCount != 0 || current.Format.ControlsLayout))
@@ -1526,7 +1533,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     var historicalNotes = plainHistoricalFragment && source.PointUses == 1 && !source.Moved
                         && source.PriorInsertion is null && source.PriorFormatting is null && CurrentRevisions.ActiveCount == 0
                         && !current.Format.ControlsLayout ? body.HistoricalNotes : HistoricalNoteKinds.None;
-                    await paragraph.DeletedAsync(source, history => WriteDeletedInlineAsync(source, body, writer, history, current, position,
+                    await paragraph.DeletedAsync(source, inheritHyperlink: wrappedDeletion == WrappedLinkDeletion.None, history => WriteDeletedInlineAsync(source, body, writer, history, current, position,
                         plainHistoricalFragment, crossing, interior, priorInsertion, priorFormatting, historicalNotes)).ConfigureAwait(false);
                 }
             }

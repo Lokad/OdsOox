@@ -5,6 +5,7 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal sealed record RevisionAttribution(string Author, string Date);
+internal enum WrappedLinkDeletion { None, EntireLink, Interior }
 internal readonly record struct WordRunHistory(WordRevision Revision, WordRunFormat Font, string Style, bool ComplexScript)
 {
     public bool StyleOnly { get; init; }
@@ -75,7 +76,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
     private const string WriterExtension = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
     private readonly IMemoryReservation memory = context.Reserve(budget, 0);
     private readonly Dictionary<string, (string Name, PointScope PointScope, WrappedDeletion? Wrapped)> aliases = new(StringComparer.Ordinal);
-    private Dictionary<XmlSourcePosition, RevisionSource>? wrappedDeletions;
+    private Dictionary<XmlSourcePosition, (RevisionSource Source, WrappedLinkDeletion Extent)>? wrappedDeletions;
     private readonly Dictionary<string, RevisionSource> definitions = new(StringComparer.Ordinal);
     private readonly Dictionary<int, SourceStory> sourceStories = [];
     private readonly Dictionary<XmlSourcePosition, string[]> paragraphMarks = [];
@@ -675,7 +676,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         {
                             source.PriorInsertion = insertion;
                             Admit(512);
-                            (wrappedDeletions ??= []).Add(candidate.Position, source);
+                            (wrappedDeletions ??= []).Add(candidate.Position, (source, candidate.Extent));
                         }
                         else if (source.Deletion is { Count: 1, NumberedItem: null } single
                             && await SupportsStackedDeletionAsync(single, scope == PointScope.StyledParagraph
@@ -719,16 +720,18 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         HasInsertions |= source.Kind == "insertion" || source.PreviousFormatting is not null && source.PriorInsertion is not null;
     }
 
-    public void CompleteWrappedDeletion(string change, XmlSourcePosition position, DocumentLinks.HistoryLink link)
+    public void CompleteWrappedDeletion(string change, XmlSourcePosition position, DocumentLinks.HistoryLink link, bool interior)
     {
         var name = ResolveName(change);
         if (aliases[name].PointScope != PointScope.WrappedLink) { return; }
         Admit(512 + ((long)(link.Href?.Length ?? 0) + (link.Style?.Length ?? 0) + (link.VisitedStyle?.Length ?? 0)) * 8);
-        aliases[name] = (name, PointScope.WrappedLink, new(position, link));
+        aliases[name] = (name, PointScope.WrappedLink,
+            new(position, link, interior ? WrappedLinkDeletion.Interior : WrappedLinkDeletion.EntireLink));
     }
 
-    public bool WritesWrappedDeletion(XmlSourcePosition position)
-        => wrappedDeletions is not null && wrappedDeletions.TryGetValue(position, out var source) && source.PointUses == 1;
+    public WrappedLinkDeletion WrappedDeletionAt(XmlSourcePosition position)
+        => wrappedDeletions is not null && wrappedDeletions.TryGetValue(position, out var wrapped) && wrapped.Source.PointUses == 1
+            ? wrapped.Extent : WrappedLinkDeletion.None;
 
     private async Task<RevisionSource> DeletionAsync(XmlPart xml, string name, TextStyles styles)
     {
@@ -1302,7 +1305,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
     private void Admit(long amount) { var next = checked(bytes + amount); context.Grow(memory, next); bytes = next; }
     public void Dispose() { foreach (var body in deletedBodies) { body.Dispose(); } memory.Dispose(); }
     private enum PointScope { None, StyledParagraph, WrappedLink, Other }
-    private readonly record struct WrappedDeletion(XmlSourcePosition Position, DocumentLinks.HistoryLink Link);
+    private readonly record struct WrappedDeletion(XmlSourcePosition Position, DocumentLinks.HistoryLink Link, WrappedLinkDeletion Extent);
 
     private sealed class SourceStory
     {
