@@ -755,8 +755,13 @@ internal sealed partial class OpenFormula
             && (first == 0 || IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height);
         if (calcProducer && liveFirst && ReadLiveOrderedCriterion(call, first + 3) is { } second)
         {
-            var area = columns ? null : AlignedOrderedCriteriaArea(call, first, allowQualified: first != 0);
-            if (columns || area is not null)
+            // The column reduction already handles a live collapse to one row.
+            var singleton = !columns && call.Name is ("SUMIFS" or "AVERAGEIFS") && IsCalcWorksheetFormula()
+                && IsExplicitLocalRelativeSingleton(call.Arguments[0])
+                && IsExplicitLocalRelativeSingleton(call.Arguments[first])
+                && IsExplicitLocalRelativeSingleton(call.Arguments[first + 2]);
+            var area = columns || singleton ? null : AlignedOrderedCriteriaArea(call, first, allowQualified: first != 0);
+            if (columns || singleton || area is not null)
             {
                 return TryCompileLiveOrderedCriteriaGroup(call, first, values, criterion, second, null, area, bindAreaCoordinates: false);
             }

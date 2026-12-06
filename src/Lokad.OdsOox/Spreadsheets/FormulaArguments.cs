@@ -106,6 +106,16 @@ internal sealed partial class OpenFormula
             && area.First.Row < area.Last.Row && SameWorksheet(area) ? area : null;
     }
 
+    private bool IsExplicitLocalRelativeSingleton((int Start, int End) argument)
+    {
+        var (start, end) = Unwrap(argument);
+        return end == start + 1
+            && tokens[start] is { ExplicitRange: true, AuthoredReference: true, ContainsAbsentWorksheet: false,
+                Area: { First: { Sheet: null, FixedColumn: false, FixedRow: false },
+                    Last: { Sheet: null, FixedColumn: false, FixedRow: false } } area }
+            && IsSingleCell(area);
+    }
+
     private const string RegexLiteralOperators = "\\.^$|?*+()[]{}";
 
     private string? RegexLiteral(string source, string role)

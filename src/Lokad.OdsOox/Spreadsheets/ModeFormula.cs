@@ -28,15 +28,8 @@ internal sealed partial class OpenFormula
     }
 
     private bool IsLocalModeColumn((int Start, int End) argument)
-    {
-        if (SingleSheetFormulaColumn(argument) is { First.Sheet: null, Last.Sheet: null }) { return true; }
-        var (start, end) = Unwrap(argument);
-        return end == start + 1
-            && tokens[start] is { ExplicitRange: true, AuthoredReference: true, ContainsAbsentWorksheet: false,
-                Area: { First: { Sheet: null, FixedColumn: false, FixedRow: false },
-                    Last: { Sheet: null, FixedColumn: false, FixedRow: false } } area }
-            && IsSingleCell(area);
-    }
+        => SingleSheetFormulaColumn(argument) is { First.Sheet: null, Last.Sheet: null }
+            || IsExplicitLocalRelativeSingleton(argument);
 
     private string? CompileModeVector(MappedCall call, ReadOnlySpan<char> remaining)
     {

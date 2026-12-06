@@ -398,8 +398,41 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("SUMIFS", false)]
+    [InlineData("SUMIFS", true)]
+    [InlineData("AVERAGEIFS", false)]
+    [InlineData("AVERAGEIFS", true)]
+    public async Task CalcPairedOrderedValuesKeepThreeExplicitSingletonRangesLive(string function, bool reverse)
+    {
+        const string lower = """"[.A2:.A2];">="&N([.F2])"""";
+        const string upper = """"[.B2:.B2];"<="&N([.F3])"""";
+        var first = reverse ? upper : lower;
+        var second = reverse ? lower : upper;
+        using var input = Input($"{function}([.C2:.C2];{first};{second})");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Contains("retains", Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.Contains($"IF(IFERROR(ISREF({(reverse ? "F2" : "F3")}),FALSE()),IF(ISERROR(", formula.Value);
+        Assert.Contains("IF(ROWS(C2:C2)=1,IF(ISERROR(_xlpm.val),1,#N/A),MATCH(", formula.Value);
+        Assert.True(formula.Value.Length <= 8192);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("""AVERAGEIFS([.$XFC$1048569:.$XFC$1048576];[.$XFA$1048569:.$XFA$1048576];">="&N([.$XFD$1048575]);[.$XFB$1048569:.$XFB$1048576];"<="&N([.$XFD$1048576]))""")]
     [InlineData("""AVERAGEIFS([.C2:.C9];[.A2:.A9];">="&N([.F2]);[.B2:.B9];"<="&N([$Other.$F$3]))""")]
+    [InlineData("""AVERAGEIFS([.C2:.C2];[.A2];">="&N([.F2]);[.B2:.B2];"<="&N([.F3]))""")]
+    [InlineData("""AVERAGEIFS([.C2:.C2];[.A2:.A2];">="&N([.F2]);[.B2:.B2];2)""")]
     public async Task CalcAverageIfsOutsidePairedOrderedProfileKeepsTheOriginalDiagnosticAndCache(string source)
     {
         const string message = "Criteria expressions require a literal number, logical value or string; dynamic criteria are omitted.";
