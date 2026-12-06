@@ -10,8 +10,10 @@ internal sealed partial class OpenFormula
         var numericPrefix = call.Opening == 2 && tokens[0].NumericLiteral && tokens[1].Text == "+";
         var numericSuffix = call.Opening == 0 && remaining.Length > 1 && remaining[0] == '+'
             && TryFiniteNumber(remaining[1..].Trim(), out _);
-        if (!IsCalcWorksheetFormula() || frames.Count != 1
-            || !(numericSuffix || remaining.IsEmpty && (call.Opening == 0 || numericPrefix)))
+        var whole = frames.Count == 1 && (numericSuffix || remaining.IsEmpty && (call.Opening == 0 || numericPrefix));
+        var modeErrorPrimary = frames.Count == 2 && frames[1].Opening == 0 && call.Opening == 1
+            && tokens[0].Text == "IFERROR(" && HasNumericModeErrorFallback(remaining);
+        if (!IsCalcWorksheetFormula() || !(whole || modeErrorPrimary))
         { return UnsupportedReference("MODE.SNGL requires a complete scalar worksheet formula authored by Calc."); }
         if (call.Arguments.Count != 1 || !IsLocalModeColumn(call.Arguments[0]))
         { return UnsupportedReference("MODE.SNGL requires one explicit local sample column."); }
@@ -29,6 +31,14 @@ internal sealed partial class OpenFormula
         // An ordinary formula implicitly intersects the sample masks in Excel.
         requiresSingleCellArray = true;
         return result;
+    }
+
+    private static bool HasNumericModeErrorFallback(ReadOnlySpan<char> remaining)
+    {
+        // A cell fallback can make the array return a Boolean. Calc reopens it as a number.
+        remaining = remaining.TrimEnd();
+        return remaining.Length > 2 && remaining[0] == ';' && remaining[^1] == ')'
+            && TryFiniteNumber(remaining[1..^1].Trim(), out _);
     }
 
     private bool IsLocalModeColumn((int Start, int End) argument)
