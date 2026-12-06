@@ -1551,15 +1551,16 @@ Empty style sections qualify. Embedded chart generators stay in the workbook app
   areas. Rotation, gaps in stacks and connecting across blanks require loss permission.
   With automatic layout and explicit zero for blanks, one overlapping area can share
   worksheet text categories and an automatic linear value scale with straight lines.
-  Multiple lines require the legend to be absent. With one line on a separate right axis,
-  either scale can be automatic or fixed from zero with a positive maximum and explicit
-  major interval. Series names and values stay live. Two or three
-  stacked areas followed by one straight line can share worksheet categories and live series
-  on one automatic linear value axis. Areas stack with zero for blanks. The line keeps its
-  own values. Editors set automatic ranges and tick labels. One overlapping area and line on one
-  automatic scale can show a plain right or bottom automatic legend with one shared font
-  size and no fill or outline. The bottom dock requires explicit wide expansion. Other
-  legends, axes and series annotations require loss permission to omit the plot.
+  A plain automatic right or bottom legend keeps the series keys in order, with
+  one shared font size and no fill or outline. The bottom dock requires explicit
+  wide expansion. All series keep live names and values. With one line on a
+  separate right axis, either scale can be automatic or fixed from zero with a
+  positive maximum and explicit major interval. Two or three stacked areas followed
+  by one straight line can share worksheet categories and an automatic linear value
+  axis without a legend. Areas stack with zero for blanks. The line keeps its own values.
+  Editors set
+  automatic ranges and tick labels. Other legends, axes and series annotations require
+  loss permission to omit the plot.
   One overlapping area and one straight line can share column-oriented chart-local
   data with an automatic value axis, explicit zero for blanks, and no legend or
   series annotations. The area needs complete values. One interior Calc numeric

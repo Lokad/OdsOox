@@ -1493,7 +1493,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             context.Unsupported(grouping == ChartGrouping.Stacked
                 ? "A stacked area and line chart requires automatic layout, two or three stacked areas followed by one straight line, shared worksheet text categories and an automatic shared value axis, zero display for blanks, and no legend or series annotations. The chart is omitted."
-                : "An area and line chart requires automatic layout, one overlapping area followed by straight lines, equally sized worksheet ranges with shared text categories, zero display for blanks, and no series annotations. Multiple lines require one shared automatic value axis and no legend. For one line, each separate value axis must be automatic or fixed from zero with explicit major spacing. Legends are limited to a plain automatic right or bottom dock on a shared automatic value axis. The chart is omitted.");
+                : "An area and line chart requires automatic layout, one overlapping area followed by straight lines, equally sized worksheet ranges with shared text categories, zero display for blanks, and no series annotations. Multiple lines require one shared automatic value axis. For one line, each separate value axis must be automatic or fixed from zero with explicit major spacing. Legends are limited to a plain automatic right or bottom dock on a shared automatic value axis. The chart is omitted.");
             return null;
         }
         if (bubble && xAxis?.CategoriesSeen == true)
@@ -1617,7 +1617,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if (firstLine != 1) { return false; }
             if (series.Count > 2)
             {
-                return !legendSeen && secondaryYAxis is null && SupportsAutomaticZeroCrossingAreaLineScale(yAxis?.Style);
+                return secondaryYAxis is null && SupportsAutomaticZeroCrossingAreaLineScale(yAxis?.Style);
             }
             return series.Count == 2 && (secondaryYAxis is null
                 ? yAxis?.Style?.Scale is not ({ Logarithmic: true } or { Minimum: not null } or { Maximum: not null })
