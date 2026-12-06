@@ -868,14 +868,14 @@ explicitly off. Mode 14 excludes lists, regions, explicit page sequences and pag
 Drawings, positive paragraph hyphenation zones, deferred list tabs and enabled page-start spacing
 exclude the mapping. Other replies and resolved comments need loss permission.
 
-Author and initial limits are 255 and nine UTF-16 units. Missing authors become empty strings.
-Initials and dates stay optional. Dates require positive four-digit years. Hour 24 advances to
-midnight, preserving fractions and offsets. Invalid values fail.
-
-Each range needs a unique name and stays in one story. Points can repeat names. Unmatched ends are
-ignored. Within repeats, extra starts become points and extra ends warn and are omitted. Loss
-permission covers anchors in notes, headers, footers, frames and comments, plus unmapped blocks, box
-geometry, initially open boxes and date captions.
+Author and initial limits are 255 and nine UTF-16 units. Missing authors use an
+empty string. Initials and dates are optional. Dates require positive four-digit
+years. Hour 24 advances to midnight with the original fraction and offset.
+Invalid values fail. Ranges need unique names within one story. Points can share
+names. Unmatched ends are ignored. In repeats, extra starts become points and
+extra ends warn and are omitted. Anchors in notes, headers, footers, frames and
+comments, unmapped blocks, box geometry, initially open boxes and date captions
+need loss permission.
 
 Ordinary body paragraphs support these comment anchors in plain inline deletions.
 A Writer helper at a historical start cannot have a live annotation or reference.
@@ -938,29 +938,31 @@ separate native run and paragraph-mark revisions.
 
 ### Structure and stories
 
-- **Paragraphs.** A once-used leading deletion keeps two plain body paragraphs under one
-  review. The first and empty join use the surviving style. The second may differ only
-  in named alignment, left indent and spacing before.
-- **Moves.** One plain body paragraph can move across its immediate neighbor. Its source
-  point and full destination share move identity, text and attribution. Both paragraphs
-  use Default or Writer Standard, up to 512 printable ASCII characters, single spaces
-  and an empty same-style join. An upward move can keep a separate inline insertion
-  after surviving source text. Other moves keep supported changes with loss permission.
-- **Rows.** Native changes require unmerged, unrepeated body rows outside headers, shared
-  cell attribution and `loext:text-changes-only=false`. Deletion needs one plain deleted
-  paragraph per cell. Insertion needs one terminal U+200D in the first cell's insertion
-  and at most one plain insertion per other cell. Other row changes keep supported text
-  history with loss permission.
-- **Numbered items.** A plain middle item in a top-level body list keeps decimal labels
+- **Paragraphs.** A once-used leading deletion keeps two plain body paragraphs
+  under one review. The first and empty join follow the surviving style. Only the
+  second paragraph can differ in named alignment, left indent and spacing before.
+- **Moves.** One plain body paragraph can cross its immediate neighbor. Source
+  point and full destination share identity, text and attribution. Both paragraphs
+  need Default or Writer Standard, up to 512 printable ASCII characters with single
+  spaces, and an empty same-style join. An upward move can keep a separate
+  insertion after surviving source text. Other moves keep supported changes with loss
+  permission.
+- **Rows.** Native changes need unmerged, unrepeated body rows outside headers,
+  shared cell attribution and `loext:text-changes-only=false`. Deletion needs one
+  plain deleted paragraph per cell. Insertion needs a terminal U+200D in the first
+  cell's insertion and at most one plain insertion per other cell. Other row changes
+  keep supported text history with loss permission.
+- **Numbered items.** In a top-level body list, a plain middle item keeps decimal labels
   with a period when the item and empty join share list and paragraph styles and the
-  change is at the next plain item. Reject restores the counter through contiguous plain
-  same-style items up to an explicit restart or list end, optionally across one explicit
-  backward continuation into a matching root list. A qualified historical restart keeps
-  a separate numbering review. Other restarts keep the surrounding counter. Nested lists,
-  overlaps, unresolved continuations and incompatible changes need loss permission.
+  change is at the next plain item. Reject restores the counter through contiguous
+  plain same-style items up to an explicit restart or list end, optionally across one
+  explicit backward continuation into a matching root list. A qualified historical
+  restart keeps a separate review. Other restarts keep the surrounding counter.
+  Nested lists, overlaps, unresolved continuations and incompatible changes need loss
+  permission.
 - **Page stories.** Ordinary paragraphs in visible default, first-page and even-page
-  headers and footers keep local insertions, deletions and marks. Word records
-  document-wide. Conflicting story settings need loss permission.
+  headers and footers retain local changes and marks. Word records document-wide.
+  Conflicting story settings need loss permission.
 
 ### Anchors in deletions
 
@@ -971,25 +973,25 @@ ranges keep their endpoints. Word can expose an empty pending range or keep a bo
 point on acceptance. Dangling references, crossing markers and other variable bindings
 need loss permission.
 
-With loss permission, a once-used inline body deletion can keep footnotes and endnotes
-alongside plain text or direct named text spans. A named span can wrap one note anchor.
-When a separate note-reference style applies, the anchor keeps the span's formatting directly.
-Deleted note bodies retain named lists with unnumbered continuations, numbering restarts
-and up to nine inherited levels. Tables with direct rows and unmerged text cells stay in
-the restored note in Word. Writer can drop these tables on import.
-Note paragraphs keep two levels of named text spans, spaces, tabs, line breaks, direct
-HTTP(S) links and retained bookmark links. Text cross-references to live body bookmarks
-and direct getters for document-wide strings keep their bindings. Direct citation references to surviving notes
-remain live in Word. Writer can keep the saved citation and discard its field on DOCX reopen.
-Direct decimal page counts in restored notes update with pagination. Word can save a
-provisional page count before layout. Direct inline PNG, JPEG and SVG pictures keep their
-own note relationships and editable dimensions. An SVG can retain its following raster
-alternative. Unresolved cross-references and formula displays keep their saved text.
-Custom marks contain one to ten UTF-16 units without
-whitespace or control characters. References, bodies and text share one review action. Word can count pending automatic notes when
-numbering later notes. Writer can lose custom marks when reopening ODT history or keep
-them as separate text in DOCX. References to its ambiguous historical note placeholder
-keep their caches with loss permission.
+With loss permission, a once-used inline body deletion keeps footnotes and endnotes
+among plain text or direct named spans. A named span can wrap one anchor and keeps its
+formatting directly if a separate reference style applies. Restored notes retain named
+lists, unnumbered continuations, numbering restarts and up to nine inherited levels.
+Word restores tables with direct rows and unmerged text cells. Writer can drop them.
+
+Note paragraphs keep two levels of named spans, spaces, tabs, line breaks, direct
+HTTP(S) and retained bookmark links, live body bookmark text references and document-wide
+string getters. Direct citations to surviving notes stay live in Word. Writer can keep
+the citation cache and discard the field. Direct decimal page counts update with
+pagination, and Word can save a provisional count. Inline PNG, JPEG and SVG keep
+editable dimensions and note-local relationships. SVG can keep a following raster
+alternative. Unresolved cross-references and formula displays keep their caches.
+
+Custom marks allow one to ten UTF-16 units without whitespace or controls.
+References, bodies and text share one review action. Word can count pending automatic
+notes when numbering later notes. Writer can lose custom marks when reopening ODT
+history or retain them as separate DOCX text. Ambiguous historical placeholder
+references use caches with loss permission.
 
 A plain deletion can also keep one interior point comment and one static string getter
 in either order. Word can retain the historical cache after a variable edit and rejection.

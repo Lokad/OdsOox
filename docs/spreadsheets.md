@@ -976,8 +976,7 @@ for 3-D samples and embedded unions.
 | `SMALL`, `LARGE` | Two nonempty arguments. Scalar ranks can use reductions such as `SUM(area)`. `SMALL` floors rank and `LARGE` rounds away from zero. Invalid ranks or empty numeric samples give `#NUM!`. |
 | `PERCENTILE`, `QUARTILE`, `COM.MICROSOFT.PERCENTILE.INC`, `COM.MICROSOFT.PERCENTILE.EXC`, `COM.MICROSOFT.QUARTILE.INC`, `COM.MICROSOFT.QUARTILE.EXC` | Scalar selectors, with quartile indices rounded down before validation. |
 | `RANK`, `COM.MICROSOFT.RANK.EQ`, `COM.MICROSOFT.RANK.AVG` | Scalar value and order. Descending for omitted or zero order, ascending otherwise. `RANK.AVG` averages ties. Other forms use the first tied rank. Direct sample text stays text. |
-| `COM.MICROSOFT.MODE.SNGL` | Keeps a complete scalar Calc formula over one explicit local sample column in an editable one-cell XLSX array formula. Tied modes return the first occurrence. Logicals count as 1/0, range text and blanks are skipped, and no repeated value returns `#VALUE!`. The first sample error is retained. |
-| `COM.MICROSOFT.MODE.MULT` | Keeps an authored vertical Calc array over one explicit local sample column within the XLSX formula-size bound. Tied modes follow their first occurrence. Unused rows show `#N/A` when several modes tie, and one mode fills the block. The function counts logicals as 1/0, skips range text and blanks, returns `#VALUE!` when no value repeats, and retains the first sample error. |
+| `COM.MICROSOFT.MODE.SNGL`, `COM.MICROSOFT.MODE.MULT` | One explicit local sample column. `MODE.SNGL` keeps a scalar formula in an editable one-cell array. `MODE.MULT` keeps a vertical authored array within the XLSX formula-size bound. Ties follow first occurrence. One mode fills a `MODE.MULT` block, and unused rows after several modes show `#N/A`. Both skip range text and blanks, count logicals as 1/0, propagate the first sample error and give `#VALUE!` without repeats. |
 | `PERCENTRANK`, `COM.MICROSOFT.PERCENTRANK.INC`, `COM.MICROSOFT.PERCENTRANK.EXC` | Scalar value and precision. Default precision is three significant digits. Round explicit precision down, then require at least one. Interpolates between distinct neighbors, uses the first exact tie and gives 1 for a singleton match. |
 | `GEOMEAN`, `HARMEAN` | `LET` checks errors before the domain. Requires at least one number. Direct text gives `#VALUE!`. `GEOMEAN` accepts nonnegative values and gives zero if any is zero. `HARMEAN` requires positive samples and scales reciprocals. |
 | `TRIMMEAN` | Also accepts contiguous sheet spans and trims equally at both ends. `LET` validates the scalar cutoff in [0, 1) before reading the sample. Cross-sheet unions use `TOCOL` and `VSTACK`. Stacks over the XLSX row limit and 3-D union members require loss permission. |
@@ -1003,7 +1002,7 @@ squaring differences, using the editor’s rules.
 | --- | --- |
 | `CORREL`, `PEARSON`, `COVAR`, `SLOPE`, `INTERCEPT`, `RSQ`, `FORECAST`, `STEYX` | Correlation, population covariance and regression. Both dimensions must match. `FORECAST` needs a scalar prediction. Live depreciation slices give `#VALUE!` for empty samples or fewer than three `STEYX` pairs. |
 | `PROB` | With loss permission, retain a complete Calc worksheet formula over two explicit local columns of equal height. Each bound is a local cell or numeric literal. Omit the upper bound for an exact match. Reversed bounds are ordered and both bounds are inclusive. XLSX keeps the ranges editable. Excel reports `#VALUE!` for Calc’s invalid range-entry error (`Err:502`), and probability sums near the acceptance limit depend on the editor’s arithmetic. |
-| `TREND`, `GROWTH` | With loss permission, keep one linear or exponential prediction from a direct local cell or numeric literal over two equal-height direct local columns. An authored array uses direct local training and prediction ranges. With one explicit predictor, a row of prediction points can use column-oriented training data, and a column can use row-oriented data. With multiple predictors, the training rectangle matches the response length and the prediction rectangle has the same predictor count, up to 64. Each observation in the prediction rectangle produces one value in the authored array. For one predictor, omission uses `1..n`, and omitted prediction points reuse the training predictor and its extent. Omit the intercept flag or supply a logical literal. The live numeric fit uses the native function. Singular fits can differ, and Excel can return `#VALUE!` for logical prediction points or error-valued inputs. A deleted training range retains `#REF!` in XLSX. Calc can reopen ODS with `Err:502`, or `Err:504` for a vector fit. A deleted prediction range retains `#REF!` in XLSX. Calc can reopen an ODS with `Err:502` when the prediction axis differs from the training axis or there are multiple predictors. |
+| `TREND`, `GROWTH` | With loss permission, retain one native prediction from a local cell or numeric literal over two equal-height local columns, or an authored array using direct local ranges. One predictor allows prediction rows or columns independent of the training orientation. Multiple predictors need a training rectangle matching the response length and a prediction rectangle with the same predictor count, up to 64. Each observation yields one result. With one predictor, omission uses `1..n`. Omitted prediction points reuse the training predictor and extent. The intercept accepts omission or a logical literal. Singular fits can differ. Excel can reject logical or error-valued inputs with `#VALUE!`. Deleted training or prediction ranges retain `#REF!` in XLSX. Calc can reopen the ODS with `Err:502` for deleted training or cross-axis or multipredictor prediction ranges, and `Err:504` for a deleted training range in a vector fit. |
 | `LINEST`, `LOGEST` | With loss permission, retain one authored coefficient row, or an exact five-row statistics block with `TRUE()`. Up to 64 slopes or exponential bases appear in reverse predictor order, followed by the constant. Use a direct local response row or column and a predictor rectangle with the same observation count on that axis. An omitted or empty predictor uses `1..n`. The intercept defaults to `TRUE()` and accepts logical literals. Fit and deleted-range errors can differ between editors. |
 | `TTEST`, `COM.MICROSOFT.T.TEST` | One- or two-tailed paired, pooled or Welch tests with approximate flooring of scalar selectors. Unpaired samples can have different shapes. Matching paired ranges skip a pair with a missing member, including errors in its partner. |
 | `FTEST`, `COM.MICROSOFT.F.TEST` | Two-tailed equal-variance test over independently shaped rectangles. Each sample needs at least two values and positive variance, or gives `#VALUE!`. Variance overflow gives `#NUM!`. Scaling retains subnormal variances. |
@@ -1188,11 +1187,10 @@ positions give reference errors.
 | `DCOUNT`, `DCOUNTA` | Count all matches if the field is omitted, its index rounds to zero, or it repeats the database rectangle (aliases included). Other multi-cell named fields give an argument error. `DCOUNTA` counts nonblank cells, including empty formula results. |
 | `DGET` | Returns one matching field, including text, logicals and errors, and can return a value in a defined expression. No match or a selected physical blank gives `#VALUE!`. Multiple matches give `#NUM!` even with blank fields. |
 
-Database recalculation needs current array functions. Naming a complex
-`OFFSET` range can keep a composed call within the formula limit. Regex criteria
-require loss permission. Calc's
-XLSX import can lose literal empty text and embedded line feeds, changing
-matches and nonblank counts.
+Database recalculation needs current array functions. Naming a complex `OFFSET`
+range can keep its call within the formula limit. Regex criteria need loss
+permission. Calc’s XLSX import can lose literal empty text and embedded line
+feeds, changing matches and nonblank counts.
 
 **Lookups.** Bounded ranges accept absolute range names. Sheet-local names
 shadow workbook names, and a qualifier selects its sheet's name. Numeric and
@@ -1532,14 +1530,14 @@ hundredth-millimeter sizes. Square, diamond and circle point overrides that inhe
 series paint keep their index, glyph and size, including in-range repeats. Marker paint
 may lag a series color edit or stay fixed.
 
-An automatic chart-space style with only `draw:stroke="none"` removes the outline from the opaque
-white background. Chart-local bars, columns and automatic unmarked lines keep an independent wall
-with solid RGB fill and no outline. Clustered columns also keep it with qualified manual layout.
-Other wall styles and floor paint require loss permission. Charts with local
-formulas, formatting, escape-like text, or an unqualified circular direction or
-series count require loss permission to omit. External workbooks, replacement images, 3-D plots
-and unlisted styles, plot types or metadata also require loss permission. Embedded charts allow
-empty style sections and preserve the generator as a workbook application property.
+An automatic chart-space style containing only `draw:stroke="none"` removes the opaque
+white background's outline. Chart-local bars, columns and automatic unmarked lines
+keep an independent solid RGB wall without an outline. Clustered columns also
+keep it with qualified manual layout. Other wall styles, floor paint, local
+formulas, formatting, escape-like text, unqualified circular directions or series
+counts, external workbooks, replacement images, 3-D plots and unlisted chart
+content require loss permission. Empty style sections qualify. Embedded charts
+keep the generator as a workbook application property.
 
 #### Plot types and series
 
