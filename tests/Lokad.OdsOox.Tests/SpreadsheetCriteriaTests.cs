@@ -1199,6 +1199,39 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("COUNTIF(['Input''s meters'.D6:.F8];N([.H2]))", true)]
+    [InlineData("COUNTIF(['Input''s meters'.D6:.F8];N([Other.H2]))", false)]
+    [InlineData("COUNTIF(['Input''s meters'.D6:Other.F8];N([.H2]))", false)]
+    public async Task CalcCountIfKeepsAQualifiedRangeOnOneWorksheet(string formula, bool live)
+    {
+        var cell = SpreadsheetFormulaTests.Cell("of:=" + formula, "float", "999");
+        using var input = SpreadsheetFormulaTests.Input(cell, "", "Input's meters", "Other");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        var handling = live ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy;
+        await SpreadsheetConverter.ConvertAsync(input, output, new(handling), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var result = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", result.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+        if (!live)
+        {
+            Assert.Null(result.Element(S + "f"));
+            Assert.Single(sink.Diagnostics);
+            return;
+        }
+
+        Assert.Empty(sink.Diagnostics);
+        var expression = Assert.IsType<XElement>(result.Element(S + "f"));
+        Assert.Equal("array", (string?)expression.Attribute("t"));
+        Assert.Contains("IF(ISERROR(N(H2)),N(H2),IF(IFERROR(ISREF('Input''s meters'!D6:F8)", expression.Value);
+        Assert.Contains("ISBLANK(INDEX('Input''s meters'!D6:F8,_xlpm.numeric.row,_xlpm.numeric.column))", expression.Value);
+    }
+
+    [Theory]
     [InlineData("[.A2:.A3]", "A2:A3", "ROWS(A2:A3)", "_xlpm.numeric.row,1")]
     [InlineData("[.A2:.B2]", "A2:B2", "COLUMNS(A2:B2)", "1,_xlpm.numeric.row")]
     [InlineData("[.A2:.B3]", "A2:B3", "COLUMNS(A2:B3)", "_xlpm.numeric.row,_xlpm.numeric.column")]

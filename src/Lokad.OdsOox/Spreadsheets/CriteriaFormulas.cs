@@ -102,7 +102,7 @@ internal sealed partial class OpenFormula
     private string? TryCompileLiveNumericEquality(MappedCall call, string range, FormulaArea bounds)
     {
         if (call.Name != "COUNTIF" || !IsCalcWorksheetFormula()
-            || !IsDirectLocalCriteriaArea(call.Arguments[0]))
+            || DirectCriteriaArea(call.Arguments[0]) is null)
         { return null; }
         if (!IsForwardCriteriaArea(bounds)) { return null; }
 
@@ -986,13 +986,16 @@ internal sealed partial class OpenFormula
         => $"IF(IFERROR({test},FALSE()),{value},{ReferenceErrorFormula})";
 
     private bool IsDirectLocalCriteriaArea((int Start, int End) argument)
+        => DirectCriteriaArea(argument) is { First.Sheet: null, Last.Sheet: null };
+
+    private FormulaArea? DirectCriteriaArea((int Start, int End) argument)
     {
         var (start, end) = Unwrap(argument);
         return end == start + 1 && tokens[start] is
         {
             AuthoredReference: true, ContainsAbsentWorksheet: false,
-            Area: { First: { Sheet: null, Shape: 0 }, Last: { Sheet: null, Shape: 0 } }
-        };
+            Area: { First.Shape: 0, Last.Shape: 0 } area
+        } ? area : null;
     }
 
     private bool IsLocalCriteriaVector((int Start, int End) argument, out int length)

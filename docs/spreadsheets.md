@@ -1115,10 +1115,11 @@ and retains `#REF!` after full deletion if the guard fits the XLSX formula limit
 | Literal conditional averages | Skip blanks, text and logicals (Calc can count logicals). Selected errors propagate. No numbers gives `#DIV/0!`. `LET` shares the match mask. |
 | `MINIFS`, `MAXIFS` | Skip blanks and text, count logicals as 1/0 and propagate selected errors. Return zero when no number or logical matches. |
 
-Calc `COUNTIF` compares `N(local cell)` to numbers and logicals in a direct local
-row, column or rectangle of multiple cells. It skips blanks, text and range errors
-and checks a criterion error before `#REF!` for a deleted range. With loss permission,
-standalone `COUNTIF` over the same shapes can use `"="&N(local cell)` to also match
+Standalone Calc `COUNTIF` compares `N(cell)` on the formula sheet to numbers and
+logicals in a direct row, column or rectangle of multiple cells on one sheet in the
+workbook. It skips blanks, text and range errors and checks a criterion error before
+`#REF!` for a deleted range or sheet. With loss permission, a range on the formula
+sheet can use `"="&N(cell)` to also match
 text in Calc's exact numeric spelling. The threshold must be an exact integer of
 magnitude below 2^53 or match the binary value of a multiple of 0.01 with magnitude
 below 10^12. Text uses the active editor's decimal separator. Other thresholds
