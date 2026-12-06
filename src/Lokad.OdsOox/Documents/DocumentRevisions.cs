@@ -989,7 +989,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         => xml.Is(OdfPackage.Text, "s") && xml.Reader.IsEmptyElement
             && xml.FirstUnsupportedAttribute((OdfPackage.Text, "c")) is null;
 
-    private static async Task<bool> ReadStyledInsertionHistoryAsync(XmlPart xml, DocumentLinks links, bool allowInteriorSpanSpaces)
+    private static async Task<bool> ReadStyledInsertionHistoryAsync(XmlPart xml, DocumentLinks links, bool noteHistory)
     {
         var reader = xml.Reader;
         if (reader.IsEmptyElement) { return false; }
@@ -1003,15 +1003,16 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         var whitespaceSpan = false;
         var spanText = false;
         var spanContent = false;
-        var needsTextAfterSpace = false;
-        var hasInteriorSpace = false;
+        var needsTextAfterControl = false;
+        var hasInteriorControl = false;
+        var hasInteriorBreak = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (reader.NodeType == XmlNodeType.EndElement)
             {
                 if (reader.Depth == depth)
                 {
-                    if (hasInteriorSpace && (spans != 1 || plainText || hasLink || bookmarkTokens != 0)) { return false; }
+                    if (hasInteriorControl && (spans != 1 || plainText || hasLink || bookmarkTokens != 0)) { return false; }
                     if (bookmarkTokens != 0)
                     {
                         return !hasLink && plainContent && (spans == 0
@@ -1021,16 +1022,23 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                     // Retain the single whitespace-only span previously admitted on its own.
                     return whitespaceSpan ? spans == 1 && !plainText : spans != 0 || plainContent;
                 }
-                if (!spanText || needsTextAfterSpace) { return false; }
+                if (!spanText || needsTextAfterControl) { return false; }
                 whitespaceSpan |= !spanContent;
                 continue;
             }
             if (reader.NodeType == XmlNodeType.Element)
             {
-                if (allowInteriorSpanSpaces && reader.Depth == depth + 2 && spanContent && !needsTextAfterSpace && IsInlineSpace(xml))
+                if (noteHistory && reader.Depth == depth + 2 && spanContent && !needsTextAfterControl)
                 {
-                    hasInteriorSpace = needsTextAfterSpace = true;
-                    continue;
+                    // One manual break can keep its own review inside a single named note span.
+                    var lineBreak = !hasInteriorControl && reader.IsEmptyElement && xml.Is(OdfPackage.Text, "line-break")
+                        && xml.FirstUnsupportedAttribute() is null;
+                    if (lineBreak || !hasInteriorBreak && IsInlineSpace(xml))
+                    {
+                        hasInteriorBreak |= lineBreak;
+                        hasInteriorControl = needsTextAfterControl = true;
+                        continue;
+                    }
                 }
                 if (reader.Depth != depth + 1) { return false; }
                 if (reader.IsEmptyElement && DocumentLinks.IsBookmarkToken(xml) && links.DeletedBookmark(xml) is { Range: true })
@@ -1060,11 +1068,11 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                 else
                 {
                     spanText = true;
-                    if (!spanContent || needsTextAfterSpace)
+                    if (!spanContent || needsTextAfterControl)
                     {
                         var content = await ReadNonWhitespaceAsync(xml).ConfigureAwait(false);
                         spanContent |= content;
-                        if (content) { needsTextAfterSpace = false; }
+                        if (content) { needsTextAfterControl = false; }
                     }
                 }
             }

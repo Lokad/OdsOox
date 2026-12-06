@@ -464,6 +464,8 @@ public sealed class DocumentDeletionTests
     [InlineData("footnote", "edges")]
     [InlineData("footnote", "named-interior-spaces")]
     [InlineData("endnote", "named-interior-spaces")]
+    [InlineData("footnote", "named-interior-break")]
+    [InlineData("endnote", "named-interior-break")]
     public async Task EarlierInsertionInADeletionKeepsTheFullSequenceOfTextRuns(string story, string profile)
     {
         const string styles = """
@@ -482,6 +484,8 @@ public sealed class DocumentDeletionTests
             "edges" => (" " + blue + " ", " old ", new[] { "284AB0" }),
             "named-interior-spaces" => ("<text:span text:style-name='Blue'>old <text:s text:c='2'/>tail </text:span>",
                 "old   tail ", new[] { "284AB0" }),
+            "named-interior-break" => ("<text:span text:style-name='Blue'>old<text:line-break/>tail </text:span>",
+                "old\ntail ", new[] { "284AB0", "284AB0" }),
             _ => throw new ArgumentOutOfRangeException(nameof(profile)),
         };
         const string paragraph = "<text:p>before<text:change text:change-id='d'/>after</text:p>";
@@ -496,8 +500,13 @@ public sealed class DocumentDeletionTests
             Assert.Equal("Zoë 🧮", deletion.Attribute(W + "author")?.Value);
             Assert.Equal(W + "ins", deletion.Parent?.Name);
             Assert.Equal("Alice", deletion.Parent?.Attribute(W + "author")?.Value);
-            Assert.Equal(text, string.Concat(deletion.Descendants(W + "delText").Select(run => run.Value)));
-            Assert.Equal(colors, deletion.Descendants(W + "color").Select(color => color.Attribute(W + "val")?.Value)
+            var payload = deletion.Descendants().Where(node => node.Name == W + "delText" || node.Name == W + "br").ToArray();
+            Assert.Equal(text, string.Concat(payload.Select(node => node.Name == W + "br" ? "\n" : node.Value)));
+            var colorsAtText = profile == "named-interior-break"
+                ? payload.Where(node => node.Name == W + "delText")
+                    .SelectMany(node => node.Ancestors(W + "r").First().Descendants(W + "color"))
+                : deletion.Descendants(W + "color");
+            Assert.Equal(colors, colorsAtText.Select(color => color.Attribute(W + "val")?.Value)
                 .Where(color => color is "284AB0" or "246145"));
         });
     }
@@ -513,13 +522,19 @@ public sealed class DocumentDeletionTests
     [InlineData("whitespace-styled-span-note")]
     [InlineData("styled-spaces-main")]
     [InlineData("styled-trailing-space-note")]
+    [InlineData("styled-break-main")]
+    [InlineData("styled-trailing-break-note")]
+    [InlineData("styled-multiple-breaks-note")]
+    [InlineData("styled-break-and-space-note")]
+    [InlineData("styled-tab-note")]
     [InlineData("reused")]
     public async Task UnqualifiedEarlierInsertionKeepsTheLaterDeletionWithLossPermission(string boundary)
     {
         const string point = "<text:change text:change-id='d'/>";
         var paragraph = "<text:p>before" + point + "after</text:p>";
         var note = boundary is "wrapped-note" or "styled-wrapped-note" or "nested-styled-spans-note"
-            or "whitespace-styled-span-note" or "styled-trailing-space-note";
+            or "whitespace-styled-span-note" or "styled-trailing-space-note"
+            or "styled-trailing-break-note" or "styled-multiple-breaks-note" or "styled-break-and-space-note" or "styled-tab-note";
         var body = boundary switch
         {
             "secondary" => "<table:table><table:table-column/><table:table-row><table:table-cell>" + paragraph
@@ -542,6 +557,11 @@ public sealed class DocumentDeletionTests
                 + "<text:span text:style-name='Other'> </text:span>",
             "styled-spaces-main" => "<text:span text:style-name='Historical'>old <text:s text:c='2'/>tail </text:span>",
             "styled-trailing-space-note" => "<text:span text:style-name='Historical'>old<text:s text:c='2'/></text:span>",
+            "styled-break-main" => "<text:span text:style-name='Historical'>old<text:line-break/>tail</text:span>",
+            "styled-trailing-break-note" => "<text:span text:style-name='Historical'>old<text:line-break/></text:span>",
+            "styled-multiple-breaks-note" => "<text:span text:style-name='Historical'>old<text:line-break/>tail<text:line-break/>last</text:span>",
+            "styled-break-and-space-note" => "<text:span text:style-name='Historical'>old<text:s/>next<text:line-break/>tail</text:span>",
+            "styled-tab-note" => "<text:span text:style-name='Historical'>old<text:tab/>tail</text:span>",
             _ => "old",
         };
         const string styles = """
@@ -573,6 +593,27 @@ public sealed class DocumentDeletionTests
                 };
                 Assert.Equal(expected, string.Concat(removed.Select(atom => atom.Text)));
                 Assert.All(removed, atom => Assert.Equal("del", Assert.Single(atom.Changes).Kind));
+                return;
+            }
+            var inlineControl = boundary switch
+            {
+                "styled-break-main" => "old\ntail",
+                "styled-trailing-break-note" => "old\n",
+                "styled-multiple-breaks-note" => "old\ntail\nlast",
+                "styled-break-and-space-note" => "old next\ntail",
+                "styled-tab-note" => "old\ttail",
+                _ => null,
+            };
+            if (inlineControl is not null)
+            {
+                using var zip = ZipFile.OpenRead(path);
+                var part = Read(zip, note ? "word/footnotes.xml" : "word/document.xml");
+                var deletions = part.Descendants(W + "del").ToArray();
+                Assert.NotEmpty(deletions);
+                Assert.All(deletions, deletion => Assert.Empty(deletion.Ancestors(W + "ins")));
+                var payload = deletions.SelectMany(deletion => deletion.Descendants()).Select(node =>
+                    node.Name == W + "br" ? "\n" : node.Name == W + "tab" ? "\t" : node.Name == W + "delText" ? node.Value : "");
+                Assert.Equal(inlineControl, string.Concat(payload));
                 return;
             }
             Assert.All(history.Atoms.Where(atom => atom.Text == "old"), atom => Assert.Equal("del", Assert.Single(atom.Changes).Kind));

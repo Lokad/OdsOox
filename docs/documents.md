@@ -924,8 +924,8 @@ record. Body and surviving note content can retain plain text, complete bookmark
 ranges, named spans, direct web links and links to live bookmarks. In otherwise
 plain text, one range can wrap one or two named spans. Mixed spans require
 non-whitespace text. One named span in a surviving note can include explicit spaces
-between words. Reject the deletion to restore the content and review the insertion
-separately. Other attachments need loss permission for omitted history.
+between words or one interior manual line break. Reject the deletion to restore the content
+and review the insertion separately. Other attachments need loss permission for omitted history.
 
 With loss permission, a hyperlink containing only the three revision markers keeps
 the deleted link and both attributions when both destinations and link styles match.
