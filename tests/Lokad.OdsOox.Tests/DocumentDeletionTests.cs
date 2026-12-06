@@ -512,10 +512,40 @@ public sealed class DocumentDeletionTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EarlierInsertionInAnOrdinaryTableCellSurvivesItsLaterDeletion(bool styled)
+    {
+        const string point = "<text:change text:change-id='d'/>";
+        const string styles = """
+            <style:style style:name="Historical" style:family="text"><style:text-properties fo:color="#284ab0"/></style:style>
+            """;
+        var historical = styled ? "<text:span text:style-name='Historical'>old</text:span>" : "old";
+        var body = "<table:table table:name='History'><table:table-column table:number-columns-repeated='2'/>"
+            + "<table:table-row><table:table-cell><text:p>before" + point + "after</text:p></table:table-cell>"
+            + "<table:table-cell><text:p>untouched</text:p></table:table-cell></table:table-row></table:table>";
+        using var source = Package(Content(body, StackedDeletion("<text:p>" + historical + "</text:p>"), null), styles, "");
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(source), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var document = Read(zip, "word/document.xml");
+            var cells = document.Descendants(W + "tc").ToArray();
+            Assert.Equal(2, cells.Length);
+            var deletion = Assert.Single(cells[0].Descendants(W + "del"));
+            Assert.Equal("Zoë 🧮", deletion.Attribute(W + "author")?.Value);
+            Assert.Equal(W + "ins", deletion.Parent?.Name);
+            Assert.Equal("Alice", deletion.Parent?.Attribute(W + "author")?.Value);
+            Assert.Equal("old", Assert.Single(deletion.Descendants(W + "delText")).Value);
+            Assert.Equal(styled, deletion.Descendants(W + "color").Any(color => color.Attribute(W + "val")?.Value == "284AB0"));
+            Assert.Equal("untouched", Assert.Single(cells[1].Descendants(W + "t")).Value);
+        });
+    }
+
+    [Theory]
     [InlineData("nonplain")]
     [InlineData("styled-wrapped-main")]
     [InlineData("styled-section")]
-    [InlineData("secondary")]
+    [InlineData("merged-cell")]
     [InlineData("wrapped-note")]
     [InlineData("styled-wrapped-note")]
     [InlineData("nested-styled-spans-note")]
@@ -537,8 +567,9 @@ public sealed class DocumentDeletionTests
             or "styled-trailing-break-note" or "styled-multiple-breaks-note" or "styled-break-and-space-note" or "styled-tab-note";
         var body = boundary switch
         {
-            "secondary" => "<table:table><table:table-column/><table:table-row><table:table-cell>" + paragraph
-                + "</table:table-cell></table:table-row></table:table>",
+            "merged-cell" => "<table:table><table:table-column table:number-columns-repeated='2'/>"
+                + "<table:table-row><table:table-cell table:number-columns-spanned='2'>" + paragraph
+                + "</table:table-cell><table:covered-table-cell/></table:table-row></table:table>",
             "wrapped-note" or "styled-wrapped-note" => "<text:p>call" + TextDocumentNoteTests.Note("footnote", "1",
                 "<text:p>before<text:span>" + point + "</text:span>after</text:p>", "") + "</text:p>",
             "styled-wrapped-main" => "<text:p>before<text:span>" + point + "</text:span>after</text:p>",

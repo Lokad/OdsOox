@@ -18,6 +18,7 @@ internal sealed class RevisionSource(string name, string kind, RevisionAttributi
     public RevisionAttribution? Attribution { get; } = attribution;
     public DeletedParagraphs? Deletion { get; set; }
     public RevisionAttribution? PriorInsertion { get; set; }
+    public bool DirectCellPriorInsertion { get; set; }
     public StackedDeletionSupport WrappedBody { get; set; }
     public RevisionSource? PriorFormatting { get; set; }
     public bool StyleOnlyHistory { get; set; }
@@ -333,8 +334,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         public bool HistoricalContinuation { get; init; }
     }
 
-    public void Observe(XmlPart xml, int story, bool declarations, bool paragraph, bool marker, bool styledDeletionParagraph,
-        bool wrappedLinkPoint = false)
+    public void Observe(XmlPart xml, int story, bool declarations, bool paragraph, bool marker, PointScope paragraphScope, bool wrappedLinkPoint)
     {
         var reader = xml.Reader;
         if (declarations)
@@ -364,7 +364,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             // A following paragraph supplies the natural join for preceding deleted blocks.
             var state = Story(story); state.PendingBlocks.Clear();
             state.Paragraph = xml.ParagraphPosition; state.Depth = reader.Depth;
-            state.StyledDeletionParagraph = styledDeletionParagraph;
+            state.ParagraphScope = paragraphScope;
             if (reader.IsEmptyElement) { EndParagraph(story, reader.Depth); }
         }
         if (inDeclarations && reader.Depth == declarationDepth + 4 && indexedRegion is { } moveRegion
@@ -392,10 +392,11 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             var scope = aliases[id].PointScope;
             if (scope != PointScope.Other)
             {
-                var eligible = scope == PointScope.None && current.StyledDeletionParagraph && current.Active.Count == 0;
-                var directScope = story == declarationStory ? PointScope.StyledParagraph : PointScope.StyledNoteParagraph;
-                scope = eligible && reader.Depth == current.Depth + 1 ? directScope
-                    : eligible && wrappedLinkPoint && reader.Depth == current.Depth + 2 ? PointScope.WrappedLink : PointScope.Other;
+                var eligible = scope == PointScope.None && current.Active.Count == 0;
+                var currentScope = current.ParagraphScope;
+                scope = eligible && currentScope != PointScope.None && reader.Depth == current.Depth + 1 ? currentScope
+                    : eligible && currentScope is PointScope.StyledParagraph or PointScope.StyledNoteParagraph
+                        && wrappedLinkPoint && reader.Depth == current.Depth + 2 ? PointScope.WrappedLink : PointScope.Other;
                 aliases[id] = (id, scope, null);
             }
             EndFormattingScope(current);
@@ -691,10 +692,14 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                             {
                                 PointScope.StyledParagraph => StackedDeletionBody.PlainOrStyled,
                                 PointScope.StyledNoteParagraph => StackedDeletionBody.StyledNote,
+                                PointScope.CellParagraph => StackedDeletionBody.CellParagraph,
                                 _ => StackedDeletionBody.Plain,
                             }, links).ConfigureAwait(false)
                                 == StackedDeletionSupport.Supported)
-                        { source.PriorInsertion = insertion; }
+                        {
+                            source.PriorInsertion = insertion;
+                            source.DirectCellPriorInsertion = scope == PointScope.CellParagraph;
+                        }
                         else { context.Unsupported("Earlier insertion history on a nonplain or block deletion is omitted."); }
                         continue;
                     }
@@ -884,7 +889,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         }
     }
 
-    private enum StackedDeletionBody { Plain, PlainOrStyled, StyledNote, WrappedLink, StyledFormatting }
+    private enum StackedDeletionBody { Plain, PlainOrStyled, StyledNote, CellParagraph, WrappedLink, StyledFormatting }
 
     private async Task<StackedDeletionSupport> ReadStackedDeletionAsync(DeletedParagraphs body, StackedDeletionBody kind, DocumentLinks links,
         DocumentLinks.HistoryLink wrapped = default)
@@ -901,6 +906,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             var supported = kind switch
             {
                 StackedDeletionBody.Plain => await ReadPlainDeletedTextAsync(replay).ConfigureAwait(false),
+                StackedDeletionBody.CellParagraph => await ReadCellInsertionHistoryAsync(replay).ConfigureAwait(false),
                 StackedDeletionBody.PlainOrStyled or StackedDeletionBody.StyledNote =>
                     await ReadStyledInsertionHistoryAsync(replay, links, kind == StackedDeletionBody.StyledNote).ConfigureAwait(false),
                 _ => await ReadFormattingHistoryAsync(replay).ConfigureAwait(false),
@@ -1078,6 +1084,16 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             }
         }
         return false;
+    }
+
+    private static async Task<bool> ReadCellInsertionHistoryAsync(XmlPart xml)
+    {
+        var reader = xml.Reader;
+        var depth = reader.Depth;
+        if (reader.IsEmptyElement || !await xml.ReadAsync().ConfigureAwait(false)) { return false; }
+        if (!IsNamedTextSpan(xml)) { return await ReadPlainDeletedTextBodyAsync(xml, depth).ConfigureAwait(false); }
+        return await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false) && await xml.ReadAsync().ConfigureAwait(false)
+            && reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth;
     }
 
     private static async Task<bool> ReadFormattingHistoryAsync(XmlPart xml)
@@ -1413,7 +1429,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
     }
     private void Admit(long amount) { var next = checked(bytes + amount); context.Grow(memory, next); bytes = next; }
     public void Dispose() { foreach (var body in deletedBodies) { body.Dispose(); } memory.Dispose(); }
-    private enum PointScope { None, StyledParagraph, StyledNoteParagraph, WrappedLink, Other }
+    internal enum PointScope { None, StyledParagraph, StyledNoteParagraph, CellParagraph, WrappedLink, Other }
     private readonly record struct WrappedDeletion(XmlSourcePosition Position, DocumentLinks.HistoryLink Link, WrappedLinkDeletion Extent);
 
     private sealed class SourceStory
@@ -1423,7 +1439,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         public int Capacity { get; set; }
         public XmlSourcePosition Paragraph { get; set; }
         public int Depth { get; set; } = -1;
-        public bool StyledDeletionParagraph { get; set; }
+        public PointScope ParagraphScope { get; set; }
         public XmlSourcePosition? Previous { get; set; }
         public string? Formatting { get; set; }
         public List<(XmlSourcePosition Position, string Name)> PendingBlocks { get; } = [];

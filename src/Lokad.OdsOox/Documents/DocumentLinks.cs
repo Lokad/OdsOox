@@ -91,8 +91,8 @@ internal sealed class DocumentLinks : IDisposable
             { (xml.Reader.Depth, story ? Grammar.Block : Grammar.Body, null, rootStory, false, pageStory?.Display == true) };
         var depth = xml.Reader.Depth;
         var replyScan = new DocumentComments.CoextensiveReplyScan();
-        var replyRow = false;
-        var replyCell = false;
+        var directRow = false;
+        var directCell = false;
         var plainPage = pageStory is { Display: true };
         var pageMarker = false;
         var declarationsDepth = -1;
@@ -260,7 +260,7 @@ internal sealed class DocumentLinks : IDisposable
                         {
                             history = new DocumentRevisions(budget, context, revisions);
                             pageStory.Revisions = history;
-                            history.Observe(xml, rootStory, true, false, false, false);
+                            history.Observe(xml, rootStory, true, false, false, DocumentRevisions.PointScope.None, false);
                             declarationsDepth = reader.Depth;
                         }
                         else { plainPage = false; }
@@ -268,16 +268,16 @@ internal sealed class DocumentLinks : IDisposable
                     else if (declarationsDepth >= 0)
                     {
                         if (IsOrdinaryPageDefinition(xml, reader.Depth - declarationsDepth))
-                        { history.Observe(xml, rootStory, false, false, false, false); }
+                        { history.Observe(xml, rootStory, false, false, false, DocumentRevisions.PointScope.None, false); }
                         else { DropPageHistory(); }
                     }
                     else if (reader.Depth == depth + 1 && xml.Is(OdfPackage.Text, "p"))
-                    { history.Observe(xml, rootStory, false, true, false, false); }
+                    { history.Observe(xml, rootStory, false, true, false, DocumentRevisions.PointScope.None, false); }
                     else if (reader.Depth == depth + 2 && reader.NamespaceURI == OdfPackage.Text
                         && reader.LocalName is "change" or "change-start" or "change-end" or "s" or "tab" or "line-break")
                     {
                         pageMarker |= reader.LocalName is "change" or "change-start" or "change-end";
-                        history.Observe(xml, rootStory, false, false, true, false);
+                        history.Observe(xml, rootStory, false, false, true, DocumentRevisions.PointScope.None, false);
                     }
                     else { DropPageHistory(); }
                 }
@@ -286,25 +286,27 @@ internal sealed class DocumentLinks : IDisposable
                 var groupMember = frames[^1].DrawingGroup;
                 observe(xml, bodyInline, groupMember);
                 comments.Observe(xml, frames[^1].Story, bodyInline);
+                var directCellParagraph = false;
                 if (!story)
                 {
                     // Direct tables are children of office:text, with rows and cells one level below each other.
                     if (reader.Depth == depth + 3)
                     {
-                        replyRow = parent == Grammar.Table && xml.Is(OdfPackage.Table, "table-row")
+                        directRow = parent == Grammar.Table && xml.Is(OdfPackage.Table, "table-row")
                             && OdtTableReader.HasSingleExtent(reader, "number-rows-repeated");
                     }
                     if (reader.Depth == depth + 4)
                     {
-                        replyCell = replyRow && parent == Grammar.Row && xml.Is(OdfPackage.Table, "table-cell")
+                        directCell = directRow && parent == Grammar.Row && xml.Is(OdfPackage.Table, "table-cell")
                             && OdtTableReader.HasSingleExtent(reader, "number-columns-repeated")
                             && OdtTableReader.HasSingleExtent(reader, "number-columns-spanned")
                             && OdtTableReader.HasSingleExtent(reader, "number-rows-spanned");
                     }
                     var bodyParagraph = reader.Depth == depth + 2 && parent == Grammar.Block;
-                    var cellParagraph = reader.Depth == depth + 5 && replyCell && parent == Grammar.Cell;
-                    if ((bodyParagraph || cellParagraph) && xml.Is(OdfPackage.Text, "p"))
-                    { replyScan.BeginParagraph(reader.Depth, cellParagraph); }
+                    directCellParagraph = reader.Depth == depth + 5 && directCell && parent == Grammar.Cell
+                        && xml.Is(OdfPackage.Text, "p");
+                    if (directCellParagraph || bodyParagraph && xml.Is(OdfPackage.Text, "p"))
+                    { replyScan.BeginParagraph(reader.Depth, directCellParagraph); }
                     else { replyScan.Observe(xml, comments); }
                 }
                 if (writer && !story && crossingHelperParagraphs is not null && parent == Grammar.Paragraph && reader.Depth == depth + 3)
@@ -415,14 +417,19 @@ internal sealed class DocumentLinks : IDisposable
                 if (!story)
                 {
                     if (sourceStory != frames[^1].Story) { revisions.ObserveFormattingBoundary(frames[^1].Story); }
-                    var styledDeletionParagraph = parent == Grammar.Block && kind == Grammar.Paragraph
-                        && xml.Is(OdfPackage.Text, "p") && (reader.Depth == depth + 2
-                            || frames.Count >= 2 && frames[^2].Kind == Grammar.Note);
+                    var paragraphScope = DocumentRevisions.PointScope.None;
+                    if (directCellParagraph) { paragraphScope = DocumentRevisions.PointScope.CellParagraph; }
+                    else if (parent == Grammar.Block && kind == Grammar.Paragraph && xml.Is(OdfPackage.Text, "p"))
+                    {
+                        if (reader.Depth == depth + 2) { paragraphScope = DocumentRevisions.PointScope.StyledParagraph; }
+                        else if (frames.Count >= 2 && frames[^2].Kind == Grammar.Note)
+                        { paragraphScope = DocumentRevisions.PointScope.StyledNoteParagraph; }
+                    }
                     if (writer && parent == Grammar.Paragraph && !reader.IsEmptyElement && IsSimpleHistoryLink(xml))
                     { wrappedDeletion = new(reader.Depth, xml.Position, HistoryLink.From(xml)); }
                     revisions.Observe(xml, sourceStory, xml.Is(OdfPackage.Text, "tracked-changes") && reader.Depth == depth + 2,
                         kind == Grammar.Paragraph, parent is Grammar.Paragraph or Grammar.Inline or Grammar.Block or Grammar.Cell,
-                        styledDeletionParagraph, wrappedDeletion.IsPoint(xml));
+                        paragraphScope, wrappedDeletion.IsPoint(xml));
                     if (xml.Is(OdfPackage.Table, "table") || xml.Is(OdfPackage.Text, "section")) { revisions.ObserveStructure(sourceStory); }
                 }
                 DocumentBookmark? section = null;

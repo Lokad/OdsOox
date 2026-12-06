@@ -1529,7 +1529,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     {
                         var plainNoteFragment = ordinaryFragment && noteBody is not null
                             && xml.Reader.Depth == noteChangeMarkerDepth && cellDepth == 1;
-                        if ((!plainHistoricalFragment && !plainNoteFragment && wrappedDeletion == WrappedLinkDeletion.None) || source.PointUses != 1
+                        var ordinaryCellFragment = ordinaryFragment && source.DirectCellPriorInsertion
+                            && noteBody is null && cellDepth == 1 && xml.Reader.Depth == 7;
+                        if ((!plainHistoricalFragment && !plainNoteFragment && !ordinaryCellFragment && wrappedDeletion == WrappedLinkDeletion.None) || source.PointUses != 1
                             || CurrentRevisions.ActiveCount != 0 || current.Format.ControlsLayout)
                         {
                             OmitPriorInsertion();
