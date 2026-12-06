@@ -313,21 +313,31 @@ requires loss permission. Writer treats it as column keeping and moves the line 
 
 #### Tabs
 
-Custom stops replace inherited sets, including with an empty set. The leading indent is the
-default origin. The following named-style profiles keep stops editable.
+Custom stops replace inherited sets, including empty resets. The default origin is the leading indent.
 
 | Paragraph | Stops and inheritance |
 | --- | --- |
-| Unindented LTR body | Left, center and right stops through the owner, its immediate named child or a plain named chain, with no leader or a dot leader. An explicit outer-margin origin also allows hyphen, underscore and middle-dot. |
-| Indented body with outer-margin stops | A non-root owner sets its positive leading indent or inherits it from its immediate non-root named parent. Intermediate styles and descendants can set only bold, italic or opaque color. Bold and italic resets stay local. Right and first-line indents remain editable in a complete group. The owner can override either or both with nonnegative values when an ancestor supplies three positive indents. Hanging indents, other partial overrides and replacement sets stay direct. |
-| Footnote or endnote continuation | Three positive indents and an outer-margin left stop without a leader, optionally followed by a centered dot-leader stop. The tab owner follows the indent owner through one or two plain named styles. Existing notes with paired stops can use a third plain style. Its immediate child can set bold, italic or opaque color. Plain Latin text follows edits to all three properties when the child sets them together and ancestors have no bold or italic. In an existing note with paired stops, the immediate child can instead own the first-line indent, the trailing indent, or both. Each local value can be positive or explicitly zero. The first custom stop lies after the line start, and a trailing override needs both stops inside the single-column text area. Centered text near the trailing edge can shift differently between editors. A new note can inherit the stops and indents on Return into its ordinary repeating successor with or without those local properties. Inline formatting stays direct. |
+| Unindented LTR body | Left, center and right stops with no leader or a dot leader stay editable through their owner, its immediate named child or a plain named chain. An explicit outer-margin origin also allows hyphen, underscore and middle-dot. |
+| Indented body, outer-margin stops | A non-root owner supplies a positive leading indent or inherits it from its immediate non-root named parent. Intermediate styles and descendants may set bold, italic or opaque color. Bold and italic resets stay local. Right and first-line indents stay editable in a complete group. With three positive inherited indents, the owner can override either or both with nonnegative values. Hanging indents, other partial overrides and replacement sets stay direct. |
 
-Word allows 64 records per set, including clears, within ±22 inches after resolution.
-Paragraph defaults select the outer margin with `text:relative-tab-stop-position` and set
-the global interval with `style:tab-stop-distance`. The ODF 1.4 position wins over a
-conflicting legacy flag with a warning. Ordinary styles ignore both attributes. The default
-graphic style's `loext:tab-stop-distance="0"` uses the global interval for drawing labels.
-Cell-default intervals, other placements and positive extension values need loss permission.
+Footnote and endnote continuations need three positive indents and an outer-margin left stop
+without a leader. An optional second stop is centered with a dot leader. One or two plain named
+styles can connect the indent and tab owners. Existing notes with paired stops allow three.
+
+The immediate child can set bold, italic or opaque color. Plain Latin text follows edits to
+all three when the child sets them together and ancestors have no bold or italic. In existing
+notes with paired stops, the child can instead set either or both first-line and trailing indents
+to positive values or explicit zeros. The first stop must follow the line start. A trailing
+override needs both stops inside the single-column text area. Centered text near the trailing
+edge can shift across editors. On Return in a new note, the ordinary repeating successor can
+inherit the stops and indents with or without those local properties. Inline formatting stays direct.
+
+Word allows 64 records per set, including clears, within ±22 inches after resolution. Paragraph
+defaults select the outer margin with `text:relative-tab-stop-position` and the global interval
+with `style:tab-stop-distance`. Ordinary styles ignore both. The ODF 1.4 position overrides a
+conflicting legacy flag with a warning. The default graphic style's `loext:tab-stop-distance="0"`
+uses the global interval for drawing labels. Cell-default intervals, other placements and
+positive extension values need loss permission.
 
 `TabOverflow` applies to custom stops. `TabOverMargin` and `TabOverSpacing` also apply to automatic
 stops. These settings require loss permission even if a later edit activates them. Zero intervals

@@ -1985,21 +1985,21 @@ and disabled `PrinterPaperFromSetup`. Other values require loss permission.
 
 ### Saved views
 
-Views retain selections, scrolling, origin-relative freezes, zoom, preview, and grid, header,
-zero, outline and tab flags. Movable panes keep their origins, active pane and positive twip
-positions per axis. Page-break preview needs sheet-local zoom. Legacy pixel distances, mixed
-frozen and movable panes and other preview splits use active-pane scrolling with loss permission.
-Zoom defaults to 100%, or 60% in preview, and warns outside 10–400% before clamping. Fixed
-heights cover rows and empty ranges. Dynamic fitting and conflicting view and print-zero flags
-require loss permission.
+Views keep selections, scrolling, origin-relative freezes, zoom, preview, and grid, header,
+zero, outline and tab flags. Movable panes keep origins, the active pane and positive twip
+positions per axis. Page-break preview needs sheet-local zoom. With loss permission, legacy
+pixel distances, mixed freezes and splits, and other preview splits use active-pane scrolling.
+Zoom defaults to 100%, or 60% in preview, and warns before clamping to 10–400%. Fixed heights
+cover rows and empty ranges. Dynamic fitting and conflicting view and print-zero flags need loss
+permission.
 
-With loss permission, grouped rows keep their cells, formulas, initial visibility and up to
-seven native outline levels. Separate group boundaries and collapse controls can differ.
-Grouped columns keep their definitions and initial visibility. Their outline controls are omitted.
+With loss permission, grouped rows keep cells, formulas, initial visibility and up to seven
+outline levels. Group boundaries and collapse controls can differ. Grouped columns keep their
+definitions and initial visibility and lose outline controls.
 
 Hidden sheets keep cells and references. A hidden saved tab yields to the next visible tab or
 nearest preceding one. With no saved tab, the first visible sheet opens. With loss permission,
-an all-hidden workbook opens on its first sheet, unhidden.
+an all-hidden workbook unhides and opens its first sheet.
 
 | Setting | Mapping and limits |
 | --- | --- |
@@ -2007,12 +2007,12 @@ an all-hidden workbook opens on its first sheet, unhidden.
 | `ShowPageBreaks` | Sheet guides are independent of views, preview, manual breaks and scaling. Excel pagination queries can initialize them. Calc drops the hide flag on resave. View-scoped flags require loss permission. |
 | `GridColor` | Supports 24-bit RGB and automatic `-1` resets, with a shared palette of 64 colors. Visibility, cell RGB and automatic foregrounds are independent. Other alpha colors require loss permission. |
 
-Configuration flags use unique typed Booleans. Diagnostics name unmapped keys or registries.
+Configuration flags use unique typed Booleans and diagnostics name unmapped keys or registries.
 `VisibleAreaLeft/Top/Width/Height` set the embedded window on the first view's sheet.
-Twip-rounded widths and cached heights include repeated blanks and hidden dimensions. RTL
-mirrors horizontal coordinates from the sheet origin. Missing or zero dimensions use defaults.
-Partial cells snap with a warning. Unknown or out-of-space geometry requires loss permission.
-Out-of-bounds rectangles fail.
+Twip-rounded widths and cached heights include repeated blanks and hidden dimensions. RTL mirrors
+horizontal coordinates from the sheet origin. Missing or zero dimensions use defaults. Partial
+cells snap with a warning. Unknown or out-of-space geometry needs loss permission. Out-of-bounds
+rectangles fail.
 
 ### Workbook settings
 
