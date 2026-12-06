@@ -2009,6 +2009,57 @@ public sealed class TemporalValidationTests
     }
 
     [Theory]
+    [InlineData(false, "[$Entry.$B$3]", "[$Entry.$G$4]", 2, true)]
+    [InlineData(true, "[$Entry.$B$3]", "[$Entry.$G$4]", 2, true)]
+    [InlineData(false, "[$Entry.$B$3]", "[$Other.$G$4]", 2, false)]
+    [InlineData(false, "[.$B$3]", "[$Other.$G$4]", 2, false)]
+    [InlineData(true, "[$Entry.$B$3]", "[$Other.$G$4]", 1, false)]
+    public async Task CalcFixedTimeIntervalKeepsDirectExplicitOwnerBoundsInGroups(
+        bool date1904, string lower, string upper, int height, bool tracked)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        const string warning = "Excel's validation decisions after copies or bound edits have not been qualified.";
+        const string other = """<table:table table:name="Other"><table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table>""";
+        var condition = Rule("Interval", "time", $"-is-between({lower},{upper})", "true", "Entry.D8");
+        var rows = """<table:table-row table:number-rows-repeated="7"/>"""
+            + BoundCell("Interval", false) + (height == 2 ? BoundCell("Interval", false) : "");
+        using var source = SpreadsheetStyleTests.Package("", "", (date1904 ? epoch : "")
+            + $"<table:content-validations>{condition}</table:content-validations>"
+            + SpreadsheetValidationTests.Table(rows) + other);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var strict = new MemoryStream();
+        var attempt = SpreadsheetConverter.ConvertAsync(source, strict, new(UnsupportedContentHandling.Strict),
+            budget, strictSink, CancellationToken.None);
+        if (tracked)
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() => attempt);
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Contains(warning, Assert.Single(strictSink.Diagnostics).Message, StringComparison.Ordinal);
+        }
+        else { await attempt; }
+        source.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(tracked, sink.Diagnostics.Any(d => d.Cell == "D8" && d.Message.Contains(warning, StringComparison.Ordinal)));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+        Assert.Equal(height == 2 ? "D8:D9" : "D8", (string?)rule.Attribute("sqref"));
+        Assert.Equal("time", (string?)rule.Attribute("type"));
+        Assert.Equal("between", (string?)rule.Attribute("operator"));
+        Assert.Equal(tracked ? "1" : "0", (string?)rule.Attribute("allowBlank"));
+        Assert.Null(zip.GetEntry("xl/worksheets/sheet3.xml"));
+        if (tracked)
+        {
+            Assert.Equal(["'Entry'!$B$3", "'Entry'!$G$4"], rule.Elements().Select(q => q.Value));
+        }
+        else { Assert.All(rule.Elements(), q => Assert.DoesNotContain("_OdsOox.T", q.Value, StringComparison.Ordinal)); }
+    }
+
+    [Theory]
     [InlineData(false, true, true)]
     [InlineData(true, true, true)]
     [InlineData(false, true, false)]

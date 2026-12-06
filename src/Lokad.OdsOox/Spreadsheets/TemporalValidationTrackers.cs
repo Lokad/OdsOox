@@ -399,16 +399,35 @@ internal sealed partial class SpreadsheetValidations
         return new(name);
     }
 
-    public (string Lower, string Upper)? FixedTimeIntervalBounds(ValidationCondition condition, ValidationRange binding, string sheet)
+    public (string Lower, string Upper)? DirectOwnerTimeIntervalBounds(ValidationCondition condition, ValidationRange binding, string sheet)
     {
-        if (binding.FirstRow == binding.LastRow
+        if (condition.FixedTimeIntervalOwnerBoundRow <= 0 || condition.FixedTimeIntervalOwnerBoundRow >= binding.FirstRow
+            || binding.FirstRow == binding.LastRow || binding.FirstColumn != binding.LastColumn
             || !string.Equals(condition.FixedTimeIntervalRecipient, sheet, StringComparison.OrdinalIgnoreCase)
-            || condition.First is not ReferencedValidationOperand { Source: ReferencedValidationSource { Expression: { } first } }
-            || condition.Second is not ReferencedValidationOperand { Source: ReferencedValidationSource { Expression: { } second } }
-            || string.Equals(first, second, StringComparison.Ordinal))
+            || FixedTimeIntervalEndpoints(condition) is not { } pair
+            || pair.Lower.Length + 1 > 255 || pair.Upper.Length + 1 > 255)
         {
             return null;
         }
+        // Keep the native rule's endpoint references through a cell deletion.
+        // Projecting an invalid endpoint to zero can change the live decision before reopen.
+        return pair;
+    }
+
+    private static (string Lower, string Upper)? FixedTimeIntervalEndpoints(ValidationCondition condition)
+        => condition.First is ReferencedValidationOperand { Source: ReferencedValidationSource { Expression: { } first } }
+            && condition.Second is ReferencedValidationOperand { Source: ReferencedValidationSource { Expression: { } second } }
+            && !string.Equals(first, second, StringComparison.Ordinal) ? (first, second) : null;
+
+    public (string Lower, string Upper)? FixedTimeIntervalBounds(ValidationCondition condition, ValidationRange binding, string sheet)
+    {
+        if (binding.FirstRow == binding.LastRow || condition.FixedTimeIntervalOwnerBoundRow != 0
+            || !string.Equals(condition.FixedTimeIntervalRecipient, sheet, StringComparison.OrdinalIgnoreCase)
+            || FixedTimeIntervalEndpoints(condition) is not { } endpoints)
+        {
+            return null;
+        }
+        var (first, second) = endpoints;
         var pair = string.CompareOrdinal(first, second) < 0 ? (first, second) : (second, first);
         var row = fixedTimeIntervals?.GetValueOrDefault(pair) ?? 0;
         if (row == 0)

@@ -1811,8 +1811,11 @@ native formula limits.
 
 With loss permission and automatic Calc A1-compatible calculation, multi-row
 TIME groups track copies, structural edits and sheet renames in either calendar.
-They accept two distinct fixed bounds on one or two other sheets with either
-blank policy. Blank-denied groups also accept a fixed foreign cell and a fully
+They accept two distinct, explicitly sheet-qualified fixed bounds on other
+sheets or both above a single-column group on the authored sheet, with either blank policy.
+Copies retain the original bound sheets. Excel validation after edits or copies
+of the two bounds on the authored sheet remains unverified. Blank-denied groups
+also accept a fixed foreign cell and a fully
 relative same-row bound for either operator. In multi-column groups, translated
 relative bounds must stay outside the recipients. Calc treats a deleted fixed
 bound as zero after reopen. Multi-column decisions can differ immediately

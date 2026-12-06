@@ -196,7 +196,8 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         var typed = type is not ("none" or "list" or "custom");
         var referencedBound = condition.First is ReferencedValidationOperand or LocalValidationOperand
             || condition.Second is ReferencedValidationOperand or LocalValidationOperand;
-        var explicitBlank = typed && (!rule.AllowEmpty || referencedBound);
+        var directTime = automaticCalculation ? definitions.DirectOwnerTimeIntervalBounds(condition, range, sheet) : null;
+        var explicitBlank = directTime is null && typed && (!rule.AllowEmpty || referencedBound);
         var blankBound = !rule.AllowEmpty ? "NA()" : condition.Operator switch
         { "notEqual" or "lessThan" or "notBetween" => "1", "greaterThan" => "-1", _ => "0" };
         var cell = XlsxWriter.Address(range.FirstColumn, range.FirstRow);
@@ -251,7 +252,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             ? definitions.RecipientTemporalOperand(condition, range, sheet, blankBound) : null;
         var fixedTimeInterval = automaticCalculation
             ? definitions.FixedTimeIntervalBounds(condition, range, sheet) : null;
-        if (fixedTimeInterval is not null || condition.UseForeignRecipientTime && recipientTemporal is not null)
+        if (directTime is not null || fixedTimeInterval is not null || condition.UseForeignRecipientTime && recipientTemporal is not null)
         {
             var previous = context.Cell;
             context.Cell = cell;
@@ -259,7 +260,9 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             {
                 context.Unsupported(recipientTemporal is not null && range.FirstColumn != range.LastColumn
                     ? "Excel can reject logical FALSE or stored errors that Calc accepts in this TIME validation. Calc can make different decisions in the converted workbook immediately after a fixed foreign bound is deleted and before reopening."
-                    : "Excel and Calc can disagree on whether a stored error is allowed in a recipient cell of this TIME validation.");
+                    : directTime is not null
+                        ? "This Calc TIME validation keeps both explicit fixed bounds on the authored worksheet. Excel's validation decisions after copies or bound edits have not been qualified. Editors can disagree on stored errors."
+                        : "Excel and Calc can disagree on whether a stored error is allowed in a recipient cell of this TIME validation.");
             }
             finally { context.Cell = previous; }
         }
@@ -275,7 +278,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             finally { context.Cell = previous; }
         }
         string? groupedTemporalWarning = null;
-        var groupedTemporal = fixedTimeInterval ?? recipientTemporal?.SortedBounds ?? mixedAxisTime
+        var groupedTemporal = directTime ?? fixedTimeInterval ?? recipientTemporal?.SortedBounds ?? mixedAxisTime
             ?? (recipientTemporal is null && automaticCalculation && condition.GroupedTemporalOrigin is not null
                 ? definitions.GroupedTemporalBounds(condition, range, sheet, blankBound, out groupedTemporalWarning) : null);
         if (groupedTemporalWarning is not null)
