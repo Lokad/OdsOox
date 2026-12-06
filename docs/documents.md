@@ -1007,9 +1007,9 @@ on acceptance. Dangling references, crossing markers and other variable bindings
 need loss permission.
 
 In an ordinary surviving footnote or endnote, one inline deletion can keep a single
-interior bookmark range around plain text or one named text-only span. Plain text
-surrounds the range inside the deletion. Acceptance removes the range. Rejection
-restores it with the deleted text.
+bookmark range around plain text or one named text-only span. A plain range can
+touch one deletion edge. A styled range needs plain deleted text on both sides.
+Acceptance removes the range. Rejection restores it with the deleted text.
 
 With loss permission, a once-used inline body deletion keeps footnotes and
 endnotes in plain text or direct named spans. One span can wrap one anchor and keep

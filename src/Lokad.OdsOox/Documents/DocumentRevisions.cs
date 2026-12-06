@@ -1180,10 +1180,12 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         DocumentBookmark? range = null;
         var closed = false;
         var text = false;
+        var leadingText = false;
         var namedSpan = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
-            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { return closed && text; }
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
+            { return closed && (namedSpan ? leadingText && text : leadingText || text); }
             if (reader.Depth != depth + 1) { return false; }
             if (IsHistoryText(reader.NodeType))
             {
@@ -1192,12 +1194,14 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             }
             else if (reader.NodeType == XmlNodeType.Element)
             {
-                if (text && reader.IsEmptyElement && DocumentLinks.IsBookmarkToken(xml)
+                if (reader.IsEmptyElement && DocumentLinks.IsBookmarkToken(xml)
                     && links.DeletedBookmark(xml) is { Range: true } bookmark
                     && !DocumentComments.IsWriterHelperName(bookmark.Name))
                 {
-                    if (range is null && xml.Is(OdfPackage.Text, "bookmark-start")) { range = bookmark; }
-                    else if (range == bookmark && !closed && xml.Is(OdfPackage.Text, "bookmark-end")) { closed = true; }
+                    if (range is null && xml.Is(OdfPackage.Text, "bookmark-start"))
+                    { range = bookmark; leadingText = text; }
+                    else if (text && range == bookmark && !closed && xml.Is(OdfPackage.Text, "bookmark-end"))
+                    { closed = true; }
                     else { return false; }
                     text = false;
                 }
