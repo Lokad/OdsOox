@@ -27,7 +27,28 @@ public sealed class SpreadsheetModeSingleTests
         Assert.Equal(new[] { "6", "7" }, cells.Select(cell => cell.Element(ns + "v")?.Value));
     }
 
+    [Fact]
+    public async Task CalcFirstModeKeepsAnExplicitSingletonRangeLive()
+    {
+        using var source = Input("COM.MICROSOFT.MODE.SNGL([.D2:.D2])", true, false);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var formula = Assert.IsType<System.Xml.Linq.XElement>(SpreadsheetFormulaTests.Cells(zip)[0].Element(ns + "f"));
+        Assert.Equal("array", formula.Attribute("t")?.Value);
+        Assert.Equal("A1", formula.Attribute("ref")?.Value);
+        Assert.Contains(",_xlfn.MODE.SNGL(D2:D2),", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("IF(ROWS(D2:D2)=1,IF(ISERROR(D2:D2),D2:D2,#VALUE!),", formula.Value, StringComparison.Ordinal);
+    }
+
     [Theory]
+    [InlineData("COM.MICROSOFT.MODE.SNGL([.D2])", true, false, "one explicit local sample column")]
+    [InlineData("COM.MICROSOFT.MODE.SNGL([.$D$2:.$D$2])", true, false, "one explicit local sample column")]
+    [InlineData("COM.MICROSOFT.MODE.SNGL([.D2:.$D$2])", true, false, "one explicit local sample column")]
+    [InlineData("IFERROR(COM.MICROSOFT.MODE.SNGL([.D2:.D2]);0)", true, false, "complete scalar worksheet formula")]
+    [InlineData("COM.MICROSOFT.MODE.SNGL([.D2:.E2])", true, false, "one explicit local sample column")]
+    [InlineData("COM.MICROSOFT.MODE.SNGL([$Other.$D$2:$Other.$D$2])", true, false, "one explicit local sample column")]
     [InlineData("COM.MICROSOFT.MODE.SNGL([.D2:.D9])", false, false, "authored by Calc")]
     [InlineData("COM.MICROSOFT.MODE.SNGL([.D2:.D9])", true, true, "complete scalar worksheet formula")]
     [InlineData("IFERROR(COM.MICROSOFT.MODE.SNGL([.D2:.D9]);0)", true, false, "complete scalar worksheet formula")]

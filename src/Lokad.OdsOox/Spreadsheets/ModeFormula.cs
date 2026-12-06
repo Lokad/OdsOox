@@ -10,7 +10,8 @@ internal sealed partial class OpenFormula
         if (call.Opening != 0 || !remaining.IsEmpty || !IsCalcWorksheetFormula())
         { return UnsupportedReference("MODE.SNGL requires a complete scalar worksheet formula authored by Calc."); }
         if (call.Arguments.Count != 1
-            || SingleSheetFormulaColumn(call.Arguments[0]) is not { First.Sheet: null, Last.Sheet: null })
+            || SingleSheetFormulaColumn(call.Arguments[0]) is not { First.Sheet: null, Last.Sheet: null }
+                && !IsExplicitLocalModeSingleton(call.Arguments[0]))
         { return UnsupportedReference("MODE.SNGL requires one explicit local sample column."); }
 
         var sample = Argument(call.Arguments[0]);
@@ -26,6 +27,16 @@ internal sealed partial class OpenFormula
         // An ordinary formula implicitly intersects the sample masks in Excel.
         requiresSingleCellArray = true;
         return result;
+    }
+
+    private bool IsExplicitLocalModeSingleton((int Start, int End) argument)
+    {
+        var (start, end) = Unwrap(argument);
+        return end == start + 1
+            && tokens[start] is { ExplicitRange: true, AuthoredReference: true, ContainsAbsentWorksheet: false,
+                Area: { First: { Sheet: null, FixedColumn: false, FixedRow: false },
+                    Last: { Sheet: null, FixedColumn: false, FixedRow: false } } area }
+            && IsSingleCell(area);
     }
 
     private string? CompileModeVector(MappedCall call, ReadOnlySpan<char> remaining)
