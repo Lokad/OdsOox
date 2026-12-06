@@ -153,8 +153,8 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
     public NamedValidationRange? FixedValidationVector(string name, string? sheet)
         => lookupNames.FixedValidationVector(name, sheet);
 
-    public NamedValidationRange? FixedValidationRectangle(string name, string? sheet, bool allowChainedWorkbookAlias)
-        => lookupNames.FixedValidationRectangle(name, sheet, allowChainedWorkbookAlias);
+    public NamedValidationRange? FixedValidationRectangle(string name, string? sheet, int workbookAliasDepth)
+        => lookupNames.FixedValidationRectangle(name, sheet, workbookAliasDepth);
 
     public string? ValidationSourceSheet(string name) => lookupNames.CanonicalWorksheetName(name);
 

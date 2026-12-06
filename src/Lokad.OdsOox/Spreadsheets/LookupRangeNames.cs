@@ -291,9 +291,9 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         string? aliasTerminal = null;
         if (binding.FixedRangeSheet is null)
         {
-            if (ResolveWorkbookValidationAliases(binding, allowChainedWorkbookAlias) is not { Target: not null } aliases)
+            if (ResolveWorkbookValidationAliases(binding, allowChainedWorkbookAlias ? 2 : 1) is not { Target: not null } aliases)
             { return null; }
-            (source, aliasTarget, aliasTerminal) = aliases;
+            (source, aliasTarget, aliasTerminal, _) = aliases;
         }
         if (source.FixedRangeSheet is not { } sheet
             || string.Equals(sheet, caller, StringComparison.OrdinalIgnoreCase)
@@ -305,7 +305,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         return (sheet, bounds);
     }
 
-    public NamedValidationRange? FixedValidationRectangle(string name, string? caller, bool allowChainedWorkbookAlias)
+    public NamedValidationRange? FixedValidationRectangle(string name, string? caller, int workbookAliasDepth)
     {
         caller ??= FirstWorksheet;
         if (caller is null || !local.TryGetValue(caller, out var scope)) { return null; }
@@ -324,13 +324,14 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         }
         if (!global.TryGetValue(name, out var binding)) { return null; }
 
-        if (ResolveWorkbookValidationAliases(binding, allowChainedWorkbookAlias) is not { } aliases) { return null; }
-        var (source, target, terminal) = aliases;
+        if (ResolveWorkbookValidationAliases(binding, workbookAliasDepth) is not { } aliases) { return null; }
+        var (source, target, terminal, deepest) = aliases;
         if (target is not null)
         {
             if (terminal is not null && (source.FixedRangeSheet is not { } foreign
                 || string.Equals(foreign, scope.Name, StringComparison.OrdinalIgnoreCase)
-                || HasLocalName(binding.Name) || HasLocalName(terminal))) { return null; }
+                || HasLocalName(binding.Name) || HasLocalName(terminal)
+                || deepest is not null && HasLocalName(deepest))) { return null; }
             if (source.FixedRangeSheet is null || source.Range.Bounds is not { Rows: > 1, Columns: > 1 }
                 || HasLocalName(target)) { return null; }
         }
@@ -339,16 +340,19 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
             : null;
     }
 
-    private (NameEntry Source, string? Target, string? Terminal)? ResolveWorkbookValidationAliases(NameEntry binding,
-        bool allowChainedWorkbookAlias)
+    private (NameEntry Source, string? Target, string? Terminal, string? Deepest)?
+        ResolveWorkbookValidationAliases(NameEntry binding, int maximumHops)
     {
         var target = UnqualifiedAliasTarget(binding);
-        if (target is null) { return (binding, null, null); }
+        if (target is null) { return (binding, null, null, null); }
         if (!global.TryGetValue(target, out var source)) { return null; }
-        if (!allowChainedWorkbookAlias || source.FixedRangeSheet is not null) { return (source, target, null); }
-
+        if (maximumHops < 2 || source.FixedRangeSheet is not null) { return (source, target, null, null); }
         var terminal = UnqualifiedAliasTarget(source);
-        return terminal is null || global.TryGetValue(terminal, out source) ? (source, target, terminal) : null;
+        if (terminal is null) { return (source, target, null, null); }
+        if (!global.TryGetValue(terminal, out source)) { return null; }
+        if (maximumHops < 3 || source.FixedRangeSheet is not null) { return (source, target, terminal, null); }
+        var deepest = UnqualifiedAliasTarget(source);
+        return deepest is null || global.TryGetValue(deepest, out source) ? (source, target, terminal, deepest) : null;
 
         static string? UnqualifiedAliasTarget(NameEntry entry)
             => entry.Dependency is { Selector: false, Targets: [{ Sheet: null } alias] } ? alias.Name : null;

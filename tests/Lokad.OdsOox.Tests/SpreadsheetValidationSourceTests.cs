@@ -1710,6 +1710,13 @@ public sealed class SpreadsheetValidationSourceTests
     [InlineData("foreign")]
     [InlineData("blank-allowed")]
     [InlineData("blank-allowed-normative")]
+    [InlineData("blank-allowed-three-hop")]
+    [InlineData("blank-allowed-three-hop-normative")]
+    [InlineData("blank-allowed-three-hop-same-sheet")]
+    [InlineData("blank-allowed-three-hop-shadowed-terminal")]
+    [InlineData("blank-allowed-three-hop-shadowed-bridge")]
+    [InlineData("blank-allowed-three-hop-cycle")]
+    [InlineData("blank-denied-three-hop")]
     [InlineData("blank-allowed-same-sheet")]
     [InlineData("same-sheet")]
     [InlineData("shadowed")]
@@ -1717,13 +1724,25 @@ public sealed class SpreadsheetValidationSourceTests
     public async Task HiddenCalcDeniedWorkbookListKeepsBothAliasLinks(string scenario)
     {
         var allowsBlank = scenario.StartsWith("blank-allowed", StringComparison.Ordinal);
-        var display = scenario == "blank-allowed-normative" ? "none" : "no";
+        var display = scenario.EndsWith("-normative", StringComparison.Ordinal) ? "none" : "no";
         var blank = allowsBlank ? "true" : "false";
         var sheet = scenario.EndsWith("same-sheet", StringComparison.Ordinal) ? "Entry" : "Other";
-        var terminal = scenario == "cycle" ? "Choices" : "Band";
-        var shadow = scenario == "shadowed" ? """
+        var threeHop = scenario.Contains("three-hop", StringComparison.Ordinal);
+        var terminal = threeHop ? "Bridge" : scenario == "cycle" ? "Choices" : "Band";
+        var nestedTarget = scenario.EndsWith("-cycle", StringComparison.Ordinal) ? "Choices" : "Band";
+        var bridge = threeHop
+            ? $"""<table:named-expression table:name="Bridge" table:base-cell-address="$Entry.$A$1" table:expression="{nestedTarget}"/>"""
+            : "";
+        var shadowName = scenario switch
+        {
+            "shadowed" => "Selection",
+            "blank-allowed-three-hop-shadowed-bridge" => "Bridge",
+            "blank-allowed-three-hop-shadowed-terminal" => "Band",
+            _ => null
+        };
+        var shadow = shadowName is not null ? $"""
             <table:named-expressions>
-              <table:named-range table:name="Selection" table:cell-range-address="$Other.$D$1:.$E$2"/>
+              <table:named-range table:name="{shadowName}" table:cell-range-address="$Other.$D$1:.$E$2"/>
             </table:named-expressions>
             """ : "";
         using var input = SpreadsheetStyleTests.Package("", "", $$"""
@@ -1739,12 +1758,24 @@ public sealed class SpreadsheetValidationSourceTests
             <table:named-expressions>
               <table:named-expression table:name="Choices" table:base-cell-address="$Entry.$A$1" table:expression="Selection"/>
               <table:named-expression table:name="Selection" table:base-cell-address="$Entry.$A$1" table:expression="{{terminal}}"/>
+              {{bridge}}
               <table:named-range table:name="Band" table:cell-range-address="${{sheet}}.$A$1:.$B$2"/>
             </table:named-expressions>
             """);
         MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
 
-        if (sheet == "Entry" || scenario is "shadowed" or "cycle")
+        if (threeHop && display == "none")
+        {
+            using var standard = await SpreadsheetFormulaTests.Convert(input);
+            await SpreadsheetFormulaTests.Validate(standard);
+            using var standardZip = new ZipArchive(standard, ZipArchiveMode.Read, true);
+            var standardRule = SpreadsheetValidationTests.Single(standardZip);
+            Assert.Equal("'Entry'!_OdsOox.ValidationRange1", standardRule.Element(S + "formula1")?.Value);
+            Assert.Empty(SpreadsheetPrintTests.Sheet(standardZip).Descendants(X14 + "dataValidation"));
+            return;
+        }
+
+        if (sheet == "Entry" || shadowName is not null || scenario.EndsWith("cycle", StringComparison.Ordinal) || threeHop && !allowsBlank)
         {
             await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput);
             return;
@@ -1774,7 +1805,8 @@ public sealed class SpreadsheetValidationSourceTests
         var nameValues = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName")
             .ToDictionary(n => (string)n.Attribute("name")!, n => n.Value);
         Assert.Equal("Selection", nameValues["Choices"]);
-        Assert.Equal("Band", nameValues["Selection"]);
+        Assert.Equal(terminal, nameValues["Selection"]);
+        if (threeHop) { Assert.Equal("Band", nameValues["Bridge"]); }
         Assert.Equal("'Other'!$A$1:$B$2", nameValues["Band"]);
         Assert.Equal("Choices", nameValues["_OdsOox.ValidationFixed1.Box"]);
         var worksheet = SpreadsheetPrintTests.Sheet(zip);

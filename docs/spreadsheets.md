@@ -1915,8 +1915,10 @@ and target must be unshadowed. Copies preserve scope. True blanks qualify.
 Formula-produced empty text needs an empty source slot. Editors can differ on errors
 and Boolean coercion.
 
-Two unshadowed workbook aliases can lead to a Calc-hidden fixed foreign rectangle.
-Retargeting with blanks allowed tracks within the Calc reserve. With blanks denied, use
+A Calc-hidden fixed foreign rectangle can follow two unshadowed workbook
+aliases. Calc's `table:display-list="no"` also supports three aliases with
+blanks allowed. Retargeting with blanks allowed tracks within the Calc reserve.
+With blanks denied, use
 `table:display-list="no"`. Newly addressed entries after a larger retarget may
 need a Calc save and reopen. Excel can accept denied physical blanks and differ
 on Booleans, zero, one and stored errors under either policy. Excel resizes
