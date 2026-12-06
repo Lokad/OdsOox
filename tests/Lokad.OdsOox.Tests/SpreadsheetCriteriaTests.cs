@@ -1340,6 +1340,44 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Equal(0, budget.Current);
     }
 
+    [Theory]
+    [InlineData("""COUNTIF([.A2:.C3];">="&N([.F2]))""", "SUMPRODUCT(", null)]
+    [InlineData("""SUMIF([.A2:.C2];">="&N([.F2]))""", "_xlfn.REDUCE(", "MAP(")]
+    [InlineData("""AVERAGEIF([.A2:.C3];">="&N([.F2]))""", "_xlfn.REDUCE(", "MAP(")]
+    [InlineData("""SUMIF([.A2:.C2];">="&N([.F2]);[.B4])""", null, null)]
+    [InlineData("""COUNTIF([.A2:.C1048576];">="&N([.F2]))""", null, null)]
+    public async Task CalcOrderedSingleCriteriaRetainsAlignedLocalAreas(string source, string? reducer, string? flatten)
+    {
+        using var input = Input(source);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+        if (reducer is null)
+        {
+            Assert.Null(cell.Element(S + "f"));
+            Assert.Contains("dynamic criteria are omitted", Assert.Single(sink.Diagnostics).Message);
+            return;
+        }
+
+        Assert.Contains("formula retains #REF!", Assert.Single(sink.Diagnostics).Message);
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.Contains("IF(ISERROR(N(F2)),N(F2),", formula.Value);
+        Assert.Contains(reducer, formula.Value);
+        Assert.Contains("ROWS(", formula.Value);
+        Assert.Contains("COLUMNS(", formula.Value);
+        if (flatten is not null) { Assert.Contains(flatten, formula.Value); }
+        Assert.True(formula.Value.Length <= 8192);
+    }
+
     [Fact]
     public async Task OrderedAverageIfsBeyondTheFormulaLimitKeepsTheSavedCache()
     {

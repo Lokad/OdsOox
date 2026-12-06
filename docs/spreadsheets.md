@@ -1130,7 +1130,8 @@ below 2^53. Excel can flush subnormal inputs to zero.
 | Live profile | Ranges and criteria |
 | --- | --- |
 | Ordered `COUNTIF` and `SUMIF` | Direct columns. An explicit `SUMIF` value column needs equal height. |
-| Calc `SUMIF` with omitted values, and Calc `AVERAGEIF` | With loss permission, one direct local column supplies criteria and values. |
+| Calc `SUMIF` and `AVERAGEIF` with omitted values | With loss permission, one direct local column, row or rectangle supplies criteria and values. Rows and rectangles need at least two cells and are bounded to 1,048,576 positions. |
+| Calc ordered `COUNTIF` over rows and rectangles | With loss permission, one direct local area of two to 1,048,576 cells. A deleted area returns `#REF!` unless the threshold has an error. |
 | `COUNTIFS`, `SUMIFS`, `AVERAGEIFS` and Calc extrema aliases | With loss permission, one ordered threshold and one numeric literal over equal-height direct local columns. `AVERAGEIFS` supports either criterion order. |
 | Calc `SUMIFS`, `AVERAGEIFS`, `MINIFS`, `MAXIFS` | With loss permission, one to three ordered thresholds over equal-height direct local criteria and value columns. |
 | Calc `COUNTIFS`, `MINIFS` and `MAXIFS` | With loss permission, two or three ordered thresholds over aligned direct local criteria columns, rows or rectangles of multiple cells. Extrema need a matching direct local value area of up to 1,048,576 positions. |

@@ -33,6 +33,7 @@ internal sealed partial class OpenFormula
         if (wholeCell && call.Name is ("AVERAGEIF" or "SUMIF")
             && TryCompileLiveOrderedImplicitReduction(call, reference) is { } implicitReduction) { return implicitReduction; }
         if (wholeCell && TryCompileLiveOrderedCriteria(call, reference, sum) is { } ordered) { return ordered; }
+        if (wholeCell && TryCompileLiveOrderedArea(call, reference, bounds) is { } orderedArea) { return orderedArea; }
         if (wholeCell && TryCompileLiveNumericEquality(call, reference, bounds) is { } equality) { return equality; }
         if (wholeCell && TryCompileCertifiedTextNumericCountIf(call, reference, bounds) is { } certified) { return certified; }
         if (wholeCell && TryCompileLiveCellCriterion(call, reference, sum, bounds, sumBounds) is { } live) { return live; }
@@ -64,6 +65,38 @@ internal sealed partial class OpenFormula
         var expression = $"IF({CalcRegexAvailable},{native},IF(ISERROR({input}),{input},{excel}))";
         CheckNesting(expression, call.Name);
         return expression;
+    }
+
+    private string? TryCompileLiveOrderedArea(MappedCall call, string range, FormulaArea bounds)
+    {
+        if (!IsCalcWorksheetFormula() || call.Arguments.Count != 2 || !IsDirectLocalCriteriaArea(call.Arguments[0])
+            || !IsForwardCriteriaArea(bounds) || bounds.First.Column == bounds.Last.Column
+            || (long)(bounds.Last.Row - bounds.First.Row + 1) * (bounds.Last.Column - bounds.First.Column + 1) > SheetGeometry.MaxRows
+            || ReadLiveOrderedCriterion(call, 1) is not { } criterion || criterion.Reference.Contains('!'))
+        { return null; }
+
+        var scope = new LetScope("_xlpm.c.", nested: false);
+        var mask = BindOrderedCriteriaMatch(scope, range, criterion.Comparison, criterion.Input, separateValues: false);
+        var reduction = $"SUMPRODUCT({mask})";
+        if (call.Name != "COUNTIF")
+        {
+            var matches = scope.Bind("matches", mask);
+            const string data = "_xlpm.c.samples";
+            BindSelectedCriteriaArea(scope, range, data, indices => $"INDEX({matches},{indices})", bindCoordinates: false);
+            reduction = CompensatedNumericReduction(data, "_xlpm.a", average: call.Name == "AVERAGEIF");
+        }
+        var excelReduction = scope.Finish(reduction, logical: false, out _);
+        var dimensionBound = $"ROWS({range})*COLUMNS({range})<={Dimension(SheetGeometry.MaxRows)}";
+        var excel = $$"""IF({{dimensionBound}},{{excelReduction}},VALUE("range size"))""";
+        var native = NativeCall(call.Name, [range, criterion.Text]);
+        var rangeReference = $"ISREF({range})";
+        // Keep a deleted COUNTIF range from reopening in Calc as an unknown function.
+        var result = call.Name == "COUNTIF"
+            ? GuardCriteriaReference(rangeReference, $"IF({CalcRegexAvailable},{native},{excel})")
+            : $"IF({CalcRegexAvailable},{native},{GuardCriteriaReference(rangeReference, excel)})";
+        var input = criterion.Input;
+        var expression = GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF(ISERROR({input}),{input},{result})");
+        return FinishLiveOrderedReduction(call.Name, expression, singlePair: false);
     }
 
     private string? TryCompileLiveNumericEquality(MappedCall call, string range, FormulaArea bounds)
@@ -929,7 +962,9 @@ internal sealed partial class OpenFormula
         // Retain the established cache-only path before changing formula state.
         if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
         arrayFormula = true;
-        context.Unsupported(singlePair
+        context.Unsupported(name == "COUNTIF"
+            ? "The XLSX COUNTIF formula retains #REF! for a deleted criteria range unless a live threshold returns an error. Lossy conversion retains the live criterion."
+            : singlePair
             ? $"The XLSX {name} formula retains #REF! for a deleted criteria or value range. Calc can reopen the ODS with Err:504 for a deleted criteria range. For unequal ranges Excel uses #VALUE! and Calc reports Err:502. Lossy conversion retains the live criterion."
             : $"The XLSX {name} formula retains #REF! for a deleted criteria range. Calc can reopen the ODS with Err:504 for that range. Lossy conversion retains the live criteria.");
         return expression;
