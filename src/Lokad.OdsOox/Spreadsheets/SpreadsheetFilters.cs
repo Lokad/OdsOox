@@ -97,7 +97,7 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
         if (reader is { LocalName: "chart", NamespaceURI: "urn:oasis:names:tc:opendocument:xmlns:chart:1.0" }
             || reader.NamespaceURI == Table && reader.LocalName is "table-cell" or "covered-table-cell"
                 && reader.GetAttribute("date-value", Office) is { } date
-                && date.AsSpan().Trim().CompareTo("1904-01-02", StringComparison.Ordinal) < 0)
+                && date.AsSpan().Trim().CompareTo("1904-01-01", StringComparison.Ordinal) < 0)
         {
             CanPreserveDate1904 = false;
             return true;

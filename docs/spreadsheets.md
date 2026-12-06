@@ -61,7 +61,7 @@ another day fails. Zoned and earlier dates, negative durations and calendar mont
 are unmapped. Fixed durations must be below 2,958,466 days.
 
 A January 1, 1904 epoch uses the native 1904 system in a chart-free workbook if typed dates start
-on January 2 and calendar-formatted numbers start at serial 1. Stored numbers keep their values.
+on January 1 and calendar-formatted numbers start at serial 1. Stored numbers keep their values.
 Calendar algorithms, dependent matching formulas, the 1900 fallback for other 1904 workbooks or
 epochs, displayed precision, partial-cell matching and iteration require loss permission.
 See [saved results](#defined-names-and-saved-results) for calculation mode.
