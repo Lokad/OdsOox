@@ -1022,68 +1022,69 @@ retrieval. Excel rounds subnormal worksheet values to zero.
 
 ### Calendar and duration formulas
 
-Clock extraction, `DATE` and calendar extraction evaluate each live scalar
-once with `LET` (Excel 2021, Microsoft 365 or equivalent). Multi-cell and
-whole-axis operands need loss permission. Blanks supply 0, logicals supply
-1/0, and empty text and errors propagate. Editors parse locale-dependent text.
+Clock and calendar extraction and `DATE` evaluate each live scalar once with
+`LET` (Excel 2021, Microsoft 365 or equivalent). Multi-cell and whole-axis operands
+need loss permission. Blanks supply 0 and logicals 1/0. Empty text and errors
+propagate. Editors parse text by locale.
 
-Calendar formulas use the ODF epoch 1899-12-30 and Gregorian years 1–9999,
-subject to the bounds below. Truncation is toward zero. Other epochs require
-omission. `DAYS` and calendar extraction need the default null year.
+Calendar formulas use the ODF epoch 1899-12-30 and Gregorian years 1–9999
+within the limits below. Other epochs require omission. Truncation is toward
+zero. `DAYS` and calendar extraction require the default null year.
 `DATEDIF`, `DAYS360`, `YEARFRAC`, business-day functions, month shifts and
-Calc calendar add-ins other than `EASTERSUNDAY` also need it for possible text operands. The
-[calendar dependency guard](#calendar-and-number-formats) applies to early typed dates.
+Calc add-ins except `EASTERSUNDAY` require it for possible text operands.
+The [calendar dependency guard](#calendar-and-number-formats) covers early typed dates.
 
 | Function | Mapping and bounds |
 | --- | --- |
-| `TIME(hours;minutes;seconds)` | `hours/24 + minutes/1440 + seconds/86400`. Fractional, negative and multi-day inputs avoid wrapping and truncation. |
-| `HOUR(value)` | Hours 0–23 from the fractional day, including negative and multi-day serials. ISO fractional seconds stay within their hour. |
-| `MINUTE`, `SECOND` | ODF nearest-second rounding (half ties away from zero) with 0–59 results, ISO field precision and large serials. |
-| `DATE(year;month;day)` | Truncates fields and rolls months and days across years. Results outside 1582-10-15–9999-12-31 give `#VALUE!`. Years 0–99 use the 1930–2029 default window or an explicit positive null year through 9999. |
+| `TIME(hours;minutes;seconds)` | `hours/24 + minutes/1440 + seconds/86400` without wrapping or truncating fractional, negative or multi-day inputs. |
+| `HOUR(value)` | Hours 0–23 from the fractional day, including negative and multi-day serials. ISO fractional seconds stay within the hour. |
+| `MINUTE`, `SECOND` | ODF nearest-second rounding with ties away from zero. Results 0–59 preserve ISO field precision and support large serials. |
+| `DATE(year;month;day)` | Truncates fields and rolls months and days across years. Outside 1582-10-15–9999-12-31 gives `#VALUE!`. Years 0–99 use window 1930–2029 or an explicit positive null year through 9999. |
 | `TODAY()`, `NOW()` | Live local date or date and time. |
-| Calc `EASTERSUNDAY(year)` | Computes Gregorian Easter from a scalar year in 1583–9956. Whole years use Calc integer coercion and years 0–99 use the saved null-year window. Excel can calculate negative results as numbers but cannot display them in date-formatted cells. |
-| `DAYS(end;start)` | Subtracts scalar serials with fractions. Date text uses Gregorian `DATEVALUE` rules, including when mixed with numbers. Calc can retain time fractions in text. |
-| `DATEDIF(start;end;unit)` | Floors serials. Units `d`, `m`, `y`, `md`, `ym`, `yd` ignore case. Gregorian anniversaries roll excess days into the next month. Day counts accept signed 32-bit serials. Reversed dates yield `#VALUE!`. |
-| `DAYS360(start;end;method)` | Truncates Gregorian serials and counts days in 30-day months. Omitted or false uses directional U.S. counting with its starting February month-end rule. True uses European counting and caps both days at 30. |
-| Calc `ORG.OPENOFFICE.WEEKS`, `MONTHS`, `YEARS` | Truncate scalar start, end and mode. Mode 0 returns signed elapsed whole units. Mode 1 counts Monday, month or year boundaries. Months and years use Gregorian dates. Weeks uses bounded signed 32-bit arithmetic. |
-| Calc `ORG.OPENOFFICE.DAYSINMONTH`, `DAYSINYEAR`, `WEEKSINYEAR`, `ISLEAPYEAR` | Truncates one Gregorian serial. Returns month days, year days, ISO weeks in its Gregorian year or a leap-year flag of 1/0. |
-| `YEARFRAC(start;end;basis)` | Positive Gregorian interval in either endpoint order. Basis 0 (default) uses U.S. 30/360 with February month-end rules. Bases 1–4 use actual/actual, actual/360, actual/365 and European 30/360. Calc actual/actual uses 366 within one leap year. |
-| `NETWORKDAYS(start;end;holidays;workdays)` | Floors Gregorian serials. Counts workdays inclusively and negates reversed intervals. |
-| `WORKDAY(start;offset;holidays;workdays)` | Truncates start, offset and holidays. Counts signed workdays from the next day in that direction. Zero returns the start. Start and result are Gregorian. |
-| `EDATE(start;months)`, `EOMONTH(start;months)` | Truncate both operands. `EDATE` clips the original day to the destination month. `EOMONTH` returns its last day. Start and result are Gregorian. |
+| Calc `EASTERSUNDAY(year)` | Gregorian Easter for one year in 1583–9956. Calc applies integer coercion and the saved null-year window to 0–99. Excel returns negative results numerically. Date formatting cannot display them. |
+| `DAYS(end;start)` | Subtracts fractional scalar serials. Text follows Gregorian `DATEVALUE` rules even with a numeric operand. Calc can retain text time fractions. |
+| `DATEDIF(start;end;unit)` | Floors serials. Units `d`, `m`, `y`, `md`, `ym`, `yd` ignore case. Gregorian anniversaries roll excess days into the next month. Day counts accept signed 32-bit serials. Reversed dates give `#VALUE!`. |
+| `DAYS360(start;end;method)` | Truncates Gregorian serials for 30-day months. Omitted or false uses directional U.S. counting with its starting February month-end rule. True uses European counting and caps both days at 30. |
+| Calc `ORG.OPENOFFICE.WEEKS`, `MONTHS`, `YEARS` | Truncate scalar start, end and mode. Mode 0 gives signed elapsed whole units. Mode 1 counts Monday, month or year boundaries. Months and years use Gregorian dates. Weeks uses bounded signed 32-bit arithmetic. |
+| Calc `ORG.OPENOFFICE.DAYSINMONTH`, `DAYSINYEAR`, `WEEKSINYEAR`, `ISLEAPYEAR` | Truncate one Gregorian serial. Return days in its month or year, ISO weeks in its Gregorian year or a 1/0 leap-year flag. |
+| `YEARFRAC(start;end;basis)` | Positive Gregorian interval in either order. Default basis 0 uses U.S. 30/360 with February month-end rules. Bases 1–4 use actual/actual, actual/360, actual/365 and European 30/360. Calc actual/actual uses 366 within one leap year. |
+| `NETWORKDAYS(start;end;holidays;workdays)` | Floors Gregorian serials, counts inclusively and negates reversed intervals. |
+| `WORKDAY(start;offset;holidays;workdays)` | Truncates start, offset and holidays. Counts signed workdays from the next day. Zero keeps the start. Gregorian start and result. |
+| `EDATE(start;months)`, `EOMONTH(start;months)` | Truncate both operands. `EDATE` clips the day to the destination month. `EOMONTH` returns its last day. Gregorian start and result. |
 | `YEAR`, `MONTH`, `DAY` | Gregorian components of the floored serial in `DATE`'s result range. Negative serials survive without a fictitious 1900 leap day. |
-| `WEEKDAY(date;type)` | Types 1–3 and 11–17. Default type 1 counts Sunday as 1. Empty or invalid types yield `#VALUE!`. |
-| `WEEKNUM(date;mode)` | Modes 1, 2, 11–17, 21 and 150. Omitted or empty uses 1. Invalid modes yield `#VALUE!`. Conventional week 1 contains January 1 and the count can reach 54. |
+| `WEEKDAY(date;type)` | Types 1–3 and 11–17. Default 1 counts Sunday as 1. Empty or invalid gives `#VALUE!`. |
+| `WEEKNUM(date;mode)` | Modes 1, 2, 11–17, 21 and 150. Default or empty uses 1. Invalid gives `#VALUE!`. Conventional week 1 contains January 1 and counts can reach 54. |
 | `ISOWEEKNUM(date)` | ISO weeks, as in `WEEKNUM` modes 21 and 150. |
 
-Calc add-ins accept numeric serials and unzoned ISO dates or timestamps.
-Editors coerce other text. Date-difference modes accept logicals.
+Calc add-ins take numeric serials and unzoned ISO dates or timestamps. Other
+text uses editor coercion. Date-difference modes accept logicals.
 
-`NETWORKDAYS` and `WORKDAY` default to Saturday and Sunday weekends. Custom weeks
-use seven Sunday-first numeric or logical flags in a constant array, row or column.
-Holidays accept a numeric scalar, constant array or explicit range. Ranges skip
-blanks and text, though Calc can count numeric text in ODS `WORKDAY`.
+`NETWORKDAYS` and `WORKDAY` default to Saturday and Sunday weekends.
+Custom weeks take seven Sunday-first numeric or logical flags in a constant
+array, row or column. Holidays take a numeric scalar, constant array or explicit
+range. Ranges skip blanks and text. Calc can count numeric text in ODS `WORKDAY`.
 
-The `COM.MICROSOFT` aliases `NETWORKDAYS.INTL` and `WORKDAY.INTL` take a live weekend
-code or Monday-first mask before holidays. `WORKDAY.INTL` floors start, offset and
-holidays. Alias holiday arrays also accept numeric text, ISO dates and timestamps,
-and empty strings. Locale-dependent date text needs loss permission.
+The `COM.MICROSOFT` aliases `NETWORKDAYS.INTL` and `WORKDAY.INTL` take a live
+weekend code or Monday-first mask before holidays. `WORKDAY.INTL` floors start,
+offset and holidays. Alias holiday arrays also take numeric text, ISO dates
+and timestamps, and empty strings. Locale-dependent date text needs loss
+permission.
 
-Complete Calc `NETWORKDAYS`, `NETWORKDAYS.INTL` and `WORKDAY.INTL` formulas use
-a single-cell array for a multi-cell holiday column. The date bounds, offset and
-weekend operand must be local cells as applicable. The holiday column can be
-explicit or fixed by an unshadowed workbook name.
+Complete Calc `NETWORKDAYS`, `NETWORKDAYS.INTL` and `WORKDAY.INTL` use a
+single-cell array for an explicit multi-cell holiday column or one fixed by an
+unshadowed workbook name. Applicable bounds, offset and weekend operands must
+be local cells.
 
-Calendar extraction keeps midnight precision and whole-hour rollover for
-ISO dates and date-times separated by a space or `T`. Numeric text keeps its
-serial. Week functions floor serials, including out-of-range negative and
-large values, and truncate modes. ISO years 0001–9999 use Gregorian rules.
-Importers can differ on year ends, mode 150 and extreme serials.
+Calendar extraction keeps midnight precision and whole-hour rollover for ISO dates
+and date-times separated by a space or `T`. Numeric text keeps its serial. Week
+functions floor serials even at out-of-range negative and large values, and
+truncate modes. ISO years 0001–9999 use Gregorian rules. Importers can differ at
+year ends, mode 150 and extreme serials.
 
 Direct generated date and day-count operands share `LET` within native limits.
 Larger expressions keep their scopes. A direct `IF` operand with a scalar
-predicate evaluates only the selected calendar branch. Pinned Calc can import
-empty text as blank or reject nested `LET`.
+predicate evaluates only the selected branch. Pinned Calc can import empty text
+as blank or reject nested `LET`.
 
 ### Criteria and lookup formulas
 
