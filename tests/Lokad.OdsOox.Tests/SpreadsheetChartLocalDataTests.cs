@@ -2098,6 +2098,92 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.Equal("12", worksheet.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == "B3").Element(S + "v")?.Value);
     }
 
+    [Theory]
+    [InlineData("dense", true)]
+    [InlineData("line-blank", false)]
+    [InlineData("fixed-axis", false)]
+    [InlineData("legend", false)]
+    public async Task ChartLocalAreaAndLineKeepSeparateEditableDataOnOneScale(string profile, bool supported)
+    {
+        using var source = await LocalAreaAsync("relative");
+        using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
+        {
+            var part = SpreadsheetConversionTests.ReadXml(zip, Part);
+            var plot = Assert.Single(part.Descendants(OdfChart + "plot-area"));
+            SpreadsheetChartTests.StyleProperties(part, plot, "LocalAreaLinePlot")
+                .SetAttributeValue(OdfChart + "treat-empty-cells", "use-zero");
+            plot.Elements(OdfChart + "series").Last().SetAttributeValue(OdfChart + "class", "chart:line");
+            if (profile != "legend")
+            {
+                var legend = Assert.Single(part.Descendants(OdfChart + "legend"));
+                var styleName = (string?)legend.Attribute(OdfChart + "style-name");
+                legend.Remove();
+                Assert.Single(part.Descendants(Style + "style"), e => (string?)e.Attribute(Style + "name") == styleName)
+                    .Remove();
+            }
+            if (profile == "line-blank")
+            {
+                var table = Assert.Single(part.Descendants(Table + "table"));
+                var middle = table.Descendants(Table + "table-row").ElementAt(2);
+                middle.Elements(Table + "table-cell").ElementAt(2).ReplaceWith(new XElement(Table + "table-cell"));
+            }
+            if (profile == "fixed-axis")
+            {
+                var axis = Assert.Single(plot.Elements(OdfChart + "axis"), node =>
+                    (string?)node.Attribute(OdfChart + "dimension") == "y");
+                SpreadsheetChartTests.StyleProperties(part, axis, "LocalAreaLineValueAxis")
+                    .SetAttributeValue(OdfChart + "maximum", "100");
+            }
+            SpreadsheetChartTests.Write(zip, Part, part);
+        }
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (supported)
+        {
+            await SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None);
+            Assert.Empty(sink.Diagnostics);
+            await SpreadsheetFormulaTests.Validate(output);
+            using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+            var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+            var plot = Assert.Single(chart.Descendants(C + "plotArea"));
+            var area = Assert.Single(plot.Elements(C + "areaChart"));
+            var line = Assert.Single(plot.Elements(C + "lineChart"));
+            var areaSeries = Assert.Single(area.Elements(C + "ser"));
+            var lineSeries = Assert.Single(line.Elements(C + "ser"));
+            Assert.Equal(new[] { "Planned", "Actual" },
+                new[] { areaSeries, lineSeries }.Select(s => s.Element(C + "tx")?.Element(C + "v")?.Value));
+            Assert.Equal(area.Elements(C + "axId").Select(a => (string?)a.Attribute("val")),
+                line.Elements(C + "axId").Select(a => (string?)a.Attribute("val")));
+            Assert.Single(plot.Elements(C + "valAx"));
+            Assert.Empty(chart.Descendants(C + "f"));
+            Assert.Empty(chart.Descendants(C + "legend"));
+            Assert.Equal("zero", (string?)Assert.Single(chart.Descendants(C + "dispBlanksAs")).Attribute("val"));
+            Assert.Equal(new[] { "Q1", "Edited quarter", "Q3" }, Points(areaSeries, "strLit"));
+            Assert.Equal(new[] { "Q1", "Edited quarter", "Q3" }, Points(lineSeries, "strLit"));
+            Assert.Equal(new[] { "10", "72", "15" }, Points(areaSeries, "numLit"));
+            Assert.Equal(new[] { "8", "13", "14" }, Points(lineSeries, "numLit"));
+        }
+        else
+        {
+            var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+                SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+            Assert.Equal(Part, Assert.Single(sink.Diagnostics).Part);
+            sink.Diagnostics.Clear();
+            source.Position = 0;
+            output.SetLength(0);
+            await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink,
+                CancellationToken.None);
+            Assert.Contains(sink.Diagnostics, item =>
+                item.Message.StartsWith("A chart-local area and line chart requires", StringComparison.Ordinal));
+            using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+            Assert.Null(zip.GetEntry("xl/charts/chart1.xml"));
+        }
+        Assert.Equal(0, budget.Current);
+    }
+
     [Fact]
     public Task LocalAreaByRowsKeepsAuthoredSeriesCoordinatesAndPaint()
         => AssertLocalAreaByRowsAsync("row-bindings", "standard");

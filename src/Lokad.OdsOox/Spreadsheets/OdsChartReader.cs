@@ -1124,6 +1124,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var worksheetLine = worksheetLinked && line;
         var worksheetDateColumn = worksheetLinked && bars;
         var worksheetAreaLine = false;
+        var localAreaLine = false;
         var worksheetScatter = worksheetLinked && scatter;
         var requiresAutomaticLegendLayout = numericX || area || radar;
         var supportsLegendPaint = worksheetLinked && (line || bars || requiresAutomaticLegendLayout) || chartLocal && (bars || area || circular);
@@ -1252,6 +1253,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     && grouping is ChartGrouping.Standard or ChartGrouping.Stacked
                     && style is { BlankMode: ChartBlankMode.Zero, HasThreeDimensionalProperty: false, HasUnqualifiedSeriesSource: false }
                     && style.Curve == default;
+                localAreaLine = localArea && qualifiedPlotAttributes && !plotVertical && !unknownLocalOrientation
+                    && rowSeriesStyle is null && grouping == ChartGrouping.Standard
+                    && style is { BlankMode: ChartBlankMode.Zero, HasThreeDimensionalProperty: false, HasUnqualifiedSeriesSource: false }
+                    && style.Curve == default;
                 worksheetSecondaryLine = worksheetLine && qualifiedPlotAttributes && !plotVertical && !groupedLine
                     && style?.HasThreeDimensionalProperty != true;
                 worksheetCubicLine = worksheetLine
@@ -1269,6 +1274,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     && style.DataLabel == default && style.Graphic == default;
                 worksheetSecondaryLine &= !manualPosition && !manualSize;
                 worksheetAreaLine &= !manualPosition && !manualSize;
+                localAreaLine &= !manualPosition && !manualSize;
                 automaticWorksheetScatter = worksheetScatter && qualifiedPlotAttributes && !plotVertical && !manualPosition && !manualSize
                     && style?.HasThreeDimensionalProperty != true;
                 var cubicCalendarLine = worksheetCubicLine && secondaryYAxis is null
@@ -1481,13 +1487,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 : "A chart requires a plot and valid worksheet bindings. The chart is omitted.");
             return null;
         }
-        if (area && lineSeriesStart.HasValue
+        if (area && !chartLocal && lineSeriesStart.HasValue
             && (!worksheetAreaLine || !SupportsAreaLineSeriesLayout(lineSeriesStart.Value) || legendSeen && !retainTransparentAreaLineLegend
-                || xAxis is null || yAxis is null || secondaryXAxis is not null
-                || categories is not { IsRectangle: false } areaLineCategories
-                || series.Exists(item => item.Label is null || item.Values.Count != areaLineCategories.Count
-                    || item.Points is not null || item.DataLabel.HasCaptionSettings || item.Marker.Symbol is not null
-                    || item.Trendlines is not null || item.XErrorBar is not null || item.YErrorBar is not null)))
+                || !HasAreaLineBindings()))
         {
             context.Unsupported(grouping == ChartGrouping.Stacked
                 ? "A stacked area and line chart requires automatic layout, two or three stacked areas followed by one straight line, shared worksheet text categories and an automatic shared value axis, zero display for blanks, and no legend or series annotations. The chart is omitted."
@@ -1618,6 +1620,18 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 : secondarySeriesStart == 1);
         }
 
+        bool HasAreaLineBindings() => xAxis is not null && yAxis is not null && secondaryXAxis is null
+            && categories is { IsRectangle: false } areaLineCategories
+            && series.TrueForAll(item => item.Label is not null && item.Values.Count == areaLineCategories.Count
+                && item.Points is null && !item.DataLabel.HasCaptionSettings && item.Marker.Symbol is null
+                && item.Trendlines is null && item.XErrorBar is null && item.YErrorBar is null);
+
+        bool HasQualifiedLocalAreaLine(int firstLine) => localAreaLine && firstLine == 1 && series.Count == 2
+            && !legendSeen && secondaryYAxis is null && HasAreaLineBindings()
+            && SupportsAutomaticAreaLineValueScale(yAxis?.Style) && HasGeneralLocalAxis(yAxis)
+            && xAxis?.Style?.Reversed != true
+            && yAxis?.Style?.Crossing is null or { Kind: ChartCrossingKind.Automatic } or { Kind: ChartCrossingKind.Value, Value: 0 };
+
         static bool SupportsAutomaticAreaLineValueScale(ChartStyle? style) => style is null or
         {
             Visible: not false, ShowLabels: not false, Reversed: not true,
@@ -1745,14 +1759,15 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (!localLine || qualifiedLocalLinePlot && series.TrueForAll(item => grouping == ChartGrouping.Standard
                 ? item.Points is null || item.Points.All(point => point.MarkerInheritsSeriesPaint)
                 : item.Points is null && item.Marker.Symbol is null))
-            && (lineSeriesStart.HasValue
-                ? qualifiedLocalColumnLinePlot && (!styledLegend || plainLegendPlot && legendPaint is not null)
+            && (lineSeriesStart is { } firstLine
+                ? localArea ? HasQualifiedLocalAreaLine(firstLine)
+                : qualifiedLocalColumnLinePlot && (!styledLegend || plainLegendPlot && legendPaint is not null)
                     && secondaryYAxis?.Style?.LinkNumberFormat != true && secondaryYAxis?.Title?.Source is null
                     && series.All(item => item.Points is null or [{ MarkerInheritsSeriesPaint: true }])
                 : secondaryXAxis is null && secondaryYAxis is null)
             && title?.Source is null && xAxis?.Title?.Source is null && yAxis?.Title?.Source is null
             && (localScatter ? qualifiedLocalScatterPlot && HasLocalScatterAxis(xAxis) && HasLocalScatterAxis(yAxis)
-                : localBubble ? qualifiedLocalBubblePlot && HasLocalBubbleAxis(xAxis) && HasLocalBubbleAxis(yAxis)
+                : localBubble ? qualifiedLocalBubblePlot && HasGeneralLocalAxis(xAxis) && HasGeneralLocalAxis(yAxis)
                 : localLine ? HasSupportedLocalNumericAxisFormat(yAxis?.Style, allowOptionalAndRegionalPictures: true,
                     allowGroupedDecimals: grouping == ChartGrouping.Standard, out localLineAxisDisplayLoss) : yAxis?.Style?.LinkNumberFormat != true)
             && (grouping != ChartGrouping.PercentStacked || HasQualifiedLocalPercentAxis())
@@ -1774,7 +1789,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         bool HasQualifiedLocalRadarZeroScale() => yAxis?.Style?.Scale is
             { Logarithmic: false, Minimum: 0, Maximum: > 0 } or { Logarithmic: false, Minimum: null, Maximum: null };
 
-        bool HasLocalBubbleAxis(ChartAxisSource? axis) => axis is not null && (axis.Style?.DataStyle is not { } name
+        bool HasGeneralLocalAxis(ChartAxisSource? axis) => axis is not null && (axis.Style?.DataStyle is not { } name
             || numberFormats?.FindDefinition(new(false, name)) is
                 { Kind: NumberFormatKind.Number, Picture: { StandardCode: "General", ExtendedCode: null } });
 
@@ -1884,7 +1899,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 { Kind: NumberFormatKind.Percentage, Picture: { StandardCode: var code, ExtendedCode: null } }
             && (code == "0%" || (localLine || localBars) && code == "[$-409]0%");
 
-        string LocalAreaDiagnostic() => rowSeriesStyle is not null && grouping == ChartGrouping.PercentStacked
+        string LocalAreaDiagnostic() => lineSeriesStart.HasValue
+            ? "A chart-local area and line chart requires automatic layout, one overlapping area followed by one straight line, complete typed column-oriented local categories, labels and values, zero display for blanks, and one shared automatic value axis without a legend or series annotations. The chart is omitted."
+            : rowSeriesStyle is not null && grouping == ChartGrouping.PercentStacked
             ? "A chart-local area chart requires an automatic percentage-stacked plot with explicit zero handling, a fixed 20% value-axis interval and 0% format, and complete nonnegative typed row-oriented data. The chart is omitted."
             : rowSeriesStyle is not null && grouping == ChartGrouping.Stacked
             ? "A chart-local area chart requires an automatic stacked plot with explicit zero handling and complete typed row-oriented local categories, series labels and values. The chart is omitted."
@@ -2454,8 +2471,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 else if (isX) { xAxis = axis; }
                 else { yAxis = axis; }
                 var axisType = reader.GetAttribute("axis-type", Chart);
-                if (worksheetAreaLine && isX && reader.GetAttribute("axis-type", CalcChart) == "date")
-                { worksheetAreaLine = false; }
+                if ((worksheetAreaLine || localAreaLine) && isX && reader.GetAttribute("axis-type", CalcChart) == "date")
+                {
+                    worksheetAreaLine = false;
+                    localAreaLine = false;
+                }
                 var date = (stock || worksheetLine || worksheetDateColumn) && isX && !secondary && axisType is null or "auto"
                     && reader.GetAttribute("axis-type", CalcChart) == "date";
                 if (date) { dateCategory = true; }
@@ -2568,7 +2588,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             { await OmitAsync(xml, "This plot-area element is omitted.").ConfigureAwait(false); return; }
             var seriesClass = reader.GetAttribute("class", Chart);
             var seriesKind = seriesClass is null ? kind : Kind(reader, seriesClass);
-            var overlay = seriesKind == SpreadsheetChartKind.Line && (bars || worksheetAreaLine && series.Count > 0);
+            var overlay = seriesKind == SpreadsheetChartKind.Line && (bars || (worksheetAreaLine || localAreaLine) && series.Count > 0);
             if (bars && seriesKind != kind && !(overlay && localBars))
             {
                 plainLegendPlot = false;
