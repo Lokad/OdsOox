@@ -177,11 +177,26 @@ public sealed class SpreadsheetShapeConversionTests
     [InlineData("skew", "skewX (0.2) rotate (0.523598775598299) translate (1in 2in)", 0, 0, 0)]
     [InlineData("label", "rotate (0.523598775598299) translate (1in 2in)", 0, 0, 0)]
     [InlineData("cell", "rotate (0.523598775598299) translate (1in 2in)", 0, 0, 0)]
-    public async Task CalcFixedRectangleKeepsTheQualifiedNativeRotation(string profile, string transformation,
+    public Task CalcFixedRectangleKeepsTheQualifiedNativeRotation(string profile, string transformation,
+        int angle, int left, int top)
+        => AssertCalcFixedShapeRotationAsync("rect", profile, transformation, angle, left, top);
+
+    [Theory]
+    [InlineData("counterclockwise", "rotate (0.523598775598299) translate (1in 2in)", 19800000, 997938, 1420569)]
+    [InlineData("clockwise", "rotate (-0.523598775598299) translate (1in 2in)", 1800000, 637938, 2140569)]
+    [InlineData("boundary", "rotate (0.785398163397448) translate (1in 2in)", 18900000, 958075, 1214242)]
+    [InlineData("steeper", "rotate (0.959931088596881) translate (1in 2in)", 0, 0, 0)]
+    [InlineData("partial", "rotate (0.523598775598299) translate (1in 2in)", 0, 0, 0)]
+    public Task CalcFixedEllipseKeepsTheQualifiedNativeRotation(string profile, string transformation,
+        int angle, int left, int top)
+        => AssertCalcFixedShapeRotationAsync("ellipse", profile, transformation, angle, left, top);
+
+    private static async Task AssertCalcFixedShapeRotationAsync(string shape, string profile, string transformation,
         int angle, int left, int top)
     {
         var label = profile == "label" ? "Authored label" : "";
-        using var source = Source($"<draw:rect draw:style-name=\"G\" svg:width=\"4cm\" svg:height=\"2cm\" draw:transform=\"{transformation}\"><text:p>{label}</text:p></draw:rect>",
+        var partial = profile == "partial" ? """ draw:kind="section" draw:start-angle="0deg" draw:end-angle="90deg" """ : "";
+        using var source = Source($"""<draw:{shape} draw:style-name="G" svg:width="4cm" svg:height="2cm" draw:transform="{transformation}"{partial}><text:p>{label}</text:p></draw:{shape}>""",
             "", profile == "cell");
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(32 * 1024 * 1024);
@@ -228,7 +243,7 @@ public sealed class SpreadsheetShapeConversionTests
             Assert.Equal(top, (int?)position.Attribute("y"));
             Assert.Equal(left, (int?)inner.Attribute("x"));
             Assert.Equal(top, (int?)inner.Attribute("y"));
-            Assert.Equal("rect", (string?)Assert.Single(drawing.Descendants(a + "prstGeom")).Attribute("prst"));
+            Assert.Equal(shape, (string?)Assert.Single(drawing.Descendants(a + "prstGeom")).Attribute("prst"));
         }
         Assert.Equal(0, budget.Current);
     }

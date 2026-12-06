@@ -378,12 +378,12 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         string? title = null, description = null;
         if (shape)
         {
-            var rectanglePlacement = ReadRectangleTransform();
-            if (rectanglePlacement is null) { RejectTransform(); }
+            var shapePlacement = ReadFixedShapeTransform();
+            if (shapePlacement is null) { RejectTransform(); }
             using var scratch = new RowBuffer(budget, context);
             if (await ReadShapeAsync(scratch, false, false).ConfigureAwait(false) is { } content)
             {
-                if (rectanglePlacement is { } placement)
+                if (shapePlacement is { } placement)
                 {
                     if (content.Paragraphs.Any(paragraph => paragraph.Text.Length != 0)) { RejectTransform(); }
                     else
@@ -578,15 +578,16 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         long? Length(string attribute, bool negative) => r.GetAttribute(attribute, Svg) is { } value ? Measure(value, negative) : null;
         long? Measure(string value, bool negative) => OdfDrawingLength.Read(value, negative, context);
         long Coordinate(decimal value, bool negative) => OdfDrawingLength.Round(value, negative, context);
-        PictureTransform? ReadRectangleTransform()
+        PictureTransform? ReadFixedShapeTransform()
         {
-            if (transformText is null || source != "rect" || grouped || start is not null || endText is not null
+            var ellipse = source == "ellipse" && !partial && !radial && width != height;
+            if (transformText is null || source != "rect" && !ellipse || grouped || start is not null || endText is not null
                 || width is not > 0 || height is not > 0 || radius is not null || anchorDirection != OdfWritingMode.LeftToRight
                 || r.GetAttribute("x", Svg) is not null || r.GetAttribute("y", Svg) is not null
                 || style.Shape.Fill is not (null or "none" or "solid") || style.Shape.Stroke is not (null or "none" or "solid")
                 || style.Shape.Shadow.Visible == true) { return null; }
 
-            // Calc saves a fixed rectangle's origin in this two-operation list.
+            // Calc saves these fixed shapes' origins in this two-operation list.
             // Keep skew, including nonzero rounding residues, outside that profile.
             const string whitespace = " \t\r\n";
             var text = transformText.AsSpan().Trim(whitespace);
