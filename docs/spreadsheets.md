@@ -5,47 +5,47 @@ See the [usage example](../README.md#use-the-library) and
 
 ## Packages and values
 
-ODS input uses ODF 1.2–1.4 in single-disk ZIP32 with UTF-8 part names and stored or deflate
-compression. The first entry is the stored mimetype, with no local extra field and a matching
-manifest entry. The reader checks identities, paths, headers, manifest references and CRCs of
-consumed parts. Encryption, ZIP64, DTDs and external XML entities are unsupported. Empty script
-and event registries are accepted. Other registry content needs loss permission and is omitted.
+Input accepts ODF 1.2–1.4 in single-disk ZIP32, UTF-8 part names, stored or
+deflate compression and omitted column declarations. The stored mimetype
+comes first with no local extra field and a matching manifest entry. The
+reader checks identities, paths, headers, manifest references and CRCs of
+consumed parts. Encryption, ZIP64, DTDs and external XML entities are
+unsupported. Empty script and event registries are accepted. Other registry
+content is omitted with loss permission. See `tests/fixtures/SOURCE-SCHEMA.md`
+in the checkout for schema and compatibility checks.
 
-The reader accepts omitted column declarations. `tests/fixtures/SOURCE-SCHEMA.md` in the source
-checkout records schema and compatibility checks. Output uses Transitional SpreadsheetML/OPC,
-inline strings and fixed timestamps and ordering. ZIP32 output allows 65,534 parts, with sizes
-and offsets below the ZIP64 sentinel. Unrepresentable or case-insensitively duplicate sheet names fail.
+Output uses Transitional SpreadsheetML/OPC with fixed timestamps and ordering.
+ZIP32 allows 65,534 parts, with sizes and offsets below the ZIP64 sentinel.
+Unrepresentable or case-insensitively duplicate sheet names fail.
 
 | Source | Mapping |
 | --- | --- |
-| Blank / explicit empty string | Remain distinct |
-| Strings and Unicode | Inline strings; leading `=` never creates a formula; literal OOXML escapes remain literal |
-| Finite numbers | Trimmed lexical value, without a double round trip |
-| Booleans | Native booleans, including false |
-| Errors | ODF 1.4 explicit `error` scalars and legacy Calc error caches; seven XLSX codes |
-| Dates / clock values | Native numeric values in the 1900 or qualified 1904 date system |
-| Fixed nonnegative durations | Numeric days and elapsed formats, including more than 24 hours |
-| Percentages / currencies | Original numeric value and supported formats; currency code retains three uppercase letters |
-| Repeats / sparse blanks | Compact source records; blank ranges advance coordinates without expansion |
-| Merges | Rectangular ranges and covered-cell scalar data; overlap/missing coverage fails |
-| Hidden rows/columns | Preserved, including blank hidden rows and compact column ranges |
+| Blanks and strings | Blanks and explicit empty strings stay distinct. Unicode uses inline strings. Leading `=` and literal OOXML escapes stay text. |
+| Finite numbers and Booleans | Trimmed numeric spelling without a double round trip. Native Booleans, including false. |
+| Calendar and clock values | Native numbers in the 1900 or qualified 1904 system. Fixed nonnegative durations use numeric days and elapsed formats, including over 24 hours. |
+| Percentages and currencies | Original numbers, supported formats and three-letter uppercase currency codes. |
+| Repeats and sparse blanks | Compact source records. Blank ranges advance coordinates without expansion. |
+| Merges | Rectangles and covered-cell scalars. Overlap or missing coverage fails. |
+| Hidden dimensions | Hidden rows and columns survive, including blank rows and compact column ranges. |
 
-Limits are 1,048,576 rows, 16,384 columns and 32,767 UTF-16 code units per cell/note text.
-The converter checks repeat arithmetic before expansion. Unknown scalar types and unmapped temporal
-domains fail under both policies.
+Limits are 1,048,576 rows, 16,384 columns and 32,767 UTF-16 units per cell or
+note. Repeat arithmetic is checked before expansion. Unknown scalar types
+and unmapped temporal domains fail under both policies.
 
-ODF 1.4 errors use `office:value-type="error"` and a nonempty `office:string-value`.
-Constants and caches accept `#DIV/0!`, `#NAME?`, `#N/A`, `#NULL!`, `#NUM!`, `#REF!` and
-`#VALUE!`. Ordinary strings with those tokens stay text. The prose-only `office:error` attribute,
-unknown codes and display-only errors fail under both policies. Unsupported captions and rich
-error formatting need loss permission.
+ODF 1.4 error scalars and legacy Calc error caches accept `#DIV/0!`, `#NAME?`,
+`#N/A`, `#NULL!`, `#NUM!`, `#REF!` and `#VALUE!`. Explicit errors use
+`office:value-type="error"` and a nonempty `office:string-value`. Ordinary
+strings stay text. The prose-only `office:error` attribute, unknown codes and
+display-only errors fail. Unsupported captions and rich error formatting need
+loss permission.
 
-Paragraph tabs, CR and LF in raw text become spaces. Spaces collapse across spans and trim at the
-ends. Explicit `text:s`, tabs, breaks and NBSP survive. Without `office:string-value`, lossy mode can
-retain space-only paragraphs in multiline literal strings or one trailing ASCII space in plain
-single-paragraph strings, with a warning. Strict mode rejects the ambiguity. Scalar
-`office:string-value` retains literal whitespace. Paragraph boundaries, hard breaks and scalar LF
-enable wrapping. Lossy mode overrides conflicting no-wrap with a warning. Fixed row heights can clip.
+Raw paragraph tabs, CR and LF become spaces. Spaces collapse across spans
+and trim at the ends. Explicit `text:s`, tabs, breaks and NBSP survive. Scalar
+`office:string-value` preserves literal whitespace. Without it, loss permission
+is needed to retain space-only paragraphs in multiline literals or one
+trailing ASCII space in a plain single paragraph. Paragraph boundaries, hard
+breaks and scalar LF enable wrapping. Conflicting no-wrap is overridden with
+loss permission. Fixed row heights can clip.
 
 ### Calendar and number formats
 
