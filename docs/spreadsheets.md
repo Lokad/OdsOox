@@ -1572,7 +1572,9 @@ keep the generator as a workbook application property.
   Two or three stacked areas followed by one straight line also keep shared worksheet
   categories and live series on one automatic linear value axis. Blank area values use
   zero and each area adds to the stack. The line keeps its own values.
-  Other axes, legends and series annotations require loss permission to omit the plot.
+  An overlapping area and line on one automatic scale can show a right-docked
+  automatic legend with no fill or outline and one shared font size. Other
+  legends, axes and series annotations require loss permission to omit the plot.
 - **Lines and XY scatter** accept unequal lengths. Lines can number categories.
   Scatter uses numeric axes and separate X and Y ranges, with optional reuse of
   first X. Two worksheet-linked scatter series can share or independently set X

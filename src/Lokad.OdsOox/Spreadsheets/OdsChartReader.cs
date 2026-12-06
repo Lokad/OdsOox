@@ -186,7 +186,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         public MarkerStyle Inherit(MarkerStyle parent) =>
             new(Kind ?? parent.Kind, Name ?? parent.Name, Width ?? parent.Width, Height ?? parent.Height);
     }
-    private sealed record AutomaticLegendStyle(int FontSize, string Diagnostic);
+    private readonly record struct AutomaticLegendOwner(string Name, bool Transparent);
+    private sealed record AutomaticLegendStyle(int FontSize, bool Transparent, string Diagnostic);
 
     private sealed record ChartStyle(int? HoleSize, double? AngleOffset, ChartGrouping? Grouping, bool? ShowLabels, bool? Reversed, int? GapWidth, int? Overlap,
         bool? IncludeHiddenCells, ChartBlankMode? BlankMode, PlotLayout Layout, ChartAxisScale Scale)
@@ -273,15 +274,15 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             return null;
         }
 
-        var automaticLegendStyle = await FindAutomaticCombinationLegendAsync(part).ConfigureAwait(false);
-        if (automaticLegendStyle is not null)
-        { context.Grow(linkMemory, checked(288 + href.Length * 16L + automaticLegendStyle.Length * 2L)); }
+        var automaticLegendOwner = await FindAutomaticCombinationLegendAsync(part).ConfigureAwait(false);
+        if (automaticLegendOwner is not null)
+        { context.Grow(linkMemory, checked(288 + href.Length * 16L + automaticLegendOwner.Value.Name.Length * 2L)); }
         var result = await package.ReadNestedPartAsync(part, async nested =>
         {
             if (!await nested.ReadAsync().ConfigureAwait(false)) { context.Invalid("The embedded chart part is empty."); }
             while (nested.Reader.NodeType != XmlNodeType.Element && await nested.ReadAsync().ConfigureAwait(false)) { }
             if (!nested.Is(Office, "document-content")) { context.Invalid("The embedded chart content root is invalid."); }
-            var chart = await ReadDocumentAsync(nested, sheet, true, automaticLegendStyle).ConfigureAwait(false);
+            var chart = await ReadDocumentAsync(nested, sheet, true, automaticLegendOwner).ConfigureAwait(false);
             while (await nested.ReadAsync().ConfigureAwait(false)) { }
             return chart;
         }).ConfigureAwait(false);
@@ -289,7 +290,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         return result;
     }
 
-    private async Task<SpreadsheetChartContent?> ReadDocumentAsync(XmlPart xml, string sheet, bool embedded, string? automaticLegendStyle)
+    private async Task<SpreadsheetChartContent?> ReadDocumentAsync(XmlPart xml, string sheet, bool embedded, AutomaticLegendOwner? automaticLegendOwner)
     {
         var reader = xml.Reader;
         var media = reader.GetAttribute("mimetype", Office);
@@ -321,7 +322,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 Once(ref hasAutomaticStyles);
                 if (hasBody) { context.Invalid("Chart automatic styles must precede the body."); }
                 styleMemory = context.Reserve(budget, 4096);
-                styles = await ReadStylesAsync(xml, styleMemory, automaticLegendStyle, ReadNumberStyleAsync).ConfigureAwait(false);
+                styles = await ReadStylesAsync(xml, styleMemory, automaticLegendOwner, ReadNumberStyleAsync).ConfigureAwait(false);
                 return;
             }
             if (!xml.Is(Office, "body"))
@@ -355,7 +356,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
     }
 
-    private async Task<Dictionary<string, ChartStyle>> ReadStylesAsync(XmlPart xml, IMemoryReservation scratch, string? automaticLegendStyle,
+    private async Task<Dictionary<string, ChartStyle>> ReadStylesAsync(XmlPart xml, IMemoryReservation scratch, AutomaticLegendOwner? automaticLegendOwner,
         Func<XmlPart, Task> readNumberStyle)
     {
         xml.CheckAttributes();
@@ -407,7 +408,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     var end = stroke.Dash == default ? ^2 : stroke.Dash.Cap == ChartDashCap.Default ? ^1 : ^0;
                     var validPaint = xml.CheckAttributes(attributes[..end]);
                     graphicOnly &= validPaint;
-                    automaticLegendPaint = validPaint && IsAutomaticLegendPaint(graphic.Value);
+                    automaticLegendPaint = validPaint && automaticLegendOwner is { } owner && owner.Name == name
+                        && (owner.Transparent ? IsTransparentLegendPaint(graphic.Value) : IsAutomaticLegendPaint(graphic.Value));
                     await ChildrenAsync(xml, () =>
                     {
                         graphicOnly = false;
@@ -416,13 +418,14 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     }).ConfigureAwait(false);
                     return;
                 }
-                if (name == automaticLegendStyle && automaticLegendPosition && automaticLegendPaint && automaticLegend is null
+                if (automaticLegendOwner is { } legendOwner && name == legendOwner.Name
+                    && automaticLegendPosition && automaticLegendPaint && automaticLegend is null
                     && xml.Is(Style, "text-properties") && ReadLegendFontSize(xml) is { } fontSize)
                 {
                     var diagnostic = xml.DescribeUnsupported("This chart style property group is omitted.");
                     estimate = checked(estimate + 48 + diagnostic.Length * 2L);
                     context.Grow(scratch, estimate);
-                    automaticLegend = new(fontSize, diagnostic);
+                    automaticLegend = new(fontSize, legendOwner.Transparent, diagnostic);
                     return;
                 }
                 if (automaticLegend is { } unbound)
@@ -844,7 +847,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         return fullTurn switch { 360 => remainder, 400 => remainder * 9 / 10, _ => remainder / fullTurn * 360 };
     }
 
-    private async Task<string?> FindAutomaticCombinationLegendAsync(string part)
+    private async Task<AutomaticLegendOwner?> FindAutomaticCombinationLegendAsync(string part)
     {
         // Inspect ownership before reading styles, while no chart model is retained.
         // Unrelated charts keep their diagnostics in document order.
@@ -863,7 +866,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             throw;
         }
 
-        static async Task<string?> ReadLegendOwnerAsync(XmlPart xml)
+        static async Task<AutomaticLegendOwner?> ReadLegendOwnerAsync(XmlPart xml)
         {
             var reader = xml.Reader;
             while (await xml.ReadAsync().ConfigureAwait(false) && reader.NodeType != XmlNodeType.Element) { }
@@ -884,11 +887,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     continue;
                 }
                 if (!possibleStyle || !await EnterChildAsync(xml, Office, "chart").ConfigureAwait(false)
-                    || !await EnterChildAsync(xml, Chart, "chart").ConfigureAwait(false)
-                    || reader.GetAttribute("href", Xlink) != "."
-                    || Kind(reader, reader.GetAttribute("class", Chart)) != SpreadsheetChartKind.Bar)
+                    || !await EnterChildAsync(xml, Chart, "chart").ConfigureAwait(false))
                 { return null; }
-                return await ReadCombinationAsync(xml).ConfigureAwait(false);
+                var kind = Kind(reader, reader.GetAttribute("class", Chart));
+                var link = reader.GetAttribute("href", Xlink);
+                if (kind == SpreadsheetChartKind.Bar && link == "." || kind == SpreadsheetChartKind.Area && link == "..")
+                { return await ReadCombinationAsync(xml, kind.Value).ConfigureAwait(false); }
+                return null;
             }
             return null;
         }
@@ -912,8 +917,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 while (await ReadChildAsync(xml, depth).ConfigureAwait(false))
                 {
                     position |= xml.Is(Style, "chart-properties") && reader.GetAttribute("auto-position", Chart) is "true" or "1";
-                    paint |= xml.Is(Style, "graphic-properties") && reader.GetAttribute("fill", Draw) == "solid"
-                        && reader.GetAttribute("stroke-color", Svg) is not null;
+                    paint |= xml.Is(Style, "graphic-properties")
+                        && (reader.GetAttribute("fill", Draw) == "solid" && reader.GetAttribute("stroke-color", Svg) is not null
+                            || reader.GetAttribute("fill", Draw) == "none" && reader.GetAttribute("stroke", Draw) == "none");
                     font |= xml.Is(Style, "text-properties") && ReadLegendFontSize(xml).HasValue;
                     await xml.SkipElementAsync().ConfigureAwait(false);
                     if (position && paint && font) { return true; }
@@ -922,7 +928,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             return false;
         }
 
-        static async Task<string?> ReadCombinationAsync(XmlPart xml)
+        static async Task<AutomaticLegendOwner?> ReadCombinationAsync(XmlPart xml, SpreadsheetChartKind plotKind)
         {
             var reader = xml.Reader;
             if (reader.IsEmptyElement) { return null; }
@@ -933,7 +939,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             {
                 if (xml.Is(Chart, "legend"))
                 {
-                    if (reader.GetAttribute("legend-position", Chart) is not ("end" or "bottom")
+                    var position = reader.GetAttribute("legend-position", Chart);
+                    if (position != "end" && (plotKind != SpreadsheetChartKind.Bar || position != "bottom")
                         || reader.GetAttribute("style-name", Chart) is not { } style)
                     { return null; }
                     legend = style;
@@ -941,31 +948,31 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 }
                 else if (xml.Is(Chart, "plot-area"))
                 {
-                    if (!await HasCombinationSeriesAsync(xml).ConfigureAwait(false)) { return null; }
+                    if (!await HasCombinationSeriesAsync(xml, plotKind).ConfigureAwait(false)) { return null; }
                     combination = true;
                 }
                 else { await xml.SkipElementAsync().ConfigureAwait(false); }
 
-                if (legend is not null && combination) { return legend; }
+                if (legend is not null && combination) { return new(legend, plotKind == SpreadsheetChartKind.Area); }
             }
             return null;
         }
 
-        static async Task<bool> HasCombinationSeriesAsync(XmlPart xml)
+        static async Task<bool> HasCombinationSeriesAsync(XmlPart xml, SpreadsheetChartKind plotKind)
         {
             var reader = xml.Reader;
             if (reader.IsEmptyElement) { return false; }
             var depth = reader.Depth;
-            var columns = false;
+            var primary = false;
             var lines = false;
             while (await ReadChildAsync(xml, depth).ConfigureAwait(false))
             {
                 if (xml.Is(Chart, "series"))
                 {
                     var value = reader.GetAttribute("class", Chart);
-                    var kind = value is null ? SpreadsheetChartKind.Bar : Kind(reader, value);
-                    if (kind == SpreadsheetChartKind.Bar && !lines) { columns = true; }
-                    else if (kind == SpreadsheetChartKind.Line && columns) { lines = true; }
+                    var kind = value is null ? plotKind : Kind(reader, value);
+                    if (kind == plotKind && !lines) { primary = true; }
+                    else if (kind == SpreadsheetChartKind.Line && primary) { lines = true; }
                     else { return false; }
                 }
                 await xml.SkipElementAsync().ConfigureAwait(false);
@@ -1005,6 +1012,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
     private static bool IsAutomaticLegendPaint(GraphicStyle graphic) =>
         graphic is { Fill: { Kind: "solid", Color: not null, Opacity: null },
             Stroke: { Kind: null or "solid", Color: not null, Width: not null, Opacity: null } };
+
+    private static bool IsTransparentLegendPaint(GraphicStyle graphic) =>
+        graphic is { Fill: { Kind: "none", Opacity: null }, Stroke: { Kind: "none", Color: null, Width: null, Opacity: null } }
+        && (graphic.Fill.Color is null || OdfLexical.TryRgbColor(graphic.Fill.Color, out _));
 
     private static int? ReadLegendFontSize(XmlPart xml)
     {
@@ -1071,6 +1082,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         int? legendFontSize = null;
         string? legendExpansionDiagnostic = null;
         (ChartStyle Style, string Diagnostic)? legendPaint = null;
+        ChartStyle? transparentAreaLineLegend = null;
         var plot = false;
         var titleSeen = false;
         var legendSeen = false;
@@ -1316,7 +1328,14 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var location = reader.GetAttribute("legend-position", Chart);
                 var name = reader.GetAttribute("style-name", Chart);
                 styledLegend = name is not null;
-                if (supportsLegendPaint && location is "bottom" or "end"
+                if (worksheetLinked && area && location == "end"
+                    && name is not null && styles is not null && styles.TryGetValue(name, out var transparent)
+                    && transparent.AutomaticLegend is { Transparent: true }
+                    && AutomaticLegendDock() && reader.GetAttribute("legend-expansion", Style) is null or "high")
+                {
+                    transparentAreaLineLegend = transparent;
+                }
+                else if (supportsLegendPaint && location is "bottom" or "end"
                     && name is not null && styles is not null
                     && styles.TryGetValue(name, out var candidate)
                     && (candidate.IsLegendPaintOnly && (line || PairedLegendPaint(candidate))
@@ -1339,6 +1358,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 if (legend is null) { xml.Unsupported("This legend position is omitted."); }
                 await ChildrenAsync(xml, () =>
                 {
+                    transparentAreaLineLegend = null;
                     CompleteLegendPaint(false);
                     return OmitAsync(xml, "Legend child content is unsupported.");
                 }).ConfigureAwait(false);
@@ -1389,6 +1409,15 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     ? "A dual-scale line date axis requires a shared source-linked calendar range, automatic spacing or whole-day, whole-month or whole-year intervals in one unit, straight series without trendlines, and an implicit hidden category mirror. The chart is omitted."
                     : "A line date axis requires an automatic unstacked plot, straight series without trendlines, automatic spacing or intervals in whole days, months or years, and equal worksheet ranges with a linked date format. Text categories are used."
                 : "A column date axis requires an automatic clustered column plot, automatic spacing or intervals in whole days, months or years, and equal worksheet ranges with a linked date format. Text categories are used.");
+        }
+        var retainTransparentAreaLineLegend = transparentAreaLineLegend is not null
+            && worksheetAreaLine && grouping == ChartGrouping.Standard && lineSeriesStart == 1
+            && secondaryYAxis is null && SupportsAutomaticAreaLineValueScale(yAxis?.Style);
+        if (retainTransparentAreaLineLegend && transparentAreaLineLegend is { AutomaticLegend: { } automaticLegend } transparentLegend)
+        {
+            transparentLegend.UsedBy |= StyleUse.Legend;
+            legendFill = new(null, null, false);
+            legendFontSize = automaticLegend.FontSize;
         }
         CheckStyleUses();
 
@@ -1447,7 +1476,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             return null;
         }
         if (area && lineSeriesStart.HasValue
-            && (!worksheetAreaLine || !SupportsAreaLineSeriesLayout(lineSeriesStart.Value) || legendSeen
+            && (!worksheetAreaLine || !SupportsAreaLineSeriesLayout(lineSeriesStart.Value) || legendSeen && !retainTransparentAreaLineLegend
                 || xAxis is null || yAxis is null || secondaryXAxis is not null
                 || categories is not { IsRectangle: false } areaLineCategories
                 || series.Exists(item => item.Label is null || item.Values.Count != areaLineCategories.Count
@@ -1855,7 +1884,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             ? "A chart-local area chart requires an automatic stacked plot with explicit zero handling and complete typed row-oriented local categories, series labels and values. The chart is omitted."
             : "A chart-local area chart requires an automatic unstacked plot and complete typed local categories, series labels and values. The chart is omitted.";
 
-        bool AutomaticLegendLayout(ChartStyle style)
+        bool AutomaticLegendLayout(ChartStyle style) => AutomaticLegendDock()
+            && OdfLexical.TryRgbColor(style.Graphic.Fill.Color, out _)
+            && (style.NativeStroke ??= ReadLegendStroke(style.Graphic.Stroke)) is not null;
+
+        bool AutomaticLegendDock()
         {
             if (xml.FirstUnsupportedAttribute((Chart, "legend-position"), (Chart, "style-name"), (Svg, "x"), (Svg, "y"),
                 (Style, "legend-expansion")) is not null
@@ -1864,11 +1897,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var x = reader.GetAttribute("x", Svg);
             var y = reader.GetAttribute("y", Svg);
             // Calc keeps cached offsets for both coordinates even when docking is automatic.
-            var automatic = x is null && y is null || x is not null && y is not null
+            return x is null && y is null || x is not null && y is not null
                 && OdfDrawingLength.TryReadValue(x, context, out _, "The chart legend x coordinate")
                 && OdfDrawingLength.TryReadValue(y, context, out _, "The chart legend y coordinate");
-            return automatic && OdfLexical.TryRgbColor(style.Graphic.Fill.Color, out _)
-                && (style.NativeStroke ??= ReadLegendStroke(style.Graphic.Stroke)) is not null;
         }
 
         void CompleteLegendPaint(bool plainPlot)

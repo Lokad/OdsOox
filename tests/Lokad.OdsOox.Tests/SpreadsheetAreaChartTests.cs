@@ -22,6 +22,8 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [InlineData("gap", false)]
     [InlineData("short-line", false)]
     [InlineData("legend", false)]
+    [InlineData("transparent-legend", true)]
+    [InlineData("bold-legend", false)]
     [InlineData("date", false)]
     [InlineData("fixed-value", false)]
     public Task WorksheetAreaAndLineKeepSeparateLiveSeriesOnSharedAxes(string profile, bool supported)
@@ -66,7 +68,26 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             Assert.Single(lineStyle.Elements(Style + "graphic-properties")).ReplaceWith(new XElement(Style + "graphic-properties",
                 new XAttribute(Draw + "stroke", "solid"), new XAttribute(Svg + "stroke-color", "#9a3618"),
                 new XAttribute(Svg + "stroke-width", "0.04cm")));
-            if (profile != "legend") { Assert.Single(chart.Descendants(Chart + "legend")).Remove(); }
+            var legend = Assert.Single(chart.Descendants(Chart + "legend"));
+            if (profile is "transparent-legend" or "bold-legend")
+            {
+                XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+                var text = new XElement(Style + "text-properties", new XAttribute(fo + "font-size", "10pt"),
+                    new XAttribute(Style + "font-size-asian", "10pt"), new XAttribute(Style + "font-size-complex", "10pt"));
+                if (profile == "bold-legend") { text.SetAttributeValue(fo + "font-weight", "bold"); }
+                chart.Descendants(Style + "style").First().AddBeforeSelf(new XElement(Style + "style",
+                    new XAttribute(Style + "name", "TransparentLegend"), new XAttribute(Style + "family", "chart"),
+                    new XElement(Style + "chart-properties", new XAttribute(Chart + "auto-position", "true")),
+                    new XElement(Style + "graphic-properties", new XAttribute(Draw + "stroke", "none"),
+                        new XAttribute(Draw + "fill", "none"), new XAttribute(Draw + "fill-color", "#d9d9d9")),
+                    text));
+                legend.SetAttributeValue(Chart + "legend-position", "end");
+                legend.SetAttributeValue(Chart + "style-name", "TransparentLegend");
+                legend.SetAttributeValue(Style + "legend-expansion", "high");
+                legend.SetAttributeValue(Svg + "x", "10.712cm");
+                legend.SetAttributeValue(Svg + "y", "3.952cm");
+            }
+            else if (profile != "legend") { legend.Remove(); }
             if (profile == "short-line")
             { line.SetAttributeValue(Chart + "values-cell-range-address", "'Chart data'.C2:C3"); }
             if (profile == "date")
@@ -104,6 +125,19 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             var y = Assert.Single(plot.Elements(C + "valAx"));
             var axes = new[] { (string?)x.Element(C + "axId")?.Attribute("val"), (string?)y.Element(C + "axId")?.Attribute("val") };
             Assert.Equal("zero", (string?)Assert.Single(chart.Descendants(C + "dispBlanksAs")).Attribute("val"));
+            if (profile == "transparent-legend")
+            {
+                var legend = Assert.Single(chart.Descendants(C + "legend"));
+                Assert.Equal("r", (string?)legend.Element(C + "legendPos")?.Attribute("val"));
+                Assert.Equal("0", (string?)legend.Element(C + "overlay")?.Attribute("val"));
+                Assert.Empty(legend.Elements(C + "layout"));
+                Assert.Empty(legend.Elements(C + "legendEntry"));
+                var paint = Assert.Single(legend.Elements(C + "spPr"));
+                Assert.Single(paint.Elements(A + "noFill"));
+                Assert.Single(Assert.Single(paint.Elements(A + "ln")).Elements(A + "noFill"));
+                Assert.Equal("1000", (string?)Assert.Single(legend.Descendants(A + "defRPr")).Attribute("sz"));
+            }
+            else { Assert.Empty(chart.Descendants(C + "legend")); }
             var column = 'B';
             foreach (var group in new[] { areas, lines })
             {
@@ -133,6 +167,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             {
                 "gap" => "Mixed series",
                 "date" => "Unsupported XML attribute",
+                "bold-legend" => "This chart style property group is omitted.",
                 _ => areaCount > 1 ? "A stacked area and line chart requires" : "An area and line chart requires"
             };
             Assert.StartsWith(expected, diagnostic.Message, StringComparison.Ordinal);
