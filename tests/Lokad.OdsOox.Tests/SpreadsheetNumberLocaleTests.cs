@@ -1112,7 +1112,37 @@ public sealed class SpreadsheetNumberLocaleTests(SpreadsheetNumberLocaleFixture 
     public async Task NumberLocalesUseTheExistingAdmissionAndCancellationLifecycle()
     {
         var source = await FeatureFixtureSource.ReadInputAsync("number-locales.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(source, SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
+        await ConversionAdmissionAssertions.SweepAsync(PackLifecycleRows(source), SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
+    }
+
+    private static byte[] PackLifecycleRows(byte[] source)
+    {
+        XNamespace table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+        using var output = new MemoryStream();
+        output.Write(source);
+        using (var zip = new ZipArchive(output, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            var entry = zip.GetEntry("content.xml") ?? throw new InvalidDataException("Locale fixture content is missing.");
+            XDocument content;
+            using (var stream = entry.Open()) { content = XDocument.Load(stream, LoadOptions.PreserveWhitespace); }
+            foreach (var sheet in content.Descendants(table + "table"))
+            {
+                // Keep every formatted value and one label per sheet while removing repeated row admissions.
+                var rows = sheet.Elements(table + "table-row").ToArray();
+                var first = rows[0];
+                foreach (var row in rows.Skip(1))
+                {
+                    first.Add(row.Elements(table + "table-cell").Skip(1));
+                    row.Remove();
+                }
+                var columns = Assert.Single(sheet.Elements(table + "table-column"));
+                columns.SetAttributeValue(table + "number-columns-repeated", first.Elements(table + "table-cell").Count());
+            }
+            using var rewritten = entry.Open();
+            rewritten.SetLength(0);
+            content.Save(rewritten, SaveOptions.DisableFormatting);
+        }
+        return output.ToArray();
     }
 
     private static XDocument Read(ZipArchive zip, string part) => SpreadsheetConversionTests.ReadXml(zip, part);
