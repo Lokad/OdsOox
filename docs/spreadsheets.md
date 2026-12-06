@@ -1316,156 +1316,162 @@ permission.
 
 ### Shapes and groups
 
-Groups with positive extents retain nesting, order, geometry and metadata.
-With loss permission, Calc’s `drawooo:display="none"` keeps a top-level,
-fixed worksheet group or its direct rectangular member hidden and editable.
-Showing the group keeps a separately hidden member hidden. Calc can lose
-the group’s separate print restriction after a visibility-only edit and resave.
-The whole group uses a sheet, fixed-cell or resizing-cell anchor. Empty or
-collapsed groups, group effects and independent child anchors require loss permission.
+Groups with positive extents retain nesting, order, geometry and metadata under
+one sheet, fixed-cell or resizing-cell anchor. Empty or collapsed groups, group
+effects and independent child anchors require loss permission.
 
-Editable primitives include plain and circular-corner rectangles, circles,
-ellipses and straight lines. Center/radius and bounding boxes are supported.
-Bounds round to EMUs, including explicit zero sizes and negative positions. Shapes share picture
-anchors and repeats. Solid or absent fills and strokes retain RGB, opacity
-and width. Unqualified default paint and elliptical corners require loss
-permission. Excel retains editable corner guides. Calc can render them differently.
-Fixed, unlabeled, sheet-anchored Calc diamonds and right triangles with their
-native contours, text areas and connection sites stay editable as native shapes.
-Custom contours, adjustments, mirroring, labels and attached connectors are outside
-this profile.
-A fixed, unlabeled rectangle or full noncircular ellipse on a left-to-right
-Calc sheet keeps a pure rotation followed by translation. The angle can reach
-45° counterclockwise or stay below 45° clockwise. Other angles and skew require
-loss permission. Moving a rotated shape above the sheet can make Calc lose it
-on an XLSX resave.
+With loss permission, Calc's `drawooo:display="none"` keeps a fixed top-level
+worksheet group, its direct rectangular member or a fixed ungrouped worksheet
+rectangle hidden and editable. Strict conversion diagnoses this display policy.
+Showing a group leaves separately hidden members hidden. Ungrouped rectangles
+stay nonprinting. Calc can lose the separate print restriction after a
+visibility-only edit and resave. Screen-only and
+printer-only shapes require loss permission.
 
-Lossy conversion preserves an editable two-color linear gradient on a plain,
-fixed worksheet rectangle when Calc saved matching drawing and insertion
-paint. The colors and angle remain editable. A whole-percent flat fill border
-below 100% becomes the first stop position. The independent border setting,
-named gradient palette and reusable insertion paint are omitted and diagnosed.
-A full, fixed worksheet ellipse without a label also keeps this editable fill
-when the gradient has no flat fill border.
+**Geometry and paint**
 
-With loss permission, automatic labels on fixed, opaque, ungrouped worksheet
-rectangles can use the native fill-dependent text color. Explicit label RGB
-stays fixed. Calc can turn the automatic color into a fixed color on resave.
+Plain and circular-corner rectangles, circles, ellipses and straight lines
+keep editable center/radius or bounding-box geometry. Bounds round to EMUs,
+including explicit zero sizes and negative positions. Shapes share picture
+anchors and repeats. Solid or absent paints retain RGB, opacity and stroke
+width. Unqualified default paint and elliptical corners need loss permission.
+Excel keeps editable corner guides. Calc can render them differently.
+
+Fixed, unlabeled Calc shapes support two editable profiles.
+
+- Sheet-anchored diamonds and right triangles keep native contours, text areas
+  and connection sites. Custom contours, adjustments, mirroring, labels and
+  attached connectors fall outside the profile.
+- Rectangles and full noncircular ellipses on left-to-right sheets keep rotation
+  then translation up to 45° counterclockwise and below 45° clockwise. Other
+  angles and skew need loss permission. Calc can lose rotated shapes moved above
+  the sheet on XLSX resave.
+
+With loss permission, plain fixed worksheet rectangles keep editable two-color
+linear gradients with matching Calc drawing and insertion paint. Whole-percent
+flat fill borders below 100% set the first stop. The independent border setting,
+named palette and reusable insertion paint warn and are omitted. Unlabeled full
+fixed worksheet ellipses also qualify without a flat fill border.
+
+Fixed opaque ungrouped worksheet rectangles can keep native fill-dependent label
+color with loss permission. Explicit RGB stays fixed. Calc can fix automatic
+color on resave.
 
 Open arcs, chords and sectors need both angles in degrees, grads or radians.
-Missing angles require loss permission and omission of the shape and label.
-Distinct endpoints that collapse at 1/60000 degree and known collapsed bounds
-fail with `UnsupportedInput`. Equal endpoints give zero sweep. Native guides
-retain the ellipse when resized unequally along its axes.
+Missing angles require loss permission to omit the shape and label. Distinct
+endpoints collapsing at 1/60000 degree and known collapsed bounds fail with
+`UnsupportedInput`. Equal endpoints give zero sweep. Ellipse guides survive
+unequal axis resizing.
 
 Polygons, polylines and SVG paths keep editable contours and view-box scaling.
 Paths support absolute and relative moves, lines, cubic and quadratic curves,
-smooth reflection and closure. Unrepresentable coordinate precision fails.
-An untransformed standalone worksheet path with an absolute anchor can contain
-one or two elliptical arcs between cardinal points on axis-aligned ellipses,
-with positive radii and a view box tight to the entire single contour. The contour may
-include straight segments and a final close. Open contours require an explicit
-no-fill style. Signed sweeps and the following line geometry remain native
-through whole-shape moves and resizes. Calc also retains tested tail-point and
-radius edits in a two-arc path.
+smooth reflection and closure. Unrepresentable precision fails. Untransformed
+standalone worksheet paths with absolute anchors can join cardinal points
+with one or two axis-aligned elliptical arcs of positive radii. One contour
+needs a tight view box and can include lines and a final close. Open contours
+need explicit no fill. Signed sweeps and following lines stay native after
+moves and resizing. Calc retains tail-point and radius edits on qualified
+two-arc paths.
+
 Regular polygons and stars retain corner count, concavity and signed sharpness
-on a 2^30-unit axis grid. Degenerate models require loss permission.
-Round, bevel and miter joins and butt, round and square caps inherit. The miter
-limit is four. Deprecated or unspecified joins require loss permission. A
-zero view box requires loss permission to omit the path. Viewports can scale to a native
-dimension of at most 2,147,483,647. Other elliptical path arcs, mixed open and
-closed filled paths, empty paths and path groups are unsupported.
+on a 2^30-unit axis grid. Degenerate models require loss permission. Round,
+bevel and miter joins and butt, round and square caps inherit. The miter limit
+is four. Deprecated or unspecified joins and omission of zero-view-box paths
+require loss permission. Native viewport dimensions reach 2,147,483,647.
+Other elliptical path arcs, mixed open and closed filled paths, empty paths
+and path groups are unsupported.
+
+**Labels and text boxes**
 
 Labels preserve styled paragraphs, supported script fonts, spaces, tabs,
-breaks, alignment and insets. `fo:wrap-option` inherits and resets even in empty shapes. Graphic
-and paragraph styles retain `style:punctuation-wrap`, including empty insertion.
-The punctuation policy needs loss permission in cells, notes and print stories.
-Calc can drop wrapping on save.
-Automatic color uses a warned fixed-color fallback. Text links and unsupported
-layout or paint effects require loss permission.
+breaks, alignment and insets. `fo:wrap-option` inherits and resets even in empty
+shapes. Graphic and paragraph styles retain `style:punctuation-wrap`, including
+empty insertion. This policy requires loss permission in cells, notes and
+print stories. Calc can drop wrapping on save. Automatic color falls back to
+a fixed color with a warning outside the rectangle profile above. Text links
+and unsupported layout or paint effects require loss permission.
 
-Shape flow can be horizontal LTR/RTL, Asian vertical (`tb-rl`/`tb`, `tb-lr`)
-or sideways. Paragraph direction controls start/end alignment. `page` uses
-the shape or anchor. Uniform vertical paragraphs can supply missing body
-orientation. Mixed orientations and automatic editing-time direction require
-loss permission. Unsupported direction in cells, notes and print stories is
-diagnosed. Calc can misrender Mongolian text and drop horizontal column direction.
+Shape flow supports horizontal LTR or RTL, Asian vertical (`tb-rl`/`tb`,
+`tb-lr`) and sideways. Paragraph direction controls start/end alignment.
+`page` follows the shape or anchor. Uniform vertical paragraphs can supply
+missing body orientation. Mixed orientations and automatic editing-time
+direction require loss permission. Unsupported direction in cells, notes and
+print stories is diagnosed. Calc can misrender Mongolian text and drop
+horizontal column direction.
 
-Shapes retain up to 32 editable left, center or right tab stops per paragraph,
-with inheritance and resets. A positive physical default interval from a direct
-LibreOffice automatic paragraph style stays editable in the single paragraph
-of a fixed, sheet-anchored text box, including alongside explicit stops.
-Character alignment, leaders and other default-interval settings need loss
-permission. Editors can differ beyond the explicit stops. Latin,
-East Asian and complex-script run languages inherit and accept span overrides.
-Empty insertion keeps one language. Conflicting insertion languages and
-language settings in cells, notes or print stories require loss permission.
-Automatic line height uses font metrics. Qualified horizontal left-to-right
-labels preserve direct fixed line spacing and whole percentages in worksheet
-text boxes, including a return to normal spacing. Fixed spacing rounds to
-hundredths of a point. Minimum, additive and font-independent spacing need
-loss permission. Excel applies explicit pair kerning and resets. Calc can ignore
-them on XLSX import. Physical letter spacing and `normal` resets stay editable
-in direct spans and plain label paragraphs of ungrouped sheet-anchored text
-boxes with explicit dimensions. The automatic style must be exclusive to
-these labels. Spacing on the drawing or its insertion style still needs loss
-permission. Automatic spacing between scripts and tracking outside this scope
-need loss permission.
+Paragraphs retain up to 32 editable left, center or right tab stops, with
+inheritance and resets. A direct LibreOffice automatic paragraph style keeps a
+positive physical default interval in a single-paragraph fixed sheet-anchored
+text box, including alongside explicit stops. Character alignment, leaders
+and other default intervals require loss permission. Editors can differ beyond the explicit stops. Latin, East Asian and complex-script run languages
+inherit and accept span overrides. Empty insertion keeps one language.
+Conflicting insertion languages and language settings in cells, notes and
+print stories require loss permission.
 
-Direct automatic paragraph styles exclusive to fixed, ungrouped worksheet
-text boxes retain a physical left margin in horizontal left-to-right labels.
-Each paragraph can also carry a first-line or hanging indent when its left
-margin is positive and the first line starts within the text body. Paragraph
-margins are separate from the text-box insets. Direct physical spacing before
-and after these paragraphs stays editable and rounds to hundredths of a point.
-Pinned Calc uses the larger of adjoining paragraph margins.
-Positive right margins and first-line indents at zero left margin need loss
-permission. Pinned Calc can apply them on XLSX import but drops them on resave.
+Automatic line height uses font metrics. Qualified horizontal LTR worksheet
+text boxes keep direct fixed spacing, whole percentages and normal resets.
+Fixed spacing rounds to hundredths of a point. Minimum, additive and
+font-independent spacing require loss permission. Excel applies explicit pair
+kerning and resets. Calc can ignore them on XLSX import.
 
-Editable shape labels retain fixed underline colors for single and double
-solid lines, including a local return to the text color.
-A bold single line also stays editable when it comes from a direct automatic
-span style with its own color selector used only in ungrouped worksheet text boxes.
-An ordinary fixed-size text box with matching automatic graphic and insertion
-styles also retains the bold line, including an explicit ordinary paragraph override.
-A named graphic style retains its fixed RGB or text-following bold line through
-a single automatic child used only for plain labels in fixed worksheet text boxes.
-A solid underline with its own color selector uses a single line when a
-direct automatic span or paragraph style, or a child graphic style, omits
-the type. Other untyped overrides of inherited double lines can require
-loss permission.
+Physical letter spacing and `normal` resets stay editable in direct spans and
+plain paragraphs of ungrouped sheet-anchored text boxes with explicit
+dimensions, using automatic styles exclusive to those labels. Spacing on
+drawing or insertion styles, automatic spacing between scripts and other
+tracking require loss permission.
 
-Text boxes share shape text, anchors, paint and shadows. They need fixed
-dimensions or cell endpoints. Lossy conversion can retain automatic height for an
-ungrouped, sheet-anchored, fixed-width text box with one wrapping LTR paragraph
-and no explicit size bounds. The native box can shrink below the source’s saved
-minimum after edits. Other auto-growth settings keep the saved dimensions and
-require loss permission, as do linked boxes, nested lists or tables, and size
-constraints.
-Calc can drop text-box flags and empty insertion defaults on save.
-The decorative flag on an ordinary fixed worksheet text box uses native
+Direct automatic paragraph styles exclusive to fixed ungrouped worksheet text
+boxes keep physical left margins in horizontal LTR labels. A positive left
+margin permits first-line and hanging indents if the first line starts inside
+the text body.
+Paragraph margins and box insets are independent. Direct physical spacing
+before and after paragraphs stays editable to hundredths of a point. Pinned
+Calc uses the larger adjoining margin. Positive right margins and first-line
+indents at zero left margin need loss permission. Pinned Calc can apply them
+on import and drop them on XLSX resave.
+
+Labels retain fixed underline colors for solid single and double lines and
+local resets to text color. A bold single line also stays editable in these
+profiles.
+
+- A direct automatic span style with its own color selector, exclusive to
+  ungrouped worksheet text boxes.
+- A fixed-size ordinary text box with matching automatic graphic and insertion
+  styles, including explicit ordinary paragraph overrides.
+- A named graphic style with fixed RGB or text-following paint, inherited by
+  one automatic child exclusive to plain labels in fixed worksheet text boxes.
+
+Solid underlines with their own color selector use one line when a direct
+automatic span or paragraph style, or a child graphic style, omits the type.
+Other untyped overrides of inherited double lines can require loss permission.
+
+Text boxes share shape text, anchors, paint and shadows and need fixed dimensions
+or cell endpoints. With loss permission, an ungrouped sheet-anchored fixed-width
+box with one wrapping LTR paragraph and no size bounds keeps automatic height.
+Edits can shrink it below the saved source minimum. Other growth settings keep
+saved size with loss permission. Linked boxes, nested lists or tables, and size
+constraints also need loss permission. Calc can drop box flags and empty
+insertion defaults on save.
+
+An ordinary fixed worksheet text box can keep its decorative flag as native
 accessibility metadata when its automatic graphic style is exclusive to such
-boxes. Ordinary false keeps alternative titles and descriptions. Decorative
-true with alternative metadata requires loss permission. Excel clears that
-metadata when a native shape is marked decorative after opening.
+boxes. A false flag retains alternative titles and descriptions. Decorative
+true with alternative metadata requires loss permission. Marking a native shape
+decorative in Excel clears that metadata.
 
-An ungrouped fixed worksheet rectangle with Calc’s `drawooo:display="none"` stays
-hidden and nonprinting in the XLSX with loss permission. Strict conversion
-still reports the unsupported display policy. Calc can lose the independent
-print restriction after a visibility-only edit and resave. Screen-only and
-printer-only shapes still need loss permission.
+**Connectors and shadows**
 
-Connectors keep straight lines, orthogonal routes of two to five segments and
-open routes of one to four cubics that fit a DrawingML preset. Bends match within
-0.01 mm and cubic control points within 0.02 mm per axis. Attachments use matching
-side midpoints on ordinary rectangles on the same worksheet. With loss permission,
-a single open cubic path outside the presets stays editable as a freeform without
-routing or attachments. Other unsupported routes are omitted with a warning.
-Unresolved attachments need loss permission and keep the saved route. Excel can
-recompute bends after edits. Calc can drop links or drawings on import.
+Connectors retain straight lines, orthogonal routes of two to five segments
+and open routes of one to four cubics fitting a DrawingML preset. Tolerances
+are 0.01 mm at bends and 0.02 mm per axis at cubic control points. Attachments
+use matching side midpoints on ordinary same-sheet rectangles. With loss
+permission, one nonpreset open cubic remains an editable freeform without
+routing or attachments. Other unsupported routes warn and are omitted.
+Unresolved attachments keep the saved route with loss permission. Excel can
+recompute bends. Calc can drop links or drawings on import.
 
 Shape, picture and note shadows inherit visibility, RGB, opacity and signed
-physical offsets. Visible shadows need color and both offsets, and hidden shadows
+physical offsets. Visible shadows need color and both offsets. Hidden shadows
 omit inactive parameters. DrawingML uses EMUs and 1/60000 degree. Resizing keeps
 the physical offset. Blur is unsupported.
 
