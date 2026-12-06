@@ -356,8 +356,8 @@ internal sealed partial class OpenFormula
             && !string.Equals(valueSheet, context.Sheet, StringComparison.OrdinalIgnoreCase);
         if (!columns && bounds is null
             || !count && !HasPairedValueArea()
-            || ReadBareNumericCriterion(call, offset + 1, allowQualified: false) is not { } first
-            || ReadBareNumericCriterion(call, offset + 3, allowQualified: false) is not { } second)
+            || ReadBareNumericCriterion(call, offset + 1, allowQualified: true) is not { } first
+            || ReadBareNumericCriterion(call, offset + 3, allowQualified: true) is not { } second)
         { return null; }
 
         var range = count ? basis : TokenText(firstArea);
@@ -408,7 +408,9 @@ internal sealed partial class OpenFormula
         // A missing operand can lose the native call on Calc reopen.
         var calc = $"IFERROR(AND({CalcRegexAvailable},{calcReferences}),FALSE())";
         var expression = $"IF({calc},{native},{excel})";
-        var lengthLimit = qualifiedValues ? MaxFormulaLength - CriteriaExcelSaveLengthAllowance : MaxFormulaLength;
+        var qualifiedThreshold = first.Reference.Contains('!') || second.Reference.Contains('!');
+        var lengthLimit = qualifiedValues || qualifiedThreshold
+            ? MaxFormulaLength - CriteriaExcelSaveLengthAllowance : MaxFormulaLength;
         if (expression.Length > lengthLimit || !FitsNesting(expression)) { return null; }
         arrayFormula = true;
         var limit = !count && bounds is not null

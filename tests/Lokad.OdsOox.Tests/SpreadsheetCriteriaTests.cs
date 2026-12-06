@@ -515,8 +515,7 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [Theory]
     [InlineData("N([.H3])", true)]
     [InlineData("\"=\"&N([.H3])", false)]
-    [InlineData("N([$Other.H3])", false)]
-    public async Task CalcCountIfsRequiresTwoBareLocalNumericCriteria(string last, bool live)
+    public async Task CalcCountIfsKeepsTwoBareNumericCriteriaLiveWithLocalThresholds(string last, bool live)
     {
         var cellInput = SpreadsheetFormulaTests.Cell($"of:=COUNTIFS([.B2:.B9];N([.H2]);[.C2:.C9];{last})", "float", "999");
         using var input = SpreadsheetFormulaTests.Input(cellInput, "", "Other");
@@ -844,7 +843,6 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("""AVERAGEIF([.A14:.C16];N(['Value ledger'.H2]);[.E14:.F15])""", true, false)]
     [InlineData("""SUMIF([.A10:.C10];N(['Price''s settings'.H2]))""", true, false)]
     [InlineData("""SUMIF([.A14:.C16];N(['Price''s settings'.H2]);['Value ledger'.E14:.F15])""", true, false)]
-    [InlineData("""COUNTIFS([.A14:.C16];N(['Price''s settings'.H2]);[.A14:.C16];N([.H2]))""", false, false)]
     [InlineData("""COUNTIF([.A14:.C16];"="&N(['Price''s settings'.H2]))""", false, false)]
     [InlineData("""IFERROR(AVERAGEIF([.A14:.C16];N(['Price''s settings'.H2]));42)""", false, false)]
     [InlineData("""AVERAGEIF(['Foreign keys'.A14:.C16];N(['Price''s settings'.H2]);['Value ledger'.E14:.F15])""", false, false)]
@@ -911,7 +909,6 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("""SUMIFS(['Manager''s amounts'.K14:.M16];[.B14:.D16];N([.H2]);[.F14:.H16];N([.H3]))""", true)]
     [InlineData("""AVERAGEIFS(['Manager''s amounts'.K14:.M16];[.F14:.H16];N([.H3]);[.B14:.D16];N([.H2]))""", true)]
     [InlineData("""SUMIFS(['Manager''s amounts'.K14:.M16];['Foreign keys'.B14:.D16];N([.H2]);[.F14:.H16];N([.H3]))""", false)]
-    [InlineData("""SUMIFS(['Manager''s amounts'.K14:.M16];[.B14:.D16];N(['Foreign keys'.H2]);[.F14:.H16];N([.H3]))""", false)]
     [InlineData("""AVERAGEIFS(['Manager''s amounts'.K14:.L16];[.F14:.H16];N([.H3]);[.B14:.D16];N([.H2]))""", false)]
     public async Task CalcKeepsPairedLocalNumericCriteriaAndSeparateForeignValuesLive(string source, bool live)
     {
@@ -941,6 +938,61 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Contains("_xlfn.REDUCE(", formula.Value);
         Assert.Contains("ISREF(H2)", formula.Value);
         Assert.Contains("ISREF(H3)", formula.Value);
+        Assert.True(formula.Value.Length <= 8096);
+    }
+
+    [Theory]
+    [InlineData("""COUNTIFS([.B2:.B9];N([.H2]);[.C2:.C9];N([$Other.H3]))""", "H2", "'Other'!H3", null)]
+    [InlineData("""COUNTIFS([.A14:.C16];N(['Price''s settings'.H2]);[.A14:.C16];N([.H2]))""", "'Price''s settings'!H2", "H2", null)]
+    [InlineData("""SUMIFS(['Manager''s amounts'.K14:.M16];[.B14:.D16];N(['Foreign keys'.H2]);[.F14:.H16];N([.H3]))""", "'Foreign keys'!H2", "H3", null)]
+    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];N(['Left keys'.H2]);['Right''s keys'.D5:.F7];N([.J3]))""", "'Left keys'!H2", "J3", null)]
+    [InlineData("""COUNTIFS([.B8:.D8];N(['Param''s window'.B2]);[.B9:.D9];N(['Second inputs'.C3]))""", "'Param''s window'!B2", "'Second inputs'!C3", null)]
+    [InlineData("""SUMIFS([.D2:.D5];[.B2:.B5];N(['Param''s window'.B2]);[.C2:.C5];N([.H3]))""", "'Param''s window'!B2", "H3", null)]
+    [InlineData("""AVERAGEIFS([.K13:.M15];[.B13:.D15];N([.H2]);[.F13:.H15];N(['Second inputs'.C3]))""", "H2", "'Second inputs'!C3", null)]
+    [InlineData("""COM.MICROSOFT.MINIFS([.K13:.M15];[.B13:.D15];N(['Param''s window'.B2]);[.F13:.H15];N(['Second inputs'.C3]))""", "'Param''s window'!B2", "'Second inputs'!C3", null)]
+    [InlineData("""COM.MICROSOFT.MAXIFS([.K13:.M15];[.F13:.H15];N([.H3]);[.B13:.D15];N(['Param''s window'.B2]))""", "H3", "'Param''s window'!B2", null)]
+    [InlineData("""SUMIFS([.K13:.L15];[.B13:.D15];N(['Param''s window'.B2]);[.F13:.H15];N(['Second inputs'.C3]))""", null, null, "Multiple-criteria ranges must have identical")]
+    [InlineData("""COUNTIFS([.B13:.D15];N(['Param''s window'.B2]);[.F13:.H15];"<="&N([.H3]))""", null, null, "dynamic criteria are omitted")]
+    [InlineData("""IFERROR(SUMIFS([.K13:.M15];[.B13:.D15];N(['Param''s window'.B2]);[.F13:.H15];N(['Second inputs'.C3]));42)""", null, null, "dynamic criteria are omitted")]
+    public async Task CalcKeepsPairedNumericThresholdsOnWorkbookSheets(string source, string? first, string? second, string? unsupported)
+    {
+        var cell = SpreadsheetFormulaTests.Cell("of:=" + source, "float", "999");
+        using var input = SpreadsheetFormulaTests.Input(cell, "", "Manager's amounts", "Foreign keys",
+            "Left keys", "Right's keys", "Param's window", "Second inputs", "Other", "Price's settings");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        using var refused = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, refused,
+            new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, budget.Current);
+
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+        var diagnostic = Assert.Single(sink.Diagnostics).Message;
+        Assert.Equal(diagnostic, Assert.Single(strict.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var result = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", result.Element(S + "v")?.Value);
+        if (first is null || second is null)
+        {
+            Assert.Null(result.Element(S + "f"));
+            Assert.Contains(Assert.IsType<string>(unsupported), diagnostic);
+            return;
+        }
+
+        Assert.Contains("retains two live numeric equality criteria", diagnostic);
+        var formula = Assert.IsType<XElement>(result.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains($"ISREF({first}),ISREF({second})", formula.Value, StringComparison.Ordinal);
+        Assert.Contains($"N({first})", formula.Value, StringComparison.Ordinal);
+        Assert.Contains($"N({second})", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("_xlfn.MAP(", formula.Value, StringComparison.Ordinal);
         Assert.True(formula.Value.Length <= 8096);
     }
 
