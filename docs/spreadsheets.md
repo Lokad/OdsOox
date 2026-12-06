@@ -1546,10 +1546,11 @@ Empty style sections qualify. Embedded chart generators stay in the workbook app
 - **Areas** put categories at tick marks. Solid fill and outline support overlapping,
   stacked and percentage groups. Blanks default to zero, with gaps allowed in overlapping
   areas. Rotation, gaps in stacks and connecting across blanks require loss permission.
-  On automatic layouts with explicit zero for blanks, one overlapping area and one straight
-  line can share worksheet text categories and an automatic linear value scale. A separate
-  right line axis allows either scale to be automatic or fixed with a zero minimum, positive
-  maximum and explicit major interval. Both series keep live names and values. Two or three
+  With automatic layout and explicit zero for blanks, one overlapping area can share
+  worksheet text categories and an automatic linear value scale with straight lines.
+  Multiple lines require the legend to be absent. With one line on a separate right axis,
+  either scale can be automatic or fixed from zero with a positive maximum and explicit
+  major interval. Series names and values stay live. Two or three
   stacked areas followed by one straight line can share worksheet categories and live series
   on one automatic linear value axis. Areas stack with zero for blanks. The line keeps its
   own values. Editors set automatic ranges and tick labels. One overlapping area and line on one

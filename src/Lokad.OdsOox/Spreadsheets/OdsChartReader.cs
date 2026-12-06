@@ -1493,7 +1493,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             context.Unsupported(grouping == ChartGrouping.Stacked
                 ? "A stacked area and line chart requires automatic layout, two or three stacked areas followed by one straight line, shared worksheet text categories and an automatic shared value axis, zero display for blanks, and no legend or series annotations. The chart is omitted."
-                : "An area and line chart requires automatic layout, one overlapping area followed by one straight line, equally sized worksheet ranges with shared text categories, zero display for blanks, and no series annotations. The value axis can be shared and automatic. Each separate value axis must be automatic or fixed from zero with explicit major spacing. Legends are limited to a plain automatic right or bottom dock on a shared automatic value axis. The chart is omitted.");
+                : "An area and line chart requires automatic layout, one overlapping area followed by straight lines, equally sized worksheet ranges with shared text categories, zero display for blanks, and no series annotations. Multiple lines require one shared automatic value axis and no legend. For one line, each separate value axis must be automatic or fixed from zero with explicit major spacing. Legends are limited to a plain automatic right or bottom dock on a shared automatic value axis. The chart is omitted.");
             return null;
         }
         if (bubble && xAxis?.CategoriesSeen == true)
@@ -1612,10 +1612,14 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if (grouping == ChartGrouping.Stacked)
             {
                 return firstLine is 2 or 3 && series.Count == firstLine + 1 && secondaryYAxis is null
-                    && SupportsAutomaticAreaLineValueScale(yAxis?.Style)
-                    && yAxis?.Style?.Crossing is null or { Kind: ChartCrossingKind.Automatic } or { Kind: ChartCrossingKind.Value, Value: 0 };
+                    && SupportsAutomaticZeroCrossingAreaLineScale(yAxis?.Style);
             }
-            return firstLine == 1 && series.Count == 2 && (secondaryYAxis is null
+            if (firstLine != 1) { return false; }
+            if (series.Count > 2)
+            {
+                return !legendSeen && secondaryYAxis is null && SupportsAutomaticZeroCrossingAreaLineScale(yAxis?.Style);
+            }
+            return series.Count == 2 && (secondaryYAxis is null
                 ? yAxis?.Style?.Scale is not ({ Logarithmic: true } or { Minimum: not null } or { Maximum: not null })
                 : secondarySeriesStart == 1);
         }
@@ -1628,9 +1632,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
 
         bool HasQualifiedLocalAreaLine(int firstLine) => localAreaLine && firstLine == 1 && series.Count == 2
             && !legendSeen && secondaryYAxis is null && HasAreaLineBindings()
-            && SupportsAutomaticAreaLineValueScale(yAxis?.Style) && HasGeneralLocalAxis(yAxis)
-            && xAxis?.Style?.Reversed != true
-            && yAxis?.Style?.Crossing is null or { Kind: ChartCrossingKind.Automatic } or { Kind: ChartCrossingKind.Value, Value: 0 };
+            && SupportsAutomaticZeroCrossingAreaLineScale(yAxis?.Style) && HasGeneralLocalAxis(yAxis)
+            && xAxis?.Style?.Reversed != true;
+
+        static bool SupportsAutomaticZeroCrossingAreaLineScale(ChartStyle? style) => SupportsAutomaticAreaLineValueScale(style)
+            && style?.Crossing is null or { Kind: ChartCrossingKind.Automatic } or { Kind: ChartCrossingKind.Value, Value: 0 };
 
         static bool SupportsAutomaticAreaLineValueScale(ChartStyle? style) => style is null or
         {

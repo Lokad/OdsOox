@@ -19,6 +19,11 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
 
     [Theory]
     [InlineData("qualified", true)]
+    [InlineData("two-lines", true)]
+    [InlineData("three-lines", true)]
+    [InlineData("two-lines-short", false)]
+    [InlineData("two-lines-right-legend", false)]
+    [InlineData("two-lines-fixed-spacing", false)]
     [InlineData("gap", false)]
     [InlineData("short-line", false)]
     [InlineData("legend", false)]
@@ -42,6 +47,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
 
     private async Task AssertWorksheetAreaLineOnOneScaleAsync(string profile, bool supported, int areaCount)
     {
+        var lineCount = profile == "three-lines" ? 3 : profile.StartsWith("two-lines", StringComparison.Ordinal) ? 2 : 1;
         using var source = await SpreadsheetChartTests.AlterAsync(zip =>
         {
             const string part = "Area1/content.xml";
@@ -67,13 +73,22 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 line.SetAttributeValue(Chart + "label-cell-address", $"'Chart data'.{lineColumn}1");
                 if (profile == "additional-line") { line.AddAfterSelf(new XElement(line)); }
             }
+            for (var index = 1; index < lineCount; index++)
+            {
+                var column = (char)('B' + areaCount + index);
+                var laterLine = new XElement(line);
+                var lastRow = profile == "two-lines-short" ? 3 : 4;
+                laterLine.SetAttributeValue(Chart + "values-cell-range-address", $"'Chart data'.{column}2:{column}{lastRow}");
+                laterLine.SetAttributeValue(Chart + "label-cell-address", $"'Chart data'.{column}1");
+                plot.Add(laterLine);
+            }
             var lineStyle = chart.Descendants(Style + "style").Single(e => (string?)e.Attribute(Style + "name") == "Second");
             Assert.Single(lineStyle.Elements(Style + "graphic-properties")).ReplaceWith(new XElement(Style + "graphic-properties",
                 new XAttribute(Draw + "stroke", "solid"), new XAttribute(Svg + "stroke-color", "#9a3618"),
                 new XAttribute(Svg + "stroke-width", "0.04cm")));
             var legend = Assert.Single(chart.Descendants(Chart + "legend"));
             var bottomLegend = profile is "wide-bottom-legend" or "high-bottom-legend" or "bold-bottom-legend";
-            if (profile is "transparent-legend" or "bold-legend" || bottomLegend)
+            if (profile is "transparent-legend" or "bold-legend" or "two-lines-right-legend" || bottomLegend)
             {
                 XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
                 var text = new XElement(Style + "text-properties", new XAttribute(fo + "font-size", "10pt"),
@@ -100,7 +115,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 XNamespace calcChart = "http://openoffice.org/2010/chart";
                 categoryAxis.SetAttributeValue(calcChart + "axis-type", "date");
             }
-            if (profile is "fixed-value" or "fixed-interval")
+            if (profile is "fixed-value" or "fixed-interval" or "two-lines-fixed-spacing")
             {
                 var valueAxis = Assert.Single(plot.Elements(Chart + "axis"), e => (string?)e.Attribute(Chart + "dimension") == "y");
                 valueAxis.SetAttributeValue(Chart + "style-name", null);
@@ -149,7 +164,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                     (string?)group.Element(C + "grouping")?.Attribute("val"));
                 Assert.Equal(axes, group.Elements(C + "axId").Select(axis => (string?)axis.Attribute("val")));
                 var entries = group.Elements(C + "ser").ToArray();
-                Assert.Equal(group == areas ? areaCount : 1, entries.Length);
+                Assert.Equal(group == areas ? areaCount : lineCount, entries.Length);
                 foreach (var series in entries)
                 {
                     Assert.Equal($"'Chart data'!${column}$1", Binding("tx"));
@@ -181,7 +196,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             sink.Diagnostics.Clear();
             await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
             Assert.Contains(sink.Diagnostics, item => item.Message == diagnostic.Message || item.Message.StartsWith(diagnostic.Message, StringComparison.Ordinal));
-            if (profile is "legend" or "bold-legend" or "high-bottom-legend" or "bold-bottom-legend")
+            if (profile is "legend" or "bold-legend" or "high-bottom-legend" or "bold-bottom-legend" or "two-lines-right-legend")
             {
                 var chartDiagnostic = Assert.Single(sink.Diagnostics, item =>
                     item.Message.StartsWith("An area and line chart requires", StringComparison.Ordinal));
