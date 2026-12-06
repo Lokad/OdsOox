@@ -297,6 +297,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         var canadian = sign.LocaleId == OdsNumberStyleReader.CanadianEnglishLocale && positive.Kind == NumberFormatKind.Currency;
         var austrian = sign.LocaleId == OdsNumberStyleReader.AustrianGermanLocale && positive.Kind == NumberFormatKind.Currency;
         var frenchCanadian = sign.LocaleId == OdsNumberStyleReader.CanadianFrenchLocale && positive.Kind == NumberFormatKind.Currency;
+        var vietnamese = sign.LocaleId == OdsNumberStyleReader.VietnameseLocale && positive.Kind == NumberFormatKind.Currency;
         var legacyKoreanWon = false;
         var negativePrefix = "";
         if (thaiKilograms)
@@ -417,17 +418,20 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             positivePicture = amount + reserve;
             negativePicture = @"\(" + amount + @"\)";
         }
-        if (austrian || frenchCanadian)
+        if (austrian || frenchCanadian || vietnamese)
         {
             var mask = positiveSign.Mask;
+            var space = vietnamese ? positiveSign.CurrencyPrefixSpace : ' ';
             if (!(austrian ? mask is "0.00" or "#,##0.00" : mask == "0") || mask != negativeSign.Mask || sections.Zero is not null
-                || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red)
+                || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red
+                || vietnamese && space != negativeSign.CurrencyPrefixSpace)
             { return; }
-            var symbol = austrian ? "€" : "$";
+            var symbol = austrian ? "€" : vietnamese ? "₫" : "$";
             var unit = $"[${symbol}-{sign.LocaleId}]";
-            var amount = mask + @"\ " + unit;
-            if (standalone == $"\"– \"\"{symbol}\"") { zero = "\"– \"" + unit; }
-            else if (standalone == $"{mask}\" \"\"{symbol}\"") { zero = amount; }
+            var amount = mask + (space == '\0' ? "" : "\\" + space) + unit;
+            var spacing = space == '\0' ? "" : $"\"{space}\"";
+            if (space == ' ' && standalone == $"\"– \"\"{symbol}\"") { zero = "\"– \"" + unit; }
+            else if (standalone == $"{mask}{spacing}\"{symbol}\"") { zero = amount; }
             else { return; }
             prefix = "";
             positivePicture = amount;
@@ -474,7 +478,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         Admit(composite.Length);
         sign.Composite = composite;
         sign.WorksheetOnlyComposite = bengaliDecimal || thaiKilograms || indicAccountingPrefix is not null || localeZeroDash || korean
-            || canadian || austrian || frenchCanadian || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
+            || canadian || austrian || frenchCanadian || vietnamese || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
             || zeroColor.Length != 0 || percentageZero;
         sign.CompositeKind = positive.Kind;
         sign.LegacyKoreanWon = legacyKoreanWon;

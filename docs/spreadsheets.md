@@ -119,6 +119,9 @@ currency codes. Omitted decimal precision uses native General and can display di
   two-decimal reais with a leading `R$` and the same ordinary or no-break space in both branches.
   With loss permission, sv-SE keeps grouped or ungrouped two-decimal kronor with
   a trailing `kr` and an en dash at exact zero.
+  Named vi-VN worksheet formats keep ungrouped whole đồng, red parenthesized negatives and a
+  trailing `₫` with tight, ordinary-space or no-break-space placement. Exact zero can use the
+  matching numeric picture or an en dash with a spaced suffix.
   ja-JP supports grouped or ungrouped whole yen with a
   leading fullwidth yen sign (U+FFE5) and Western
   digits. fr-FR supports ungrouped whole euros with an ordinary space before the trailing
