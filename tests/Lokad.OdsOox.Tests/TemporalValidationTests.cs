@@ -1090,11 +1090,23 @@ public sealed class TemporalValidationTests
     [InlineData(false, true, true, 3, false, true)]
     [InlineData(true, false, true, 3, false, true)]
     [InlineData(true, true, true, 3, false, true)]
-    [InlineData(true, true, false, 3, false, false)]
     [InlineData(true, true, true, 1, false, false)]
     [InlineData(true, true, true, 3, true, false)]
-    public async Task Native1904OneColumnTimeNotBetweenTracksOpposedBounds(bool allow, bool reverse,
+    public Task Native1904OneColumnTimeNotBetweenTracksOpposedBounds(bool allow, bool reverse,
         bool date1904, int height, bool sameSide, bool tracked)
+        => CheckOneColumnTimeNotBetween(allow, reverse, date1904, height, sameSide, tracked);
+
+    [Theory]
+    [InlineData(false, false, 3, false, true)]
+    [InlineData(true, true, 3, false, true)]
+    [InlineData(true, true, 1, false, false)]
+    [InlineData(false, false, 3, true, false)]
+    public Task DefaultCalendarOneColumnTimeNotBetweenTracksOpposedBounds(bool allow, bool reverse,
+        int height, bool sameSide, bool tracked)
+        => CheckOneColumnTimeNotBetween(allow, reverse, false, height, sameSide, tracked);
+
+    private static async Task CheckOneColumnTimeNotBetween(bool allow, bool reverse, bool date1904,
+        int height, bool sameSide, bool tracked)
     {
         const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
         var first = sameSide ? ".A6" : ".B6";
@@ -1109,6 +1121,8 @@ public sealed class TemporalValidationTests
         await SpreadsheetCommentTests.Check(source, zip =>
         {
             var ns = SpreadsheetPrintTests.S;
+            var book = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            Assert.Equal(date1904 ? "1" : "0", (string?)book.Descendants(ns + "workbookPr").Single().Attribute("date1904"));
             var target = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
             Assert.Equal(height == 1 ? "D6" : "D6:D8", (string?)target.Attribute("sqref"));
             Assert.Equal("time", (string?)target.Attribute("type"));
