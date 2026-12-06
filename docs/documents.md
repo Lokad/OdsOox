@@ -864,22 +864,22 @@ top-level paragraphs or the table cells described below.
 | Shared range | Two to eight replies. The root starts first or last. Ends follow opening order or its reverse. Two replies allow up to two direct text-only styled spans or one direct tab between plain text. Larger threads use plain text. |
 | Table cell | Direct paragraph in an unmerged, nonrepeated cell of a top-level body table. Up to three same-point replies, with the first optionally named. Up to three shared-range replies use the marker order above and up to two direct text-only styled spans. Two replies allow two direct tabs, and three replies allow one. Tabs require text on both sides and plain text between them. |
 
-Replies reference the root's name and usually share its resolution state. Mixed states qualify for
-the two-reply profile above and for four replies sharing a plain body range. Resolved body threads
-need a table-free layout. Resolved comments normally require Word mode 15 with justified shrinking.
-The plain four-reply mixed range can also use mode 14 with external leading and justified shrinking
-explicitly off. Mode 14 excludes lists, regions, explicit page sequences and page-wide footnotes.
-Drawings, positive paragraph hyphenation zones, deferred list tabs and enabled page-start spacing
-exclude the mapping. Other replies and resolved comments need loss permission.
+Replies reference the root by name and ordinarily share its resolution. Mixed states
+qualify in the two-reply profile above and in a plain four-reply range. Resolved body
+threads require a table-free layout and ordinarily use Word mode 15 with justified
+shrinking. The plain mixed four-reply range also allows mode 14 with external
+leading and justified shrinking off, without lists, regions, explicit page
+sequences or page-wide footnotes. Drawings, positive hyphenation zones, deferred
+list tabs, page-start spacing and other reply or resolution profiles need loss permission.
 
-Author and initial limits are 255 and nine UTF-16 units. Missing authors use an
-empty string. Initials and dates are optional. Dates require positive four-digit
-years. Hour 24 advances to midnight with the original fraction and offset.
-Invalid values fail. Ranges need unique names within one story. Points can share
-names. Unmatched ends are ignored. In repeats, extra starts become points and
-extra ends warn and are omitted. Anchors in notes, headers, footers, frames and
-comments, unmapped blocks, box geometry, initially open boxes and date captions
-need loss permission.
+Authors and initials allow 255 and nine UTF-16 units respectively. Missing
+authors use an empty string. Initials and dates are optional. Dates require
+positive four-digit years and roll hour 24 to midnight with the original fraction
+and offset. Invalid values fail. Ranges need unique names within each story.
+Points may share names. Unmatched ends are ignored. Extra repeat starts become
+points and extra ends warn and are omitted. Anchors in notes, headers, footers,
+frames or comments, unmapped blocks, box geometry, initially open boxes and date
+captions need loss permission.
 
 Ordinary body paragraphs support these comment anchors in plain inline deletions.
 A Writer helper at a historical start cannot have a live annotation or reference.
@@ -913,32 +913,29 @@ add a caret paragraph to an empty story.
 
 ### Stacked changes
 
-An inline deletion used once can retain an earlier insertion when Writer records both
-attributions in one change region. In the main story or a surviving note, the deleted
-content can be plain text with wholly contained bookmark ranges, or a mix of plain text,
-named spans, direct web links and links to live bookmarks. One contained range can surround
-one or two named spans in otherwise plain deleted text. Mixed spans need non-whitespace text. Rejecting the deletion restores the styled text and links and exposes the insertion
-as a separate review. Other attachments need loss permission to omit earlier history.
+A once-used inline deletion can preserve an earlier insertion in the same Writer
+record. Body and surviving note content can contain plain text, complete bookmark
+ranges, named spans, direct web links and links to live bookmarks. One range can
+surround one or two named spans in otherwise plain text. Mixed spans require
+non-whitespace text. Rejecting the deletion restores the content and exposes the
+insertion for separate review. Other attachments need loss permission for omitted history.
 
-With loss permission, a hyperlink containing only the three revision markers can retain
-the deleted link and both attributions when its destination and link styles match the
-historical link. Its content can combine plain text, spaces and sibling named text
-spans. On DOCX reopen, Writer can extend the destination
-to following text after accepting the deletion and drop the restored link and formatting
-in a footnote. Word can review the earlier insertion in separate fragments.
-An interior deletion point can also keep a live named span on each side and one
-direct tab or manual line break between historical text runs.
-Word reviews the linked fragments separately. Writer can drop part of the
-surviving link when it reopens the converted footnote. When restoring two historical
-runs, Writer can also lose part of the restored destination or flatten their footnote styles.
+With loss permission, a hyperlink containing only the three revision markers can
+retain the deleted link and both attributions when the live and historical destinations and link styles
+match. Deleted content can include plain text, spaces and sibling named spans.
+An interior deletion point can retain one live named span on either side and a
+direct tab or manual break between historical runs. Word can review the earlier
+insertion in separate fragments. After DOCX reopen, Writer can extend the live link onto following text
+when it accepts the deletion, truncate surviving or restored destinations, or
+flatten restored footnote styles.
 
-A formatting range with a saved prior text style can retain an earlier insertion in the
-same record. A missing prior style fails. A once-used inline deletion can also keep
-an earlier format change when one styled fragment lies between adjacent reviews with
-the same prior style, author and date. Writer rejection restores the text with the
-format review pending. Other formatting attachments need loss permission. A character
-format change within one ordinary paragraph restores prior properties and can yield
-separate native run and paragraph-mark revisions.
+A saved prior text style can retain an earlier insertion within a formatting
+record. A missing prior style fails. A once-used inline deletion can retain an
+earlier format change for one styled fragment between adjacent reviews sharing the
+prior style, author and date. Writer rejection restores the text with formatting
+review pending. Other formatting attachments need loss permission. A character
+format change in one ordinary paragraph restores prior properties and can produce
+separate run and paragraph-mark revisions.
 
 ### Structure and stories
 
@@ -1045,28 +1042,27 @@ body invalidate definitions. Missing or duplicate declarations and type conflict
 Document-wide TOCs select headings, named paragraph styles or both. Style fields
 include automatic and contextual variants. Disabled selectors have no effect.
 Heading fields retain outline bounds and links. Mixed selection within the
-requested depth needs matching native outline levels. A heading selected twice
-uses its outline level. Word's 255-character argument uses the editor's list
-separator for names and levels.
+requested depth requires matching native outline levels. A heading selected twice
+uses its outline level. Word's 255-character argument uses the editor's list separator.
 
-Loss permission covers style classes, ambiguous names, `Normal` and unstyled
-paragraphs, levels beyond the requested depth or nine levels, and secondary-story
-styles. It also covers marks, chapter scope, margin-relative tabs, other index
-types, nested indexes, indexes in secondary stories or cells, and non-paragraph
-caches.
+Loss permission covers style classes, ambiguous names, `Normal`, unstyled paragraphs,
+levels beyond the requested depth or nine levels, and secondary-story styles. Marks,
+chapter scope, margin-relative tabs, other index types, nested indexes, indexes in
+secondary stories or cells, and non-paragraph caches also need loss permission.
 
-Level templates retain links, dotted right-edge page numbers and one contiguous range without
-numbers. Matching outlined styles allow a decimal chapter number and space. Generated TOC
-styles inherit compatible formatting and copy custom tabs. Word supplies the right-edge tab.
-With custom stops, page numbers regenerate when the first saved entry has one dotted right tab.
-Conflicting styles and other templates require loss permission. Unsaved Writer `Contents`
-styles inherit `Index` with 5 mm indent steps. Unsaved `Index Link` is a plain link. Declared
-styles keep their formatting.
+Templates keep links, dotted right-edge page numbers and one contiguous range without
+numbers. Matching outlined styles allow decimal chapter numbers followed by a space.
+Generated TOC styles inherit compatible formatting and custom tabs. Word provides
+the right-edge tab. With custom stops, page numbers regenerate when the first saved
+entry has one dotted right tab. Other templates and conflicting styles need loss
+permission. Unsaved Writer `Contents` styles inherit `Index` with 5 mm indent steps.
+Unsaved `Index Link` is a plain link. Declared styles keep their formatting.
 
-Titles stay outside the field, and nonempty creation titles require loss permission. Clean,
-unlocked fields retain text, tabs, formatting, links, nested fields and stale entries. Nested
-live fields start clean. Empty caches use one-twip carriers. With loss permission, unsupported
-generation keeps supported caches as ordinary content. Indexes follow section protection.
+Titles stay outside the field. Nonempty creation titles need loss permission. Clean,
+unlocked fields retain text, tabs, formatting, links, nested fields and stale entries.
+Nested live fields start clean. Empty caches use one-twip carriers. Unsupported
+generation can keep supported caches as ordinary content with loss permission.
+Indexes follow section protection.
 
 ## Loss policy and working set
 

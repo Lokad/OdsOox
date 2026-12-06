@@ -1474,53 +1474,44 @@ the physical offset. Blur is unsupported.
 
 ### Charts
 
-Automatic worksheet-linked open-high-low-close stock charts without a legend keep the four
-live series, their category and label ranges, and opaque rise, fall and high-low paint.
-High-low-close plots and chart-local stock data require loss permission.
+Automatic worksheet-linked open-high-low-close stock charts without legends retain four
+live series, categories, labels and opaque rise, fall and high-low paint. A volume
+overlay adds one left-axis column series when both linear bounds are set on the right
+price axis. Text categories and linked dates remain editable. Calc can switch to a
+category axis after a range rebind. High-low-close, local stock data, other overlays,
+automatic overlay price scales and stock legends need loss permission.
 
-A volume and stock chart can add one volume column series on the left axis and four price
-roles on the right axis when the right axis has both linear bounds. Text categories and
-source-linked dates remain editable. An explicit range rebind can switch the date axis to
-category mode in Calc. Automatic price scaling, legends and other combined stock plots
-require loss permission.
+Inline and manifest-declared charts can bind series names and values to any worksheet.
+Plots include hidden cells by default and can exclude them. Errors stay in cells.
 
-Inline and manifest-declared charts remain editable. Values and series names can bind to any
-authored worksheet. Plots include hidden cells by default and can exclude them. Errors stay in their cells.
+Manifest-declared bars, columns, automatic lines, areas, scatter, bubble, radar and
+clockwise single-series pies or doughnuts can bind to an editable local table.
+Automatic clockwise doughnuts without legends can keep two column-oriented rings
+with the first series outside. Use text labels, General numbers and dotted range
+endpoints such as `local-table.A2:.A4`. For row-oriented data, categories occupy the
+top row and series names start each row. Editors choose the displayed orientation.
 
-Manifest-declared bars, columns, automatic lines, areas, scatter, bubble and radar charts, and single-series
-clockwise pies or doughnuts can use an editable chart-local table. An automatic clockwise
-doughnut without a legend can keep two rings from a column-oriented local table when
-the source puts its first series on the outside. Categories and series names use text literals.
-Values use General numeric literals. Qualified ranges use dotted endpoints such as
-`local-table.A2:.A4`. In a row-oriented table, categories occupy the top row and each series
-name starts its row. XLSX retains the bindings and the editor chooses the displayed orientation.
-
-- **Local bars and columns** support automatic horizontal, row-oriented and stacked layouts.
-  Automatic clustered plots with column-oriented local data keep sparse value positions when
-  the blank policy explicitly leaves gaps. Stacks require explicit zero handling and preserve
-  sparse value positions.
-- **Local scatter charts** use automatic layout and independent unlinked numeric axes.
-  Each axis supports General or default and en-US formats with one required integer digit and
-  fixed decimal or percentage precision, such as `0.00` and `0.0%`. Explicit en-US and de-DE decimal
-  axes also support thousands grouping with at least one required fractional digit, such as
-  `#,##0.00` or `#,##0.0#`. Each series gets an editable name and independent X and Y
-  literals from rows or columns, with at least one
-  complete numeric pair. Explicit gap, zero and span policies preserve missing coordinates,
-  including marker-only series. Generated headings stay implicit.
-  With loss permission, opaque straight lines and marker-only series keep native markers.
-- **Local lines** use opaque strokes. Unstacked blanks can leave gaps, span or plot as zero.
-  Unmarked stacks require explicit zero handling.
-  All-zero categories stay at zero and blank slots keep their positions.
-  Value axes use General or unlinked default, en-US and en-GB pictures such as `0.00`, `0%` and
-  `0.0#%`, with one required integer digit. Unstacked lines also keep explicit en-US and de-DE
-  grouped decimals with at least one required fractional digit, such as `#,##0.00` and `#,##0.0#`.
-  Making every fractional digit optional requires loss
-  permission because the editor can show the decimal separator alone. Plain French and German
-  percentage pictures with a required fractional digit also need loss permission for separators.
-  With loss permission, solid or qualified dashed series keep native markers.
-  Dashes keep one segment or two groups of one or two segments with whole-percentage lengths and
-  gaps, with loss permission. Rectangular presets default to flat caps. Either preset shape accepts
-  square caps and round caps with gaps above 198% of stroke width. Shared presets become separate strokes.
+- **Local bars and columns** support automatic horizontal, row-oriented and stacked
+  layouts. Column-oriented clustered plots keep sparse positions with explicit gaps.
+  Stacks keep sparse positions with explicit zero handling.
+- **Local scatter charts** use automatic layout and independent unlinked axes. Each
+  accepts General, default or en-US fixed decimals and percentages with one required
+  integer digit. Explicit en-US and de-DE grouped decimals need a required fractional
+  digit. Series keep editable names, independent numeric X and Y literals from rows or columns and at
+  least one complete pair. Explicit gap, zero and span policies keep missing
+  coordinates, including in marker-only series. Generated headings stay implicit.
+  Opaque straight and marker-only series keep native markers with loss permission.
+- **Local lines** use opaque strokes. Unstacked blanks can leave gaps, span or plot as
+  zero. Unmarked stacks require explicit zero handling. Blank slots and all-zero
+  categories keep their positions and values. Axes accept General or unlinked default,
+  en-US and en-GB formats with one required integer digit. Unstacked axes also accept
+  explicit en-US and de-DE grouped decimals with at least one required fractional digit.
+  All-optional fractions and plain French or German percentages with a required
+  fractional digit need loss permission for separators. With loss permission, solid and qualified dashed
+  series retain native markers. Dashes allow one segment or two groups of one or two
+  segments with whole-percentage lengths and gaps. Rectangular presets default to
+  flat caps. Either preset shape accepts square caps or round caps with gaps above
+  198% of the stroke width. Shared presets become separate strokes.
 - **Local radar charts** keep complete category and series data in column-oriented local tables.
   Automatic unmarked line and filled plots keep qualified opaque paint. Automatic line and
   marker-only plots keep editable square or diamond markers of equal width and height.
