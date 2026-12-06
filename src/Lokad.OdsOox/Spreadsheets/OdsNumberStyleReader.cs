@@ -773,7 +773,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     _ => null
                 }
                 : null;
-            var decimalPicture = (kind, mainCode) is (NumberFormatKind.Number, "0.00") or (NumberFormatKind.Percentage, "0.00%");
+            var decimalPicture = (kind, mainCode) is (NumberFormatKind.Number, "0.00") or (NumberFormatKind.Percentage, "0.00%")
+                || locale == BengaliBangladeshLocale && digits == DigitSystem.Bengali
+                && (kind, mainCode) is (NumberFormatKind.Number, "#,##0.00") or (NumberFormatKind.Percentage, "#,##0.00%");
             var qualified = gregorianDate is not null || millisecondClock || groupedTaka is not null || decimalPicture
                 || digits != DigitSystem.Gujarati && ((kind, mainCode) is (NumberFormatKind.Time, """hh":"mm":"ss""") || qualifiedCurrency);
             if (qualified && !omittedFields && context.WarningsReported == initialWarnings)

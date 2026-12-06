@@ -524,6 +524,32 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData("number", "float", "")]
+    [InlineData("percentage", "percentage", "%")]
+    public Task BengaliBangladeshGroupedNumeralsKeepNumericValuesAndFormula(string family, string valueType, string suffix)
+    {
+        const string quantity = """<number:number number:decimal-places="2" number:grouping="true"/>""";
+        var fields = suffix.Length == 0 ? quantity : quantity + "<number:text>%</number:text>";
+        var styles = "<office:automatic-styles>" + IndicStyle("N", family, fields, "bn", "BD", "১", "short")
+            + "</office:automatic-styles>";
+        return WithOutput("", styles, Table($"""
+            <table:table-cell table:style-name="CellN" office:value-type="{valueType}" office:value="12345.671875"/>
+            <table:table-cell table:style-name="CellN" office:value-type="{valueType}" office:value="12345.703125"
+              table:formula="of:=[.A1]+0.03125"/>
+            """), zip =>
+        {
+            var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+            Assert.Equal(new[] { "12345.671875", "12345.703125" }, cells.Select(cell => cell.Element(Main + "v")?.Value));
+            Assert.Equal("A1+0.03125", cells[1].Element(Main + "f")?.Value);
+            Assert.All(cells, cell =>
+            {
+                Assert.Equal("n", cell.Attribute("t")?.Value);
+                Assert.Equal("[$-5000845]#,##0.00" + suffix, Code(zip, cell));
+            });
+        });
+    }
+
+    [Theory]
     [InlineData("number", "<number:scientific-number number:decimal-places=\"2\"/>", "hi", "IN", "१", "short")]
     [InlineData("number", "<number:number number:decimal-places=\"2\" number:grouping=\"true\"/>", "ne", "NP", "१", "short")]
     [InlineData("number", "<number:number number:decimal-places=\"2\"/>", "bn", "BD", "१", "short")]
@@ -534,6 +560,9 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData("time", """<number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long" number:decimal-places="2"/>""", "bn", "BD", "\u09e7", "short")]
     [InlineData("currency", "<number:currency-symbol number:language=\"hi\" number:country=\"IN\">₹</number:currency-symbol><number:number number:decimal-places=\"2\" number:grouping=\"true\"/>", "hi", "IN", "१", "short")]
     [InlineData("currency", "<number:currency-symbol number:language=\"en\" number:country=\"US\">$</number:currency-symbol><number:number number:decimal-places=\"2\"/>", "bn", "BD", "১", "short")]
+    [InlineData("number", """<number:number number:decimal-places="2" number:grouping="true"/>""", "bn", "IN", "১", "short")]
+    [InlineData("percentage", """<number:number number:decimal-places="2" number:grouping="true"/><number:text>%</number:text>""", "bn", "IN", "১", "short")]
+    [InlineData("number", """<number:number number:decimal-places="3" number:grouping="true"/>""", "bn", "BD", "১", "short")]
     public async Task IndicDigitsRetainUnsupportedPictureAndSelectorDiagnostics(string family, string fields,
         string language, string country, string digit, string style)
     {
