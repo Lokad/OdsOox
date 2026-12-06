@@ -171,6 +171,60 @@ public sealed class SpreadsheetNoteOutlineTests
         });
     }
 
+    [Theory]
+    [InlineData("800%", "", "", true)]
+    [InlineData("300%", "", "", false)]
+    [InlineData("800%", "draw:stroke=\"solid\"", "", false)]
+    [InlineData("800%", "draw:stroke=\"none\"", "", false)]
+    [InlineData("800%", "svg:stroke-opacity=\"0%\"", "", false)]
+    [InlineData("800%", "draw:stroke-dash=\"Outline\"", "", false)]
+    [InlineData("800%", "", "draw:marker-end=\"Other\"", false)]
+    public async Task ExistingNoteLongDashRequiresTheExactInheritedProfile(string length, string child, string parent, bool retained)
+    {
+        using var source = SpreadsheetStyleTests.Package($"""
+            <office:styles {Draw}>
+              <style:style style:name="Default" style:family="graphic"><style:graphic-properties {parent}/></style:style>
+              <style:style style:name="Note" style:family="graphic" style:parent-style-name="Default">
+                <style:graphic-properties draw:stroke="dash" draw:stroke-dash="Outline" {Black} svg:stroke-width="0.0236in"/>
+              </style:style>
+              <draw:stroke-dash draw:name="Outline" draw:style="rect" draw:dots1="1" draw:dots1-length="{length}" draw:distance="300%"/>
+            </office:styles>
+            """, $"""
+            <office:automatic-styles {Draw}>
+              <style:style style:name="Caption" style:family="graphic" style:parent-style-name="Note">
+                <style:graphic-properties draw:marker-start="" draw:marker-start-width="0in" {child}/>
+              </style:style>
+            </office:automatic-styles>
+            """, $"""
+            <table:table table:name="Notes"><table:table-column/><table:table-row>
+              <table:table-cell>{SpreadsheetCommentTests.Note("<text:p>Caption</text:p>", Draw + " draw:style-name=\"Caption\"")}</table:table-cell>
+            </table:table-row></table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var partial = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, partial, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("styles.xml", Assert.Single(strict.Diagnostics).Part);
+
+        source.Position = 0;
+        using var output = new MemoryStream();
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        Assert.Equal(retained, lossy.Diagnostics.Any(item => item.Message.Contains("Edits to the named graphic style", StringComparison.Ordinal)));
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var v = SpreadsheetCommentTests.V;
+        var shape = Assert.Single(SpreadsheetCommentTests.Shapes(zip).Descendants(v + "shape"));
+        var stroke = shape.Element(v + "stroke");
+        Assert.Equal(retained ? "longdash" : null, (string?)stroke?.Attribute("dashstyle"));
+        if (retained) { Assert.Equal("21580", (string?)stroke?.Attribute("weight")); }
+        Assert.Equal(child == "draw:stroke=\"none\"" ? "f" : null, (string?)shape.Attribute("stroked"));
+    }
+
     [Fact]
     public async Task OutlineWarningFollowsExistingRetainedNoteWarningsAndSkipsDiscardedNotes()
     {

@@ -51,6 +51,20 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                 xml.Unsupported("This style family, number format or page layout has no preservation mapping.");
                 styles.AddLinearGradient(gradientName, await OdsLinearGradient.ReadAsync(xml).ConfigureAwait(false));
             }
+            else if (calcProducer && context.AllowsLossy && xml.Is(Draw, "stroke-dash"))
+            {
+                xml.Unsupported("This style family, number format or page layout has no preservation mapping.");
+                var reader = xml.Reader;
+                var longDash = stylesDocument && container == "styles" && reader.IsEmptyElement
+                    && reader.GetAttribute("style", Draw) == "rect"
+                    && reader.GetAttribute("dots1", Draw) == "1"
+                    && reader.GetAttribute("dots1-length", Draw) == "800%"
+                    && reader.GetAttribute("distance", Draw) == "300%"
+                    && xml.FirstUnsupportedAttribute((Draw, "name"), (Draw, "display-name"), (Draw, "style"),
+                        (Draw, "dots1"), (Draw, "dots1-length"), (Draw, "distance")) is null;
+                styles.ObserveNoteOutlineDash(longDash ? reader.GetAttribute("name", Draw) : null);
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
             else if (stylesDocument && container == "styles" && xml.Is(Draw, "marker")
                 && styles.NoteMarkers.AdmitsMarkerDeclaration(xml.Reader.GetAttribute("name", Draw)))
             { await xml.ConsumeEmptyAsync().ConfigureAwait(false); }
@@ -154,6 +168,27 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                         printStyle, shapeBold, shapeSpacing, shapeLayout, deferWatermark, ref watermarkSource, ref activeRasterColor);
                     if (family == StyleFamily.Graphic && patch.Direction is { } priorMode && next.Direction is { } nextMode && priorMode != nextMode)
                     { context.Invalid("Graphic and paragraph writing modes in one graphic style must agree."); }
+                    if (calcProducer && context.AllowsLossy && family == StyleFamily.Graphic && property == "graphic-properties")
+                    {
+                        var reader = xml.Reader;
+                        var markerEnd = reader.GetAttribute("marker-end", Draw) is { Length: > 0 };
+                        if (document && scope == StyleScope.Named)
+                        {
+                            if (name == "Note" && parent == "Default")
+                            { next = next with { NoteOutlineDash = next.Shape.Stroke == "dash" ? reader.GetAttribute("stroke-dash", Draw) : null, HasNoteEndMarker = markerEnd }; }
+                            else if (isDefault || name == "Default")
+                            { next = next with { HasNoteEndMarker = markerEnd }; }
+                        }
+                        else if (scope == StyleScope.ContentAutomatic && parent == "Note")
+                        {
+                            next = next with
+                            {
+                                ClearsNoteStartMarker = reader.GetAttribute("marker-start", Draw) == ""
+                                    && reader.GetAttribute("marker-start-width", Draw) == "0in"
+                                    && reader.GetAttribute("stroke-dash", Draw) is null && !markerEnd
+                            };
+                        }
+                    }
                     var admitsTabStops = property == "paragraph-properties" && family is StyleFamily.Graphic or StyleFamily.Paragraph;
                     var stops = await ReadNestedPropertiesAsync(xml, admitsTabStops).ConfigureAwait(false);
                     if (stops is not null) { next = next with { TabStops = stops }; }

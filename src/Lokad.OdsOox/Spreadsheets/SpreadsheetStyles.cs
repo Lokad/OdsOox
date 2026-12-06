@@ -63,6 +63,9 @@ internal sealed record StylePatch
     public string? GradientName { get; init; }
     public DrawingShapeFormat Shape { get; init; } = DrawingShapeFormat.Empty;
     public bool? FullyTransparentStroke { get; init; }
+    public string? NoteOutlineDash { get; init; }
+    public bool ClearsNoteStartMarker { get; init; }
+    public bool HasNoteEndMarker { get; init; }
     public bool? Decorative { get; init; }
     public bool HasUnsupportedTextBoxSizing { get; init; }
     public double? FixedRowHeight => Optimal == true ? null : Height;
@@ -93,6 +96,9 @@ internal sealed record StylePatch
         PictureOpacity = child.PictureOpacity ?? PictureOpacity, ImageCrop = child.ImageCrop ?? ImageCrop, Shape = Shape.Overlay(child.Shape),
         GradientName = child.GradientName ?? GradientName,
         FullyTransparentStroke = child.FullyTransparentStroke ?? FullyTransparentStroke,
+        NoteOutlineDash = child.NoteOutlineDash ?? NoteOutlineDash,
+        ClearsNoteStartMarker = child.ClearsNoteStartMarker || ClearsNoteStartMarker,
+        HasNoteEndMarker = child.HasNoteEndMarker || HasNoteEndMarker,
         Decorative = child.Decorative ?? Decorative,
         HasUnsupportedTextBoxSizing = HasUnsupportedTextBoxSizing || child.HasUnsupportedTextBoxSizing
     };
@@ -107,6 +113,8 @@ internal sealed class SpreadsheetStyles : IDisposable
     private readonly bool calcProducer;
     private Definition? calcDefaultFontOwner;
     private Dictionary<string, DrawingLinearGradient?>? linearGradients;
+    private string? noteOutlineDash;
+    private bool sawOutlineDashDeclaration;
     private bool reportedLinearGradient;
     private bool reportedLinearGradientBorder;
     private bool reportedLinearEllipseGradient;
@@ -227,6 +235,29 @@ internal sealed class SpreadsheetStyles : IDisposable
         // Ambiguous names must not choose one of two different definitions.
         if (!gradients.TryAdd(name, gradient)) { gradients[name] = null; }
     }
+
+    public void ObserveNoteOutlineDash(string? qualifiedName)
+    {
+        EnsureMutable();
+        // Qualify only a workbook with one unambiguous dash definition.
+        if (sawOutlineDashDeclaration) { noteOutlineDash = null; return; }
+        sawOutlineDashDeclaration = true;
+        if (qualifiedName is not { Length: > 0 }) { return; }
+        Retain(qualifiedName.Length);
+        noteOutlineDash = qualifiedName;
+    }
+
+    public bool UsesLongNoteOutline(string? graphicName, StylePatch graphic)
+        => noteOutlineDash is not null && graphicName is not null
+            && graphic is { FullyTransparentStroke: null, HasNoteEndMarker: false,
+                PictureFlipHorizontal: not true, PictureFlipVertical: not true,
+                Shape: { Stroke: "dash", StrokeWidth: > 0, StrokeColor: "FF000000", StrokeCap: null or "butt", StrokeJoin: null or "round" } }
+            && definitions.TryGetValue(new(StyleFamily.Graphic, StyleScope.ContentAutomatic, graphicName), out var child)
+            && child is { Parent: "Note", Patch: { ClearsNoteStartMarker: true,
+                Shape: { Stroke: null, StrokeWidth: null, StrokeColor: null } } }
+            && definitions.TryGetValue(new(StyleFamily.Graphic, StyleScope.Named, "Note"), out var owner)
+            && owner.Parent == "Default"
+            && owner.Patch.NoteOutlineDash == noteOutlineDash;
 
     public DrawingLinearGradient? MatchShapeGradient(string? graphic, string? paragraph)
     {
@@ -796,7 +827,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     }
     private void EnsureMutable() { if (frozen) { context.Invalid("Style definitions must precede the spreadsheet body."); } }
     private static int PatchCharacters(StylePatch patch) => checked(patch.Font.Characters + (patch.GradientName?.Length ?? 0) + (patch.DataStyle?.Name.Length ?? 0)
-        + (patch.MasterPage?.Length ?? 0) + (patch.TabColor?.Length ?? 0));
+        + (patch.MasterPage?.Length ?? 0) + (patch.TabColor?.Length ?? 0) + (patch.NoteOutlineDash?.Length ?? 0));
     public void Dispose() { NoteMarkers.Dispose(); Decorations.Dispose(); ShapeUnderlines.Dispose(); TabIntervals.Dispose(); Conditions.Dispose(); Printing.Dispose(); Numbers.Dispose(); reservation.Dispose(); }
 
     private sealed class Definition(string? parent, string? displayName, StylePatch patch, RasterWatermark? watermark)

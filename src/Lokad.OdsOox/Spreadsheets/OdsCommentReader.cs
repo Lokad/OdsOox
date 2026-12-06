@@ -84,6 +84,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         var paint = graphic.Shape;
         var solidOutline = graphic.FullyTransparentStroke != true && paint.Stroke is null or "solid";
         var nativeOutlineColor = paint.StrokeColor is null or "FF000000";
+        var longOutlineDash = styles.UsesLongNoteOutline(graphicName, graphic);
         // Bound notes inherit the graphic default RGB, but use their style chain for fill kind and opacity.
         var declaredPaint = styles.Declared(StyleFamily.Graphic, graphicName).Shape;
         var solidFill = graphicName is not null && declaredPaint.Fill is (null or "solid");
@@ -95,13 +96,16 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
             Vertical = paint.Vertical,
             Shadow = paint.Shadow.Resolve(context),
             StrokeDisabled = paint.Stroke == "none",
-            StrokeWidth = solidOutline && nativeOutlineColor ? paint.StrokeWidth : null,
+            StrokeWidth = solidOutline && nativeOutlineColor || longOutlineDash ? paint.StrokeWidth : null,
+            LongOutlineDash = longOutlineDash,
             StartMarker = solidOutline && nativeOutlineColor
                 && graphic.PictureFlipHorizontal != true && graphic.PictureFlipVertical != true
                 ? styles.NoteMarkers.Get(graphicName, paint.StrokeWidth) : null,
             FillColor = fillColor,
             FillOpacity = fillColor is not null && declaredPaint.FillOpacity != 100000 ? declaredPaint.FillOpacity : null
         }, column, row, columns, rows);
+        if (retained && longOutlineDash)
+        { context.Unsupported("The inherited dashed annotation outline is retained on this note. Edits to the named graphic style do not update the XLSX note."); }
         if (retained && solidOutline && !nativeOutlineColor)
         { context.Unsupported("A nonblack solid annotation outline has no qualified Excel mapping; the native outline uses its default color."); }
         if (retained && declaredPaint.Fill == "none")

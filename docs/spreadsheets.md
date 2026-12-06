@@ -1743,6 +1743,11 @@ require loss permission. With multiple notes on a cell, only the first survives.
   Stroke opacity has its own diagnostic. Disabled outlines leave visibility and
   shadows independent. VML shadows use Cartesian points. Excel rounds shadow
   opacity to a 16-bit fraction. Calc can ignore shadows.
+  With loss permission, an existing note can retain an inherited 8:3 dash on a
+  positive-width black outline under Calc's named `Note` graphic style with a local
+  start-marker reset. The outline stays editable per note. Changes to the named style
+  no longer propagate. Excel saves the dash as `longDash`, which pinned Calc reopens
+  as solid.
 - **Markers.** Styles exclusive to existing notes keep solid black stroke and start marker
   pairs. A zero-width stroke supports a 2.10 mm block or 3.50 mm diamond. A 0.35 mm
   stroke supports a 2.10 mm block. A 0.80 mm stroke supports a 2.40 mm block or
