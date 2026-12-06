@@ -811,8 +811,9 @@ internal sealed partial class OpenFormula
             && IsLocalCriteriaVector(secondArea, out var secondHeight) && secondHeight == height
             && IsLocalCriteriaVector(thirdArea, out var thirdHeight) && thirdHeight == height
             && (offset == 0 || IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height);
-        var area = !columns && AlignedCriteriaArea(firstArea, thirdArea) is not null
-            ? AlignedOrderedCriteriaArea(call, offset, allowQualified: false) : null;
+        var allowQualified = call.Name is MinIfs or MaxIfs;
+        var area = !columns && AlignedCriteriaArea(firstArea, thirdArea, allowQualified) is not null
+            ? AlignedOrderedCriteriaArea(call, offset, allowQualified) : null;
         if (!columns && area is null) { return null; }
 
         return TryCompileLiveOrderedCriteriaGroup(call, offset, values, first, second, (TokenText(thirdArea), third), area, bindAreaCoordinates: false);
@@ -935,7 +936,8 @@ internal sealed partial class OpenFormula
             expression = $"IF({calc},{native},{expression})";
         }
         var qualifiedExtremum = call.Name is (MinIfs or MaxIfs)
-            && (values.Contains('!') || firstRange.Contains('!') || secondRange.Contains('!'));
+            && (values.Contains('!') || firstRange.Contains('!') || secondRange.Contains('!')
+                || third is { } pair && pair.Range.Contains('!'));
         var lengthLimit = bindAreaCoordinates || qualifiedExtremum
             ? MaxFormulaLength - CriteriaExcelSaveLengthAllowance : MaxFormulaLength;
         if (expression.Length > lengthLimit)

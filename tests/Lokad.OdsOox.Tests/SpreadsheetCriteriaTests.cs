@@ -1064,6 +1064,41 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("""COM.MICROSOFT.MINIFS(['Output values'.G5:.I7];['First keys'.D5:.F7];">="&N([.J2]);['Second keys'.B9:.D11];"<"&N([.J3]);['Third''s keys'.L3:.N5];">="&N([.J4]))""", true)]
+    [InlineData("""COM.MICROSOFT.MAXIFS([.G5:.I7];[.D5:.F7];">="&N([.J2]);[.B9:.D11];"<"&N([.J3]);['Third''s keys'.L3:.N5];">="&N([.J4]))""", true)]
+    [InlineData("""COM.MICROSOFT.MINIFS(['Output values'.G5:.I7];['First keys'.D5:.F7];">="&N([.J2]);['Second keys'.B9:.D11];"<"&N([.J3]);['Third''s keys'.L3:.M5];">="&N([.J4]))""", false)]
+    [InlineData("""COM.MICROSOFT.MAXIFS(['Output values'.G5:.I7];['First keys'.D5:.F7];">="&N([.J2]);['Second keys'.B9:.D11];"<"&N([.J3]);['Third''s keys'.L3:.N5];">="&N(['Third''s keys'.J4]))""", false)]
+    public async Task CalcThreeOrderedExtremaKeepQualifiedAlignedAreasLive(string source, bool live)
+    {
+        var cell = SpreadsheetFormulaTests.Cell("of:=" + source, "float", "999");
+        using var input = SpreadsheetFormulaTests.Input(cell, "", "First keys", "Second keys", "Third's keys", "Output values");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var result = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", result.Element(S + "v")?.Value);
+        if (!live)
+        {
+            Assert.Null(result.Element(S + "f"));
+            return;
+        }
+
+        Assert.Contains("retains three live ordered criteria", Assert.Single(sink.Diagnostics).Message);
+        var formula = Assert.IsType<XElement>(result.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains("=ROWS('Third''s keys'!L3:N5)", formula.Value);
+        Assert.Contains("=COLUMNS('Third''s keys'!L3:N5)", formula.Value);
+        Assert.Contains("MATCH(1,--ISERROR(_xlpm.val),0)", formula.Value);
+        Assert.Contains("ISREF(J4)", formula.Value);
+        Assert.True(formula.Value.Length <= 8096);
+    }
+
+    [Theory]
     [InlineData("COUNTIFS", "", false)]
     [InlineData("SUMIFS", "[.A2:.A9];", true)]
     public Task CalcKeepsThreeOrderedThresholdsLive(string name, string values, bool sum)
