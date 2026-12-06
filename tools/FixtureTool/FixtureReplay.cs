@@ -45,10 +45,22 @@ internal static class FixtureReplay
             source.Position = 0;
             var diagnostics = new Diagnostics();
             var conversion = await FixtureConversion.RunAsync(source, job.Target, job.Family, job.Policy, diagnostics);
-            var validation = conversion.Failure is null ? TargetValidation.Validate(job.Target) : null;
+            string? targetHash = null;
+            IReadOnlyList<string>? validation = null;
+            if (conversion.Failure is null)
+            {
+                using var target = File.OpenRead(job.Target);
+                targetHash = Convert.ToHexStringLower(SHA256.HashData(target));
+                var previous = observations.Count > 0 ? observations[^1] : null;
+                // Adjacent policies often emit the same package. Validate its exact bytes once.
+                validation = previous is { ValidationErrors: { } checkedErrors }
+                    && previous.Source == job.Source && previous.SourceSha256 == sourceHash
+                    && previous.OutputBytes == conversion.OutputBytes && previous.TargetSha256 == targetHash
+                    ? checkedErrors : TargetValidation.Validate(job.Target);
+            }
             var observed = new Observation(job.Source, Path.GetFileName(job.Target),
                 job.Policy == UnsupportedContentHandling.Strict ? "strict" : "lossy", sourceHash,
-                conversion.Failure is null ? Sha256(job.Target) : null, conversion.ExitCode, conversion.Failure?.ToString(),
+                targetHash, conversion.ExitCode, conversion.Failure?.ToString(),
                 job.ExpectedFailure?.ToString(), diagnostics.Values, validation is null ? null : validation.Count == 0 ? 0 : 1,
                 validation, conversion.OutputBytes, conversion.EstimatedPeakBytes);
             observations.Add(observed);
