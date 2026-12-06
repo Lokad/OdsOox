@@ -584,6 +584,79 @@ public sealed class LineHeightTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NamedExactHeightFollowsTheStyleInFixedWidthCells(bool fixedWidth)
+    {
+        const string body = """
+            <text:p text:style-name="Pitch">body owner<text:line-break/>body next</text:p>
+            <table:table table:style-name="Grid">
+              <table:table-column table:style-name="Column"/><table:table-column table:style-name="Column"/>
+              <table:table-row>
+                <table:table-cell>
+                  <text:p text:style-name="Pitch">cell owner<text:line-break/>owner next</text:p>
+                  <text:p text:style-name="Child">cell child</text:p>
+                </table:table-cell>
+                <table:table-cell>
+                  <text:p text:style-name="Peer">cell peer</text:p>
+                  <text:p text:style-name="Equal">explicit equal</text:p>
+                  <text:p text:style-name="Normal">explicit reset</text:p>
+                </table:table-cell>
+              </table:table-row>
+            </table:table>
+            """;
+        var grid = fixedWidth ? """style:width="4in" table:align="center" """ : """style:width="4in" table:align="margins" """;
+        var column = fixedWidth ? """style:column-width="2in" """ : """style:column-width="2in" style:rel-column-width="1*" """;
+        using var source = TextDocumentConversionTests.Package(body, $"""
+            <style:style style:name="Grid" style:family="table"><style:table-properties {grid}/></style:style>
+            <style:style style:name="Column" style:family="table-column"><style:table-column-properties {column}/></style:style>
+            <style:style style:name="Equal" style:family="paragraph" style:parent-style-name="Pitch">
+              <style:paragraph-properties fo:line-height="24pt"/>
+            </style:style>
+            <style:style style:name="Normal" style:family="paragraph" style:parent-style-name="Pitch">
+              <style:paragraph-properties fo:line-height="100%"/>
+            </style:style>
+            """, """
+            <office:styles>
+              <style:style style:name="Pitch" style:family="paragraph">
+                <style:paragraph-properties fo:line-height="24pt"/>
+              </style:style>
+              <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Pitch"/>
+              <style:style style:name="Peer" style:family="paragraph">
+                <style:paragraph-properties fo:line-height="30pt"/>
+              </style:style>
+            </office:styles>
+            <office:automatic-styles>
+              <style:page-layout style:name="Layout">
+                <style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in"
+                    fo:margin-left="1in" fo:margin-right="1in"/>
+              </style:page-layout>
+            </office:automatic-styles>
+            <office:master-styles><style:master-page style:name="Page" style:page-layout-name="Layout"/></office:master-styles>
+            """);
+        var output = await TextDocumentConversionTests.ConvertBytes(source);
+        await Inspect(output, _ => { });
+        using var zip = new ZipArchive(new MemoryStream(output));
+        var styles = Read(zip, "word/styles.xml");
+        var owner = FindStyle(styles, "Pitch");
+        var child = FindStyle(styles, "Child");
+        var peer = FindStyle(styles, "Peer");
+        Assert.Equal("480", Line(owner));
+        Assert.Null(Line(child));
+        Assert.Equal("600", Line(peer));
+        Assert.Equal((string?)owner.Attribute(W + "styleId"), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+
+        var document = Read(zip, "word/document.xml");
+        var selected = document.Descendants(W + "p").Where(p => p.Descendants(W + "t").Any()).ToArray();
+        Assert.Equal(new[] { null, fixedWidth ? null : "480", fixedWidth ? null : "480", fixedWidth ? null : "600", "480", "240" },
+            selected.Select(Line));
+        Assert.Equal((string?)child.Attribute(W + "styleId"), (string?)selected[2].Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val"));
+        Assert.Equal("auto", (string?)selected[^1].Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "lineRule"));
+
+        static string? Line(XElement owner) => (string?)owner.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "line");
+    }
+
+    [Theory]
     [InlineData("footnote", "footnotes")]
     [InlineData("endnote", "endnotes")]
     public Task NamedExactHeightRemainsEditableInDirectNoteContinuations(string note, string part) =>

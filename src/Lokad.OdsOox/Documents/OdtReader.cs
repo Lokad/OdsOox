@@ -850,8 +850,14 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 || definition.InheritsNamedLine && nativeBase.LineSpacing == minimum)
             && markFont is null && layouts.SingleSection && layouts.Final?.Page.LinePitch is null
             && TextStyles.SupportsNamedLineGeometry(format);
+        var inheritsNamedCellLine = ordinaryCell && !pages.HasUnmappedPageWritingMode && markFont is null
+            && layouts.SingleSection && layouts.Final?.Page.LinePitch is null
+            && format.Paragraph.LineSpacing is { Rule: WordLineSpacingRule.Exact, HasCompetingLeading: false } cellLine
+            && nativeBase.LineSpacing == cellLine && definition is { Key.Scope: TextStyleScope.Named, HasNamedFixedLineChain: true }
+            && (definition.Patch.Paragraph.LineSpacing == cellLine
+                || definition.InheritsNamedLine && definition.Patch == WordStyleFormat.Empty);
         var inheritsNamedNoteMargins = false;
-        var inheritsNamedLine = inheritsNamedMinimum
+        var inheritsNamedLine = inheritsNamedMinimum || inheritsNamedCellLine
             || ordinaryNoteContinuation && !pages.HasUnmappedPageWritingMode && markFont is null && layouts.Final?.Page.LinePitch is null
                 && nativeBase.LineSpacing == format.Paragraph.LineSpacing && styles.UseNamedNoteLine(definition, format, out inheritsNamedNoteMargins)
             || (ordinaryBody || ordinaryTextBox) && format.Paragraph.LineSpacing is { } namedLine

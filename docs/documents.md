@@ -445,6 +445,7 @@ on save.
 | --- | --- |
 | Fixed and proportional in body paragraphs | Eligible named styles and top-margin-only automatic children keep fixed, 50–100% and above-single heights. Automatic children setting only both vertical margins keep fixed height. Adding `style:contextual-spacing="false"` keeps above-single spacing. |
 | Fixed through named descendants | A master-style group keeps plain named descendants live in ordinary body paragraphs and on later style application, including paired vertical margins with contextual spacing off. |
+| Fixed in cells | Direct named owners and plain named children keep exact height in eligible fixed-width cells in a single section without a line grid. Local height overrides and resets stay direct. |
 | Minimum | Direct named styles in ordinary single-section body paragraphs without a line grid. Master-style groups support a plain child one or two links away, with an editable plain intermediate if present. Named children qualify in ordinary paragraphs of active auto-height default headers/footers without a separate body gap. |
 | Fixed in drawings | Fixed run-through frames with explicit paragraph-relative offsets. Automatic children setting only both vertical margins and contextual spacing off qualify there and for fixed bottom-to-baseline inline frames in ordinary paragraphs with normal line spacing and zero outer margins and offsets. Top-to-baseline uses an unraised Word run with four explicitly zero outer margins. |
 
