@@ -472,9 +472,8 @@ internal sealed partial class OpenFormula
         var columns = IsLocalCriteriaVector(firstArea, out var height)
             && IsLocalCriteriaVector(secondArea, out var secondHeight) && secondHeight == height
             && (count || IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height);
-        var allowQualified = count || call.Name is "SUMIFS" or "AVERAGEIFS";
-        var bounds = columns ? null : AlignedCriteriaArea(firstArea, secondArea, allowQualified);
-        if (!columns && (bounds is null || !count && !IsBoundedAlignedCriteriaArea(firstArea, call.Arguments[0], allowQualified)))
+        var bounds = columns ? null : AlignedCriteriaArea(firstArea, secondArea, allowQualified: true);
+        if (!columns && (bounds is null || !count && !IsBoundedAlignedCriteriaArea(firstArea, call.Arguments[0], allowQualified: true)))
         { return null; }
 
         var equality = ReadBareNumericCriterion(call, offset + 1, allowQualified: true);
@@ -488,9 +487,10 @@ internal sealed partial class OpenFormula
         var secondRange = TokenText(call.Arguments[offset + 2]);
         var (exactRange, orderedRange) = equalityFirst ? (firstRange, secondRange) : (secondRange, firstRange);
         var qualifiedValueReduction = !count && (basis.Contains('!') || firstRange.Contains('!') || secondRange.Contains('!'));
+        var compactBindings = qualifiedValueReduction && call.Name is "SUMIFS" or "AVERAGEIFS";
         var reduction = count && columns
             ? CompileMixedLiveNumericCount(exactRange, exact.Input, orderedRange, ordered)
-            : CompileMixedLiveNumericReduction(call.Name, basis, exactRange, exact.Input, orderedRange, ordered, bounds, qualifiedValueReduction);
+            : CompileMixedLiveNumericReduction(call.Name, basis, exactRange, exact.Input, orderedRange, ordered, bounds, compactBindings);
         var size = $"ROWS({firstRange})=ROWS({secondRange})";
         if (!columns)
         {

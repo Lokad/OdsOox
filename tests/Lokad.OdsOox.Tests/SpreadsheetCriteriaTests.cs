@@ -1006,7 +1006,12 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("""COUNTIFS([.B13:.D15];">="&N(['Param''s window'.B2]);[.F13:.H15];"<="&N(['Second inputs'.C3]))""", null, null, "dynamic criteria are omitted")]
     [InlineData("""SUMIFS([.K13:.L15];[.B13:.D15];N(['Param''s window'.B2]);[.F13:.H15];"<="&N(['Second inputs'.C3]))""", null, null, "Multiple-criteria ranges must have identical")]
     [InlineData("""IFERROR(SUMIFS([.K13:.M15];[.B13:.D15];N(['Param''s window'.B2]);[.F13:.H15];"<="&N(['Second inputs'.C3]));42)""", null, null, "dynamic criteria are omitted")]
-    [InlineData("""COM.MICROSOFT.MINIFS(['Value ledger'.K13:.M15];[.B13:.D15];N(['Param''s window'.B2]);[.F13:.H15];"<="&N(['Second inputs'.C3]))""", null, null, "dynamic criteria are omitted")]
+    [InlineData("""COM.MICROSOFT.MINIFS(['Value ledger'.K13:.M15];[.B13:.D15];N(['Param''s window'.B2]);[.F13:.H15];"<="&N(['Second inputs'.C3]))""", "'Param''s window'!B2", "'Second inputs'!C3", null)]
+    [InlineData("""COM.MICROSOFT.MAXIFS(['Value ledger'.G5:.I7];['Right''s keys'.B9:.D11];">="&N(['Second inputs'.C3]);['Left keys'.D5:.F7];N(['Param''s window'.B2]))""", "'Second inputs'!C3", "'Param''s window'!B2", null)]
+    [InlineData("""COM.MICROSOFT.MINIFS([.D6:.D8];['Left keys'.B6:.B8];N([.H2]);['Right''s keys'.C6:.C8];"<"&N([.H3]))""", "H2", "H3", null)]
+    [InlineData("""COM.MICROSOFT.MAXIFS(['Value ledger'.G5:.I7];['Left keys'.D5:.F7];N(['Param''s window'.B2]);['Right''s keys'.B9:.C11];">="&N(['Second inputs'.C3]))""", null, null, "dynamic criteria are omitted")]
+    [InlineData("""IFERROR(COM.MICROSOFT.MINIFS(['Value ledger'.G5:.I7];['Left keys'.D5:.F7];N(['Param''s window'.B2]);['Right''s keys'.B9:.D11];">="&N(['Second inputs'.C3]));42)""", null, null, "dynamic criteria are omitted")]
+    [InlineData("""COM.MICROSOFT.MINIFS(['Value ledger'.G5:.G5];['Left keys'.D5:.D5];N(['Param''s window'.B2]);['Right''s keys'.B9:.B9];">="&N(['Second inputs'.C3]))""", null, null, "dynamic criteria are omitted")]
     public async Task CalcKeepsMixedNumericThresholdsOnWorkbookSheets(string source, string? first, string? last, string? unsupported)
     {
         var cell = SpreadsheetFormulaTests.Cell("of:=" + source, "float", "999");
