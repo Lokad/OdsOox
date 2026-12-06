@@ -186,9 +186,9 @@ names keep their roles.
 
 Declared Writer styles keep these properties editable in ordinary body text.
 
-- Applied Heading 1–9 styles with no visible numbering inherit the Heading Western
-  face in unstyled text. Local heading sizes, outline levels and explicit faces
-  remain independent.
+- Applied Heading 1–9 styles with no visible numbering and centered Title or
+  Subtitle styles inherit the Heading Western face in unstyled text. Local sizes,
+  outline levels and explicit faces remain independent.
 - Text body indent inherits the Body Text Western face in unstyled text if the
   declared style has no local run formatting. Directly styled text and East Asian
   and complex-script runs use explicit formatting.

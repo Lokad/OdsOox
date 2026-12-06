@@ -1092,21 +1092,29 @@ internal sealed class TextStyles : IDisposable
         return true;
     }
 
-    public bool UseWriterHeadingFace(TextStyleDefinition? definition, WordStyleFormat format)
+    public bool UseWriterHeadingFace(TextStyleDefinition? definition, WordStyleFormat format, bool title)
     {
         if (definition is not { StylesDocument: true, Key: { Scope: TextStyleScope.Named, Paragraph: true },
                 Parent: "Heading", Next: WriterBodyTextStyle.SourceKey, FontAliases.Latin: null, Patch.Run.Font: null }
-            || definition.Patch.DefaultOutline is not (>= 1 and <= 9) || definition.Key.Name is not { Length: 12 } name
-            || !name.StartsWith("Heading_20_", StringComparison.Ordinal) || name[^1] - '0' != definition.Patch.DefaultOutline
-            || definition.DisplayName != "Heading " + name[^1] || !WordName(definition).Equals(definition.DisplayName, StringComparison.Ordinal)
+            || !(title ? IsTitleRole(definition, format) : IsHeadingRole(definition, format))
             || format is not { ControlsLayout: false, ListStyle: null, Paragraph: { Borders: null,
                 Direction: not ParagraphDirection.RightToLeft }, Run.Font: { Length: > 0 and <= 31 } font }
-            || format.Paragraph.OutlineLevel != definition.Patch.DefaultOutline - 1
             || LookupNamed(true, "Heading") is not { StylesDocument: true, Parent: WriterBodyTextStyle.StandardName } owner
             || WordName(owner) != "Heading" || ParagraphFormat(owner).Run.Font != font)
         { return false; }
         definition.UsesInheritedWriterHeadingFace = true;
         return true;
+
+        bool IsTitleRole(TextStyleDefinition style, WordStyleFormat resolved)
+            => style.Key.Name is ("Title" or "Subtitle") && WordName(style) == style.Key.Name
+                && style.Patch.Run.Size is { Relative: false }
+                && resolved is { DefaultOutline: null, Paragraph: { OutlineLevel: null, Alignment: "center" } };
+
+        bool IsHeadingRole(TextStyleDefinition style, WordStyleFormat resolved)
+            => style.Patch.DefaultOutline is >= 1 and <= 9 && style.Key.Name is { Length: 12 } name
+                && name.StartsWith("Heading_20_", StringComparison.Ordinal) && name[^1] - '0' == style.Patch.DefaultOutline
+                && style.DisplayName == "Heading " + name[^1] && WordName(style).Equals(style.DisplayName, StringComparison.Ordinal)
+                && resolved.Paragraph.OutlineLevel == style.Patch.DefaultOutline - 1;
     }
 
     public bool InheritsWriterCaptionFace(TextStyleDefinition? definition, WordStyleFormat format)

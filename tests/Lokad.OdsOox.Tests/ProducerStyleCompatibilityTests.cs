@@ -154,6 +154,77 @@ public sealed class ProducerStyleCompatibilityTests
     }
 
     [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, "DejaVu Serif")]
+    public async Task CenteredWriterTitleRolesInheritHeadingFaceUnlessTheSubtitleOwnsIt(bool localSubtitle, string? subtitleFace)
+    {
+        var local = localSubtitle ? " fo:font-family=\"DejaVu Serif\"" : "";
+        var styles = $$"""
+            <office:styles>
+              <style:style style:name="Standard" style:family="paragraph"/>
+              <style:style style:name="Heading" style:family="paragraph" style:parent-style-name="Standard"
+                           style:next-style-name="Text_20_body">
+                <style:text-properties fo:font-family="Arial" fo:font-size="14pt" style:font-family-asian="DejaVu Sans"/>
+              </style:style>
+              <style:style style:name="Text_20_body" style:display-name="Text body" style:family="paragraph"
+                           style:parent-style-name="Standard"/>
+              <style:style style:name="Title" style:family="paragraph" style:parent-style-name="Heading"
+                           style:next-style-name="Text_20_body">
+                <style:paragraph-properties fo:text-align="center"/>
+                <style:text-properties fo:font-size="28pt" fo:font-weight="bold"/>
+              </style:style>
+              <style:style style:name="Subtitle" style:family="paragraph" style:parent-style-name="Heading"
+                           style:next-style-name="Text_20_body">
+                <style:paragraph-properties fo:text-align="center" fo:margin-top="3pt"/>
+                <style:text-properties fo:font-size="18pt"{{local}}/>
+              </style:style>
+            </office:styles>
+            """;
+        const string spans = """
+            <style:style style:name="T1" style:family="text">
+              <style:text-properties fo:font-family="Liberation Mono" fo:font-size="13pt"/>
+            </style:style>
+            """;
+        using var source = Package("""
+            <text:p text:style-name="Title">Heading face <text:span text:style-name="T1">direct</text:span></text:p>
+            <text:p text:style-name="Subtitle">Subtitle face</text:p>
+            """, spans, styles);
+        MetadataTestPackages.WithMetadata(source, WriterGenerator);
+        await TextDocumentHeadingTests.Inspect(await ConvertBytes(source), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var definitions = Read(zip, "word/styles.xml").Descendants(W + "style").ToArray();
+            var heading = definitions.Single(style => (string?)style.Element(W + "name")?.Attribute(W + "val") == "Heading");
+            var title = definitions.Single(style => (string?)style.Element(W + "name")?.Attribute(W + "val") == "Title");
+            var subtitle = definitions.Single(style => (string?)style.Element(W + "name")?.Attribute(W + "val") == "Subtitle");
+            foreach (var role in new[] { title, subtitle })
+            {
+                Assert.Equal((string?)heading.Attribute(W + "styleId"), (string?)role.Element(W + "basedOn")?.Attribute(W + "val"));
+                Assert.Equal("center", (string?)role.Element(W + "pPr")?.Element(W + "jc")?.Attribute(W + "val"));
+            }
+            Assert.Equal("60", (string?)subtitle.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "before"));
+            AssertFont(title, null, "56");
+            AssertFont(subtitle, subtitleFace, "36");
+            var paragraphs = Read(zip, "word/document.xml").Descendants(W + "p").ToArray();
+            Assert.Equal(new[] { "Heading face direct", "Subtitle face" }, paragraphs.Select(Text));
+            Assert.Collection(paragraphs.SelectMany(paragraph => paragraph.Elements(W + "r")),
+                run => AssertFont(run, null, "56"),
+                run => AssertFont(run, "Liberation Mono", "26"),
+                run => AssertFont(run, subtitleFace, "36"));
+        });
+
+        static void AssertFont(XElement carrier, string? western, string halfPoints)
+        {
+            var run = carrier.Element(W + "rPr");
+            var fonts = run?.Element(W + "rFonts");
+            Assert.Equal(western, (string?)fonts?.Attribute(W + "ascii"));
+            Assert.Equal(western, (string?)fonts?.Attribute(W + "hAnsi"));
+            Assert.Equal("DejaVu Sans", (string?)fonts?.Attribute(W + "eastAsia"));
+            Assert.Equal(halfPoints, (string?)run?.Element(W + "sz")?.Attribute(W + "val"));
+        }
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("""<text:h text:outline-level="10" text:style-name="Heading_20_10">tenth</text:h>""")]
     [InlineData("""<text:p text:style-name="Heading_20_10">tenth</text:p>""")]

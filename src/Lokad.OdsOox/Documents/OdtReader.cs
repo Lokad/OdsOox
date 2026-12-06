@@ -1029,12 +1029,14 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 paragraph.UseNamedParagraphFace(usesStandardAsianFace, usesStandardComplexSize, usesStandardKerning,
                     definition?.UsesInheritedWriterQuotationSize == true);
             }
+            else if (styles.UseWriterHeadingFace(definition, format, title: true))
+            { paragraph.UseNamedParagraphFace(false, false, false, false); }
             else if (styles.InheritsWriterBodyFace(definition, format) || styles.InheritsWriterPreformattedFace(definition, format))
             { paragraph.UseNamedBodyFace(); }
         }
         else if (ordinaryBlock && plannedLayout && noteBody is null && xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "h")
             && (list is null || list is { VisibleLabel: false, Layout: { Left: 0, FirstLine: 0, Tab: null } })
-            && markFont is null && HasWriterBuiltInStyleProfile && styles.UseWriterHeadingFace(definition, format))
+            && markFont is null && HasWriterBuiltInStyleProfile && styles.UseWriterHeadingFace(definition, format, title: false))
         { paragraph.UseNamedParagraphFace(false, false, false, false); }
         TrackLineHeightSettings(paragraph, continuation.Format.Run, continuation.MarkFont?.Font,
             continuation.List?.VisibleLabel == true || continuation.HasHiddenMark || revision is not null);
