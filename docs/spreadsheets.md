@@ -1828,6 +1828,7 @@ group cell as base. Same-row TIME bounds also track copies. Calc supports the
 | Above-right and below-left, outside a multi-row default-calendar Calc A1 group | Either | Either |
 | Both above a multi-row group in the caller's column | Allow, or deny in default-calendar Calc A1 | Deny, or allow in default-calendar Calc A1 |
 | Both below a multi-row group in the caller's column, default-calendar Calc A1 | Either | Either |
+| Above and below a multi-row group in the caller's column, with disjoint group and translated bound ranges | Calc A1 DATE or TIME, either calendar and blank policy, with loss permission | Same as `between` |
 | Opposite sides of a multi-column group on the base row | Allow. Calc DATE in A1 mode also permits denial. | Calc A1, either blank policy, with both translated bound ranges outside the group. TIME qualifies in either calendar. Default-calendar DATE needs multiple rows. The 1904 DATE profile also supports multi-cell groups. |
 | Same row, same side of a multi-column TIME group, with disjoint group and translated bound ranges | Calc A1, either calendar and blank policy | Calc A1, either calendar and blank policy |
 | Same row, same side of a multi-column DATE group, with disjoint group and translated bound ranges | | 1904 Calc A1, either blank policy and bound order. Requires loss permission. Excel validation after edits remains unverified. |
@@ -1839,8 +1840,9 @@ row or column span if both translated ranges stay outside the group. In native
 below a multi-row group, with translated ranges outside it, in either order
 and with either blank policy.
 Tracked bounds treat blanks and errors as zero, reject numbers against text and
-retain fractional DATE days. Editors can differ on text and errors, including
-whether stored errors qualify.
+retain fractional DATE days. Excel validation after edits to the rules with
+bounds above and below the group remains unverified. Editors can differ on text
+and errors, including whether stored errors qualify.
 
 With automatic calculation, singleton DATE and TIME rules can use one fixed
 axis and the caller's coordinate on the other, following the destination sheet

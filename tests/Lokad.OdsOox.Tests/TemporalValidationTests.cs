@@ -1682,6 +1682,66 @@ public sealed class TemporalValidationTests
     }
 
     [Theory]
+    [InlineData("date", false, "between", true, 3, ".J16", ".J6", true)]
+    [InlineData("date", true, "notBetween", false, 3, ".J6", ".J16", true)]
+    [InlineData("time", false, "notBetween", true, 2, ".J16", ".J6", true)]
+    [InlineData("time", true, "between", false, 2, ".J6", ".J16", true)]
+    [InlineData("date", true, "notBetween", false, 3, ".J6", ".J12", false)]
+    [InlineData("time", false, "between", true, 1, ".J6", ".J16", false)]
+    public async Task CalcTemporalIntervalsTrackDisjointBoundsAboveAndBelowTheGroup(string kind, bool date1904,
+        string operation, bool allow, int height, string first, string second, bool tracked)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        const string warning = "validation keeps the bounds above and below the group editable.";
+        var predicate = operation == "between" ? "-is-between" : "-is-not-between";
+        var rule = Rule("Interval", kind, $"{predicate}([{first}],[{second}])", allow ? "true" : "false", "Entry.J10");
+        var rows = $"""
+            <table:table-row table:number-rows-repeated="9"/>
+            <table:table-row table:number-rows-repeated="{height}">
+              <table:table-cell table:number-columns-repeated="9"/>
+              <table:table-cell table:number-columns-repeated="2" table:content-validation-name="Interval"/>
+            </table:table-row>
+            """;
+        using var source = SpreadsheetStyleTests.Package("", "", (date1904 ? epoch : "") + $"<table:content-validations>{rule}</table:content-validations>"
+            + SpreadsheetValidationTests.Table(rows));
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var strict = new MemoryStream();
+        var strictRun = SpreadsheetConverter.ConvertAsync(source, strict, new(UnsupportedContentHandling.Strict),
+            budget, strictSink, CancellationToken.None);
+        if (tracked)
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() => strictRun);
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Contains(strictSink.Diagnostics, d => d.Cell == "J10" && d.Message.Contains(warning, StringComparison.Ordinal));
+        }
+        else { await strictRun; }
+
+        source.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(tracked, sink.Diagnostics.Any(d => d.Cell == "J10" && d.Message.Contains(warning, StringComparison.Ordinal)));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var validation = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+        Assert.Equal(kind, (string?)validation.Attribute("type"));
+        Assert.Equal(operation, (string?)validation.Attribute("operator"));
+        if (tracked) { Assert.Equal(allow ? "1" : "0", (string?)validation.Attribute("allowBlank")); }
+        Assert.All(validation.Elements(), formula =>
+        {
+            Assert.Equal(tracked, formula.Value.Contains("_OdsOox.T", StringComparison.Ordinal));
+            Assert.InRange(formula.Value.Length + 1, 1, 255);
+        });
+        if (tracked)
+        {
+            var helpers = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml").Descendants(ns + "v");
+            Assert.Equal(["R[-4]C[0]", "R[6]C[0]"], helpers.Select(q => q.Value));
+        }
+    }
+
+    [Theory]
     [InlineData(".C6", ".G6", false, 3, true)]
     [InlineData(".G6", ".C6", true, 3, true)]
     [InlineData(".R6", ".N6", false, 3, true)]

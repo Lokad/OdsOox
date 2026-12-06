@@ -165,6 +165,13 @@ internal sealed partial class SpreadsheetValidations
                 || IsCrossedCornerTemporalPair(lower, upper) || IsCrossedCornerTemporalPair(upper, lower));
     }
 
+    private bool IsVerticalStraddle(string type, ValidationOperand first, ValidationOperand second)
+        => type is "date" or "time" && calcProducer && !formulas.UsesR1C1StringReferences
+            && (formulas.DateCalendarSupported || formulas.Date1904)
+            && first is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Column: 0, Row: not 0 } a }
+            && second is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Column: 0, Row: not 0 } b }
+            && (a.Row < 0) != (b.Row < 0);
+
     private bool IsSameRowTimeInterval(string type, string operation,
         ValidationOperand first, ValidationOperand second)
     {
@@ -220,13 +227,20 @@ internal sealed partial class SpreadsheetValidations
             && (first.Row < 0 && second.Row < 0 || first.Row > 0 && second.Row > 0);
 
     public (string Lower, string Upper)? GroupedTemporalBounds(ValidationCondition condition, ValidationRange binding,
-        string sheet, string blankBound, out bool sameSideDate1904)
+        string sheet, string blankBound, out string? warning)
     {
-        sameSideDate1904 = false;
+        warning = null;
         if (condition is not { GroupedTemporalOrigin: { } origin, First: LocalValidationOperand first, Second: LocalValidationOperand second }
             || origin.Row != binding.FirstRow || origin.Column != binding.FirstColumn
             || !origin.Sheet.Equals(sheet, StringComparison.OrdinalIgnoreCase))
         { return null; }
+        var verticalStraddle = IsVerticalStraddle(condition.Type, first, second);
+        if (verticalStraddle)
+        {
+            if (first.Offset.Row > second.Offset.Row) { (first, second) = (second, first); }
+            var height = binding.LastRow - binding.FirstRow;
+            if (height == 0 || first.Offset.Row >= -height || second.Offset.Row <= height) { return null; }
+        }
         var verticalDate1904 = false;
         var horizontalDate1904 = false;
         var horizontalSameSideDate1904 = false;
@@ -237,7 +251,7 @@ internal sealed partial class SpreadsheetValidations
             horizontalSameSideDate1904 = condition.Operator == "notBetween" && IsSameSideRowTemporalPair(first.Offset, second.Offset);
             horizontalDate1904 = horizontalSameSideDate1904
                 || IsOpposedSameRowNotBetween(first.Offset, second.Offset, condition.Operator);
-            if (!verticalDate1904 && !horizontalDate1904
+            if (!verticalStraddle && !verticalDate1904 && !horizontalDate1904
                 && !IsOpposedSameRowTemporalInterval(first.Offset, second.Offset, condition.Operator))
             { return null; }
             if (verticalDate1904 && first.Offset.Row > second.Offset.Row) { (first, second) = (second, first); }
@@ -307,7 +321,15 @@ internal sealed partial class SpreadsheetValidations
         temporalSheet ??= ReserveTemporalSheetName();
         if (addLower) { AddAddress(lower, lowerRow); }
         if (addUpper) { AddAddress(upper, upperRow); }
-        sameSideDate1904 = horizontalSameSideDate1904;
+        if (horizontalSameSideDate1904)
+        {
+            warning = "This Calc 1904 DATE exclusion interval keeps both same-side bounds editable. Excel's validation decisions after edits to the rule or its bounds have not been qualified.";
+        }
+        else if (verticalStraddle)
+        {
+            warning = "This Calc " + condition.Type.ToUpperInvariant()
+                + " validation keeps the bounds above and below the group editable. Excel's validation decisions after edits to the rule or its bounds have not been qualified.";
+        }
         return (lowerFormula, upperFormula);
 
         void AddAddress(TemporalAddress address, int row)

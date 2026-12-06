@@ -274,18 +274,15 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             }
             finally { context.Cell = previous; }
         }
-        var sameSideDate1904 = false;
+        string? groupedTemporalWarning = null;
         var groupedTemporal = fixedTimeInterval ?? recipientTemporal?.SortedBounds ?? mixedAxisTime
             ?? (recipientTemporal is null && automaticCalculation && condition.GroupedTemporalOrigin is not null
-                ? definitions.GroupedTemporalBounds(condition, range, sheet, blankBound, out sameSideDate1904) : null);
-        if (sameSideDate1904)
+                ? definitions.GroupedTemporalBounds(condition, range, sheet, blankBound, out groupedTemporalWarning) : null);
+        if (groupedTemporalWarning is not null)
         {
             var previous = context.Cell;
             context.Cell = cell;
-            try
-            {
-                context.Unsupported("This Calc 1904 DATE exclusion interval keeps both same-side bounds editable. Excel's validation decisions after edits to the rule or its bounds have not been qualified.");
-            }
+            try { context.Unsupported(groupedTemporalWarning); }
             finally { context.Cell = previous; }
         }
         // Qualified bounds check the blank policy at the recipient.
