@@ -886,8 +886,14 @@ public sealed class DocumentCommentTests
     public Task ThreeSameCellRangeRepliesPreserveOneInteriorTab()
         => CheckThreeCellRangeReplies(rootFirst: false, reverseEnds: true, tab: true);
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public Task ThreeSameCellRangeRepliesPreserveOneInteriorLineBreak(bool rootFirst, bool reverseEnds)
+        => CheckRangeReplyBindings(3, cell: true, rootFirst, reverseEnds, control: "line-break", plain: false);
+
     private static Task CheckThreeCellRangeReplies(bool rootFirst, bool reverseEnds, bool tab)
-        => CheckRangeReplyBindings(3, cell: true, rootFirst, reverseEnds, tab, plain: false);
+        => CheckRangeReplyBindings(3, cell: true, rootFirst, reverseEnds, control: tab ? "tab" : null, plain: false);
 
     [Theory]
     [InlineData(true, false)]
@@ -895,7 +901,7 @@ public sealed class DocumentCommentTests
     [InlineData(true, true)]
     [InlineData(false, true)]
     public Task OrdinaryBodyRangeRepliesPreserveThreeBindings(bool rootFirst, bool reverseEnds)
-        => CheckRangeReplyBindings(3, cell: false, rootFirst, reverseEnds, tab: false, plain: true);
+        => CheckRangeReplyBindings(3, cell: false, rootFirst, reverseEnds, control: null, plain: true);
 
     [Theory]
     [InlineData(4, true, false)]
@@ -903,7 +909,7 @@ public sealed class DocumentCommentTests
     [InlineData(6, false, false)]
     [InlineData(8, true, true)]
     public Task OrdinaryBodyRangeRepliesPreserveLargerThreadBindings(int count, bool rootFirst, bool reverseEnds)
-        => CheckRangeReplyBindings(count, cell: false, rootFirst, reverseEnds, tab: false, plain: true);
+        => CheckRangeReplyBindings(count, cell: false, rootFirst, reverseEnds, control: null, plain: true);
 
     [Theory]
     [InlineData(4, false, false)]
@@ -922,13 +928,13 @@ public sealed class DocumentCommentTests
     [InlineData(true, true, "Root", "Second")]
     [InlineData(false, false, "Reply 4", "Third", "Second", "Reply")]
     public Task OrdinaryBodyRangeRepliesPreserveIndividualResolution(bool rootFirst, bool reverseEnds, params string[] resolved)
-        => CheckRangeReplyBindings(4, cell: false, rootFirst, reverseEnds, tab: false, plain: true, resolved, RangeReplyLayout.Modern);
+        => CheckRangeReplyBindings(4, cell: false, rootFirst, reverseEnds, control: null, plain: true, resolved, RangeReplyLayout.Modern);
 
     [Theory]
     [InlineData(true, false, "Reply 4", "Second")]
     [InlineData(false, true, "Root", "Second")]
     public Task OrdinaryBodyRangeRepliesPreserveIndividualResolutionInMode14(bool rootFirst, bool reverseEnds, params string[] resolved)
-        => CheckRangeReplyBindings(4, cell: false, rootFirst, reverseEnds, tab: false, plain: true, resolved, RangeReplyLayout.Legacy);
+        => CheckRangeReplyBindings(4, cell: false, rootFirst, reverseEnds, control: null, plain: true, resolved, RangeReplyLayout.Legacy);
 
     [Theory]
     [InlineData(4, false, false)]
@@ -945,15 +951,15 @@ public sealed class DocumentCommentTests
         Assert.Contains(cell ? "resolved annotation" : "parent-name", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
     }
 
-    private static Task CheckRangeReplyBindings(int count, bool cell, bool rootFirst, bool reverseEnds, bool tab, bool plain)
-        => CheckRangeReplyBindings(count, cell, rootFirst, reverseEnds, tab, plain, [], RangeReplyLayout.Default);
+    private static Task CheckRangeReplyBindings(int count, bool cell, bool rootFirst, bool reverseEnds, string? control, bool plain)
+        => CheckRangeReplyBindings(count, cell, rootFirst, reverseEnds, control, plain, [], RangeReplyLayout.Default);
 
-    private static async Task CheckRangeReplyBindings(int count, bool cell, bool rootFirst, bool reverseEnds, bool tab, bool plain,
+    private static async Task CheckRangeReplyBindings(int count, bool cell, bool rootFirst, bool reverseEnds, string? control, bool plain,
         string[] resolved, RangeReplyLayout layout)
     {
         var authors = RangeReplyAuthors(count);
         using var source = RangeReplyPackage(authors, cell, rootFirst, reverseEnds, splitEnds: false,
-            tabMarkup: tab ? "<text:tab/>" : "", plain, resolved, layout);
+            tabMarkup: control is null ? "" : $"<text:{control}/>", plain, resolved, layout);
         await DocumentOutputAssertions.Inspect(await Convert(source), path =>
         {
             var annotations = DocumentAnnotations.Read(path);
@@ -962,7 +968,7 @@ public sealed class DocumentCommentTests
             Assert.All(annotations.Annotations, comment =>
             {
                 Assert.Equal(new DocumentPosition(0, 0), comment.Start);
-                Assert.Equal(new DocumentPosition(0, tab ? 17 : 16), comment.End);
+                Assert.Equal(new DocumentPosition(0, control is null ? 16 : 17), comment.End);
             });
             using var zip = ZipFile.OpenRead(path);
             AssertThreadLinks(zip, authors, resolved);
@@ -975,7 +981,8 @@ public sealed class DocumentCommentTests
                 Assert.Equal("14", mode.Attribute(W + "val")?.Value);
             }
             var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
-            Assert.Equal(tab ? 1 : 0, document.Descendants(W + "r").Elements(W + "tab").Count());
+            Assert.Equal(control == "tab" ? 1 : 0, document.Descendants(W + "r").Elements(W + "tab").Count());
+            Assert.Equal(control == "line-break" ? 1 : 0, document.Descendants(W + "r").Elements(W + "br").Count());
         });
     }
 
@@ -990,15 +997,32 @@ public sealed class DocumentCommentTests
     public Task ThreeSameCellRangeRepliesRejectTwoInteriorTabs()
         => CheckRangeReplyFallback(3, cell: true, splitEnds: false, tabMarkup: "<text:tab/>x<text:tab/>", plain: false);
 
-    private static async Task CheckRangeReplyFallback(int count, bool cell, bool splitEnds, string tabMarkup, bool plain)
+    [Theory]
+    [InlineData(false, "<text:line-break/>")]
+    [InlineData(true, "<text:line-break/>x<text:tab/>")]
+    [InlineData(true, "<text:line-break/>x<text:line-break/>")]
+    public Task ThreeRangeRepliesRejectUnqualifiedInteriorLineBreaks(bool cell, string markup)
+        => CheckRangeReplyFallback(3, cell, splitEnds: false, tabMarkup: markup, plain: false);
+
+    [Fact]
+    public Task ThreeResolvedSameCellRangeRepliesRejectAnInteriorLineBreak()
+        => CheckRangeReplyFallback(3, cell: true, splitEnds: false, tabMarkup: "<text:line-break/>", plain: false,
+            ["Root", "Reply", "Second", "Third"]);
+
+    private static Task CheckRangeReplyFallback(int count, bool cell, bool splitEnds, string tabMarkup, bool plain)
+        => CheckRangeReplyFallback(count, cell, splitEnds, tabMarkup, plain, []);
+
+    private static async Task CheckRangeReplyFallback(int count, bool cell, bool splitEnds, string tabMarkup, bool plain,
+        string[] resolved)
     {
         var authors = RangeReplyAuthors(count);
-        using var source = RangeReplyPackage(authors, cell, rootFirst: true, reverseEnds: false, splitEnds, tabMarkup, plain, [], RangeReplyLayout.Default);
+        using var source = RangeReplyPackage(authors, cell, rootFirst: true, reverseEnds: false, splitEnds, tabMarkup, plain, resolved, RangeReplyLayout.Default);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
         Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
-        Assert.Contains("parent-name", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
-        using var fallback = RangeReplyPackage(authors, cell, rootFirst: true, reverseEnds: false, splitEnds, tabMarkup, plain, [], RangeReplyLayout.Default);
+        Assert.Contains(resolved.Length == 0 ? "parent-name" : "resolved annotation",
+            Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        using var fallback = RangeReplyPackage(authors, cell, rootFirst: true, reverseEnds: false, splitEnds, tabMarkup, plain, resolved, RangeReplyLayout.Default);
         await DocumentOutputAssertions.Inspect(await Convert(fallback, UnsupportedContentHandling.AllowLossy, new SpreadsheetConversionTests.DiagnosticSink()), path =>
         {
             using var zip = ZipFile.OpenRead(path);

@@ -876,7 +876,7 @@ top-level paragraphs or the table cells described below.
 | Shared edge | One open named root and one open named reply share an edge. Direct plain text extends one range at the other edge. |
 | Separate replies | Up to eight open named replies inside one open named root, or two named replies with exactly one resolved in Word mode 15. Direct plain text separates replies and fills both root-only edges. |
 | Shared range | Two to eight replies. The root starts first or last. Ends follow opening order or its reverse. Two replies allow up to two direct text-only styled spans or one direct tab between plain text. Larger threads use plain text. |
-| Table cell | Direct paragraph in an unmerged, nonrepeated cell of a top-level body table. Up to three same-point replies, with the first optionally named. Up to three shared-range replies use the marker order above and up to two direct text-only styled spans. Two replies allow two direct tabs, and three replies allow one. Tabs require text on both sides and plain text between them. |
+| Table cell | Direct paragraph in an unmerged, nonrepeated cell of a top-level body table. Up to three same-point replies, with the first optionally named. Up to three shared-range replies use the marker order above and up to two direct text-only styled spans. Two replies allow up to two direct tabs. Three replies allow one direct tab. An open root and three open replies also allow one manual line break. Text surrounds each control, with plain text between two tabs. |
 
 Replies reference the root by name and ordinarily share its resolution. Mixed states
 qualify in the two-reply profile above and in a plain four-reply range. Resolved body

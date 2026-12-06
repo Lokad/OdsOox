@@ -173,7 +173,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         private bool rangeStartsWithRoot;
         private bool splitRangeStarts;
         private bool reversedRangeEnds;
-        private int tabCount;
+        private int inlineControls;
         private int styledSpans;
         private int rangeEndsRead;
         private ReplyStage stage;
@@ -276,7 +276,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                         Reset();
                         StartAnnotation(xml, comments);
                         return;
-                    case ReplyStage.FindTextAfterTab:
+                    case ReplyStage.FindTextAfterControl:
                         if (reader.NodeType == XmlNodeType.Text) { stage = ReplyStage.FindFirstEnd; return; }
                         break;
                     case ReplyStage.FindText:
@@ -285,17 +285,19 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                         if (reader.NodeType == XmlNodeType.Text) { stage = ReplyStage.FindFirstEnd; return; }
                         var sharedRangeReplies = earlierRangeReplyCount != 0 && !disjointRangeReplies;
                         if (stage == ReplyStage.FindFirstEnd && sharedRangeReplies
-                            && tabCount < (cellThread && earlierRangeReplyCount == 1 ? 2 : 1)
+                            && inlineControls < (cellThread && earlierRangeReplyCount == 1 ? 2 : 1)
                             && (cellThread || earlierRangeReplyCount == 1 && styledSpans == 0)
-                            && xml.Is(OdfPackage.Text, "tab") && reader.IsEmptyElement
-                            && xml.FirstUnsupportedAttribute() is null)
+                            && (xml.Is(OdfPackage.Text, "tab")
+                                || cellThread && !threadResolved && earlierRangeReplyCount == MaximumCellRangeReplies - 1
+                                && xml.Is(OdfPackage.Text, "line-break"))
+                            && reader.IsEmptyElement && xml.FirstUnsupportedAttribute() is null)
                         {
-                            tabCount++;
-                            stage = ReplyStage.FindTextAfterTab;
+                            inlineControls++;
+                            stage = ReplyStage.FindTextAfterControl;
                             return;
                         }
                         // Writer can include two direct styled text spans in a shared selection.
-                        if ((cellThread || sharedRangeReplies && earlierRangeReplyCount == 1 && tabCount == 0) && styledSpans < 2
+                        if ((cellThread || sharedRangeReplies && earlierRangeReplyCount == 1 && inlineControls == 0) && styledSpans < 2
                             && xml.Is(OdfPackage.Text, "span") && !reader.IsEmptyElement
                             && reader.GetAttribute("style-name", OdfPackage.Text) is { Length: > 0 }
                             && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null)
@@ -492,7 +494,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
         {
             stage = ReplyStage.FindAnnotation;
             threadResolved = mixedRangeResolution = rangeStartsWithRoot = reversedRangeEnds = splitRangeStarts = false;
-            tabCount = 0;
+            inlineControls = 0;
             styledSpans = 0;
             rangeEndsRead = 0;
             parent = reply = pendingRangeEnd = null;
@@ -511,7 +513,7 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
 
         private enum ReplyStage
         {
-            FindAnnotation, ReplyBody, FindParent, ParentBody, FindReply, FindText, FindTextAfterTab,
+            FindAnnotation, ReplyBody, FindParent, ParentBody, FindReply, FindText, FindTextAfterControl,
             FindSpanText, FindSpanEnd, FindFirstEnd, FindSecondEnd, FindEndAfterUnsharedText, FindRangeEnd
         }
     }
