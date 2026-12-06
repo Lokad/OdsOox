@@ -1112,57 +1112,43 @@ and retains `#REF!` after full deletion if the guard fits the XLSX formula limit
 | Literal conditional averages | Skip blanks, text and logicals (Calc can count logicals). Selected errors propagate. No numbers gives `#DIV/0!`. `LET` shares the match mask. |
 | `MINIFS`, `MAXIFS` | Skip blanks and text, count logicals as 1/0 and propagate selected errors. Return zero when no number or logical matches. |
 
-Calc `COUNTIF` can use `N(local cell)` for live numeric equality over a direct local
-row, column or rectangle of multiple cells. It compares numbers and logicals, skips
-blanks, text and range errors, and
-checks a criterion error before `#REF!` for a deleted range. With loss permission,
-explicit `"="&N(local cell)` in standalone `COUNTIF` over multiple cells in a
-direct local row, column or rectangle also matches text in Calc's exact numeric
-spelling. The live threshold must be an exact integer of magnitude below 2^53
-or match the binary value of a multiple of 0.01 with magnitude below 10^12. Text uses the active editor's decimal
-separator. Other live thresholds return `#N/A`.
-Unsupported areas and uses of this criterion in other functions keep the saved result.
-
-With loss permission, standalone Calc `COUNTIFS` pairs two bare `N(local cell)`
-criteria over equal-shaped direct local rows, columns or rectangles of multiple
-cells. Standalone Calc `SUMIFS`, `AVERAGEIFS`, `MINIFS` and `MAXIFS` use the same
-typed equality and require a direct local value area of the same shape. All four
-use selected numbers and logicals, skip blanks and text, and return the first
-selected error in column order. Sums and averages use compensated arithmetic.
-When no selected value is numeric or logical, sums and extrema give zero and
-averages give `#DIV/0!`. The three areas can cover up to 1,048,576 positions each.
-A matching area grown past that limit returns `#VALUE!`. Each threshold is
-checked before its own range, in reverse authored order. Excel uses
-`#VALUE!` for unequal ranges where Calc reports `Err:502`.
+Calc `COUNTIF` compares `N(local cell)` to numbers and logicals in a direct local
+row, column or rectangle of multiple cells. It skips blanks, text and range errors
+and checks a criterion error before `#REF!` for a deleted range. With loss permission,
+standalone `COUNTIF` over the same shapes can use `"="&N(local cell)` to also match
+text in Calc's exact numeric spelling. The threshold must be an exact integer of
+magnitude below 2^53 or match the binary value of a multiple of 0.01 with magnitude
+below 10^12. Text uses the active editor's decimal separator. Other thresholds
+return `#N/A`. Unsupported areas or other uses keep the saved result.
 
 An ordered live criterion joins `"<"`, `"<="`, `">"` or `">="` with `N(cell)`.
 Blank and text thresholds become zero. Comparisons use Calc's rendered precision,
 including the upper finite scientific decade, and approximate outside exact integers
 below 2^53. Excel can flush subnormal inputs to zero.
 
-| Live ordered profile | Ranges and criteria |
+| Live profile | Ranges and criteria |
 | --- | --- |
-| `COUNTIF` and `SUMIF` | Direct columns. An explicit `SUMIF` value column needs equal height. |
-| Calc `SUMIF` with omitted values, and Calc `AVERAGEIF` | With loss permission, one direct local column supplies criteria and values. The implicit sum uses compensated summation and returns zero for no matches. |
-| `COUNTIFS`, `SUMIFS`, `AVERAGEIFS` and Calc extrema aliases | With loss permission, one ordered threshold and one numeric literal over equal-height direct local columns. `AVERAGEIFS` supports either criterion order and propagates selected errors after a one-row shrink. |
+| Ordered `COUNTIF` and `SUMIF` | Direct columns. An explicit `SUMIF` value column needs equal height. |
+| Calc `SUMIF` with omitted values, and Calc `AVERAGEIF` | With loss permission, one direct local column supplies criteria and values. |
+| `COUNTIFS`, `SUMIFS`, `AVERAGEIFS` and Calc extrema aliases | With loss permission, one ordered threshold and one numeric literal over equal-height direct local columns. `AVERAGEIFS` supports either criterion order. |
 | Calc `SUMIFS`, `AVERAGEIFS`, `MINIFS`, `MAXIFS` | With loss permission, one to three ordered thresholds over equal-height direct local criteria and value columns. |
 | Calc `COUNTIFS` | With loss permission, two or three ordered thresholds over equal-height direct local criteria columns. |
-| Calc `COUNTIFS`, `SUMIFS`, `AVERAGEIFS`, `MINIFS` and `MAXIFS` | With loss permission, one ordered threshold and one bare `N(local cell)` equality in either order. Criteria ranges use aligned direct local columns, rows or rectangles. Value reductions require a matching local value area with up to 1,048,576 positions. |
+| Standalone Calc `COUNTIFS`, `SUMIFS`, `AVERAGEIFS`, `MINIFS` and `MAXIFS` | With loss permission, two bare `N(local cell)` criteria or one bare equality and one ordered threshold in either order. Use aligned direct local rows, columns or rectangles of multiple cells and a matching direct local value area for value reductions. |
 
-Ordered Calc averages, implicit sums, direct-column sums and supported extrema
-skip text and blanks and count logicals as 1/0. The ordered averages, implicit sums and
-direct-column sums use compensated summation. Averages
-give `#DIV/0!` with no matched number or logical, and extrema give zero. Averages and the
-direct-column sums and extrema propagate the first selected value error, including
-after a one-row shrink in the direct column profiles.
+These live Calc value reductions skip blanks and text and count logicals as 1/0.
+A separate value area propagates the first selected error in column order, including
+after a direct column shrinks to one row. Sums and averages use compensated accumulation.
+With no selected number or logical, sums and extrema give zero and averages give
+`#DIV/0!`. Paired value reductions allow up to 1,048,576 positions per area. An aligned
+area grown past the cap returns `#VALUE!`.
 
-Single-threshold Calc sums, averages and extrema check a threshold error before deleted
-or unequal ranges. Multiple ordered thresholds are checked in reverse authored order, with
-each threshold error before its own missing range. With three criteria, a size mismatch
-between the last two criteria ranges precedes an error in the first threshold. Excel gives `#VALUE!` for unequal
-ranges where Calc gives `Err:502`. Deleted criteria give `#REF!` in XLSX. Calc can reopen
-deleted criteria in the ordered profiles above as `Err:504`. Generated formulas must fit
-the XLSX size and nesting limits.
+In Calc sums, averages and extrema, a single ordered threshold error precedes a
+deleted or unequal range. Multiple live criteria are checked in reverse authored
+order, each threshold before its own missing range. With three ordered criteria,
+unequal sizes in the last two criteria ranges take precedence over an error in the
+first threshold. Excel uses `#VALUE!` for unequal ranges where Calc reports `Err:502`.
+Deleted criteria give `#REF!` in XLSX. Calc can reopen deleted ordered criteria as
+`Err:504`. Generated formulas must fit the XLSX size and nesting limits.
 
 Wildcard `COUNTIF` and `SUMIF` need loss permission. They use one editable local criterion
 cell in whole-cell wildcard mode and bounded local criteria and sum areas of matching
