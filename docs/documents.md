@@ -274,32 +274,36 @@ Word's editing choices keep their authored size in the package with loss permiss
 
 #### Indents and numbering
 
-`style:auto-text-indent` indents Japanese/Korean first lines one character and other
-supported languages two. Resets restore inherited or explicit lengths. This mapping needs
-`AutoFirstLineIndentDisregardLineSpace=true` or no Writer configuration. A present configuration with the flag false or omitted uses line spacing. Loss permission covers that mode, independently styled runs, opaque leading content,
-numbered starts and drawing labels.
+`style:auto-text-indent` uses one character for Japanese and Korean first lines
+and two for other supported languages. Resets restore inherited or explicit
+lengths. This requires `AutoFirstLineIndentDisregardLineSpace=true` or absent
+Writer configuration. With configuration present, false or omitted uses line
+spacing. That mode, independently styled runs, opaque leading content, numbered
+starts and drawing labels need loss permission.
 
-Left decimal line numbers allow intervals of 1–100 (default 5), positive offsets up to
-22 inches, continuous or per-page counts and a named character style. `text:number-lines`
-inherits and resets inclusion. Word treats zero offset as automatic. Offsets rounding to
-zero use one twip with loss permission. Writer hides enabled numbers without an offset. Lossy conversion disables them.
-For left decimal numbering with a positive offset, Writer 26.8's empty named Line numbering
-style uses the paragraph document default's authored Western face, absolute size and text color.
+Left decimal line numbers support intervals of 1–100 (default 5), positive
+offsets up to 22 inches, continuous or per-page counts and a named character
+style. `text:number-lines` inherits and resets inclusion. Word treats zero
+offset as automatic. With loss permission, offsets rounding to zero use one
+twip. Writer hides enabled numbering without an offset. Lossy conversion
+disables it.
 
-Loss permission covers local `text:line-number` restarts in explicitly enabled groups,
-disabled configurations, other margins or formats, skipped empty lines, counted text boxes,
-separators and native role collisions. Qualified single-section Writer documents keep
-dormant interval and offset in an active section. Clear Normal's line-number suppression to resume
-numbering. Caption and Index remain excluded. For an implicit dormant line-number style in
-Writer 26.8, resumed left decimal numbers use the paragraph document default's authored Western
-face, absolute size and text color. Other disabled profiles resume with native defaults. Section
-changes can alter pagination and empty-paragraph counts by editor.
+Loss permission covers local `text:line-number` restarts in explicitly enabled
+groups, disabled configurations, other margins or formats, omitted empty lines,
+counted text boxes, separators and native role collisions. Qualified
+single-section Writer documents keep dormant interval and offset in an active
+section. Clear Normal's line-number suppression to resume. Caption and Index
+stay excluded. Writer 26.8 uses the document paragraph default's authored Western
+face, absolute size and text color with a positive offset and empty named Line
+numbering style, or when resuming an implicit dormant style. Other disabled
+profiles resume with native defaults. Editors can paginate or count empty
+paragraphs differently at section changes.
 
 #### Hyphenation
 
-Automatic hyphenation inherits by paragraph and story. Resets, unselected/generated
-paragraphs and unused styles are inactive. Inactive paragraphs and labels allow Writer
-defaults. Lossy conversion drops active conflicts.
+Automatic hyphenation inherits by paragraph and story. Resets, unselected or
+generated paragraphs and unused styles are inactive. Inactive paragraphs and
+labels allow Writer defaults. Lossy conversion drops active conflicts.
 
 | Property | Supported values |
 | --- | --- |
@@ -307,60 +311,64 @@ defaults. Lossy conversion drops active conflicts.
 | `loext:hyphenation-no-caps` | Allow (default) or prevent hyphenation of all-capital words. |
 | `loext:hyphenation-zone` | `no-limit` or omission maps to native zero (Word uses 360 twips and omits it on reexport). Positive zones of 1–31,680 twips need mode 12 or 14. |
 
-Character, table and list-label policies, unmapped limits and either `HyphenateURLs`
-value with active hyphenation need loss permission. Links, text and native hyphenation
-survive. Dictionaries determine breaks.
+Character, table and list-label policies, unmapped limits and either
+`HyphenateURLs` value with active hyphenation need loss permission. Links, text
+and native hyphenation survive. Dictionaries determine breaks.
 
 Word mode 15 supports `fo:hyphenation-keep="auto"`, single-column `page` and
-`loext:hyphenation-keep-type="column"`. Keeping moves the word (line with
-`loext:hyphenation-keep-line="false"`). With loss permission it wins over positive zones,
-disabled external leading and enabled page-start spacing. Multicolumn page keeping needs loss
-permission. Writer treats it as column keeping and moves the line by default.
+`loext:hyphenation-keep-type="column"`. It moves the word, or the line with
+`loext:hyphenation-keep-line="false"`. With loss permission, keeping takes
+precedence over positive zones, disabled external leading and enabled
+page-start spacing. Multicolumn page keeping also needs loss permission.
+Writer treats it as column keeping and moves the line by default.
 
 #### Tabs
 
-Custom sets replace inherited stops (including empty resets) and default to the leading
-indent. In unindented LTR body text, unled or dot-led left/center/right stops stay live
-through their owner, immediate named child or plain named chain.
-Explicit outer-margin origin adds hyphen, underscore and middle-dot leaders.
+Custom sets replace inherited stops, including empty resets, and default to the
+leading indent. In unindented LTR body text, unled or dot-led left, center and
+right stops stay editable through their owner, immediate named child or plain
+named chain. Explicit outer-margin origin adds hyphen, underscore and middle-dot
+leaders.
 
-With indented body text and outer-margin stops, a non-root owner supplies a positive
-leading indent or inherits one from its immediate non-root named parent. Intermediate
-styles and descendants can set bold, italic or opaque color. Bold/italic resets stay local. Right/first-line
-indents stay editable in a complete group. Nonnegative overrides of either or both need
-three positive inherited indents. Hanging indents, other partial
-overrides and replacement sets stay direct.
+Indented body text with outer-margin stops needs a positive leading indent on a
+non-root owner or its immediate non-root named parent. Descendants can set bold,
+italic or opaque color. Bold and italic resets stay local. Right and first-line
+indents stay editable in a complete group. Nonnegative overrides need three
+positive inherited indents. Hanging indents, other partial overrides and
+replacement sets stay direct.
 
-Footnote/endnote continuations need three positive indents and an unled outer-margin
-left stop, optionally with a centered dot-led second stop. One or two plain named
-styles can connect the owners (three for existing notes with paired stops).
-An existing note can keep a positive trailing indent on the paired-tab owner when the leading
-and first-line indents come from the separate ancestor and both stops fit.
+Footnote and endnote continuations need three positive indents and an unled
+outer-margin left stop, optionally followed by a centered dot-led stop. Up to
+two plain named styles can connect the owners, or three for existing notes
+with paired stops. If both stops fit, the tab owner can supply a positive
+trailing indent when a separate ancestor owns the leading and first-line indents.
 
-- The immediate child can set bold, italic or opaque color. All three stay live in plain
-  Latin text when set together without ancestor bold or italic.
-- For existing notes with paired stops, the child can instead set positive or explicitly zero
-  first-line and/or trailing indents. The first stop must follow the line start.
-  Trailing overrides need both stops inside the single-column text area. Centered
-  text near its trailing edge can shift across editors.
-- Without a line grid, the immediate child can also own exact or minimum line height
-  and a positive first-line or trailing indent if both stops fit. Writer also keeps both
-  positive indents live together. With local line height, zero indents stay direct.
-  Inline formatting stays direct.
-- Return in new notes can pass stops and indents to the ordinary repeating successor
-  with or without local properties.
+- Immediate children can set bold, italic or opaque color. All three stay
+  editable together in plain Latin text without ancestor bold or italic.
+- With paired stops in existing notes, children can instead set positive or
+  explicit zero first-line or trailing indents, individually or together. The
+  first stop must follow the line start. Trailing overrides need both stops
+  inside the single-column text area. Centered text near that edge can shift
+  across editors.
+- Without a line grid, an immediate child can also own exact or minimum line
+  height plus a positive first-line or trailing indent if both stops fit. Writer
+  also keeps both positive indents editable together. With local height, zero
+  indents stay direct. Inline formatting stays direct.
+- Return in new notes can pass stops and indents to ordinary repeating
+  successors with or without local properties.
 
-Tab sets allow 64 records including clears, within ±22 inches after resolution.
-Only paragraph defaults set the outer-margin origin (`text:relative-tab-stop-position`)
-and global interval (`style:tab-stop-distance`). The ODF 1.4 position overrides a
-conflicting legacy flag with a warning. A default graphic style's
-`loext:tab-stop-distance="0"` uses the global interval for drawing labels.
-Other placements, cell-default intervals and positive extension values need loss permission.
+Tab sets allow up to 64 records including clears, within ±22 inches after
+resolution. Only paragraph defaults set the outer-margin origin
+(`text:relative-tab-stop-position`) and global interval (`style:tab-stop-distance`).
+ODF 1.4 position overrides a conflicting legacy flag with a warning. Default
+graphic styles with `loext:tab-stop-distance="0"` use the global interval for
+drawing labels. Other placements, cell-default intervals and positive extension
+values need loss permission.
 
-`TabOverflow` affects custom stops. `TabOverMargin` and `TabOverSpacing` also affect
-automatic stops. All need loss permission, even if activated by later edits. Zero
-intervals and shifted indent-relative grids need it when used. Tabs, stops and interval
-survive.
+`TabOverflow` affects custom stops. `TabOverMargin` and `TabOverSpacing` also
+affect automatic stops. All need loss permission, including after edits.
+Active zero intervals and shifted indent-relative grids also need it. Tabs,
+stops and interval survive.
 
 Decimal tabs need an authored `.` and explicit `en-US` on the style path. Word uses the host
 separator for tabs and `decimalSymbol` for fields. Explicit dot, hyphen, underscore and
