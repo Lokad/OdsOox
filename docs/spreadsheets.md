@@ -1274,43 +1274,22 @@ Unrecognized error tokens fail.
 
 ### Hyperlinks
 
-Whole-cell links keep URI, cell, range and name targets, titles, supported formatting,
-numeric and formula values, and labels. Relative URIs rebase to the outer document.
-Targets stay unopened. Valid, unnested anchors accept omitted simple-link type.
-Repeats share ranges within the 65,530-record sheet limit.
-
-With loss permission, partial or differing anchors use the first usable target.
-Unmapped targets keep their labels, including package-member links, self-queries
-and XML base overrides.
+Whole-cell links keep URI, cell, range and name targets, titles, labels, supported
+formatting and numeric or formula values. Relative URIs rebase to the outer document.
+Targets stay unopened. Valid unnested anchors can omit the simple-link type. Repeats
+share ranges within the 65,530-record sheet limit. Lossy conversion uses the first
+usable target for partial or differing anchors and keeps labels for unmapped targets,
+including package-member links, self-queries and XML base overrides.
 
 ### Pictures
 
-Manifest PNG, JPEG and SVG bytes survive, including recognized unreferenced
-members. Validation rejects missing members, malformed containers and unsafe SVG
-roots without decoding pixels or resolving resources. The first supported
-alternative wins. SVG uses Office 2019+ binding and the first later PNG or JPEG
-fallback. Older editors can omit SVG-only pictures.
-
-Sheet frames use absolute anchors. Cell frames use one or two cell anchors.
-Explicit endpoints override extents. Repeats shift relative axes and receive
-unique IDs. Stack ties follow source order. Names, alt text and inherited mirrors
-survive. With loss permission, missing geometry uses raster dimensions and
-aspect ratio or omits SVG-only frames.
-
-Inherited opacity supports resets and scales alpha from 0 to 100% in 0.001% steps.
-PNG and JPEG crops keep signed insets to 0.001% of source size with physical
-density and no EXIF. `fo:clip="auto"` resets cropping. Empty crops fail. SVG,
-EXIF or missing density need loss permission to drop crops. Fixed absolute
-pictures on LTR sheets keep ordered translations and rotations. Other anchors,
-groups, scaling and shear need loss permission.
-
-Raster defaults use standard color mode, 100% gamma, zero brightness, contrast
-and channel adjustments, and no inversion. Editable brightness and contrast
-qualify on fixed, fully opaque, ungrouped sheet watermarks with opaque 8-bit RGB
-PNG bytes and a direct automatic style. Parents, conflicting effects, ancillary
-chunks, interlace, crop and transform exclude this mapping. Other active
-adjustments, external images, unsupported objects and picture links need loss
-permission.
+| Aspect | Support and limits |
+| --- | --- |
+| Bytes | Preserves manifest PNG, JPEG and SVG, including recognized unreferenced members. First supported alternative wins. Office 2019+ SVG binding uses the first later PNG or JPEG fallback. Older editors can omit SVG-only pictures. Rejects missing members, malformed containers and unsafe SVG roots without pixel decoding or resource resolution. |
+| Placement | Absolute sheet anchors or one or two cell anchors. Endpoints override extents. Repeats shift relative axes and get unique IDs. Stack ties follow source order. Names, alt text and inherited mirrors survive. Lossy fallback for missing geometry uses raster size and aspect ratio or omits SVG-only frames. |
+| Opacity and crops | Inherited alpha supports resets and 0–100% in 0.001% steps. PNG and JPEG with physical density and no EXIF keep signed crop insets to 0.001% of source size. `fo:clip="auto"` resets crops. Empty crops fail. Loss permission allows dropping crops with SVG, EXIF or missing density. |
+| Transforms | Fixed absolute LTR pictures keep ordered translations and rotations. Other anchors, grouping, scaling and shear require loss permission. |
+| Color | Defaults use standard mode, 100% gamma, zero adjustments and no inversion. Editable brightness and contrast require fixed, opaque, ungrouped sheet watermarks, opaque 8-bit RGB PNG and a direct automatic style without parents, conflicting effects, ancillary chunks, interlace, crop or transform. Other active adjustments, external images, unsupported objects and picture links require loss permission. |
 
 ### Shapes and groups
 

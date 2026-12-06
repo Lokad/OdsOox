@@ -14,13 +14,13 @@ Both retain [supported properties and theme colors](docs/properties.md).
 
 ## Use the library
 
-After [building and packing](#build-and-verify), run this command in the consuming project.
+Build and pack the library, then install from the local feed in the consuming project.
 
 ```powershell
 dotnet add package Lokad.OdsOox --version 0.1.0-dev --source "<checkout>/artifacts/nuget"
 ```
 
-Supply your host memory budget and diagnostic sink. [Stream and memory contract](docs/memory.md)
+Supply an `IMemoryBudget` and an `IConversionDiagnosticSink`. [Stream and memory contract](docs/memory.md)
 
 ```csharp
 using System.IO;
@@ -69,8 +69,8 @@ pwsh -File tools/verify-package.ps1
 ```
 
 The package and symbols go to `artifacts/nuget/`. Verification checks the packaged
-guides and links, installs from that feed outside the checkout, and runs both
-converters on .NET 10 and .NET 11.
+guides, links and matching symbols, then exercises both converters on both frameworks
+from an isolated installation.
 
 See [delivery checks](docs/qualification.md), [reference and fidelity policy](docs/conversion-baseline.md),
 [benchmarks](docs/benchmarks.md) and [C# conventions](docs/csharp.md).
