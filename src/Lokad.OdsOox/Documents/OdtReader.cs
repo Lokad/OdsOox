@@ -972,9 +972,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         { paragraph.UseNamedEmphasis(); }
         if (ordinaryBody && markFont is null && HasWriterBuiltInStyleProfile)
         {
-            if (styles.UseWriterStandardFace(definition, format, out var usesStandardAsianFace)
+            if (styles.UseWriterStandardFace(definition, format, out var usesStandardAsianFace, out var usesStandardComplexSize)
                 || styles.UseWriterCaptionFace(definition, format))
-            { paragraph.UseNamedParagraphFace(usesStandardAsianFace); }
+            { paragraph.UseNamedParagraphFace(usesStandardAsianFace, usesStandardComplexSize); }
             else if (styles.InheritsWriterBodyFace(definition, format) || styles.InheritsWriterPreformattedFace(definition, format))
             { paragraph.UseNamedBodyFace(); }
         }

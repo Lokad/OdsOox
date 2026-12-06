@@ -191,7 +191,7 @@ public sealed class DocumentSettingsTests
     [Theory]
     [InlineData("writer-default.odt", false)]
     [InlineData("writer-odf13.odt", true)]
-    public async Task AppliedWriterStandardKeepsInheritedWesternAndEastAsianFacesEditable(string sourceName, bool localTitleFace)
+    public async Task AppliedWriterStandardKeepsInheritedScriptFacesAndComplexSizeEditable(string sourceName, bool localTitleFace)
     {
         using var source = Copy(await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "fixtures", "producer", sourceName)));
         XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
@@ -211,7 +211,7 @@ public sealed class DocumentSettingsTests
             definitions.Add(new XElement(style + "style", new XAttribute(style + "name", direct),
                 new XAttribute(style + "family", "text"),
                 new XElement(style + "text-properties", new XAttribute(fo + "font-family", "'Times New Roman'"),
-                    new XAttribute(style + "font-family-asian", "NSimSun"))));
+                    new XAttribute(style + "font-family-asian", "NSimSun"), new XAttribute(style + "font-size-complex", "12pt"))));
             Assert.Single(content.Descendants(office + "text")).Add(new XElement(text + "p",
                 new XAttribute(text + "style-name", "Standard"), "Inherited before ",
                 new XElement(text + "span", new XAttribute(text + "style-name", direct), "Explicit same face 字形"), " inherited after."));
@@ -235,6 +235,12 @@ public sealed class DocumentSettingsTests
         Assert.Equal(localTitleFace ? "Times New Roman" : null, Font(titleStyle, "ascii"));
         Assert.Equal(localTitleFace ? "Times New Roman" : null, Font(title, "ascii"));
         Assert.Equal("1", Value(Assert.IsType<XElement>(titleStyle.Element(W + "rPr")), "b"));
+        Assert.Equal("24", Size(normal, "szCs"));
+        Assert.Equal(localTitleFace ? "24" : null, Size(titleStyle, "szCs"));
+        Assert.Equal(localTitleFace ? "24" : null, Size(title, "szCs"));
+        Assert.Equal("24", Size(title, "sz"));
+        Assert.Null(Size(ForRun("Deliver three widgets"), "szCs"));
+        Assert.Equal("24", Size(ForRun("Deliver three widgets"), "sz"));
         Assert.Null(Font(ForRun("Deliver three widgets"), "ascii"));
         Assert.Equal("NSimSun", Font(ForRun("Deliver three widgets"), "eastAsia"));
         Assert.Equal("NSimSun", Font(normal, "eastAsia"));
@@ -250,7 +256,11 @@ public sealed class DocumentSettingsTests
         Assert.Null(Font(ForRun("Keep the quoted price"), "hAnsi"));
         Assert.Null(Font(ForRun("Inherited before"), "ascii"));
         Assert.Equal("Times New Roman", Font(ForRun("Explicit same face"), "ascii"));
+        Assert.Equal("24", Size(ForRun("Explicit same face"), "szCs"));
+        Assert.Null(Size(ForRun("世界"), "szCs"));
+        Assert.Null(Size(ForRun("inherited after."), "szCs"));
         Assert.Null(Font(ForRun("inherited after."), "hAnsi"));
+        string? Size(XElement item, string property) => item.Element(W + "rPr") is { } properties ? Value(properties, property) : null;
         string? Font(XElement item, string script) => (string?)item.Element(W + "rPr")?.Element(W + "rFonts")?.Attribute(W + script);
     }
 

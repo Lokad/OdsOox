@@ -199,6 +199,7 @@ formatting stay separate.
 
 Ordinary Writer paragraphs using the qualified Standard style, including an immediate
 bold-only automatic child, keep their Western face editable through Normal.
+Inherited absolute complex-script size also follows Normal in otherwise unstyled runs and the same bold-only child.
 Explicit inline faces and complex-script formatting stay local. In ordinary Standard
 paragraphs, unstyled East Asian runs inherit their face from Normal and keep their
 script-specific size. Writer can retain the original East Asian face and the Latin

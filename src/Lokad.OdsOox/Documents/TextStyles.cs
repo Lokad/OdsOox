@@ -335,6 +335,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool HasPlainNamedTabPath { get; set; }
     public bool UsesNamedTabPath { get; set; }
     public bool UsesInheritedWriterStandardFace { get; set; }
+    public bool UsesInheritedWriterStandardComplexSize { get; set; }
     public TextStyleDefinition? NamedTabIndentAncestor { get; set; }
     public bool UsesInheritedNamedTabIndents { get; set; }
     public StyleIndentOwnership IndentOwnership { get; } = indentOwnership;
@@ -973,17 +974,23 @@ internal sealed class TextStyles : IDisposable
                 Paragraph: { Left: 283, FirstLine: 0, Direction: not ParagraphDirection.RightToLeft, Borders: null } }
             && format.Run.Font is { Length: <= 31 } font && ParagraphFormat(owner).Run.Font == font;
 
-    public bool UseWriterStandardFace(TextStyleDefinition? definition, WordStyleFormat format, out bool usesStandardAsianFace)
+    public bool UseWriterStandardFace(TextStyleDefinition? definition, WordStyleFormat format,
+        out bool usesStandardAsianFace, out bool usesStandardComplexSize)
     {
         usesStandardAsianFace = false;
+        usesStandardComplexSize = false;
         if (writerStandard is not { StylesDocument: true } owner || definition is null
             || format is not { ControlsLayout: false, ListStyle: null, DefaultOutline: null,
                 Paragraph: { Direction: not ParagraphDirection.RightToLeft, Borders: null },
-                Run.Font: { Length: > 0 and <= 31 } font }
-            || ParagraphFormat(owner).Run.Font != font) { return false; }
+                Run.Font: { Length: > 0 and <= 31 } font }) { return false; }
+        var standardRun = ParagraphFormat(owner).Run;
+        if (standardRun.Font != font) { return false; }
+        var sameComplexSize = format.Run is { Position: null, ComplexSize.Relative: false }
+            && format.Run.ComplexSize == standardRun.ComplexSize;
         if (definition == owner)
         {
             usesStandardAsianFace = format.Run.AsianFont is not null;
+            usesStandardComplexSize = sameComplexSize;
             return true;
         }
         if (definition is not { StylesDocument: false, Key: { Scope: TextStyleScope.ContentAutomatic, Paragraph: true },
@@ -991,6 +998,8 @@ internal sealed class TextStyles : IDisposable
             || definition.Patch.Paragraph != WordStyleFormat.Empty.Paragraph
             || definition.Patch.Run != WordStyleFormat.Empty.Run with { Bold = true }) { return false; }
         definition.UsesInheritedWriterStandardFace = true;
+        definition.UsesInheritedWriterStandardComplexSize = sameComplexSize;
+        usesStandardComplexSize = sameComplexSize;
         return true;
     }
 
