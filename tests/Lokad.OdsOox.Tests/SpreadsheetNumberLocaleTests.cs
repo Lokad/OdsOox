@@ -1111,8 +1111,8 @@ public sealed class SpreadsheetNumberLocaleTests(SpreadsheetNumberLocaleFixture 
     [Fact]
     public async Task NumberLocalesUseTheExistingAdmissionAndCancellationLifecycle()
     {
-        var source = await FeatureFixtureSource.CreateAsync("number-locales.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(source.Input, SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
+        var source = await FeatureFixtureSource.ReadInputAsync("number-locales.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(source, SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     private static XDocument Read(ZipArchive zip, string part) => SpreadsheetConversionTests.ReadXml(zip, part);
