@@ -1001,13 +1001,22 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(" ", 0, "fr", "FR", "€", true)]
     [InlineData("\u00a0", 0, "fr", "FR", "€", false)]
     [InlineData("", 0, "fr", "FR", "€", false)]
-    [InlineData(" ", 2, "fr", "FR", "€", false)]
     [InlineData(" ", 0, "en", "GB", "£", false)]
-    public async Task NamedFrenchEuroSignPairRequiresMatchingWholeUnitsAndOrdinarySpace(string separator, int precision,
+    public Task NamedFrenchEuroSignPairRequiresMatchingWholeUnitsAndOrdinarySpace(string separator, int precision,
         string negativeLanguage, string negativeCountry, string negativeCurrency, bool qualified)
+        => AssertFrenchEuroSignPair(separator, precision, negativeLanguage, negativeCountry, negativeCurrency,
+            qualified ? @"0\ [$€-40C];[RED]\(0\ [$€-40C]\)" : null, null);
+
+    [Fact]
+    public Task NamedFrenchEuroCentsRequireLossPermissionForTheDecimalSeparator()
+        => AssertFrenchEuroSignPair(" ", 2, "fr", "FR", "€",
+            @"0.00\ [$€-40C];[RED]\(0.00\ [$€-40C]\)",
+            "Excel uses its configured decimal separator in this French euro sign picture.");
+
+    private static async Task AssertFrenchEuroSignPair(string separator, int precision, string negativeLanguage,
+        string negativeCountry, string negativeCurrency, string? expected, string? displayLoss)
     {
         const string unsupported = "Conditional, colored or extended number-format properties are not implemented.";
-        const string expected = "0\\ [$€-40C];[RED]\\(0\\ [$€-40C]\\)";
         var number = $"""<number:number number:decimal-places="{precision}"/><number:text>{separator}</number:text>""";
         var named = $"""
             <office:styles>
@@ -1034,17 +1043,19 @@ public sealed class SpreadsheetNumberFormatTests
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        if (!qualified)
+        var requiresLoss = expected is null || displayLoss is not null;
+        if (requiresLoss)
         {
             var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(
                 source, output, budget, sink, CancellationToken.None));
             Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
             Assert.Equal(0, output.Length);
-            Assert.NotEmpty(sink.Diagnostics);
+            if (displayLoss is null) { Assert.NotEmpty(sink.Diagnostics); }
+            else { Assert.Equal(displayLoss, Assert.Single(sink.Diagnostics).Message); }
             source.Position = 0;
             sink.Diagnostics.Clear();
         }
-        await SpreadsheetConverter.ConvertAsync(source, output, new(qualified ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy),
+        await SpreadsheetConverter.ConvertAsync(source, output, new(requiresLoss ? UnsupportedContentHandling.AllowLossy : UnsupportedContentHandling.Strict),
             budget, sink, CancellationToken.None);
         Assert.Equal(0, budget.Current);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read);
@@ -1055,10 +1066,11 @@ public sealed class SpreadsheetNumberFormatTests
         {
             Assert.Equal("n", (string?)cell.Attribute("t"));
             Assert.Equal("EUR", (string?)cell.Descendants(SourceData + "scalar").Single().Attribute(Office + "currency"));
-            if (qualified) { Assert.Equal(expected, Code(zip, cell)); }
+            if (expected is not null) { Assert.Equal(expected, Code(zip, cell)); }
             else { Assert.DoesNotContain(';', Code(zip, cell)); }
         });
-        if (qualified) { Assert.Empty(sink.Diagnostics); }
+        if (displayLoss is not null) { Assert.Equal(displayLoss, Assert.Single(sink.Diagnostics).Message); }
+        else if (expected is not null) { Assert.Empty(sink.Diagnostics); }
         else { Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message == unsupported); }
     }
 

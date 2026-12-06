@@ -28,6 +28,7 @@ internal sealed record NumberSignStyle(string Mask, string LocaleId, string? Non
     public bool DirectFallbackReported { get; set; }
     public bool WorksheetOnlyComposite { get; set; }
     public bool ThresholdAtOne { get; init; }
+    public bool RejectedPair { get; init; }
     public char CurrencyPrefixSpace { get; init; }
     public string? ClosingParenthesisWidthDiagnostic { get; set; }
     public bool DifferentialLossReported { get; set; }
@@ -165,7 +166,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         foreach (var (key, definition) in definitions)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (definition.Sign is not { } sign) { continue; }
+            if (definition.Sign is not { RejectedPair: false } sign) { continue; }
             if (sign.Sections is { } sections)
             {
                 BindSections(definition, sign, sections);
@@ -181,8 +182,13 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             if (hasParenthesisReserve && (key.Scope != StyleScope.Named || differentMasks || sign.Color != NumberSectionColor.Red
                 || sign.LocaleId == OdsNumberStyleReader.CanadianEnglishLocale))
             { continue; }
-            var displayLoss = (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.BrazilianPortugueseLocale)
-                ? RegionalSeparatorLoss : FractionSignDisplayLoss(sign.LocaleId, sign.Mask);
+            var displayLoss = (definition.Kind, sign.LocaleId, sign.Mask) switch
+            {
+                (NumberFormatKind.Currency, OdsNumberStyleReader.BrazilianPortugueseLocale, _) => RegionalSeparatorLoss,
+                (NumberFormatKind.Currency, OdsNumberStyleReader.FrenchLocale, "0.00")
+                    => "Excel uses its configured decimal separator in this French euro sign picture.",
+                _ => FractionSignDisplayLoss(sign.LocaleId, sign.Mask)
+            };
             if ((definition.Kind, sign.LocaleId, sign.Mask) is (NumberFormatKind.Currency, OdsNumberStyleReader.SwissGermanLocale, "#,##0.00"))
             {
                 displayLoss = "Excel uses its configured grouping separator in this Swiss franc sign picture.";

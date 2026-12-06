@@ -929,6 +929,17 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             else { zeroCode = zeroPicture.ToString(); }
         }
         var signStyle = bengaliPartner ?? indicAccountingPartner ?? SignStyle();
+        if (signStyle is null && (kind, locale, scope) is (NumberFormatKind.Currency, FrenchLocale, StyleScope.Named)
+            && fill is null && !omittedFields && context.WarningsReported == initialWarnings
+            && numericFields == 1 && signMaps == 1 && signColors == 1 && sectionColor == NumberSectionColor.Red
+            && nonnegativeStyle is not null && formats.FindDefinition(new(true, nonnegativeStyle)) is
+                { Kind: NumberFormatKind.Currency, Sign: { LocaleId: FrenchLocale, Mask: "0.00", Section: NumberSignSection.Positive,
+                    VolatileDiagnostic: not null } })
+        {
+            // Let the known partner finish binding before reporting this incompatible owner.
+            signStyle = new(signMask ?? "", FrenchLocale, nonnegativeStyle, sectionColor, context.Part, null, null)
+                { RejectedPair = true };
+        }
         if (signStyle is null)
         {
             if (blankWholeFraction && fractionDisplayLoss && signMaps == 0 && signColors == 0
@@ -1209,6 +1220,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     (SwedishLocale, "0.00" or "#,##0.00") => signMask + "\" \"\"kr\"",
                     (BrazilianPortugueseLocale, "0.00" or "#,##0.00") => $"\"R$\"\"{currencyPrefixSpace}\"{signMask}",
                     (FrenchLocale, "0") or (GermanLocale, "0.00" or "#,##0.00") => signMask + "\" \"\"€\"",
+                    (FrenchLocale, "0.00") when fill is null && (signMaps == 0 ? signColors == 0 : signMaps == 1 && nonnegativeStyle is not null)
+                        => signMask + "\" \"\"€\"",
                     (AustrianGermanLocale or PolishLocale, "0.00" or "#,##0.00") when signMaps == 0 && fill is null
                         => $"{signMask}\" \"\"{regionalCurrencySymbol}\"",
                     (JapaneseLocale, "0" or "#,##0") => "\"￥\"" + signMask,
