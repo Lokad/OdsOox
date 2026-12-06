@@ -876,11 +876,14 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var fitsNamedCellTabs = ordinaryCell && cellLayout.NamedTabWidth > 0
             && format.Paragraph.Tabs is { Count: 1 or 2 } cellTabs
             && cellTabs[0].Position < tabLimit && cellTabs[^1].Position < tabLimit;
+        var noteTextWidth = ordinaryNoteContinuation && !layouts.MultipleColumns
+            && layouts.Final is { Columns.Count: 1, Page: { Mirrored: false, Borders: null, Gutter: 0 } notePage }
+            ? notePage.Width - notePage.Left - notePage.Right : 0;
         var usesNamedTabs = !pages.HasUnmappedPageWritingMode
             && (ordinaryBody && format.Paragraph.Tabs is { Count: > 0 } && styles.UseNamedTabs(definition, format)
                 || (ordinaryNoteContinuation || fitsNamedCellTabs)
                     && styles.UseNamedBridgedTabs(definition, format,
-                        ordinaryNoteContinuation ? NamedBridgedTabUse.ExistingNote : NamedBridgedTabUse.Cell));
+                        ordinaryNoteContinuation ? NamedBridgedTabUse.ExistingNote : NamedBridgedTabUse.Cell, noteTextWidth));
         var inheritsTabIndents = usesNamedTabs && format.Paragraph.Left is > 0;
         var inheritsNamedGridMargins = false;
         var usesNamedGridSnap = ordinaryBody && layouts.SingleSection && !layouts.MultipleColumns
