@@ -88,6 +88,64 @@ public sealed class DocumentKeepLinesTests
         Assert.Equal("1", Value(Paragraph(document, "deeper"), "keepLines"));
     }
 
+    [Fact]
+    public async Task SharedNamedOwnerKeepsBothPaginationFlagsThroughOnePlainIntermediate()
+    {
+        const string grandchild = """
+            <style:style style:name="Grandchild" style:family="paragraph" style:parent-style-name="Child"/>
+            """;
+        const string grandchildParagraph = """<text:p text:style-name="Grandchild">grandchild</text:p>""";
+        using var source = Package(BodyWithOwnerAndChild + grandchildParagraph, "", Styles(WithBothKeeps(Named) + grandchild));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var document = Read(zip, "word/document.xml");
+        var owner = Style(styles, "Owner");
+        var child = Style(styles, "Child");
+        var grand = Style(styles, "Grandchild");
+        Assert.Equal("1", Value(owner, "keepNext"));
+        Assert.Equal("1", Value(owner, "keepLines"));
+        Assert.Equal(Id(owner), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal(Id(child), (string?)grand.Element(W + "basedOn")?.Attribute(W + "val"));
+        foreach (var binding in new[] { (owner, "owner"), (child, "child"), (grand, "grandchild") })
+        {
+            var paragraph = Paragraph(document, binding.Item2);
+            Assert.Equal(Id(binding.Item1), Value(paragraph, "pStyle"));
+            Assert.Null(Value(paragraph, "keepNext"));
+            Assert.Null(Value(paragraph, "keepLines"));
+        }
+        foreach (var style in new[] { child, grand })
+        {
+            Assert.Null(Value(style, "keepNext"));
+            Assert.Null(Value(style, "keepLines"));
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DistinctOwnersAndDescendantKeepNextOverridesKeepLinesDirect(bool separateOwners)
+    {
+        const string plainChild = """<style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner"/>""";
+        const string childWithKeepNext = """
+            <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner">
+                <style:paragraph-properties fo:keep-with-next="always"/>
+            </style:style>
+            """;
+        const string keepNextReset = """
+            <style:style style:name="Reset" style:family="paragraph" style:parent-style-name="Owner">
+                <style:paragraph-properties fo:keep-with-next="auto"/>
+            </style:style>
+            """;
+        var named = separateOwners
+            ? Named.Replace(plainChild, childWithKeepNext, StringComparison.Ordinal)
+                .Replace(" fo:keep-with-next=\"auto\"", "", StringComparison.Ordinal)
+            : WithBothKeeps(Named) + keepNextReset;
+        using var source = Package(BodyWithOwnerAndChild, "", Styles(named));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        Assert.Equal("1", Value(Style(Read(zip, "word/styles.xml"), "Child"), "keepLines"));
+        Assert.Equal("1", Value(Paragraph(Read(zip, "word/document.xml"), "child"), "keepLines"));
+    }
+
     [Theory]
     [InlineData(true, "always", "1")]
     [InlineData(false, "auto", "0")]
@@ -111,7 +169,6 @@ public sealed class DocumentKeepLinesTests
 
     [Theory]
     [InlineData("fo:orphans=\"0\" fo:widows=\"0\"", "fo:orphans=\"2\" fo:widows=\"2\"")]
-    [InlineData("fo:keep-with-next=\"auto\"", "fo:keep-with-next=\"always\"")]
     [InlineData("fo:line-height=\"18pt\"", "fo:line-height=\"120%\"")]
     public async Task UnqualifiedPaginationKeepsItsDirectValues(string from, string to)
     {
@@ -127,6 +184,9 @@ public sealed class DocumentKeepLinesTests
         <text:p text:style-name="Owner">owner</text:p>
         <text:p text:style-name="Child">child</text:p>
         """;
+
+    private static string WithBothKeeps(string named)
+        => named.Replace("fo:keep-with-next=\"auto\"", "fo:keep-with-next=\"always\"", StringComparison.Ordinal);
 
     private static string Styles(string named) => "<office:styles>" + named + "</office:styles><office:master-styles/>";
     private static XElement Style(XDocument styles, string name) =>

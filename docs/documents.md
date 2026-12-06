@@ -416,7 +416,7 @@ property, and ordinarily a named owner and immediate named child.
 | Physical-left reset | Unindented LTR, plain child, qualified physical-right ancestor through plain named styles. |
 | Logical start or end | Unindented plain named styles inherit alignment and explicit LTR/RTL direction. A terminal automatic style keeps explicit direction with both vertical margins set and contextual spacing off. |
 | `fo:keep-with-next` | Enabled on the owner. A plain named child can also inherit through one plain named intermediate when the owner has no descendant override. |
-| `fo:keep-together` | Enabled on the owner with fixed line height, Keep With Next off and widow control disabled. A plain named child can also inherit through one plain named intermediate when the owner has no descendant override. |
+| `fo:keep-together` | Enabled on the owner with fixed line height and widow control disabled. Keep With Next can also come from that owner. A plain named child can inherit through one plain named intermediate. Descendant overrides block inheritance of the qualified properties. |
 
 Ancestor settings and descendant overrides stay direct. Named styles pass on top,
 middle and baseline character alignment, with automatic child overrides. Bottom or

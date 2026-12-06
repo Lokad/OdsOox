@@ -728,7 +728,8 @@ internal sealed class TextStyles : IDisposable
     {
         if (definition is not { Key.Scope: TextStyleScope.Named,
                 NamedKeepLinesOwner: { HasNamedKeepLinesOverride: false, HasPlainNamedKeepLinesChild: true } owner }
-            || !SupportsNamedKeepLines(format)) { return false; }
+            || owner.Patch.Paragraph.KeepNext == true && owner.HasNamedKeepOverride
+            || !SupportsNamedKeepLines(format, owner, definition.NamedKeepOwner)) { return false; }
         if (!ReferenceEquals(definition, owner))
         {
             if (definition.Parent != owner.Key.Name)
@@ -1410,11 +1411,12 @@ internal sealed class TextStyles : IDisposable
                 {
                     if (namedKeepLinesOwner is not null) { namedKeepLinesOwner.HasNamedKeepLinesOverride = true; }
                     else if (ownKeepLines && !inheritsKeepLines && item.Key.Scope == TextStyleScope.Named
-                        && SupportsNamedKeepLines(result))
+                        && SupportsNamedKeepLines(result, item, namedKeepOwner))
                     { namedKeepLinesOwner = item; }
                 }
                 else if (namedKeepLinesOwner is not null && item.Key.Scope == TextStyleScope.Named
-                    && item.Parent == namedKeepLinesOwner.Key.Name && SupportsNamedKeepLines(result))
+                    && item.Parent == namedKeepLinesOwner.Key.Name
+                    && SupportsNamedKeepLines(result, namedKeepLinesOwner, namedKeepOwner))
                 { namedKeepLinesOwner.HasPlainNamedKeepLinesChild = true; }
             }
             item.NamedKeepLinesOwner = namedKeepLinesOwner;
@@ -1538,9 +1540,11 @@ internal sealed class TextStyles : IDisposable
         format.Paragraph is { Tabs: null, Direction: not ParagraphDirection.RightToLeft }
         && SupportsNamedStyleGeometry(format);
 
-    private static bool SupportsNamedKeepLines(WordStyleFormat format) => SupportsNamedLineGeometry(format)
-        && format.Paragraph is { KeepNext: not true, Orphans: <= 1, Widows: <= 1,
-            LineSpacing: { Rule: WordLineSpacingRule.Exact, HasCompetingLeading: false } };
+    private static bool SupportsNamedKeepLines(WordStyleFormat format, TextStyleDefinition owner, TextStyleDefinition? keepNextOwner)
+        => SupportsNamedLineGeometry(format)
+            && format.Paragraph is { Orphans: <= 1, Widows: <= 1,
+                LineSpacing: { Rule: WordLineSpacingRule.Exact, HasCompetingLeading: false } }
+            && (format.Paragraph.KeepNext != true || ReferenceEquals(owner, keepNextOwner));
 
     private static bool HasEditableNamedAlignmentSpacing(TextStyleDefinition owner)
         => owner is { HasNamedAlignmentSpacingChild: true, Patch.Paragraph.Direction: ParagraphDirection.LeftToRight }
