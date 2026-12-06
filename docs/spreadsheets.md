@@ -1836,9 +1836,11 @@ With loss permission and automatic Calc A1-compatible calculation, multi-row
 TIME groups track copies, structural edits and sheet renames in either calendar.
 They accept two distinct, explicitly sheet-qualified fixed bounds on other
 sheets with either blank policy. Single-column groups also accept one or both
-bounds on the authored sheet. One authored-sheet bound must lie outside the
-recipient group. Two must both lie above or both lie below it. Copies retain
-the original bound sheets. Excel validation after edits or copies remains
+bounds on the authored sheet. Each authored-sheet bound must lie above or
+below the recipient group. A `between` rule can use bounds on opposite sides.
+A straddling `notBetween` rule uses ordinary mapping. In Calc, its blank check
+can read a neighboring row after a cell deletion. Copies retain the original
+bound sheets. Excel validation after edits or copies remains
 unverified for rules with a bound on the authored sheet. Blank-denied groups
 also accept a fixed foreign cell and a fully
 relative same-row bound for either operator. In multi-column groups, translated

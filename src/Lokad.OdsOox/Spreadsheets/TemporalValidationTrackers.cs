@@ -401,9 +401,13 @@ internal sealed partial class SpreadsheetValidations
 
     public (string Lower, string Upper)? DirectOwnerTimeIntervalBounds(ValidationCondition condition, ValidationRange binding, string sheet)
     {
-        if (condition.FixedTimeIntervalFirstOwnerBoundRow <= 0
-            || (condition.FixedTimeIntervalLastOwnerBoundRow >= binding.FirstRow
-                && condition.FixedTimeIntervalFirstOwnerBoundRow <= binding.LastRow)
+        var firstOwnerRow = condition.FixedTimeIntervalFirstOwnerBoundRow;
+        var lastOwnerRow = condition.FixedTimeIntervalLastOwnerBoundRow;
+        var straddles = firstOwnerRow < binding.FirstRow && lastOwnerRow > binding.LastRow;
+        if (firstOwnerRow <= 0
+            || (firstOwnerRow >= binding.FirstRow && firstOwnerRow <= binding.LastRow)
+            || (lastOwnerRow >= binding.FirstRow && lastOwnerRow <= binding.LastRow)
+            || (straddles && condition.Operator != "between")
             || binding.FirstRow == binding.LastRow || binding.FirstColumn != binding.LastColumn
             || !string.Equals(condition.FixedTimeIntervalRecipient, sheet, StringComparison.OrdinalIgnoreCase)
             || FixedTimeIntervalEndpoints(condition) is not { } pair

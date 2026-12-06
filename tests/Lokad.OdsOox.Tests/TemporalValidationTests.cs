@@ -2017,8 +2017,10 @@ public sealed class TemporalValidationTests
     [InlineData(true, "[$Entry.$B$3]", "[$Other.$G$4]", 1, false)]
     [InlineData(false, "[$Entry.$B$12]", "[$Entry.$G$14]", 2, true)]
     [InlineData(true, "[$Other.$G$4]", "[$Entry.$B$12]", 2, true)]
-    [InlineData(false, "[$Entry.$B$3]", "[$Entry.$G$14]", 2, false)]
+    [InlineData(false, "[$Entry.$B$3]", "[$Entry.$G$14]", 2, true)]
+    [InlineData(true, "[$Entry.$G$14]", "[$Entry.$B$3]", 2, true)]
     [InlineData(true, "[$Entry.$B$9]", "[$Entry.$G$14]", 2, false)]
+    [InlineData(false, "[$Entry.$B$3]", "[$Entry.$G$8]", 2, false)]
     public async Task CalcFixedTimeIntervalKeepsDirectExplicitOwnerBoundsInGroups(
         bool date1904, string lower, string upper, int height, bool tracked)
     {
@@ -2071,6 +2073,27 @@ public sealed class TemporalValidationTests
             };
         }
         else { Assert.All(rule.Elements(), q => Assert.DoesNotContain("_OdsOox.T", q.Value, StringComparison.Ordinal)); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CalcFixedTimeStraddledExclusionKeepsOrdinaryBounds(bool date1904)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        var condition = Rule("Interval", "time", "-is-not-between([$Entry.$B$3],[$Entry.$G$14])", "true", "Entry.D8");
+        var rows = """<table:table-row table:number-rows-repeated="7"/>""" + BoundCell("Interval", false) + BoundCell("Interval", false);
+        using var source = SpreadsheetStyleTests.Package("", "", (date1904 ? epoch : "")
+            + $"<table:content-validations>{condition}</table:content-validations>" + SpreadsheetValidationTests.Table(rows));
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+        Assert.Equal("D8:D9", (string?)rule.Attribute("sqref"));
+        Assert.Equal("notBetween", (string?)rule.Attribute("operator"));
+        Assert.Equal("0", (string?)rule.Attribute("allowBlank"));
+        Assert.All(rule.Elements(), bound => Assert.Contains("_OdsOox.ValidationRange", bound.Value, StringComparison.Ordinal));
     }
 
     [Theory]
