@@ -319,7 +319,7 @@ internal sealed partial class OpenFormula
         bool HasPairedValueArea()
         {
             if (columns) { return IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height; }
-            return IsBoundedAlignedCriteriaArea(firstArea, call.Arguments[0]);
+            return IsBoundedAlignedCriteriaArea(firstArea, call.Arguments[0], allowQualified: false);
         }
 
         string ReduceArea()
@@ -353,8 +353,8 @@ internal sealed partial class OpenFormula
                 && (allowQualified ? SameWorksheet(area) : area is { First.Sheet: null, Last.Sheet: null }) ? area : null;
     }
 
-    private bool IsBoundedAlignedCriteriaArea((int Start, int End) first, (int Start, int End) second)
-        => AlignedCriteriaArea(first, second) is { } area
+    private bool IsBoundedAlignedCriteriaArea((int Start, int End) first, (int Start, int End) second, bool allowQualified)
+        => AlignedCriteriaArea(first, second, allowQualified) is { } area
             && (long)(area.Last.Row - area.First.Row + 1) * (area.Last.Column - area.First.Column + 1) <= SheetGeometry.MaxRows;
 
     private string? TryCompileMixedLiveNumericCriteria(MappedCall call, int offset, string basis)
@@ -369,7 +369,7 @@ internal sealed partial class OpenFormula
             && IsLocalCriteriaVector(secondArea, out var secondHeight) && secondHeight == height
             && (count || IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height);
         var bounds = columns ? null : AlignedCriteriaArea(firstArea, secondArea);
-        if (!columns && (bounds is null || !count && !IsBoundedAlignedCriteriaArea(firstArea, call.Arguments[0])))
+        if (!columns && (bounds is null || !count && !IsBoundedAlignedCriteriaArea(firstArea, call.Arguments[0], allowQualified: false)))
         { return null; }
 
         var equality = ReadBareNumericCriterion(call, offset + 1);
@@ -706,7 +706,7 @@ internal sealed partial class OpenFormula
             && (first == 0 || IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height);
         if (calcProducer && liveFirst && ReadLiveOrderedCriterion(call, first + 3) is { } second)
         {
-            var area = columns ? null : AlignedOrderedCriteriaArea(call, first);
+            var area = columns ? null : AlignedOrderedCriteriaArea(call, first, allowQualified: call.Name is "SUMIFS" or "AVERAGEIFS");
             if (columns || area is not null)
             {
                 return TryCompileLiveOrderedCriteriaGroup(call, first, values, criterion, second, null, area);
@@ -763,18 +763,18 @@ internal sealed partial class OpenFormula
             && IsLocalCriteriaVector(thirdArea, out var thirdHeight) && thirdHeight == height
             && (offset == 0 || IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height);
         var area = !columns && AlignedCriteriaArea(firstArea, thirdArea) is not null
-            ? AlignedOrderedCriteriaArea(call, offset) : null;
+            ? AlignedOrderedCriteriaArea(call, offset, allowQualified: false) : null;
         if (!columns && area is null) { return null; }
 
         return TryCompileLiveOrderedCriteriaGroup(call, offset, values, first, second, (TokenText(thirdArea), third), area);
     }
 
-    private FormulaArea? AlignedOrderedCriteriaArea(MappedCall call, int offset)
+    private FormulaArea? AlignedOrderedCriteriaArea(MappedCall call, int offset, bool allowQualified)
     {
-        if (offset != 0 && !IsBoundedAlignedCriteriaArea(call.Arguments[offset], call.Arguments[0]))
+        if (offset != 0 && !IsBoundedAlignedCriteriaArea(call.Arguments[offset], call.Arguments[0], allowQualified))
         { return null; }
 
-        return AlignedCriteriaArea(call.Arguments[offset], call.Arguments[offset + 2]);
+        return AlignedCriteriaArea(call.Arguments[offset], call.Arguments[offset + 2], allowQualified);
     }
 
     private static string NativeCriteriaName(string function) => function switch
