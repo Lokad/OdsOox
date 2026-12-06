@@ -1448,14 +1448,16 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
         if (area && lineSeriesStart.HasValue
             && (!worksheetAreaLine || lineSeriesStart != 1 || series.Count != 2 || legendSeen
-                || xAxis is null || yAxis is null || secondaryXAxis is not null || secondaryYAxis is not null
-                || yAxis.Style?.Scale is { Logarithmic: true } or { Minimum: not null } or { Maximum: not null }
+                || xAxis is null || yAxis is null || secondaryXAxis is not null
+                || (secondaryYAxis is null
+                    ? yAxis.Style?.Scale is { Logarithmic: true } or { Minimum: not null } or { Maximum: not null }
+                    : secondarySeriesStart != 1)
                 || categories is not { IsRectangle: false } areaLineCategories
                 || series.Exists(item => item.Label is null || item.Values.Count != areaLineCategories.Count
                     || item.Points is not null || item.DataLabel.HasCaptionSettings || item.Marker.Symbol is not null
                     || item.Trendlines is not null || item.XErrorBar is not null || item.YErrorBar is not null)))
         {
-            context.Unsupported("An area and line chart requires automatic layout, one overlapping area followed by one straight line on shared text and automatic linear value axes, equally sized live worksheet ranges, zero display for blanks, and no legend or series annotations. The chart is omitted.");
+            context.Unsupported("An area and line chart requires automatic layout, one overlapping area followed by one straight line, equally sized worksheet ranges with shared text categories, zero display for blanks, and no legend or series annotations. The value axis can be shared and automatic, or both axes must be fixed from zero with explicit major spacing. The chart is omitted.");
             return null;
         }
         if (bubble && xAxis?.CategoriesSeen == true)
@@ -1567,6 +1569,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             PlotWallFill = wallFill, LegendFill = legendFill, LegendStroke = legendStroke, LegendFontSize = legendFontSize,
             StockPaint = stock && stockWick is { } wick && stockGain is { } gain && stockLoss is { } loss
                 ? new(wick, gain, loss) : null
+        };
+
+        static bool HasFixedAreaLineValueScale(ChartStyle? style) => style is
+        {
+            Scale: { Logarithmic: false, Minimum: 0, Maximum: > 0 },
+            Ticks: { MajorInterval: > 0, MinorDivisor: null },
+            Visible: not false, Reversed: not true
         };
 
         static bool HasDefaultColumnSpacing(ChartStyle? style) => style?.GapWidth is (null or 100) && style?.Overlap is (null or 0);
@@ -2353,8 +2362,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         && priceStyle.Scale is { Logarithmic: false, Minimum: not null, Maximum: not null }
                         && priceStyle is { Visible: not false, ShowLabels: not false, Reversed: not true,
                             Crossing.Kind: ChartCrossingKind.Automatic or ChartCrossingKind.Maximum };
+                    var fixedAreaLineAxis = !isX && worksheetAreaLine && HasFixedAreaLineValueScale(primary.Style)
+                        && reader.GetAttribute("style-name", Chart) is { } areaAxisStyleName && styles is not null
+                        && styles.TryGetValue(areaAxisStyleName, out var areaAxisStyle) && HasFixedAreaLineValueScale(areaAxisStyle);
                     if ((!bars || horizontalBars) && !fixedStockAxis && !worksheetSecondaryLine
-                        && !(worksheetScatter && !isX) || other is not null)
+                        && !(worksheetScatter && !isX) && !fixedAreaLineAxis || other is not null)
                     {
                         valid = false;
                         await OmitAsync(xml, "The chart has an unsupported additional axis.").ConfigureAwait(false);
@@ -2362,7 +2374,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     }
                     Admit(checked(256 + 2L * name.Length));
                 }
-                var axis = new ChartAxisSource(bars || radar || bubble || stock || worksheetSecondaryLine || worksheetScatter ? name : null);
+                var axis = new ChartAxisSource(bars || radar || bubble || stock || worksheetSecondaryLine || worksheetScatter || worksheetAreaLine
+                    ? name : null);
                 if (secondary)
                 {
                     if (isX) { secondaryXAxis = axis; } else { secondaryYAxis = axis; }
@@ -2484,8 +2497,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             { await OmitAsync(xml, "This plot-area element is omitted.").ConfigureAwait(false); return; }
             var seriesClass = reader.GetAttribute("class", Chart);
             var seriesKind = seriesClass is null ? kind : Kind(reader, seriesClass);
-            var overlay = seriesKind == SpreadsheetChartKind.Line
-                && (bars || worksheetAreaLine && series.Count > 0 && secondaryYAxis is null);
+            var overlay = seriesKind == SpreadsheetChartKind.Line && (bars || worksheetAreaLine && series.Count > 0);
             if (bars && seriesKind != kind && !(overlay && localBars))
             {
                 plainLegendPlot = false;
@@ -2494,6 +2506,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var attachedAxis = reader.GetAttribute("attached-axis", Chart);
             var usesSecondaryAxis = attachedAxis is not null && attachedAxis == secondaryYAxis?.Name;
             var secondaryLine = worksheetSecondaryLine && secondaryYAxis is not null;
+            var secondaryAreaLine = worksheetAreaLine && secondaryYAxis is not null;
             var secondaryScatter = worksheetScatter && secondaryYAxis is not null;
             var secondaryColumn = worksheetDateColumn && !horizontalBars && grouping == ChartGrouping.Standard
                 && seriesKind == SpreadsheetChartKind.Bar && usesSecondaryAxis;
@@ -2503,7 +2516,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var stockPrice = stock && hasStockVolume && seriesKind == kind && usesSecondaryAxis;
             // Calc writes circle series for ring charts. The enclosing plot makes them concentric rings.
             var compatibleSeries = volume || overlay || seriesKind == kind || (doughnut && seriesKind == SpreadsheetChartKind.Pie);
-            if (!compatibleSeries || attachedAxis is not null && (!(bars || radar || bubble || stock || secondaryLine || secondaryScatter) ||
+            if (!compatibleSeries || secondaryAreaLine && (series.Count == 0 ? attachedAxis != yAxis?.Name : !usesSecondaryAxis)
+                || attachedAxis is not null && (!(bars || radar || bubble || stock || secondaryLine || secondaryScatter || secondaryAreaLine) ||
                 attachedAxis == xAxis?.Name || attachedAxis == secondaryXAxis?.Name ||
                 (usesSecondaryAxis ? !overlay && !stockPrice && !secondaryLine && !secondaryScatter && !secondaryColumn : attachedAxis != yAxis?.Name)))
             { valid = false; await OmitAsync(xml, "Mixed series and explicit alternate axes are unsupported.").ConfigureAwait(false); return; }

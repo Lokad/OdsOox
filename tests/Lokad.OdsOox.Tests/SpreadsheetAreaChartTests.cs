@@ -116,6 +116,99 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     }
 
     [Theory]
+    [InlineData("fixed", true)]
+    [InlineData("right-automatic", false)]
+    [InlineData("right-floor", false)]
+    [InlineData("wrong-axis", false)]
+    public async Task WorksheetAreaAndSecondaryLineKeepIndependentlyFixedZeroValueScales(string profile, bool supported)
+    {
+        using var source = await SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            const string part = "Area1/content.xml";
+            var chart = SpreadsheetConversionTests.ReadXml(zip, part);
+            var plot = Assert.Single(chart.Descendants(Chart + "plot-area"));
+            SpreadsheetChartTests.StyleProperties(chart, plot, "AreaLinePlot").SetAttributeValue(Chart + "treat-empty-cells", "use-zero");
+            var left = Assert.Single(plot.Elements(Chart + "axis"), node => (string?)node.Attribute(Chart + "dimension") == "y");
+            left.SetAttributeValue(Chart + "name", "left");
+            ConfigureScale(left, "AreaScale", "0", "100", "25");
+            var right = new XElement(Chart + "axis", new XAttribute(Chart + "name", "right"), new XAttribute(Chart + "dimension", "y"));
+            left.AddAfterSelf(right);
+            if (profile != "right-automatic")
+            { ConfigureScale(right, "LineScale", profile == "right-floor" ? "200" : "0", "1000", "250"); }
+            var series = plot.Elements(Chart + "series").ToArray();
+            Assert.Equal(2, series.Length);
+            series[0].SetAttributeValue(Chart + "attached-axis", "left");
+            series[1].SetAttributeValue(Chart + "attached-axis", profile == "wrong-axis" ? "left" : "right");
+            series[1].SetAttributeValue(Chart + "class", "chart:line");
+            var lineStyle = chart.Descendants(Style + "style").Single(e => (string?)e.Attribute(Style + "name") == "Second");
+            Assert.Single(lineStyle.Elements(Style + "graphic-properties")).ReplaceWith(new XElement(Style + "graphic-properties",
+                new XAttribute(Draw + "stroke", "solid"), new XAttribute(Svg + "stroke-color", "#9a3618")));
+            Assert.Single(chart.Descendants(Chart + "legend")).Remove();
+            SpreadsheetChartTests.Write(zip, part, chart);
+
+            void ConfigureScale(XElement axis, string name, string minimum, string maximum, string major)
+            {
+                axis.SetAttributeValue(Chart + "style-name", null);
+                var scale = SpreadsheetChartTests.StyleProperties(chart, axis, name);
+                scale.SetAttributeValue(Chart + "minimum", minimum);
+                scale.SetAttributeValue(Chart + "maximum", maximum);
+                scale.SetAttributeValue(Chart + "interval-major", major);
+            }
+        }, Source);
+
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (supported)
+        {
+            await SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None);
+            Assert.Empty(sink.Diagnostics);
+            await SpreadsheetFormulaTests.Validate(output);
+            using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+            var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+            var plot = Assert.Single(chart.Descendants(C + "plotArea"));
+            var axes = plot.Elements(C + "valAx").ToArray();
+            Assert.Equal(2, axes.Length);
+            var categories = plot.Elements(C + "catAx").ToArray();
+            Assert.Equal(2, categories.Length);
+            Assert.Equal("1", (string?)categories[1].Element(C + "delete")?.Attribute("val"));
+            var column = 'B';
+            foreach (var group in new[] { Assert.Single(plot.Elements(C + "areaChart")), Assert.Single(plot.Elements(C + "lineChart")) })
+            {
+                var j = column - 'B';
+                var axis = axes[j];
+                var cat = categories[j];
+                Assert.Equal(new[] { (string?)cat.Element(C + "axId")?.Attribute("val"), (string?)axis.Element(C + "axId")?.Attribute("val") },
+                    group.Elements(C + "axId").Select(n => (string?)n.Attribute("val")));
+                Assert.Equal("0", (string?)axis.Element(C + "scaling")?.Element(C + "min")?.Attribute("val"));
+                Assert.Equal(j == 0 ? "100" : "1000", (string?)axis.Element(C + "scaling")?.Element(C + "max")?.Attribute("val"));
+                Assert.Equal(j == 0 ? "25" : "250", (string?)axis.Element(C + "majorUnit")?.Attribute("val"));
+                Assert.Equal("midCat", (string?)axis.Element(C + "crossBetween")?.Attribute("val"));
+                var series = Assert.Single(group.Elements(C + "ser"));
+                Assert.Equal($"'Chart data'!${column}$2:${column}$4", (string?)series.Element(C + "val")?.Element(C + "numRef")?.Element(C + "f"));
+                column++;
+            }
+        }
+        else
+        {
+            var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+                SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+            var diagnostic = Assert.Single(sink.Diagnostics);
+            Assert.Equal("Area1/content.xml", diagnostic.Part);
+            Assert.StartsWith(profile == "wrong-axis" ? "Mixed series" : "The chart has an unsupported additional axis", diagnostic.Message, StringComparison.Ordinal);
+
+            source.Position = 0;
+            output.SetLength(0);
+            sink.Diagnostics.Clear();
+            await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+            using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+            Assert.Equal(2, zip.Entries.Count(entry => entry.FullName.StartsWith("xl/charts/chart", StringComparison.Ordinal)));
+        }
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("bottom", "b", false)]
     [InlineData("end", "r", false)]
     [InlineData("end", "r", true)]
