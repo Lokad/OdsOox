@@ -169,7 +169,7 @@ internal sealed partial class SpreadsheetValidations
             if (verticalDate1904 && first.Offset.Row > second.Offset.Row) { (first, second) = (second, first); }
         }
         var defaultOpposedDate = IsDefaultCalendarOpposedDateNotBetween(condition.Type, condition.Operator, first, second);
-        if (defaultOpposedDate && binding.FirstColumn != binding.LastColumn) { return null; }
+        if (defaultOpposedDate && binding.FirstRow == binding.LastRow) { return null; }
         var trackHorizontal = horizontalDate1904 || defaultOpposedDate
             || IsSameRowTimeInterval(condition.Type, condition.Operator, first, second);
         if (trackHorizontal)

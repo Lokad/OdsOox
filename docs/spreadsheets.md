@@ -1846,7 +1846,7 @@ opposite-side Calc DATE profile with A1-compatible calculation.
 | Above-right and below-left of a multi-row Calc group, with default-calendar A1 calculation and both bounds outside the recipients | Either blank policy | Either blank policy |
 | Both above a multi-row group in the caller's column | Blanks allowed. Denial also qualifies for Calc in default-calendar A1 mode. | Blanks disallowed. Allowing blanks also qualifies for Calc in default-calendar A1 mode. |
 | Both below a multi-row Calc group in the caller's column, with default-calendar A1 calculation | Either blank policy | Either blank policy |
-| Opposite sides of the base column, on its row, in a multi-column group | Blanks allowed. Denial also qualifies for Calc DATE in A1-compatible mode. | TIME in Calc A1 mode with the default or 1904 calendar, either blank policy, and both bound ranges outside the group. |
+| Opposite sides of the base column, on its row, in a multi-column group | Blanks allowed. Denial also qualifies for Calc DATE in A1-compatible mode. | Calc A1, either blank policy, with both bound ranges outside the group. DATE qualifies across multiple rows in the default calendar. TIME qualifies in either calendar. |
 | Same row and both bounds on the same side of a multi-column TIME group, with Calc A1 calculation and both translated bound ranges disjoint from each other and the group | Either blank policy in the default or 1904 calendar | Either blank policy in the default or 1904 calendar |
 | Same row and opposite sides, one column across multiple rows | TIME with either blank policy | Calc DATE or TIME with A1 calculation in either calendar and either blank policy |
 

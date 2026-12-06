@@ -1157,8 +1157,10 @@ public sealed class TemporalValidationTests
     [InlineData(false, false, 3, false, false, true)]
     [InlineData(true, true, 3, false, true, true)]
     [InlineData(true, true, 1, false, true, false)]
-    [InlineData(true, false, 3, true, false, false)]
-    public Task DefaultCalendarOpposedDateNotBetweenTracksOnlyOneColumnGroups(bool allow, bool reverse,
+    [InlineData(true, false, 3, true, false, true)]
+    [InlineData(true, true, 3, true, true, false)]
+    [InlineData(false, true, 1, true, false, false)]
+    public Task DefaultCalendarOpposedDateNotBetweenTracksDisjointMultiRowGroups(bool allow, bool reverse,
         int height, bool multiColumn, bool adjacent, bool tracked)
         => CheckOpposedSameRowDateNotBetween(false, allow, reverse, height, multiColumn, adjacent, tracked);
 
@@ -1179,7 +1181,9 @@ public sealed class TemporalValidationTests
         {
             var ns = SpreadsheetPrintTests.S;
             var target = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
-            Assert.Equal(height == 1 ? "D6" : multiColumn ? "D6:E8" : "D6:D8", (string?)target.Attribute("sqref"));
+            var endColumn = multiColumn ? 'E' : 'D';
+            var address = height == 1 && !multiColumn ? "D6" : $"D6:{endColumn}{5 + height}";
+            Assert.Equal(address, (string?)target.Attribute("sqref"));
             Assert.Equal("date", (string?)target.Attribute("type"));
             Assert.Equal("notBetween", (string?)target.Attribute("operator"));
             Assert.Equal(tracked && allow ? "1" : "0", (string?)target.Attribute("allowBlank"));
