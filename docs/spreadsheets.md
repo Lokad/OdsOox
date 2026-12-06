@@ -1601,9 +1601,11 @@ empty style sections and preserve the generator as a workbook application proper
   retain independent value scaling, ticks, title and format. Both value axes can share one live rectangular category range for clustered
   columns and lines with one direction and matching point counts. Loss permission omits the chart
   for hierarchical categories with stacks, horizontal plots, percentage stacks or interleaving.
-  Automatic clustered columns followed by unmarked lines can use one complete column-oriented
-  chart-local table. Both value axes keep independent scales and number formats. Series stay
-  editable apart from the worksheet.
+  Automatic clustered columns followed by lines can use a column-oriented chart-local table.
+  Solid line overlays keep series-level square or diamond markers when the source marker fill
+  matches the line color. The editor supplies the marker outline. Explicit gaps keep blank
+  positions, including an empty line series. Both value axes keep independent scales and number
+  formats. The chart data stays editable apart from the worksheet.
 - **Radar** requires categories and equally sized values. It keeps solid outlines, filled-radar paint
   and opacity, marker and point overrides, and independent axis directions. Blanks allow gaps, zero
   or spans. Stacks and axis titles require loss permission.

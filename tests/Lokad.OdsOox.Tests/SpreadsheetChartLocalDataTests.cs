@@ -54,33 +54,7 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData(true, true)]
     public async Task ChartLocalCombinationKeepsSeparatePlotsAndQualifiedValueAxes(bool secondary, bool linkedAxis)
     {
-        using var source = await LocalChartAsync("Plan", "72.125", "complete");
-        using (var editable = new ZipArchive(source, ZipArchiveMode.Update, leaveOpen: true))
-        {
-            var document = SpreadsheetConversionTests.ReadXml(editable, Part);
-            var plot = Assert.Single(document.Descendants(OdfChart + "plot-area"));
-            var layout = SpreadsheetChartTests.StyleProperties(document, plot, "ComboPlot");
-            layout.SetAttributeValue(OdfChart + "auto-position", "true");
-            layout.SetAttributeValue(OdfChart + "auto-size", "true");
-            var primaryAxis = Assert.Single(plot.Elements(OdfChart + "axis"),
-                axis => (string?)axis.Attribute(OdfChart + "dimension") == "y");
-            primaryAxis.SetAttributeValue(OdfChart + "name", "primary-y");
-            var line = plot.Elements(OdfChart + "series").Last();
-            line.SetAttributeValue(OdfChart + "class", "chart:line");
-            if (secondary)
-            {
-                var alternate = new XElement(OdfChart + "axis", new XAttribute(OdfChart + "dimension", "y"),
-                    new XAttribute(OdfChart + "name", "secondary-y"));
-                primaryAxis.AddAfterSelf(alternate);
-                line.SetAttributeValue(OdfChart + "attached-axis", "secondary-y");
-                var scale = SpreadsheetChartTests.StyleProperties(document, alternate, "LineAxis");
-                scale.SetAttributeValue(OdfChart + "maximum", "150");
-                scale.SetAttributeValue(OdfChart + "interval-major", "30");
-                scale.SetAttributeValue(OdfChart + "link-data-style-to-source", linkedAxis ? "true" : "false");
-            }
-            SpreadsheetChartTests.Write(editable, Part, document);
-        }
-        source.Position = 0;
+        using var source = await LocalCombinationAsync(secondary, linkedAxis, null);
         if (linkedAxis)
         {
             using var refused = new MemoryStream();
@@ -118,6 +92,137 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.Equal(secondary ? "150" : null, (string?)axis.Element(C + "scaling")?.Element(C + "max")?.Attribute("val"));
         Assert.Equal(secondary ? "30" : null, (string?)axis.Element(C + "majorUnit")?.Attribute("val"));
         Assert.Equal(secondary ? 2 : 1, chart.Descendants(C + "valAx").Count());
+    }
+
+    [Theory]
+    [InlineData("complete", false, true)]
+    [InlineData("sparse", true, true)]
+    [InlineData("empty-line", true, true)]
+    [InlineData("conflicting-paint", true, false)]
+    [InlineData("point-marker", true, false)]
+    public async Task ChartLocalCombinationKeepsQualifiedLineMarkers(string shape, bool secondary, bool retained)
+    {
+        using var source = await LocalCombinationAsync(secondary, false, (document, line) =>
+        {
+            var properties = SpreadsheetChartTests.StyleProperties(document, line, "OverlayMarker");
+            SetMarker(properties, "diamond");
+            properties.AddAfterSelf(new XElement(Style + "graphic-properties",
+                new XAttribute(Svg + "stroke-width", "0.04cm"),
+                new XAttribute(Svg + "stroke-color", "#993311"),
+                new XAttribute(Draw + "fill-color", shape == "conflicting-paint" ? "#44AA88" : "#993311")));
+            if (shape == "point-marker")
+            {
+                var point = new XElement(OdfChart + "data-point");
+                line.AddFirst(point);
+                SetMarker(SpreadsheetChartTests.StyleProperties(document, point, "PointMarker"), "square");
+            }
+            if (shape is "sparse" or "empty-line")
+            {
+                var plot = Assert.IsType<XElement>(line.Parent);
+                SpreadsheetChartTests.StyleProperties(document, plot, "ComboPlot")
+                    .SetAttributeValue(OdfChart + "treat-empty-cells", "leave-gap");
+                var rows = document.Descendants(Table + "table-row").Skip(1).ToArray();
+                if (shape == "sparse")
+                {
+                    ClearCell(rows[1], 1);
+                    ClearCell(rows[2], 2);
+                }
+                else
+                {
+                    foreach (var row in rows) { ClearCell(row, 2); }
+                }
+            }
+        });
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        if (!retained)
+        {
+            Assert.Contains(diagnostics.Diagnostics, diagnostic => diagnostic.Message.Contains("typed local categories", StringComparison.Ordinal));
+            using var refused = new ZipArchive(output, ZipArchiveMode.Read);
+            Assert.Null(refused.GetEntry("xl/charts/chart1.xml"));
+            return;
+        }
+
+        Assert.Empty(diagnostics.Diagnostics);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        Assert.Empty(chart.Descendants(C + "f"));
+        var columns = Assert.Single(chart.Descendants(C + "barChart"));
+        var overlay = Assert.Single(chart.Descendants(C + "lineChart"));
+        var columnSeries = Assert.Single(columns.Elements(C + "ser"));
+        var lineSeries = Assert.Single(overlay.Elements(C + "ser"));
+        Assert.Null(columnSeries.Element(C + "marker"));
+        var marker = Assert.IsType<XElement>(lineSeries.Element(C + "marker"));
+        Assert.Equal("diamond", (string?)marker.Element(C + "symbol")?.Attribute("val"));
+        Assert.Equal("8", (string?)marker.Element(C + "size")?.Attribute("val"));
+        Assert.Equal("993311", (string?)marker.Element(C + "spPr")?.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        Assert.Equal(secondary, (string?)columns.Elements(C + "axId").Last().Attribute("val")
+            != (string?)overlay.Elements(C + "axId").Last().Attribute("val"));
+        Assert.Equal(shape == "sparse" ? new[] { "0", "2" } : ["0", "1", "2"], Indices(columnSeries));
+        Assert.Equal(shape == "empty-line" ? [] : shape == "sparse" ? ["0", "1"] : new[] { "0", "1", "2" }, Indices(lineSeries));
+
+        static void SetMarker(XElement style, string name)
+        {
+            style.SetAttributeValue(OdfChart + "symbol-type", "named-symbol");
+            style.SetAttributeValue(OdfChart + "symbol-name", name);
+            style.SetAttributeValue(OdfChart + "symbol-width", "8pt");
+            style.SetAttributeValue(OdfChart + "symbol-height", "8pt");
+        }
+
+        static void ClearCell(XElement row, int column)
+        {
+            var cell = row.Elements(Table + "table-cell").ElementAt(column);
+            cell.SetAttributeValue(Office + "value", "NaN");
+            Assert.Single(cell.Elements(Text + "p")).Value = "NaN";
+        }
+
+        static IEnumerable<string?> Indices(XElement series) =>
+            Assert.Single(series.Descendants(C + "numLit")).Elements(C + "pt").Select(point => (string?)point.Attribute("idx"));
+    }
+
+    private static async Task<MemoryStream> LocalCombinationAsync(bool secondary, bool linkedAxis, Action<XDocument, XElement>? configureLine)
+    {
+        var source = await LocalChartAsync("Plan", "72.125", "complete");
+        try
+        {
+            using (var editable = new ZipArchive(source, ZipArchiveMode.Update, leaveOpen: true))
+            {
+                var document = SpreadsheetConversionTests.ReadXml(editable, Part);
+                var plot = Assert.Single(document.Descendants(OdfChart + "plot-area"));
+                var layout = SpreadsheetChartTests.StyleProperties(document, plot, "ComboPlot");
+                layout.SetAttributeValue(OdfChart + "auto-position", "true");
+                layout.SetAttributeValue(OdfChart + "auto-size", "true");
+                var primaryAxis = Assert.Single(plot.Elements(OdfChart + "axis"),
+                    axis => (string?)axis.Attribute(OdfChart + "dimension") == "y");
+                primaryAxis.SetAttributeValue(OdfChart + "name", "primary-y");
+                var line = plot.Elements(OdfChart + "series").Last();
+                line.SetAttributeValue(OdfChart + "class", "chart:line");
+                if (secondary)
+                {
+                    var alternate = new XElement(OdfChart + "axis", new XAttribute(OdfChart + "dimension", "y"),
+                        new XAttribute(OdfChart + "name", "secondary-y"));
+                    primaryAxis.AddAfterSelf(alternate);
+                    line.SetAttributeValue(OdfChart + "attached-axis", "secondary-y");
+                    var scale = SpreadsheetChartTests.StyleProperties(document, alternate, "LineAxis");
+                    scale.SetAttributeValue(OdfChart + "maximum", "150");
+                    scale.SetAttributeValue(OdfChart + "interval-major", "30");
+                    scale.SetAttributeValue(OdfChart + "link-data-style-to-source", linkedAxis ? "true" : "false");
+                }
+                configureLine?.Invoke(document, line);
+                SpreadsheetChartTests.Write(editable, Part, document);
+            }
+            source.Position = 0;
+            return source;
+        }
+        catch
+        {
+            await source.DisposeAsync();
+            throw;
+        }
     }
 
     [Theory]

@@ -1651,7 +1651,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (lineSeriesStart.HasValue
                 ? qualifiedLocalColumnLinePlot && (!styledLegend || plainLegendPlot && legendPaint is not null)
                     && secondaryYAxis?.Style?.LinkNumberFormat != true && secondaryYAxis?.Title?.Source is null
-                    && series.All(item => item.Marker.Symbol is null && item.Points is null)
+                    && series.All(item => item.Points is null)
                 : secondaryXAxis is null && secondaryYAxis is null)
             && title?.Source is null && xAxis?.Title?.Source is null && yAxis?.Title?.Source is null
             && (localScatter ? qualifiedLocalScatterPlot && HasLocalScatterAxis(xAxis) && HasLocalScatterAxis(yAxis)
@@ -1756,11 +1756,18 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 && (hasStroke ? item.Stroke is { Color: not null, Width: > 0, Opacity: null } : marked);
         }
 
-        string? LocalRadarMarkerColor(ChartStyle? style)
+        string? LocalRadarMarkerColor(ChartStyle? style) => localRadar && lineRadar
+            ? PairedLocalMarkerColor(style, allowNoStroke: true) : null;
+
+        string? LocalOverlayMarkerColor(ChartStyle? style) => localBars
+            ? PairedLocalMarkerColor(style, allowNoStroke: false) : null;
+
+        static string? PairedLocalMarkerColor(ChartStyle? style, bool allowNoStroke)
         {
-            if (!localRadar || !lineRadar || style is not { Marker: { Kind: MarkerKind.Named, Name: "square" or "diamond" },
+            if (style is not { Marker: { Kind: MarkerKind.Named, Name: "square" or "diamond" },
                 Graphic: { Stroke: { Kind: null or "none" or "solid", Color: { } stroke, Opacity: null },
                     Fill: { Kind: null or "solid", Color: { } fill, Opacity: null } } }
+                || !allowNoStroke && style.Graphic.Stroke.Kind == "none"
                 || !HasSupportedLocalMarker(style.Marker)
                 || !OdfLexical.TryRgbColor(stroke, out var strokeColor) || !OdfLexical.TryRgbColor(fill, out var fillColor)
                 || !string.Equals(strokeColor, fillColor, StringComparison.OrdinalIgnoreCase)) { return null; }
@@ -2164,6 +2171,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 { context.Unsupported("Chart stroke formatting requires gridlines or Cartesian series or circular series or data points."); }
                 var filledShapes = circular ? StyleUse.Series | StyleUse.Point : supportsSeriesFill ? StyleUse.Series : StyleUse.None;
                 if (style.Graphic.Fill != default && (use != StyleUse.Series || LocalRadarMarkerColor(style) is null)
+                    && (use != StyleUse.OverlaySeries || !qualifiedLocalTable || LocalOverlayMarkerColor(style) is null)
                     && (use & ~(filledShapes | StyleUse.Wall | StyleUse.Legend | StyleUse.StockBody | StyleUse.StockVolume)) != 0)
                 { context.Unsupported("Chart fill formatting requires a bar, column, area, filled radar, circular or bubble series or a circular data point."); }
                 if ((style.DataStyle is not null || style.LinkNumberFormat.HasValue)
@@ -2532,7 +2540,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var supportsTrendlinesAndValueErrors = overlay || scatter || (line || bars) && grouping == ChartGrouping.Standard;
             if (localRadar && markerStyle.Kind is not (null or MarkerKind.None) && radarMarkerColor is null) { valid = false; }
             var seriesSupportsMarkers = supportsMarkers || overlay;
-            var marker = seriesSupportsMarkers ? ResolveMarker(markerStyle, series.Count, radarMarkerColor ?? stroke.Color) : default;
+            var overlayMarkerColor = overlay && seriesStyle?.Marker == markerStyle ? LocalOverlayMarkerColor(seriesStyle) : null;
+            var marker = seriesSupportsMarkers ? ResolveMarker(markerStyle, series.Count, radarMarkerColor ?? overlayMarkerColor ?? stroke.Color) : default;
+            if (localBars && overlay && marker.Symbol is not null
+                && (overlayMarkerColor is null || stroke is not { Width: > 0, Visible: not false }))
+            { valid = false; }
             if (localScatter)
             {
                 var graphic = seriesStyle?.Graphic ?? default;
