@@ -177,6 +177,13 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             sink.Diagnostics.Clear();
             await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
             Assert.Contains(sink.Diagnostics, item => item.Message == diagnostic.Message || item.Message.StartsWith(diagnostic.Message, StringComparison.Ordinal));
+            if (profile is "legend" or "bold-legend")
+            {
+                var chartDiagnostic = Assert.Single(sink.Diagnostics, item =>
+                    item.Message.StartsWith("An area and line chart requires", StringComparison.Ordinal));
+                Assert.Contains("Legends are limited to a plain automatic right dock on a shared automatic value axis.",
+                    chartDiagnostic.Message, StringComparison.Ordinal);
+            }
             using var zip = new ZipArchive(output, ZipArchiveMode.Read);
             Assert.Equal(2, zip.Entries.Count(entry => entry.FullName.StartsWith("xl/charts/chart", StringComparison.Ordinal)));
         }
