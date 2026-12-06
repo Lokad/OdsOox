@@ -1548,8 +1548,9 @@ Empty style sections qualify. Embedded chart generators stay in the workbook app
   stacked areas followed by one straight line can share worksheet categories and live series
   on one automatic linear value axis. Areas stack with zero for blanks. The line keeps its
   own values. Editors set automatic ranges and tick labels. One overlapping area and line on one
-  automatic scale can show a right-docked automatic legend with one shared font size and no fill or
-  outline. Other legends, axes and series annotations require loss permission to omit the plot.
+  automatic scale can show a plain right or bottom automatic legend with one shared font
+  size and no fill or outline. The bottom dock requires explicit wide expansion. Other
+  legends, axes and series annotations require loss permission to omit the plot.
 - **Lines and XY scatter** accept unequal lengths. Lines can number categories.
   Scatter uses numeric axes and separate X and Y ranges, optionally reusing the
   first X. Two worksheet-linked scatter series can share or independently set X

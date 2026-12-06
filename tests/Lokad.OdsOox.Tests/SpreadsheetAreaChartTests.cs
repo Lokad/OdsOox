@@ -24,6 +24,9 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [InlineData("legend", false)]
     [InlineData("transparent-legend", true)]
     [InlineData("bold-legend", false)]
+    [InlineData("wide-bottom-legend", true)]
+    [InlineData("high-bottom-legend", false)]
+    [InlineData("bold-bottom-legend", false)]
     [InlineData("date", false)]
     [InlineData("fixed-value", false)]
     public Task WorksheetAreaAndLineKeepSeparateLiveSeriesOnSharedAxes(string profile, bool supported)
@@ -69,23 +72,24 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 new XAttribute(Draw + "stroke", "solid"), new XAttribute(Svg + "stroke-color", "#9a3618"),
                 new XAttribute(Svg + "stroke-width", "0.04cm")));
             var legend = Assert.Single(chart.Descendants(Chart + "legend"));
-            if (profile is "transparent-legend" or "bold-legend")
+            var bottomLegend = profile is "wide-bottom-legend" or "high-bottom-legend" or "bold-bottom-legend";
+            if (profile is "transparent-legend" or "bold-legend" || bottomLegend)
             {
                 XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
                 var text = new XElement(Style + "text-properties", new XAttribute(fo + "font-size", "10pt"),
                     new XAttribute(Style + "font-size-asian", "10pt"), new XAttribute(Style + "font-size-complex", "10pt"));
-                if (profile == "bold-legend") { text.SetAttributeValue(fo + "font-weight", "bold"); }
+                if (profile is "bold-legend" or "bold-bottom-legend") { text.SetAttributeValue(fo + "font-weight", "bold"); }
                 chart.Descendants(Style + "style").First().AddBeforeSelf(new XElement(Style + "style",
                     new XAttribute(Style + "name", "TransparentLegend"), new XAttribute(Style + "family", "chart"),
                     new XElement(Style + "chart-properties", new XAttribute(Chart + "auto-position", "true")),
                     new XElement(Style + "graphic-properties", new XAttribute(Draw + "stroke", "none"),
                         new XAttribute(Draw + "fill", "none"), new XAttribute(Draw + "fill-color", "#d9d9d9")),
                     text));
-                legend.SetAttributeValue(Chart + "legend-position", "end");
+                legend.SetAttributeValue(Chart + "legend-position", bottomLegend ? "bottom" : "end");
                 legend.SetAttributeValue(Chart + "style-name", "TransparentLegend");
-                legend.SetAttributeValue(Style + "legend-expansion", "high");
-                legend.SetAttributeValue(Svg + "x", "10.712cm");
-                legend.SetAttributeValue(Svg + "y", "3.952cm");
+                legend.SetAttributeValue(Style + "legend-expansion", bottomLegend && profile != "high-bottom-legend" ? "wide" : "high");
+                legend.SetAttributeValue(Svg + "x", bottomLegend ? "4.397cm" : "10.712cm");
+                legend.SetAttributeValue(Svg + "y", bottomLegend ? "8.401cm" : "3.952cm");
             }
             else if (profile != "legend") { legend.Remove(); }
             if (profile == "short-line")
@@ -125,10 +129,10 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             var y = Assert.Single(plot.Elements(C + "valAx"));
             var axes = new[] { (string?)x.Element(C + "axId")?.Attribute("val"), (string?)y.Element(C + "axId")?.Attribute("val") };
             Assert.Equal("zero", (string?)Assert.Single(chart.Descendants(C + "dispBlanksAs")).Attribute("val"));
-            if (profile == "transparent-legend")
+            if (profile is "transparent-legend" or "wide-bottom-legend")
             {
                 var legend = Assert.Single(chart.Descendants(C + "legend"));
-                Assert.Equal("r", (string?)legend.Element(C + "legendPos")?.Attribute("val"));
+                Assert.Equal(profile == "wide-bottom-legend" ? "b" : "r", (string?)legend.Element(C + "legendPos")?.Attribute("val"));
                 Assert.Equal("0", (string?)legend.Element(C + "overlay")?.Attribute("val"));
                 Assert.Empty(legend.Elements(C + "layout"));
                 Assert.Empty(legend.Elements(C + "legendEntry"));
@@ -167,7 +171,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             {
                 "gap" => "Mixed series",
                 "date" => "Unsupported XML attribute",
-                "bold-legend" => "This chart style property group is omitted.",
+                "bold-legend" or "high-bottom-legend" or "bold-bottom-legend" => "This chart style property group is omitted.",
                 _ => areaCount > 1 ? "A stacked area and line chart requires" : "An area and line chart requires"
             };
             Assert.StartsWith(expected, diagnostic.Message, StringComparison.Ordinal);
@@ -177,11 +181,11 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             sink.Diagnostics.Clear();
             await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
             Assert.Contains(sink.Diagnostics, item => item.Message == diagnostic.Message || item.Message.StartsWith(diagnostic.Message, StringComparison.Ordinal));
-            if (profile is "legend" or "bold-legend")
+            if (profile is "legend" or "bold-legend" or "high-bottom-legend" or "bold-bottom-legend")
             {
                 var chartDiagnostic = Assert.Single(sink.Diagnostics, item =>
                     item.Message.StartsWith("An area and line chart requires", StringComparison.Ordinal));
-                Assert.Contains("Legends are limited to a plain automatic right dock on a shared automatic value axis.",
+                Assert.Contains("Legends are limited to a plain automatic right or bottom dock on a shared automatic value axis.",
                     chartDiagnostic.Message, StringComparison.Ordinal);
             }
             using var zip = new ZipArchive(output, ZipArchiveMode.Read);

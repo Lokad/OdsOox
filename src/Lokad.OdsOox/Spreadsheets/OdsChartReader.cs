@@ -940,8 +940,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 if (xml.Is(Chart, "legend"))
                 {
                     var position = reader.GetAttribute("legend-position", Chart);
-                    if (position != "end" && (plotKind != SpreadsheetChartKind.Bar || position != "bottom")
-                        || reader.GetAttribute("style-name", Chart) is not { } style)
+                    var supportedDock = plotKind == SpreadsheetChartKind.Area
+                        ? IsTransparentAreaLineLegendDock(position, reader.GetAttribute("legend-expansion", Style))
+                        : position is "end" or "bottom";
+                    if (!supportedDock || reader.GetAttribute("style-name", Chart) is not { } style)
                     { return null; }
                     legend = style;
                     await xml.SkipElementAsync().ConfigureAwait(false);
@@ -1012,6 +1014,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
     private static bool IsAutomaticLegendPaint(GraphicStyle graphic) =>
         graphic is { Fill: { Kind: "solid", Color: not null, Opacity: null },
             Stroke: { Kind: null or "solid", Color: not null, Width: not null, Opacity: null } };
+
+    private static bool IsTransparentAreaLineLegendDock(string? position, string? expansion) =>
+        position == "end" && expansion is null or "high" || position == "bottom" && expansion == "wide";
 
     private static bool IsTransparentLegendPaint(GraphicStyle graphic) =>
         graphic is { Fill: { Kind: "none", Opacity: null }, Stroke: { Kind: "none", Color: null, Width: null, Opacity: null } }
@@ -1328,10 +1333,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var location = reader.GetAttribute("legend-position", Chart);
                 var name = reader.GetAttribute("style-name", Chart);
                 styledLegend = name is not null;
-                if (worksheetLinked && area && location == "end"
+                if (worksheetLinked && area
+                    && IsTransparentAreaLineLegendDock(location, reader.GetAttribute("legend-expansion", Style))
                     && name is not null && styles is not null && styles.TryGetValue(name, out var transparent)
                     && transparent.AutomaticLegend is { Transparent: true }
-                    && AutomaticLegendDock() && reader.GetAttribute("legend-expansion", Style) is null or "high")
+                    && AutomaticLegendDock())
                 {
                     transparentAreaLineLegend = transparent;
                 }
@@ -1485,7 +1491,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             context.Unsupported(grouping == ChartGrouping.Stacked
                 ? "A stacked area and line chart requires automatic layout, two or three stacked areas followed by one straight line, shared worksheet text categories and an automatic shared value axis, zero display for blanks, and no legend or series annotations. The chart is omitted."
-                : "An area and line chart requires automatic layout, one overlapping area followed by one straight line, equally sized worksheet ranges with shared text categories, zero display for blanks, and no series annotations. The value axis can be shared and automatic. Each separate value axis must be automatic or fixed from zero with explicit major spacing. Legends are limited to a plain automatic right dock on a shared automatic value axis. The chart is omitted.");
+                : "An area and line chart requires automatic layout, one overlapping area followed by one straight line, equally sized worksheet ranges with shared text categories, zero display for blanks, and no series annotations. The value axis can be shared and automatic. Each separate value axis must be automatic or fixed from zero with explicit major spacing. Legends are limited to a plain automatic right or bottom dock on a shared automatic value axis. The chart is omitted.");
             return null;
         }
         if (bubble && xAxis?.CategoriesSeen == true)
