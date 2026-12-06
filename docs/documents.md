@@ -912,13 +912,15 @@ text. Rejecting the deletion restores the styled text and links and exposes the 
 as a separate review. Other attachments need loss permission to omit earlier history.
 
 With loss permission, a hyperlink containing only the three revision markers can retain
-the deleted link, a single named text span and both attributions when its destination
-and styles match the historical link. On DOCX reopen, Writer can extend the destination
+the deleted link and both attributions when its destination and link styles match the
+historical link. The deleted link can contain plain text or one or two sibling named
+text spans. On DOCX reopen, Writer can extend the destination
 to following text after accepting the deletion and drop the restored link and formatting
 in a footnote. Word can review the earlier insertion in separate fragments.
 An interior deletion point can also keep a live named span on each side.
 Word reviews the linked fragments separately. Writer can drop part of the
-surviving link when it reopens the converted footnote.
+surviving link when it reopens the converted footnote. When restoring two historical
+runs, Writer can also lose part of the restored destination or flatten their footnote styles.
 
 A formatting range with a saved prior text style can retain an earlier insertion in the
 same record. A missing prior style fails. A once-used inline deletion can also keep

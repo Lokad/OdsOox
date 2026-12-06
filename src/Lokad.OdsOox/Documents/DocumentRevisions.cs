@@ -17,6 +17,7 @@ internal sealed class RevisionSource(string name, string kind, RevisionAttributi
     public RevisionAttribution? Attribution { get; } = attribution;
     public DeletedParagraphs? Deletion { get; set; }
     public RevisionAttribution? PriorInsertion { get; set; }
+    public bool WrappedDeletionHasTwoNamedSpans { get; set; }
     public RevisionSource? PriorFormatting { get; set; }
     public bool StyleOnlyHistory { get; set; }
     public int PointUses { get; set; }
@@ -656,7 +657,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                             var earlier = source;
                             source = await DeletionAsync(xml, name, styles).ConfigureAwait(false);
                             if (source.Deletion is { Count: 1, NumberedItem: null } styled
-                                && await SupportsStackedDeletionAsync(styled, StackedDeletionBody.StyledFormatting, links).ConfigureAwait(false))
+                                && await ReadStackedDeletionAsync(styled, StackedDeletionBody.StyledFormatting, links).ConfigureAwait(false)
+                                    == StackedDeletionSupport.Supported)
                             { source.PriorFormatting = earlier; }
                             else { context.Unsupported("Earlier formatting on a deletion with nonplain or block content is omitted."); }
                             continue;
@@ -672,15 +674,18 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         var (_, scope, wrapped) = aliases[name];
                         if (formattedInsertion) { source.PriorInsertion = insertion; }
                         else if (source.Deletion is { Count: 1, NumberedItem: null } body && wrapped is { } candidate
-                            && await SupportsStackedDeletionAsync(body, StackedDeletionBody.WrappedLink, links, candidate.Link).ConfigureAwait(false))
+                            && await ReadStackedDeletionAsync(body, StackedDeletionBody.WrappedLink, links, candidate.Link).ConfigureAwait(false)
+                                is not StackedDeletionSupport.None and var support)
                         {
                             source.PriorInsertion = insertion;
+                            source.WrappedDeletionHasTwoNamedSpans = support == StackedDeletionSupport.TwoNamedSpans;
                             Admit(512);
                             (wrappedDeletions ??= []).Add(candidate.Position, (source, candidate.Extent));
                         }
                         else if (source.Deletion is { Count: 1, NumberedItem: null } single
-                            && await SupportsStackedDeletionAsync(single, scope == PointScope.StyledParagraph
-                                ? StackedDeletionBody.PlainOrStyled : StackedDeletionBody.Plain, links).ConfigureAwait(false))
+                            && await ReadStackedDeletionAsync(single, scope == PointScope.StyledParagraph
+                                ? StackedDeletionBody.PlainOrStyled : StackedDeletionBody.Plain, links).ConfigureAwait(false)
+                                == StackedDeletionSupport.Supported)
                         { source.PriorInsertion = insertion; }
                         else { context.Unsupported("Earlier insertion history on a nonplain or block deletion is omitted."); }
                         continue;
@@ -872,8 +877,9 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
     }
 
     private enum StackedDeletionBody { Plain, PlainOrStyled, WrappedLink, StyledFormatting }
+    private enum StackedDeletionSupport { None, Supported, TwoNamedSpans }
 
-    private async Task<bool> SupportsStackedDeletionAsync(DeletedParagraphs body, StackedDeletionBody kind, DocumentLinks links,
+    private async Task<StackedDeletionSupport> ReadStackedDeletionAsync(DeletedParagraphs body, StackedDeletionBody kind, DocumentLinks links,
         DocumentLinks.HistoryLink wrapped = default)
     {
         await using var replay = new XmlPart(body.Source.Open(), budget, context, body.Source.Positions);
@@ -881,33 +887,45 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         while (await replay.ReadAsync().ConfigureAwait(false))
         {
             if (replay.Reader.NodeType != XmlNodeType.Element) { continue; }
-            return replay.Is(OdfPackage.Text, "p")
-                && replay.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null
-                && (kind switch
-                {
-                    StackedDeletionBody.Plain => await ReadPlainDeletedTextAsync(replay).ConfigureAwait(false),
-                    StackedDeletionBody.PlainOrStyled => await ReadStyledInsertionHistoryAsync(replay, links).ConfigureAwait(false),
-                    StackedDeletionBody.WrappedLink => await ReadWrappedDeletionBodyAsync(replay, links, wrapped).ConfigureAwait(false),
-                    _ => await ReadFormattingHistoryAsync(replay).ConfigureAwait(false),
-                });
+            if (!replay.Is(OdfPackage.Text, "p") || replay.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is not null)
+            { return StackedDeletionSupport.None; }
+            if (kind == StackedDeletionBody.WrappedLink)
+            { return await ReadWrappedDeletionBodyAsync(replay, links, wrapped).ConfigureAwait(false); }
+            var supported = kind switch
+            {
+                StackedDeletionBody.Plain => await ReadPlainDeletedTextAsync(replay).ConfigureAwait(false),
+                StackedDeletionBody.PlainOrStyled => await ReadStyledInsertionHistoryAsync(replay, links).ConfigureAwait(false),
+                _ => await ReadFormattingHistoryAsync(replay).ConfigureAwait(false),
+            };
+            return supported ? StackedDeletionSupport.Supported : StackedDeletionSupport.None;
         }
-        return false;
+        return StackedDeletionSupport.None;
     }
 
-    private static async Task<bool> ReadWrappedDeletionBodyAsync(XmlPart xml, DocumentLinks links, DocumentLinks.HistoryLink wrapped)
+    private static async Task<StackedDeletionSupport> ReadWrappedDeletionBodyAsync(XmlPart xml, DocumentLinks links, DocumentLinks.HistoryLink wrapped)
     {
         var reader = xml.Reader;
         var depth = reader.Depth;
         if (reader.IsEmptyElement || !await xml.ReadAsync().ConfigureAwait(false) || reader.Depth != depth + 1
             || reader.IsEmptyElement || !links.IsStackedHistoryLink(xml) || DocumentLinks.HistoryLink.From(xml) != wrapped)
-        { return false; }
+        { return StackedDeletionSupport.None; }
         var linkDepth = reader.Depth;
-        if (!await xml.ReadAsync().ConfigureAwait(false)) { return false; }
-        var hasText = IsNamedTextSpan(xml)
-            ? await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false)
-                && await xml.ReadAsync().ConfigureAwait(false) && reader.NodeType == XmlNodeType.EndElement && reader.Depth == linkDepth
-            : await ReadPlainDeletedTextBodyAsync(xml, linkDepth).ConfigureAwait(false);
-        return hasText && await xml.ReadAsync().ConfigureAwait(false) && reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth;
+        if (!await xml.ReadAsync().ConfigureAwait(false)) { return StackedDeletionSupport.None; }
+        var spans = 0;
+        if (reader.Depth == linkDepth + 1 && IsNamedTextSpan(xml))
+        {
+            do
+            {
+                if (!await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false) || !await xml.ReadAsync().ConfigureAwait(false))
+                { return StackedDeletionSupport.None; }
+            } while (++spans < 2 && reader.Depth == linkDepth + 1 && IsNamedTextSpan(xml));
+            if (reader.NodeType != XmlNodeType.EndElement || reader.Depth != linkDepth) { return StackedDeletionSupport.None; }
+        }
+        else if (!await ReadPlainDeletedTextBodyAsync(xml, linkDepth).ConfigureAwait(false))
+        { return StackedDeletionSupport.None; }
+        if (!await xml.ReadAsync().ConfigureAwait(false) || reader.NodeType != XmlNodeType.EndElement || reader.Depth != depth)
+        { return StackedDeletionSupport.None; }
+        return spans == 2 ? StackedDeletionSupport.TwoNamedSpans : StackedDeletionSupport.Supported;
     }
 
     private static async Task<bool> ReadStyledInsertionHistoryAsync(XmlPart xml, DocumentLinks links)

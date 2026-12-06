@@ -225,6 +225,7 @@ public sealed class DocumentDeletionTests
     [InlineData("footnote", "1", "styled")]
     [InlineData("endnote", "i", "styled-interior")]
     [InlineData("footnote", "1", "nested-style")]
+    [InlineData("document", "", "sibling-styles")]
     [InlineData("document", "", "different-target")]
     [InlineData("document", "", "live-text")]
     public async Task WholeDeletedLinkRetainsTheEarlierInsertionWithLossPermission(string story, string citation, string profile)
@@ -241,10 +242,17 @@ public sealed class DocumentDeletionTests
             </style:style>
             """;
         const string span = "<text:span text:style-name='Historical'>";
+        const string alternateStyle = """
+            <style:style style:name="Alternate" style:family="text">
+              <style:text-properties fo:color="#9e184d" fo:font-weight="bold"/>
+            </style:style>
+            """;
+        var siblingStyles = profile == "sibling-styles";
         var reviewedText = profile switch
         {
             "styled" or "styled-interior" => span + "review target</text:span>",
             "nested-style" => span + span + "review target</text:span></text:span>",
+            "sibling-styles" => span + "review </text:span><text:span text:style-name='Alternate'>target</text:span>",
             _ => "review target",
         };
         var historical = $"<text:p><text:a xlink:href='{historicalHref}'>{reviewedText}</text:a></text:p>";
@@ -260,13 +268,14 @@ public sealed class DocumentDeletionTests
         if (local) { body += $"<text:p><text:bookmark text:name='{bookmark}'/>Target.</text:p>"; }
         MemoryStream Input()
         {
-            var input = Package(Content(body, definitions, null), styles, "");
+            var input = Package(Content(body, definitions, null), siblingStyles ? styles + alternateStyle : styles, "");
             MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
             return input;
         }
 
-        var qualified = profile is "match" or "styled" or "styled-interior";
-        var diagnosis = interior ? "Word reviews the earlier insertion in separate fragments"
+        var qualified = profile is "match" or "styled" or "styled-interior" or "sibling-styles";
+        var diagnosis = siblingStyles ? "Writer can drop part of the restored destination"
+            : interior ? "Word reviews the earlier insertion in separate fragments"
             : qualified ? "Writer can extend a linked deletion" : "Earlier insertion history";
         using var strict = Input();
         var error = await Assert.ThrowsAsync<ConversionException>(() =>
@@ -281,13 +290,19 @@ public sealed class DocumentDeletionTests
             using var zip = ZipFile.OpenRead(path);
             var active = Read(zip, story == "document" ? "word/document.xml" : "word/" + story + "s.xml");
             var deletion = Assert.Single(active.Descendants(W + "del"));
-            var deletedText = Assert.Single(deletion.Descendants(W + "delText"));
-            Assert.Equal("review target", deletedText.Value);
-            if (profile == "styled" || interior)
+            var deletedText = deletion.Descendants(W + "delText").ToArray();
+            Assert.Equal(siblingStyles ? ["review ", "target"] : ["review target"], deletedText.Select(text => text.Value));
+            if (profile == "styled" || interior || siblingStyles)
             {
-                var properties = deletedText.Parent?.Element(W + "rPr");
+                var properties = deletedText[0].Parent?.Element(W + "rPr");
                 Assert.Equal("284AB0", properties?.Element(W + "color")?.Attribute(W + "val")?.Value);
                 Assert.Equal("1", properties?.Element(W + "i")?.Attribute(W + "val")?.Value);
+            }
+            if (siblingStyles)
+            {
+                var properties = deletedText[1].Parent?.Element(W + "rPr");
+                Assert.Equal("9E184D", properties?.Element(W + "color")?.Attribute(W + "val")?.Value);
+                Assert.Equal("1", properties?.Element(W + "b")?.Attribute(W + "val")?.Value);
             }
             if (qualified)
             {

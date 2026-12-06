@@ -1519,7 +1519,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                             priorInsertion = null;
                         }
                     }
-                    if (wrappedDeletion == WrappedLinkDeletion.EntireLink)
+                    if (wrappedDeletion != WrappedLinkDeletion.None && source.WrappedDeletionHasTwoNamedSpans)
+                    {
+                        context.Unsupported("Writer can drop part of the restored destination or flatten the historical styles in a footnote. Word can review the earlier insertion in separate fragments. Lossy conversion retains both attributions and both historical runs in the DOCX.");
+                    }
+                    else if (wrappedDeletion == WrappedLinkDeletion.EntireLink)
                     {
                         context.Unsupported("Writer can extend a linked deletion's destination to following text after accepting it. Word can review the earlier insertion in separate fragments. Lossy conversion retains both attributions and the deleted hyperlink.");
                     }
