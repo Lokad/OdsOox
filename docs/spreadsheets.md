@@ -94,6 +94,9 @@ currency codes. Omitted decimal precision uses native General and can display di
   percentage pairs with matching locale tags and volatile sign branches support an explicit zero
   picture with literal text and an optional fixed-precision field. A percent zero field requires
   percentage sign sections. US decimal sign branches accept a literal dollar prefix.
+  Named en-US and en-GB percentages with two matching decimal places keep a literal positive
+  plus, a red minus for negatives, and an en dash at exact zero. The en-US red-minus picture
+  can also display numeric zero. The en-US zero-dash picture also supports red parentheses.
   Named en-US and en-GB currency pairs can reserve the closing-parenthesis width in
   the nonnegative section when both branches use the same two-decimal mask and
   red parenthesized negatives.

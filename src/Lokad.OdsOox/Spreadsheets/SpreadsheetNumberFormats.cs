@@ -31,6 +31,8 @@ internal sealed record NumberSignStyle(string Mask, string LocaleId, string? Non
     public string? Composite { get; set; }
     public NumberFormatKind? CompositeKind { get; set; }
     public bool BengaliGroupedDecimal { get; init; }
+    public bool ExplicitPercentSign { get; init; }
+    public bool EnglishPercentNumericZero { get; init; }
     public bool LegacyKoreanWon { get; set; }
     public NumberSignStyle? VolatilePartner { get; set; }
     public NumberSignStyle? NegativeVolatilePartner { get; set; }
@@ -165,7 +167,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             if (sign.NonnegativeStyle is not { } target) { continue; }
             var reference = new NumberStyleReference(sign.Part == "styles.xml", target);
             if (FindDefinition(reference) is not { Sign: { NonnegativeStyle: null, Section: NumberSignSection.None or NumberSignSection.Positive, Sections: null } nonnegative } partner
-                || partner.Kind != definition.Kind || nonnegative.LocaleId != sign.LocaleId
+                || nonnegative.ExplicitPercentSign || partner.Kind != definition.Kind || nonnegative.LocaleId != sign.LocaleId
                 || nonnegative.CurrencyPrefixSpace != sign.CurrencyPrefixSpace) { continue; }
             var differentMasks = nonnegative.Mask != sign.Mask;
             var hasParenthesisReserve = nonnegative.ClosingParenthesisWidthDiagnostic is not null;
@@ -301,6 +303,25 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         var polish = sign.LocaleId == OdsNumberStyleReader.PolishLocale && positive.Kind == NumberFormatKind.Currency;
         var legacyKoreanWon = false;
         var negativePrefix = "";
+        var signedPercent = positiveSign.ExplicitPercentSign || negativeSign.ExplicitPercentSign;
+        if (signedPercent)
+        {
+            if (!named || !positiveSign.ExplicitPercentSign || positive.Kind != NumberFormatKind.Percentage
+                || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red
+                || negativeSign.Mask != "0.00" || sections.Zero is not null)
+            { return; }
+            var american = sign.LocaleId == OdsNumberStyleReader.UsEnglishLocale;
+            if (american && negativeSign.ExplicitPercentSign && definition.Kind == NumberFormatKind.Percentage && standalone == "0.00%")
+            { zero = standalone; }
+            else if (standalone == "\"–\"") { zero = @"\–"; }
+            else { return; }
+
+            if (negativeSign.ExplicitPercentSign) { negativePicture = @"\-0.00%"; }
+            else if (american && negativePicture.SequenceEqual("\"(\"0.00%\")\"")) { negativePicture = @"\(0.00%\)"; }
+            else { return; }
+            positivePicture = @"\+0.00%";
+        }
+        else if (sign.EnglishPercentNumericZero) { return; }
         if (thaiKilograms)
         {
             var mask = positiveSign.Mask;
@@ -493,7 +514,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         if (composite.Length > 255) { return; }
         Admit(composite.Length);
         sign.Composite = composite;
-        sign.WorksheetOnlyComposite = bengaliDecimal || thaiKilograms || indicAccountingPrefix is not null || localeZeroDash || korean
+        sign.WorksheetOnlyComposite = signedPercent || bengaliDecimal || thaiKilograms || indicAccountingPrefix is not null || localeZeroDash || korean
             || canadian || austrian || frenchCanadian || vietnamese || polish || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
             || zeroColor.Length != 0 || percentageZero;
         sign.CompositeKind = positive.Kind;

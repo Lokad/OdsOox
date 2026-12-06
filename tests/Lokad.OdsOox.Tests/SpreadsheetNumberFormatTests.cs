@@ -1493,6 +1493,30 @@ public sealed class SpreadsheetNumberFormatTests
             positive, negative, true, expected, null, transliteration);
     }
 
+    [Theory]
+    [InlineData("US", 2, true, true, true, @"[$-409]\+0.00%;[RED]\-0.00%;0.00%")]
+    [InlineData("US", 2, true, false, true, @"[$-409]\+0.00%;[RED]\-0.00%;\–")]
+    [InlineData("US", 2, false, false, true, @"[$-409]\+0.00%;[RED]\(0.00%\);\–")]
+    [InlineData("GB", 2, true, false, true, @"[$-809]\+0.00%;[RED]\-0.00%;\–")]
+    [InlineData("US", 1, true, false, true, null)]
+    [InlineData("US", 2, true, false, false, null)]
+    [InlineData("US", 2, false, true, true, null)]
+    [InlineData("GB", 2, true, true, true, null)]
+    [InlineData("GB", 2, false, false, true, null)]
+    public Task NamedEnglishSignedPercentagesRequireMatchingScaleAndExactZero(string country, int negativePrecision,
+        bool negativeMinus, bool numericZero, bool positivePercentage, string? expected)
+    {
+        static string Amount(int places) =>
+            $"""<number:number number:decimal-places="{places}" number:min-decimal-places="{places}" number:min-integer-digits="1"/>""";
+
+        const string percent = "<number:text>%</number:text>";
+        var zero = numericZero ? ("percentage", Amount(2) + percent, "") : ("number", "<number:text>–</number:text>", "");
+        return AssertMappedZeroDash(("en", country, null), "percentage", zero,
+            "<number:text>+</number:text>" + Amount(2) + (positivePercentage ? percent : ""),
+            Amount(negativePrecision) + percent, true, expected, null, "", negativeMinus,
+            positivePercentage ? "percentage" : "number");
+    }
+
     private static async Task AssertMappedZeroDash((string Language, string Country, string? Unit) locale,
         (string Family, string Fields) zero, string positiveAmount, string negativeAmount, bool red, string? expected, string? displayLoss = null)
     {
@@ -1503,18 +1527,21 @@ public sealed class SpreadsheetNumberFormatTests
 
     private static async Task AssertMappedZeroDash((string Language, string Country, string? Unit) locale, string family,
         (string Family, string Fields, string Attributes) zero, string positiveAmount, string negativeAmount, bool red,
-        string? expected, string? displayLoss, string branchAttributes)
+        string? expected, string? displayLoss, string branchAttributes, bool negativeMinus = false, string? positiveFamily = null)
     {
+        positiveFamily ??= family;
         var paint = red ? """<style:text-properties fo:color="#ff0000"/>""" : "";
+        var negativePrefix = negativeMinus ? "-" : "(";
+        var negativeSuffix = negativeMinus ? "" : "<number:text>)</number:text>";
         var named = $"""
             <office:styles>
-              <number:{family}-style style:name="Positive" style:volatile="true" number:language="{locale.Language}" number:country="{locale.Country}"{branchAttributes}>
+              <number:{positiveFamily}-style style:name="Positive" style:volatile="true" number:language="{locale.Language}" number:country="{locale.Country}"{branchAttributes}>
                 {positiveAmount}
-              </number:{family}-style>
+              </number:{positiveFamily}-style>
               <number:{family}-style style:name="Negative" style:volatile="true" number:language="{locale.Language}" number:country="{locale.Country}"{branchAttributes}>
-                {paint}<number:text>(</number:text>
+                {paint}<number:text>{negativePrefix}</number:text>
                 {negativeAmount}
-                <number:text>)</number:text>
+                {negativeSuffix}
               </number:{family}-style>
               <number:{zero.Family}-style style:name="Zero" number:language="{locale.Language}" number:country="{locale.Country}"{zero.Attributes}>
                 {zero.Fields}

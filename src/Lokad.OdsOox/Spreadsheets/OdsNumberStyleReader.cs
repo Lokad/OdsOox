@@ -10,7 +10,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private const string Style = OdsStyleReader.Style;
     private const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
     private const string Loext = OdfPackage.LibreOfficeExtension;
-    private const string UsEnglishLocale = "409";
+    internal const string UsEnglishLocale = "409";
     internal const string BritishEnglishLocale = "809";
     internal const string CanadianEnglishLocale = "1009";
     internal const string CanadianFrenchLocale = "C0C";
@@ -167,6 +167,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             || kind == NumberFormatKind.Currency && (locale == UsEnglishLocale || regionalCurrencySymbol is not null)
             || regionalSignLocale && kind == NumberFormatKind.Number || regionalDecimalSignProfile)
             && selection.Name is null && digits == DigitSystem.Western;
+        var signedEnglishPercent = signProfile && englishSignLocale && kind == NumberFormatKind.Percentage && scope == StyleScope.Named;
         var textSectionsProfile = !chart && englishSignLocale && kind == NumberFormatKind.Text
             && selection.Name is null && digits == DigitSystem.Western;
         string? volatileDiagnostic = null;
@@ -554,7 +555,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     {
                         var condition = xml.Reader.GetAttribute("condition", Style);
                         var hasExplicitSigns = textSectionsProfile || englishSignLocale && kind == NumberFormatKind.Number
-                            || NamedZeroDashPicture() || NamedIndicAccountingNumericZeroPicture() || NamedRegionalCurrencyNumericZeroPicture()
+                            || EnglishPercentNumericZeroPicture() || NamedZeroDashPicture() || NamedIndicAccountingNumericZeroPicture() || NamedRegionalCurrencyNumericZeroPicture()
                             || ThaiKilogramZeroPicture() || BengaliNumericZeroPicture();
                         if (signProfile && !namedBengaliDecimal && !indicAccountingCurrency && condition == "value()>=0") { nonnegativeStyle = target; }
                         else if (condition == "value()>=1" && scope == StyleScope.Named && signProfile && locale == UsEnglishLocale
@@ -1008,6 +1009,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             return default;
         }
 
+        bool EnglishPercentNumericZeroPicture() => signedEnglishPercent && fill is null && numericFields == 1
+            && signMask == "0.00" && tokens.Count == 2 && tokens[0].Code == signMask && tokens[1].Code == "%";
+
         bool NamedZeroDashPicture() => !chart && scope == StyleScope.Named && selection.Name is null && fill is null
             && ((locale is FrenchLocale or JapaneseLocale || indicAccountingLocale && digits == DigitSystem.Western)
                 && kind == NumberFormatKind.Number && tokens.Count == 1 && tokens[0].Code == "\"–\""
@@ -1114,13 +1118,14 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     ? zeroStyle is not null && signMaps == 3 && textFields == 1 && fill is null
                         && tokens.All(token => token.Field == 't' || token.Code.StartsWith('"'))
                     : signMaps == 2 && (indicAccountingMappedZero || NamedZeroDashPicture() || NamedRegionalCurrencyNumericZeroPicture()
-                        || bengaliMappedZero || simpleZeroPicture && locale is not (FrenchLocale or JapaneseLocale));
+                        || bengaliMappedZero || EnglishPercentNumericZeroPicture() || simpleZeroPicture && locale is not (FrenchLocale or JapaneseLocale));
                 if (positiveStyle is null || negativeStyle is null || !sectionsMatch || signColors != 0 || volatileDiagnostic is not null)
                 { return null; }
                 return new("", locale, null, NumberSectionColor.None, context.Part, null, null)
                 {
                     Sections = new(positiveStyle, negativeStyle, zeroStyle),
                     BengaliGroupedDecimal = bengaliMappedZero,
+                    EnglishPercentNumericZero = EnglishPercentNumericZeroPicture(),
                     ClosingParenthesisWidthDiagnostic = parenthesisWidthDiagnostic,
                     TextAffixes = textSectionsProfile ? new(textPrefix, textSuffix) : null
                 };
@@ -1190,6 +1195,19 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             }
             var currencyZeroPartner = namedTrailingCurrencyCents || namedFrenchCanadianDollar || namedVietnameseDong || canadianWholePartner || namedCanadianDollar && signMask is ("0.00" or "#,##0.00")
                 || regionalCurrencySymbol is not null && locale is (FrenchLocale or JapaneseLocale or SwedishLocale or KoreanLocale);
+            if (signedEnglishPercent && signMask == "0.00" && signMaps == 0 && fill is null && volatileDiagnostic is not null)
+            {
+                if (sectionColor == NumberSectionColor.None && mainCode == "\"+\"0.00%")
+                {
+                    return new(signMask, locale, null, sectionColor, context.Part, volatileDiagnostic, null)
+                        { Section = NumberSignSection.Positive, ExplicitPercentSign = true };
+                }
+                if (sectionColor == NumberSectionColor.Red && mainCode == "\"-\"0.00%")
+                {
+                    return new(signMask, locale, null, sectionColor, context.Part, volatileDiagnostic, null)
+                        { Section = NumberSignSection.Negative, ExplicitPercentSign = true };
+                }
+            }
             if (decimalSignMask && (kind is (NumberFormatKind.Number or NumberFormatKind.Percentage) || currencyZeroPartner)
                 && signMaps == 0 && signColors <= 1 && volatileDiagnostic is not null)
             {
