@@ -166,6 +166,7 @@ fallbacks are fr-DZ → fr-FR, sw-TZ → sw-KE, gsw-CH → de-CH, en-KE → en-G
 | bn-BD | Grouped taka cents use three-digit groups and keep an immediate ৳ prefix or a one-space suffix. Matching two-decimal sign sections retain red parenthesized negatives and an en dash at exact zero for grouped prefix, grouped suffix and ungrouped prefix pictures. The grouped prefix can also display numeric zero. |
 | hi-IN, bn-IN | Matching ungrouped whole-rupee or two-decimal sections retain red parenthesized negatives and an en dash at exact zero for an immediate ₹ prefix or a one-space suffix. The prefix can also display numeric zero. |
 | gu-IN | Short Gujarati transliteration in HH:MM:SS.000 clocks and YYYY-MM-DD with all fields explicitly Gregorian. |
+| hi-IN, bn-IN, gu-IN, bn-BD | Day-first Gregorian dates with short native numerals. hi-IN and bn-IN use padded DD/MM/YYYY, and gu-IN and bn-BD use unpadded D/M/YYYY. |
 | my-MM | Date, currency and number pictures support short Burmese transliteration. Explicit digits also cover padded worksheet HH:MM and elapsed [HH]:MM, with optional seconds and milliseconds. Padded wrapped clocks support trailing Burmese AM/PM. Omitted transliteration uses Western digits. Calc can change digits or currency or fraction display on import. |
 
 Other calendars and numeral systems require diagnosed fallback. Excel uses its configured separators

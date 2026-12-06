@@ -751,8 +751,15 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 : null;
             var millisecondClock = (kind, mainCode) is (NumberFormatKind.Time, """hh":"mm":"ss.000""") && fill is null;
             var gregorianDate = kind == NumberFormatKind.Date && explicitGregorianOnly && fill is null
-                && mainCode == """yyyy"-"mm"-"dd""";
-            var qualified = gregorianDate || millisecondClock || groupedTaka is not null || digits != DigitSystem.Gujarati
+                ? (mainCode, locale) switch
+                {
+                    ("""yyyy"-"mm"-"dd""", _) => @"yyyy\-mm\-dd",
+                    ("""dd"/"mm"/"yyyy""", "439" or "445") => @"dd\/mm\/yyyy",
+                    ("""d"/"m"/"yyyy""", "447" or BengaliBangladeshLocale) => @"d\/m\/yyyy",
+                    _ => null
+                }
+                : null;
+            var qualified = gregorianDate is not null || millisecondClock || groupedTaka is not null || digits != DigitSystem.Gujarati
                 && ((kind, mainCode) is (NumberFormatKind.Number, "0.00") or (NumberFormatKind.Percentage, "0.00%")
                     or (NumberFormatKind.Time, """hh":"mm":"ss""") || qualifiedCurrency);
             if (qualified && !omittedFields && context.WarningsReported == initialWarnings)
@@ -769,7 +776,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     DigitSystem.Bengali => "5000",
                     _ => "7000"
                 }) + locale;
-                if (gregorianDate) { mainCode = @"yyyy\-mm\-dd"; }
+                if (gregorianDate is not null) { mainCode = gregorianDate; }
                 else if (kind == NumberFormatKind.Time) { mainCode = millisecondClock ? @"hh\:mm\:ss.000" : "hh:mm:ss"; }
             }
             else { Unsupported(UnsupportedDigitSystem); }

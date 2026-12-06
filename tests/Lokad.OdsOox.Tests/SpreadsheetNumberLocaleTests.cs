@@ -324,8 +324,50 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     [InlineData("hi", "IN", "१", "NP", "gregorian", false, null)]
     [InlineData("hi", "IN", "१", "IN", null, false, null)]
     [InlineData("hi", "IN", "१", "IN", "gregorian", true, null)]
-    public async Task IndicGregorianDateNumeralsRequireTheExactCalendarAndDateOnlyPicture(string language, string country,
+    public Task IndicGregorianDateNumeralsRequireTheExactCalendarAndDateOnlyPicture(string language, string country,
         string digit, string transliterationCountry, string? monthCalendar, bool timestamp, string? selector)
+    {
+        const string clockFields = """
+            <number:text> </number:text><number:hours number:style="long"/><number:text>:</number:text>
+            <number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long" number:decimal-places="3"/>
+            """;
+        var monthAttribute = monthCalendar is null ? "" : $"number:calendar=\"{monthCalendar}\"";
+        var fields = $"""
+            <number:year number:calendar="gregorian" number:style="long"/><number:text>-</number:text>
+            <number:month {monthAttribute} number:style="long"/><number:text>-</number:text>
+            <number:day number:calendar="gregorian" number:style="long"/>
+            {(timestamp ? clockFields : "")}
+            """;
+        const string westernDate = """[$-439]yyyy"-"mm"-"dd""";
+        const string westernClock = "\" \"hh\":\"mm\":\"ss.000";
+        var expected = selector is null ? westernDate + (timestamp ? westernClock : "") : $@"[$-{selector}]yyyy\-mm\-dd";
+        return AssertIndicGregorianDatePicture(language, country, digit, transliterationCountry, fields, expected, selector is not null);
+    }
+
+    [Theory]
+    [InlineData("hi", "IN", "१", true, true, "gregorian", "/", """[$-4000439]dd\/mm\/yyyy""", true)]
+    [InlineData("bn", "IN", "১", true, true, "gregorian", "/", """[$-5000445]dd\/mm\/yyyy""", true)]
+    [InlineData("gu", "IN", "૧", false, false, "gregorian", "/", """[$-7000447]d\/m\/yyyy""", true)]
+    [InlineData("bn", "BD", "১", false, false, "gregorian", "/", """[$-5000845]d\/m\/yyyy""", true)]
+    [InlineData("hi", "IN", "१", true, true, null, "/", """[$-439]dd"/"mm"/"yyyy""", false)]
+    [InlineData("gu", "IN", "૧", true, false, "gregorian", "/", """[$-447]dd"/"m"/"yyyy""", false)]
+    [InlineData("hi", "IN", "१", true, true, "gregorian", ".", """[$-439]dd"."mm"."yyyy""", false)]
+    [InlineData("mr", "IN", "१", true, true, "gregorian", "/", """[$-44E]dd"/"mm"/"yyyy""", false)]
+    public Task IndicDayFirstDatesRequireQualifiedWidthsLocaleAndExplicitGregorianFields(string language, string country,
+        string digit, bool paddedDay, bool paddedMonth, string? monthCalendar, string separator, string expected, bool qualified)
+    {
+        static string Width(bool padded) => padded ? "number:style=\"long\"" : "";
+        var monthAttribute = monthCalendar is null ? "" : $"number:calendar=\"{monthCalendar}\"";
+        var fields = $"""
+            <number:day number:calendar="gregorian" {Width(paddedDay)}/><number:text>{separator}</number:text>
+            <number:month {monthAttribute} {Width(paddedMonth)}/><number:text>{separator}</number:text>
+            <number:year number:calendar="gregorian" number:style="long"/>
+            """;
+        return AssertIndicGregorianDatePicture(language, country, digit, country, fields, expected, qualified);
+    }
+
+    private static async Task AssertIndicGregorianDatePicture(string language, string country, string digit,
+        string transliterationCountry, string fields, string expected, bool qualified)
     {
         const string sheet = """
             <table:table table:name="Locale"><table:table-row>
@@ -333,25 +375,17 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
               <table:table-cell table:style-name="Cell" office:value-type="date" office:date-value="2024-02-29" table:formula="of:=[.A1]+1"/>
             </table:table-row></table:table>
             """;
-        const string clockFields = """
-            <number:text> </number:text><number:hours number:style="long"/><number:text>:</number:text>
-            <number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long" number:decimal-places="3"/>
-            """;
-        var monthAttribute = monthCalendar is null ? "" : $"number:calendar=\"{monthCalendar}\"";
         using var source = WithNumberDefinition($"""
             <number:date-style style:name="N" number:language="{language}" number:country="{country}"
               number:transliteration-format="{digit}" number:transliteration-language="{language}"
               number:transliteration-country="{transliterationCountry}" number:transliteration-style="short">
-              <number:year number:calendar="gregorian" number:style="long"/><number:text>-</number:text>
-              <number:month {monthAttribute} number:style="long"/><number:text>-</number:text>
-              <number:day number:calendar="gregorian" number:style="long"/>
-              {(timestamp ? clockFields : "")}
+              {fields}
             </number:date-style>
             """, sheet);
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        if (selector is null)
+        if (!qualified)
         {
             var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(source, output,
                 new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
@@ -362,14 +396,11 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
             sink.Diagnostics.Clear();
         }
         await SpreadsheetConverter.ConvertAsync(source, output,
-            new(selector is null ? UnsupportedContentHandling.AllowLossy : UnsupportedContentHandling.Strict),
+            new(!qualified ? UnsupportedContentHandling.AllowLossy : UnsupportedContentHandling.Strict),
             budget, sink, CancellationToken.None);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read);
         var styles = SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml");
         var format = Assert.Single(styles.Descendants(S + "numFmt"));
-        const string westernDate = """[$-439]yyyy"-"mm"-"dd""";
-        const string westernClock = "\" \"hh\":\"mm\":\"ss.000";
-        var expected = selector is null ? westernDate + (timestamp ? westernClock : "") : $@"[$-{selector}]yyyy\-mm\-dd";
         Assert.Equal(expected, (string?)format.Attribute("formatCode"));
         var cells = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml").Descendants(S + "c").ToArray();
         var xfs = styles.Root!.Element(S + "cellXfs")!.Elements(S + "xf").ToArray();
@@ -380,7 +411,7 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
             Assert.Equal((string?)format.Attribute("numFmtId"), (string?)xfs[(int)cell.Attribute("s")!].Attribute("numFmtId"));
         });
         Assert.Equal("A1+1", cells[1].Element(S + "f")?.Value);
-        if (selector is null) { Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal); }
+        if (!qualified) { Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal); }
         else { Assert.Empty(sink.Diagnostics); }
         Assert.Equal(0, budget.Current);
     }
