@@ -462,6 +462,8 @@ public sealed class DocumentDeletionTests
     [InlineData("footnote", "three-spans")]
     [InlineData("footnote", "gap")]
     [InlineData("footnote", "edges")]
+    [InlineData("footnote", "named-interior-spaces")]
+    [InlineData("endnote", "named-interior-spaces")]
     public async Task EarlierInsertionInADeletionKeepsTheFullSequenceOfTextRuns(string story, string profile)
     {
         const string styles = """
@@ -478,6 +480,8 @@ public sealed class DocumentDeletionTests
                 "old tail end", new[] { "284AB0", "246145", "284AB0" }),
             "gap" => (blue + " " + green, "old tail", new[] { "284AB0", "246145" }),
             "edges" => (" " + blue + " ", " old ", new[] { "284AB0" }),
+            "named-interior-spaces" => ("<text:span text:style-name='Blue'>old <text:s text:c='2'/>tail </text:span>",
+                "old   tail ", new[] { "284AB0" }),
             _ => throw new ArgumentOutOfRangeException(nameof(profile)),
         };
         const string paragraph = "<text:p>before<text:change text:change-id='d'/>after</text:p>";
@@ -507,12 +511,15 @@ public sealed class DocumentDeletionTests
     [InlineData("styled-wrapped-note")]
     [InlineData("nested-styled-spans-note")]
     [InlineData("whitespace-styled-span-note")]
+    [InlineData("styled-spaces-main")]
+    [InlineData("styled-trailing-space-note")]
     [InlineData("reused")]
     public async Task UnqualifiedEarlierInsertionKeepsTheLaterDeletionWithLossPermission(string boundary)
     {
         const string point = "<text:change text:change-id='d'/>";
         var paragraph = "<text:p>before" + point + "after</text:p>";
-        var note = boundary is "wrapped-note" or "styled-wrapped-note" or "nested-styled-spans-note" or "whitespace-styled-span-note";
+        var note = boundary is "wrapped-note" or "styled-wrapped-note" or "nested-styled-spans-note"
+            or "whitespace-styled-span-note" or "styled-trailing-space-note";
         var body = boundary switch
         {
             "secondary" => "<table:table><table:table-column/><table:table-row><table:table-cell>" + paragraph
@@ -533,6 +540,8 @@ public sealed class DocumentDeletionTests
                 + "<text:span text:style-name='Other'>old</text:span></text:span>",
             "whitespace-styled-span-note" => "<text:span text:style-name='Historical'>old</text:span>"
                 + "<text:span text:style-name='Other'> </text:span>",
+            "styled-spaces-main" => "<text:span text:style-name='Historical'>old <text:s text:c='2'/>tail </text:span>",
+            "styled-trailing-space-note" => "<text:span text:style-name='Historical'>old<text:s text:c='2'/></text:span>",
             _ => "old",
         };
         const string styles = """
@@ -553,10 +562,16 @@ public sealed class DocumentDeletionTests
         {
             var history = note ? DocumentRevisionHistory.Read(path, "word/footnotes.xml") : DocumentRevisionHistory.Read(path);
             Assert.Empty(history.Errors);
-            if (boundary == "whitespace-styled-span-note")
+            if (boundary is "whitespace-styled-span-note" or "styled-spaces-main" or "styled-trailing-space-note")
             {
                 var removed = history.Atoms.Where(atom => atom.Changes.Count != 0).ToArray();
-                Assert.Equal("old ", string.Concat(removed.Select(atom => atom.Text)));
+                var expected = boundary switch
+                {
+                    "styled-spaces-main" => "old   tail ",
+                    "styled-trailing-space-note" => "old  ",
+                    _ => "old ",
+                };
+                Assert.Equal(expected, string.Concat(removed.Select(atom => atom.Text)));
                 Assert.All(removed, atom => Assert.Equal("del", Assert.Single(atom.Changes).Kind));
                 return;
             }

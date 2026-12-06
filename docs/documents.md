@@ -920,7 +920,8 @@ A once-used inline deletion can preserve an earlier insertion in the same Writer
 record. Body and surviving note content can contain plain text, complete bookmark
 ranges, named spans, direct web links and links to live bookmarks. One range can
 surround one or two named spans in otherwise plain text. Mixed spans require
-non-whitespace text. Rejecting the deletion restores the content and exposes the
+non-whitespace text. One named span in a surviving note can include explicit spaces
+between words. Rejecting the deletion restores the content and exposes the
 insertion for separate review. Other attachments need loss permission for omitted history.
 
 With loss permission, a hyperlink containing only the three revision markers can
