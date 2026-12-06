@@ -2286,15 +2286,18 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData("GB", "809", true, "#ff0000", false, "", false)]
     [InlineData("GB", "809", true, "#ff0000", true, " ft", true)]
     [InlineData("GB", "809", false, "#ff0000", true, " ft", false)]
-    [InlineData("GB", "809", true, "#ff0000", true, " m", false)]
+    [InlineData("GB", "809", true, "#ff0000", true, " m", true)]
     [InlineData("US", "409", true, "#ff0000", true, " ft", false)]
     [InlineData("US", "409", true, "#ff0000", true, "", false)]
     public Task BritishGroupedQuarterSignsRequireMatchingNamedRedPictures(string country, string locale, bool named,
         string rgb, bool positiveGrouped, string unit, bool qualified)
     {
         var suffix = unit.Length == 0 ? "" : $"<number:text>{unit}</number:text>";
+        var displayLoss = unit == " m"
+            ? "Excel uses its configured grouping separator and can change blank-fraction padding and fixed-quarter midpoint rounding in this grouped fraction picture."
+            : GroupedQuarterDisplayLoss;
         return AssertGroupedFractionSignPair(named, rgb, FixedSignField(true, 1, 4) + suffix,
-            FixedSignField(positiveGrouped, 1, 4) + suffix, ("en", country, locale), ("#,##0 ?/4", GroupedQuarterDisplayLoss, unit), qualified);
+            FixedSignField(positiveGrouped, 1, 4) + suffix, ("en", country, locale), ("#,##0 ?/4", displayLoss, unit), qualified);
     }
 
     [Theory]

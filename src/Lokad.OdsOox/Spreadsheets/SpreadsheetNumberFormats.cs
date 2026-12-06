@@ -88,6 +88,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 when locale == OdsNumberStyleReader.BritishEnglishLocale
                     || locale == OdsNumberStyleReader.GermanLocale && mask == GroupedQuarterSignMask =>
                 "Excel uses its configured grouping separator and can round fixed-quarter midpoint captions differently in this grouped fraction picture.",
+            GroupedQuarterSignMask + "\" m\"" when locale == OdsNumberStyleReader.BritishEnglishLocale =>
+                "Excel uses its configured grouping separator and can change blank-fraction padding and fixed-quarter midpoint rounding in this grouped fraction picture.",
             // British grouped eighths already have a separate sign-section profile.
             "#,##0 ?/8" or "#,##0 ?/8\" m\"" or "#,##0 ?/8\" ft\"" when locale != OdsNumberStyleReader.BritishEnglishLocale =>
                 "Excel uses its configured grouping separator and can round fixed-eighth midpoint captions differently in this grouped fraction picture.",

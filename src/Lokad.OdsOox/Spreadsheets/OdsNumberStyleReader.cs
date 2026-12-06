@@ -1282,7 +1282,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 }
             }
             if (canadianWholePartner || namedTrailingCurrencyCents || namedFrenchCanadianDollar || namedVietnameseDong) { return null; }
-            var regionalGroupedFixedWithUnits = fractionDisplayLoss && signMask != SpreadsheetNumberFormats.GroupedQuarterSignMask
+            var regionalGroupedFixedWithUnits = fractionDisplayLoss
+                && (signMask != SpreadsheetNumberFormats.GroupedQuarterSignMask || locale == BritishEnglishLocale)
                 && SpreadsheetNumberFormats.IsNamedRegionalGroupedFixedFraction(locale, signMask);
             var groupedZeroFilled = fractionDisplayLoss && signMask is ("#,##0 00/??" or "#,##0 000/???");
             var britishGroupedThreeDigitZeroFilled = locale == BritishEnglishLocale && signMask == "#,##0 000/???"
@@ -1292,7 +1293,6 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 || IsGroupedSignFraction(signMask) || englishSignLocale && signMask == "#,##0 00/??"
                 || locale == FrenchLocale && signMask is ("#,##0 ??/??" or "#,##0 ???/???")
                 || regionalGroupedFixedWithUnits
-                || fractionDisplayLoss && locale == BritishEnglishLocale && signMask == SpreadsheetNumberFormats.GroupedQuarterSignMask
                 || locale == GermanLocale && fractionDisplayLoss && signMask is ("#,##0 ??/??" or "#,##0 ???/???")
                     && scope == StyleScope.Named && (signMaps == 1 || volatileDiagnostic is not null);
             var metres = locale is (FrenchLocale or GermanLocale) && groupedZeroFilled || britishGroupedThreeDigitZeroFilled
@@ -1306,6 +1306,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 : regionalDecimalSignProfile && decimalSignMask && kind == NumberFormatKind.Number ? ReadMeasurementSuffix() : null;
             var suffix = unit is not null;
             var mask = suffix ? signMask + "\"" + unit + "\"" : signMask;
+            if (unit == " m" && signLocale == BritishEnglishLocale && signMask == SpreadsheetNumberFormats.GroupedQuarterSignMask
+                && nonnegativeStyle is not null && formats.FindDefinition(new(true, nonnegativeStyle)) is { Sign: { } knownPartner }
+                && knownPartner.Mask != mask)
+            { return null; }
             if (signMaps == 0 && signColors == 0 && (mainCode == body || suffix))
             {
                 return new(mask, signLocale, null, NumberSectionColor.None, context.Part, volatileDiagnostic, null)
