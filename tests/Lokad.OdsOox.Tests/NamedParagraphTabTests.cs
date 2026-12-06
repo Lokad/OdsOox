@@ -102,6 +102,11 @@ public sealed class NamedParagraphTabTests
     [InlineData("footnote", "1", "paired-child-first", true)]
     [InlineData("footnote", "1", "paired-three-fixed-first", true)]
     [InlineData("endnote", "i", "paired-three-minimum-trailing", true)]
+    [InlineData("footnote", "1", "paired-three-fixed-both", true)]
+    [InlineData("endnote", "i", "paired-three-minimum-both", true)]
+    [InlineData("footnote", "1", "paired-fixed-both-zero-first", false)]
+    [InlineData("endnote", "i", "paired-minimum-both-zero-trailing", false)]
+    [InlineData("endnote", "i", "paired-minimum-both-past-stop", false)]
     [InlineData("footnote", "1", "paired-fixed-line", true)]
     [InlineData("endnote", "i", "paired-fixed-line", true)]
     [InlineData("footnote", "1", "paired-minimum-line", true)]
@@ -150,7 +155,8 @@ public sealed class NamedParagraphTabTests
             extra = $"""<style:style style:name="Near" style:family="paragraph" style:parent-style-name="Bridge">{patch}</style:style>""";
             if (profile is "three-bridges" or "paired-three-bridges" or "paired-three-combined"
                 or "paired-three-combined-zero" or "paired-three-masked" or "paired-four-bridges"
-                or "paired-three-fixed-first" or "paired-three-minimum-trailing")
+                or "paired-three-fixed-first" or "paired-three-minimum-trailing"
+                or "paired-three-fixed-both" or "paired-three-minimum-both")
             {
                 ownerParent = "Third";
                 var third = profile == "paired-three-masked" ? """<style:paragraph-properties fo:margin-right="27pt"/>""" : "";
@@ -166,8 +172,10 @@ public sealed class NamedParagraphTabTests
         {
             "paired-child-first" or "paired-child-replacement" or "paired-trailing-combined"
                 or "paired-combined-zero-trailing" or "paired-combined-past-stop" or "paired-three-combined"
-                or "paired-three-fixed-first" => 12,
-            "paired-child-zero" or "paired-combined-zero" or "paired-combined-zero-firstline" or "paired-three-combined-zero" => 0,
+                or "paired-three-fixed-first" or "paired-three-fixed-both" or "paired-three-minimum-both"
+                or "paired-minimum-both-zero-trailing" or "paired-minimum-both-past-stop" => 12,
+            "paired-child-zero" or "paired-combined-zero" or "paired-combined-zero-firstline" or "paired-three-combined-zero"
+                or "paired-fixed-both-zero-first" => 0,
             "paired-combined-equal-firstline" => 9,
             "paired-child-past-stop" => 60,
             _ => (int?)null,
@@ -177,17 +185,21 @@ public sealed class NamedParagraphTabTests
         var childTrailing = profile switch
         {
             "paired-trailing-local" or "paired-trailing-combined" or "paired-combined-zero-firstline"
-                or "paired-combined-equal-firstline" or "paired-three-combined" or "paired-three-minimum-trailing" => 45,
-            "paired-trailing-zero" or "paired-combined-zero" or "paired-combined-zero-trailing" or "paired-three-combined-zero" => 0,
-            "paired-trailing-past-stop" or "paired-combined-past-stop" => 100,
+                or "paired-combined-equal-firstline" or "paired-three-combined" or "paired-three-minimum-trailing"
+                or "paired-three-fixed-both" or "paired-three-minimum-both" or "paired-fixed-both-zero-first" => 45,
+            "paired-trailing-zero" or "paired-combined-zero" or "paired-combined-zero-trailing" or "paired-three-combined-zero"
+                or "paired-minimum-both-zero-trailing" => 0,
+            "paired-trailing-past-stop" or "paired-combined-past-stop" or "paired-minimum-both-past-stop" => 100,
             _ => (int?)null,
         };
         var firstAttribute = childIndent is { } firstIndent
             ? $""" fo:text-indent="{firstIndent}pt" style:auto-text-indent="false" """ : "";
         var rightAttribute = childTrailing is { } trailing ? $""" fo:margin-right="{trailing}pt" """ : "";
-        var minimum = profile is "paired-minimum-line" or "paired-three-minimum-trailing";
+        var minimum = profile is "paired-minimum-line" or "paired-three-minimum-trailing" or "paired-three-minimum-both"
+            or "paired-minimum-both-zero-trailing" or "paired-minimum-both-past-stop";
         var linePoints = minimum || profile is "paired-fixed-line" or "paired-fixed-competing"
             or "single-fixed-line" or "paired-fixed-tight" or "paired-three-fixed-first"
+            or "paired-three-fixed-both" or "paired-fixed-both-zero-first"
             ? (kind == "footnote" ? 18 : 24) : (int?)null;
         var lineAttribute = linePoints is { } points
             ? minimum ? $""" style:line-height-at-least="{points}pt" """
@@ -259,7 +271,8 @@ public sealed class NamedParagraphTabTests
         Assert.Equal(inherits ? [] : replacement ? ["clear:1440", "left:1680", "clear:3360"] : positions, TabStops(child));
         var ownerInherits = inherits || profile is "paired-child-past-stop" or "paired-trailing-past-stop"
             or "paired-combined-past-stop" or "paired-combined-equal-firstline"
-            or "paired-minimum-line" or "paired-fixed-competing" or "single-fixed-line" or "paired-fixed-tight";
+            or "paired-minimum-line" or "paired-fixed-competing" or "single-fixed-line" or "paired-fixed-tight"
+            or "paired-fixed-both-zero-first" or "paired-minimum-both-zero-trailing" or "paired-minimum-both-past-stop";
         Assert.Equal(ownerInherits ? [] : positions, TabStops(ownerParagraph));
         Assert.Equal(inherits ? [] : replacement ? ["left:1680"] : positions, TabStops(childParagraph));
         if (inherits)
