@@ -848,6 +848,42 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("""SUMIFS([.A2:.C2];[.A4:.C4];N([.H2]);[.A6:.C6];">="&N([.H3]))""", true)]
+    [InlineData("""AVERAGEIFS([.A2:.C3];[.A6:.C7];"<="&N([.H3]);[.A4:.C5];N([.H2]))""", true)]
+    [InlineData("""AVERAGEIFS([.$A$10002:.$C$10003];[.$A$10006:.$C$10007];"<="&N([.$H$10003]);[.$A$10004:.$C$10005];N([.$H$10002]))""", true)]
+    [InlineData("""AVERAGEIFS([.A2:.B3];[.A6:.C7];"<="&N([.H3]);[.A4:.C5];N([.H2]))""", false)]
+    [InlineData("""1+SUMIFS([.A2:.C2];[.A4:.C4];N([.H2]);[.A6:.C6];">="&N([.H3]))""", false)]
+    public async Task CalcMixedNumericValueAreasKeepCompensatedColumnOrder(string source, bool live)
+    {
+        using var input = Input(source);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        if (!live)
+        {
+            Assert.Null(cell.Element(S + "f"));
+            return;
+        }
+
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains("_xlpm.raw,N(", formula.Value);
+        Assert.Contains("_xlfn.MAP(MOD(_xlpm.points,_xlpm.rows)+1,INT(_xlpm.points/_xlpm.rows)+1", formula.Value);
+        Assert.Contains("_xlfn.LAMBDA(_xlpm.prow,_xlpm.pcol,", formula.Value);
+        Assert.Contains("INDEX(_xlpm.val,_xlpm.ai+1,1)", formula.Value);
+        Assert.Contains("IF(ROWS(_xlpm.val)=1,IF(ISERROR(_xlpm.val),1,#N/A),MATCH(1,--ISERROR(_xlpm.val),0))", formula.Value);
+        Assert.Contains("_xlfn.REDUCE(", formula.Value);
+        Assert.Contains("<=1048576", formula.Value);
+        Assert.True(formula.Value.Length <= 8192);
+    }
+
+    [Theory]
     [InlineData("COUNTIFS", "", false)]
     [InlineData("SUMIFS", "[.A2:.A9];", true)]
     public Task CalcKeepsThreeOrderedThresholdsLive(string name, string values, bool sum)

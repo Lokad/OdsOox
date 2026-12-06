@@ -15,16 +15,21 @@ internal sealed partial class OpenFormula
         => CompensatedNumericReduction(reference, prefix, average: true);
 
     private static string CompensatedNumericReduction(string reference, string prefix, bool average)
+        => CompensatedNumericReduction(reference, prefix, average, columnVector: false);
+
+    private static string CompensatedNumericReduction(string reference, string prefix, bool average, bool columnVector)
     {
         var extent = new LetScope(prefix, nested: false);
         var rows = extent.Bind("rows", $"ROWS({reference})");
-        var size = extent.Bind("size", $"{rows}*COLUMNS({reference})");
+        var size = columnVector ? rows : extent.Bind("size", $"{rows}*COLUMNS({reference})");
         var accumulator = prefix + "state";
         var position = prefix + "i";
 
         var step = new LetScope(prefix, nested: false);
         var (total, error, last, count) = BindState(step, accumulator);
-        var source = $"INDEX({reference},MOD({position},{rows})+1,INT({position}/{rows})+1)";
+        var source = columnVector
+            ? $"INDEX({reference},{position}+1,1)"
+            : $"INDEX({reference},MOD({position},{rows})+1,INT({position}/{rows})+1)";
         var numeric = new LetScope(prefix, nested: false);
         var item = numeric.Bind("item", source);
         var next = item + "*1";

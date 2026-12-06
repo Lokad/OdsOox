@@ -292,10 +292,8 @@ internal sealed partial class OpenFormula
         string ReduceArea()
         {
             const string data = "_xlpm.val";
-            BindSelectedCriteriaArea(scope, basis, data, PairAt);
-            return call.Name is MinIfs or MaxIfs
-                ? CompileSelectedExtremum(call.Name, data, data, "_xlpm.firsterr")
-                : $"_xlfn.LET({CompileSelectedCriteriaSumOrAverage(call.Name, data, data)})";
+            BindSelectedCriteriaArea(scope, basis, data, PairAt, bindCoordinates: false);
+            return CompileSelectedCriteriaAreaReduction(call.Name, data, compactVector: false);
         }
 
         string PairAt(string indices)
@@ -333,7 +331,7 @@ internal sealed partial class OpenFormula
         var columns = IsLocalCriteriaVector(firstArea, out var height)
             && IsLocalCriteriaVector(secondArea, out var secondHeight) && secondHeight == height
             && (count || IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height);
-        if (!columns && (call.Name is not (MinIfs or MaxIfs)
+        if (!columns && (count
             || AlignedCriteriaArea(firstArea, secondArea) is null || !IsBoundedAlignedCriteriaArea(firstArea, call.Arguments[0])))
         { return null; }
 
@@ -413,9 +411,11 @@ internal sealed partial class OpenFormula
         const string data = "_xlpm.val";
         if (!columns)
         {
+            var compactVector = function is "SUMIFS" or "AVERAGEIFS";
             BindSelectedCriteriaArea(scope, values, data, indices =>
-                $"{Match($"INDEX({exactRange},{indices})", equality, "=")}*{Match($"INDEX({orderedRange},{indices})", threshold, ordered.Comparison)}");
-            return scope.Finish(CompileSelectedExtremum(function, data, data, "_xlpm.firsterr"), logical: false, out _);
+                $"{Match($"INDEX({exactRange},{indices})", equality, "=")}*{Match($"INDEX({orderedRange},{indices})", threshold, ordered.Comparison)}",
+                bindCoordinates: compactVector);
+            return scope.Finish(CompileSelectedCriteriaAreaReduction(function, data, compactVector), logical: false, out _);
         }
         var mask = scope.Bind("sel", $"{Match(exactRange, equality, "=")}*{Match(orderedRange, threshold, ordered.Comparison)}");
         var result = CompileCriteriaGroupReduction(function, mask, values, data);
@@ -425,17 +425,37 @@ internal sealed partial class OpenFormula
             => $"IF({NumericCriteriaKey(range)},--({compareNumbers}(IFERROR({range}*1,0),{numeric}){comparison}0),0)";
     }
 
-    private static void BindSelectedCriteriaArea(LetScope scope, string values, string data, Func<string, string> predicate)
+    private static string CompileSelectedCriteriaAreaReduction(string function, string data, bool compactVector)
+        => function is MinIfs or MaxIfs
+            ? CompileSelectedExtremum(function, data, data, "_xlpm.firsterr")
+            : $"_xlfn.LET({CompileSelectedCriteriaSumOrAverage(function, data, data, columnVector: compactVector)})";
+
+    private static void BindSelectedCriteriaArea(LetScope scope, string values, string data, Func<string, string> predicate,
+        bool bindCoordinates)
     {
         var rows = scope.Bind("rows", $"ROWS({values})");
         var total = scope.Bind("size", $"{rows}*COLUMNS({values})");
-        var point = scope.Prefix + "point";
-        var indices = $"MOD({point},{rows})+1,INT({point}/{rows})+1";
         // Calc visits columns first for the first selected error and the numeric fold.
         // Keep the MAP binding with the criterion matcher so Calc can reopen its invocation.
-        var value = SelectedCriteriaValues(predicate(indices), $"INDEX({values},{indices})");
-        var item = FutureCall("LAMBDA", [point, value]);
-        scope.BindName(data, $"_xlfn.MAP(_xlfn.SEQUENCE({total},1,0),{item})");
+        var sequence = $"_xlfn.SEQUENCE({total},1,0)";
+        if (bindCoordinates)
+        {
+            // Pass both coordinates directly to MAP. A LET inside its lambda fails Calc import.
+            var points = scope.Bind("points", sequence);
+            var rowNumber = scope.Prefix + "prow";
+            var columnNumber = scope.Prefix + "pcol";
+            var select = FutureCall("LAMBDA", [rowNumber, columnNumber, At($"{rowNumber},{columnNumber}")]);
+            scope.BindName(data, $"_xlfn.MAP(MOD({points},{rows})+1,INT({points}/{rows})+1,{select})");
+        }
+        else
+        {
+            var point = scope.Prefix + "point";
+            var indices = $"MOD({point},{rows})+1,INT({point}/{rows})+1";
+            var item = FutureCall("LAMBDA", [point, At(indices)]);
+            scope.BindName(data, $"_xlfn.MAP({sequence},{item})");
+        }
+
+        string At(string indices) => SelectedCriteriaValues(predicate(indices), $"INDEX({values},{indices})");
     }
 
     private static string GuardLiveNumericCriterion(string input, string reference, string range, string value)
@@ -800,14 +820,14 @@ internal sealed partial class OpenFormula
             return $"{data},{sample},{CompileSelectedExtremum(function, values, data, "_xlpm.firsterr")}";
         }
 
-        return $"{data},{sample},{CompileSelectedCriteriaSumOrAverage(function, values, data)}";
+        return $"{data},{sample},{CompileSelectedCriteriaSumOrAverage(function, values, data, columnVector: false)}";
     }
 
-    private static string CompileSelectedCriteriaSumOrAverage(string function, string values, string data)
+    private static string CompileSelectedCriteriaSumOrAverage(string function, string values, string data, bool columnVector)
     {
         const string firstError = "_xlpm.err";
         var position = SelectedErrorPosition(data, values);
-        var reduction = CompensatedNumericReduction(data, "_xlpm.a", average: function == "AVERAGEIFS");
+        var reduction = CompensatedNumericReduction(data, "_xlpm.a", average: function == "AVERAGEIFS", columnVector);
         return $"{firstError},{position},IF(ISNA({firstError}),{reduction},INDEX({data},{firstError},1))";
     }
 
