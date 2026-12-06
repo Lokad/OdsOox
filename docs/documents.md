@@ -203,6 +203,9 @@ Ordinary body text in a declared Writer Preformatted Text style follows the name
 Western face after saving and reopening. Explicit span faces and script-specific
 formatting stay separate.
 
+Applied Writer Caption paragraphs can follow edits to the parent Western face.
+Explicit faces, script-specific faces, caption margins and line-number suppression are retained.
+
 Faces and direct script-specific names carry roman, swiss, modern, script, decorative
 and fixed or variable pitch hints. Direct hints need a name on the same element.
 Matching names merge complementary hints. Conflicts keep the first native hint or

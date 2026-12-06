@@ -189,6 +189,75 @@ public sealed class DocumentSettingsTests
     }
 
     [Theory]
+    [InlineData("writer-default.odt", true, false)]
+    [InlineData("writer-odf13.odt", true, true)]
+    [InlineData("writer-odf13.odt", false, false)]
+    public async Task AppliedWriterCaptionKeepsItsInheritedWesternFaceEditable(string sourceName, bool applied, bool localFace)
+    {
+        using var source = Copy(await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "fixtures", "producer", sourceName)));
+        XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        XNamespace text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+        XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+        const string role = "Caption", direct = "ExplicitCaptionFace";
+        Change(source, "styles.xml", styles =>
+        {
+            var named = Assert.Single(styles.Descendants(office + "styles"));
+            var caption = Assert.Single(named.Elements(style + "style"), item => (string?)item.Attribute(style + "name") == role);
+            if (localFace)
+            {
+                var properties = Assert.IsType<XElement>(caption.Element(style + "text-properties"));
+                properties.SetAttributeValue(fo + "font-family", "'Liberation Serif'");
+            }
+            named.Add(new XElement(style + "style", new XAttribute(style + "name", direct),
+                new XAttribute(style + "family", "text"),
+                new XElement(style + "text-properties", new XAttribute(fo + "font-family", "'Times New Roman'"))));
+        });
+        if (applied)
+        {
+            Change(source, "content.xml", content => Assert.Single(content.Descendants(office + "text")).Add(
+                new XElement(text + "p", new XAttribute(text + "style-name", role), "Inherited caption 世界"),
+                new XElement(text + "p", new XAttribute(text + "style-name", role),
+                    new XElement(text + "span", new XAttribute(text + "style-name", direct), "Explicit same caption face"))));
+        }
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(source, UnsupportedContentHandling.AllowLossy, diagnostics);
+        Assert.Single(diagnostics.Diagnostics, item => item.Message.Contains("StylesNoDefault", StringComparison.Ordinal));
+        using var package = new ZipArchive(new MemoryStream(output));
+        var declarations = TextDocumentConversionTests.Read(package, "word/styles.xml").Root!.Elements(W + "style");
+        string? Value(XElement element, string property) => (string?)element.Element(W + property)?.Attribute(W + "val");
+        var namedCaption = Assert.Single(declarations, item => Value(item, "name") == role);
+        var format = Assert.IsType<XElement>(namedCaption.Element(W + "pPr"));
+        Assert.Equal("1", Value(format, "suppressLineNumbers"));
+        Assert.Equal("120", (string?)format.Element(W + "spacing")?.Attribute(W + "before"));
+        Assert.Equal("120", (string?)format.Element(W + "spacing")?.Attribute(W + "after"));
+        var western = localFace ? "Liberation Serif" : applied ? null : "Times New Roman";
+        Assert.Equal(western, Font(namedCaption, "ascii"));
+        Assert.Equal(western, Font(namedCaption, "hAnsi"));
+        Assert.Equal("NSimSun", Font(namedCaption, "eastAsia"));
+        Assert.Equal("Lucida Sans", Font(namedCaption, "cs"));
+        if (!applied) { return; }
+        XElement Parent(XElement roleStyle) => Assert.Single(declarations,
+            item => (string?)item.Attribute(W + "styleId") == Value(roleStyle, "basedOn"));
+        var owner = Parent(namedCaption);
+        if ((string?)owner.Attribute(W + "styleId") == "LineNumberEligibleBase")
+        {
+            Assert.Null(owner.Element(W + "rPr"));
+            owner = Parent(owner);
+        }
+        Assert.True(Value(owner, "name") is "Normal" or "Standard");
+        var roleId = (string?)namedCaption.Attribute(W + "styleId");
+        var runs = TextDocumentConversionTests.Read(package, "word/document.xml").Descendants(W + "p")
+            .Where(item => item.Element(W + "pPr") is { } properties && Value(properties, "pStyle") == roleId)
+            .SelectMany(item => item.Elements(W + "r"));
+        XElement ForText(string value) => Assert.Single(runs, run => ((string?)run.Element(W + "t"))?.Contains(value, StringComparison.Ordinal) == true);
+        Assert.Equal(western, Font(ForText("Inherited caption"), "ascii"));
+        Assert.Equal("Times New Roman", Font(ForText("Explicit same caption face"), "ascii"));
+        Assert.Equal("NSimSun", Font(ForText("世界"), "eastAsia"));
+        string? Font(XElement item, string script) => (string?)item.Element(W + "rPr")?.Element(W + "rFonts")?.Attribute(W + script);
+    }
+
+    [Theory]
     [InlineData("writer-default.odt", false, "1.4173in")]
     [InlineData("writer-odf13.odt", true, "1.4173in")]
     [InlineData("writer-odf13.odt", false, "0in")]

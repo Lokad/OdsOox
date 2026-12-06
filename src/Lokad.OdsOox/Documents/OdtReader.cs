@@ -966,9 +966,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         using var paragraph = new WordParagraph(writer, paragraphFont, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, ParagraphRevisions, deletionBody, links, combinationIds, budget, context);
         if (ordinaryNoteContinuation && usesNamedTabs && markFont is null && styles.UseNamedNoteEmphasis(definition, format.Run))
         { paragraph.UseNamedEmphasis(); }
-        if (ordinaryBody && markFont is null && HasWriterBuiltInStyleProfile
-            && (styles.InheritsWriterBodyFace(definition, format) || styles.InheritsWriterPreformattedFace(definition, format)))
-        { paragraph.UseNamedBodyFace(); }
+        if (ordinaryBody && markFont is null && HasWriterBuiltInStyleProfile)
+        {
+            if (styles.UseWriterCaptionFace(definition, format)) { paragraph.UseNamedCaptionFace(); }
+            else if (styles.InheritsWriterBodyFace(definition, format) || styles.InheritsWriterPreformattedFace(definition, format))
+            { paragraph.UseNamedBodyFace(); }
+        }
         TrackLineHeightSettings(paragraph, continuation.Format.Run, continuation.MarkFont?.Font,
             continuation.List?.VisibleLabel == true || continuation.HasHiddenMark || revision is not null);
         if (!textBoxStory)

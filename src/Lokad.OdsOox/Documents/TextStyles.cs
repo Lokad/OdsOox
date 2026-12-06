@@ -943,6 +943,24 @@ internal sealed class TextStyles : IDisposable
                 Paragraph: { Left: 283, FirstLine: 0, Direction: not ParagraphDirection.RightToLeft, Borders: null } }
             && format.Run.Font is { Length: <= 31 } font && ParagraphFormat(owner).Run.Font == font;
 
+    public TextStyleDefinition? ActiveWriterCaptionFace { get; private set; }
+
+    public bool UseWriterCaptionFace(TextStyleDefinition? definition, WordStyleFormat format)
+    {
+        if (definition is not { StylesDocument: true, Key: { Scope: TextStyleScope.Named, Paragraph: true, Name: "Caption" },
+                Parent: WriterBodyTextStyle.StandardName, Patch.Run.Font: null }
+            || WordName(definition) != "Caption"
+            || FindNamed(true, definition.Parent) is not { StylesDocument: true, Parent: null } owner
+            || WordName(owner) is not (WriterBodyTextStyle.StandardName or WriterBodyTextStyle.NormalName)
+            || format is not { ControlsLayout: false, ListStyle: null, DefaultOutline: null,
+                Paragraph: { Before: 120, After: 120, SuppressLineNumbers: true, ContextualSpacing: false,
+                    Direction: not ParagraphDirection.RightToLeft, Borders: null },
+                Run: { Font: { Length: > 0 and <= 31 } font, Italic: true } }
+            || ParagraphFormat(owner).Run.Font != font) { return false; }
+        ActiveWriterCaptionFace = definition;
+        return true;
+    }
+
     public void UseWriterPreformattedFace(TextStyleDefinition style) => writerPreformatted = style;
 
     public bool InheritsWriterPreformattedFace(TextStyleDefinition? definition, WordStyleFormat format)

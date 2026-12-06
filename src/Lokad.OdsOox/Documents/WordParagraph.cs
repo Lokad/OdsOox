@@ -30,12 +30,13 @@ internal sealed partial class WordParagraph : IDisposable
     private WordRunFormat? bufferedFont;
     private bool useNamedEmphasis;
     private bool useNamedBodyFace;
-    private bool bufferedNamedEmphasis;
+    private bool useNamedCaptionFace;
+    private bool bufferedNamedRunFormatting;
     private string? bufferedStyle;
     private WordHyperlink? link;
     private WordHyperlink? bufferedLink;
     private WordHyperlink? openLink;
-    private (WordRunFormat Font, string? Style, WordHyperlink? Link, bool NamedEmphasis)? pendingSpace;
+    private (WordRunFormat Font, string? Style, WordHyperlink? Link, bool NamedRunFormatting)? pendingSpace;
     private bool content;
     private bool fragmentWritten;
     private bool fragmentRawSpace;
@@ -395,19 +396,19 @@ internal sealed partial class WordParagraph : IDisposable
         for (var index = 0; index < text.Length; index++)
         {
             if (text[index] is not (' ' or '\t' or '\r' or '\n')) { continue; }
-            await LiteralAsync(text.AsMemory(start, index - start), UseNamedEmphasisHere).ConfigureAwait(false);
+            await LiteralAsync(text.AsMemory(start, index - start), UseNamedRunFormattingHere).ConfigureAwait(false);
             if (deletion is not null && content) { fragmentRawSpace = true; }
-            if (content && pendingSpace is null) { pendingSpace = (EffectiveFont, style, link, UseNamedEmphasisHere); }
+            if (content && pendingSpace is null) { pendingSpace = (EffectiveFont, style, link, UseNamedRunFormattingHere); }
             start = index + 1;
         }
-        await LiteralAsync(text.AsMemory(start), UseNamedEmphasisHere).ConfigureAwait(false);
+        await LiteralAsync(text.AsMemory(start), UseNamedRunFormattingHere).ConfigureAwait(false);
     }
 
-    private async Task LiteralAsync(ReadOnlyMemory<char> text, bool useEmphasis)
+    private async Task LiteralAsync(ReadOnlyMemory<char> text, bool namedRunFormatting)
     {
         if (text.Length == 0) { return; }
         await FlushSpaceAsync().ConfigureAwait(false);
-        await AppendAsync(text, EffectiveFont, style, link, useEmphasis).ConfigureAwait(false);
+        await AppendAsync(text, EffectiveFont, style, link, namedRunFormatting).ConfigureAwait(false);
         content = true;
     }
 
@@ -420,7 +421,7 @@ internal sealed partial class WordParagraph : IDisposable
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var length = (int)Math.Min(count, spaces.Length);
-            await AppendAsync(spaces.AsMemory(0, length), EffectiveFont, style, link, UseNamedEmphasisHere).ConfigureAwait(false);
+            await AppendAsync(spaces.AsMemory(0, length), EffectiveFont, style, link, UseNamedRunFormattingHere).ConfigureAwait(false);
             count -= length;
         }
         content = true;
@@ -441,7 +442,7 @@ internal sealed partial class WordParagraph : IDisposable
         if (token == "br") { pendingNoteNumberGap = false; }
         await StartRunAsync().ConfigureAwait(false);
         var history = authored ? PriorRun(PreviousRunFont(), false) : null;
-        await WritePropertiesAsync(token == "tab" && UseNamedEmphasisHere ? InheritEmphasis(effective) : effective,
+        await WritePropertiesAsync(token == "tab" && useNamedEmphasis && UseNamedRunFormattingHere ? InheritEmphasis(effective) : effective,
             style, 0, false, null, false, history).ConfigureAwait(false);
         await DocxWriter.Start(writer, token).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -637,11 +638,11 @@ internal sealed partial class WordParagraph : IDisposable
     {
         if (pendingSpace is not { } pending) { return; }
         pendingSpace = null;
-        await AppendAsync(" ".AsMemory(), pending.Font, pending.Style, pending.Link, pending.NamedEmphasis).ConfigureAwait(false);
+        await AppendAsync(" ".AsMemory(), pending.Font, pending.Style, pending.Link, pending.NamedRunFormatting).ConfigureAwait(false);
         await FlushMarkersAsync(RawSpaceState.Written).ConfigureAwait(false);
     }
 
-    private async Task AppendAsync(ReadOnlyMemory<char> text, WordRunFormat value, string? id, WordHyperlink? hyperlink, bool useEmphasis)
+    private async Task AppendAsync(ReadOnlyMemory<char> text, WordRunFormat value, string? id, WordHyperlink? hyperlink, bool namedRunFormatting)
     {
         if (checkAutomaticIndent) { CheckAutomaticIndentText(value, id is not null || hyperlink is not null); }
         var combination = value.Combination.Active;
@@ -669,7 +670,7 @@ internal sealed partial class WordParagraph : IDisposable
             text = text[(await ReadKumimojiAsync(text, value, id, hyperlink).ConfigureAwait(false))..];
         }
         if (nativeCombination is not null && combinedLatinLetters >= 0) { ObserveCombinationText(text.Span); }
-        if (!text.IsEmpty) { await AppendRunAsync(text, value, id, hyperlink, useEmphasis).ConfigureAwait(false); }
+        if (!text.IsEmpty) { await AppendRunAsync(text, value, id, hyperlink, namedRunFormatting).ConfigureAwait(false); }
     }
 
     public void TrackAutomaticIndent()
@@ -702,14 +703,14 @@ internal sealed partial class WordParagraph : IDisposable
         }
     }
 
-    private async Task AppendRunAsync(ReadOnlyMemory<char> text, WordRunFormat value, string? id, WordHyperlink? hyperlink, bool useEmphasis)
+    private async Task AppendRunAsync(ReadOnlyMemory<char> text, WordRunFormat value, string? id, WordHyperlink? hyperlink, bool namedRunFormatting)
     {
         if (bufferedFont != value || bufferedStyle != id || !ReferenceEquals(bufferedLink, hyperlink)
-            || bufferedNamedEmphasis != useEmphasis)
+            || bufferedNamedRunFormatting != namedRunFormatting)
         {
             await FlushRunAsync().ConfigureAwait(false);
             bufferedFont = value;
-            bufferedNamedEmphasis = useEmphasis;
+            bufferedNamedRunFormatting = namedRunFormatting;
             bufferedStyle = id;
             bufferedLink = hyperlink;
         }
@@ -839,10 +840,12 @@ internal sealed partial class WordParagraph : IDisposable
             var history = PriorRun(previousRun, script == TextScript.Complex && previousComplex);
             var emitted = format.ForTextCase(text, context);
             var inheritsFace = useNamedBodyFace && id is null && bufferedLink is null && nativeCombination is null;
-            if ((bufferedNamedEmphasis || inheritsFace) && script == TextScript.Latin
+            if (bufferedNamedRunFormatting && useNamedCaptionFace && id is null && bufferedLink is null && nativeCombination is null)
+            { emitted = emitted with { Font = null }; }
+            if ((bufferedNamedRunFormatting && useNamedEmphasis || inheritsFace) && script == TextScript.Latin
                 && OdfTextScript.Next(text, TextScript.Latin, context) == (text.Length, TextScript.Latin))
             {
-                if (bufferedNamedEmphasis) { emitted = InheritEmphasis(emitted); }
+                if (bufferedNamedRunFormatting && useNamedEmphasis) { emitted = InheritEmphasis(emitted); }
                 if (inheritsFace) { emitted = emitted with { Font = null }; }
             }
             if (bufferedLink?.PaintStyle is { Resolved.Run: { } linkPaint } linkStyle && id == linkStyle.Id
@@ -1125,7 +1128,9 @@ internal sealed partial class WordParagraph : IDisposable
     public void UseNamedEmphasis() => useNamedEmphasis = true;
     public void UseNamedBodyFace() => useNamedBodyFace = true;
 
-    private bool UseNamedEmphasisHere => useNamedEmphasis && frames.Count == 0;
+    public void UseNamedCaptionFace() => useNamedCaptionFace = true;
+
+    private bool UseNamedRunFormattingHere => (useNamedEmphasis || useNamedCaptionFace) && frames.Count == 0;
     private static WordRunFormat InheritEmphasis(WordRunFormat value)
         => value with { Bold = null, Italic = null, Color = null, AutomaticColor = null, Opacity = null };
 
