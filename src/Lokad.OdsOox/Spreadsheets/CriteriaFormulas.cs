@@ -253,7 +253,7 @@ internal sealed partial class OpenFormula
         var secondArea = call.Arguments[offset + 2];
         var columns = IsLocalCriteriaVector(firstArea, out var height)
             && IsLocalCriteriaVector(secondArea, out var secondHeight) && secondHeight == height;
-        var bounds = columns ? null : AlignedCriteriaArea(firstArea, secondArea);
+        var bounds = columns ? null : AlignedCriteriaArea(firstArea, secondArea, allowQualified: count);
         if (!columns && bounds is null
             || !count && !HasPairedValueArea()
             || ReadBareNumericCriterion(call, offset + 1) is not { } first
@@ -340,13 +340,17 @@ internal sealed partial class OpenFormula
     }
 
     private FormulaArea? AlignedCriteriaArea((int Start, int End) first, (int Start, int End) second)
+        => AlignedCriteriaArea(first, second, allowQualified: false);
+
+    private FormulaArea? AlignedCriteriaArea((int Start, int End) first, (int Start, int End) second, bool allowQualified)
     {
-        if (!IsDirectLocalCriteriaArea(first) || !IsDirectLocalCriteriaArea(second)
-            || tokens[Unwrap(first).Start].Area is not { } left || !IsForwardCriteriaArea(left)
-            || tokens[Unwrap(second).Start].Area is not { } right || !IsForwardCriteriaArea(right))
-        { return null; }
+        if (ForwardArea(first) is not { } left || ForwardArea(second) is not { } right) { return null; }
         return left.Last.Row - left.First.Row == right.Last.Row - right.First.Row
             && left.Last.Column - left.First.Column == right.Last.Column - right.First.Column ? left : null;
+
+        FormulaArea? ForwardArea((int Start, int End) argument)
+            => DirectCriteriaArea(argument) is { } area && IsForwardCriteriaArea(area)
+                && (allowQualified ? SameWorksheet(area) : area is { First.Sheet: null, Last.Sheet: null }) ? area : null;
     }
 
     private bool IsBoundedAlignedCriteriaArea((int Start, int End) first, (int Start, int End) second)

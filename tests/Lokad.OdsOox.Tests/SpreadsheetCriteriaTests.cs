@@ -1150,6 +1150,40 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Equal(0, budget.Current);
     }
 
+    [Theory]
+    [InlineData("COUNTIFS(['Left keys'.D5:.F7];N([.J2]);['Right''s keys'.D5:.F7];N([.J3]))", true)]
+    [InlineData("COUNTIFS([.D5:.F7];N([.J2]);['Right''s keys'.D5:.F7];N([.J3]))", true)]
+    [InlineData("COUNTIFS(['Left keys'.D5:.F7];N([.J2]);['Left keys'.D5:'Right''s keys'.F7];N([.J3]))", false)]
+    public async Task CalcCountIfsKeepsTwoNumericCriteriaOnAlignedWorksheetAreas(string source, bool live)
+    {
+        var cell = SpreadsheetFormulaTests.Cell("of:=" + source, "float", "999");
+        using var input = SpreadsheetFormulaTests.Input(cell, "", "Left keys", "Right's keys");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var result = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", result.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+        var message = Assert.Single(sink.Diagnostics).Message;
+        if (!live)
+        {
+            Assert.Null(result.Element(S + "f"));
+            Assert.Contains("dynamic criteria are omitted", message);
+            return;
+        }
+
+        Assert.Contains("retains two live numeric equality criteria", message);
+        var formula = Assert.IsType<XElement>(result.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains("=COLUMNS('Right''s keys'!D5:F7)", formula.Value);
+        Assert.Contains("IF(ISBLANK(INDEX('Right''s keys'!D5:F7,_xlpm.numeric.row,_xlpm.numeric.column)),0,", formula.Value);
+        Assert.Contains("IF(ISERROR(N(J3)),N(J3),", formula.Value);
+    }
+
     [Fact]
     public async Task CalcCountIfKeepsANumericCellCriterionLive()
     {
