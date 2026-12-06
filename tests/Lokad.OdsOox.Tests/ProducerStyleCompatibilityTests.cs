@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Xml.Linq;
 using Lokad.OdsOox.FixtureTool;
 using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
 
@@ -86,6 +87,70 @@ public sealed class ProducerStyleCompatibilityTests
             using var zip = ZipFile.OpenRead(path);
             Assert.Equal(new[] { "one", "two", "keep" }, Read(zip, "word/document.xml").Descendants(W + "p").Select(Text));
         });
+    }
+
+    [Fact]
+    public async Task AppliedWriterHeadingsInheritTheNamedWesternFaceWhileKeepingLocalHeadingAndSpanFormats()
+    {
+        const string styles = """
+            <office:styles>
+              <style:style style:name="Standard" style:family="paragraph"/>
+              <style:style style:name="Text_20_body" style:display-name="Text body" style:family="paragraph"
+                           style:parent-style-name="Standard"/>
+              <style:style style:name="Heading" style:family="paragraph" style:parent-style-name="Standard"
+                           style:next-style-name="Text_20_body">
+                <style:text-properties fo:font-family="Arial" fo:font-size="14pt" style:font-family-asian="DejaVu Sans"/>
+              </style:style>
+              <style:style style:name="Heading_20_1" style:display-name="Heading 1" style:family="paragraph"
+                           style:parent-style-name="Heading" style:next-style-name="Text_20_body" style:default-outline-level="1">
+                <style:text-properties fo:font-size="18pt" fo:font-weight="bold"/>
+              </style:style>
+              <style:style style:name="Heading_20_8" style:display-name="Heading 8" style:family="paragraph"
+                           style:parent-style-name="Heading" style:next-style-name="Text_20_body" style:default-outline-level="8">
+                <style:text-properties fo:font-family="DejaVu Serif" fo:font-size="10pt"/>
+              </style:style>
+            </office:styles>
+            """;
+        const string spans = """
+            <style:style style:name="T1" style:family="text">
+              <style:text-properties fo:font-family="Liberation Mono" fo:font-size="13pt"/>
+            </style:style>
+            """;
+        using var source = Package("""
+            <text:h text:outline-level="1" text:style-name="Heading_20_1">inherited <text:span text:style-name="T1">direct</text:span></text:h>
+            <text:h text:outline-level="8" text:style-name="Heading_20_8">local</text:h>
+            """, spans, styles);
+        MetadataTestPackages.WithMetadata(source, WriterGenerator);
+        await TextDocumentHeadingTests.Inspect(await ConvertBytes(source), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var definitions = Read(zip, "word/styles.xml").Descendants(W + "style").ToArray();
+            var owner = definitions.Single(style => (string?)style.Element(W + "name")?.Attribute(W + "val") == "Heading");
+            var child = definitions.Single(style => (string?)style.Element(W + "name")?.Attribute(W + "val") == "Heading 1");
+            Assert.Equal((string?)owner.Attribute(W + "styleId"), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+            AssertFace(owner, "Arial", "DejaVu Sans");
+            AssertFace(child, null, "DejaVu Sans");
+            var paragraphs = Read(zip, "word/document.xml").Descendants(W + "p").ToArray();
+            Assert.Equal(new[] { "inherited direct", "local" }, paragraphs.Select(Text));
+            Assert.Equal(new[] { "0", "7" }, paragraphs.Select(paragraph =>
+                (string?)paragraph.Element(W + "pPr")?.Element(W + "outlineLvl")?.Attribute(W + "val")));
+            var runs = paragraphs.SelectMany(paragraph => paragraph.Elements(W + "r")).ToArray();
+            Assert.Collection(runs,
+                run => { AssertFace(run, null, "DejaVu Sans"); AssertSize(run, "36"); },
+                run => { AssertFace(run, "Liberation Mono", "DejaVu Sans"); AssertSize(run, "26"); },
+                run => { AssertFace(run, "DejaVu Serif", "DejaVu Sans"); AssertSize(run, "20"); });
+        });
+
+        static void AssertFace(XElement carrier, string? western, string asian)
+        {
+            var fonts = carrier.Element(W + "rPr")?.Element(W + "rFonts");
+            Assert.Equal(western, (string?)fonts?.Attribute(W + "ascii"));
+            Assert.Equal(western, (string?)fonts?.Attribute(W + "hAnsi"));
+            Assert.Equal(asian, (string?)fonts?.Attribute(W + "eastAsia"));
+        }
+
+        static void AssertSize(XElement run, string halfPoints)
+            => Assert.Equal(halfPoints, (string?)run.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val"));
     }
 
     [Theory]

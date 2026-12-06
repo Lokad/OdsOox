@@ -866,9 +866,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         { margins.After = PageStorySpacingAfter(format.Paragraph, paragraphFont.Size, margins.After); }
         WordParagraphMark? markFont = directMark ? new(styles.Default.Run.Overlay(paragraphFont).WithoutGlyphEffects(), false) : null;
         if (deletionBody is null) { markFont = ReadParagraphMark(xml, list, format.Run, markFont); }
-        var ordinaryParagraph = !contextual && xml.Is(OdfPackage.Text, "p")
-            && list is null && !commentBody && !Revisions.HasDeclarations && historicalEnd is null
+        var ordinaryBlock = !contextual && !commentBody && !Revisions.HasDeclarations && historicalEnd is null
             && !format.ControlsLayout && end is null && !columnBreak && !pageBreak && !layouts.HasSnappedLineSpacing;
+        var ordinaryParagraph = ordinaryBlock && list is null && xml.Is(OdfPackage.Text, "p");
         var ordinaryStory = ordinaryParagraph && noteBody is null && inherited == WordStyleFormat.Empty;
         var ordinaryBody = ordinaryStory && plannedLayout && xml.Reader.Depth == 3;
         var ordinaryCell = ordinaryStory && cellLayout.SupportsNamedIndents && cellDepth == 1 && xml.Reader.Depth == 6
@@ -1032,6 +1032,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             else if (styles.InheritsWriterBodyFace(definition, format) || styles.InheritsWriterPreformattedFace(definition, format))
             { paragraph.UseNamedBodyFace(); }
         }
+        else if (ordinaryBlock && plannedLayout && noteBody is null && xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "h")
+            && (list is null || list is { VisibleLabel: false, Layout: { Left: 0, FirstLine: 0, Tab: null } })
+            && markFont is null && HasWriterBuiltInStyleProfile && styles.UseWriterHeadingFace(definition, format))
+        { paragraph.UseNamedParagraphFace(false, false, false, false); }
         TrackLineHeightSettings(paragraph, continuation.Format.Run, continuation.MarkFont?.Font,
             continuation.List?.VisibleLabel == true || continuation.HasHiddenMark || revision is not null);
         if (!textBoxStory)

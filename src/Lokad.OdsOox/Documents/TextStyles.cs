@@ -335,6 +335,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool HasPlainNamedTabPath { get; set; }
     public bool UsesNamedTabPath { get; set; }
     public bool UsesInheritedWriterStandardFace { get; set; }
+    public bool UsesInheritedWriterHeadingFace { get; set; }
     public bool UsesInheritedWriterQuotationSize { get; set; }
     public bool UsesInheritedWriterStandardComplexSize { get; set; }
     public bool UsesInheritedWriterStandardKerning { get; set; }
@@ -1087,6 +1088,23 @@ internal sealed class TextStyles : IDisposable
         definition.UsesInheritedWriterStandardKerning = inheritsKerning;
         usesStandardComplexSize = sameComplexSize;
         usesStandardKerning = inheritsKerning;
+        return true;
+    }
+
+    public bool UseWriterHeadingFace(TextStyleDefinition? definition, WordStyleFormat format)
+    {
+        if (definition is not { StylesDocument: true, Key: { Scope: TextStyleScope.Named, Paragraph: true },
+                Parent: "Heading", Next: WriterBodyTextStyle.SourceKey, FontAliases.Latin: null, Patch.Run.Font: null }
+            || definition.Patch.DefaultOutline is not (>= 1 and <= 9) || definition.Key.Name is not { Length: 12 } name
+            || !name.StartsWith("Heading_20_", StringComparison.Ordinal) || name[^1] - '0' != definition.Patch.DefaultOutline
+            || definition.DisplayName != "Heading " + name[^1] || !WordName(definition).Equals(definition.DisplayName, StringComparison.Ordinal)
+            || format is not { ControlsLayout: false, ListStyle: null, Paragraph: { Borders: null,
+                Direction: not ParagraphDirection.RightToLeft }, Run.Font: { Length: > 0 and <= 31 } font }
+            || format.Paragraph.OutlineLevel != definition.Patch.DefaultOutline - 1
+            || LookupNamed(true, "Heading") is not { StylesDocument: true, Parent: WriterBodyTextStyle.StandardName } owner
+            || WordName(owner) != "Heading" || ParagraphFormat(owner).Run.Font != font)
+        { return false; }
+        definition.UsesInheritedWriterHeadingFace = true;
         return true;
     }
 

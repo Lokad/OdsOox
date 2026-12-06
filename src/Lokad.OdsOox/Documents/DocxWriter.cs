@@ -232,7 +232,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 {
                     styleRun ??= definition.Key.Paragraph ? format.Run : format.Run.ForStyle();
                     if (source.HasWriterBuiltInStyleProfile
-                        && (definition.UsesInheritedWriterStandardFace || styles.InheritsWriterBodyFace(definition, format)
+                        && (definition.UsesInheritedWriterStandardFace || definition.UsesInheritedWriterHeadingFace
+                            || styles.InheritsWriterBodyFace(definition, format)
                             || styles.InheritsWriterCaptionFace(definition, format)
                             || styles.InheritsWriterListFace(definition, format)))
                     {
