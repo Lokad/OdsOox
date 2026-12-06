@@ -1149,23 +1149,37 @@ public sealed class TemporalValidationTests
     [InlineData(true, false, false, 3, true)]
     [InlineData(true, true, true, 3, true)]
     [InlineData(true, true, true, 1, false)]
-    [InlineData(false, false, false, 3, false)]
-    public async Task OpposedOneColumnDateNotBetweenTracksOnlyNative1904Groups(bool date1904, bool allow,
+    public Task OpposedOneColumnDateNotBetweenTracksOnlyNative1904Groups(bool date1904, bool allow,
         bool reverse, int height, bool tracked)
+        => CheckOpposedSameRowDateNotBetween(date1904, allow, reverse, height, false, false, tracked);
+
+    [Theory]
+    [InlineData(false, false, 3, false, false, true)]
+    [InlineData(true, true, 3, false, true, true)]
+    [InlineData(true, true, 1, false, true, false)]
+    [InlineData(true, false, 3, true, false, false)]
+    public Task DefaultCalendarOpposedDateNotBetweenTracksOnlyOneColumnGroups(bool allow, bool reverse,
+        int height, bool multiColumn, bool adjacent, bool tracked)
+        => CheckOpposedSameRowDateNotBetween(false, allow, reverse, height, multiColumn, adjacent, tracked);
+
+    private static async Task CheckOpposedSameRowDateNotBetween(bool date1904, bool allow, bool reverse,
+        int height, bool multiColumn, bool adjacent, bool tracked)
     {
         const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
         const string leading = """<table:table-row table:number-rows-repeated="5"/>""";
-        var endpoints = reverse ? "[.H6],[.B6]" : "[.B6],[.H6]";
+        var left = adjacent ? "[.C6]" : "[.B6]";
+        var right = adjacent ? "[.E6]" : "[.H6]";
+        var endpoints = reverse ? $"{right},{left}" : $"{left},{right}";
         var validation = Rule("Interval", "date", $"-is-not-between({endpoints})", allow ? "true" : "false", "Entry.D6");
         using var source = SpreadsheetStyleTests.Package("", "", (date1904 ? epoch : "")
             + $"<table:content-validations>{validation}</table:content-validations>"
-            + SpreadsheetValidationTests.Table(leading + string.Concat(Enumerable.Repeat(BoundCell("Interval", false), height))));
+            + SpreadsheetValidationTests.Table(leading + string.Concat(Enumerable.Repeat(BoundCell("Interval", multiColumn), height))));
         MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
         await SpreadsheetCommentTests.Check(source, zip =>
         {
             var ns = SpreadsheetPrintTests.S;
             var target = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
-            Assert.Equal(height == 1 ? "D6" : "D6:D8", (string?)target.Attribute("sqref"));
+            Assert.Equal(height == 1 ? "D6" : multiColumn ? "D6:E8" : "D6:D8", (string?)target.Attribute("sqref"));
             Assert.Equal("date", (string?)target.Attribute("type"));
             Assert.Equal("notBetween", (string?)target.Attribute("operator"));
             Assert.Equal(tracked && allow ? "1" : "0", (string?)target.Attribute("allowBlank"));
@@ -1182,7 +1196,7 @@ public sealed class TemporalValidationTests
             Assert.Contains("MAX(IFERROR(0+INDIRECT(_OdsOox.T00001,0),0),IFERROR(0+INDIRECT(_OdsOox.T00002,0),0))", formulas[1]);
             Assert.All(formulas, f => Assert.InRange(f.Length + 1, 1, 255));
             var cells = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml").Descendants(ns + "v");
-            Assert.Equal(["R[0]C[-2]", "R[0]C[4]"], cells.Select(q => q.Value));
+            Assert.Equal(adjacent ? ["R[0]C[-1]", "R[0]C[1]"] : ["R[0]C[-2]", "R[0]C[4]"], cells.Select(q => q.Value));
         });
     }
 

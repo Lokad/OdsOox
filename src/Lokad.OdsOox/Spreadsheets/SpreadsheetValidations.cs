@@ -298,6 +298,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
                 || IsOpposedSameRowNotBetween(left.Offset, right.Offset, op)
                 || op == "notBetween" && IsSameSideColumnTemporalPair(left.Offset, right.Offset));
         var groupedOrigin = (recipientDate || defaultForeignRecipientDate || foreignRecipientTime || trackedDate1904
+            || IsDefaultCalendarOpposedDateNotBetween(type, op, lower, upper)
             || IsSameRowTimeInterval(type, op, lower, upper) || trackTemporal
             && IsGroupedTemporalTracker(lower, upper, op, allowEmpty, type == "time" || defaultDate))
             && localOrigin is { } location && formulas.ValidationSourceSheet(location.Sheet) is { } owner

@@ -118,6 +118,12 @@ internal sealed partial class SpreadsheetValidations
         };
     }
 
+    private bool IsDefaultCalendarOpposedDateNotBetween(string type, string operation,
+        ValidationOperand first, ValidationOperand second)
+        => type == "date" && calcProducer && SupportsDefaultCalendarA1TemporalTracker
+            && first is LocalValidationOperand left && second is LocalValidationOperand right
+            && IsOpposedSameRowNotBetween(left.Offset, right.Offset, operation);
+
     private static bool IsOutsideCornerTemporalPair(OpenFormula.LocalValidationOffset first, OpenFormula.LocalValidationOffset second)
         => first is { Row: < 0, Column: < 0 } && second is { Row: > 0, Column: > 0 };
 
@@ -162,7 +168,10 @@ internal sealed partial class SpreadsheetValidations
             { return null; }
             if (verticalDate1904 && first.Offset.Row > second.Offset.Row) { (first, second) = (second, first); }
         }
-        var trackHorizontal = horizontalDate1904 || IsSameRowTimeInterval(condition.Type, condition.Operator, first, second);
+        var defaultOpposedDate = IsDefaultCalendarOpposedDateNotBetween(condition.Type, condition.Operator, first, second);
+        if (defaultOpposedDate && binding.FirstColumn != binding.LastColumn) { return null; }
+        var trackHorizontal = horizontalDate1904 || defaultOpposedDate
+            || IsSameRowTimeInterval(condition.Type, condition.Operator, first, second);
         if (trackHorizontal)
         {
             if (first.Offset.Column > second.Offset.Column) { (first, second) = (second, first); }
