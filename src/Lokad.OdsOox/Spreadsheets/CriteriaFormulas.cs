@@ -368,7 +368,7 @@ internal sealed partial class OpenFormula
         var columns = IsLocalCriteriaVector(firstArea, out var height)
             && IsLocalCriteriaVector(secondArea, out var secondHeight) && secondHeight == height
             && (count || IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height);
-        var bounds = columns ? null : AlignedCriteriaArea(firstArea, secondArea);
+        var bounds = columns ? null : AlignedCriteriaArea(firstArea, secondArea, allowQualified: count);
         if (!columns && (bounds is null || !count && !IsBoundedAlignedCriteriaArea(firstArea, call.Arguments[0], allowQualified: false)))
         { return null; }
 
