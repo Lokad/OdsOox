@@ -1581,14 +1581,14 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         && source.PointUses == 1 && CurrentRevisions.ActiveCount == 0 && CurrentRevisions.HasSingleDeletionAnchor(current.Position)
                         && !stylesDocument && noteBody is null && !textBoxStory && cellDepth == 0 && !suppressIdentities
                         ? StyledDeletionContinuations(styled, current) : default;
+                    var ordinaryNoteFragment = ordinaryFragment && noteBody is not null
+                        && xml.Reader.Depth == noteChangeMarkerDepth && cellDepth == 1;
                     var priorInsertion = source.PriorInsertion;
                     if (priorInsertion is not null)
                     {
-                        var plainNoteFragment = ordinaryFragment && noteBody is not null
-                            && xml.Reader.Depth == noteChangeMarkerDepth && cellDepth == 1;
                         var ordinaryCellFragment = ordinaryFragment && source.DirectCellPriorInsertion
                             && noteBody is null && cellDepth == 1 && xml.Reader.Depth == 7;
-                        if ((!plainHistoricalFragment && !plainNoteFragment && !ordinaryCellFragment && wrappedDeletion == WrappedLinkDeletion.None) || source.PointUses != 1
+                        if ((!plainHistoricalFragment && !ordinaryNoteFragment && !ordinaryCellFragment && wrappedDeletion == WrappedLinkDeletion.None) || source.PointUses != 1
                             || CurrentRevisions.ActiveCount != 0 || current.Format.ControlsLayout)
                         {
                             OmitPriorInsertion();
@@ -1596,11 +1596,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         }
                     }
                     if (wrappedDeletion != WrappedLinkDeletion.None
-                        && source.WrappedBody is StackedDeletionSupport.MixedLinkRuns or StackedDeletionSupport.LinkWithInlineControl)
+                        && source.WrappedBody is InlineDeletionSupport.MixedLinkRuns or InlineDeletionSupport.LinkWithInlineControl)
                     {
                         context.Unsupported("Writer can drop part of the restored destination or flatten historical styles in a linked deletion. Word can review the earlier insertion in separate fragments. Lossy conversion retains both attributions and the deleted hyperlink with its text runs in the DOCX.");
                     }
-                    else if (wrappedDeletion != WrappedLinkDeletion.None && source.WrappedBody == StackedDeletionSupport.TwoNamedSpans)
+                    else if (wrappedDeletion != WrappedLinkDeletion.None && source.WrappedBody == InlineDeletionSupport.TwoNamedSpans)
                     {
                         context.Unsupported("Writer can drop part of the restored destination or flatten the historical styles in a footnote. Word can review the earlier insertion in separate fragments. Lossy conversion retains both attributions and both historical runs in the DOCX.");
                     }
@@ -1621,8 +1621,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     var historicalNotes = plainHistoricalFragment && source.PointUses == 1 && !source.Moved
                         && source.PriorInsertion is null && source.PriorFormatting is null && CurrentRevisions.ActiveCount == 0
                         && !current.Format.ControlsLayout ? body.HistoricalNotes : HistoricalNoteKinds.None;
+                    var noteBookmark = ordinaryNoteFragment && source.StandaloneNoteBookmark && !leading
+                        && source.PointUses == 1 && CurrentRevisions.ActiveCount == 0 && !current.Format.ControlsLayout
+                        && CurrentRevisions.HasSingleDeletionAnchor(current.Position);
                     await paragraph.DeletedAsync(source, inheritHyperlink: wrappedDeletion == WrappedLinkDeletion.None, history => WriteDeletedInlineAsync(source, body, writer, history, current, position,
-                        plainHistoricalFragment, crossing, interior, priorInsertion, priorFormatting, historicalNotes)).ConfigureAwait(false);
+                        plainHistoricalFragment, noteBookmark, crossing, interior, priorInsertion, priorFormatting, historicalNotes)).ConfigureAwait(false);
                 }
             }
             else if ((source.Kind == "insertion" || source.PreviousFormatting is not null) && paragraph is not null)
@@ -1738,7 +1741,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     }
 
     private async Task WriteDeletedInlineAsync(RevisionSource source, DeletedParagraphs body, XmlWriter writer, WordParagraph history,
-        ParagraphContinuation current, XmlSourcePosition position, bool plainHistoricalFragment, CrossingCommentStarts? crossingComments,
+        ParagraphContinuation current, XmlSourcePosition position, bool plainHistoricalFragment, bool noteBookmark, CrossingCommentStarts? crossingComments,
         (ParagraphContinuation? First, ParagraphContinuation? Second, bool FollowsNamedSideIndents) interior, RevisionAttribution? priorInsertion, RevisionSource? priorFormatting, HistoricalNoteKinds historicalNotes)
     {
         var previous = deletionBody; deletionBody = source;
@@ -1791,6 +1794,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                             context.Unsupported("Writer can lose custom note labels when reopening ODT deletion history and can retain labels separately in DOCX text. Lossy conversion keeps the marks and note bodies in the deletion.");
                         }
                         await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, null, allowsStyledGetters: false, allowsNotes: true, allowsLinkFields: false).ConfigureAwait(false);
+                    }
+                    else if (noteBookmark)
+                    {
+                        await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, null, allowsStyledGetters: false, allowsNotes: false, allowsLinkFields: false).ConfigureAwait(false);
                     }
                     else if (plainHistoricalFragment)
                     {

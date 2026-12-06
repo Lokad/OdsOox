@@ -6,7 +6,7 @@ namespace Lokad.OdsOox;
 
 internal sealed record RevisionAttribution(string Author, string Date);
 internal enum WrappedLinkDeletion { None, EntireLink, Interior }
-internal enum StackedDeletionSupport { None, Supported, TwoNamedSpans, MixedLinkRuns, LinkWithInlineControl }
+internal enum InlineDeletionSupport { None, Supported, TwoNamedSpans, MixedLinkRuns, LinkWithInlineControl }
 internal readonly record struct WordRunHistory(WordRevision Revision, WordRunFormat Font, string Style, bool ComplexScript)
 {
     public bool StyleOnly { get; init; }
@@ -19,7 +19,8 @@ internal sealed class RevisionSource(string name, string kind, RevisionAttributi
     public DeletedParagraphs? Deletion { get; set; }
     public RevisionAttribution? PriorInsertion { get; set; }
     public bool DirectCellPriorInsertion { get; set; }
-    public StackedDeletionSupport WrappedBody { get; set; }
+    public bool StandaloneNoteBookmark { get; set; }
+    public InlineDeletionSupport WrappedBody { get; set; }
     public RevisionSource? PriorFormatting { get; set; }
     public bool StyleOnlyHistory { get; set; }
     public int PointUses { get; set; }
@@ -680,8 +681,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                             var earlier = source;
                             source = await DeletionAsync(xml, name, styles).ConfigureAwait(false);
                             if (source.Deletion is { Count: 1, NumberedItem: null } styled
-                                && await ReadStackedDeletionAsync(styled, StackedDeletionBody.StyledFormatting, links).ConfigureAwait(false)
-                                    == StackedDeletionSupport.Supported)
+                                && await ReadInlineDeletionAsync(styled, InlineDeletionBody.StyledFormatting, links).ConfigureAwait(false)
+                                    == InlineDeletionSupport.Supported)
                             { source.PriorFormatting = earlier; }
                             else { context.Unsupported("Earlier formatting on a deletion with nonplain or block content is omitted."); }
                             continue;
@@ -697,9 +698,9 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         var (_, scope, wrapped) = aliases[name];
                         if (formattedInsertion) { source.PriorInsertion = insertion; }
                         else if (source.Deletion is { Count: 1, NumberedItem: null } body && wrapped is { } candidate
-                            && await ReadStackedDeletionAsync(body, StackedDeletionBody.WrappedLink, links, candidate.Link).ConfigureAwait(false)
-                                is not StackedDeletionSupport.None and var support
-                            && (support != StackedDeletionSupport.LinkWithInlineControl || candidate.Extent == WrappedLinkDeletion.Interior))
+                            && await ReadInlineDeletionAsync(body, InlineDeletionBody.WrappedLink, links, candidate.Link).ConfigureAwait(false)
+                                is not InlineDeletionSupport.None and var support
+                            && (support != InlineDeletionSupport.LinkWithInlineControl || candidate.Extent == WrappedLinkDeletion.Interior))
                         {
                             source.PriorInsertion = insertion;
                             source.WrappedBody = support;
@@ -707,14 +708,14 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                             (wrappedDeletions ??= []).Add(candidate.Position, (source, candidate.Extent));
                         }
                         else if (source.Deletion is { Count: 1, NumberedItem: null } single
-                            && await ReadStackedDeletionAsync(single, scope switch
+                            && await ReadInlineDeletionAsync(single, scope switch
                             {
-                                PointScope.StyledParagraph => StackedDeletionBody.PlainOrStyled,
-                                PointScope.StyledNoteParagraph => StackedDeletionBody.StyledNote,
-                                PointScope.CellParagraph => StackedDeletionBody.CellParagraph,
-                                _ => StackedDeletionBody.Plain,
+                                PointScope.StyledParagraph => InlineDeletionBody.PlainOrStyled,
+                                PointScope.StyledNoteParagraph => InlineDeletionBody.StyledNote,
+                                PointScope.CellParagraph => InlineDeletionBody.CellParagraph,
+                                _ => InlineDeletionBody.Plain,
                             }, links).ConfigureAwait(false)
-                                == StackedDeletionSupport.Supported)
+                                == InlineDeletionSupport.Supported)
                         {
                             source.PriorInsertion = insertion;
                             source.DirectCellPriorInsertion = scope == PointScope.CellParagraph;
@@ -754,6 +755,14 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             }
         }
         if (source is null || !definitions.TryAdd(name, source)) { context.Invalid("A changed region is empty or duplicated."); }
+        if (!stacked && !source.Moved && aliases[name].PointScope == PointScope.StyledNoteParagraph
+            && source.Deletion is { Count: 1, NumberedItem: null } noteDeletion
+            && noteDeletion.Source.Positions.Paragraphs is [var noteParagraph]
+            && links.HasDeletedBookmarks(noteParagraph, out var needsGetters) && !needsGetters)
+        {
+            source.StandaloneNoteBookmark = await ReadInlineDeletionAsync(noteDeletion, InlineDeletionBody.NoteBookmark, links).ConfigureAwait(false)
+                == InlineDeletionSupport.Supported;
+        }
         HasInsertions |= source.Kind == "insertion" || source.PreviousFormatting is not null && source.PriorInsertion is not null;
     }
 
@@ -949,9 +958,9 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         }
     }
 
-    private enum StackedDeletionBody { Plain, PlainOrStyled, StyledNote, CellParagraph, WrappedLink, StyledFormatting }
+    private enum InlineDeletionBody { Plain, PlainOrStyled, StyledNote, CellParagraph, NoteBookmark, WrappedLink, StyledFormatting }
 
-    private async Task<StackedDeletionSupport> ReadStackedDeletionAsync(DeletedParagraphs body, StackedDeletionBody kind, DocumentLinks links,
+    private async Task<InlineDeletionSupport> ReadInlineDeletionAsync(DeletedParagraphs body, InlineDeletionBody kind, DocumentLinks links,
         DocumentLinks.HistoryLink wrapped = default)
     {
         await using var replay = new XmlPart(body.Source.Open(), budget, context, body.Source.Positions);
@@ -960,29 +969,30 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         {
             if (replay.Reader.NodeType != XmlNodeType.Element) { continue; }
             if (!replay.Is(OdfPackage.Text, "p") || replay.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is not null)
-            { return StackedDeletionSupport.None; }
-            if (kind == StackedDeletionBody.WrappedLink)
+            { return InlineDeletionSupport.None; }
+            if (kind == InlineDeletionBody.WrappedLink)
             { return await ReadWrappedDeletionBodyAsync(replay, links, wrapped).ConfigureAwait(false); }
             var supported = kind switch
             {
-                StackedDeletionBody.Plain => await ReadPlainDeletedTextAsync(replay).ConfigureAwait(false),
-                StackedDeletionBody.CellParagraph => await ReadCellInsertionHistoryAsync(replay).ConfigureAwait(false),
-                StackedDeletionBody.PlainOrStyled or StackedDeletionBody.StyledNote =>
-                    await ReadStyledInsertionHistoryAsync(replay, links, kind == StackedDeletionBody.StyledNote).ConfigureAwait(false),
+                InlineDeletionBody.Plain => await ReadPlainDeletedTextAsync(replay).ConfigureAwait(false),
+                InlineDeletionBody.CellParagraph => await ReadCellInsertionHistoryAsync(replay).ConfigureAwait(false),
+                InlineDeletionBody.NoteBookmark => await ReadStandaloneNoteBookmarkAsync(replay, links).ConfigureAwait(false),
+                InlineDeletionBody.PlainOrStyled or InlineDeletionBody.StyledNote =>
+                    await ReadStyledInsertionHistoryAsync(replay, links, kind == InlineDeletionBody.StyledNote).ConfigureAwait(false),
                 _ => await ReadFormattingHistoryAsync(replay).ConfigureAwait(false),
             };
-            return supported ? StackedDeletionSupport.Supported : StackedDeletionSupport.None;
+            return supported ? InlineDeletionSupport.Supported : InlineDeletionSupport.None;
         }
-        return StackedDeletionSupport.None;
+        return InlineDeletionSupport.None;
     }
 
-    private static async Task<StackedDeletionSupport> ReadWrappedDeletionBodyAsync(XmlPart xml, DocumentLinks links, DocumentLinks.HistoryLink wrapped)
+    private static async Task<InlineDeletionSupport> ReadWrappedDeletionBodyAsync(XmlPart xml, DocumentLinks links, DocumentLinks.HistoryLink wrapped)
     {
         var reader = xml.Reader;
         var depth = reader.Depth;
         if (reader.IsEmptyElement || !await xml.ReadAsync().ConfigureAwait(false) || reader.Depth != depth + 1
             || reader.IsEmptyElement || !links.IsStackedHistoryLink(xml) || DocumentLinks.HistoryLink.From(xml) != wrapped)
-        { return StackedDeletionSupport.None; }
+        { return InlineDeletionSupport.None; }
         var linkDepth = reader.Depth;
         var spans = 0;
         var directText = false;
@@ -995,9 +1005,9 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             {
                 if (!hasText || !await xml.ReadAsync().ConfigureAwait(false) ||
                     reader.NodeType != XmlNodeType.EndElement || reader.Depth != depth) { break; }
-                if (inlineControl) { return StackedDeletionSupport.LinkWithInlineControl; }
-                if (extended || spans > 2 || spans > 0 && directText) { return StackedDeletionSupport.MixedLinkRuns; }
-                return spans == 2 ? StackedDeletionSupport.TwoNamedSpans : StackedDeletionSupport.Supported;
+                if (inlineControl) { return InlineDeletionSupport.LinkWithInlineControl; }
+                if (extended || spans > 2 || spans > 0 && directText) { return InlineDeletionSupport.MixedLinkRuns; }
+                return spans == 2 ? InlineDeletionSupport.TwoNamedSpans : InlineDeletionSupport.Supported;
             }
             if (reader.Depth != linkDepth + 1) { break; }
             if (IsNamedTextSpan(xml))
@@ -1022,7 +1032,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             }
             else if (reader.NodeType is not (XmlNodeType.Comment or XmlNodeType.ProcessingInstruction)) { break; }
         }
-        return StackedDeletionSupport.None;
+        return InlineDeletionSupport.None;
     }
 
     private static async Task<(bool Text, bool Spaces)?> ReadWrappedNamedSpanAsync(XmlPart xml)
@@ -1158,6 +1168,46 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             { return false; }
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { return true; }
             if (!IsNamedTextSpan(xml)) { return false; }
+        }
+        return false;
+    }
+
+    private static async Task<bool> ReadStandaloneNoteBookmarkAsync(XmlPart xml, DocumentLinks links)
+    {
+        var reader = xml.Reader;
+        if (reader.IsEmptyElement) { return false; }
+        var depth = reader.Depth;
+        DocumentBookmark? range = null;
+        var closed = false;
+        var text = false;
+        var namedSpan = false;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { return closed && text; }
+            if (reader.Depth != depth + 1) { return false; }
+            if (IsHistoryText(reader.NodeType))
+            {
+                if (namedSpan && !closed) { return false; }
+                if (!text) { text = await ReadNonWhitespaceAsync(xml).ConfigureAwait(false); }
+            }
+            else if (reader.NodeType == XmlNodeType.Element)
+            {
+                if (text && reader.IsEmptyElement && DocumentLinks.IsBookmarkToken(xml)
+                    && links.DeletedBookmark(xml) is { Range: true } bookmark
+                    && !DocumentComments.IsWriterHelperName(bookmark.Name))
+                {
+                    if (range is null && xml.Is(OdfPackage.Text, "bookmark-start")) { range = bookmark; }
+                    else if (range == bookmark && !closed && xml.Is(OdfPackage.Text, "bookmark-end")) { closed = true; }
+                    else { return false; }
+                    text = false;
+                }
+                else if (range is not null && !closed && !text && !namedSpan && IsNamedTextSpan(xml))
+                {
+                    if (!await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false)) { return false; }
+                    text = namedSpan = true;
+                }
+                else { return false; }
+            }
         }
         return false;
     }

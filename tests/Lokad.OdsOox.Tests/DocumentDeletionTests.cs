@@ -1997,6 +1997,57 @@ public sealed class DocumentDeletionTests
         });
     }
 
+    [Theory]
+    [InlineData("footnote", "1", "plain")]
+    [InlineData("endnote", "i", "styled")]
+    [InlineData("footnote", "1", "boundary")]
+    public async Task StandaloneDeletionInASurvivingNoteRetainsOnlyAnInteriorBookmark(string kind, string citation, string profile)
+    {
+        const string start = "<text:bookmark-start text:name='Saved Name'/>";
+        const string end = "<text:bookmark-end text:name='Saved Name'/>";
+        var marked = profile == "styled" ? "<text:span text:style-name='Red'>marked</text:span>" : "marked";
+        var historical = "<text:p>" + (profile == "boundary" ? "" : "Cut ")
+            + start + marked + end + " ends. </text:p>";
+        const string paragraph = "<text:p>Before <text:change text:change-id='d'/>after</text:p>";
+        var content = Content("<text:p>Call" + TextDocumentNoteTests.Note(kind, citation, paragraph, "") + " tail.</text:p>",
+            Deletion(historical), null);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (profile == "boundary")
+        {
+            using var strict = Package(content, "", HistoricalBookmarkStyles);
+            var error = await Assert.ThrowsAsync<ConversionException>(() =>
+                DocumentInsertionBoundaryTests.Convert(strict, UnsupportedContentHandling.Strict, sink));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Contains("no qualified history binding", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        }
+        using var source = Package(content, "", HistoricalBookmarkStyles);
+        var policy = profile == "boundary" ? UnsupportedContentHandling.AllowLossy : UnsupportedContentHandling.Strict;
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(source, policy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var note = Read(zip, "word/" + kind + "s.xml");
+            if (profile == "boundary")
+            {
+                Assert.Empty(note.Descendants(W + "bookmarkStart"));
+                Assert.Empty(note.Descendants(W + "bookmarkEnd"));
+                Assert.Equal("marked ends. ", string.Concat(note.Descendants(W + "delText").Select(run => run.Value)));
+                return;
+            }
+            var deletion = Assert.Single(note.Descendants(W + "del"));
+            Assert.Empty(deletion.Ancestors(W + "ins"));
+            var bookmarkStart = Assert.Single(deletion.Elements(W + "bookmarkStart"));
+            var bookmarkEnd = Assert.Single(deletion.Elements(W + "bookmarkEnd"));
+            Assert.Equal("OdsOox1", (string?)bookmarkStart.Attribute(W + "name"));
+            Assert.Equal((string?)bookmarkStart.Attribute(W + "id"), (string?)bookmarkEnd.Attribute(W + "id"));
+            Assert.Equal("Cut ", string.Concat(bookmarkStart.ElementsBeforeSelf().Select(item => item.Value)));
+            var run = Assert.Single(bookmarkStart.ElementsAfterSelf().TakeWhile(item => item != bookmarkEnd));
+            Assert.Equal("marked", run.Value);
+            Assert.Equal(" ends. ", string.Concat(bookmarkEnd.ElementsAfterSelf().Select(item => item.Value)));
+            if (profile == "styled")
+            { Assert.Equal("B62A33", (string?)run.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val")); }
+        });
+    }
+
     [Fact]
     public async Task BookmarkInAnUnqualifiedNestedDeletionKeepsTheDiagnosedFallback()
     {
