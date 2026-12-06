@@ -398,66 +398,66 @@ ordinary text and zero paragraph spacing.
 
 #### Direction and paragraph spacing
 
-Horizontal LTR/RTL inherit and reset. `page` selects LTR. Logical alignment follows
-direction. Physical alignment keeps its edge. Vertical/sideways writing, automatic
-direction and RTL layout objects need loss permission.
+Horizontal LTR/RTL inherit and reset (`page` selects LTR). Logical alignment
+follows direction. Physical edges stay fixed. Vertical/sideways writing,
+automatic direction and RTL layout objects need loss permission.
 
-Live body profiles need a named owner and immediate named child in a master-style group
-with no paragraph default for the property.
+Live body profiles require a master-style group, a named owner and immediate
+named child, and no paragraph default for the property.
 
 | Property | Additional requirements |
 | --- | --- |
-| Center or physical right | Unindented LTR with a plain child. An explicit LTR owner can set positive side margins and place the first line at or right of the body's left edge. Plain named chains inherit alignment and indents. Center inherits direction. Right keeps explicit direction. |
-| Center or physical right with local spacing | Unindented body with an explicit LTR owner. A plain child qualifies, as does a named child with both positive vertical margins and contextual spacing off. Right needs a separate named physical-left reset. Center has no named alignment override. |
-| Justify | Ordinary unindented LTR with a plain child. |
-| Physical-left reset | Unindented LTR with a plain child and qualified physical-right ancestor through plain named styles. |
-| Logical start or end | Unindented. Plain named styles inherit alignment and direction from an explicit LTR/RTL owner. A terminal automatic style can keep explicit direction with both vertical margins set and contextual spacing off. |
-| `fo:keep-with-next` | Owner enables Keep With Next. |
-| `fo:keep-together` | Active on the owner with fixed line height, Keep With Next off and widow control disabled. |
+| Center or physical right | Unindented LTR, plain child. An explicit LTR owner can set positive side margins if the first line starts at or right of the body's left edge. Plain named chains inherit alignment and indents. Center inherits direction. Right keeps it explicit. |
+| Center or physical right with local spacing | Unindented, explicit LTR owner. Plain child or named child with both vertical margins positive and contextual spacing off. Right needs a separate named physical-left reset. Center has no named alignment override. |
+| Justify | Ordinary unindented LTR, plain child. |
+| Physical-left reset | Unindented LTR, plain child, qualified physical-right ancestor through plain named styles. |
+| Logical start or end | Unindented plain named styles inherit alignment and explicit LTR/RTL direction. A terminal automatic style keeps explicit direction with both vertical margins set and contextual spacing off. |
+| `fo:keep-with-next` | Enabled on the owner. |
+| `fo:keep-together` | Enabled on the owner with fixed line height, Keep With Next off and widow control disabled. |
 
-Ancestor settings and descendant overrides stay direct. Word can drop parent-equal
-alignment or Keep With Next on save. Named styles pass on top, middle and baseline
-character alignment. Automatic children keep overrides. Bottom or explicit automatic
-alignment keeps inherited alignment with loss permission.
+Ancestor settings and descendant overrides stay direct. Named styles pass on top,
+middle and baseline character alignment, with automatic child overrides. Bottom or
+explicit automatic keeps inherited alignment with loss permission.
 
 Eligible named body styles, top-margin-only automatic children and plain named
-descendants in master-style groups keep side and first-line indents live, including in
-eligible cells. Automatic children with both vertical margins can follow indirect named
-chains. Local values can be zero or match the parent.
+descendants in master-style groups keep side and first-line indents live, including
+in eligible cells. Automatic children with both vertical margins can follow indirect
+named chains. Local values can be zero or parent-equal.
 
-Live cell indents need a top-level body table with fixed width matching its columns.
-One column allows left or center alignment. Multiple positive absolute-width columns
-allow center, or left/right if the table fits single-column body flow. Insets need
-nonnegative left and zero right values. Cell paragraph or text fallback, repeats, headers,
+Live cell indents require top-level fixed-width body tables matching their columns.
+One column allows left or center. Multiple positive absolute-width columns allow
+center, or left/right if the table fits single-column body flow. Insets need
+nonnegative left and zero right. Cell paragraph or text fallback, repeats, headers,
 merges, explicit row heights and vertical center/bottom alignment keep indents direct.
 
-Widow and orphan counts inherit separately. Two at both ends enables widow control.
-Zero or one at both ends disables it. Other pairs keep inherited control with loss
-permission. Contextual spacing suppresses adjoining margins when both paragraphs enable
-it and share a named style or parent. Local margins, explicit resets and automatic
-run and paragraph-mark formatting win. Conditional styles are unsupported.
+Widow and orphan counts inherit separately. Both counts at two enable control.
+Both at zero or one disable it. Other pairs keep inherited control with loss
+permission. Contextual spacing suppresses adjoining margins when both paragraphs
+enable it and share a named style or parent. Local margins, explicit resets and
+automatic run and paragraph-mark formatting win. Conditional styles are unsupported.
 
-Normal, proportional, fixed and minimum heights inherit. Local `fo:line-height` overrides
-minima and extra leading. Explicit heights stay direct. Word can drop parent-equal heights
-on save.
+Normal, proportional, fixed and minimum heights inherit. Local `fo:line-height`
+overrides minima and extra leading. Explicit heights stay direct. Word can drop
+parent-equal alignment, Keep With Next or heights on save.
 
 | Height | Editable inheritance |
 | --- | --- |
-| Fixed and proportional in body paragraphs | Eligible named styles and top-margin-only automatic children keep fixed, 50–100% and above-single heights. Automatic children setting only both vertical margins keep fixed height. Adding `style:contextual-spacing="false"` keeps above-single spacing. |
-| Fixed through named descendants | A master-style group keeps plain named descendants live in ordinary body paragraphs and on later style application, including paired vertical margins with contextual spacing off. |
-| Fixed in cells | Direct named owners and plain named children keep exact height in eligible fixed-width cells in a single section without a line grid. Immediate named children also qualify with a positive top margin, zero bottom margin and contextual spacing off. Local height overrides and resets stay direct. |
-| Minimum | Direct named styles in ordinary single-section body paragraphs without a line grid. Master-style groups support a plain child one or two links away, with an editable plain intermediate if present. Named children qualify in ordinary paragraphs of active auto-height default headers/footers without a separate body gap. |
-| Fixed in drawings | Fixed run-through frames with explicit paragraph-relative offsets. Automatic children setting only both vertical margins and contextual spacing off qualify there and for fixed bottom-to-baseline inline frames in ordinary paragraphs with normal line spacing and zero outer margins and offsets. Top-to-baseline uses an unraised Word run with four explicitly zero outer margins. |
+| Fixed and proportional in body paragraphs | Eligible named styles and top-margin-only automatic children keep fixed, 50–100% and above-single heights. Automatic children setting only both vertical margins keep fixed height. Adding `style:contextual-spacing="false"` keeps above-single heights. |
+| Fixed through named descendants | Master-style groups keep plain named descendants live in ordinary body paragraphs and on later application, including paired vertical margins with contextual spacing off. |
+| Fixed in cells | Eligible fixed-width cells in one section without a line grid preserve exact height on direct named owners, plain named children and immediate named children with positive top margin, zero bottom margin and contextual spacing off. Local overrides and resets stay direct. |
+| Minimum | Direct named styles in ordinary single-section body paragraphs without a line grid. Master-style groups also qualify plain children one or two links away, including the editable plain intermediate. Named children in ordinary paragraphs of active auto-height default headers/footers without a separate body gap. |
+| Fixed in drawings | Fixed run-through frames need explicit paragraph-relative offsets. Automatic children setting only both vertical margins and contextual spacing off also qualify, there and in fixed bottom-to-baseline inline frames in ordinary paragraphs with normal line spacing and zero outer margins and offsets. Top-to-baseline uses an unraised Word run with four explicitly zero outer margins. |
 
 Proportions round to 1/240 line and lengths to twips. Nonpositive or unrepresentable
 heights fail with `FormatLimit`. Standalone zero `style:line-spacing` resets to normal.
 Other extra leading, nonzero pixels, font-independent spacing and combined minimum height
 and extra leading need loss permission. Writer can clamp percentages below 50%.
 
-Word uses paragraph-mark metrics for blank paragraphs and final empty lines. Font-dependent
-differences from Writer defaults or break formatting (including differently styled
-whitespace), and joins across source sections or differing paragraph properties need loss permission.
-Breaks, whitespace, formatting and hidden marks stay editable.
+Word measures blank paragraphs and final empty lines by the paragraph mark.
+Font-dependent differences from Writer defaults or break formatting, including
+differently styled whitespace, need loss permission. So do joins across source
+sections or differing paragraph properties. Breaks, whitespace, formatting and
+hidden marks stay editable.
 
 ### Links and bookmarks
 
