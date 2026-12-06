@@ -23,6 +23,7 @@ internal sealed record ValidationCondition(string Type, string Operator, Validat
     public bool UseDefaultDateAbsolutePairBlankGuard { get; init; }
     public string? FixedTimeIntervalRecipient { get; init; }
     public int FixedTimeIntervalOwnerBoundRow { get; init; }
+    public bool FixedTimeIntervalSpansWorksheets { get; init; }
     public bool WarnOnRelativeDate1904Fallback { get; init; }
 }
 internal sealed record ValidationMessage(bool Display, string Title, string Text, string Style);
@@ -280,8 +281,6 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var absoluteUpper = upperCell is not null;
         var fixedTimeRecipient = trackForeignTime && basis is not null && OpenFormula.ReadNameAliasBasis(basis) is { } timeBasis
             && formulas.ValidationSourceSheet(timeBasis) is { } timeRecipient && absoluteLower && absoluteUpper
-            && string.Equals(lowerOwner, timeRecipient, StringComparison.OrdinalIgnoreCase)
-                == string.Equals(upperOwner, timeRecipient, StringComparison.OrdinalIgnoreCase)
             ? timeRecipient : null;
         var relativeBound = absoluteLower ? upper : absoluteUpper ? lower : null;
         var foreignGroup = !allowEmpty && localOrigin is { } relativeOrigin && relativeBound is LocalValidationOperand
@@ -330,6 +329,8 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             UseForeignRecipientTime = foreignRecipientTime,
             UseDefaultDateAbsolutePairBlankGuard = defaultDate && absoluteLower && absoluteUpper,
             FixedTimeIntervalRecipient = fixedTimeRecipient,
+            FixedTimeIntervalSpansWorksheets = fixedTimeRecipient is not null
+                && !string.Equals(lowerOwner, upperOwner, StringComparison.OrdinalIgnoreCase),
             FixedTimeIntervalOwnerBoundRow = fixedTimeRecipient is null ? 0
                 : Math.Max(OwnerBoundRow(lowerCell, fixedTimeRecipient), OwnerBoundRow(upperCell, fixedTimeRecipient)),
             UseGroupedDate1904BlankGuard = groupedCallerGuard,

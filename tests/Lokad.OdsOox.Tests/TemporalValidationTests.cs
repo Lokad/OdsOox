@@ -2011,7 +2011,8 @@ public sealed class TemporalValidationTests
     [Theory]
     [InlineData(false, "[$Entry.$B$3]", "[$Entry.$G$4]", 2, true)]
     [InlineData(true, "[$Entry.$B$3]", "[$Entry.$G$4]", 2, true)]
-    [InlineData(false, "[$Entry.$B$3]", "[$Other.$G$4]", 2, false)]
+    [InlineData(false, "[$Entry.$B$3]", "[$Other.$G$4]", 2, true)]
+    [InlineData(true, "[$Other.$G$4]", "[$Entry.$B$3]", 2, true)]
     [InlineData(false, "[.$B$3]", "[$Other.$G$4]", 2, false)]
     [InlineData(true, "[$Entry.$B$3]", "[$Other.$G$4]", 1, false)]
     public async Task CalcFixedTimeIntervalKeepsDirectExplicitOwnerBoundsInGroups(
@@ -2054,7 +2055,14 @@ public sealed class TemporalValidationTests
         Assert.Null(zip.GetEntry("xl/worksheets/sheet3.xml"));
         if (tracked)
         {
-            Assert.Equal(["'Entry'!$B$3", "'Entry'!$G$4"], rule.Elements().Select(q => q.Value));
+            Assert.Equal([QualifiedBound(lower), QualifiedBound(upper)], rule.Elements().Select(q => q.Value));
+
+            static string QualifiedBound(string address) => address switch
+            {
+                "[$Entry.$B$3]" => "'Entry'!$B$3",
+                "[$Entry.$G$4]" => "'Entry'!$G$4",
+                _ => "'Other'!$G$4"
+            };
         }
         else { Assert.All(rule.Elements(), q => Assert.DoesNotContain("_OdsOox.T", q.Value, StringComparison.Ordinal)); }
     }
