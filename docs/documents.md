@@ -4,93 +4,93 @@ See the [usage example](../README.md#use-the-library) and
 [stream and memory contract](memory.md) for `TextDocumentConverter.ConvertAsync`.
 
 ODT input uses ODF 1.2–1.4 ZIP32 with matching mimetype and manifest identities.
-The reader checks XML, paths and CRCs. Encryption and ZIP64 fail. Empty script and event
-registries are accepted. Script code, event bindings and unknown registry content require loss
-permission and are omitted.
+The reader checks XML, paths and CRCs. Encryption and ZIP64 fail. Empty script
+and event registries are accepted. Script code, event bindings and unknown
+registry content are omitted with loss permission.
 
 ## Document settings
 
-`settings.xml` accepts XML whitespace. Malformed or duplicate values fail. Flags use Booleans,
-`PrinterIndependentLayout` uses a string, and `CharacterCompressionType` uses a short. Revision
-IDs are signed 32-bit values sorted as unsigned.
+`settings.xml` accepts XML whitespace and rejects malformed or duplicate values.
+Flags are Booleans. `PrinterIndependentLayout` is a string and
+`CharacterCompressionType` is a short. Signed 32-bit revision IDs sort as unsigned.
 
 ### Editing, view and saved state
 
-| Setting | DOCX behavior |
-| --- | --- |
-| `InBrowseMode` | Web or print view |
-| `ShowRedlineChanges` | Revision markup visibility, independent of recording and comments |
-| `LoadReadonly` | Recommends read-only opening when true. |
-| `ProtectForm` | Enforces form and body-section protection and leaves unprotected sections editable. Disabling enforcement for protected sections requires loss permission. |
-| `ProtectBookmarks`, `ProtectFields` | `false` uses native defaults. `true` requires loss permission. |
-| `EmbedFonts`, `EmbedSystemFonts` | Retain separate preferences for embedding fonts and including system fonts. |
-| `EmbedOnlyUsedFonts`, `EmbedLatinScriptFonts`, `EmbedAsianScriptFonts`, `EmbedComplexScriptFonts` | Accept unrestricted embedding (`false`, `true`, `true`, `true`). Other selections require loss permission. Embedded font assets follow the [font profile](#text-styles-and-navigation). |
-| `RsidRoot`, `Rsid` | Keep root and session IDs. Zero IDs, sessions before the root and Writer-specific run or paragraph markers require loss permission. |
-| View area | Four signed 64-bit zeros use the native default. Nonzero or incomplete rectangles require loss permission. |
-| `IsLabelDocument` | `false` uses ordinary editing. Synchronized labels require loss permission. |
-| `SaveGlobalDocumentLinks` | Inactive in ordinary ODT. Enabled `text:global` requires loss permission. Master-document packages are unsupported. |
-| Database settings | Empty names, empty commands and command type zero use native defaults. Other values require loss permission. Without database display fields, `EmptyDbFieldHidesPara` is inactive. Lossy conversion keeps field caches and paragraphs. |
+| Setting | DOCX behavior | Cases requiring loss permission |
+| --- | --- | --- |
+| `InBrowseMode` | Selects web or print view. | |
+| `ShowRedlineChanges` | Sets revision visibility independently of recording and comments. | |
+| `LoadReadonly` | `true` recommends read-only opening. | |
+| `ProtectForm` | Enforces form and section protection while leaving other sections editable. | Disabling enforcement for protected sections. |
+| `ProtectBookmarks`, `ProtectFields` | `false` uses native defaults. | `true`. |
+| `EmbedFonts`, `EmbedSystemFonts` | Separate font and system-font embedding preferences. | |
+| `EmbedOnlyUsedFonts`, `EmbedLatinScriptFonts`, `EmbedAsianScriptFonts`, `EmbedComplexScriptFonts` | Accept unrestricted embedding (`false`, `true`, `true`, `true`). See the [font profile](#text-styles-and-navigation). | Other values. |
+| `RsidRoot`, `Rsid` | Keep root and session IDs. | Zero IDs, sessions before the root, Writer-specific run or paragraph markers. |
+| View area | Four signed 64-bit zeros use the native default. | Nonzero or incomplete rectangles. |
+| `IsLabelDocument` | `false` uses ordinary editing. | Synchronized labels. |
+| `SaveGlobalDocumentLinks` | Inactive in ordinary ODT. Master-document packages are unsupported. | Enabled `text:global`. |
+| Database settings | Empty names and commands, command type zero. `EmptyDbFieldHidesPara` is inactive without database display fields. | Other values. Field caches and paragraphs survive. |
 
 ### Typography, paragraphs and tables
 
 | Setting | DOCX behavior | Cases requiring loss permission |
 | --- | --- | --- |
 | `AddExternalLeading`, `UnxForceZeroExtLeading` | `AddExternalLeading` inverts `noLeading`. | `UnxForceZeroExtLeading=true` with active external leading. |
-| `MsWordUlTrailSpace`, `MsWordCompTrailingBlanks` | Set trailing-space underlining and retain native alignment and underlining, respectively. | `MsWordCompTrailingBlanks=false`. |
-| `DoNotJustifyLinesWithManualBreak` | Suppresses justification at manual line breaks. |  |
-| `JustifyLinesWithShrinking` | `true` uses mode 15 for justified paragraphs and styles. `false` uses legacy justification. | Conflicting layout modes. Authored alignment survives. |
+| `MsWordUlTrailSpace`, `MsWordCompTrailingBlanks` | Control trailing-space underlining and retain native alignment and underlining, respectively. | `MsWordCompTrailingBlanks=false`. |
+| `DoNotJustifyLinesWithManualBreak` | Suppresses justification at manual breaks. | |
+| `JustifyLinesWithShrinking` | `true` uses mode 15 for justified paragraphs and styles. `false` uses legacy justification. | Conflicting modes. Alignment survives. |
 | `UseVariableWidthNBSP` | Keeps Word's fixed-width nonbreaking spaces. | `true`. |
-| `IsKernAsianPunctuation`, `CharacterCompressionType` | Punctuation kerning needs run kerning. Separate compression modes are `0` (none), `1` (punctuation) and `2` (punctuation and Japanese kana). Pinned Writer ignores both DOCX controls. |  |
-| `BalanceSpacesAndIdeographicSpaces` | Balances half-width and full-width spaces. |  |
-| `AddParaTableSpacing` | `true` sums adjoining margins. Otherwise Word takes the larger margin. |  |
-| `HeaderSpacingBelowLastPara` | On the final non-table paragraph of an active header or footer, false or omission suppresses after-spacing. True keeps the margin plus proportional leading above 100%. Direct paragraph overrides preserve named style margins. | Unresolved or unrepresentable leading. |
-| `AddParaTableSpacingAtStart`, `AddParaSpacingToTableCells`, `AddParaLineSpacingToTableCells` | `true` keeps native spacing at supported page, column and story starts (first flag) or cell bottoms (other flags). | `false`. |
+| `IsKernAsianPunctuation`, `CharacterCompressionType` | Requires run kerning for punctuation. Compression is `0` (none), `1` (punctuation), `2` (punctuation and kana). Pinned Writer ignores both DOCX controls. | |
+| `BalanceSpacesAndIdeographicSpaces` | Balances half-width and full-width spaces. | |
+| `AddParaTableSpacing` | `true` adds adjoining margins. Otherwise Word takes the larger. | |
+| `HeaderSpacingBelowLastPara` | On the final non-table paragraph in an active header or footer, `false` or omission clears after-spacing. `true` adds proportional leading above 100% to the margin. Direct spacing keeps named margins editable. | Unresolved or unrepresentable leading. |
+| `AddParaTableSpacingAtStart`, `AddParaSpacingToTableCells`, `AddParaLineSpacingToTableCells` | `true` uses native spacing at supported page, column and story starts (first flag) or cell bottoms (others). | `false`. |
 | `UseFormerLineSpacing`, `PropLineSpacingShrinksFirstLine` | `false` and `true`, respectively, use native proportional spacing. | Opposite values. |
 | `IgnoreTabsAndBlanksForLineCalculation` | Inactive with uniform Latin metrics in ordinary text or without affected whitespace. Authored breaks separate checks. | Affected inline objects or opaque content. Whitespace and formatting stay editable. |
-| `IgnoreHiddenCharsForLineCalculation` | `true` uses native hidden text on ordinary mixed lines. Either value works if hidden metrics fit the visible line or match a blank line. | Other metrics or fully hidden paragraphs. |
-| `TabsRelativeToIndent`, `AlignTabStopPosition` | The first supplies a legacy custom tab origin if the ODF paragraph default omits it. The second uses Word's tab layout in centered or right-aligned paragraphs when `true`. | `AlignTabStopPosition=false`. |
-| `IgnoreFirstLineIndentInNumbering` | `true` ignores first-line offsets on numbered lines. Writer defaults to true when its configuration omits this flag and `ConsiderTextWrapOnObjPos`. |  |
-| `ApplyParagraphMarkFormatToNumbering`, `DoNotResetParaAttrsForNumFont` | `true` on the first flag lets paragraph marks format numbering. `false` on the second uses native label formatting. | Mark conflicts with the first flag off, or paragraph-decoration inheritance. |
-| `ListLabelAlignmentIgnoresDirection` | `false` mirrors alignment with direction. `true` or omission from recognized older producer configurations keeps physical alignment. | Mixed directions within one level. The editable list uses relative alignment. |
-| `MinRowHeightInclBorder` | Automatic rows ignore the flag. `true` uses native fixed or minimum sizing with supported borders. | Affected `false` rows or incompatible adjacent borders. Native sizing keeps heights, padding and borders editable. |
-| `AdjustTableLineHeightsToGridHeight` | Snaps table line heights to the document grid. |  |
-| `CollapseEmptyCellPara` | `true` uses native collapse for an empty trailing cell paragraph after nested content. | `false`. |
+| `IgnoreHiddenCharsForLineCalculation` | `true` uses native hidden text on ordinary mixed lines. Either value works when hidden metrics fit the visible line or match a blank line. | Other metrics or fully hidden paragraphs. |
+| `TabsRelativeToIndent`, `AlignTabStopPosition` | `TabsRelativeToIndent` supplies a legacy custom origin when no ODF paragraph default specifies one. `AlignTabStopPosition=true` uses Word's tab layout for centered or right-aligned paragraphs. | `AlignTabStopPosition=false`. |
+| `IgnoreFirstLineIndentInNumbering` | `true` ignores first-line offsets on numbered lines. Writer defaults to `true` without either this flag or `ConsiderTextWrapOnObjPos`. | |
+| `ApplyParagraphMarkFormatToNumbering`, `DoNotResetParaAttrsForNumFont` | `true` on the first flag lets paragraph marks format numbering. `false` on the second uses native label formatting. | Mark conflicts with the first flag off or paragraph-decoration inheritance. |
+| `ListLabelAlignmentIgnoresDirection` | `false` mirrors alignment with direction. `true` or omission in recognized older producer files keeps physical alignment. | Mixed directions within one level use editable relative alignment. |
+| `MinRowHeightInclBorder` | Inactive on automatic rows. `true` uses native fixed or minimum sizing with supported borders. | Affected `false` rows or incompatible adjacent borders. Heights, padding and borders stay editable. |
+| `AdjustTableLineHeightsToGridHeight` | Snaps table line heights to the grid. | |
+| `CollapseEmptyCellPara` | `true` collapses a trailing empty cell paragraph after nested content. | `false`. |
 | `TableRowKeep` | `true` uses native row keeps in ordinary body tables. | First-paragraph keeps in the first cell with `false`, nested tables, cell sections or secondary stories. Paragraph keeps survive. |
-| `InvertBorderSpacing` | False or omission adds side borders, padding and supported shadows to paragraph indents. True keeps authored indents. Cell borders are independent. |  |
-| `DropCapPunctuation` | Inactive without drop caps. | Drop caps. Paragraph text survives. |
-| `UseOldPrinterMetrics`, `OutlineLevelYieldsNumbering` | Accept either Boolean. Pinned Writer ignores both flags. |  |
+| `InvertBorderSpacing` | `false` or omission adds side borders, padding and supported shadows to paragraph indents. `true` keeps authored indents. Cell borders are independent. | |
+| `DropCapPunctuation` | Inactive without drop caps. | Drop caps. Text survives. |
+| `UseOldPrinterMetrics`, `OutlineLevelYieldsNumbering` | Accept either Boolean. Pinned Writer ignores both. | |
 
 ### Printing and refresh
 
 | Setting | DOCX behavior | Cases requiring loss permission |
 | --- | --- | --- |
-| `GutterAtTop` | Moves gutters to the top. Omitted widths stay zero. |  |
-| `PrinterIndependentLayout` | `disabled` uses printer metrics. `high-resolution` uses device-independent layout. | `low-resolution` uses device independence and warns about virtual-printer resolution. |
-| Printer defaults | Empty `PrinterName`, `PrinterSetup` and `PrintFaxName`. Enabled `AllowPrintJobCancel`, `PrintTables`, `PrintLeftPages` and `PrintRightPages`. Disabled `PrinterPaperFromSetup`, `PrintPaperFromSetup`, `PrintReversed`, `PrintProspect` and `PrintProspectRTL`. | Other values. |
-| `PrintDrawings`, `PrintGraphics` | The later alias wins. `true` uses native printing preferences. | `false` keeps objects editable. |
-| `PrintAnnotationMode` | Modes 0–3 are inactive without source comments. | Other short values or source comments. Word applies its markup preferences and keeps supported comments editable. |
-| `PrintHiddenText` | `false` uses Word's default. Supported hidden content stays editable. | `true` with hidden-text styles or fields. |
-| `PrintEmptyPages` | `true` uses native printing, including authored blanks. | `false` with blank-inserting numbering restarts or left/right-only layouts. |
-| `PrintBlackFonts`, `PrintControls`, `PrintTextPlaceholder` | Defaults are `false`, `true`, `false`, respectively. | Forced black printing, form controls and placeholders. Opposite control or placeholder flags need permission when their content occurs. |
-| `ContinuousEndnotes` | `true` uses native continuous flow. | `false` with endnotes. Notes stay editable in native flow. |
+| `GutterAtTop` | Moves gutters to the top. Omitted widths are zero. | |
+| `PrinterIndependentLayout` | `disabled` uses printer metrics. `high-resolution` uses device independence. | `low-resolution` uses device independence and warns about virtual-printer resolution. |
+| Printer defaults | Empty `PrinterName`, `PrinterSetup`, `PrintFaxName`. Enabled `AllowPrintJobCancel`, `PrintTables`, `PrintLeftPages`, `PrintRightPages`. Disabled `PrinterPaperFromSetup`, `PrintPaperFromSetup`, `PrintReversed`, `PrintProspect`, `PrintProspectRTL`. | Other values. |
+| `PrintDrawings`, `PrintGraphics` | The later alias wins. `true` uses native printing. | `false` keeps objects editable. |
+| `PrintAnnotationMode` | Modes 0–3 are inactive without comments. | Other short values or source comments. Word's markup preferences apply. Supported comments stay editable. |
+| `PrintHiddenText` | `false` uses Word's default. Hidden content stays editable where supported. | `true` with hidden-text styles or fields. |
+| `PrintEmptyPages` | `true` uses native printing, including authored blanks. | `false` with numbering restarts or left/right-only layouts that insert blanks. |
+| `PrintBlackFonts`, `PrintControls`, `PrintTextPlaceholder` | Default to `false`, `true`, `false`. | Forced black printing, form controls and placeholders. Opposite control or placeholder flags need permission when that content occurs. |
+| `ContinuousEndnotes` | `true` uses continuous flow. | `false` with endnotes. Notes stay editable. |
 | `FieldAutoUpdate` | [Field refresh](#fields-properties-and-indexes) | |
-| `ChartAutoUpdate`, `LinkUpdateMode` | Chart refresh needs charts. Link modes 0–3 are accepted. Pinned Writer imports link policy from its profile. | Writer charts or linked sections. Supported previews and section caches survive. |
+| `ChartAutoUpdate`, `LinkUpdateMode` | Chart refresh applies to charts. Link modes 0–3 are accepted. Pinned Writer uses its profile's link policy. | Writer charts or linked sections. Supported previews and section caches survive. |
 
 ### Drawing layout
 
 | Setting | DOCX behavior | Cases requiring loss permission |
 | --- | --- | --- |
-| Floating frames | Legacy modes shift the anchor origin. Mode 15 keeps it. | Offset mismatches, negative paragraph-relative offsets on wrapped drawings in mode 15, and vertical-offset conflicts beside wrapped frames or tables. |
-| `UseFormerObjectPositioning` | `false` uses modern spacing. Writer configurations default to legacy positioning. | Legacy positioning for floating drawings measured from paragraph tops or middles. |
-| `ConsiderTextWrapOnObjPos` | Inactive for inline or unbounded wrap-through placement. In top-level body tables, flow-constrained paragraph-relative drawings use native placement with the flag off or with wrap-through. | Combinations beyond the cell alignment rule below. |
-| `ForceTopAlignmentInCellWithFloatingAnchor` | With wrap influence, mode 14 keeps alignment for confined paragraph-relative drawings in aligned body cells with square wrapping or, when `true`, wrap-through. | Outside overlaps, incompatible combinations and mode 15 conflicts. Authored cell alignment remains. |
-| `UseFormerTextWrapping`, `SurroundTextWrapSmall` | `SurroundTextWrapSmall` applies only to floating dynamic wrap. `style:wrap-dynamic-threshold` takes a non-negative length where `style:wrap="dynamic"` is declared. | For `UseFormerTextWrapping=true`, floating drawings with text wrap use native wrapping. Floating dynamic wrap uses two-sided square wrapping. See [picture wrapping](#pictures). |
+| Floating frames | Legacy modes shift the anchor origin. Mode 15 uses the original. | Offset mismatches, negative paragraph-relative offsets on wrapped drawings in mode 15, and vertical-offset conflicts beside wrapped frames or tables. |
+| `UseFormerObjectPositioning` | `false` uses modern spacing. Writer defaults to legacy positioning. | Legacy positioning for floating drawings measured from paragraph tops or middles. |
+| `ConsiderTextWrapOnObjPos` | Inactive for inline or unbounded wrap-through placement. Top-level body tables use native placement for flow-constrained paragraph-relative drawings with the flag off or with wrap-through. | Combinations beyond the cell alignment rule below. |
+| `ForceTopAlignmentInCellWithFloatingAnchor` | With wrap influence, mode 14 keeps alignment for confined paragraph-relative drawings in aligned body cells with square wrapping or, with `true`, wrap-through. | Outside overlaps, incompatible combinations and mode 15 conflicts. Authored cell alignment survives. |
+| `UseFormerTextWrapping`, `SurroundTextWrapSmall` | The second flag applies only to floating dynamic wrap. `style:wrap-dynamic-threshold` takes a nonnegative length with `style:wrap="dynamic"`. | For `UseFormerTextWrapping=true`, floating drawings with text wrap use native wrapping. Floating dynamic wrap uses two-sided square wrapping. See [picture wrapping](#pictures). |
 | `MsWordCompMinLineHeightByFly` | Inactive without inline drawings. Element anchors override graphic styles. | Possible inline drawings use native line height. |
-| `ClipAsCharacterAnchoredWriterFlyFrames`, `ClippedPictures` | Inactive picture clipping for supported still images and inline pictures, with native image dimensions retained. | Enabled clipping with possible inline frames keeps authored widths. Possible floating animations or placeholders. |
-| `DoNotCaptureDrawObjsOnPage` | Inactive for inline and page anchors. Omission enables page capture with declared `ConsiderTextWrapOnObjPos` or LibreOffice files without configuration. Other Writer configurations default to unbounded placement. | Capture after edits, unconstrained character-relative origins, flow-constrained page positions and unbounded mode 15 cell anchors. |
-| `DisableOffPagePositioning` | `true` preserves free wrap-through body offsets even with page capture. Other wraps follow their capture policy. | Unqualified story anchors, flow constraints, unconstrained character origins and unbounded mode 15 cell anchors. |
-| `BackgroundParaOverDrawings` | `true` matches Word's paragraph and cell shading over behind-text drawings. | False or omitted when both occur. Table or row fills supplied to cells over these drawings. |
-| `SubtractFlysAnchoredAtFlys`, `PaintHellOverHeaderFooter` | Lossy conversion keeps content editable with Word paint order. | Declared clipping on floating frames or frames outside ordinary inline body content. Behind-text body drawings with populated active headers or footers on either paint setting. |
+| `ClipAsCharacterAnchoredWriterFlyFrames`, `ClippedPictures` | Clipping is inactive for supported still images and inline pictures. Native image dimensions survive. | Enabled clipping with possible inline frames preserves authored widths. Possible floating animations or placeholders. |
+| `DoNotCaptureDrawObjsOnPage` | Inactive for inline and page anchors. Omission enables capture with declared `ConsiderTextWrapOnObjPos` or in LibreOffice files without configuration. Other Writer configurations default to unbounded placement. | Capture after edits, unconstrained character-relative origins, flow-constrained page positions and unbounded mode 15 cell anchors. |
+| `DisableOffPagePositioning` | `true` keeps free wrap-through body offsets even with page capture. Other wraps follow their capture policy. | Unqualified story anchors, flow constraints, unconstrained character origins and unbounded mode 15 cell anchors. |
+| `BackgroundParaOverDrawings` | `true` matches Word shading in paragraphs and cells over behind-text drawings. | `false` or omission when both occur. Table or row fills supplied to cells over these drawings. |
+| `SubtractFlysAnchoredAtFlys`, `PaintHellOverHeaderFooter` | Lossy output keeps content editable with Word paint order. | Declared clipping on floating frames or frames outside ordinary inline body content. Behind-text body drawings with populated active headers or footers on either paint setting. |
 | `MathBaselineAlignment` | Inactive without formula objects. | Linked and inline [equations](#equations) use Word alignment. |
 
 See [editor save settings](properties.md#editor-save-settings) for format attribution and versions.
