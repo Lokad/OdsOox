@@ -257,7 +257,9 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             context.Cell = cell;
             try
             {
-                context.Unsupported("Excel and Calc can disagree on whether a stored error is allowed in a recipient cell of this TIME validation.");
+                context.Unsupported(recipientTemporal is not null && range.FirstColumn != range.LastColumn
+                    ? "Excel can reject logical FALSE or stored errors that Calc accepts in this TIME validation. Calc can make different decisions in the converted workbook immediately after a fixed foreign bound is deleted and before reopening."
+                    : "Excel and Calc can disagree on whether a stored error is allowed in a recipient cell of this TIME validation.");
             }
             finally { context.Cell = previous; }
         }

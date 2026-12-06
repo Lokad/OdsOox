@@ -1833,11 +1833,14 @@ across sheets and persist after reopening.
 - Grouped time intervals qualify for copy tracking with two fully relative same-row bounds.
 - With loss permission and automatic Calc A1-compatible calculation, multi-row TIME
   groups in either calendar can track two distinct fixed bounds on one or two
-  other sheets. They follow the authored blank policy. Single-column groups that
-  deny blanks can also pair a fully relative same-row bound with a fixed foreign
-  cell for either interval operator. Copies, structural edits and sheet renames
-  keep the bounds live. Deleted fixed bounds count as zero. Excel can reject
-  error-valued inputs that Calc accepts.
+  other sheets. They follow the authored blank policy. Groups that deny blanks can
+  also pair a fully relative same-row bound with a fixed foreign cell for either
+  interval operator. In a multi-column group, the translated relative bounds must
+  stay outside the recipient rectangle. Copies, structural edits and sheet renames
+  keep the bounds live. Calc treats a deleted fixed bound as zero after reopening.
+  Immediately after deletion, multi-column rules can make different decisions.
+  Excel can reject stored errors and, in wider `between` rules, logical `FALSE`
+  that Calc accepts.
 
 Grouped TIME and default-calendar DATE intervals track row and column insertions
 with automatic calculation, two fully relative bounds and the first group cell

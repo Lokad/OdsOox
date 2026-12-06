@@ -250,8 +250,20 @@ internal sealed partial class SpreadsheetValidations
         var text = operation == "between" ? $"--({zero}=0)" : recipient;
         // Inspect type before arithmetic. A physical empty reference must contribute zero to MIN/MAX.
         var conditional = $"IF(ISTEXT({left})+ISTEXT({right}),{text},";
-        var numbers = $"(IFERROR(0+{left},0),IFERROR(0+{right},0)))";
+        var numbers = $"({TemporalNumericValue(left)},{TemporalNumericValue(right)}))";
         return (conditional + "MIN" + numbers, conditional + "MAX" + numbers);
+    }
+
+    private static string TemporalNumericValue(string bound) => $"IFERROR(0+{bound},0)";
+
+    private static string LogicalTemporalExclusionUpperBound(string left, string right, string recipient)
+    {
+        var first = TemporalNumericValue(left);
+        var second = TemporalNumericValue(right);
+        // Keep relative endpoint evaluation at the rule's cell. The signs differ
+        // or include zero exactly when the Boolean's numeric value is in the interval.
+        var within = $"IF(ISLOGICAL({recipient}),SIGN({first}-{recipient})*SIGN({second}-{recipient})<=0,0)";
+        return $"IF(ISTEXT({left})+ISTEXT({right})+{within},{recipient},MAX({first},{second}))";
     }
 
     private static bool FitsGroupedTemporalRange(string type, LocalValidationOperand first, ValidationRange binding)

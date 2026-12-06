@@ -111,6 +111,7 @@ internal sealed partial class SpreadsheetValidations
     private int defaultAdjacentRecipientDateCount;
     private int singletonRecipientDateCount;
     private int foreignRecipientTimeCount;
+    private int wideForeignRecipientTimeCount;
     public bool UsesNumberCodePoints => references.Any(reference => reference.Used && reference.UsesNumberCodePoints);
     public WorksheetFormulaFeatures WorksheetFeatures
     {
@@ -407,7 +408,6 @@ internal sealed partial class SpreadsheetValidations
             && (formulas.Date1904 ? condition.UseRecipientDate1904 : condition.UseDefaultForeignRecipientDate);
         if ((!time && !date) || formulas.UsesR1C1StringReferences
             || condition.GroupedTemporalOrigin is not { Row: > 1, Column: > 1 } origin
-            || binding.FirstColumn != binding.LastColumn
             || origin.Row != binding.FirstRow || origin.Column != binding.FirstColumn
             || !string.Equals(origin.Sheet, sheet, StringComparison.OrdinalIgnoreCase)) { return null; }
 
@@ -415,6 +415,11 @@ internal sealed partial class SpreadsheetValidations
         if (local is not { Offset: { FixedRow: false, FixedColumn: false, Row: 0, Column: not 0 } }) { return null; }
         var boundColumn = origin.Column + local.Offset.Column;
         if (boundColumn < 1 || boundColumn > SheetGeometry.MaxColumns) { return null; }
+
+        var columnSpan = binding.LastColumn - binding.FirstColumn;
+        var wide = columnSpan != 0;
+        if (wide && (!time || Math.Abs(local.Offset.Column) <= columnSpan
+            || boundColumn + columnSpan > SheetGeometry.MaxColumns)) { return null; }
 
         var grouped = binding.FirstRow != binding.LastRow;
         var adjacent = local.Offset.Column is -1 or 1;
@@ -426,12 +431,12 @@ internal sealed partial class SpreadsheetValidations
             || !adjacent && binding.Rule.AllowEmpty) { return null; }
 
         // Keep separate name sequences so adding a new shape preserves existing validation formulas.
-        ref var count = ref (time ? ref foreignRecipientTimeCount
+        ref var count = ref (time ? ref (wide ? ref wideForeignRecipientTimeCount : ref foreignRecipientTimeCount)
             : ref (!adjacent ? ref wideRecipientDateCount
                 : ref (!nativeNeighbor ? ref defaultAdjacentRecipientDateCount
                     : ref (grouped ? ref groupedRecipientDateCount : ref singletonRecipientDateCount))));
         var id = (count + 1).ToString(CultureInfo.InvariantCulture);
-        var names = time ? "_OO.H" : !adjacent ? "_OO.W" : !nativeNeighbor ? "_OO.V" : grouped ? "_OO.M" : "_OO.S";
+        var names = time ? (wide ? "_OO.J" : "_OO.H") : !adjacent ? "_OO.W" : !nativeNeighbor ? "_OO.V" : grouped ? "_OO.M" : "_OO.S";
         var target = names + "B" + id;
         var rowDelta = names + "DR" + id;
         var columnDelta = names + "DC" + id;
@@ -461,6 +466,12 @@ internal sealed partial class SpreadsheetValidations
             var foreign = names + "F" + id;
             relative = $"INDIRECT({address},0)";
             var bounds = SortedTemporalBounds(relative, foreign, GroupValidationCell, condition.Operator, time);
+            if (wide && condition.Operator == "notBetween")
+            {
+                var recipient = names + "V" + id;
+                bounds.Upper = LogicalTemporalExclusionUpperBound(relative, foreign, recipient);
+                anchors.Add(new(recipient, GroupValidationCell));
+            }
             if (bounds.Lower.Length + guardLength + 1 > 255
                 || bounds.Upper.Length + 1 > 255) { return null; }
             sorted = bounds;
