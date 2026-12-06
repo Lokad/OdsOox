@@ -565,6 +565,86 @@ public sealed class DocumentDeletionTests
         });
     }
 
+    [Theory]
+    [InlineData("document", "", "two")]
+    [InlineData("footnote", "1", "two")]
+    [InlineData("endnote", "i", "two")]
+    [InlineData("document", "", "one")]
+    [InlineData("document", "", "outside")]
+    [InlineData("document", "", "point")]
+    public async Task EarlierInsertionKeepsNamedTextInsideOneHistoricalBookmark(string story, string citation, string profile)
+    {
+        const string styles = """
+            <style:style style:name="Red" style:family="text"><style:text-properties fo:color="#ac182b" fo:font-weight="bold"/></style:style>
+            <style:style style:name="Blue" style:family="text"><style:text-properties fo:color="#1b4290" fo:font-style="italic"/></style:style>
+            """;
+        const string firstRun = "<text:span text:style-name='Red'>marked</text:span>";
+        const string secondRun = "<text:span text:style-name='Blue'>phrase</text:span>";
+        const string start = "<text:bookmark-start text:name='Saved Name'/>";
+        const string end = "<text:bookmark-end text:name='Saved Name'/>";
+        var marked = profile switch
+        {
+            "two" => start + firstRun + " " + secondRun + end,
+            "one" => start + firstRun + " phrase" + end,
+            "outside" => start + firstRun + end + " " + secondRun,
+            "point" => "<text:bookmark text:name='Saved Name'/>" + firstRun + " " + secondRun,
+            _ => throw new ArgumentOutOfRangeException(nameof(profile)),
+        };
+        var paragraph = "<text:p>Before <text:change text:change-id='d'/>"
+            + "<text:bookmark-start text:name='Peer'/>After.<text:bookmark-end text:name='Peer'/></text:p>";
+        var inBody = story == "document";
+        var body = inBody ? paragraph : "<text:p>Call" + TextDocumentNoteTests.Note(story, citation, paragraph, "") + " tail.</text:p>";
+        var content = Content(body, StackedDeletion("<text:p>Cut " + marked + " ends. </text:p>"), null);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var supported = profile is "one" or "two";
+        using var strict = Package(content, styles, "");
+        if (!supported)
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() =>
+                DocumentInsertionBoundaryTests.Convert(strict, UnsupportedContentHandling.Strict, sink));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Contains("Earlier insertion history", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        }
+        using var input = Package(content, styles, "");
+        var policy = supported ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy;
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, policy, new SpreadsheetConversionTests.DiagnosticSink()), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var active = Read(zip, inBody ? "word/document.xml" : "word/" + story + "s.xml");
+            var deletions = active.Descendants(W + "del").ToArray();
+            Assert.Equal("Cut marked phrase ends. ", string.Concat(deletions.SelectMany(d => d.Descendants(W + "delText")).Select(n => n.Value)));
+            var livePeer = Assert.Single(active.Descendants(W + "bookmarkStart"), marker => !marker.Ancestors(W + "del").Any());
+            var liveEnd = Assert.Single(active.Descendants(W + "bookmarkEnd"), marker => marker.Attribute(W + "id")?.Value == livePeer.Attribute(W + "id")?.Value);
+            Assert.Equal("After.", string.Concat(livePeer.ElementsAfterSelf().TakeWhile(node => node != liveEnd).Select(node => node.Value)));
+            if (!supported)
+            {
+                Assert.All(deletions, deletion => Assert.NotEqual(W + "ins", deletion.Parent?.Name));
+                return;
+            }
+
+            var deletion = Assert.Single(deletions);
+            Assert.Equal("Zoë 🧮", deletion.Attribute(W + "author")?.Value);
+            Assert.Equal(W + "ins", deletion.Parent?.Name);
+            Assert.Equal("Alice", deletion.Parent?.Attribute(W + "author")?.Value);
+            var first = Assert.Single(deletion.Elements(W + "bookmarkStart"));
+            var last = Assert.Single(deletion.Elements(W + "bookmarkEnd"));
+            Assert.Equal(first.Attribute(W + "id")?.Value, last.Attribute(W + "id")?.Value);
+            Assert.NotEqual(livePeer.Attribute(W + "id")?.Value, first.Attribute(W + "id")?.Value);
+            var runs = first.ElementsAfterSelf().TakeWhile(node => node != last).ToArray();
+            Assert.Equal("marked phrase", string.Concat(runs.Select(node => node.Value)));
+            var red = Assert.Single(runs, node => node.Value == "marked").Element(W + "rPr");
+            Assert.Equal("AC182B", red?.Element(W + "color")?.Attribute(W + "val")?.Value);
+            Assert.Equal("1", red?.Element(W + "b")?.Attribute(W + "val")?.Value);
+            if (profile == "two")
+            {
+                var blue = Assert.Single(runs, node => node.Value == "phrase").Element(W + "rPr");
+                Assert.Equal("1B4290", blue?.Element(W + "color")?.Attribute(W + "val")?.Value);
+                Assert.Equal("1", blue?.Element(W + "i")?.Attribute(W + "val")?.Value);
+            }
+            if (!inBody) { Assert.Empty(Read(zip, "word/document.xml").Descendants(W + "del")); }
+        });
+    }
+
     private static string StackedDeletion(string body) => Deletion(body).Replace("</text:changed-region>",
         """
         <text:insertion><office:change-info xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>Alice</dc:creator><dc:date>2026-11-16T12:00:00Z</dc:date></office:change-info></text:insertion></text:changed-region>

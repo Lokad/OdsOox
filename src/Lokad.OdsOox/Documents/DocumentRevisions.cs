@@ -990,7 +990,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         var spans = 0;
         var plainText = false;
         var plainContent = false;
-        var hasBookmark = false;
+        var bookmarkTokens = 0;
+        var spansInsideFirstRange = true;
         var hasLink = false;
         var whitespaceSpan = false;
         var spanText = false;
@@ -1001,7 +1002,11 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             {
                 if (reader.Depth == depth)
                 {
-                    if (hasBookmark) { return !hasLink && spans == 0 && plainContent; }
+                    if (bookmarkTokens != 0)
+                    {
+                        return !hasLink && plainContent && (spans == 0
+                            || bookmarkTokens == 2 && spans <= 2 && spansInsideFirstRange && !whitespaceSpan);
+                    }
                     if (hasLink) { return !whitespaceSpan; }
                     // Retain the single whitespace-only span previously admitted on its own.
                     return whitespaceSpan ? spans == 1 && !plainText : spans != 0 || plainContent;
@@ -1014,7 +1019,10 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             {
                 if (reader.Depth != depth + 1) { return false; }
                 if (reader.IsEmptyElement && DocumentLinks.IsBookmarkToken(xml) && links.DeletedBookmark(xml) is { Range: true })
-                { hasBookmark = true; continue; }
+                {
+                    if (bookmarkTokens < 3) { bookmarkTokens++; }
+                    continue;
+                }
                 if (links.IsStackedHistoryLink(xml))
                 {
                     if (!await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false)) { return false; }
@@ -1023,6 +1031,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                 }
                 if (!IsNamedTextSpan(xml)) { return false; }
                 spans++;
+                spansInsideFirstRange &= bookmarkTokens == 1;
                 spanText = false;
                 spanContent = false;
             }
