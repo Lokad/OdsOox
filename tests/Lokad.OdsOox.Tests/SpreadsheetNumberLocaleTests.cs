@@ -341,7 +341,7 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
         const string westernDate = """[$-439]yyyy"-"mm"-"dd""";
         const string westernClock = "\" \"hh\":\"mm\":\"ss.000";
         var expected = selector is null ? westernDate + (timestamp ? westernClock : "") : $@"[$-{selector}]yyyy\-mm\-dd";
-        return AssertIndicGregorianDatePicture(language, country, digit, transliterationCountry, fields, expected, selector is not null);
+        return AssertIndicGregorianDatePicture(language, country, digit, transliterationCountry, fields, expected, selector is not null, null);
     }
 
     [Theory]
@@ -363,11 +363,31 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
             <number:month {monthAttribute} {Width(paddedMonth)}/><number:text>{separator}</number:text>
             <number:year number:calendar="gregorian" number:style="long"/>
             """;
-        return AssertIndicGregorianDatePicture(language, country, digit, country, fields, expected, qualified);
+        return AssertIndicGregorianDatePicture(language, country, digit, country, fields, expected, qualified, null);
+    }
+
+    [Theory]
+    [InlineData("gu", "૧", false, true, "gregorian", true, """[$-7000447]d\ mmmm\ yyyy""")]
+    [InlineData("gu", "૧", false, false, "gregorian", false, """[$-447]d" "mmm" "yyyy""")]
+    [InlineData("hi", "१", false, true, "gregorian", false, """[$-439]d" "mmmm" "yyyy""")]
+    [InlineData("gu", "૧", false, true, null, false, """[$-447]d" "mmmm" "yyyy""")]
+    [InlineData("gu", "૧", true, true, "gregorian", false, """[$-447]dd" "mmmm" "yyyy""")]
+    public Task GujaratiLongMonthNamesRequireTheExactGregorianPicture(string language, string digit, bool paddedDay,
+        bool longMonth, string? monthCalendar, bool qualified, string expected)
+    {
+        const string monthNameLoss = "Excel can spell Gregorian month names differently in this Gujarati date picture.";
+        static string Width(bool padded) => padded ? "number:style=\"long\"" : "";
+        var calendar = monthCalendar is null ? "" : $"number:calendar=\"{monthCalendar}\"";
+        var fields = $"""
+            <number:day number:calendar="gregorian" {Width(paddedDay)}/><number:text> </number:text>
+            <number:month {calendar} {Width(longMonth)} number:textual="true"/><number:text> </number:text>
+            <number:year number:calendar="gregorian" number:style="long"/>
+            """;
+        return AssertIndicGregorianDatePicture(language, "IN", digit, "IN", fields, expected, qualified, qualified ? monthNameLoss : null);
     }
 
     private static async Task AssertIndicGregorianDatePicture(string language, string country, string digit,
-        string transliterationCountry, string fields, string expected, bool qualified)
+        string transliterationCountry, string fields, string expected, bool qualified, string? displayLoss)
     {
         const string sheet = """
             <table:table table:name="Locale"><table:table-row>
@@ -385,18 +405,21 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        if (!qualified)
+        var requiresLoss = !qualified || displayLoss is not null;
+        if (requiresLoss)
         {
             var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(source, output,
                 new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
             Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
             Assert.Equal(0, output.Length);
-            Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+            var diagnostic = Assert.Single(sink.Diagnostics);
+            if (displayLoss is not null) { Assert.Equal(displayLoss, diagnostic.Message); }
+            else { Assert.Contains("Western digits", diagnostic.Message, StringComparison.Ordinal); }
             source.Position = 0;
             sink.Diagnostics.Clear();
         }
         await SpreadsheetConverter.ConvertAsync(source, output,
-            new(!qualified ? UnsupportedContentHandling.AllowLossy : UnsupportedContentHandling.Strict),
+            new(requiresLoss ? UnsupportedContentHandling.AllowLossy : UnsupportedContentHandling.Strict),
             budget, sink, CancellationToken.None);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read);
         var styles = SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml");
@@ -411,7 +434,8 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
             Assert.Equal((string?)format.Attribute("numFmtId"), (string?)xfs[(int)cell.Attribute("s")!].Attribute("numFmtId"));
         });
         Assert.Equal("A1+1", cells[1].Element(S + "f")?.Value);
-        if (!qualified) { Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal); }
+        if (displayLoss is not null) { Assert.Equal(displayLoss, Assert.Single(sink.Diagnostics).Message); }
+        else if (!qualified) { Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal); }
         else { Assert.Empty(sink.Diagnostics); }
         Assert.Equal(0, budget.Current);
     }

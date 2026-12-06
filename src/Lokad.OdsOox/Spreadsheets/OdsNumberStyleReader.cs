@@ -750,12 +750,14 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 }
                 : null;
             var millisecondClock = (kind, mainCode) is (NumberFormatKind.Time, """hh":"mm":"ss.000""") && fill is null;
+            const string gujaratiLongMonth = @"d\ mmmm\ yyyy";
             var gregorianDate = kind == NumberFormatKind.Date && explicitGregorianOnly && fill is null
                 ? (mainCode, locale) switch
                 {
                     ("""yyyy"-"mm"-"dd""", _) => @"yyyy\-mm\-dd",
                     ("""dd"/"mm"/"yyyy""", "439" or "445") => @"dd\/mm\/yyyy",
                     ("""d"/"m"/"yyyy""", "447" or BengaliBangladeshLocale) => @"d\/m\/yyyy",
+                    ("""d" "mmmm" "yyyy""", "447") when !chart => gujaratiLongMonth,
                     _ => null
                 }
                 : null;
@@ -776,7 +778,12 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     DigitSystem.Bengali => "5000",
                     _ => "7000"
                 }) + locale;
-                if (gregorianDate is not null) { mainCode = gregorianDate; }
+                if (gregorianDate is not null)
+                {
+                    mainCode = gregorianDate;
+                    if (gregorianDate == gujaratiLongMonth)
+                    { context.Unsupported("Excel can spell Gregorian month names differently in this Gujarati date picture."); }
+                }
                 else if (kind == NumberFormatKind.Time) { mainCode = millisecondClock ? @"hh\:mm\:ss.000" : "hh:mm:ss"; }
             }
             else { Unsupported(UnsupportedDigitSystem); }
