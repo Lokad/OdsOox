@@ -1284,7 +1284,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     && style is { BlankMode: ChartBlankMode.Zero, HasThreeDimensionalProperty: false, HasUnqualifiedSeriesSource: false }
                     && style.Curve == default;
                 localAreaLine = localArea && qualifiedPlotAttributes && !plotVertical && !unknownLocalOrientation
-                    && rowSeriesStyle is null && grouping == ChartGrouping.Standard
+                    && rowSeriesStyle is null && grouping is ChartGrouping.Standard or ChartGrouping.Stacked
                     && style is { BlankMode: ChartBlankMode.Zero, HasThreeDimensionalProperty: false, HasUnqualifiedSeriesSource: false }
                     && style.Curve == default;
                 worksheetSecondaryLine = worksheetLine && qualifiedPlotAttributes && !plotVertical && !groupedLine
@@ -1341,7 +1341,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 sparseClusteredLocalBarPlot = qualifiedLocalBarPlot && grouping == ChartGrouping.Standard && rowSeriesStyle is null
                     && !unknownLocalOrientation && style is { BlankMode: ChartBlankMode.Gap, HasThreeDimensionalProperty: false }
                     && !manualPosition && !manualSize;
-                qualifiedLocalAreaPlot = localArea && !unknownLocalOrientation && plainLegendPlot
+                qualifiedLocalAreaPlot = localArea && !unknownLocalOrientation
+                    && (plainLegendPlot || localAreaLine && lineSeriesStart.HasValue)
                     && !manualPosition && !manualSize && blankMode == ChartBlankMode.Zero;
                 qualifiedLocalLinePlot = localLine && !unknownLocalOrientation
                     && !plotVertical && style?.HasThreeDimensionalProperty != true
@@ -1644,7 +1645,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             if (grouping == ChartGrouping.Stacked)
             {
-                return firstLine is 2 or 3 && series.Count == firstLine + 1 && secondaryYAxis is null
+                return HasStackedAreaLineSeries(firstLine) && secondaryYAxis is null
                     && SupportsAutomaticZeroCrossingAreaLineScale(yAxis?.Style);
             }
             if (firstLine != 1) { return false; }
@@ -1663,8 +1664,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 && item.Points is null && !item.DataLabel.HasCaptionSettings && item.Marker.Symbol is null
                 && item.Trendlines is null && item.XErrorBar is null && item.YErrorBar is null);
 
-        bool HasQualifiedLocalAreaLine(int firstLine) => localAreaLine && firstLine == 1 && series.Count == 2
-            && (!legendSeen || transparentAreaLineLegend is not null || legendPaint is { Style.AutomaticLegend: not null })
+        bool HasStackedAreaLineSeries(int firstLine) => firstLine is 2 or 3 && series.Count == firstLine + 1;
+
+        bool HasQualifiedLocalAreaLine(int firstLine) => localAreaLine
+            && (grouping == ChartGrouping.Stacked ? HasStackedAreaLineSeries(firstLine) && !legendSeen
+                : firstLine == 1 && series.Count == 2
+                    && (!legendSeen || transparentAreaLineLegend is not null || legendPaint is { Style.AutomaticLegend: not null }))
             && secondaryYAxis is null && HasAreaLineBindings()
             && SupportsAutomaticZeroCrossingAreaLineScale(yAxis?.Style) && HasGeneralLocalAxis(yAxis)
             && xAxis?.Style?.Reversed != true;
@@ -1787,7 +1792,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
 
         bool HasQualifiedLocalTable() =>
             localData is not null && plot && valid
-            && (grouping == ChartGrouping.Standard || stackedLocalAreaByRows || qualifiedLocalLinePlot || qualifiedLocalBarPlot)
+            && (grouping == ChartGrouping.Standard || localAreaLine && lineSeriesStart.HasValue
+                || stackedLocalAreaByRows || qualifiedLocalLinePlot || qualifiedLocalBarPlot)
             && (!localBars || qualifiedLocalBarPlot)
             && (!circular || clockwiseCircularSlices && (series.Count == 1 || doughnut && series.Count == 2
                 && xAxis?.Reversed == true && rowSeriesStyle is null && manualLayout is null && legend is null))
@@ -1820,7 +1826,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                             && HasQualifiedSparseLocalRadar(localData),
                     allowSingleInteriorGap: localAreaLine && lineSeriesStart.HasValue
                         || yAxis is null && explicitLocalRadarBlankMode == ChartBlankMode.Gap && HasQualifiedSparseLocalRadar(localData),
-                    onlyInteriorGapSeries: localAreaLine ? lineSeriesStart : null));
+                    onlyInteriorGapSeries: localAreaLine && grouping == ChartGrouping.Standard ? lineSeriesStart : null));
 
         bool HasQualifiedSparseLocalRadar(ChartLocalData data) => data.PointCount >= 4 && HasConnectedMarkedRadarSeries();
 
@@ -1940,7 +1946,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 { Kind: NumberFormatKind.Percentage, Picture: { StandardCode: var code, ExtendedCode: null } }
             && (code == "0%" || (localLine || localBars) && code == "[$-409]0%");
 
-        string LocalAreaDiagnostic() => lineSeriesStart.HasValue
+        string LocalAreaDiagnostic() => lineSeriesStart.HasValue && grouping == ChartGrouping.Stacked
+            ? "A chart-local stacked area and line chart requires automatic layout, two or three cumulative areas followed by one straight line, typed column-oriented local categories, labels and values, zero display for blanks, and one shared automatic value axis without a legend or series annotations. One typed interior blank is supported across all series. The chart is omitted."
+            : lineSeriesStart.HasValue
             ? "A chart-local area and line chart requires automatic layout, one overlapping area followed by one straight line, typed column-oriented local categories and labels, complete area values, at most one interior blank in the line, zero display for blanks, and one shared automatic value axis, without series annotations. The automatic right or wide bottom legend can have no fill or outline, or a solid fill with whole-percent translucency and an opaque solid outline. The chart is omitted."
             : rowSeriesStyle is not null && grouping == ChartGrouping.PercentStacked
             ? "A chart-local area chart requires an automatic percentage-stacked plot with explicit zero handling, a fixed 20% value-axis interval and 0% format, and complete nonnegative typed row-oriented data. The chart is omitted."

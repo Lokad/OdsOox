@@ -2294,6 +2294,129 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.Equal(0, budget.Current);
     }
 
+    [Theory]
+    [InlineData(2, "dense", true)]
+    [InlineData(3, "dense", true)]
+    [InlineData(2, "area-blank", true)]
+    [InlineData(2, "line-blank", true)]
+    [InlineData(2, "two-blanks", false)]
+    [InlineData(2, "fixed-axis", false)]
+    [InlineData(2, "legend", false)]
+    public async Task ChartLocalStackedAreasAndLineKeepSeparateEditableData(int areaCount, string profile, bool supported)
+    {
+        using var source = await LocalAreaAsync("relative");
+        using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
+        {
+            var part = SpreadsheetConversionTests.ReadXml(zip, Part);
+            var plot = Assert.Single(part.Descendants(OdfChart + "plot-area"));
+            var plotStyle = SpreadsheetChartTests.StyleProperties(part, plot, "LocalStackedAreaLinePlot");
+            plotStyle.SetAttributeValue(OdfChart + "stacked", "true");
+            plotStyle.SetAttributeValue(OdfChart + "treat-empty-cells", "use-zero");
+            var legend = Assert.Single(part.Descendants(OdfChart + "legend"));
+            if (profile != "legend")
+            {
+                var legendStyle = (string?)legend.Attribute(OdfChart + "style-name");
+                legend.Remove();
+                Assert.Single(part.Descendants(Style + "style"), e => (string?)e.Attribute(Style + "name") == legendStyle).Remove();
+            }
+            if (profile == "fixed-axis")
+            {
+                var axis = Assert.Single(plot.Elements(OdfChart + "axis"), node =>
+                    (string?)node.Attribute(OdfChart + "dimension") == "y");
+                SpreadsheetChartTests.StyleProperties(part, axis, "LocalStackedAreaLineAxis")
+                    .SetAttributeValue(OdfChart + "interval-major", "10");
+            }
+            var table = Assert.Single(part.Descendants(Table + "table"));
+            var columns = table.Descendants(Table + "table-column").ToArray();
+            var rows = table.Descendants(Table + "table-row").ToArray();
+            var lastArea = plot.Elements(OdfChart + "series").Last();
+            for (var index = 2; index <= areaCount; index++)
+            {
+                var isLine = index == areaCount;
+                var column = (char)('B' + index);
+                var series = new XElement(lastArea);
+                series.SetAttributeValue(OdfChart + "class", isLine ? "chart:line" : "chart:area");
+                series.SetAttributeValue(OdfChart + "values-cell-range-address", $"local-table.{column}2:.{column}4");
+                series.SetAttributeValue(OdfChart + "label-cell-address", $"local-table.{column}1");
+                plot.Add(series);
+                if (columns.Length != 0) { columns[^1].AddAfterSelf(new XElement(Table + "table-column")); }
+                rows[0].Add(new XElement(Table + "table-cell", new XAttribute(Office + "value-type", "string"),
+                    new XElement(Text + "p", isLine ? "Separate target" : "Reserve")));
+                for (var point = 1; point < rows.Length; point++)
+                {
+                    var value = isLine && point == 2 && profile is "line-blank" or "two-blanks" ? "NaN"
+                        : (point, isLine) switch { (1, true) => "43", (2, true) => "-4", (3, true) => "61", (2, false) => "-7", _ => "19" };
+                    rows[point].Add(new XElement(Table + "table-cell", new XAttribute(Office + "value-type", "float"),
+                        new XAttribute(Office + "value", value), new XElement(Text + "p", value)));
+                }
+            }
+            if (profile is "area-blank" or "two-blanks")
+            {
+                var blank = rows[2].Elements(Table + "table-cell").ElementAt(2);
+                blank.SetAttributeValue(Office + "value", "NaN");
+                Assert.Single(blank.Elements(Text + "p")).Value = "NaN";
+            }
+            SpreadsheetChartTests.Write(zip, Part, part);
+        }
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (!supported)
+        {
+            var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+                SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+            Assert.Equal(Part, Assert.Single(sink.Diagnostics).Part);
+            sink.Diagnostics.Clear();
+            source.Position = 0;
+            output.SetLength(0);
+            await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink,
+                CancellationToken.None);
+            Assert.Contains(sink.Diagnostics, item =>
+                item.Message.StartsWith("A chart-local stacked area and line chart requires", StringComparison.Ordinal));
+            using var refused = new ZipArchive(output, ZipArchiveMode.Read);
+            Assert.Null(refused.GetEntry("xl/charts/chart1.xml"));
+            Assert.Equal(0, budget.Current);
+            return;
+        }
+
+        await SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var target = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(target, "xl/charts/chart1.xml");
+        var targetPlot = Assert.Single(chart.Descendants(C + "plotArea"));
+        var area = Assert.Single(targetPlot.Elements(C + "areaChart"));
+        var line = Assert.Single(targetPlot.Elements(C + "lineChart"));
+        Assert.Equal("stacked", (string?)area.Element(C + "grouping")?.Attribute("val"));
+        Assert.Equal("standard", (string?)line.Element(C + "grouping")?.Attribute("val"));
+        Assert.Equal(area.Elements(C + "axId").Select(a => (string?)a.Attribute("val")),
+            line.Elements(C + "axId").Select(a => (string?)a.Attribute("val")));
+        Assert.Single(targetPlot.Elements(C + "valAx"));
+        Assert.Empty(chart.Descendants(C + "f"));
+        Assert.Empty(chart.Descendants(C + "legend"));
+        Assert.Equal("zero", (string?)Assert.Single(chart.Descendants(C + "dispBlanksAs")).Attribute("val"));
+        var bands = area.Elements(C + "ser").ToArray();
+        Assert.Equal(areaCount, bands.Length);
+        var lineSeries = Assert.Single(line.Elements(C + "ser"));
+        var roles = bands.Append(lineSeries);
+        Assert.Equal(areaCount == 2 ? new[] { "Planned", "Actual", "Separate target" }
+            : new[] { "Planned", "Actual", "Reserve", "Separate target" },
+            roles.Select(s => s.Element(C + "tx")?.Element(C + "v")?.Value));
+        Assert.All(roles, s => Assert.Equal(new[] { "Q1", "Edited quarter", "Q3" }, Points(s, "strLit")));
+        Assert.Equal(new[] { "10", "72", "15" }, Points(bands[0], "numLit"));
+        Assert.Equal(profile == "area-blank" ? new[] { "8", "14" } : new[] { "8", "13", "14" }, Points(bands[1], "numLit"));
+        if (areaCount == 3) { Assert.Equal(new[] { "19", "-7", "19" }, Points(bands[2], "numLit")); }
+        Assert.Equal(profile == "line-blank" ? new[] { "43", "61" } : new[] { "43", "-4", "61" }, Points(lineSeries, "numLit"));
+        var blankOwner = profile == "area-blank" ? bands[1] : lineSeries;
+        var literals = Assert.Single(blankOwner.Descendants(C + "numLit"));
+        Assert.Equal("3", (string?)Assert.Single(literals.Elements(C + "ptCount")).Attribute("val"));
+        Assert.Equal(profile is "area-blank" or "line-blank" ? new[] { "0", "2" } : new[] { "0", "1", "2" },
+            literals.Elements(C + "pt").Select(point => (string?)point.Attribute("idx")));
+        Assert.Equal(0, budget.Current);
+    }
+
     [Fact]
     public Task LocalAreaByRowsKeepsAuthoredSeriesCoordinatesAndPaint()
         => AssertLocalAreaByRowsAsync("row-bindings", "standard");
