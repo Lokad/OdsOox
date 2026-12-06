@@ -275,6 +275,8 @@ Left decimal line numbers allow intervals of 1–100 (default 5), positive offse
 22 inches, continuous or per-page counts and a named character style. `text:number-lines`
 inherits and resets inclusion. Word treats zero offset as automatic. Offsets rounding to
 zero use one twip with loss permission. Writer hides enabled numbers without an offset. Lossy conversion disables them.
+For left decimal numbering with a positive offset, Writer 26.8's empty named Line numbering
+style uses the paragraph document default's authored Western face, absolute size and text color.
 
 Loss permission covers local `text:line-number` restarts in explicitly enabled groups,
 disabled configurations, other margins or formats, skipped empty lines, counted text boxes,

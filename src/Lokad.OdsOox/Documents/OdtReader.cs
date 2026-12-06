@@ -206,7 +206,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         if (writer && Revisions.HasMoveCandidates)
         { await package.ReadNestedPartAsync("content.xml", Revisions.PlanParagraphMoveAsync).ConfigureAwait(false); }
         styles.Prepare(settings.TabsRelativeToIndent, hasMasterStyles);
-        pages.LineNumbering?.Prepare(styles, context);
+        pages.LineNumbering?.Prepare(styles, HasWriterBuiltInStyleProfile, context);
         styles.PrepareWordNames(budget);
         Notes.Prepare(styles);
         numbering.Prepare(settings.ShowsEmptyListSuffix, settings.UseOldNumbering,

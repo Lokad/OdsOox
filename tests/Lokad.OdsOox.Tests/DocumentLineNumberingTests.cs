@@ -19,6 +19,40 @@ public sealed class DocumentLineNumberingTests
     }
 
     [Theory]
+    [InlineData(true, false, "Liberation Sans", "30", "2255AA")]
+    [InlineData(true, true, "Tahoma", "22", "114477")]
+    [InlineData(false, false, "Liberation Serif", "24", "000000")]
+    public async Task ActiveEmptyWriterBuiltInLineStyleUsesParagraphDocumentDefaults(bool writer, bool explicitFormatting,
+        string face, string halfPoints, string color)
+    {
+        var local = explicitFormatting
+            ? """<style:text-properties fo:font-family="Tahoma" fo:font-size="11pt" fo:color="#114477"/>"""
+            : "";
+        using var source = TextDocumentConversionTests.Package("<text:p>Keep</text:p>", "",
+            """
+            <office:styles>
+              <style:default-style style:family="paragraph">
+                <style:text-properties fo:font-family="Liberation Sans" fo:font-size="15pt" fo:color="#2255AA"/>
+              </style:default-style>
+              <style:style style:name="Line_20_numbering" style:display-name="Line numbering" style:family="text">
+            """ + local + """
+              </style:style>
+              <text:linenumbering-configuration text:offset="0.1in" text:style-name="Line_20_numbering"/>
+            </office:styles>
+            """);
+        if (writer) { MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>"); }
+        var output = await TextDocumentConversionTests.ConvertBytes(source);
+        using var zip = new ZipArchive(new MemoryStream(output));
+        var marker = Assert.Single(TextDocumentConversionTests.Read(zip, "word/styles.xml").Descendants(W + "style"),
+            style => (string?)style.Attribute(W + "styleId") == "LineNumber");
+        var run = Assert.IsType<XElement>(marker.Element(W + "rPr"));
+        Assert.Equal(face, (string?)run.Element(W + "rFonts")?.Attribute(W + "ascii"));
+        Assert.Equal(face, (string?)run.Element(W + "rFonts")?.Attribute(W + "hAnsi"));
+        Assert.Equal(halfPoints, (string?)run.Element(W + "sz")?.Attribute(W + "val"));
+        Assert.Equal(color, (string?)run.Element(W + "color")?.Attribute(W + "val"));
+    }
+
+    [Theory]
     [InlineData("1", 1)] [InlineData("005", 5)] [InlineData(" +005 ", 5)] [InlineData("100", 100)]
     public async Task NativeIncrementsRetainTheirDeclaredValue(string increment, int expected)
     {

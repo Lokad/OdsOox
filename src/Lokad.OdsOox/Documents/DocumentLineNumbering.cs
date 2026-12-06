@@ -4,7 +4,7 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal sealed class DocumentLineNumbering(bool enabled, bool offsetOmitted, int increment, int? distance, bool restart,
-    string? styleName, bool dormantCandidate)
+    string? styleName, bool activeBuiltInCandidate, bool dormantCandidate)
 {
     internal const string DormantBaseId = "LineNumberEligibleBase";
     internal const string DormantBaseName = "Line Number Eligible Base";
@@ -18,7 +18,7 @@ internal sealed class DocumentLineNumbering(bool enabled, bool offsetOmitted, in
     public string? StyleName { get; } = styleName;
     public WordRunFormat? Font { get; private set; }
 
-    public void Prepare(TextStyles styles, ConversionContext context)
+    public void Prepare(TextStyles styles, bool writerBuiltInProfile, ConversionContext context)
     {
         var previous = context.Part; context.Part = "styles.xml";
         try
@@ -41,7 +41,11 @@ internal sealed class DocumentLineNumbering(bool enabled, bool offsetOmitted, in
                         return;
                     }
                 }
-                Font = styles.TextDefault.Overlay(style is null ? WordStyleFormat.Empty.Run : styles.Format(style).Run).ForLabel("1", context);
+                var label = styles.TextDefault.Overlay(style is null ? WordStyleFormat.Empty.Run : styles.Format(style).Run)
+                    .ForLabel("1", context);
+                Font = writerBuiltInProfile && activeBuiltInCandidate
+                    && style is { StylesDocument: true, Parent: null, Next: null, DisplayName: "Line numbering", FontAliases.Any: false }
+                    && style.Patch == WordStyleFormat.Empty ? WithWriterParagraphDefaults(label, styles) : label;
             }
         }
         finally { context.Part = previous; }
@@ -61,21 +65,25 @@ internal sealed class DocumentLineNumbering(bool enabled, bool offsetOmitted, in
                 DormantNormal = normal;
                 context.Unsupported("Line numbering uses an active section to keep its interval and distance while Normal suppresses the labels. Clear line-number suppression on Normal to resume numbering; Caption and Index remain excluded.");
                 var label = styles.TextDefault.ForLabel("1", context);
-                var paragraph = styles.ParagraphSourceFont(null);
-                // The implicit Writer role uses the paragraph document defaults, independently of Normal.
-                var hasParagraphColor = paragraph.Color is not null || paragraph.AutomaticColor is not null;
-                Font = writerBuiltInProfile && !hasWriterLineNumberStyle && paragraph is { Font: not null, Size: { Relative: false } }
-                    ? label with
-                    {
-                        Font = paragraph.Font,
-                        Size = paragraph.Size,
-                        Color = hasParagraphColor ? paragraph.Color : label.Color,
-                        AutomaticColor = hasParagraphColor ? paragraph.AutomaticColor : label.AutomaticColor
-                    }
-                    : label;
+                Font = writerBuiltInProfile && !hasWriterLineNumberStyle ? WithWriterParagraphDefaults(label, styles) : label;
             }
         }
         finally { context.Part = previous; }
+    }
+
+    private static WordRunFormat WithWriterParagraphDefaults(WordRunFormat label, TextStyles styles)
+    {
+        // The Writer built-in uses the paragraph document defaults, independently of Normal.
+        var paragraph = styles.ParagraphSourceFont(null);
+        if (paragraph is not { Font: not null, Size: { Relative: false } }) { return label; }
+        var hasParagraphColor = paragraph.Color is not null || paragraph.AutomaticColor is not null;
+        return label with
+        {
+            Font = paragraph.Font,
+            Size = paragraph.Size,
+            Color = hasParagraphColor ? paragraph.Color : label.Color,
+            AutomaticColor = hasParagraphColor ? paragraph.AutomaticColor : label.AutomaticColor
+        };
     }
 
     public bool UsesDormantBase(TextStyleDefinition style) => DormantNormal is not null
@@ -150,6 +158,8 @@ internal sealed class DocumentLineNumbering(bool enabled, bool offsetOmitted, in
             (style, "num-format"), (style, "num-letter-sync"));
         var supportedPolicy = empty && !frames && position == "left" && format == "1"
             && (letterSync is null || letterSync.AsSpan().Trim(" \\t\\r\\n") is "false" or "0");
+        var activeBuiltIn = enabled && writer && supportedPolicy && mappedAttributes && reader.IsEmptyElement
+            && name == "Line_20_numbering" && distance is > 0;
         var dormant = !enabled && context.AllowsLossy && writer && supportedPolicy && mappedAttributes
             && name is null && reader.IsEmptyElement && increment is >= 1 and <= 100
             && distance is > 0 and <= 31680 && DormantStyles(styles) is not null;
@@ -168,7 +178,7 @@ internal sealed class DocumentLineNumbering(bool enabled, bool offsetOmitted, in
                 else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in line-number configuration."); }
             }
         }
-        return new(enabled, offset is null, increment, distance, restart, name, dormant);
+        return new(enabled, offset is null, increment, distance, restart, name, activeBuiltIn, dormant);
 
         bool Flag(string name, bool fallback)
         {
