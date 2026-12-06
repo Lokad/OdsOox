@@ -150,86 +150,79 @@ permission and keep supported text and formatting.
 
 ### Styles and fonts
 
-Named parents resolve within their family. Automatic styles and aliases resolve in
-their declaring part. Font aliases fall back from content.xml to styles.xml.
-Missing references, duplicates and inheritance cycles fail.
+Named parents resolve within their family. Automatic styles and aliases resolve in their
+declaring part, with font aliases falling back from content.xml to styles.xml. Missing
+references, duplicates and inheritance cycles fail.
 
-Named paragraph next styles allow forward references, cycles and self-links. Omitted
-links continue the same style. Automatic paragraphs use their common parent's link.
-Explicit automatic or nonparagraph links require loss permission. Named paragraphs
-keep parent links and inherited vertical margins, subject to explicit resets and
-local automatic margins. Most other properties resolve during conversion.
+Named paragraph next styles allow forward references, cycles and self-links. Omission
+continues the same style. Automatic paragraphs use the common parent's link. Explicit
+automatic or nonparagraph links need loss permission. Named paragraphs keep parent links
+and inherited vertical margins, subject to explicit resets and local automatic margins.
+Most other properties resolve during conversion.
 
 Word style names use 1–253 UTF-16 units and exclude surrounding whitespace, tabs,
 carriage returns and ASCII commas. Invalid names and exact duplicate named paragraph
-labels require loss permission. The matching source key or first declaration keeps
-the label. Generated names respect those limits and preserve bindings. Table
-captions keep authored names.
+labels need loss permission. The matching source key or first declaration keeps its label.
+Generated names fit the same limits and preserve bindings. Table captions keep authored names.
 
-Word uses native identities for Writer's canonical `Heading`, `List`, `Caption`
-and `Index` classes. Qualified `Text body` based on `Standard` maps to `Body Text`
-in paragraphs, next-style links and named TOC selections. Name conflicts, contextual
-spacing, automatic child styles and ambiguous declaration order require loss permission.
-Empty canonical `Standard` maps to Word's `Normal` with qualified default geometry
-and no competing style name or TOC. A zero-margin paragraph default can set 100%
-line spacing, inherited by ordinary body paragraphs bound directly to `Normal`.
+Word uses native identities for canonical Writer `Heading`, `List`, `Caption` and `Index`.
+Qualified `Text body` based on `Standard` maps to `Body Text` for paragraphs, next-style
+links and named TOC selections. Name conflicts, contextual spacing, automatic child styles
+and ambiguous declaration order need loss permission. Empty canonical `Standard` maps to
+Word's `Normal` with qualified default geometry and no competing style name or TOC.
+A zero-margin paragraph default can set 100% line spacing on ordinary body paragraphs
+bound directly to `Normal`.
 
 With loss permission, Writer 26.8 documents with explicit ordinary built-in defaults,
-matching Heading and Body Text parents, and an unused unnumbered outline make
-these styles available for new edits. The document-wide policy remains diagnosed
-and competing style names keep their roles.
+matching Heading and Body Text parents, and an unused unnumbered outline make these
+styles available for new edits. The document-wide policy remains diagnosed and competing
+names keep their roles.
 
 | Styles | Editable formatting |
 | --- | --- |
 | Heading 1–9, Title and Subtitle | Inherit the Heading face and retain levels, local sizes and spacing. |
-| Quotations | With a qualified native parent, inherits Normal typography and retains equal side insets and local spacing. |
-| First Line Indent, Text Body Indent | With qualified native parents, Body Text First Indent and Body Text Indent retain their respective first-line and leading indents and inherit Body Text typography and spacing. Writer keeps the indents, line spacing and inherited face on converted paragraphs, and can retain initial vertical margins after a Body Text margin edit and reopening. |
+| Quotations | Inherits Normal typography from a qualified native parent and retains equal side insets and local spacing. |
+| First Line Indent, Text Body Indent | With qualified native parents, Body Text First Indent and Body Text Indent retain their respective first-line and leading indents and inherit Body Text typography and spacing. Writer keeps the indents, line spacing and inherited face on converted paragraphs. It can retain initial vertical margins after editing Body Text margins and reopening. |
 
-A declared ordinary Writer Text body indent style with no local run formatting
-keeps the Western face inherited from Body Text in unstyled body text. Directly
-styled text and East Asian and complex-script runs use their explicit formatting.
+Declared Writer styles keep these properties editable in ordinary body text.
 
-A declared ordinary Writer Hanging Indent keeps one absolute, unled left tab stop
-on the named style when the stop follows the leading indent. Existing body
-paragraphs follow edits to that stop.
+- Text body indent inherits the Body Text Western face in unstyled text if the
+  declared style has no local run formatting. Directly styled text and East Asian
+  and complex-script runs use explicit formatting.
+- Hanging Indent keeps one absolute, unled left tab stop after the leading indent.
+  Existing paragraphs follow edits to the stop.
+- Preformatted Text follows the named Western face after save and reopen. Explicit
+  span faces and script-specific formatting stay separate.
 
-Ordinary body text in a declared Writer Preformatted Text style follows the named
-Western face after saving and reopening. Explicit span faces and script-specific
-formatting stay separate.
-
-Ordinary Writer paragraphs using the qualified Standard style, including an immediate
-bold-only automatic child, keep their Western face editable through Normal.
-Inherited absolute complex-script size follows Normal in otherwise unstyled runs and the same
-bold-only child. Pair kerning enabled by Standard stays editable through Normal in these paragraphs.
+Ordinary paragraphs on qualified Standard or its immediate bold-only automatic child inherit their
+Western face and, for otherwise unstyled runs, absolute complex-script size through
+Normal. Pair kerning enabled by Standard stays editable through Normal in both profiles.
 Explicit inline faces and complex-script formatting stay local. In ordinary Standard
-paragraphs, unstyled East Asian runs inherit their face from Normal and keep their
-script-specific size. Writer can retain the original East Asian face and the Latin
-run size for Han typed inside a Latin run.
+paragraphs, unstyled East Asian runs inherit the Normal face and retain script-specific
+size. For Han typed within a Latin run, Writer can retain the original East Asian face
+and Latin run size.
 
-A qualified Writer Caption style follows edits to the parent Western face when applied during
-conversion or later in the editor. Explicit faces, script-specific faces, caption margins and
-line-number suppression are retained.
+Qualified Writer Caption follows parent Western face edits whether applied during conversion or
+later in the editor. Explicit and script-specific faces, caption margins and line-number suppression
+survive. Qualified Writer List follows the Body Text Western face when first applied in the
+editor. Local faces, script-specific faces and numbered-list format stay independent.
 
-A qualified Writer List style follows the Body Text Western face when first applied in the
-editor. Local faces, script-specific faces and the numbered-list format stay independent.
+Faces and direct script-specific names carry roman, swiss, modern, script, decorative and
+fixed or variable pitch hints. Direct hints need a name on the same element. Matching
+names merge complementary hints. Conflicts preserve the first native hint or alias with
+loss permission. System-family selection also needs permission. Exact simple Writer
+content duplicates without content-style font bindings share one warning. A named paragraph's
+Asian or complex-script system hint shares the face warning if alias, family and pitch match.
+Embedded fonts can supply blank or omitted families. Otherwise direct or inherited selection
+needs loss permission.
 
-Faces and direct script-specific names carry roman, swiss, modern, script, decorative
-and fixed or variable pitch hints. Direct hints need a name on the same element.
-Matching names merge complementary hints. Conflicts keep the first native hint or
-alias with loss permission. System-family selection requires loss permission.
-Exact simple Writer content duplicates without content-style font bindings share one
-warning. A named paragraph's Asian or complex-script system hint shares the face
-warning when alias, family and pitch match. An embedded font can supply a blank or
-omitted family. Otherwise direct or inherited selection requires loss permission.
-
-Embedded static TrueType and CFF OpenType keep bytes, aliases, permissions, subsets
-and regular/bold/italic/bold-italic bindings. The font supplies missing family names,
-linking flags and character maps. Explicit descriptors must agree. Bounds and
-checksums are validated without decoding glyphs. Unused assets stay unbound,
-identical alternatives share a binding, and competing files keep a selection
-warning. Variable/CFF2 fonts, collections, web fonts, unsupported descriptors and
-fonts without a Unicode family or Unicode/symbol map are omitted. Editors can
-rewrite fonts on save.
+Embedded static TrueType and CFF OpenType keep bytes, aliases, permissions, subsets and
+regular/bold/italic/bold-italic bindings. Fonts supply missing family names, linking flags
+and character maps. Explicit descriptors must agree. Bounds and checksums are validated
+without decoding glyphs. Unused assets stay unbound. Identical alternatives share a binding.
+Competing files keep a selection warning. Variable/CFF2 fonts, collections, web fonts,
+unsupported descriptors and fonts without a Unicode family or Unicode/symbol map are
+omitted. Editors can rewrite fonts on save.
 
 ### Character and paragraph formatting
 
