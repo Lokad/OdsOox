@@ -396,6 +396,48 @@ public sealed class DocumentSettingsTests
     }
 
     [Theory]
+    [InlineData("writer-default.odt", null)]
+    [InlineData("writer-odf13.odt", null)]
+    [InlineData("writer-default.odt", "Times New Roman")]
+    public async Task DeclaredWriterListKeepsItsInheritedWesternFaceEditable(string sourceName, string? localFace)
+    {
+        using var source = Copy(await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "fixtures", "producer", sourceName)));
+        if (localFace is not null)
+        {
+            XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+            XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+            Change(source, "styles.xml", styles =>
+            {
+                var list = Assert.Single(styles.Descendants(style + "style"), item => (string?)item.Attribute(style + "name") == "List");
+                var text = Assert.IsType<XElement>(list.Element(style + "text-properties"));
+                text.SetAttributeValue(fo + "font-family", $"'{localFace}'");
+            });
+        }
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(source, UnsupportedContentHandling.AllowLossy, diagnostics);
+        Assert.Single(diagnostics.Diagnostics, item => item.Message.Contains("StylesNoDefault", StringComparison.Ordinal));
+        using var package = new ZipArchive(new MemoryStream(output));
+        var declarations = TextDocumentConversionTests.Read(package, "word/styles.xml").Root!.Elements(W + "style");
+        string? Value(XElement item, string property) => (string?)item.Element(W + property)?.Attribute(W + "val");
+        var listRole = Assert.Single(declarations, item => Value(item, "name") == "List");
+        var owner = Assert.Single(declarations, item => Value(item, "name") == "Body Text");
+        Assert.Equal((string?)owner.Attribute(W + "styleId"), Value(listRole, "basedOn"));
+        var pPr = Assert.IsType<XElement>(listRole.Element(W + "pPr"));
+        Assert.Null(pPr.Element(W + "numPr"));
+        var spacing = Assert.IsType<XElement>(pPr.Element(W + "spacing"));
+        Assert.Equal("276", (string?)spacing.Attribute(W + "line"));
+        Assert.Equal("auto", (string?)spacing.Attribute(W + "lineRule"));
+        var fonts = Assert.IsType<XElement>(listRole.Element(W + "rPr")?.Element(W + "rFonts"));
+        Assert.Equal(localFace, (string?)fonts.Attribute(W + "ascii"));
+        Assert.Equal(localFace, (string?)fonts.Attribute(W + "hAnsi"));
+        Assert.Equal("NSimSun", (string?)fonts.Attribute(W + "eastAsia"));
+        Assert.Equal("Lucida Sans", (string?)fonts.Attribute(W + "cs"));
+        var listId = (string?)listRole.Attribute(W + "styleId");
+        var body = TextDocumentConversionTests.Read(package, "word/document.xml");
+        Assert.DoesNotContain(body.Descendants(W + "pStyle"), item => (string?)item.Attribute(W + "val") == listId);
+    }
+
+    [Theory]
     [InlineData("writer-default.odt", false, "1.4173in")]
     [InlineData("writer-odf13.odt", true, "1.4173in")]
     [InlineData("writer-odf13.odt", false, "0in")]

@@ -996,6 +996,18 @@ internal sealed class TextStyles : IDisposable
                 Paragraph: { Left: 283, FirstLine: 0, Direction: not ParagraphDirection.RightToLeft, Borders: null } }
             && format.Run.Font is { Length: <= 31 } font && ParagraphFormat(owner).Run.Font == font;
 
+    public bool InheritsWriterListFace(TextStyleDefinition definition, WordStyleFormat format)
+        => writerBodyText is { StylesDocument: true } owner
+            && definition is { StylesDocument: true, Key: { Scope: TextStyleScope.Named, Paragraph: true, Name: "List" },
+                DisplayName: "List", Parent: WriterBodyTextStyle.SourceKey, FontAliases.Latin: null, Patch.Run.Font: null }
+            && WordName(definition) == "List"
+            && definition.Patch.Paragraph == WordStyleFormat.Empty.Paragraph
+            && format is { ControlsLayout: false, ListStyle: null, DefaultOutline: null,
+                Paragraph: { Before: 0, After: 140, LineSpacing: { Value: 276, Rule: WordLineSpacingRule.Auto },
+                    Direction: not ParagraphDirection.RightToLeft, Borders: null },
+                Run.Font: { Length: > 0 and <= 31 } font }
+            && ParagraphFormat(owner).Run.Font == font;
+
     public bool UseWriterStandardFace(TextStyleDefinition? definition, WordStyleFormat format,
         out bool usesStandardAsianFace, out bool usesStandardComplexSize, out bool usesStandardKerning)
     {

@@ -210,6 +210,9 @@ A qualified Writer Caption style follows edits to the parent Western face when a
 conversion or later in the editor. Explicit faces, script-specific faces, caption margins and
 line-number suppression are retained.
 
+A qualified Writer List style follows the Body Text Western face when first applied in the
+editor. Local faces, script-specific faces and the numbered-list format stay independent.
+
 Faces and direct script-specific names carry roman, swiss, modern, script, decorative
 and fixed or variable pitch hints. Direct hints need a name on the same element.
 Matching names merge complementary hints. Conflicts keep the first native hint or
