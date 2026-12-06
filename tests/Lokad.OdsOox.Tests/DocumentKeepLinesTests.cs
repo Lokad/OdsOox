@@ -56,6 +56,38 @@ public sealed class DocumentKeepLinesTests
         Assert.Equal("1", Value(Paragraph(document, "heading"), "keepLines"));
     }
 
+    [Fact]
+    public async Task BodyParagraphInheritsKeepLinesThroughAnUnappliedPlainNamedIntermediate()
+    {
+        const string named = """
+            <style:style style:name="Grandchild" style:family="paragraph" style:parent-style-name="Child"/>
+            <style:style style:name="Deeper" style:family="paragraph" style:parent-style-name="Grandchild"/>
+            """;
+        const string body = """
+            <text:p text:style-name="Grandchild">grandchild</text:p>
+            <text:p text:style-name="Deeper">deeper</text:p>
+            """;
+        using var source = Package(body, "", Styles(Named + named));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var document = Read(zip, "word/document.xml");
+        var owner = Style(styles, "Owner");
+        var intermediate = Style(styles, "Child");
+        var grandchild = Style(styles, "Grandchild");
+        var paragraph = Paragraph(document, "grandchild");
+        Assert.Equal("1", Value(owner, "keepLines"));
+        Assert.Equal(Id(owner), (string?)intermediate.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal(Id(intermediate), (string?)grandchild.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal(Id(grandchild), Value(paragraph, "pStyle"));
+        Assert.Null(Value(intermediate, "keepLines"));
+        Assert.Null(Value(grandchild, "keepLines"));
+        Assert.Null(Value(paragraph, "keepLines"));
+        Assert.Equal("0", Value(paragraph, "widowControl"));
+        Assert.Equal("0", Value(paragraph, "keepNext"));
+        Assert.Equal("1", Value(Style(styles, "Deeper"), "keepLines"));
+        Assert.Equal("1", Value(Paragraph(document, "deeper"), "keepLines"));
+    }
+
     [Theory]
     [InlineData(true, "always", "1")]
     [InlineData(false, "auto", "0")]

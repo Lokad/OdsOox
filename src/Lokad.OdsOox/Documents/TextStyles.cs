@@ -715,11 +715,8 @@ internal sealed class TextStyles : IDisposable
         {
             if (definition.Parent != owner.Key.Name)
             {
-                if (definition.Patch != WordStyleFormat.Empty
-                    || FindNamed(true, definition.Parent) is not { Patch: var bridgePatch } bridge
-                    || bridge.Parent != owner.Key.Name || bridgePatch != WordStyleFormat.Empty)
-                { return false; }
-                bridge.UsesInheritedNamedKeep = true;
+                if (FindPlainNamedKeepIntermediate(definition, owner) is not { } intermediate) { return false; }
+                intermediate.UsesInheritedNamedKeep = true;
             }
             definition.UsesInheritedNamedKeep = true;
         }
@@ -733,11 +730,22 @@ internal sealed class TextStyles : IDisposable
             || !SupportsNamedKeepLines(format)) { return false; }
         if (!ReferenceEquals(definition, owner))
         {
-            if (definition.Parent != owner.Key.Name) { return false; }
+            if (definition.Parent != owner.Key.Name)
+            {
+                if (FindPlainNamedKeepIntermediate(definition, owner) is not { } intermediate) { return false; }
+                intermediate.UsesInheritedNamedKeepLines = true;
+            }
             definition.UsesInheritedNamedKeepLines = true;
         }
         return true;
     }
+
+    private TextStyleDefinition? FindPlainNamedKeepIntermediate(TextStyleDefinition definition, TextStyleDefinition owner) =>
+        definition.Patch == WordStyleFormat.Empty
+        && FindNamed(true, definition.Parent) is { Patch: var patch } intermediate
+        && intermediate.Parent == owner.Key.Name && patch == WordStyleFormat.Empty
+            ? intermediate
+            : null;
 
     public bool UseNamedGridSnap(TextStyleDefinition? definition, WordStyleFormat format, out bool inheritsSpacing)
     {
