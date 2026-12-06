@@ -832,11 +832,11 @@ East Asian locale, East Asian or complex-script face, or absolute complex-script
 remain independent. In left-to-right notes, Word can carry a typed locale to the next
 paragraph and use the shared size for new Arabic text.
 Direct note continuations keep an editable exact or minimum line height from a
-named style that adds only that height. An unnumbered continuation can inherit
-minimum height through one plain named intermediate. An immediate child or a
-named child through that intermediate can have a positive top margin and zero
-bottom margin with contextual spacing off. The first, numbered paragraph keeps
-its direct spacing. New note continuations can inherit the minimum
+named style that adds only that height. A plain named unnumbered continuation
+can inherit either height through one plain named intermediate. A child can keep
+a positive top margin and zero bottom margin with contextual spacing off directly
+or, for minimum height, through that intermediate. The first, numbered paragraph
+keeps its direct spacing. New note continuations can inherit the minimum
 height into an ordinary repeating style under the same rules. Such a successor can keep
 those local margins with one inherited unled absolute left tab and fully inherited
 positive leading, trailing and first-line indents.

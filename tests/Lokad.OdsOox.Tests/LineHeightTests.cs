@@ -758,11 +758,11 @@ public sealed class LineHeightTests
         var paragraphs = story.Elements(W + "p").ToArray();
         Assert.Equal([ownerId, childId], paragraphs.Skip(1).Take(2)
             .Select(p => (string?)p.Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val")));
-        var grandchildLine = rule == "atLeast" ? null : "360";
-        Assert.Equal(["360", null, null, null, "420", grandchildLine, "360", "420", "300", grandchildLine, "420"],
+        var deepMarginLine = rule == "atLeast" ? null : "360";
+        Assert.Equal(["360", null, null, null, "420", null, "360", "420", "300", deepMarginLine, "420"],
             paragraphs.Select(p => Line(p, "line")));
-        Assert.Equal([rule, null, null, null, rule, grandchildLine is null ? null : rule, rule, rule, "auto",
-            grandchildLine is null ? null : rule, rule], paragraphs.Select(p => Line(p, "lineRule")));
+        Assert.Equal([rule, null, null, null, rule, null, rule, rule, "auto",
+            deepMarginLine is null ? null : rule, rule], paragraphs.Select(p => Line(p, "lineRule")));
         Assert.All(paragraphs.Skip(1).Take(3), paragraph => Assert.Single(paragraph.Descendants(W + "br")));
         Assert.Equal((string?)marginChild.Attribute(W + "styleId"),
             (string?)paragraphs[3].Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val"));
