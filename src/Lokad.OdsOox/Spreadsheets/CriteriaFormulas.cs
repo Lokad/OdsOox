@@ -298,6 +298,10 @@ internal sealed partial class OpenFormula
         var columns = IsLocalCriteriaVector(firstArea, out var height)
             && IsLocalCriteriaVector(secondArea, out var secondHeight) && secondHeight == height;
         var bounds = columns ? null : AlignedCriteriaArea(firstArea, secondArea, allowQualified: count);
+        var qualifiedValues = call.Name is ("SUMIFS" or "AVERAGEIFS")
+            && IsDirectLocalCriteriaArea(firstArea) && IsDirectLocalCriteriaArea(secondArea)
+            && DirectCriteriaArea(call.Arguments[0]) is { First.Sheet: { } valueSheet }
+            && !string.Equals(valueSheet, context.Sheet, StringComparison.OrdinalIgnoreCase);
         if (!columns && bounds is null
             || !count && !HasPairedValueArea()
             || ReadBareNumericCriterion(call, offset + 1) is not { } first
@@ -352,7 +356,8 @@ internal sealed partial class OpenFormula
         // A missing operand can lose the native call on Calc reopen.
         var calc = $"IFERROR(AND({CalcRegexAvailable},{calcReferences}),FALSE())";
         var expression = $"IF({calc},{native},{excel})";
-        if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
+        var lengthLimit = qualifiedValues ? MaxFormulaLength - CriteriaExcelSaveLengthAllowance : MaxFormulaLength;
+        if (expression.Length > lengthLimit || !FitsNesting(expression)) { return null; }
         arrayFormula = true;
         var limit = !count && bounds is not null
             ? " A matching area with more than 1,048,576 positions after an edit also returns #VALUE!." : "";
@@ -362,8 +367,9 @@ internal sealed partial class OpenFormula
 
         bool HasPairedValueArea()
         {
-            if (columns) { return IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height; }
-            return IsBoundedAlignedCriteriaArea(firstArea, call.Arguments[0], allowQualified: false);
+            if (columns && !qualifiedValues)
+            { return IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height; }
+            return IsBoundedAlignedCriteriaArea(firstArea, call.Arguments[0], allowQualified: qualifiedValues);
         }
 
         string ReduceArea()

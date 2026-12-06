@@ -749,6 +749,45 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("""SUMIFS(['Manager''s amounts'.D6:.D8];[.B6:.B8];N([.H2]);[.C6:.C8];N([.H3]))""", true)]
+    [InlineData("""AVERAGEIFS(['Manager''s amounts'.B10:.D10];[.B13:.D13];N([.H3]);[.B12:.D12];N([.H2]))""", true)]
+    [InlineData("""SUMIFS(['Manager''s amounts'.K14:.M16];[.B14:.D16];N([.H2]);[.F14:.H16];N([.H3]))""", true)]
+    [InlineData("""AVERAGEIFS(['Manager''s amounts'.K14:.M16];[.F14:.H16];N([.H3]);[.B14:.D16];N([.H2]))""", true)]
+    [InlineData("""SUMIFS(['Manager''s amounts'.K14:.M16];['Foreign keys'.B14:.D16];N([.H2]);[.F14:.H16];N([.H3]))""", false)]
+    [InlineData("""SUMIFS(['Manager''s amounts'.K14:.M16];[.B14:.D16];N(['Foreign keys'.H2]);[.F14:.H16];N([.H3]))""", false)]
+    [InlineData("""AVERAGEIFS(['Manager''s amounts'.K14:.L16];[.F14:.H16];N([.H3]);[.B14:.D16];N([.H2]))""", false)]
+    public async Task CalcKeepsPairedLocalNumericCriteriaAndSeparateForeignValuesLive(string source, bool live)
+    {
+        var cell = SpreadsheetFormulaTests.Cell("of:=" + source, "float", "999");
+        using var input = SpreadsheetFormulaTests.Input(cell, "", "Manager's amounts", "Foreign keys");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var result = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", result.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+        if (!live)
+        {
+            Assert.Null(result.Element(S + "f"));
+            return;
+        }
+
+        Assert.Contains("retains two live numeric equality criteria", Assert.Single(sink.Diagnostics).Message);
+        var formula = Assert.IsType<XElement>(result.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains("ISREF('Manager''s amounts'!", formula.Value);
+        Assert.Contains("ROWS('Manager''s amounts'!", formula.Value);
+        Assert.Contains("_xlfn.REDUCE(", formula.Value);
+        Assert.Contains("ISREF(H2)", formula.Value);
+        Assert.Contains("ISREF(H3)", formula.Value);
+        Assert.True(formula.Value.Length <= 8096);
+    }
+
+    [Theory]
     [InlineData("""[.B2:.B9];N([.H2]);[.C2:.C9];">="&N([.H3])""", true)]
     [InlineData("""[.C2:.C9];"<"&N([.H3]);[.B2:.B9];N([.H2])""", true)]
     [InlineData("""[.B2:.B9];"="&N([.H2]);[.C2:.C9];">="&N([.H3])""", false)]
