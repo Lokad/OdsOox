@@ -376,7 +376,7 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
         const string westernDate = """[$-439]yyyy"-"mm"-"dd""";
         const string westernClock = "\" \"hh\":\"mm\":\"ss.000";
         var expected = selector is null ? westernDate + (timestamp ? westernClock : "") : $@"[$-{selector}]yyyy\-mm\-dd";
-        return AssertIndicGregorianDatePicture(language, country, digit, transliterationCountry, fields, expected, selector is not null, null);
+        return AssertIndicGregorianDatePicture(language, country, digit, transliterationCountry, fields, expected, selector is not null, null, false);
     }
 
     [Theory]
@@ -398,7 +398,7 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
             <number:month {monthAttribute} {Width(paddedMonth)}/><number:text>{separator}</number:text>
             <number:year number:calendar="gregorian" number:style="long"/>
             """;
-        return AssertIndicGregorianDatePicture(language, country, digit, country, fields, expected, qualified, null);
+        return AssertIndicGregorianDatePicture(language, country, digit, country, fields, expected, qualified, null, false);
     }
 
     [Theory]
@@ -409,7 +409,16 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     public Task GujaratiLongMonthNamesRequireTheExactGregorianPicture(string language, string digit, bool paddedDay,
         bool longMonth, string? monthCalendar, bool qualified, string expected)
         => AssertIndicLongMonthPicture(language, digit, paddedDay, longMonth, monthCalendar, expected, qualified,
-            "Excel can spell Gregorian month names differently in this Gujarati date picture.");
+            "Excel can spell Gregorian month names differently in this Gujarati date picture.", false);
+
+    [Theory]
+    [InlineData(false, "gregorian", true, """[$-7000447]d\ mmm\ yyyy""")]
+    [InlineData(true, "gregorian", false, """[$-447]dd" "mmm" "yyyy""")]
+    [InlineData(false, null, false, """[$-447]d" "mmm" "yyyy""")]
+    public Task GujaratiAbbreviatedMonthNamesRequireTheExactNamedGregorianPicture(bool paddedDay,
+        string? monthCalendar, bool qualified, string expected)
+        => AssertIndicLongMonthPicture("gu", "૧", paddedDay, false, monthCalendar, expected, qualified,
+            "Excel can spell Gregorian month names differently in this Gujarati date picture.", true);
 
     [Theory]
     [InlineData(false, true, "gregorian", true, """[$-4000439]d\ mmmm\ yyyy""")]
@@ -419,10 +428,10 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     public Task HindiLongMonthNamesRequireTheExactGregorianPicture(bool paddedDay, bool longMonth, string? monthCalendar,
         bool qualified, string expected)
         => AssertIndicLongMonthPicture("hi", "१", paddedDay, longMonth, monthCalendar, expected, qualified,
-            "Excel can spell Gregorian month names differently in this Hindi date picture.");
+            "Excel can spell Gregorian month names differently in this Hindi date picture.", false);
 
     private static Task AssertIndicLongMonthPicture(string language, string digit, bool paddedDay, bool longMonth,
-        string? monthCalendar, string expected, bool qualified, string monthNameLoss)
+        string? monthCalendar, string expected, bool qualified, string monthNameLoss, bool named)
     {
         static string Width(bool padded) => padded ? "number:style=\"long\"" : "";
         var calendar = monthCalendar is null ? "" : $"number:calendar=\"{monthCalendar}\"";
@@ -431,11 +440,11 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
             <number:month {calendar} {Width(longMonth)} number:textual="true"/><number:text> </number:text>
             <number:year number:calendar="gregorian" number:style="long"/>
             """;
-        return AssertIndicGregorianDatePicture(language, "IN", digit, "IN", fields, expected, qualified, qualified ? monthNameLoss : null);
+        return AssertIndicGregorianDatePicture(language, "IN", digit, "IN", fields, expected, qualified, qualified ? monthNameLoss : null, named);
     }
 
     private static async Task AssertIndicGregorianDatePicture(string language, string country, string digit,
-        string transliterationCountry, string fields, string expected, bool qualified, string? displayLoss)
+        string transliterationCountry, string fields, string expected, bool qualified, string? displayLoss, bool named)
     {
         const string sheet = """
             <table:table table:name="Locale"><table:table-row>
@@ -449,7 +458,7 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
               number:transliteration-country="{transliterationCountry}" number:transliteration-style="short">
               {fields}
             </number:date-style>
-            """, sheet);
+            """, sheet, named);
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
@@ -939,10 +948,13 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     }
 
     private static MemoryStream WithNumberDefinition(string definition, string? content = null)
+        => WithNumberDefinition(definition, content, false);
+
+    private static MemoryStream WithNumberDefinition(string definition, string? content, bool named)
     {
         var styles = $"""
             <office:automatic-styles>
-              {definition}
+              {(named ? "" : definition)}
               <style:style style:name="Cell" style:family="table-cell" style:data-style-name="N"/>
             </office:automatic-styles>
             """;
@@ -951,7 +963,7 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
               <table:table-cell table:style-name="Cell" office:value-type="float" office:value="1234.5678"/>
             </table:table-row></table:table>
             """;
-        return SpreadsheetStyleTests.Package("", styles, content ?? table);
+        return SpreadsheetStyleTests.Package(named ? $"<office:styles>{definition}</office:styles>" : "", styles, content ?? table);
     }
 }
 

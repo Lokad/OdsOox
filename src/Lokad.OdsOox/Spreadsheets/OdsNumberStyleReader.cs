@@ -810,6 +810,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 ((NumberFormatKind.Time, DigitSystem.Devanagari, "439", minuteClock + trailingPeriod or leadingPeriod + minuteClock)
                 or (NumberFormatKind.Time, DigitSystem.Bengali, BengaliBangladeshLocale, minuteClock + trailingPeriod));
             const string indicLongMonth = @"d\ mmmm\ yyyy";
+            const string indicShortMonth = @"d\ mmm\ yyyy";
             var gregorianDate = kind == NumberFormatKind.Date && explicitGregorianOnly && fill is null
                 ? (mainCode, locale) switch
                 {
@@ -817,6 +818,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     ("""dd"/"mm"/"yyyy""", "439" or "445") => @"dd\/mm\/yyyy",
                     ("""d"/"m"/"yyyy""", "447" or BengaliBangladeshLocale) => @"d\/m\/yyyy",
                     ("""d" "mmmm" "yyyy""", "439" or "447") when !chart => indicLongMonth,
+                    ("""d" "mmm" "yyyy""", "447") when !chart && scope == StyleScope.Named => indicShortMonth,
                     _ => null
                 }
                 : null;
@@ -842,7 +844,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 if (gregorianDate is not null)
                 {
                     mainCode = gregorianDate;
-                    if (gregorianDate == indicLongMonth)
+                    if (gregorianDate is indicLongMonth or indicShortMonth)
                     {
                         var language = digits == DigitSystem.Devanagari ? "Hindi" : "Gujarati";
                         context.Unsupported($"Excel can spell Gregorian month names differently in this {language} date picture.");
