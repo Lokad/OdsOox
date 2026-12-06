@@ -57,6 +57,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     public const string UnsupportedFormatProperty = "Conditional, colored or extended number-format properties are not implemented.";
     public const string ThresholdFractionMask = "# ??/??";
     internal const string SaudiArabicIndicFractionLocale = "2000401";
+    internal const string SaudiArabicSingleDigitNegativeMask = "# ?/?";
     internal const string SaudiArabicIndicFractionDisplayLoss =
         "Excel can display a Western zero for suppressed fractions and can round small nonzero values differently in this Arabic-Indic mixed fraction picture.";
     internal const string FixedThirtySecondSignMask = "# ?/32";
@@ -203,6 +204,11 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 {
                     if (nonnegative.Mask != "# ?/16" || definitions.ContainsKey(new(StyleScope.StylesAutomatic, target))) { continue; }
                     displayLoss = "Excel can round exact midpoints differently in this fixed-sixteenth and fixed-thirty-second fraction picture.";
+                }
+                else if (sign is { LocaleId: SaudiArabicIndicFractionLocale, Mask: SaudiArabicSingleDigitNegativeMask })
+                {
+                    if (nonnegative.Mask != ThresholdFractionMask) { continue; }
+                    displayLoss = "Excel can display Western zero and can round or align this asymmetric Arabic-Indic mixed fraction differently.";
                 }
                 else if (sign is not { Mask: "# ???/???", LocaleId: "409" or OdsNumberStyleReader.NetherlandsDutchLocale }
                     || nonnegative.Mask != "# ??/??") { continue; }

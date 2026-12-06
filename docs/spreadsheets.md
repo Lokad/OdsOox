@@ -184,7 +184,7 @@ Sign pairs share picture and locale unless specified.
 | de-DE, es-ES, it-IT, nl-NL | Ungrouped mixed `# ??/??` and `# ?/16`, plus `# ???/???` in es-ES. |
 | en-US, en-GB grouped | `#,##0 ??/??` and `#,##0 ???/???` with optional matching ` ft`, plus fixed `#,##0 ?/8` and `#,##0 ???/100`. |
 | en-US worksheet | `# ??/??` capped at 99 supports blue negative parentheses. Matching named pictures support `value()>=1` with red parentheses below 1. The threshold requires loss permission in differential formats. |
-| ar-SA worksheets with loss permission | Named matching Arabic-Indic `# ??/??` sections keep red parenthesized negatives. Excel can show Western zero or round small nonzero fractions differently. |
+| ar-SA worksheets with loss permission | Named Arabic-Indic `# ??/??` pictures keep red parenthesized negatives with matching widths or one digit each for the negative numerator and denominator. Excel can show Western zero or change fraction alignment or rounding. |
 | en-US, nl-NL worksheets | Cap 99 for nonnegative values and 999 for red negatives. Loss permission in differential formats. |
 | Fully zero-filled numerators | Two or three digits in mixed and improper en-US, en-GB and fr-FR, or grouped en-US and en-GB. Matching ` ft` in two-digit grouped English or ungrouped mixed British and French pictures. |
 | Worksheet pairs with loss permission | Red parentheses in it-IT improper `??/??` and de-DE grouped `#,##0 ??/??` capped at 99. Named en-US pairs use fixed sixteenths for nonnegative values and red thirty-seconds for negatives. |

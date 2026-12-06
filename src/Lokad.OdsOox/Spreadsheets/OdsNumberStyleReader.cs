@@ -340,7 +340,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             var worksheetUsNumber = signProfile && locale == UsEnglishLocale && kind == NumberFormatKind.Number;
                             var standalone = worksheetUsNumber && tokens.Count == 0 && !omittedFields
                                 && volatileDiagnostic is null && signMaps == 0 && signColors == 0 && context.WarningsReported == initialWarnings;
-                            var fraction = ReadFraction(xml, worksheetUsNumber, standalone,
+                            var saudiRedFraction = arabicFractionSignProfile && sectionColor == NumberSectionColor.Red
+                                && tokens.Count == 1 && tokens[0].Code == "\"(\"";
+                            var fraction = ReadFraction(xml, worksheetUsNumber, standalone, saudiRedFraction,
                                 out blankWholeFraction, out pendingZeroDenominator, out var fractionGrouping);
                             var namedFractionOnly = locale == FrenchLocale
                                 || SpreadsheetNumberFormats.IsNamedRegionalGroupedOptionalFraction(locale, fraction)
@@ -358,6 +360,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                                     || locale == UsEnglishLocale && scope == StyleScope.Named
                                         && fraction == SpreadsheetNumberFormats.FixedThirtySecondSignMask
                                     || fractionDisplayLoss
+                                    || saudiRedFraction && fraction == SpreadsheetNumberFormats.SaudiArabicSingleDigitNegativeMask
                                     || IsGroupedSignFraction(fraction)
                                     || englishSignLocale && fraction is ("#,##0 00/??" or "#,##0 000/???" or "#,##0 ?/8" or "#,##0 ???/100")))
                             { signMask = fraction; }
@@ -1152,8 +1155,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             }
             if ((namedSwedishKrona || namedKoreanWon) && (signMaps != 0 || fill is not null)) { return null; }
             if (signMask is null || numericFields != 1) { return ReadStandaloneZeroSection(); }
-            if (arabicFractionSignProfile && (signMask != SpreadsheetNumberFormats.ThresholdFractionMask || fill is not null
-                || (signMaps == 0 ? volatileDiagnostic is null : sectionColor != NumberSectionColor.Red))) { return null; }
+            if (arabicFractionSignProfile && (fill is not null || (signMaps == 0
+                ? signMask != SpreadsheetNumberFormats.ThresholdFractionMask || volatileDiagnostic is null
+                : signMask is not (SpreadsheetNumberFormats.ThresholdFractionMask or SpreadsheetNumberFormats.SaudiArabicSingleDigitNegativeMask)
+                    || sectionColor != NumberSectionColor.Red))) { return null; }
             var signLocale = arabicFractionSignProfile ? SpreadsheetNumberFormats.SaudiArabicIndicFractionLocale : locale;
             // These pictures are qualified only as red negative mapped branches.
             if ((locale == NetherlandsDutchLocale && signMask == "# ???/???"
@@ -1533,7 +1538,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         && xml.Reader.GetAttribute("zeros-numerator-digits", Loext) is null
         && xml.FirstUnsupportedAttribute(ExtendedFractionAttributes) is null;
 
-    private string ReadFraction(XmlPart xml, bool worksheetUsNumber, bool standalone,
+    private string ReadFraction(XmlPart xml, bool worksheetUsNumber, bool standalone, bool saudiRedFraction,
         out bool blankWhole, out (string First, string? Second)? pendingZeroDenominator, out bool grouping)
     {
         var integers = xml.Reader.GetAttribute("min-integer-digits", Number);
@@ -1564,6 +1569,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 && zeroNumerator >= 0 && zeroNumerator <= numerator);
         var redundantFixedWidth = worksheetNumerator && fixedValue is not null && maximumValue is null
             && maximumNumeratorMatchesMinimum && zeroNumeratorValue is null;
+        var redundantSaudiWidth = saudiRedFraction && worksheetNumerator && fixedValue is null && maximumValue == "9"
+            && integers is not null && minimumIntegers == 0 && numerator == 1 && denominatorValue is not null && denominator == 1
+            && maximumNumeratorMatchesMinimum && zeroNumeratorValue is null && !grouping;
         var alignedFixed = fixedValue == "16" && maximumValue is null && denominatorValue is null && numerator == 2;
         var alignedVariable = fixedValue is null && denominatorValue is not null && numerator is 2 or 3 && denominator == numerator
             && maximumDigits.Length == denominator && maximumDigits.IndexOfAnyExcept('9') < 0;
@@ -1597,7 +1605,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         if (!fullZeroDenominator)
         {
             xml.CheckAttributes(blankWhole ? BlankIntegerFractionAttributes
-                : extendedDigits || redundantFixedWidth ? ExtendedFractionAttributes : FractionAttributes);
+                : extendedDigits || redundantFixedWidth || redundantSaudiWidth ? ExtendedFractionAttributes : FractionAttributes);
         }
         string divisor;
         if (fixedValue is not null)

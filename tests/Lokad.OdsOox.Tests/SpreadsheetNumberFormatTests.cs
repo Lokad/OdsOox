@@ -3498,7 +3498,11 @@ public sealed class SpreadsheetNumberFormatTests
         Assert.All(cells, cell => Assert.Equal(code, Code(zip, cell)));
     }
 
+    private const string SingleDigitMixedFractionSignField =
+        """<number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:max-denominator-value="9"/>""";
+
     [Theory]
+    [InlineData(true, SingleDigitMixedFractionSignField, "#ff0000", "SA", true, """[$-2000401]# ??/??;[RED][$-2000401]\(# ?/?\)""")]
     [InlineData(true, MixedFractionSignField, "#ff0000", "SA", true, """[$-2000401]# ??/??;[RED][$-2000401]\(# ??/??\)""")]
     [InlineData(false, MixedFractionSignField, "#ff0000", "SA", false, "[$-2010401]\"(\"# ??/??\")\"")]
     [InlineData(true, FixedFractionSignField, "#ff0000", "SA", false, "[$-2010401]\"(\"# ?/16\")\"")]
@@ -3508,7 +3512,9 @@ public sealed class SpreadsheetNumberFormatTests
     public async Task NamedSaudiArabicMixedFractionsKeepOnlyMatchingRedNumeralSections(bool named, string negative,
         string color, string country, bool qualified, string expected)
     {
-        const string message = "Excel can display a Western zero for suppressed fractions and can round small nonzero values differently in this Arabic-Indic mixed fraction picture.";
+        var message = negative == SingleDigitMixedFractionSignField
+            ? "Excel can display Western zero and can round or align this asymmetric Arabic-Indic mixed fraction differently."
+            : "Excel can display a Western zero for suppressed fractions and can round small nonzero values differently in this Arabic-Indic mixed fraction picture.";
         var styles = AsymmetricFractionStyles(negative, MixedFractionSignField, color, "ar", country)
             .Replace($"number:country=\"{country}\"",
                 $"""
