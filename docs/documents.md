@@ -920,8 +920,8 @@ as a separate review. Other attachments need loss permission to omit earlier his
 
 With loss permission, a hyperlink containing only the three revision markers can retain
 the deleted link and both attributions when its destination and link styles match the
-historical link. The deleted link can contain plain text or one or two sibling named
-text spans. On DOCX reopen, Writer can extend the destination
+historical link. Its content can combine plain text, spaces and sibling named text
+spans. On DOCX reopen, Writer can extend the destination
 to following text after accepting the deletion and drop the restored link and formatting
 in a footnote. Word can review the earlier insertion in separate fragments.
 An interior deletion point can also keep a live named span on each side.

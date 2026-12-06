@@ -6,6 +6,7 @@ namespace Lokad.OdsOox;
 
 internal sealed record RevisionAttribution(string Author, string Date);
 internal enum WrappedLinkDeletion { None, EntireLink, Interior }
+internal enum StackedDeletionSupport { None, Supported, TwoNamedSpans, MixedLinkRuns }
 internal readonly record struct WordRunHistory(WordRevision Revision, WordRunFormat Font, string Style, bool ComplexScript)
 {
     public bool StyleOnly { get; init; }
@@ -17,7 +18,7 @@ internal sealed class RevisionSource(string name, string kind, RevisionAttributi
     public RevisionAttribution? Attribution { get; } = attribution;
     public DeletedParagraphs? Deletion { get; set; }
     public RevisionAttribution? PriorInsertion { get; set; }
-    public bool WrappedDeletionHasTwoNamedSpans { get; set; }
+    public StackedDeletionSupport WrappedBody { get; set; }
     public RevisionSource? PriorFormatting { get; set; }
     public bool StyleOnlyHistory { get; set; }
     public int PointUses { get; set; }
@@ -678,7 +679,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                                 is not StackedDeletionSupport.None and var support)
                         {
                             source.PriorInsertion = insertion;
-                            source.WrappedDeletionHasTwoNamedSpans = support == StackedDeletionSupport.TwoNamedSpans;
+                            source.WrappedBody = support;
                             Admit(512);
                             (wrappedDeletions ??= []).Add(candidate.Position, (source, candidate.Extent));
                         }
@@ -877,7 +878,6 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
     }
 
     private enum StackedDeletionBody { Plain, PlainOrStyled, WrappedLink, StyledFormatting }
-    private enum StackedDeletionSupport { None, Supported, TwoNamedSpans }
 
     private async Task<StackedDeletionSupport> ReadStackedDeletionAsync(DeletedParagraphs body, StackedDeletionBody kind, DocumentLinks links,
         DocumentLinks.HistoryLink wrapped = default)
@@ -910,23 +910,67 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             || reader.IsEmptyElement || !links.IsStackedHistoryLink(xml) || DocumentLinks.HistoryLink.From(xml) != wrapped)
         { return StackedDeletionSupport.None; }
         var linkDepth = reader.Depth;
-        if (!await xml.ReadAsync().ConfigureAwait(false)) { return StackedDeletionSupport.None; }
         var spans = 0;
-        if (reader.Depth == linkDepth + 1 && IsNamedTextSpan(xml))
+        var directText = false;
+        var hasText = false;
+        var extended = false;
+        while (await xml.ReadAsync().ConfigureAwait(false))
         {
-            do
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == linkDepth)
             {
-                if (!await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false) || !await xml.ReadAsync().ConfigureAwait(false))
-                { return StackedDeletionSupport.None; }
-            } while (++spans < 2 && reader.Depth == linkDepth + 1 && IsNamedTextSpan(xml));
-            if (reader.NodeType != XmlNodeType.EndElement || reader.Depth != linkDepth) { return StackedDeletionSupport.None; }
+                if (!hasText || !await xml.ReadAsync().ConfigureAwait(false) ||
+                    reader.NodeType != XmlNodeType.EndElement || reader.Depth != depth) { break; }
+                if (extended || spans > 2 || spans > 0 && directText) { return StackedDeletionSupport.MixedLinkRuns; }
+                return spans == 2 ? StackedDeletionSupport.TwoNamedSpans : StackedDeletionSupport.Supported;
+            }
+            if (reader.Depth != linkDepth + 1) { break; }
+            if (IsNamedTextSpan(xml))
+            {
+                if (await ReadWrappedNamedSpanAsync(xml).ConfigureAwait(false) is not { } span) { break; }
+                if (spans < 3) { spans++; }
+                hasText |= span.Text;
+                extended |= span.Spaces || !span.Text;
+            }
+            else if (IsInlineSpace(xml)) { extended = true; }
+            else if (IsHistoryText(reader.NodeType))
+            {
+                directText = true;
+                if (!hasText) { hasText = await ReadNonWhitespaceAsync(xml).ConfigureAwait(false); }
+            }
+            else if (reader.NodeType is not (XmlNodeType.Comment or XmlNodeType.ProcessingInstruction)) { break; }
         }
-        else if (!await ReadPlainDeletedTextBodyAsync(xml, linkDepth).ConfigureAwait(false))
-        { return StackedDeletionSupport.None; }
-        if (!await xml.ReadAsync().ConfigureAwait(false) || reader.NodeType != XmlNodeType.EndElement || reader.Depth != depth)
-        { return StackedDeletionSupport.None; }
-        return spans == 2 ? StackedDeletionSupport.TwoNamedSpans : StackedDeletionSupport.Supported;
+        return StackedDeletionSupport.None;
     }
+
+    private static async Task<(bool Text, bool Spaces)?> ReadWrappedNamedSpanAsync(XmlPart xml)
+    {
+        var reader = xml.Reader;
+        var depth = reader.Depth;
+        var hasContent = false;
+        var hasText = false;
+        var spaces = false;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
+            { return hasContent ? (hasText, spaces) : null; }
+            if (reader.Depth != depth + 1) { break; }
+            if (IsInlineSpace(xml)) { hasContent = spaces = true; }
+            else if (IsHistoryText(reader.NodeType))
+            {
+                hasContent = true;
+                if (!hasText) { hasText = await ReadNonWhitespaceAsync(xml).ConfigureAwait(false); }
+            }
+            else if (reader.NodeType is not (XmlNodeType.Comment or XmlNodeType.ProcessingInstruction)) { break; }
+        }
+        return null;
+    }
+
+    private static bool IsHistoryText(XmlNodeType kind)
+        => kind is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace;
+
+    internal static bool IsInlineSpace(XmlPart xml)
+        => xml.Is(OdfPackage.Text, "s") && xml.Reader.IsEmptyElement
+            && xml.FirstUnsupportedAttribute((OdfPackage.Text, "c")) is null;
 
     private static async Task<bool> ReadStyledInsertionHistoryAsync(XmlPart xml, DocumentLinks links)
     {

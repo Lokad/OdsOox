@@ -331,11 +331,11 @@ internal sealed class DocumentLinks : IDisposable
                         }
                         else if (!crossing.Wrapped && crossing.Start is not null && xml.Is(OdfPackage.Text, "s"))
                         { liveCrossing = crossing with { AdjacentStart = false }; }
-                        else if ((crossing.Start is null || crossing.Wrapped && !crossing.HasText || crossing.AdjacentStart) && IsNamedTextSpan(xml))
+                        else if ((crossing.Start is null || crossing.Wrapped && !crossing.HasText || crossing.AdjacentStart) && DocumentRevisions.IsNamedTextSpan(xml))
                         { liveSpan = new(crossing.Start is null ? LiveSpanKind.Start : LiveSpanKind.Tail); }
                         else { liveCrossing = null; }
                     }
-                    else if (liveChangeMarks == 1 && liveCrossing is { Wrapped: true, HasTrailingText: false } && IsNamedTextSpan(xml))
+                    else if (liveChangeMarks == 1 && liveCrossing is { Wrapped: true, HasTrailingText: false } && DocumentRevisions.IsNamedTextSpan(xml))
                     { liveSpan = new(LiveSpanKind.Gap); }
                 }
                 var kind = Child(parent, reader.NamespaceURI, reader.LocalName);
@@ -441,7 +441,7 @@ internal sealed class DocumentLinks : IDisposable
                 if (formattedSpanDepth >= 0) { formattedCrossingElements = -1; }
                 else if (parent == Grammar.DeletedParagraph && formattedCrossingElements >= 0)
                 {
-                    if (formattedCrossingElements is 0 or 2 && IsNamedTextSpan(xml))
+                    if (formattedCrossingElements is 0 or 2 && DocumentRevisions.IsNamedTextSpan(xml))
                     {
                         formattedCrossingElements++;
                         formattedSpanDepth = reader.Depth;
@@ -646,8 +646,7 @@ internal sealed class DocumentLinks : IDisposable
                 }
                 else if (reader.Depth == depth + 2 && reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
                 { spanHasText = true; }
-                else if (!(reader.Depth == depth + 2 && reader.IsEmptyElement && xml.Is(OdfPackage.Text, "s")
-                    && xml.FirstUnsupportedAttribute((OdfPackage.Text, "c")) is null))
+                else if (!(reader.Depth == depth + 2 && DocumentRevisions.IsInlineSpace(xml)))
                 { Active = false; }
                 return false;
             }
@@ -657,7 +656,7 @@ internal sealed class DocumentLinks : IDisposable
                 return markers == 3 && leadingSpan == trailingSpan && Change is not null;
             }
             if (reader.Depth == depth + 1 && (markers == 0 && !leadingSpan || markers == 3 && leadingSpan && !trailingSpan)
-                && IsNamedTextSpan(xml))
+                && DocumentRevisions.IsNamedTextSpan(xml))
             {
                 leadingSpan |= markers == 0;
                 trailingSpan |= markers == 3;
@@ -691,11 +690,10 @@ internal sealed class DocumentLinks : IDisposable
             var direct = reader.Depth == paragraphDepth + 1;
             if (reader.NodeType == XmlNodeType.Element)
             {
-                if (direct && IsNamedTextSpan(xml))
+                if (direct && DocumentRevisions.IsNamedTextSpan(xml))
                 { span = true; spanHasText = false; }
                 else if (!(direct && IsBookmarkToken(xml) && reader.IsEmptyElement)
-                    && !(xml.Is(OdfPackage.Text, "s") && reader.IsEmptyElement
-                        && xml.FirstUnsupportedAttribute((OdfPackage.Text, "c")) is null))
+                    && !DocumentRevisions.IsInlineSpace(xml))
                 { valid = false; }
             }
             else if (reader.NodeType == XmlNodeType.EndElement && direct && span)
@@ -747,7 +745,7 @@ internal sealed class DocumentLinks : IDisposable
             var direct = reader.Depth == paragraphDepth + 1;
             if (reader.NodeType == XmlNodeType.Element)
             {
-                if (direct && span == SpanContent.Outside && spanCount < 4 && IsNamedTextSpan(xml))
+                if (direct && span == SpanContent.Outside && spanCount < 4 && DocumentRevisions.IsNamedTextSpan(xml))
                 {
                     spanCount++;
                     span = SpanContent.Empty;
@@ -826,11 +824,6 @@ internal sealed class DocumentLinks : IDisposable
             return reader.NodeType is XmlNodeType.EndElement or XmlNodeType.Comment or XmlNodeType.ProcessingInstruction ? this : null;
         }
     }
-
-    private static bool IsNamedTextSpan(XmlPart xml)
-        => xml.Is(OdfPackage.Text, "span") && !xml.Reader.IsEmptyElement
-            && xml.Reader.GetAttribute("style-name", OdfPackage.Text) is { Length: > 0 }
-            && xml.FirstUnsupportedAttribute((OdfPackage.Text, "style-name")) is null;
 
     private static string? ReadWriterHelper(XmlPart xml)
         => xml.Is(OdfPackage.Text, "bookmark") && xml.Reader.IsEmptyElement
