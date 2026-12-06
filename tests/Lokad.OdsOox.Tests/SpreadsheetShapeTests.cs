@@ -115,12 +115,24 @@ public sealed class SpreadsheetShapeConversionTests
     [InlineData(true, "25%", true)]
     [InlineData(true, "99%", true)]
     [InlineData(true, "100%", false)]
-    public async Task CalcRectangleGradientKeepsOnlyMatchedFullEndpointPaint(bool matchingInsertion, string border, bool supported)
+    public Task CalcRectangleGradientKeepsOnlyMatchedFullEndpointPaint(bool matchingInsertion, string border, bool supported)
+        => AssertCalcShapeGradientAsync("rect", matchingInsertion, border, "", supported);
+
+    [Theory]
+    [InlineData(true, "0%", "", true)]
+    [InlineData(false, "0%", "", false)]
+    [InlineData(true, "25%", "", false)]
+    [InlineData(true, "0%", "Label", false)]
+    public Task CalcEllipseGradientKeepsOnlyMatchedBorderlessPaint(bool matchingInsertion, string border, string label, bool supported)
+        => AssertCalcShapeGradientAsync("ellipse", matchingInsertion, border, label, supported);
+
+    private static async Task AssertCalcShapeGradientAsync(string shape, bool matchingInsertion, string border, string label, bool supported)
     {
         const string draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
         const string loext = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
         const string svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
         var insertion = matchingInsertion ? "Accent" : "Different";
+        var text = shape == "ellipse" ? $"<text:p>{label}</text:p>" : "";
         using var bare = SpreadsheetStyleTests.Package($"""
             <office:styles xmlns:draw="{draw}" xmlns:loext="{loext}" xmlns:svg="{svg}">
               <draw:gradient draw:name="Accent" draw:style="linear" draw:start-color="#eb1a3d" draw:end-color="#0938d0"
@@ -141,7 +153,7 @@ public sealed class SpreadsheetShapeConversionTests
             """, $"""
             <table:table table:name="Shapes" xmlns:draw="{draw}" xmlns:svg="{svg}">
               <table:shapes>
-                <draw:rect draw:style-name="Rectangle" draw:text-style-name="Insertion" svg:width="4cm" svg:height="2cm"/>
+                <draw:{shape} draw:style-name="Rectangle" draw:text-style-name="Insertion" svg:width="4cm" svg:height="2cm">{text}</draw:{shape}>
               </table:shapes>
               <table:table-column/><table:table-row/>
             </table:table>
@@ -166,6 +178,7 @@ public sealed class SpreadsheetShapeConversionTests
         using var zip = new ZipArchive(lossy, ZipArchiveMode.Read, true);
         var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
         var a = SpreadsheetImageTests.A;
+        Assert.Equal(shape, (string?)Assert.Single(drawing.Descendants(a + "prstGeom")).Attribute("prst"));
         if (!supported)
         {
             Assert.Empty(drawing.Descendants(a + "gradFill"));

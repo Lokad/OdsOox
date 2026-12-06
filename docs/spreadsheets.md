@@ -1334,6 +1334,8 @@ fixed worksheet rectangle when Calc saved matching drawing and insertion
 paint. The colors and angle remain editable. A whole-percent flat fill border
 below 100% becomes the first stop position. The independent border setting,
 named gradient palette and reusable insertion paint are omitted and diagnosed.
+A full, fixed worksheet ellipse without a label also keeps this editable fill
+when the gradient has no flat fill border.
 
 With loss permission, automatic labels on fixed, opaque, ungrouped worksheet
 rectangles can use the native fill-dependent text color. Explicit label RGB

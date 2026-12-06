@@ -109,6 +109,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private Dictionary<string, DrawingLinearGradient?>? linearGradients;
     private bool reportedLinearGradient;
     private bool reportedLinearGradientBorder;
+    private bool reportedLinearEllipseGradient;
     private readonly IMemoryReservation reservation;
     private readonly Dictionary<StyleKey, Definition> definitions = [];
     private bool defaultHasActiveRasterColor;
@@ -227,7 +228,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         if (!gradients.TryAdd(name, gradient)) { gradients[name] = null; }
     }
 
-    public DrawingLinearGradient? MatchRectangleGradient(string? graphic, string? paragraph)
+    public DrawingLinearGradient? MatchShapeGradient(string? graphic, string? paragraph)
     {
         if (linearGradients is null || graphic is null || paragraph is null
             || !definitions.TryGetValue(new(StyleFamily.Graphic, StyleScope.ContentAutomatic, graphic), out var drawing)
@@ -239,8 +240,15 @@ internal sealed class SpreadsheetStyles : IDisposable
         return linearGradients.GetValueOrDefault(name);
     }
 
-    public void ReportLinearGradient(bool hasBorder)
+    public void ReportLinearGradient(bool hasBorder, bool ellipse)
     {
+        if (ellipse)
+        {
+            if (reportedLinearEllipseGradient) { return; }
+            context.Unsupported("The editable worksheet ellipse retains its linear gradient stops and angle. The named gradient palette and reusable insertion paint are omitted.");
+            reportedLinearEllipseGradient = true;
+            return;
+        }
         if (hasBorder)
         {
             if (reportedLinearGradientBorder) { return; }

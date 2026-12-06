@@ -588,14 +588,17 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             if (end is null && (width is null || height is null))
             { context.Unsupported("A drawing shape requires explicit dimensions or cell endpoints; the shape is omitted."); return null; }
             var format = style.Shape;
-            if (source == "rect" && !grouped && column == 0 && end is null && transformText is null && radius is null or 0
+            var gradientRectangle = source == "rect" && radius is null or 0;
+            var gradientEllipse = source == "ellipse" && !partial && paragraphs is [] or [{ Text.Length: 0 }];
+            if ((gradientRectangle || gradientEllipse) && !grouped && column == 0 && end is null && transformText is null
                 && width is > 0 && height is > 0 && paragraphs.Count <= 1
                 && (firstParagraphStyle is null || firstParagraphStyle == paragraphStyle)
                 && format is { Fill: "gradient", FillOpacity: null or 100000 }
-                && styles.MatchRectangleGradient(graphicStyle, paragraphStyle) is { } gradient)
+                && styles.MatchShapeGradient(graphicStyle, paragraphStyle) is { } gradient
+                && (!gradientEllipse || gradient.StartPosition == 0))
             {
                 format = format with { LinearGradient = gradient };
-                styles.ReportLinearGradient(gradient.StartPosition != 0);
+                styles.ReportLinearGradient(gradient.StartPosition != 0, gradientEllipse);
             }
             var autoGrowHeight = textBox && !grouped && column == 0 && end is null && width is > 0 && height is > 0
                 && !relativeSize && transformText is null && !explicitBoxSizing && !style.HasUnsupportedTextBoxSizing
