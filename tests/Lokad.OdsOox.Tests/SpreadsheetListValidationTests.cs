@@ -196,6 +196,57 @@ public sealed class SpreadsheetListValidationTests
     }
 
     [Theory]
+    [InlineData("$Entry.$B$2", false, true)]
+    [InlineData("$Source.$B$2", false, true)]
+    [InlineData("$Source.$B$2:.$B$2", false, true)]
+    [InlineData("$Source.$B$2:.$B$3", false, false)]
+    [InlineData("$Source.B2", false, false)]
+    [InlineData("$Source.$B$2", true, false)]
+    public async Task SortedWorkbookNameRequiresAnUnshadowedFixedSingleCell(string address, bool shadowed, bool supported)
+    {
+        using var sortedSource = Source("sort-ascending");
+        if (!supported)
+        {
+            var refusal = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(sortedSource));
+            Assert.Equal(ConversionFailure.UnsupportedContent, refusal.Failure);
+            Assert.Equal("Sorted validation-list presentation is not mapped; original list order is retained.", refusal.Diagnostic.Message);
+            return;
+        }
+
+        using var unsortedSource = Source("unsorted");
+        using var sorted = await SpreadsheetFormulaTests.Convert(sortedSource);
+        using var unsorted = await SpreadsheetFormulaTests.Convert(unsortedSource);
+        Assert.Equal(unsorted.ToArray(), sorted.ToArray());
+        await SpreadsheetFormulaTests.Validate(sorted);
+
+        using var zip = new ZipArchive(sorted, ZipArchiveMode.Read, true);
+        var validation = SpreadsheetValidationTests.Single(zip);
+        Assert.Equal("0", (string?)validation.Attribute("showDropDown"));
+        Assert.Equal("'Entry'!_OdsOox.ValidationRange1", validation.Element(S + "formula1")?.Value);
+        Assert.Contains(Read(zip, "xl/workbook.xml").Descendants(S + "definedName"),
+            name => (string?)name.Attribute("name") == "Choices");
+        Assert.Equal(2, Read(zip, "xl/workbook.xml").Descendants(S + "sheet").Count());
+
+        MemoryStream Source(string mode)
+        {
+            var rule = Rule("of:cell-content-is-in-list(Choices)",
+                $"table:base-cell-address=\"$Entry.$A$1\" table:display-list=\"{mode}\"", "");
+            var global = Formulas(address);
+            var local = shadowed ? Formulas("$Source.$C$2") : "";
+            var row = "<table:table-row>" + Cell + "</table:table-row>";
+            var other = "<table:table table:name=\"Source\"><table:table-row><table:table-cell/></table:table-row>"
+                + local + "</table:table>";
+            return SpreadsheetStyleTests.Package("", "",
+                "<table:content-validations>" + rule + "</table:content-validations>"
+                + SpreadsheetValidationTests.Table(row) + other + global);
+        }
+
+        static string Formulas(string range) => "<table:named-expressions>"
+            + $"<table:named-range table:name=\"Choices\" table:base-cell-address=\"$Entry.$A$1\" table:cell-range-address=\"{range}\"/>"
+            + "</table:named-expressions>";
+    }
+
+    [Theory]
     [InlineData("[.$E$1:.$E$6]", "")]
     [InlineData("[.$E1:.$E$1]", "table:base-cell-address=\"$Entry.$A$1\"")]
     [InlineData("[.$E1:.$E$1]", "")]

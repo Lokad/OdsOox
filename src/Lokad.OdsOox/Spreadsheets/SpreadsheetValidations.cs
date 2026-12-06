@@ -120,7 +120,10 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         }
         if (displayList is not (null or "none" or "unsorted" or "sort-ascending")) { context.Invalid("The validation list-display mode is invalid."); }
         if (condition?.Type == "list" && displayList == "sort-ascending"
-            && condition.First is not ReferencedValidationOperand { Source: ReferencedValidationSource { IsDirectSingleCellList: true } })
+            && condition.First is not ReferencedValidationOperand { Source: ReferencedValidationSource { IsDirectSingleCellList: true } }
+            && (condition.First is not ReferencedValidationOperand
+                { Source: ReferencedValidationSource { Kind: ValidationFormulaKind.ListReference, Scoped: true, Expression: { } singleName } }
+                || !formulas.IsUnshadowedFixedValidationCell(singleName)))
         { context.Unsupported("Sorted validation-list presentation is not mapped; original list order is retained."); }
         xml.CheckAttributes((Table, "name"), (Table, "condition"), (Table, "base-cell-address"),
             (Table, "allow-empty-cell"), (Table, "display-list"));

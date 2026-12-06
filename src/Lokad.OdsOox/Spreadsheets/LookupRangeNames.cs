@@ -249,6 +249,11 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         return entries?.GetValueOrDefault(name).Dependency;
     }
 
+    public bool IsUnshadowedFixedValidationCell(string name)
+        => global.TryGetValue(name, out var binding) && !HasLocalName(name)
+            && binding.FixedRangeSheet is { } sheet
+            && binding.Range.Bounds is { Rows: 1, Columns: 1 } && ContainsWorksheet(sheet);
+
     public bool IsUnshadowedFixedValidationVector(string name, string? caller)
     {
         if (!global.TryGetValue(name, out var binding) || HasLocalName(name)) { return false; }
