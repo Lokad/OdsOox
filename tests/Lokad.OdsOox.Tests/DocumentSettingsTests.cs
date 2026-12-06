@@ -322,6 +322,8 @@ public sealed class DocumentSettingsTests
     [InlineData("writer-default.odt", true, false)]
     [InlineData("writer-odf13.odt", true, true)]
     [InlineData("writer-odf13.odt", false, false)]
+    [InlineData("writer-default.odt", false, false)]
+    [InlineData("writer-default.odt", false, true)]
     public async Task AppliedWriterCaptionKeepsItsInheritedWesternFaceEditable(string sourceName, bool applied, bool localFace)
     {
         using var source = Copy(await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "fixtures", "producer", sourceName)));
@@ -330,19 +332,25 @@ public sealed class DocumentSettingsTests
         XNamespace text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
         XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
         const string role = "Caption", direct = "ExplicitCaptionFace";
-        Change(source, "styles.xml", styles =>
+        if (applied || localFace)
         {
-            var named = Assert.Single(styles.Descendants(office + "styles"));
-            var caption = Assert.Single(named.Elements(style + "style"), item => (string?)item.Attribute(style + "name") == role);
-            if (localFace)
+            Change(source, "styles.xml", styles =>
             {
-                var properties = Assert.IsType<XElement>(caption.Element(style + "text-properties"));
-                properties.SetAttributeValue(fo + "font-family", "'Liberation Serif'");
-            }
-            named.Add(new XElement(style + "style", new XAttribute(style + "name", direct),
-                new XAttribute(style + "family", "text"),
-                new XElement(style + "text-properties", new XAttribute(fo + "font-family", "'Times New Roman'"))));
-        });
+                var named = Assert.Single(styles.Descendants(office + "styles"));
+                if (localFace)
+                {
+                    var caption = Assert.Single(named.Elements(style + "style"), item => (string?)item.Attribute(style + "name") == role);
+                    var properties = Assert.IsType<XElement>(caption.Element(style + "text-properties"));
+                    properties.SetAttributeValue(fo + "font-family", "'Liberation Serif'");
+                }
+                if (applied)
+                {
+                    named.Add(new XElement(style + "style", new XAttribute(style + "name", direct),
+                        new XAttribute(style + "family", "text"),
+                        new XElement(style + "text-properties", new XAttribute(fo + "font-family", "'Times New Roman'"))));
+                }
+            });
+        }
         if (applied)
         {
             Change(source, "content.xml", content => Assert.Single(content.Descendants(office + "text")).Add(
@@ -361,12 +369,11 @@ public sealed class DocumentSettingsTests
         Assert.Equal("1", Value(format, "suppressLineNumbers"));
         Assert.Equal("120", (string?)format.Element(W + "spacing")?.Attribute(W + "before"));
         Assert.Equal("120", (string?)format.Element(W + "spacing")?.Attribute(W + "after"));
-        var western = localFace ? "Liberation Serif" : applied ? null : "Times New Roman";
+        var western = localFace ? "Liberation Serif" : null;
         Assert.Equal(western, Font(namedCaption, "ascii"));
         Assert.Equal(western, Font(namedCaption, "hAnsi"));
         Assert.Equal("NSimSun", Font(namedCaption, "eastAsia"));
         Assert.Equal("Lucida Sans", Font(namedCaption, "cs"));
-        if (!applied) { return; }
         XElement Parent(XElement roleStyle) => Assert.Single(declarations,
             item => (string?)item.Attribute(W + "styleId") == Value(roleStyle, "basedOn"));
         var owner = Parent(namedCaption);
@@ -380,6 +387,7 @@ public sealed class DocumentSettingsTests
         var runs = TextDocumentConversionTests.Read(package, "word/document.xml").Descendants(W + "p")
             .Where(item => item.Element(W + "pPr") is { } properties && Value(properties, "pStyle") == roleId)
             .SelectMany(item => item.Elements(W + "r"));
+        if (!applied) { Assert.Empty(runs); return; }
         XElement ForText(string value) => Assert.Single(runs, run => ((string?)run.Element(W + "t"))?.Contains(value, StringComparison.Ordinal) == true);
         Assert.Equal(western, Font(ForText("Inherited caption"), "ascii"));
         Assert.Equal("Times New Roman", Font(ForText("Explicit same caption face"), "ascii"));

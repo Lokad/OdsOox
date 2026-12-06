@@ -206,8 +206,9 @@ paragraphs, unstyled East Asian runs inherit their face from Normal and keep the
 script-specific size. Writer can retain the original East Asian face and the Latin
 run size for Han typed inside a Latin run.
 
-Applied Writer Caption paragraphs can follow edits to the parent Western face.
-Explicit faces, script-specific faces, caption margins and line-number suppression are retained.
+A qualified Writer Caption style follows edits to the parent Western face when applied during
+conversion or later in the editor. Explicit faces, script-specific faces, caption margins and
+line-number suppression are retained.
 
 Faces and direct script-specific names carry roman, swiss, modern, script, decorative
 and fixed or variable pitch hints. Direct hints need a name on the same element.

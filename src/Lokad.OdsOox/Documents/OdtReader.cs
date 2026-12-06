@@ -974,7 +974,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         {
             if (styles.UseWriterStandardFace(definition, format, out var usesStandardAsianFace,
                 out var usesStandardComplexSize, out var usesStandardKerning)
-                || styles.UseWriterCaptionFace(definition, format))
+                || styles.InheritsWriterCaptionFace(definition, format))
             { paragraph.UseNamedParagraphFace(usesStandardAsianFace, usesStandardComplexSize, usesStandardKerning); }
             else if (styles.InheritsWriterBodyFace(definition, format) || styles.InheritsWriterPreformattedFace(definition, format))
             { paragraph.UseNamedBodyFace(); }
