@@ -406,8 +406,8 @@ public sealed class FontHintTests
     [InlineData(true)]
     public async Task MatchingAliasHintAdmissionAndCancellationRefundTheBorrowedRoot(bool document)
     {
-        var fixture = await FeatureFixtureSource.CreateAsync(document ? "fonts-coherent.odt.xml" : "fonts-coherent.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(fixture.Input, document ? TextDocumentConversionTests.Convert : SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
+        var fixture = await FeatureFixtureSource.ReadInputAsync(document ? "fonts-coherent.odt.xml" : "fonts-coherent.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(fixture, document ? TextDocumentConversionTests.Convert : SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     [Theory]
@@ -592,8 +592,8 @@ public sealed class FontHintTests
     [InlineData(true)]
     public async Task DirectHintAdmissionAndCancellationRefundTheBorrowedRoot(bool document)
     {
-        var fixture = await FeatureFixtureSource.CreateAsync(document ? "fonts-direct.odt.xml" : "fonts-direct.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(fixture.Input, document ? TextDocumentConversionTests.Convert : SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
+        var fixture = await FeatureFixtureSource.ReadInputAsync(document ? "fonts-direct.odt.xml" : "fonts-direct.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(fixture, document ? TextDocumentConversionTests.Convert : SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     [Theory]
@@ -1192,8 +1192,8 @@ public sealed class FontHintTests
     [InlineData(true)]
     public async Task AdmissionAndCancellationAcrossFontReadsAndNativeTablesRefundTheSameRoot(bool document)
     {
-        var fixture = await FeatureFixtureSource.CreateAsync(document ? "fonts.odt.xml" : "fonts.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(fixture.Input, document ? TextDocumentConversionTests.Convert : SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
+        var fixture = await FeatureFixtureSource.ReadInputAsync(document ? "fonts.odt.xml" : "fonts.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(fixture, document ? TextDocumentConversionTests.Convert : SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     [Theory]

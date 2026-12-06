@@ -155,7 +155,7 @@ public sealed class ParagraphDirectionTests
 
     [Fact]
     public async Task AdmissionAndCancellationAcrossDirectionResolutionRefundTheRoot()
-    { var fixture = await FeatureFixtureSource.CreateAsync("paragraph-direction.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
+    { var fixture = await FeatureFixtureSource.ReadInputAsync("paragraph-direction.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
 
     private static MemoryStream Package(string mode, string attributes) => TextDocumentConversionTests.Package("<text:p text:style-name=\"P\">keep</text:p>", "", "<office:styles><style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties style:writing-mode=\"" + mode + "\"" + attributes + "/></style:style></office:styles>");
     private static XDocument Read(ZipArchive zip, string part) => TextDocumentConversionTests.Read(zip, part);

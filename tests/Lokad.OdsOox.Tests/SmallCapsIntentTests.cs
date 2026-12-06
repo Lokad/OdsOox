@@ -73,8 +73,8 @@ public sealed class SmallCapsIntentTests(SmallCapsFixture fixture) : IClassFixtu
     [InlineData(true)]
     public async Task SmallCapPoliciesRefundEveryRefusalAndCancellation(bool cancel)
     {
-        var source = await FeatureFixtureSource.CreateAsync("small-caps.odt.xml");
-        await ConversionAdmissionAssertions.SweepAsync(source.Input, TextDocumentConversionTests.Convert, cancel, 16 * 1024 * 1024);
+        var source = await FeatureFixtureSource.ReadInputAsync("small-caps.odt.xml");
+        await ConversionAdmissionAssertions.SweepAsync(source, TextDocumentConversionTests.Convert, cancel, 16 * 1024 * 1024);
     }
 
     private static void Write(ZipArchive zip, string part, XDocument xml) { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }

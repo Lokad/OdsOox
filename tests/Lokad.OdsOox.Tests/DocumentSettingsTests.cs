@@ -1479,8 +1479,8 @@ public sealed class DocumentSettingsTests
     [Fact]
     public async Task SettingsAdmissionAndCancellationRefundTheBorrowedRootForReplay()
     {
-        var fixture = await FeatureFixtureSource.CreateAsync("settings.odt.xml");
-        await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
+        var fixture = await FeatureFixtureSource.ReadInputAsync("settings.odt.xml");
+        await ConversionAdmissionAssertions.SweepAsync(fixture, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     [Fact]

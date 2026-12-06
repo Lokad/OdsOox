@@ -198,7 +198,7 @@ public sealed class RelativeFontSizeTests
 
     [Fact]
     public async Task AdmissionAndCancellationAcrossSourceResolutionRefundTheBorrowedRoot()
-    { var fixture = await FeatureFixtureSource.CreateAsync("relative-font-sizes.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
+    { var fixture = await FeatureFixtureSource.ReadInputAsync("relative-font-sizes.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
 
     private static MemoryStream Parent(string basis, string value, bool offset) => TextDocumentConversionTests.Package("<text:p text:style-name=\"P\">A漢العربية</text:p>", "", "<office:styles>" + Definition("Base", "paragraph", null, Sizes("font-size", basis, false)) + Definition("P", "paragraph", "Base", Sizes(offset ? "font-size-rel" : "font-size", value, offset)) + "</office:styles>");
     private static string Sizes(string property, string value, bool style) => (style ? "style:" : "fo:") + property + "=\"" + value + "\" style:" + property + "-asian=\"" + value + "\" style:" + property + "-complex=\"" + value + "\"";

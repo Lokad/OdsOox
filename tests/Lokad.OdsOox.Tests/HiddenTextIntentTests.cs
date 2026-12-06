@@ -68,8 +68,8 @@ public sealed class HiddenTextIntentTests(HiddenTextFixture fixture) : IClassFix
     [Fact]
     public async Task VisibilityUsesTheExistingStyleAndParagraphAdmissionLifecycle()
     {
-        var prepared = await FeatureFixtureSource.CreateAsync("hidden-text.odt.xml");
-        await ConversionAdmissionAssertions.SweepAsync(prepared.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
+        var prepared = await FeatureFixtureSource.ReadInputAsync("hidden-text.odt.xml");
+        await ConversionAdmissionAssertions.SweepAsync(prepared, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     private static void Write(ZipArchive zip, string part, XDocument xml)

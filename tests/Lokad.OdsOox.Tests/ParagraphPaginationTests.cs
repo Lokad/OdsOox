@@ -153,7 +153,7 @@ public sealed class ParagraphPaginationTests
 
     [Fact]
     public async Task AdmissionAndCancellationAcrossParagraphResolutionRefundTheRoot()
-    { var fixture = await FeatureFixtureSource.CreateAsync("paragraph-pagination.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
+    { var fixture = await FeatureFixtureSource.ReadInputAsync("paragraph-pagination.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
 
     private static MemoryStream Package(string? orphans, string? widows) => TextDocumentConversionTests.Package("<text:p text:style-name=\"P\">keep</text:p>", "", "<office:styles><style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties" + (orphans is null ? "" : " fo:orphans=\"" + orphans + "\"") + (widows is null ? "" : " fo:widows=\"" + widows + "\"") + "/></style:style></office:styles>");
     private static XDocument Read(ZipArchive zip, string part) => TextDocumentConversionTests.Read(zip, part);

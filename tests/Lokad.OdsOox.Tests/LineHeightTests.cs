@@ -1057,7 +1057,7 @@ public sealed class LineHeightTests
 
     [Fact]
     public async Task AdmissionAndCancellationAcrossLineHeightResolutionRefundTheRoot()
-    { var fixture = await FeatureFixtureSource.CreateAsync("line-height.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
+    { var fixture = await FeatureFixtureSource.ReadInputAsync("line-height.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
 
     private static void AssertNamedLineSpacing(byte[] output, string rule, string units, bool inherited)
     {

@@ -69,8 +69,8 @@ public sealed class ShapeDirectionIntentTests(ShapeDirectionFixture fixture) : I
     [Fact]
     public async Task EveryAdmissionAndCancellationRefundsResolvedStyleAndDrawingStorage()
     {
-        var source = await FeatureFixtureSource.CreateAsync("shape-direction.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(source.Input, SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
+        var source = await FeatureFixtureSource.ReadInputAsync("shape-direction.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(source, SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     private static void Write(ZipArchive zip, XDocument xml)

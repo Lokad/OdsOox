@@ -184,8 +184,8 @@ public sealed class RegularPolygonConversionTests
     [InlineData(true)]
     public async Task EveryAdmissionRefusalAndCancellationRefundsGeometry(bool cancel)
     {
-        var prepared = await FeatureFixtureSource.CreateAsync("regular-polygons.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(prepared.Input, SpreadsheetConversionTests.Convert, cancel, 32 * 1024 * 1024);
+        var prepared = await FeatureFixtureSource.ReadInputAsync("regular-polygons.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(prepared, SpreadsheetConversionTests.Convert, cancel, 32 * 1024 * 1024);
     }
 
     [Fact]

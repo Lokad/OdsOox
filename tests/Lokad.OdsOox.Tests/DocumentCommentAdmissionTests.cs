@@ -7,8 +7,8 @@ public sealed class DocumentCommentAdmissionTests
     [Fact]
     public async Task CommentMetadataReplayAndRelationshipsRefundRefusalAndCancellation()
     {
-        var fixture = await FeatureFixtureSource.CreateAsync("document-comments.odt.xml");
-        await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
+        var fixture = await FeatureFixtureSource.ReadInputAsync("document-comments.odt.xml");
+        await ConversionAdmissionAssertions.SweepAsync(fixture, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     [Fact]

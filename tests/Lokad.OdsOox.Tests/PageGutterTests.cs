@@ -259,8 +259,8 @@ public sealed class PageGutterConversionTests
     [Fact]
     public async Task SourceAdmissionCancellationAndBudgetReuseCoverGutterSettingsAndSections()
     {
-        var fixture = await FeatureFixtureSource.CreateAsync("page-gutters.odt.xml");
-        await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
+        var fixture = await FeatureFixtureSource.ReadInputAsync("page-gutters.odt.xml");
+        await ConversionAdmissionAssertions.SweepAsync(fixture, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     internal static MemoryStream Source(string attributes, bool? top)

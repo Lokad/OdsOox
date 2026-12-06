@@ -92,7 +92,7 @@ public sealed class AverageCriteriaIntentTests(AverageCriteriaFixture fixture) :
     [InlineData(true)]
     public async Task AverageCriteriaRefundAdmissionAndCancellation(bool cancel)
     {
-        var prepared = await FeatureFixtureSource.CreateAsync("average-criteria.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(prepared.Input, SpreadsheetConversionTests.Convert, cancel, 32 * 1024 * 1024);
+        var prepared = await FeatureFixtureSource.ReadInputAsync("average-criteria.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(prepared, SpreadsheetConversionTests.Convert, cancel, 32 * 1024 * 1024);
     }
 }

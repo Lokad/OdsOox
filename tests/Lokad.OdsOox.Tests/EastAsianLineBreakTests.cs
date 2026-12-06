@@ -143,8 +143,8 @@ public sealed class EastAsianLineBreakTests
     [Fact]
     public async Task AdmissionRefusalAndCancellationPermitIdenticalReplay()
     {
-        var source = await FeatureFixtureSource.CreateAsync("east-asian-line-breaks.odt.xml");
-        await ConversionAdmissionAssertions.SweepAsync(source.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
+        var source = await FeatureFixtureSource.ReadInputAsync("east-asian-line-breaks.odt.xml");
+        await ConversionAdmissionAssertions.SweepAsync(source, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     [Fact]

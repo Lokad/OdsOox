@@ -131,8 +131,8 @@ public sealed class DiagonalBorderTests
     [InlineData(false)] [InlineData(true)]
     public async Task AdmissionAndCancellationRefundAllDiagonalState(bool cancel)
     {
-        var fixture = await FeatureFixtureSource.CreateAsync("diagonal-borders.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(fixture.Input, SpreadsheetConversionTests.Convert, cancel, 32 * 1024 * 1024);
+        var fixture = await FeatureFixtureSource.ReadInputAsync("diagonal-borders.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(fixture, SpreadsheetConversionTests.Convert, cancel, 32 * 1024 * 1024);
     }
 
     [Fact]

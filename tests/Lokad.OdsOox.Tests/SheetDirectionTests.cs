@@ -155,8 +155,8 @@ public sealed class SheetDirectionTests
     [InlineData(false)] [InlineData(true)]
     public async Task SynthesizedViewsAndResolvedDirectionsRefundEveryAdmissionAndCancellation(bool cancel)
     {
-        var source = await FeatureFixtureSource.CreateAsync("sheet-direction.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(source.Input, SpreadsheetConversionTests.Convert, cancel, 32 * 1024 * 1024);
+        var source = await FeatureFixtureSource.ReadInputAsync("sheet-direction.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(source, SpreadsheetConversionTests.Convert, cancel, 32 * 1024 * 1024);
     }
 
     private static MemoryStream Source(string common, string automatic, string pageDefault, string? pageMode, string tables)

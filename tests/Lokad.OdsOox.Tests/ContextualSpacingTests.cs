@@ -261,7 +261,7 @@ public sealed class ContextualSpacingTests
 
     [Fact]
     public async Task AdmissionAndCancellationAcrossStyleGroupingRefundTheBorrowedRoot()
-    { var fixture = await FeatureFixtureSource.CreateAsync("contextual-spacing.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
+    { var fixture = await FeatureFixtureSource.ReadInputAsync("contextual-spacing.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
 
     private static string Named(string name, string? parent, bool enabled) => "<style:style style:name=\"" + name + "\" style:family=\"paragraph\"" + (parent is null ? "" : " style:parent-style-name=\"" + parent + "\"") + "><style:paragraph-properties style:contextual-spacing=\"" + (enabled ? "true" : "false") + "\" fo:margin-top=\"6pt\" fo:margin-bottom=\"12pt\"/></style:style>";
     private static MemoryStream Pair(bool first, bool second) => TextDocumentConversionTests.Package("<text:p text:style-name=\"A\">First</text:p><text:p text:style-name=\"B\">Second</text:p>", Automatic("A", first) + Automatic("B", second), "<office:styles>" + Named("P", null, true) + "</office:styles>");

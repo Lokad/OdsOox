@@ -288,8 +288,8 @@ public sealed class ComplexFormattingTests
     [Fact]
     public async Task AdmissionAndCancellationAcrossFormattingReadsAndWritesRefundTheBorrowedRoot()
     {
-        var fixture = await FeatureFixtureSource.CreateAsync("complex-formatting.odt.xml");
-        await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
+        var fixture = await FeatureFixtureSource.ReadInputAsync("complex-formatting.odt.xml");
+        await ConversionAdmissionAssertions.SweepAsync(fixture, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     private static MemoryStream Package(string attributes) => TextDocumentConversionTests.Package("<text:p text:style-name=\"P\">keep</text:p>", "", "<office:styles><style:style style:name=\"P\" style:family=\"paragraph\"><style:text-properties " + attributes + "/></style:style></office:styles>");

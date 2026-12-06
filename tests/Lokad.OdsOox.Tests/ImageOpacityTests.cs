@@ -200,8 +200,8 @@ public sealed class ImageOpacityTests
     [InlineData(true)]
     public async Task OpacityAdmissionAndCancellationRefundTheBorrowedRoot(bool document)
     {
-        var fixture = await FeatureFixtureSource.CreateAsync(document ? "image-opacity.odt.xml" : "image-opacity.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(fixture.Input, document ? TextDocumentConversionTests.Convert : SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
+        var fixture = await FeatureFixtureSource.ReadInputAsync(document ? "image-opacity.odt.xml" : "image-opacity.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(fixture, document ? TextDocumentConversionTests.Convert : SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     private static MemoryStream Source(bool document, string opacity)

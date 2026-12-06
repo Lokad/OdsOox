@@ -77,8 +77,8 @@ public sealed class ShapeWrappingIntentTests(ShapeWrappingFixture fixture) : ICl
     [Fact]
     public async Task EveryAdmissionAndCancellationRefundsSharedStyleAndDrawingStorage()
     {
-        var source = await FeatureFixtureSource.CreateAsync("shape-wrapping.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(source.Input, SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
+        var source = await FeatureFixtureSource.ReadInputAsync("shape-wrapping.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(source, SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     private static JsonElement WithoutWrapping(string path)

@@ -162,8 +162,8 @@ public sealed class CharacterSpacingTests
     [Fact]
     public async Task AdmissionRefusalAndCancellationRefundAndPermitReplay()
     {
-        var source = await FeatureFixtureSource.CreateAsync("character-spacing.odt.xml");
-        await ConversionAdmissionAssertions.SweepAsync(source.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
+        var source = await FeatureFixtureSource.ReadInputAsync("character-spacing.odt.xml");
+        await ConversionAdmissionAssertions.SweepAsync(source, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     [Fact]

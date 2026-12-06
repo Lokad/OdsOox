@@ -204,7 +204,7 @@ public sealed class DocumentHyphenationTests
 
     [Fact]
     public async Task HyphenationStylesAndSettingsRefundRefusalAndCancellation()
-    { var fixture = await FeatureFixtureSource.CreateAsync("hyphenation.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
+    { var fixture = await FeatureFixtureSource.ReadInputAsync("hyphenation.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
 
     private static void AddUrlHyphenationSetting(MemoryStream input, string flag)
         => DocumentSettingsTests.AddSettings(input, DocumentSettingsTests.Group("configuration-settings", DocumentSettingsTests.Item("HyphenateURLs", "boolean", flag)));

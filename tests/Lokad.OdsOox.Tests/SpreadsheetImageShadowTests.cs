@@ -76,8 +76,8 @@ public sealed class ImageShadowIntentTests(ImageShadowFixture fixture) : IClassF
     [Fact]
     public async Task EveryAdmissionAndCancellationRefundsPictureShadowStorage()
     {
-        var source = await FeatureFixtureSource.CreateAsync("image-shadow.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(source.Input, SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
+        var source = await FeatureFixtureSource.ReadInputAsync("image-shadow.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(source, SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     private static JsonElement WithoutShadows(string path)

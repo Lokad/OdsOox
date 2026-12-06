@@ -749,7 +749,7 @@ public sealed class DocumentLayoutSettingsTests
 
     [Fact]
     public async Task SourceAdmissionAndCancellationPermitReplay()
-    { var fixture = await FeatureFixtureSource.CreateAsync("layout-settings.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
+    { var fixture = await FeatureFixtureSource.ReadInputAsync("layout-settings.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
 
     [Theory]
     [InlineData("notes.odt.xml")]

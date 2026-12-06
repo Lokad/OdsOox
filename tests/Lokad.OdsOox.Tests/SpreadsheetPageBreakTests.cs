@@ -148,8 +148,8 @@ public sealed class SpreadsheetPageBreakTests
     [InlineData(false)] [InlineData(true)]
     public async Task BreakStorageRefundsEveryAdmissionAndCancellation(bool cancel)
     {
-        var source = await FeatureFixtureSource.CreateAsync("manual-page-breaks.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(source.Input, SpreadsheetConversionTests.Convert, cancel, 32 * 1024 * 1024);
+        var source = await FeatureFixtureSource.ReadInputAsync("manual-page-breaks.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(source, SpreadsheetConversionTests.Convert, cancel, 32 * 1024 * 1024);
     }
 
     private static string Style(string name, string axis, string attributes, string parent) => "<style:style style:name=\"" + name + "\" style:family=\"table-" + axis + "\"" + (parent.Length == 0 ? "" : " style:parent-style-name=\"" + parent + "\"") + "><style:table-" + axis + "-properties " + attributes + "/></style:style>";

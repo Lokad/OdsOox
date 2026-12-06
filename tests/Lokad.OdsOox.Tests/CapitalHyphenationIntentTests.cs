@@ -69,7 +69,7 @@ public sealed class CapitalHyphenationIntentTests(CapitalHyphenationIntentFixtur
     [Fact]
     public async Task AllAdmissionsAndCancellationRefundBothPolicyScalarsAndSourceStyles()
     {
-        var source = await FeatureFixtureSource.CreateAsync("capital-hyphenation.odt.xml");
-        await ConversionAdmissionAssertions.SweepAsync(source.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
+        var source = await FeatureFixtureSource.ReadInputAsync("capital-hyphenation.odt.xml");
+        await ConversionAdmissionAssertions.SweepAsync(source, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
     }
 }

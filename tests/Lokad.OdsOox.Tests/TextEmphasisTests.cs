@@ -139,8 +139,8 @@ public sealed class TextEmphasisIntentTests(TextEmphasisFixture fixture) : IClas
     [Fact]
     public async Task EveryAdmissionAndCancellationRefundsSharedTextOwners()
     {
-        var source = await FeatureFixtureSource.CreateAsync("text-emphasis.odt.xml");
-        await ConversionAdmissionAssertions.SweepAsync(source.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
+        var source = await FeatureFixtureSource.ReadInputAsync("text-emphasis.odt.xml");
+        await ConversionAdmissionAssertions.SweepAsync(source, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     [Fact]

@@ -131,8 +131,8 @@ public sealed class AutomaticTextColorTests
     [Fact]
     public async Task AdmissionsAndCancellationRefundTheBorrowedRoot()
     {
-        var fixture = await FeatureFixtureSource.CreateAsync("automatic-text-color.odt.xml");
-        await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
+        var fixture = await FeatureFixtureSource.ReadInputAsync("automatic-text-color.odt.xml");
+        await ConversionAdmissionAssertions.SweepAsync(fixture, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     private static MemoryStream Source(string attributes) => TextDocumentConversionTests.Package("<text:p text:style-name=\"P\">keep</text:p>",

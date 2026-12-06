@@ -323,8 +323,8 @@ public sealed class TextLanguageTests
     [Fact]
     public async Task AdmissionAndCancellationAcrossLanguageReadsAndWritesRefundTheBorrowedRoot()
     {
-        var fixture = await FeatureFixtureSource.CreateAsync("languages.odt.xml");
-        await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
+        var fixture = await FeatureFixtureSource.ReadInputAsync("languages.odt.xml");
+        await ConversionAdmissionAssertions.SweepAsync(fixture, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     private static string ParagraphStyle(string attributes) => "<style:style style:name=\"P\" style:family=\"paragraph\"><style:text-properties " + attributes + "/></style:style>";

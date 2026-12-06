@@ -501,8 +501,8 @@ public sealed class SpreadsheetChartTests(SpreadsheetChartFixture fixture) : ICl
     [InlineData(true)]
     public async Task EmbeddedChartAdmissionAndCancellationReleaseBothReaders(bool cancellation)
     {
-        var prepared = await FeatureFixtureSource.CreateAsync(Source);
-        await ConversionAdmissionAssertions.SweepAsync(prepared.Input, SpreadsheetConversionTests.Convert, cancellation, 32 * 1024 * 1024);
+        var prepared = await FeatureFixtureSource.ReadInputAsync(Source);
+        await ConversionAdmissionAssertions.SweepAsync(prepared, SpreadsheetConversionTests.Convert, cancellation, 32 * 1024 * 1024);
     }
 
     internal static async Task<MemoryStream> AlterAsync(Action<ZipArchive> change, string source = Source)
@@ -1868,8 +1868,8 @@ public sealed class SpreadsheetDoughnutChartTests(SpreadsheetDoughnutChartFixtur
     [InlineData(true)]
     public async Task AutomaticPlotStyleAdmissionAndCancellationRefundScratch(bool cancellation)
     {
-        var prepared = await FeatureFixtureSource.CreateAsync(Source);
-        await ConversionAdmissionAssertions.SweepAsync(prepared.Input, SpreadsheetConversionTests.Convert, cancellation, 32 * 1024 * 1024);
+        var prepared = await FeatureFixtureSource.ReadInputAsync(Source);
+        await ConversionAdmissionAssertions.SweepAsync(prepared, SpreadsheetConversionTests.Convert, cancellation, 32 * 1024 * 1024);
     }
 }
 

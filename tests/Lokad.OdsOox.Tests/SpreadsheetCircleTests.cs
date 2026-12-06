@@ -169,7 +169,7 @@ public sealed class CircleGeometryIntentTests(CircleGeometryFixture fixture) : I
     [Fact]
     public async Task EveryAdmissionAndCancellationRefundsSharedDrawingOwners()
     {
-        var source = await FeatureFixtureSource.CreateAsync("circle-geometry.ods.xml"); await ConversionAdmissionAssertions.SweepAsync(source.Input, SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
+        var source = await FeatureFixtureSource.ReadInputAsync("circle-geometry.ods.xml"); await ConversionAdmissionAssertions.SweepAsync(source, SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     private static void Write(ZipArchive zip, string part, XDocument xml) { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }

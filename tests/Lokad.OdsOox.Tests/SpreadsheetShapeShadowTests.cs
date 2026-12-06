@@ -97,8 +97,8 @@ public sealed class ShapeShadowIntentTests(ShapeShadowFixture fixture) : IClassF
     [Fact]
     public async Task EveryAdmissionAndCancellationRefundsStyleAndDrawingStorage()
     {
-        var source = await FeatureFixtureSource.CreateAsync("shape-shadow.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(source.Input, SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
+        var source = await FeatureFixtureSource.ReadInputAsync("shape-shadow.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(source, SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     private static JsonElement WithoutShadows(string path, string intent)

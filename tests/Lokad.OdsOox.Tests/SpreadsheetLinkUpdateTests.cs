@@ -96,8 +96,8 @@ public sealed class SpreadsheetLinkUpdateTests
     [Fact]
     public async Task LinkPolicyAdmissionsAndCancellationRefundTheBorrowedRoot()
     {
-        var fixture = await FeatureFixtureSource.CreateAsync("link-updates.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(fixture.Input, SpreadsheetConversionTests.Convert, 16 * 1024 * 1024);
+        var fixture = await FeatureFixtureSource.ReadInputAsync("link-updates.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(fixture, SpreadsheetConversionTests.Convert, 16 * 1024 * 1024);
     }
 
     private static MemoryStream Source(string configuration) => SpreadsheetConfigurationTests.Source("<c:config-item-set c:name=\"v:configuration-settings\">" + configuration + "</c:config-item-set>", true);

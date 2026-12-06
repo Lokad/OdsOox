@@ -145,8 +145,8 @@ public sealed class TextBackgroundTests
     [Fact]
     public async Task AdmissionRefusalAndCancellationRefundAndPermitReplay()
     {
-        var fixture = await FeatureFixtureSource.CreateAsync("text-backgrounds.odt.xml");
-        await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
+        var fixture = await FeatureFixtureSource.ReadInputAsync("text-backgrounds.odt.xml");
+        await ConversionAdmissionAssertions.SweepAsync(fixture, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     [Fact]

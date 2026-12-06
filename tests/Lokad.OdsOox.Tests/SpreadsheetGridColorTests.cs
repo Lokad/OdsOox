@@ -119,8 +119,8 @@ public sealed class SpreadsheetGridColorTests
     [Fact]
     public async Task GridColorAdmissionsAndCancellationRefundTheBorrowedRoot()
     {
-        var fixture = await FeatureFixtureSource.CreateAsync("grid-colors.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(fixture.Input, SpreadsheetConversionTests.Convert, 16 * 1024 * 1024);
+        var fixture = await FeatureFixtureSource.ReadInputAsync("grid-colors.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(fixture, SpreadsheetConversionTests.Convert, 16 * 1024 * 1024);
     }
 
     internal static string Views(string entries) => "<c:config-item-set c:name=\"v:view-settings\"><c:config-item-map-indexed c:name=\"Views\">" + entries + "</c:config-item-map-indexed></c:config-item-set>";

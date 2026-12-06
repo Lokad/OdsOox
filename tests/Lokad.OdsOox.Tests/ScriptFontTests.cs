@@ -364,8 +364,8 @@ public sealed class ScriptFontTests
     [Fact]
     public async Task AdmissionAndCancellationAcrossAllScriptSlotsRefundTheBorrowedRoot()
     {
-        var fixture = await FeatureFixtureSource.CreateAsync("script-fonts.odt.xml");
-        await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
+        var fixture = await FeatureFixtureSource.ReadInputAsync("script-fonts.odt.xml");
+        await ConversionAdmissionAssertions.SweepAsync(fixture, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     private static string ParagraphStyle(string attributes) => "<style:style style:name=\"P\" style:family=\"paragraph\"><style:text-properties style:" + attributes + "/></style:style>";

@@ -212,8 +212,8 @@ public sealed class SpreadsheetSumProductConversionTests
     [InlineData(true)]
     public async Task MatrixStateRefundsEveryRefusedOrCancelledAdmission(bool cancel)
     {
-        var prepared = await FeatureFixtureSource.CreateAsync("sumproduct.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(prepared.Input, SpreadsheetConversionTests.Convert, cancel, 32 * 1024 * 1024);
+        var prepared = await FeatureFixtureSource.ReadInputAsync("sumproduct.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(prepared, SpreadsheetConversionTests.Convert, cancel, 32 * 1024 * 1024);
     }
 
     [Fact]

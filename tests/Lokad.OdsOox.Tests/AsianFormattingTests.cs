@@ -235,7 +235,7 @@ public sealed class AsianFormattingTests
     [Fact]
     public async Task AdmissionAndCancellationAcrossScriptSplittingRefundTheBorrowedRoot()
     {
-        var fixture = await FeatureFixtureSource.CreateAsync("asian-formatting.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
+        var fixture = await FeatureFixtureSource.ReadInputAsync("asian-formatting.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     private static MemoryStream Package(string body, string automatic) => TextDocumentConversionTests.Package(body, automatic, "<office:styles><style:default-style style:family=\"paragraph\"><style:text-properties " + Metrics + "/></style:default-style></office:styles>");

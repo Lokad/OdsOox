@@ -10,8 +10,8 @@ public sealed class DocumentDeletionAdmissionTests
     [Fact]
     public async Task DeletedBodiesMetadataPlansAndReplayRefundEveryRefusalAndCancellation()
     {
-        var fixture = await FeatureFixtureSource.CreateAsync("document-deletions.odt.xml");
-        await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
+        var fixture = await FeatureFixtureSource.ReadInputAsync("document-deletions.odt.xml");
+        await ConversionAdmissionAssertions.SweepAsync(fixture, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     [Fact]

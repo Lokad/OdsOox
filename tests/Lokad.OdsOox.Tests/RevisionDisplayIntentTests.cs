@@ -98,8 +98,8 @@ public sealed class RevisionDisplayIntentTests(RevisionDisplayIntentFixture fixt
     [Fact]
     public async Task VisibilityAndHistoryRefundEveryAdmissionAndCancellationFailure()
     {
-        var source = await FeatureFixtureSource.CreateAsync("revision-display.odt.xml");
-        await ConversionAdmissionAssertions.SweepAsync(source.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
+        var source = await FeatureFixtureSource.ReadInputAsync("revision-display.odt.xml");
+        await ConversionAdmissionAssertions.SweepAsync(source, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     [Fact]

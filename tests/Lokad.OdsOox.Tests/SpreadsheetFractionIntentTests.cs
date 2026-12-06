@@ -79,8 +79,8 @@ public sealed class SpreadsheetFractionIntentTests(SpreadsheetFractionFixture fi
     [Fact]
     public async Task FractionsShareTheExistingStyleAdmissionAndCancellationLifecycle()
     {
-        var source = await FeatureFixtureSource.CreateAsync("fractions.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(source.Input, SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
+        var source = await FeatureFixtureSource.ReadInputAsync("fractions.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(source, SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     private static async Task WithFile(byte[] bytes, Action<string, string> check)

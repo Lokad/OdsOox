@@ -119,8 +119,8 @@ public sealed class TextOpacityIntentTests(TextOpacityIntentFixture fixture) : I
     [Fact]
     public async Task AllAdmissionsAndCancellationRefundTheSharedStyleAndStoryOwners()
     {
-        var prepared = await FeatureFixtureSource.CreateAsync("text-opacity.odt.xml");
-        await ConversionAdmissionAssertions.SweepAsync(prepared.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
+        var prepared = await FeatureFixtureSource.ReadInputAsync("text-opacity.odt.xml");
+        await ConversionAdmissionAssertions.SweepAsync(prepared, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     [Fact]

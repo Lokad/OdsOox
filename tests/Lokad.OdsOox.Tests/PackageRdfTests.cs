@@ -360,8 +360,8 @@ public sealed class PackageRdfTests
     [InlineData(true)]
     public async Task AdmissionRefusalAndCancellationAcrossInventoryReadsAndWritesRefundTheBorrowedRoot(bool document)
     {
-        var fixture = await FeatureFixtureSource.CreateAsync(document ? "inventory.odt.xml" : "inventory.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(fixture.Input, document ? TextDocumentConversionTests.Convert : SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
+        var fixture = await FeatureFixtureSource.ReadInputAsync(document ? "inventory.odt.xml" : "inventory.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(fixture, document ? TextDocumentConversionTests.Convert : SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     private static async Task<byte[]> Convert(MemoryStream input, bool document, UnsupportedContentHandling handling, SpreadsheetConversionTests.DiagnosticSink sink)

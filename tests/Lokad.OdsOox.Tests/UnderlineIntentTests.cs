@@ -90,8 +90,8 @@ public sealed class UnderlineIntentTests(UnderlineSheetFixture sheetFixture, Und
     [InlineData(false, false)] [InlineData(false, true)] [InlineData(true, false)] [InlineData(true, true)]
     public async Task UnderlineDefaultsRetainBorrowedOwnershipAtEveryAdmissionAndCancellation(bool document, bool cancel)
     {
-        var source = await FeatureFixtureSource.CreateAsync("underline-defaults." + (document ? "odt" : "ods") + ".xml");
-        await ConversionAdmissionAssertions.SweepAsync(source.Input, document ? TextDocumentConversionTests.Convert : SpreadsheetConversionTests.Convert, cancel, 32 * 1024 * 1024);
+        var source = await FeatureFixtureSource.ReadInputAsync("underline-defaults." + (document ? "odt" : "ods") + ".xml");
+        await ConversionAdmissionAssertions.SweepAsync(source, document ? TextDocumentConversionTests.Convert : SpreadsheetConversionTests.Convert, cancel, 32 * 1024 * 1024);
     }
 
     private MemoryStream Copy(bool document) { var result = new MemoryStream(); result.Write(document ? textFixture.CopyOutput() : sheetFixture.CopyOutput()); result.Position = 0; return result; }

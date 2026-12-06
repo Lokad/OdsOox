@@ -150,8 +150,8 @@ public sealed class SpreadsheetCodeNameTests
     [Fact]
     public async Task CodeIdentityAdmissionAndCancellationRefundTheBorrowedRoot()
     {
-        var source = await FeatureFixtureSource.CreateAsync("code-names.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(source.Input, SpreadsheetConversionTests.Convert, 16 * 1024 * 1024);
+        var source = await FeatureFixtureSource.ReadInputAsync("code-names.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(source, SpreadsheetConversionTests.Convert, 16 * 1024 * 1024);
     }
 
     private static string Map(string entries) => "<c:config-item-map-named c:name=\"ScriptConfiguration\">" + entries + "</c:config-item-map-named>";

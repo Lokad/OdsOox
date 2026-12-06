@@ -7,8 +7,8 @@ public sealed class DocumentInsertionAdmissionTests
     [Fact]
     public async Task AttributionMembershipPlansAndRepeatReplayRefundRefusalAndCancellation()
     {
-        var fixture = await FeatureFixtureSource.CreateAsync("document-insertions.odt.xml");
-        await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
+        var fixture = await FeatureFixtureSource.ReadInputAsync("document-insertions.odt.xml");
+        await ConversionAdmissionAssertions.SweepAsync(fixture, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     [Fact]

@@ -83,8 +83,8 @@ public sealed class ConditionalDiagonalTests(ConditionalDiagonalFixture fixture)
     [InlineData(false)] [InlineData(true)]
     public async Task GroupedConditionalDiagonalsRefundEveryAdmissionAndCancellation(bool cancel)
     {
-        var source = await FeatureFixtureSource.CreateAsync("conditional-diagonals.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(source.Input, SpreadsheetConversionTests.Convert, cancel, 32 * 1024 * 1024);
+        var source = await FeatureFixtureSource.ReadInputAsync("conditional-diagonals.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(source, SpreadsheetConversionTests.Convert, cancel, 32 * 1024 * 1024);
     }
 
     private static XDocument Read(ZipArchive zip, string part) => SpreadsheetConversionTests.ReadXml(zip, part);

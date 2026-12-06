@@ -226,7 +226,7 @@ public sealed class DocumentLineNumberingTests
 
     [Fact]
     public async Task AdmissionAndCancellationRefundLineNumberConfigurationAndStyleStorage()
-    { var fixture = await FeatureFixtureSource.CreateAsync("document-line-numbers.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
+    { var fixture = await FeatureFixtureSource.ReadInputAsync("document-line-numbers.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
 
     private static MemoryStream Package(string attributes, string paragraphProperties)
         => TextDocumentConversionTests.Package("<text:p text:style-name=\"P\">Keep</text:p>", "<style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties " + paragraphProperties + "/></style:style>",

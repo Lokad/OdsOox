@@ -8,8 +8,8 @@ public sealed class SvgImageAdmissionTests
     [InlineData(false)] [InlineData(true)]
     public async Task SvgXmlWindowsAlternativesRepeatsAndStoriesRefundEveryRefusalAndCancellation(bool document)
     {
-        var prepared = await FeatureFixtureSource.CreateAsync("svg-images." + (document ? "odt" : "ods") + ".xml");
-        await ConversionAdmissionAssertions.SweepAsync(prepared.Input,
+        var prepared = await FeatureFixtureSource.ReadInputAsync("svg-images." + (document ? "odt" : "ods") + ".xml");
+        await ConversionAdmissionAssertions.SweepAsync(prepared,
             document ? TextDocumentConversionTests.Convert : SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
     }
 

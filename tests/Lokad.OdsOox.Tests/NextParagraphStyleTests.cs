@@ -523,7 +523,7 @@ public sealed class NextParagraphStyleTests(NextParagraphStyleFixture fixture) :
 
     [Fact]
     public async Task RefusalCancellationAndReplayReleaseTheWholeStyleGraph()
-    { var source = await FeatureFixtureSource.CreateAsync("next-paragraph-style.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(source.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
+    { var source = await FeatureFixtureSource.ReadInputAsync("next-paragraph-style.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(source, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
 
     [Fact]
     public async Task PendingNativeStyleWritesRetainAdmissionUntilCancellationCompletes()
