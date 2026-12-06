@@ -484,11 +484,9 @@ Numbering retains nine levels, headers, multi-paragraph items, continuation,
 starts and restarts. The first direct paragraph advances the counter. Sublists
 keep implicit ancestors. Explicit continuation overrides the flag across gaps.
 Named and automatic scopes, inherited levels and declaring-part font aliases
-survive. Active levels above nine and out-of-range counters fail. With loss
-permission, the canonical Writer 26.8 Heading 10 declaration retains its
-named formatting and uses the body-text outline level. Extra definitions
-and names beyond 253 UTF-16 units need loss permission. Shortening
-preserves character boundaries, bindings, counters and commas.
+survive. Active levels above nine and out-of-range counters fail. Extra
+definitions and names beyond 253 UTF-16 units need loss permission.
+Shortening preserves character boundaries, bindings, counters and commas.
 
 Labels include decimals, repeated Latin letters (a…z, aa, bb…), Roman numerals,
 suppression and Unicode bullets. Modern alignment keeps indents, margins, tabs, separators
@@ -529,8 +527,10 @@ consume the initial values. Higher headings reset lower levels. Suppressed count
 Only enabled restarts use their specified start or zero. List counters survive nested headings.
 
 Paragraph defaults keep outline metadata. Existing body paragraphs suppress inherited levels.
-Extra definitions need loss permission, and active levels above nine fail. Heading IDs,
-conditional styles and broader heading references remain outside the profile.
+With loss permission, a dormant canonical Writer 26.8 Heading 10 keeps its named
+formatting at the body-text outline level. Input with direct or inherited use of that style
+or an active heading above nine fails. Extra definitions need loss permission.
+Heading IDs, conditional styles and broader heading references remain outside the profile.
 
 ### Tables
 
