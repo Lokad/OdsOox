@@ -777,6 +777,12 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 ((NumberFormatKind.Time, "439" or BengaliBangladeshLocale or "447", """[hh]":"mm":"ss""")
                 or (NumberFormatKind.Time, "439" or BengaliIndiaLocale, """[hh]":"mm":"ss.000""")
                 or (NumberFormatKind.Time, BengaliBangladeshLocale, """[mm]":"ss.000"""));
+            const string minuteClock = """hh":"mm""";
+            const string leadingPeriod = "AM/PM\" \"";
+            const string trailingPeriod = "\" \"AM/PM";
+            var indicMeridiemClock = !chart && truncate && fill is null && (kind, digits, locale, mainCode) is
+                ((NumberFormatKind.Time, DigitSystem.Devanagari, "439", minuteClock + trailingPeriod or leadingPeriod + minuteClock)
+                or (NumberFormatKind.Time, DigitSystem.Bengali, BengaliBangladeshLocale, minuteClock + trailingPeriod));
             const string gujaratiLongMonth = @"d\ mmmm\ yyyy";
             var gregorianDate = kind == NumberFormatKind.Date && explicitGregorianOnly && fill is null
                 ? (mainCode, locale) switch
@@ -791,7 +797,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var decimalPicture = (kind, mainCode) is (NumberFormatKind.Number, "0.00") or (NumberFormatKind.Percentage, "0.00%")
                 || locale == BengaliBangladeshLocale && digits == DigitSystem.Bengali
                 && (kind, mainCode) is (NumberFormatKind.Number, "#,##0.00") or (NumberFormatKind.Percentage, "#,##0.00%");
-            var qualified = gregorianDate is not null || millisecondClock || indicElapsedClock || groupedTaka is not null || decimalPicture
+            var qualified = gregorianDate is not null || millisecondClock || indicElapsedClock || indicMeridiemClock || groupedTaka is not null || decimalPicture
                 || digits != DigitSystem.Gujarati && ((kind, mainCode) is (NumberFormatKind.Time, """hh":"mm":"ss""") || qualifiedCurrency);
             if (qualified && !omittedFields && context.WarningsReported == initialWarnings)
             {
@@ -812,6 +818,12 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     mainCode = gregorianDate;
                     if (gregorianDate == gujaratiLongMonth)
                     { context.Unsupported("Excel can spell Gregorian month names differently in this Gujarati date picture."); }
+                }
+                else if (indicMeridiemClock)
+                {
+                    mainCode = mainCode.Replace("\":\"", ":", StringComparison.Ordinal)
+                        .Replace("\" \"", @"\ ", StringComparison.Ordinal);
+                    context.Unsupported("Excel and Calc use different AM/PM labels in this localized clock picture.");
                 }
                 else if (indicElapsedClock) { mainCode = mainCode.Replace("\":\"", ":", StringComparison.Ordinal); }
                 else if (kind == NumberFormatKind.Time) { mainCode = millisecondClock ? @"hh\:mm\:ss.000" : "hh:mm:ss"; }

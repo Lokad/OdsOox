@@ -321,9 +321,11 @@ public sealed class SpreadsheetNumberFormatTests
         => AssertExplicitTimePicture(("th", "TH", "๑"), truncate, fields, transliterationCountry, transliterationStyle, expected, qualified);
 
     private static async Task AssertExplicitTimePicture((string Language, string Country, string Digit) locale,
-        bool truncate, string fields, string transliterationCountry, string transliterationStyle, string expected, bool qualified)
+        bool truncate, string fields, string transliterationCountry, string transliterationStyle, string expected, bool qualified,
+        string? displayLoss = null)
     {
         const string unsupported = "This numeral transliteration has no qualified mapping; Western digits are used.";
+        var diagnostic = qualified ? displayLoss : unsupported;
         var styles = $"""
             <office:automatic-styles>
               <number:time-style style:name="N" number:language="{locale.Language}" number:country="{locale.Country}"
@@ -342,25 +344,25 @@ public sealed class SpreadsheetNumberFormatTests
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        if (!qualified)
+        if (diagnostic is not null)
         {
             var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(source, output,
                 new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
             Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
             Assert.Equal(0, output.Length);
-            Assert.Equal(unsupported, Assert.Single(sink.Diagnostics).Message);
+            Assert.Equal(diagnostic, Assert.Single(sink.Diagnostics).Message);
             source.Position = 0;
             sink.Diagnostics.Clear();
         }
         await SpreadsheetConverter.ConvertAsync(source, output,
-            new(qualified ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+            new(diagnostic is null ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read);
         var cell = Cell(zip);
         Assert.Equal("n", cell.Attribute("t")?.Value);
         Assert.Equal("4.5", cell.Element(Main + "v")?.Value);
         Assert.Equal(expected, Code(zip, cell));
-        if (qualified) { Assert.Empty(sink.Diagnostics); }
-        else { Assert.Equal(unsupported, Assert.Single(sink.Diagnostics).Message); }
+        if (diagnostic is null) { Assert.Empty(sink.Diagnostics); }
+        else { Assert.Equal(diagnostic, Assert.Single(sink.Diagnostics).Message); }
         Assert.Equal(0, budget.Current);
     }
 
@@ -521,6 +523,34 @@ public sealed class SpreadsheetNumberFormatTests
             });
             Assert.Equal("A1+(0.0001220703125)", cells[1].Element(Main + "f")?.Value);
         });
+    }
+
+    [Theory]
+    [InlineData("hi", "IN", "१", "trailing", false, """[$-4000439]hh:mm\ AM/PM""", true)]
+    [InlineData("hi", "IN", "१", "leading", false, """[$-4000439]AM/PM\ hh:mm""", true)]
+    [InlineData("bn", "BD", "১", "trailing", false, """[$-5000845]hh:mm\ AM/PM""", true)]
+    [InlineData("hi", "IN", "१", "none", false, """[$-439]hh":"mm""", false)]
+    [InlineData("hi", "IN", "१", "trailing", true, """[$-439]hh":"mm":"ss" "AM/PM""", false)]
+    [InlineData("bn", "BD", "১", "trailing", true, """[$-845]hh":"mm":"ss" "AM/PM""", false)]
+    [InlineData("bn", "BD", "১", "leading", false, """[$-845]AM/PM" "hh":"mm""", false)]
+    [InlineData("bn", "IN", "১", "trailing", false, """[$-445]hh":"mm" "AM/PM""", false)]
+    public Task IndicMinuteMeridiemClocksKeepEditableNativeDigitsWithEditorLabelLoss(string language, string country,
+        string digit, string meridiem, bool seconds, string expected, bool qualified)
+    {
+        const string clock = """<number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/>""";
+        const string second = """<number:text>:</number:text><number:seconds number:style="long"/>""";
+        const string period = "<number:am-pm/>";
+        const string space = "<number:text> </number:text>";
+        const string labelLoss = "Excel and Calc use different AM/PM labels in this localized clock picture.";
+        var amount = seconds ? clock + second : clock;
+        var fields = meridiem switch
+        {
+            "leading" => period + space + amount,
+            "trailing" => amount + space + period,
+            _ => amount
+        };
+        return AssertExplicitTimePicture((language, country, digit), true, fields, country, "short", expected, qualified,
+            qualified ? labelLoss : null);
     }
 
     [Theory]
