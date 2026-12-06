@@ -64,6 +64,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     internal const string SaudiArabicIndicFractionDisplayLoss =
         "Excel can display a Western zero for suppressed fractions and can round small nonzero values differently in this Arabic-Indic mixed fraction picture.";
     internal const string FixedThirtySecondSignMask = "# ?/32";
+    internal const string UngroupedQuarterSignMask = "# ?/4";
     internal const string GroupedQuarterSignMask = "#,##0 ?/4";
     private const string GroupedVariableFractionDisplayLoss =
         "Excel uses its configured grouping separator and can display zero for small nonzero values in this grouped fraction picture.";
@@ -103,6 +104,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     {
         ("409", "?? ??/??" or "?? ???/???") => AlignedVariableFractionDisplayLoss,
         (SaudiArabicIndicFractionLocale, ThresholdFractionMask) => SaudiArabicIndicFractionDisplayLoss,
+        (OdsNumberStyleReader.BritishEnglishLocale, UngroupedQuarterSignMask) =>
+            "Excel can change blank-fraction padding and midpoint rounding in this ungrouped fixed-quarter picture.",
         (OdsNumberStyleReader.ItalianLocale, "??/??") =>
             "Excel can display 0/1 for small nonzero values in this improper fraction picture.",
         _ when IsNamedRegionalGroupedOptionalFraction(locale, mask) => GroupedVariableFractionDisplayLoss,

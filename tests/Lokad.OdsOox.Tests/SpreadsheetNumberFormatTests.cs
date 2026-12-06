@@ -2267,6 +2267,21 @@ public sealed class SpreadsheetNumberFormatTests
             FixedSignField(positiveGrouped, 1, 4) + suffix, ("en", country, locale), ("#,##0 ?/4", GroupedQuarterDisplayLoss, unit), qualified);
     }
 
+    [Theory]
+    [InlineData(true, "#ff0000", false, "", true)]
+    [InlineData(false, "#ff0000", false, "", false)]
+    [InlineData(true, "#0000ff", false, "", false)]
+    [InlineData(true, "#ff0000", true, "", false)]
+    [InlineData(true, "#ff0000", false, " ft", false)]
+    public Task BritishUngroupedQuarterSignsRequireMatchingNamedRedPictures(bool named, string rgb,
+        bool positiveGrouped, string unit, bool qualified)
+    {
+        const string displayLoss = "Excel can change blank-fraction padding and midpoint rounding in this ungrouped fixed-quarter picture.";
+        var suffix = unit.Length == 0 ? "" : $"<number:text>{unit}</number:text>";
+        return AssertGroupedFractionSignPair(named, rgb, FixedSignField(false, 1, 4) + suffix,
+            FixedSignField(positiveGrouped, 1, 4) + suffix, ("en", "GB", "809"), ("# ?/4", displayLoss, unit), qualified);
+    }
+
     [Fact]
     public Task BritishGroupedQuarterFeetRequiresTheSuffixOnBothSigns()
         => AssertGroupedFractionSignPair(true, "#ff0000", FixedSignField(true, 1, 4) + FeetSignText,

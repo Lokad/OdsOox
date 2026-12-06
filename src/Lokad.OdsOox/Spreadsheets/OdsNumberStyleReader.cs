@@ -348,6 +348,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             var fraction = ReadFraction(xml, worksheetUsNumber, standalone, saudiRedFraction,
                                 out blankWholeFraction, out pendingZeroDenominator, out var fractionGrouping);
                             var namedFractionOnly = locale == FrenchLocale
+                                || locale == BritishEnglishLocale && fraction == SpreadsheetNumberFormats.UngroupedQuarterSignMask
                                 || SpreadsheetNumberFormats.IsNamedRegionalGroupedOptionalFraction(locale, fraction)
                                 || SpreadsheetNumberFormats.IsNamedRegionalGroupedFixedFraction(locale, fraction)
                                 || (locale, fraction) is (GermanLocale, "#,##0 ???/???" or "#,##0 00/??" or "#,##0 000/???");

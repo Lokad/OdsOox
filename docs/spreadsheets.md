@@ -191,6 +191,9 @@ Sign pairs share picture and locale unless specified.
 | Named grouped variable worksheet pairs with loss permission | Caps 99 and 999 with red negatives. In de-DE and fr-FR, optional or zero-filled numerators can share ` ft` or ` m`. In en-GB the shared suffix is ` m`, plus ` ft` with three zero-filled digits. In es-ES, it-IT and nl-NL, optional numerators can share ` m`. |
 | Named grouped fixed worksheet pairs with loss permission | In de-DE, en-GB, es-ES, fr-FR, it-IT and nl-NL, `#,##0 ?/16`, `#,##0 ??/32` and `#,##0 ??/64` keep red negatives and optional matching ` ft` or ` m`. The same profile covers `#,##0 ?/8` in all but en-GB. `#,##0 ?/4` also keeps matching sections in de-DE without a suffix and in en-GB with an optional ` ft` suffix. |
 
+Named en-GB `# ?/4` keeps red negative parentheses with loss permission. Excel can change
+blank-fraction padding. Its midpoint rounding for the ungrouped picture remains open.
+
 Ungrouped en-US worksheets keep two blank whole slots in standalone pictures and matching sign
 pairs, with two optional numerator slots for fixed sixteenths. Red negatives in `?? ??/??` and
 `?? ???/???` require loss permission for near-zero rounding, as do blank-whole differential pairs.
