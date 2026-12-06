@@ -104,6 +104,9 @@ currency codes. Omitted decimal precision uses native General and can display di
   worksheet formats support matching grouped or ungrouped whole dollars or cents, red
   parenthesized negatives and either numeric zero or a dollar sign followed by an en dash at exact zero.
   Cent formats can reserve the closing-parenthesis width in the positive and exact-zero sections.
+  Named fr-CA worksheet formats support matching ungrouped whole-dollar sections with one
+  ordinary space before the trailing dollar sign, red parenthesized negatives and exact zero
+  as a numeric amount or an en dash before the dollar sign.
   en-IE supports
   grouped or ungrouped two-decimal euros with a leading euro sign. de-CH keeps
   two-decimal francs with a leading `CHF` and one ordinary space. Grouped francs require

@@ -950,6 +950,31 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData(false, 0, "CA", "dash", " ", true, """0\ [$$-C0C];[RED]\(0\ [$$-C0C]\);"– "[$$-C0C]""")]
+    [InlineData(false, 0, "CA", "number", " ", true, """0\ [$$-C0C];[RED]\(0\ [$$-C0C]\);0\ [$$-C0C]""")]
+    [InlineData(true, 0, "CA", "dash", " ", true, null)]
+    [InlineData(false, 2, "CA", "dash", " ", true, null)]
+    [InlineData(false, 0, "US", "dash", " ", true, null)]
+    [InlineData(false, 0, "CA", "dash", "  ", true, null)]
+    [InlineData(false, 0, "CA", "bare-dash", " ", true, null)]
+    [InlineData(false, 0, "CA", "dash", " ", false, null)]
+    public Task NamedFrenchCanadianWholeDollarSectionsRequireTheExactTrailingCurrencyAndZero(bool grouped,
+        int precision, string negativeCountry, string zero, string space, bool red, string? expected)
+    {
+        static string Symbol(string country) =>
+            $"""<number:currency-symbol number:language="{(country == "CA" ? "fr" : "en")}" number:country="{country}">$</number:currency-symbol>""";
+        string Amount(string country) =>
+            $"""<number:number number:decimal-places="{precision}" number:grouping="{(grouped ? "true" : "false")}"/><number:text>{space}</number:text>{Symbol(country)}""";
+        var exactZero = zero switch
+        {
+            "number" => Amount("CA"),
+            "bare-dash" => "<number:text>–</number:text>",
+            _ => $"<number:text>–{space}</number:text>{Symbol("CA")}"
+        };
+        return AssertMappedZeroDash(("fr", "CA", "CAD"), ("currency", exactZero), Amount("CA"), Amount(negativeCountry), red, expected);
+    }
+
+    [Theory]
     [InlineData(true, true, "", "dash", "CA", """[$$-1009]#,##0.00;[RED]\([$$-1009]#,##0.00\);[$$-1009]\–""")]
     [InlineData(false, false, "", "number", "CA", """[$$-1009]0.00;[RED]\([$$-1009]0.00\);[$$-1009]0.00""")]
     [InlineData(true, true, ")", "dash", "CA", """[$$-1009]#,##0.00_);[RED]\([$$-1009]#,##0.00\);[$$-1009]\–_)""")]
