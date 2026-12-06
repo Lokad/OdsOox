@@ -715,7 +715,7 @@ internal sealed partial class OpenFormula
             && (first == 0 || IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height);
         if (calcProducer && liveFirst && ReadLiveOrderedCriterion(call, first + 3) is { } second)
         {
-            var area = columns ? null : AlignedOrderedCriteriaArea(call, first, allowQualified: call.Name is "SUMIFS" or "AVERAGEIFS");
+            var area = columns ? null : AlignedOrderedCriteriaArea(call, first, allowQualified: first != 0);
             if (columns || area is not null)
             {
                 return TryCompileLiveOrderedCriteriaGroup(call, first, values, criterion, second, null, area, bindAreaCoordinates: false);
@@ -894,7 +894,10 @@ internal sealed partial class OpenFormula
             var calc = $"IFERROR(AND({CalcRegexAvailable},{referencesForCalc}),FALSE())";
             expression = $"IF({calc},{native},{expression})";
         }
-        var lengthLimit = bindAreaCoordinates ? MaxFormulaLength - CriteriaExcelSaveLengthAllowance : MaxFormulaLength;
+        var qualifiedExtremum = call.Name is (MinIfs or MaxIfs)
+            && (values.Contains('!') || firstRange.Contains('!') || secondRange.Contains('!'));
+        var lengthLimit = bindAreaCoordinates || qualifiedExtremum
+            ? MaxFormulaLength - CriteriaExcelSaveLengthAllowance : MaxFormulaLength;
         if (expression.Length > lengthLimit)
         {
             // Preserve formulas that already fit. Use short bindings and pass each sample's

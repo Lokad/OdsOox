@@ -1216,6 +1216,11 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("""AVERAGEIFS([.G5:.I7];['Right''s keys'.B9:.D11];"<"&N([.J3]);['Left keys'.D5:.F7];">="&N([.J2]))""",
         """AVERAGEIFS(G5:I7,'Right''s keys'!B9:D11,"<"&N(J3),'Left keys'!D5:F7,">="&N(J2))""")]
     [InlineData("""SUMIFS(['Amounts & units'.G5:.I7];['Left keys'.D5:.F7];">="&N([.J2]);['Left keys'.B9:'Right''s keys'.D11];"<"&N([.J3]))""", null)]
+    [InlineData("""COM.MICROSOFT.MINIFS(['Amounts & units'.G5:.I7];['Left keys'.D5:.F7];">="&N([.J2]);['Right''s keys'.B9:.D11];"<"&N([.J3]))""",
+        """_xlfn.MINIFS('Amounts & units'!G5:I7,'Left keys'!D5:F7,">="&N(J2),'Right''s keys'!B9:D11,"<"&N(J3))""")]
+    [InlineData("""COM.MICROSOFT.MAXIFS([.G5:.I5];['Right''s keys'.B9:.D9];"<"&N([.J3]);['Left keys'.D5:.F5];">="&N([.J2]))""",
+        """_xlfn.MAXIFS(G5:I5,'Right''s keys'!B9:D9,"<"&N(J3),'Left keys'!D5:F5,">="&N(J2))""")]
+    [InlineData("""COM.MICROSOFT.MINIFS(['Amounts & units'.G5:.I7];['Left keys'.D5:.F7];">="&N(['Left keys'.J2]);['Right''s keys'.B9:.D11];"<"&N([.J3]))""", null)]
     public async Task CalcPairedOrderedValueReductionsKeepAlignedRangesOnDifferentSheets(string source, string? native)
     {
         var cell = SpreadsheetFormulaTests.Cell("of:=" + source, "float", "999");
@@ -1242,9 +1247,16 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         var formula = Assert.IsType<XElement>(result.Element(S + "f"));
         Assert.Equal("array", (string?)formula.Attribute("t"));
         Assert.Contains(native, formula.Value);
-        Assert.Contains("ISREF('Right''s keys'!B9:D11)", formula.Value);
-        Assert.Contains("COLUMNS('Right''s keys'!B9:D11)", formula.Value);
-        Assert.Contains("_xlfn.REDUCE(", formula.Value);
+        var right = native.StartsWith("_xlfn.MAXIFS(", StringComparison.Ordinal) ? "B9:D9" : "B9:D11";
+        Assert.Contains($"ISREF('Right''s keys'!{right})", formula.Value);
+        Assert.Contains($"COLUMNS('Right''s keys'!{right})", formula.Value);
+        if (native.StartsWith("_xlfn.", StringComparison.Ordinal))
+        {
+            Assert.Contains("MATCH(1,--ISERROR(_xlpm.val),0)", formula.Value);
+            Assert.Contains("MOD(_xlpm.point,_xlpm.rows)+1,INT(_xlpm.point/_xlpm.rows)+1", formula.Value);
+            Assert.True(formula.Value.Length <= 8096);
+        }
+        else { Assert.Contains("_xlfn.REDUCE(", formula.Value); }
     }
 
     [Theory]
