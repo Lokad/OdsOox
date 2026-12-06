@@ -173,6 +173,75 @@ public sealed class DocumentKeepLinesTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public async Task AdjacentNamedOwnersKeepIndependentPaginationFlagsThroughOnePlainIntermediate(bool nextFar)
+    {
+        const string body = """<text:p text:style-name="Deep">deep</text:p>""";
+        using var source = Package(body, "", Styles(SplitKeeps(nextFar) + DeepStyleChain));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var paragraph = Paragraph(Read(zip, "word/document.xml"), "deep");
+        var far = Style(styles, "Owner");
+        var near = Style(styles, "Child");
+        Assert.Equal("1", Value(far, nextFar ? "keepNext" : "keepLines"));
+        Assert.Null(Value(far, nextFar ? "keepLines" : "keepNext"));
+        Assert.Equal("1", Value(near, nextFar ? "keepLines" : "keepNext"));
+        Assert.Null(Value(near, nextFar ? "keepNext" : "keepLines"));
+        Assert.Equal(Id(far), (string?)near.Element(W + "basedOn")?.Attribute(W + "val"));
+        var parent = near;
+        foreach (var name in new[] { "Intermediate", "Deep" })
+        {
+            var child = Style(styles, name);
+            Assert.Equal(Id(parent), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+            Assert.Null(Value(child, "keepNext"));
+            Assert.Null(Value(child, "keepLines"));
+            parent = child;
+        }
+        Assert.Equal(Id(parent), Value(paragraph, "pStyle"));
+        Assert.Null(Value(paragraph, "keepNext"));
+        Assert.Null(Value(paragraph, "keepLines"));
+        Assert.Equal("0", Value(paragraph, "widowControl"));
+    }
+
+    [Theory]
+    [InlineData(true, "fo:margin-left=\"0.2in\"", "1", "1")]
+    [InlineData(false, "fo:margin-left=\"0.2in\"", "1", "1")]
+    [InlineData(true, "fo:keep-with-next=\"auto\"", "0", "1")]
+    [InlineData(false, "fo:keep-together=\"auto\"", "1", "0")]
+    public async Task ALocallyFormattedSplitOwnerPathRetainsDirectPagination(
+        bool nextFar, string local, string nextValue, string linesValue)
+    {
+        const string body = """<text:p text:style-name="Deep">deep</text:p>""";
+        var chain = DeepStyleChain.Replace(
+            """style:name="Intermediate" style:family="paragraph" style:parent-style-name="Child"/>""",
+            $"""
+            style:name="Intermediate" style:family="paragraph" style:parent-style-name="Child">
+                <style:paragraph-properties {local}/>
+            </style:style>
+            """, StringComparison.Ordinal);
+        using var source = Package(body, "", Styles(SplitKeeps(nextFar) + chain));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var paragraph = Paragraph(Read(zip, "word/document.xml"), "deep");
+        Assert.Equal(nextValue, Value(paragraph, "keepNext"));
+        Assert.Equal(linesValue, Value(paragraph, "keepLines"));
+    }
+
+    private static string SplitKeeps(bool nextFar)
+    {
+        var far = nextFar ? "fo:keep-with-next" : "fo:keep-together";
+        var near = nextFar ? "fo:keep-together" : "fo:keep-with-next";
+        return $"""
+            <style:style style:name="Owner" style:family="paragraph">
+                <style:paragraph-properties {far}="always" fo:line-height="18pt" fo:orphans="0" fo:widows="0"/>
+            </style:style>
+            <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner">
+                <style:paragraph-properties {near}="always"/>
+            </style:style>
+            """;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public async Task DistinctOwnersAndDescendantKeepNextOverridesKeepLinesDirect(bool separateOwners)
     {
         const string plainChild = """<style:style style:name="Child" style:family="paragraph" style:parent-style-name="Owner"/>""";
