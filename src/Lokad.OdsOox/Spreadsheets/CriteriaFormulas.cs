@@ -477,12 +477,11 @@ internal sealed partial class OpenFormula
         if (!columns && (bounds is null || !count && !IsBoundedAlignedCriteriaArea(firstArea, call.Arguments[0], allowQualified)))
         { return null; }
 
-        var equality = ReadBareNumericCriterion(call, offset + 1, allowQualified: false);
+        var equality = ReadBareNumericCriterion(call, offset + 1, allowQualified: true);
         var equalityFirst = equality is not null;
-        equality ??= ReadBareNumericCriterion(call, offset + 3, allowQualified: false);
+        equality ??= ReadBareNumericCriterion(call, offset + 3, allowQualified: true);
         if (equality is not { } exact
-            || ReadLiveOrderedCriterion(call, offset + (equalityFirst ? 3 : 1)) is not { } ordered
-            || ordered.Reference.Contains('!'))
+            || ReadLiveOrderedCriterion(call, offset + (equalityFirst ? 3 : 1)) is not { } ordered)
         { return null; }
 
         var firstRange = count ? basis : TokenText(call.Arguments[offset]);
@@ -516,7 +515,9 @@ internal sealed partial class OpenFormula
         var valueReference = count ? "" : $",ISREF({basis})";
         var calc = $"IFERROR(AND({CalcRegexAvailable},ISREF({first.Reference}),ISREF({last.Reference}){valueReference}),FALSE())";
         var expression = $"IF({calc},{native},{excel})";
-        var lengthLimit = qualifiedValueReduction ? MaxFormulaLength - CriteriaExcelSaveLengthAllowance : MaxFormulaLength;
+        var qualifiedThreshold = exact.Reference.Contains('!') || ordered.Reference.Contains('!');
+        var lengthLimit = qualifiedValueReduction || qualifiedThreshold
+            ? MaxFormulaLength - CriteriaExcelSaveLengthAllowance : MaxFormulaLength;
         if (expression.Length > lengthLimit || !FitsNesting(expression)) { return null; }
         arrayFormula = true;
         var name = call.Name is MinIfs or MaxIfs ? nativeName[6..] : nativeName;
