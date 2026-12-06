@@ -664,15 +664,19 @@ internal sealed partial class OpenFormula
         live ??= ReadLiveOrderedCriterion(call, first + 3);
         if (live is not { } criterion || criterion.Reference.Contains('!')) { return null; }
 
-        if (!IsLocalCriteriaVector(call.Arguments[first], out var height)
-            || !IsLocalCriteriaVector(call.Arguments[first + 2], out var secondHeight) || secondHeight != height
-            || first == 1 && (!IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) || valueHeight != height))
-        { return null; }
-        if (calcProducer && liveFirst && call.Name is "COUNTIFS" or "SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs
-            && ReadLiveOrderedCriterion(call, first + 3) is { } second)
+        var columns = IsLocalCriteriaVector(call.Arguments[first], out var height)
+            && IsLocalCriteriaVector(call.Arguments[first + 2], out var secondHeight) && secondHeight == height
+            && (first == 0 || IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height);
+        if (calcProducer && liveFirst && ReadLiveOrderedCriterion(call, first + 3) is { } second)
         {
-            return TryCompileLiveOrderedCriteriaGroup(call, first, values, criterion, second, null);
+            var countArea = !columns && first == 0 ? AlignedCriteriaArea(call.Arguments[first], call.Arguments[first + 2]) : null;
+            if (columns || countArea is not null)
+            {
+                return TryCompileLiveOrderedCriteriaGroup(call, first, values, criterion, second, null, countArea);
+            }
         }
+        if (!columns) { return null; }
+
         var literal = call.Arguments[liveFirst ? first + 3 : first + 1];
         if (!TryNumericLiteral(literal, out _)) { return null; }
 
@@ -709,16 +713,23 @@ internal sealed partial class OpenFormula
     {
         if (call.Name is not ("COUNTIFS" or "SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs) || call.Arguments.Count != offset + 6
             || !IsCalcWorksheetFormula()
-            || !IsLocalCriteriaVector(call.Arguments[offset], out var height)
-            || !IsLocalCriteriaVector(call.Arguments[offset + 2], out var secondHeight) || secondHeight != height
-            || !IsLocalCriteriaVector(call.Arguments[offset + 4], out var thirdHeight) || thirdHeight != height
-            || offset != 0 && (!IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) || valueHeight != height)
             || ReadLiveOrderedCriterion(call, offset + 1) is not { } first || first.Reference.Contains('!')
             || ReadLiveOrderedCriterion(call, offset + 3) is not { } second
             || ReadLiveOrderedCriterion(call, offset + 5) is not { } third || third.Reference.Contains('!'))
         { return null; }
 
-        return TryCompileLiveOrderedCriteriaGroup(call, offset, values, first, second, (TokenText(call.Arguments[offset + 4]), third));
+        var firstArea = call.Arguments[offset];
+        var secondArea = call.Arguments[offset + 2];
+        var thirdArea = call.Arguments[offset + 4];
+        var columns = IsLocalCriteriaVector(firstArea, out var height)
+            && IsLocalCriteriaVector(secondArea, out var secondHeight) && secondHeight == height
+            && IsLocalCriteriaVector(thirdArea, out var thirdHeight) && thirdHeight == height
+            && (offset == 0 || IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height);
+        var countArea = !columns && offset == 0 && AlignedCriteriaArea(firstArea, thirdArea) is not null
+            ? AlignedCriteriaArea(firstArea, secondArea) : null;
+        if (!columns && countArea is null) { return null; }
+
+        return TryCompileLiveOrderedCriteriaGroup(call, offset, values, first, second, (TokenText(thirdArea), third), countArea);
     }
 
     private static string NativeCriteriaName(string function) => function switch
@@ -729,7 +740,7 @@ internal sealed partial class OpenFormula
     };
 
     private string? TryCompileLiveOrderedCriteriaGroup(MappedCall call, int offset, string values, LiveOrderedCriterion first,
-        LiveOrderedCriterion second, (string Range, LiveOrderedCriterion Criterion)? third)
+        LiveOrderedCriterion second, (string Range, LiveOrderedCriterion Criterion)? third, FormulaArea? countArea)
     {
         if (second.Reference.Contains('!')) { return null; }
         var hasValues = offset != 0;
@@ -758,10 +769,11 @@ internal sealed partial class OpenFormula
         var reduction = hasValues
             ? CompileCriteriaGroupReduction(call.Name, selected, values, data)
             : $"SUMPRODUCT({selected})";
-        var masks = $"{Match(firstRange, first)}*{Match(secondRange, second)}";
-        if (third is { } last) { masks += $"*{Match(last.Range, last.Criterion)}"; }
-        var excel = $"_xlfn.LET({matcher},{predicate},{selected},{masks},{reduction})";
+        var excel = countArea is { } area
+            ? $"_xlfn.LET({matcher},{predicate},{MapCriteriaAreaCount(firstRange, area, MatchGroup)})"
+            : $"_xlfn.LET({matcher},{predicate},{selected},{MatchGroup(null)},{reduction})";
         var size = hasValues ? $",ROWS({values})=ROWS({firstRange})" : "";
+        if (countArea is not null) { size += $",COLUMNS({firstRange})=COLUMNS({secondRange})"; }
         excel = $$"""IF(AND(ROWS({{firstRange}})=ROWS({{secondRange}}){{size}}),{{excel}},VALUE("range size"))""";
         var firstReference = $"ISREF({firstRange})";
         var valueReference = hasValues ? $"ISREF({values})" : "";
@@ -776,7 +788,7 @@ internal sealed partial class OpenFormula
                 ? [values, firstRange, first.Text, secondRange, second.Text]
                 : [firstRange, first.Text, secondRange, second.Text]);
         var result = excel;
-        if (!nativePriority && third is null)
+        if (!nativePriority && third is null && countArea is null)
         {
             var calc = hasValues ? GuardCriteriaReference(valueReference, native) : native;
             result = $"IF({CalcRegexAvailable},{calc},{excel})";
@@ -786,7 +798,9 @@ internal sealed partial class OpenFormula
         if (third is { } thirdPair)
         {
             // Calc discovers a second/third extent mismatch before it examines the first threshold.
-            afterSecond = $$"""IF(ROWS({{secondRange}})=ROWS({{thirdPair.Range}}),{{afterSecond}},VALUE("range size"))""";
+            var laterSize = $"ROWS({secondRange})=ROWS({thirdPair.Range})";
+            if (countArea is not null) { laterSize = $"AND({laterSize},COLUMNS({secondRange})=COLUMNS({thirdPair.Range}))"; }
+            afterSecond = $$"""IF({{laterSize}},{{afterSecond}},VALUE("range size"))""";
         }
         var expression = PreserveError(second, $"IF(ISREF({secondRange}),{afterSecond},{ReferenceErrorFormula})");
         if (third is { } finalPair)
@@ -795,14 +809,25 @@ internal sealed partial class OpenFormula
                 $"IF(ISREF({finalPair.Range}),{expression},{ReferenceErrorFormula})");
             // Use Calc's own traversal while its value range remains available.
             // Deleted value ranges need the guarded fallback after reopen.
-            var calc = hasValues ? $"IFERROR(AND({CalcRegexAvailable},{valueReference}),FALSE())" : CalcRegexAvailable;
-            expression = $"IF({calc},{native},{expression})";
+            if (countArea is null)
+            {
+                var calc = hasValues ? $"IFERROR(AND({CalcRegexAvailable},{valueReference}),FALSE())" : CalcRegexAvailable;
+                expression = $"IF({calc},{native},{expression})";
+            }
         }
         else if (nativePriority)
         {
             // Let Calc order missing criteria and threshold errors natively. Keep the explicit
             // reference fallback when a deleted value range can reopen as an unknown function.
             expression = $"IF(IFERROR(AND({CalcRegexAvailable},{valueReference}),FALSE()),{native},{expression})";
+        }
+        if (countArea is not null)
+        {
+            // Let Calc order missing ranges natively. Fall back if a deleted threshold would lose the call on reopen.
+            var thresholds = $"ISREF({first.Reference}),ISREF({second.Reference})";
+            if (third is { } lastCriterion) { thresholds += $",ISREF({lastCriterion.Criterion.Reference})"; }
+            var calc = $"IFERROR(AND({CalcRegexAvailable},{thresholds}),FALSE())";
+            expression = $"IF({calc},{native},{expression})";
         }
         if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
         arrayFormula = true;
@@ -814,11 +839,20 @@ internal sealed partial class OpenFormula
             : $"The XLSX {call.Name} formula retains #REF! for a deleted criteria range and #VALUE! for unequal ranges. Calc can reopen the ODS with Err:504 and reports Err:502 for unequal ranges. Lossy conversion retains both live criteria.");
         return expression;
 
-        static string Match(string range, LiveOrderedCriterion criterion)
+        string MatchGroup(string? indices)
         {
-            var sign = criterion.Comparison[0] == '>' ? "1" : "-1";
-            var limit = criterion.Comparison.Length == 2 ? "0" : "1";
-            return $"{matcher}({NumericCriteriaKey(range)},IFERROR({range}*1,0),{criterion.Input},{sign},{limit})";
+            var matched = $"{Match(firstRange, first)}*{Match(secondRange, second)}";
+            if (third is { } last) { matched += $"*{Match(last.Range, last.Criterion)}"; }
+            return matched;
+
+            string Match(string range, LiveOrderedCriterion criterion)
+            {
+                var cell = indices is null ? range : $"INDEX({range},{indices})";
+                var sign = criterion.Comparison[0] == '>' ? "1" : "-1";
+                var limit = criterion.Comparison.Length == 2 ? "0" : "1";
+                var match = $"{matcher}({NumericCriteriaKey(cell)},IFERROR({cell}*1,0),{criterion.Input},{sign},{limit})";
+                return indices is null ? match : SkipBlankCriteriaCell(cell, match);
+            }
         }
 
         static string PreserveError(LiveOrderedCriterion criterion, string other)

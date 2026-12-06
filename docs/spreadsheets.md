@@ -1136,7 +1136,7 @@ below 2^53. Excel can flush subnormal inputs to zero.
 | Calc `SUMIF` with omitted values, and Calc `AVERAGEIF` | With loss permission, one direct local column supplies criteria and values. |
 | `COUNTIFS`, `SUMIFS`, `AVERAGEIFS` and Calc extrema aliases | With loss permission, one ordered threshold and one numeric literal over equal-height direct local columns. `AVERAGEIFS` supports either criterion order. |
 | Calc `SUMIFS`, `AVERAGEIFS`, `MINIFS`, `MAXIFS` | With loss permission, one to three ordered thresholds over equal-height direct local criteria and value columns. |
-| Calc `COUNTIFS` | With loss permission, two or three ordered thresholds over equal-height direct local criteria columns. |
+| Calc `COUNTIFS` | With loss permission, two or three ordered thresholds over aligned direct local criteria columns, rows or rectangles of multiple cells. |
 | Standalone Calc `COUNTIFS`, `SUMIFS`, `AVERAGEIFS`, `MINIFS` and `MAXIFS` | With loss permission, two bare `N(local cell)` criteria or one bare equality and one ordered threshold in either order. Use aligned direct local rows, columns or rectangles of multiple cells and a matching direct local value area for value reductions. |
 
 These live Calc value reductions skip blanks and text and count logicals as 1/0.

@@ -918,6 +918,38 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("""COUNTIFS([.A2:.C2];">="&N([.H2]);[.A3:.C3];"<"&N([.H3]))""", "COLUMNS", null)]
+    [InlineData("""COUNTIFS([.A2:.C3];">="&N([.H2]);[.A4:.C5];"<"&N([.H3]);[.A6:.C7];"<="&N([.H4]))""", "ROWS", "COLUMNS(A4:C5)=COLUMNS(A6:C7)")]
+    [InlineData("""COUNTIFS([.A2:.C3];">="&N([.H2]);[.A4:.C5];"<"&N([.H3]);[.A6:.B7];"<="&N([.H4]))""", "", null)]
+    [InlineData("""1+COUNTIFS([.A2:.C2];">="&N([.H2]);[.A3:.C3];"<"&N([.H3]))""", "", null)]
+    public async Task CalcOrderedCountKeepsPairedMembershipAndLaterShapeChecks(string source, string dimension, string? laterSize)
+    {
+        using var input = Input(source);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        if (dimension.Length == 0)
+        {
+            Assert.Null(cell.Element(S + "f"));
+            return;
+        }
+
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains($"SUM(_xlfn.MAP(_xlfn.SEQUENCE({dimension}(", formula.Value);
+        Assert.Contains("=COLUMNS(", formula.Value);
+        Assert.Contains("ISBLANK(INDEX(", formula.Value);
+        if (laterSize is not null) { Assert.Contains(laterSize, formula.Value); }
+        Assert.True(formula.Value.Length <= 8192);
+    }
+
+    [Theory]
     [InlineData("COUNTIFS", "", false)]
     [InlineData("SUMIFS", "[.A2:.A9];", true)]
     public Task CalcKeepsThreeOrderedThresholdsLive(string name, string values, bool sum)
