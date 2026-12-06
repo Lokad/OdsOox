@@ -117,7 +117,6 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
 
     [Theory]
     [InlineData("fixed", true)]
-    [InlineData("right-automatic", false)]
     [InlineData("right-floor", false)]
     [InlineData("wrong-axis", false)]
     public Task WorksheetAreaAndSecondaryLineKeepIndependentlyFixedZeroValueScales(string profile, bool supported)
@@ -125,15 +124,23 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
 
     [Theory]
     [InlineData("automatic", true)]
-    [InlineData("left-automatic", false)]
     [InlineData("automatic-alternate-interval", false)]
     [InlineData("automatic-alternate-crossing", false)]
     public Task WorksheetAreaAndSecondaryLineKeepBothValueScalesAutomatic(string profile, bool supported)
         => AssertWorksheetAreaLineValueAxesAsync(profile, supported);
 
+    [Theory]
+    [InlineData("left-automatic", true)]
+    [InlineData("right-automatic", true)]
+    [InlineData("left-automatic-right-floor", false)]
+    public Task WorksheetAreaAndSecondaryLineKeepOneFixedZeroValueScale(string profile, bool supported)
+        => AssertWorksheetAreaLineValueAxesAsync(profile, supported);
+
     private async Task AssertWorksheetAreaLineValueAxesAsync(string profile, bool supported)
     {
-        var automaticLeft = profile == "left-automatic" || profile.StartsWith("automatic", StringComparison.Ordinal);
+        var automaticPair = profile.StartsWith("automatic", StringComparison.Ordinal);
+        var automaticLeft = automaticPair || profile.StartsWith("left-automatic", StringComparison.Ordinal);
+        var automaticRight = automaticPair || profile == "right-automatic";
         using var source = await SpreadsheetChartTests.AlterAsync(zip =>
         {
             const string part = "Area1/content.xml";
@@ -146,13 +153,12 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             else { ConfigureScale(left, "AreaScale", "0", "100", "25", null); }
             var right = new XElement(Chart + "axis", new XAttribute(Chart + "name", "right"), new XAttribute(Chart + "dimension", "y"));
             left.AddAfterSelf(right);
-            if (profile.StartsWith("automatic", StringComparison.Ordinal))
+            if (automaticRight)
             {
                 ConfigureScale(right, "LineScale", null, null, profile == "automatic-alternate-interval" ? "250" : null,
                     profile == "automatic-alternate-crossing" ? "start" : "end");
             }
-            else if (profile != "right-automatic")
-            { ConfigureScale(right, "LineScale", profile == "right-floor" ? "200" : "0", "1000", "250", null); }
+            else { ConfigureScale(right, "LineScale", profile.EndsWith("right-floor", StringComparison.Ordinal) ? "200" : "0", "1000", "250", null); }
             var series = plot.Elements(Chart + "series").ToArray();
             Assert.Equal(2, series.Length);
             series[0].SetAttributeValue(Chart + "attached-axis", "left");
@@ -200,7 +206,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 Assert.Equal(new[] { (string?)cat.Element(C + "axId")?.Attribute("val"), (string?)axis.Element(C + "axId")?.Attribute("val") },
                     group.Elements(C + "axId").Select(n => (string?)n.Attribute("val")));
                 var scale = Assert.Single(axis.Elements(C + "scaling"));
-                if (automaticLeft)
+                if (j == 0 ? automaticLeft : automaticRight)
                 {
                     Assert.Null(scale.Element(C + "min"));
                     Assert.Null(scale.Element(C + "max"));

@@ -1457,7 +1457,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     || item.Points is not null || item.DataLabel.HasCaptionSettings || item.Marker.Symbol is not null
                     || item.Trendlines is not null || item.XErrorBar is not null || item.YErrorBar is not null)))
         {
-            context.Unsupported("An area and line chart requires automatic layout, one overlapping area followed by one straight line, equally sized worksheet ranges with shared text categories, zero display for blanks, and no legend or series annotations. The value axis can be shared and automatic. Separate value axes must both be automatic or both be fixed from zero with explicit major spacing. The chart is omitted.");
+            context.Unsupported("An area and line chart requires automatic layout, one overlapping area followed by one straight line, equally sized worksheet ranges with shared text categories, zero display for blanks, and no legend or series annotations. The value axis can be shared and automatic. Each separate value axis must be automatic or fixed from zero with explicit major spacing. The chart is omitted.");
             return null;
         }
         if (bubble && xAxis?.CategoriesSeen == true)
@@ -1583,17 +1583,19 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             ChartStyle? secondary = null;
             if (secondaryStyleName is not null && (styles is null || !styles.TryGetValue(secondaryStyleName, out secondary)))
             { return false; }
-            return HasFixedAreaLineValueScale(primary) && HasFixedAreaLineValueScale(secondary)
-                || IsAutomaticAreaLineValueAxis(primary) && IsAutomaticAreaLineValueAxis(secondary)
-                    && primary?.Crossing is null or { Kind: ChartCrossingKind.Automatic } or { Kind: ChartCrossingKind.Value, Value: 0 }
-                    && secondary?.Crossing is null or { Kind: ChartCrossingKind.Automatic or ChartCrossingKind.Maximum };
+            if (HasFixedAreaLineValueScale(primary) && HasFixedAreaLineValueScale(secondary))
+            { return true; }
+            return SupportsAutomaticOrFixedAreaLineValueScale(primary) && SupportsAutomaticOrFixedAreaLineValueScale(secondary)
+                && primary?.Crossing is null or { Kind: ChartCrossingKind.Automatic } or { Kind: ChartCrossingKind.Value, Value: 0 }
+                && secondary?.Crossing is null or { Kind: ChartCrossingKind.Automatic or ChartCrossingKind.Maximum };
 
-            static bool IsAutomaticAreaLineValueAxis(ChartStyle? style) => style is null or
-            {
-                Scale: { Logarithmic: false, Minimum: null, Maximum: null },
-                Ticks: { MajorInterval: null, MinorDivisor: null },
-                Visible: not false, ShowLabels: not false, Reversed: not true
-            };
+            static bool SupportsAutomaticOrFixedAreaLineValueScale(ChartStyle? style) => style is null
+                || style is { Visible: not false, ShowLabels: not false, Reversed: not true }
+                    && (HasFixedAreaLineValueScale(style) || style is
+                    {
+                        Scale: { Logarithmic: false, Minimum: null, Maximum: null },
+                        Ticks: { MajorInterval: null, MinorDivisor: null }
+                    });
         }
 
         static bool HasDefaultColumnSpacing(ChartStyle? style) => style?.GapWidth is (null or 100) && style?.Overlap is (null or 0);

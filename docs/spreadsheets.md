@@ -1568,10 +1568,10 @@ keep the generator as a workbook application property.
   areas allow gaps. Rotation, gaps in stacks and connecting across blanks need loss
   permission.
   One overlapping area and one straight line can share worksheet text categories and an
-  automatic linear value scale. The line can use a separate right axis when both linear
-  scales are automatic or both have fixed zero minima, positive fixed maxima and explicit
-  major intervals. Automatic layout and explicit zero display for blanks keep both series and
-  their live names and values. Automatic ranges and tick labels are set by the editor.
+  automatic linear value scale. The line can use a separate right axis. Each linear scale
+  can be automatic or have a fixed zero minimum, positive fixed maximum and explicit major
+  interval. Automatic layout and explicit zero display for blanks keep both series and their
+  live names and values. The editor sets automatic ranges and tick labels.
   Other axes, legends and series annotations require loss permission to omit the plot.
 - **Lines and XY scatter** accept unequal lengths. Lines can number categories.
   Scatter uses numeric axes and separate X and Y ranges, with optional reuse of
