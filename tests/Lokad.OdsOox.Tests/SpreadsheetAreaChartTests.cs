@@ -18,6 +18,104 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     private static readonly XNamespace Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
 
     [Theory]
+    [InlineData("qualified", true)]
+    [InlineData("gap", false)]
+    [InlineData("short-line", false)]
+    [InlineData("legend", false)]
+    [InlineData("date", false)]
+    [InlineData("fixed-value", false)]
+    public async Task WorksheetAreaAndLineKeepSeparateLiveSeriesOnSharedAxes(string profile, bool supported)
+    {
+        using var source = await SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            const string part = "Area1/content.xml";
+            var chart = SpreadsheetConversionTests.ReadXml(zip, part);
+            var plot = Assert.Single(chart.Descendants(Chart + "plot-area"));
+            var properties = SpreadsheetChartTests.StyleProperties(chart, plot, "AreaLinePlot");
+            properties.SetAttributeValue(Chart + "treat-empty-cells", profile == "gap" ? "leave-gap" : "use-zero");
+            var line = plot.Elements(Chart + "series").Last();
+            line.SetAttributeValue(Chart + "class", "chart:line");
+            var lineStyle = chart.Descendants(Style + "style").Single(e => (string?)e.Attribute(Style + "name") == "Second");
+            Assert.Single(lineStyle.Elements(Style + "graphic-properties")).ReplaceWith(new XElement(Style + "graphic-properties",
+                new XAttribute(Draw + "stroke", "solid"), new XAttribute(Svg + "stroke-color", "#9a3618"),
+                new XAttribute(Svg + "stroke-width", "0.04cm")));
+            if (profile != "legend") { Assert.Single(chart.Descendants(Chart + "legend")).Remove(); }
+            if (profile == "short-line")
+            { line.SetAttributeValue(Chart + "values-cell-range-address", "'Chart data'.C2:C3"); }
+            if (profile == "date")
+            {
+                var categoryAxis = Assert.Single(plot.Elements(Chart + "axis"), e => (string?)e.Attribute(Chart + "dimension") == "x");
+                XNamespace calcChart = "http://openoffice.org/2010/chart";
+                categoryAxis.SetAttributeValue(calcChart + "axis-type", "date");
+            }
+            if (profile == "fixed-value")
+            {
+                var valueAxis = Assert.Single(plot.Elements(Chart + "axis"), e => (string?)e.Attribute(Chart + "dimension") == "y");
+                valueAxis.SetAttributeValue(Chart + "style-name", null);
+                SpreadsheetChartTests.StyleProperties(chart, valueAxis, "FixedAxis").SetAttributeValue(Chart + "minimum", "1");
+            }
+            SpreadsheetChartTests.Write(zip, part, chart);
+        }, Source);
+
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (supported)
+        {
+            await SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None);
+            Assert.Empty(sink.Diagnostics);
+            await SpreadsheetFormulaTests.Validate(output);
+            using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+            var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+            var plot = Assert.Single(chart.Descendants(C + "plotArea"));
+            var areas = Assert.Single(plot.Elements(C + "areaChart"));
+            var lines = Assert.Single(plot.Elements(C + "lineChart"));
+            Assert.Equal(new[] { C + "areaChart", C + "lineChart" },
+                plot.Elements().Where(e => e.Name == C + "areaChart" || e.Name == C + "lineChart").Select(e => e.Name));
+            var x = Assert.Single(plot.Elements(C + "catAx"));
+            var y = Assert.Single(plot.Elements(C + "valAx"));
+            var axes = new[] { (string?)x.Element(C + "axId")?.Attribute("val"), (string?)y.Element(C + "axId")?.Attribute("val") };
+            Assert.Equal("zero", (string?)Assert.Single(chart.Descendants(C + "dispBlanksAs")).Attribute("val"));
+            var column = 'B';
+            foreach (var group in new[] { areas, lines })
+            {
+                Assert.Equal("standard", (string?)group.Element(C + "grouping")?.Attribute("val"));
+                Assert.Equal(axes, group.Elements(C + "axId").Select(axis => (string?)axis.Attribute("val")));
+                var series = Assert.Single(group.Elements(C + "ser"));
+                Assert.Equal($"'Chart data'!${column}$1", Binding("tx"));
+                Assert.Equal("'Chart data'!$A$2:$A$4", Binding("cat"));
+                Assert.Equal($"'Chart data'!${column}$2:${column}$4", Binding("val"));
+                column++;
+                string Binding(string role) => Assert.Single(Assert.Single(series.Elements(C + role)).Descendants(C + "f")).Value;
+            }
+        }
+        else
+        {
+            var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+                SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+            var diagnostic = Assert.Single(sink.Diagnostics);
+            Assert.Equal("Area1/content.xml", diagnostic.Part);
+            var expected = profile switch
+            {
+                "gap" => "Mixed series",
+                "date" => "Unsupported XML attribute",
+                _ => "An area and line chart requires"
+            };
+            Assert.StartsWith(expected, diagnostic.Message, StringComparison.Ordinal);
+
+            source.Position = 0;
+            output.SetLength(0);
+            sink.Diagnostics.Clear();
+            await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+            Assert.Contains(sink.Diagnostics, item => item.Message == diagnostic.Message || item.Message.StartsWith(diagnostic.Message, StringComparison.Ordinal));
+            using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+            Assert.Equal(2, zip.Entries.Count(entry => entry.FullName.StartsWith("xl/charts/chart", StringComparison.Ordinal)));
+        }
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("bottom", "b", false)]
     [InlineData("end", "r", false)]
     [InlineData("end", "r", true)]

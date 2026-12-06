@@ -1106,6 +1106,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var worksheetLinked = link == "..";
         var worksheetLine = worksheetLinked && line;
         var worksheetDateColumn = worksheetLinked && bars;
+        var worksheetAreaLine = false;
         var worksheetScatter = worksheetLinked && scatter;
         var requiresAutomaticLegendLayout = numericX || area || radar;
         var supportsLegendPaint = worksheetLinked && (line || bars || requiresAutomaticLegendLayout) || chartLocal && (bars || area || circular);
@@ -1230,6 +1231,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 admitWall = (localBars && (!automaticLocalBarLayout || nativeLocalBars)
                         || localLine && (grouping == ChartGrouping.Standard || stackedLocalLine) || localScatter || stock)
                     && style?.HasThreeDimensionalProperty != true;
+                worksheetAreaLine = worksheetLinked && !chartLocal && area && qualifiedPlotAttributes && !plotVertical
+                    && grouping == ChartGrouping.Standard
+                    && style is { BlankMode: ChartBlankMode.Zero, HasThreeDimensionalProperty: false, HasUnqualifiedSeriesSource: false }
+                    && style.Curve == default;
                 worksheetSecondaryLine = worksheetLine && qualifiedPlotAttributes && !plotVertical && !groupedLine
                     && style?.HasThreeDimensionalProperty != true;
                 worksheetCubicLine = worksheetLine
@@ -1246,6 +1251,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         Vertical: null, Grouping: null }
                     && style.DataLabel == default && style.Graphic == default;
                 worksheetSecondaryLine &= !manualPosition && !manualSize;
+                worksheetAreaLine &= !manualPosition && !manualSize;
                 automaticWorksheetScatter = worksheetScatter && qualifiedPlotAttributes && !plotVertical && !manualPosition && !manualSize
                     && style?.HasThreeDimensionalProperty != true;
                 var cubicCalendarLine = worksheetCubicLine && secondaryYAxis is null
@@ -1438,6 +1444,18 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             context.Unsupported(bubble ? "A bubble chart requires a plot and equally sized worksheet ranges for X, Y and size. The chart is omitted."
                 : "A chart requires a plot and valid worksheet bindings. The chart is omitted.");
+            return null;
+        }
+        if (area && lineSeriesStart.HasValue
+            && (!worksheetAreaLine || lineSeriesStart != 1 || series.Count != 2 || legendSeen
+                || xAxis is null || yAxis is null || secondaryXAxis is not null || secondaryYAxis is not null
+                || yAxis.Style?.Scale is { Logarithmic: true } or { Minimum: not null } or { Maximum: not null }
+                || categories is not { IsRectangle: false } areaLineCategories
+                || series.Exists(item => item.Label is null || item.Values.Count != areaLineCategories.Count
+                    || item.Points is not null || item.DataLabel.HasCaptionSettings || item.Marker.Symbol is not null
+                    || item.Trendlines is not null || item.XErrorBar is not null || item.YErrorBar is not null)))
+        {
+            context.Unsupported("An area and line chart requires automatic layout, one overlapping area followed by one straight line on shared text and automatic linear value axes, equally sized live worksheet ranges, zero display for blanks, and no legend or series annotations. The chart is omitted.");
             return null;
         }
         if (bubble && xAxis?.CategoriesSeen == true)
@@ -2352,6 +2370,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 else if (isX) { xAxis = axis; }
                 else { yAxis = axis; }
                 var axisType = reader.GetAttribute("axis-type", Chart);
+                if (worksheetAreaLine && isX && reader.GetAttribute("axis-type", CalcChart) == "date")
+                { worksheetAreaLine = false; }
                 var date = (stock || worksheetLine || worksheetDateColumn) && isX && !secondary && axisType is null or "auto"
                     && reader.GetAttribute("axis-type", CalcChart) == "date";
                 if (date) { dateCategory = true; }
@@ -2464,7 +2484,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             { await OmitAsync(xml, "This plot-area element is omitted.").ConfigureAwait(false); return; }
             var seriesClass = reader.GetAttribute("class", Chart);
             var seriesKind = seriesClass is null ? kind : Kind(reader, seriesClass);
-            var overlay = bars && seriesKind == SpreadsheetChartKind.Line;
+            var overlay = seriesKind == SpreadsheetChartKind.Line
+                && (bars || worksheetAreaLine && series.Count > 0 && secondaryYAxis is null);
             if (bars && seriesKind != kind && !(overlay && localBars))
             {
                 plainLegendPlot = false;
@@ -2496,7 +2517,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 || !overlay && lineSeriesStart.HasValue)
             {
                 valid = false;
-                await OmitAsync(xml, "A column and line chart requires clustered or stacked columns followed by lines.").ConfigureAwait(false);
+                await OmitAsync(xml, area ? "An area and line chart requires the area before the line."
+                    : "A column and line chart requires clustered or stacked columns followed by lines.").ConfigureAwait(false);
                 return;
             }
             if (secondaryLine && usesSecondaryAxis && series.Count == 0)

@@ -1576,6 +1576,10 @@ keep the generator as a workbook application property.
   overlapping, stacked or percentage groups. Blanks default to zero and overlapping
   areas allow gaps. Rotation, gaps in stacks and connecting across blanks need loss
   permission.
+  One overlapping area and one straight line can share worksheet text categories and an
+  automatic linear value scale. Automatic layout and explicit zero display for blanks keep
+  both series and their live names and values. Other axes, legends and series annotations
+  require loss permission to omit the plot.
 - **Lines and XY scatter** accept unequal lengths. Lines can number categories.
   Scatter uses numeric axes and separate X and Y ranges, with optional reuse of
   first X. Two worksheet-linked scatter series can share or independently set X
