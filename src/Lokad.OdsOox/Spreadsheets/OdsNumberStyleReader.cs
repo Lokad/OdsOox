@@ -45,6 +45,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     internal const string IndonesianLocale = "421";
     internal const string ChileanSpanishLocale = "340A";
     internal const string TurkishLocale = "41F";
+    internal const string RussianLocale = "419";
     private const string MyanmarLocale = "455";
     private const string PersianLocale = "429";
     private const string SaudiArabicLocale = "401";
@@ -142,7 +143,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var regionalDecimalSignProfile = regionalSignLocale && scope == StyleScope.Named
             && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage);
         var regionalCurrencySymbol = kind == NumberFormatKind.Currency
-            && (scope == StyleScope.Named || locale is (IndonesianLocale or ChileanSpanishLocale or TurkishLocale) && scope == StyleScope.ContentAutomatic)
+            && (scope == StyleScope.Named || locale is (IndonesianLocale or ChileanSpanishLocale or TurkishLocale or RussianLocale) && scope == StyleScope.ContentAutomatic)
             ? locale switch
             {
                 BritishEnglishLocale => "£",
@@ -156,6 +157,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 IndonesianLocale => "Rp",
                 ChileanSpanishLocale => "$",
                 TurkishLocale => "₺",
+                RussianLocale => "₽",
                 BrazilianPortugueseLocale => "R$",
                 SwedishLocale or NorwegianBokmalLocale => "kr",
                 PolishLocale => "zł",
@@ -1270,6 +1272,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         => $"\"{regionalCurrencySymbol}\"{signMask}",
                     (TurkishLocale, "0" or "#,##0" or "0.00" or "#,##0.00") when fill is null && parenthesisWidthDiagnostic is null
                         => "\"₺\"" + signMask,
+                    (RussianLocale, "0" or "#,##0" or "0.00" or "#,##0.00") when fill is null && parenthesisWidthDiagnostic is null
+                        => signMask + "\" \"\"₽\"",
                     (CanadianEnglishLocale, "0" or "#,##0") when signMaps == 0 && fill is null => "\"$\"" + signMask,
                     (CanadianFrenchLocale, "0" or "0.00") when signMaps == 0 && fill is null => signMask + "\" \"\"$\"",
                     (VietnameseLocale, "0") when signMaps == 0 && fill is null => currencyPrefixSpace == '\0'
@@ -1299,7 +1303,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 NumberFormatKind.Number => signMask,
                 _ => null
             };
-            if (body is null || regionalCurrencySymbol is not null && (signMaps == 0 ? volatileDiagnostic is null : sectionColor != NumberSectionColor.Red))
+            if (body is null || regionalCurrencySymbol is not null && (signMaps == 0 ? volatileDiagnostic is null
+                : sectionColor != NumberSectionColor.Red && (locale != RussianLocale || sectionColor != NumberSectionColor.None)))
             { return null; }
             if (parenthesisWidthDiagnostic is not null)
             {
@@ -1393,7 +1398,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 && ((kind, locale) switch
                 {
                     (NumberFormatKind.Currency, ChileanSpanishLocale) => mainCode == "\"$\"\" -\"" + signMask,
-                    (NumberFormatKind.Currency, TurkishLocale) => mainCode == "\"-\"" + body,
+                    (NumberFormatKind.Currency, TurkishLocale or RussianLocale) => mainCode == "\"-\"" + body,
                     _ => mainCode == "\"(\"" + body + "\")\"" || suffix
                 }))
             {
@@ -2011,7 +2016,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "ro-md" => "818",
             "ro-ro" => "418",
             "ru-md" => "819",
-            "ru-ru" => "419",
+            "ru-ru" => RussianLocale,
             "da-dk" => DanishLocale,
             "fi-fi" => "40B",
             "fo-fo" => "438",
