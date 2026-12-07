@@ -1122,6 +1122,96 @@ public sealed class SpreadsheetStyleTests
     }
 
     [Fact]
+    public async Task CalcLocalCivilDateRetainsIndependentNamedWesternFont()
+    {
+        const string western = """
+            fo:font-family="FreeSerif" fo:font-size="17pt" fo:font-weight="bold" fo:font-style="italic"
+            """;
+        using var source = Package($$"""
+            <office:styles>
+              <style:style style:name="Default" style:family="table-cell"/>
+              <number:date-style style:name="CivilDate" number:language="en" number:country="US">
+                <number:year number:style="long"/><number:text>-</number:text><number:month number:style="long"/>
+                <number:text>-</number:text><number:day number:style="long"/>
+              </number:date-style>
+              <number:date-style style:name="SlashDate" number:language="en" number:country="US">
+                <number:month number:style="long"/><number:text>/</number:text><number:day number:style="long"/>
+                <number:text>/</number:text><number:year number:style="long"/>
+              </number:date-style>
+              <style:style style:name="Western" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties {{western}}/>
+              </style:style>
+              <style:style style:name="InheritedDate" style:family="table-cell" style:parent-style-name="Default"
+                           style:data-style-name="CivilDate">
+                <style:text-properties {{western}}/>
+              </style:style>
+              <style:style style:name="Split" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties {{western}}
+                  style:font-family-asian="IPAGothic" style:font-size-asian="13pt" style:font-weight-asian="normal" style:font-style-asian="normal"
+                  style:font-family-complex="Loma" style:font-size-complex="19pt" style:font-weight-complex="normal" style:font-style-complex="normal"/>
+              </style:style>
+            </office:styles>
+            """, """
+            <office:automatic-styles>
+              <style:style style:name="LocalDate" style:family="table-cell" style:parent-style-name="Western" style:data-style-name="CivilDate"/>
+              <style:style style:name="LocalAppearance" style:family="table-cell" style:parent-style-name="Western" style:data-style-name="CivilDate">
+                <style:table-cell-properties fo:background-color="#e9a598" style:text-align-source="fix"
+                  fo:border-top="0.74pt solid #337399" fo:border-bottom="none" fo:border-left="none" fo:border-right="none"/>
+                <style:paragraph-properties fo:text-align="center"/>
+              </style:style>
+              <style:style style:name="LocalSlash" style:family="table-cell" style:parent-style-name="Western" style:data-style-name="SlashDate"/>
+              <style:style style:name="LocalFont" style:family="table-cell" style:parent-style-name="Western" style:data-style-name="CivilDate">
+                <style:text-properties fo:font-size="17pt"/>
+              </style:style>
+              <style:style style:name="LocalSplit" style:family="table-cell" style:parent-style-name="Split" style:data-style-name="CivilDate"/>
+            </office:automatic-styles>
+            """, """
+            <table:table table:name="LocalPictures">
+              <table:table-row>
+                <table:table-cell office:value-type="date" office:date-value="2024-02-29" table:style-name="LocalDate"/>
+                <table:table-cell office:value-type="date" office:date-value="2031-12-31" table:style-name="LocalAppearance"/>
+                <table:table-cell office:value-type="date" office:date-value="2024-02-29T12:00:00" table:style-name="LocalDate"/>
+                <table:table-cell office:value-type="date" office:date-value="2024-03-01" table:style-name="LocalDate" table:formula="of:=[.A1]+1"/>
+                <table:table-cell office:value-type="date" office:date-value="2024-02-29" table:style-name="LocalSlash"/>
+                <table:table-cell office:value-type="date" office:date-value="2024-02-29" table:style-name="LocalFont"/>
+                <table:table-cell office:value-type="date" office:date-value="2024-02-29" table:style-name="LocalSplit"/>
+                <table:table-cell office:value-type="date" office:date-value="2024-02-29" table:style-name="InheritedDate"/>
+                <table:table-cell office:value-type="float" office:value="45351" table:style-name="LocalDate"/>
+              </table:table-row>
+            </table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = Read(zip, "xl/styles.xml");
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        var formats = cells.Select(cell => Format(styles, cell)).ToArray();
+        Assert.Equal(new[] { "0", "0", "1", "1", "1", "1", "1", "1", "1" }, formats.Select(f => (string?)f.Attribute("applyFont")));
+        foreach (var format in formats.Take(2))
+        {
+            var owner = Indexed(styles, "cellStyleXfs", "xf", format, "xfId");
+            Assert.Equal((string?)owner.Attribute("fontId"), (string?)format.Attribute("fontId"));
+            Assert.Equal("0", (string?)owner.Attribute("numFmtId"));
+            Assert.Equal("1", (string?)format.Attribute("applyNumberFormat"));
+            var picture = Assert.Single(styles.Descendants(Main + "numFmt"),
+                x => (string?)x.Attribute("numFmtId") == (string?)format.Attribute("numFmtId"));
+            Assert.Equal("[$-409]yyyy\"-\"mm\"-\"dd", (string?)picture.Attribute("formatCode"));
+        }
+        Assert.Equal("1", (string?)formats[1].Attribute("applyBorder"));
+        Assert.Equal("1", (string?)formats[1].Attribute("applyFill"));
+        Assert.Equal("center", (string?)formats[1].Element(Main + "alignment")?.Attribute("horizontal"));
+        Assert.Equal("45351", cells[0].Element(Main + "v")?.Value);
+        Assert.Equal("45351.5", cells[2].Element(Main + "v")?.Value);
+        Assert.Equal("A1+1", cells[3].Element(Main + "f")?.Value);
+        Assert.Equal("45351", cells[8].Element(Main + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
     public async Task CalcNamedFixedDecimalCellsKeepEditableWesternFont()
     {
         const string font = """

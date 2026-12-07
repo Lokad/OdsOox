@@ -522,7 +522,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         return CompleteFont(binding.Declared.Font.Latin) ? UseNamedFont(basis, format) : format;
     }
 
-    public int ExplicitNamedNumberFont(CellStyleReference style, int format)
+    public int ExplicitNamedNumberFont(CellStyleReference style, int format, CellKind kind)
     {
         var binding = bindings.Values[style.Id];
         if (binding is not { NamedNumberFont: not NamedNumberFont.None, NamedBase: { } basis }) { return format; }
@@ -531,9 +531,17 @@ internal sealed class SpreadsheetStyles : IDisposable
         if (binding.NamedNumberFont == NamedNumberFont.LocalPicture)
         {
             // The child owns the picture. Only the complete Western font follows the named style.
-            return number == formats.Values[binding.Format].NumberFormat && IsQualifiedFixedDecimal(number)
-                ? UseNamedNumericFont(basis, format, declared.HasScriptProfiles, "fixed-decimal") : format;
+            if (number != formats.Values[binding.Format].NumberFormat) { return format; }
+            return kind switch
+            {
+                CellKind.Number when IsQualifiedFixedDecimal(number) =>
+                    UseNamedNumericFont(basis, format, declared.HasScriptProfiles, "fixed-decimal"),
+                CellKind.Date when !declared.HasScriptProfiles && IsQualifiedLocalCivilDate(number) =>
+                    UseNamedFont(basis, format),
+                _ => format
+            };
         }
+        if (kind != CellKind.Number) { return format; }
         if (number is null)
         {
             var generalFont = UseNamedNumericFont(basis, format, declared.HasScriptProfiles, "General");
@@ -578,6 +586,14 @@ internal sealed class SpreadsheetStyles : IDisposable
         const string us = "[$-" + OdsNumberStyleReader.UsEnglishLocale + "]";
         return Numbers.Pictures[fixedDecimal.Id - 164] is
             { StandardCode: us + "0.00" or us + "#,##0.00", ExtendedCode: null };
+    }
+
+    private bool IsQualifiedLocalCivilDate(NumberFormatSpec? number)
+    {
+        if (number is not { Id: >= 164, Kind: NumberFormatKind.Date, TextAffixes: null, UsesMinguoEra: false } date)
+        { return false; }
+        const string us = "[$-" + OdsNumberStyleReader.UsEnglishLocale + "]";
+        return Numbers.Pictures[date.Id - 164] is { StandardCode: us + "yyyy\"-\"mm\"-\"dd", ExtendedCode: null };
     }
 
     private static bool HasLocalNumberAppearance(StylePatch local, StylePatch allowed, bool combineBorderAndAppearance)

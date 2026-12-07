@@ -242,6 +242,11 @@ the named font. The same local properties can accompany an eligible three-script
 permission. Western font edits stay live. The Asian and complex-script fonts cannot follow
 independent named edits in XLSX.
 
+A typed civil date can keep an independent local en-US `yyyy-mm-dd` picture and the same optional
+fill, alignment and top border while following edits to a complete Western-only named font.
+This scope covers literal dates with a local picture. Date-time values, formula results and
+dates with inherited pictures keep resolved formatting.
+
 With loss permission, a directly applied named style declaring face, size, weight and posture in
 all three scripts keeps Western font edits live on General numbers. Asian and complex edits do
 not follow the owner independently. With loss permission, a directly applied Western face-and-weight
