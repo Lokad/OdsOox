@@ -987,6 +987,24 @@ public sealed class SpreadsheetNumberFormatTests
         Assert.All(cells, cell => Assert.Equal(expected, Code(zip, cell)));
     }
 
+    [Theory]
+    [InlineData(true, true, "SE", " ", true, true)]
+    [InlineData(false, false, "SE", " ", true, false)]
+    [InlineData(true, false, "SE", " ", true, false)]
+    [InlineData(true, true, "NO", " ", true, false)]
+    [InlineData(true, true, "SE", "\u00a0", true, false)]
+    [InlineData(true, true, "SE", " ", false, false)]
+    public Task NamedSwedishKronaTwoSectionSignsRequireMatchingGroupedRedPictures(bool positiveGrouped,
+        bool negativeGrouped, string negativeCountry, string space, bool red, bool qualified)
+    {
+        const string displayLoss =
+            "Spreadsheet editors can use their configured grouping and decimal separators in this Swedish krona sign picture.";
+        const string code = """#,##0.00\ [$kr-41D];[RED]\(#,##0.00\ [$kr-41D]\)""";
+        return AssertNamedCurrencySignPair("sv", "SE", "SEK", "2", positiveGrouped, negativeGrouped, "SE", "kr",
+            negativeCountry == "SE" ? "sv" : "nb", negativeCountry, "kr", red, qualified ? code : null,
+            (space, space, null), true, displayLoss);
+    }
+
     private static async Task AssertNamedCurrencySignPair(string language, string country, string unit, string precision, bool positiveGrouped,
         bool negativeGrouped, string positiveCountry, string positiveSymbol, string negativeLanguage, string negativeCountry, string negativeSymbol, bool red,
         string? expected, (string? Positive, string? Negative, string? PositiveTail) spacing, bool trailingCurrency, string? displayLoss)

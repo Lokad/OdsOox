@@ -194,6 +194,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             var displayLoss = (definition.Kind, sign.LocaleId, sign.Mask) switch
             {
                 (NumberFormatKind.Currency, OdsNumberStyleReader.BrazilianPortugueseLocale, _) => RegionalSeparatorLoss,
+                (NumberFormatKind.Currency, OdsNumberStyleReader.SwedishLocale, "#,##0.00") =>
+                    "Spreadsheet editors can use their configured grouping and decimal separators in this Swedish krona sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.FrenchLocale, "0.00")
                     => "Excel uses its configured decimal separator in this French euro sign picture.",
                 _ => FractionSignDisplayLoss(sign.LocaleId, sign.Mask)
@@ -241,6 +243,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 (NumberFormatKind.Currency, OdsNumberStyleReader.MexicanSpanishLocale) => ("[$$-80A]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.IrishEnglishLocale) => ("[$€-1809]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.FrenchLocale) => ("", FrenchEuroUnit),
+                (NumberFormatKind.Currency, OdsNumberStyleReader.SwedishLocale) => ("", SwedishKronaUnit),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.GermanLocale) => ("", "\\ [$€-407]"),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.JapaneseLocale) => (JapaneseYenUnit, ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.SwissGermanLocale) => (@"[$CHF-807]\ ", ""),

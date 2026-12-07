@@ -1209,7 +1209,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     TextAffixes = textSectionsProfile ? new(textPrefix, textSuffix) : null
                 };
             }
-            if ((namedSwedishKrona || namedKoreanWon) && (signMaps != 0 || fill is not null)) { return null; }
+            if ((namedSwedishKrona || namedKoreanWon) && (fill is not null
+                || signMaps != 0 && (!namedSwedishKrona || signMaps != 1 || signMask != "#,##0.00"))) { return null; }
             if (signMask is null || numericFields != 1) { return ReadStandaloneZeroSection(); }
             if (arabicFractionSignProfile && (fill is not null || (signMaps == 0
                 ? signMask != SpreadsheetNumberFormats.ThresholdFractionMask || volatileDiagnostic is null
