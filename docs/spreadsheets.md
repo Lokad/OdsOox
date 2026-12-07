@@ -1095,8 +1095,8 @@ same shape.
 | Single criterion | Supported inputs |
 | --- | --- |
 | Bare `SUMIF` and `AVERAGEIF` | Direct local multi-cell criteria area, threshold on any sheet, and omitted values or a direct value anchor or range for the top-left projection. |
-| Ordered `SUMIF` and `AVERAGEIF` | Local threshold. With omitted values, one direct local multi-cell area supplies both inputs. With explicit values, direct criteria and value references may be on different sheets and use the top-left projection. |
-| Ordered `COUNTIF` | Direct local row or rectangle of 2 to 1,048,576 cells and a local threshold. A threshold error precedes `#REF!` after deletion. |
+| Ordered `SUMIF` and `AVERAGEIF` | With omitted values, one direct row or rectangle supplies both inputs. The area and threshold may be on other sheets. With explicit values, use a local threshold. Direct criteria and value references can use different sheets and the top-left projection. |
+| Ordered `COUNTIF` | Direct row or rectangle of 2 to 1,048,576 cells. The area and threshold may be on other sheets. A threshold error precedes `#REF!` after deletion. |
 
 | Multiple criteria | Supported inputs |
 | --- | --- |

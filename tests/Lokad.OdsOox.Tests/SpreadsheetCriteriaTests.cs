@@ -543,6 +543,46 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("""COUNTIF(['Order keys'.B2:.D2];">="&N(['Order owner'.F2]))""", true)]
+    [InlineData("""SUMIF([.B2:.D2];">="&N(['Order owner'.F2]))""", true)]
+    [InlineData("""AVERAGEIF(['Order keys'.B5:.D7];"<"&N([.F2]))""", true)]
+    [InlineData("""SUMIF(['Order keys'.B5:.D7];"<"&N(['Order owner'.F2]))""", true)]
+    [InlineData("""AVERAGEIF(['Order keys'.B5:.D7];"<"&N(['Order owner'.F2]))""", true)]
+    [InlineData("""AVERAGEIF(['Order keys'.D7:.B5];"<"&N(['Order owner'.F2]))""", false)]
+    [InlineData("""SUMIF(['Order keys'.B5:.D7];"<"&N(['Order owner'.F2]);[.B11])""", false)]
+    [InlineData("""IFERROR(COUNTIF(['Order keys'.B5:.D7];"<"&N(['Order owner'.F2]));42)""", false)]
+    public async Task CalcSingleOrderedRowAndRectangleKeepQualifiedInputsLive(string source, bool live)
+    {
+        var formulaCell = SpreadsheetFormulaTests.Cell("of:=" + source, "float", "999");
+        using var input = SpreadsheetFormulaTests.Input(formulaCell, "", "Order keys", "Order owner");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        var diagnostic = Assert.Single(sink.Diagnostics).Message;
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+        if (!live)
+        {
+            Assert.Null(cell.Element(S + "f"));
+            Assert.Contains("dynamic criteria are omitted", diagnostic, StringComparison.Ordinal);
+            return;
+        }
+        Assert.Contains("retains #REF!", diagnostic, StringComparison.Ordinal);
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.Contains("ISREF(", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("1048576", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("!", formula.Value, StringComparison.Ordinal);
+        Assert.True(formula.Value.Length <= 8096);
+    }
+
+    [Theory]
     [InlineData("MINIFS", "MIN")]
     [InlineData("MAXIFS", "MAX")]
     public async Task CalcExtremaKeepPairedOrderedCriteriaAndExplicitSingletonResults(string function, string reduction)

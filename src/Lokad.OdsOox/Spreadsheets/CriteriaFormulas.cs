@@ -128,13 +128,17 @@ internal sealed partial class OpenFormula
 
     private string? TryCompileLiveOrderedArea(MappedCall call, string range, FormulaArea bounds)
     {
-        if (!IsCalcWorksheetFormula() || call.Arguments.Count != 2 || !IsDirectLocalCriteriaArea(call.Arguments[0])
+        if (!IsCalcWorksheetFormula() || call.Arguments.Count != 2
+            || DirectCriteriaArea(call.Arguments[0]) is not { } direct || !SameWorksheet(direct)
             || !IsForwardCriteriaArea(bounds) || bounds.First.Column == bounds.Last.Column
             || (long)(bounds.Last.Row - bounds.First.Row + 1) * (bounds.Last.Column - bounds.First.Column + 1) > SheetGeometry.MaxRows
-            || ReadLiveOrderedCriterion(call, 1) is not { } criterion || criterion.Reference.Contains('!'))
+            || ReadLiveOrderedCriterion(call, 1) is not { } criterion)
         { return null; }
 
-        var scope = new LetScope("_xlpm.c.", nested: false);
+        var qualified = range.Contains('!') || criterion.Reference.Contains('!');
+        var binding = 0;
+        Func<string>? allocateName = qualified && call.Name != "COUNTIF" ? () => "_xlpm.g" + Dimension(++binding) : null;
+        var scope = new LetScope("_xlpm.c.", nested: false, allocateName);
         var mask = BindOrderedCriteriaMatch(scope, range, criterion.Comparison, criterion.Input, separateValues: false);
         var reduction = $"SUMPRODUCT({mask})";
         if (call.Name != "COUNTIF")
@@ -155,6 +159,7 @@ internal sealed partial class OpenFormula
             : $"IF({CalcRegexAvailable},{native},{GuardCriteriaReference(rangeReference, excel)})";
         var input = criterion.Input;
         var expression = GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF(ISERROR({input}),{input},{result})");
+        if (qualified && expression.Length > MaxFormulaLength - CriteriaExcelSaveLengthAllowance) { return null; }
         return FinishLiveOrderedReduction(call.Name, expression, singlePair: false);
     }
 
