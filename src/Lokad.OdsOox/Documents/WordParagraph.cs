@@ -33,6 +33,8 @@ internal sealed partial class WordParagraph : IDisposable
     private WordRunFormat? namedNoteParagraphPaint;
     private bool overridesParagraphPaint;
     private bool useNamedBodyFace;
+    private bool useNamedPaginationLatinSize;
+    private int? localRunSizeBarrier;
     private bool useNamedParagraphFace;
     private bool useNamedParagraphLatinSize;
     private bool useNamedParagraphAsianFace;
@@ -92,6 +94,9 @@ internal sealed partial class WordParagraph : IDisposable
         }
         frames.Add((depth, font, style, link, namedPaintOpacity, overridesParagraphPaint));
         namedPaintOpacity = paintOpacity;
+        if (useNamedPaginationLatinSize && localRunSizeBarrier is null
+            && patch != WordStyleFormat.Empty.Run with { Font = patch.Font })
+        { localRunSizeBarrier = depth; }
         overridesParagraphPaint |= namedNoteParagraphPaint is not null
             && patch is { Color: not null } or { AutomaticColor: not null } or { Opacity: not null };
         if (patch.Combination.Mode == TextCombinationMode.Letters)
@@ -108,6 +113,7 @@ internal sealed partial class WordParagraph : IDisposable
         link = frames[^1].Link;
         namedPaintOpacity = frames[^1].NamedPaintOpacity;
         overridesParagraphPaint = frames[^1].OverridesParagraphPaint;
+        if (localRunSizeBarrier == depth) { localRunSizeBarrier = null; }
         frames.RemoveAt(frames.Count - 1);
     }
 
@@ -863,6 +869,10 @@ internal sealed partial class WordParagraph : IDisposable
                 emitted = emitted with { Font = null };
                 if (useNamedParagraphLatinSize && script == TextScript.Latin) { emitted = emitted with { Size = null }; }
             }
+            if (useNamedPaginationLatinSize && bufferedNamedRunFormatting && script == TextScript.Latin
+                && bufferedLink is null && nativeCombination is null && emitted.Position is null && history is null
+                && OdfTextScript.Next(text, TextScript.Latin, context) == (text.Length, TextScript.Latin))
+            { emitted = emitted with { Size = null }; }
             if ((bufferedNamedRunFormatting && useNamedEmphasis || inheritsFace) && script == TextScript.Latin
                 && OdfTextScript.Next(text, TextScript.Latin, context) == (text.Length, TextScript.Latin))
             {
@@ -1164,6 +1174,7 @@ internal sealed partial class WordParagraph : IDisposable
 
     public void UseNamedEmphasis() => useNamedEmphasis = true;
     public void UseNamedBodyFace() => useNamedBodyFace = true;
+    public void UseNamedPaginationLatinSize() => useNamedPaginationLatinSize = true;
     public void UseNamedNoteParagraphPaint(WordRunFormat paint) => namedNoteParagraphPaint = paint;
 
     public void UseNamedParagraphFace(bool inheritAsianFace, bool inheritComplexSize, bool inheritKerning, bool inheritLatinSize)
@@ -1175,7 +1186,8 @@ internal sealed partial class WordParagraph : IDisposable
         useNamedParagraphKerning = inheritKerning;
     }
 
-    private bool UseNamedRunFormattingHere => (useNamedEmphasis || useNamedParagraphFace) && frames.Count == 0;
+    private bool UseNamedRunFormattingHere => (useNamedEmphasis || useNamedParagraphFace) && frames.Count == 0
+        || useNamedPaginationLatinSize && localRunSizeBarrier is null;
     private static WordRunFormat InheritEmphasis(WordRunFormat value)
         => value with { Bold = null, Italic = null, Color = null, AutomaticColor = null, Opacity = null };
 

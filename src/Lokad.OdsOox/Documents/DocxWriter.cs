@@ -180,6 +180,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Value(writer, "name", name).ConfigureAwait(false);
                 var format = definition.Key.Paragraph ? styles.ParagraphFormat(definition) : styles.Format(definition);
                 var next = definition.Key.Paragraph ? styles.NextParagraphStyle(definition) : null;
+                var inheritsPaginationLatinSize = definition.UsesInheritedPaginationLatinSize;
                 if (definition.Key.Paragraph)
                 {
                     format.ValidateTabDelimiters(context);
@@ -218,6 +219,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                                             LineSpacing = local.LineSpacing
                                         }
                                     });
+                        inheritsPaginationLatinSize |= inheritsParentKeeps && parent.UsesInheritedPaginationLatinSize;
                         var alignment = styles.StyleNamedAlignment(definition, format);
                         var useStyleIndents = definition.UseStyleIndents || definition.UsesNamedKeepPathIndents
                             || inheritsParentKeeps && parent.UsesNamedKeepPathIndents
@@ -267,6 +269,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                         if (definition.UsesInheritedWriterStandardKerning)
                         { styleRun = styleRun with { Kerning = null }; }
                     }
+                    if (inheritsPaginationLatinSize && lineNumbers?.UsesDormantBase(definition) != true)
+                    { styleRun = styleRun with { Size = null }; }
                     await WriteStyleRunPropertiesAsync(writer, styleRun).ConfigureAwait(false);
                 }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);

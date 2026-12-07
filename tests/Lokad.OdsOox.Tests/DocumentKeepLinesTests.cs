@@ -368,6 +368,62 @@ public sealed class DocumentKeepLinesTests
         Assert.Equal(localGeometry ? "72" : null, (string?)ind?.Attribute(W + "hanging"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NamedPaginationKeepsAuthoredLatinSizeAndDirectOverridesIndependent(bool explicitSizeOwner)
+    {
+        const string body = """
+            <text:p text:style-name="Deep">Plain <text:span text:style-name="Equal">EqualSize</text:span>
+              <text:span text:style-name="Large">LargeSize</text:span>
+              <text:span text:style-name="Face">FaceOnly</text:span></text:p>
+            <text:p>DefaultText</text:p>
+            """;
+        const string automatic = """
+            <style:style style:name="Equal" style:family="text"><style:text-properties fo:font-size="12pt"/></style:style>
+            <style:style style:name="Large" style:family="text"><style:text-properties fo:font-size="16pt"/></style:style>
+            <style:style style:name="Face" style:family="text"><style:text-properties fo:font-family="Liberation Mono"/></style:style>
+            """;
+        const string later = """
+            <style:style style:name="LaterExact" style:family="paragraph" style:parent-style-name="Deep">
+              <style:paragraph-properties fo:line-height="0.2in"/>
+            </style:style>
+            <style:style style:name="LaterMinimum" style:family="paragraph" style:parent-style-name="Deep">
+              <style:paragraph-properties style:line-height-at-least="0.2in"/>
+            </style:style>
+            """;
+        var keepStyles = SplitKeeps(nextFar: true);
+        if (explicitSizeOwner)
+        {
+            keepStyles = keepStyles.Replace("fo:widows=\"0\"/>", """
+                fo:widows="0"/><style:text-properties fo:font-size="12pt"/>
+                """, StringComparison.Ordinal);
+        }
+        var (chain, _) = PlainKeepPath(3);
+        chain = WithIntermediateProperties(chain, "fo:margin-left=\"0.2in\"");
+        using var source = Package(body, automatic, Styles(keepStyles + chain + later));
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var story = Read(zip, "word/document.xml");
+        string? Size(XElement node) => (string?)node.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val");
+        XElement Run(string token) => Assert.Single(story.Descendants(W + "r"),
+            run => run.Element(W + "t")?.Value.Trim() == token);
+
+        Assert.Equal("24", Size(Style(styles, "Owner")));
+        foreach (var style in new[] { "Intermediate", "Deep", "LaterExact", "LaterMinimum" })
+        { Assert.Equal(explicitSizeOwner ? null : "24", Size(Style(styles, style))); }
+        Assert.Equal(explicitSizeOwner ? null : "24", Size(Run("Plain")));
+        Assert.Equal("24", Size(Run("EqualSize")));
+        Assert.Equal("32", Size(Run("LargeSize")));
+        Assert.Equal(explicitSizeOwner ? null : "24", Size(Run("FaceOnly")));
+        Assert.Equal("Liberation Mono", (string?)Run("FaceOnly").Element(W + "rPr")?.Element(W + "rFonts")?.Attribute(W + "ascii"));
+        Assert.Equal("24", Size(Run("DefaultText")));
+        Assert.Equal("exact", (string?)Style(styles, "LaterExact").Descendants(W + "spacing").Single().Attribute(W + "lineRule"));
+        Assert.Equal("atLeast", (string?)Style(styles, "LaterMinimum").Descendants(W + "spacing").Single().Attribute(W + "lineRule"));
+    }
+
     private static async Task<XElement> LaterAppliedStyleProperties(string properties)
     {
         const string body = """<text:p text:style-name="Deep">deep</text:p>""";

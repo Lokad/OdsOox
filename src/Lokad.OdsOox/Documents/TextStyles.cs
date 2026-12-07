@@ -321,6 +321,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public TextStyleDefinition? NamedKeepPathAncestor { get; set; }
     public bool NamedKeepPathHasLeftIndent { get; set; }
     public bool UsesNamedKeepPathIndents { get; set; }
+    public bool UsesInheritedPaginationLatinSize { get; set; }
     public bool UsesInheritedNamedGridSnap { get; set; }
     public TextStyleDefinition? NamedAlignmentOwner { get; set; }
     public bool HasPlainNamedRightAlignmentChain { get; set; }
@@ -741,6 +742,27 @@ internal sealed class TextStyles : IDisposable
 
         return (nextOwner is not null && UseNamedKeepPath(definition, nextOwner, keepNext: true, keepLines: false),
             linesOwner is not null && UseNamedKeepPath(definition, linesOwner, keepNext: false, keepLines: true));
+    }
+
+    public bool UseNamedPaginationLatinSize(TextStyleDefinition definition, WordRunFormat format)
+    {
+        if (definition is not { UsesNamedKeepPathIndents: true, NamedKeepOwner: { } owner }
+            || owner.Patch.Run is not { Size: { Relative: false } size, AsianSize: null, ComplexSize: null }
+            || format is not { Position: null } || format.Size != size)
+        { return false; }
+        if (definition.UsesInheritedPaginationLatinSize) { return true; }
+
+        // Every native basedOn link must leave the size with the same authored owner.
+        for (var item = definition; item != owner; item = FindNamed(true, item.Parent))
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (item is not { Patch.Run: { Size: null, AsianSize: null, ComplexSize: null } })
+            { return false; }
+        }
+        for (var item = definition; item != owner && item is not null && !item.UsesInheritedPaginationLatinSize;
+            item = FindNamed(true, item.Parent))
+        { item.UsesInheritedPaginationLatinSize = true; }
+        return true;
     }
 
     private bool UseSplitNamedKeeps(TextStyleDefinition definition, WordStyleFormat format,
