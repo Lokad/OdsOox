@@ -496,7 +496,24 @@ internal sealed class SpreadsheetStyles : IDisposable
         if (cascades.TryGetValue(key, out var existing)) { return existing; }
         Retain(0);
         var patch = Default(StyleFamily.Cell);
-        foreach (var reference in new[] { column, row, cell })
+        if (column is { } fromColumn)
+        {
+            var columnPatch = bindings.Values[fromColumn.Id].Declared;
+            var western = columnPatch.Font.Latin;
+            var hasFace = western.Name is not null || western.Alias is not null;
+            if (calcProducer && row is null && NamedBase(cell) is not null && (hasFace || western.Size is not null))
+            {
+                // Calc takes an explicit cell's face and size from its own style and the family default.
+                // A local style based on the column's named style retains that face and size through its own binding.
+                western = western with
+                {
+                    Name = null, Alias = null, StylesDocument = false, Family = hasFace ? null : western.Family, Size = null,
+                };
+                columnPatch = columnPatch with { Font = columnPatch.Font with { Latin = western } };
+            }
+            patch = patch.Overlay(columnPatch);
+        }
+        foreach (var reference in new[] { row, cell })
         { if (reference is { } value) { patch = patch.Overlay(bindings.Values[value.Id].Declared); } }
         // Calc's explicit named cell style supplies its own weight and posture over a column default.
         var latin = patch.Font.Latin;

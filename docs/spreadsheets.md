@@ -244,8 +244,10 @@ order. Omission continues lookup. `normal` and `none` reset properties. Cycles a
 references fail. Flattening keeps gallery names and nondefault styled blanks. An applied nondefault
 named style inheriting Western weight from another nondefault named style needs loss permission.
 Its current weight survives, and ancestor edits stop propagating. An explicit Calc cell style
-with a named owner keeps its own Western weight and posture when the column default supplies
-bold or italic. An active row default retains the ordinary lookup.
+with a named owner takes its Western face and size from that style or the cell-family default.
+It keeps its own Western weight and posture when the column default supplies bold or italic.
+A cell based on the column's named style can inherit through that owner. An active row default
+retains the ordinary lookup.
 
 Roman, swiss, modern, script and decorative hints share matching face names within scope. Direct
 hints need a face on the same element. A face change clears its classification. Loss permission
