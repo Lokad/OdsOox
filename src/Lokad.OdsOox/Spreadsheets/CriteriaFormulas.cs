@@ -884,13 +884,33 @@ internal sealed partial class OpenFormula
         { return null; }
 
         var body = pattern[prefix.Length..^suffix.Length];
-        // Excel FIND has no wildcard interpretation. A single literal body between
-        // stars is equivalent to substring search when its characters have no case.
-        if (body.Length is 0 or > 32 || (wildcard && !body.ContainsAnyInRange('0', '9'))) { return null; }
+        if (wildcard)
+        {
+            // FIND treats decoded wildcard escapes as literal characters. Keep the
+            // existing case-invariant, digit-bearing substring and decoded length bounds.
+            Span<char> literal = stackalloc char[32];
+            if (body.IsEmpty || body.Length > 2 * literal.Length || !body.ContainsAnyInRange('0', '9')) { return null; }
+            var length = 0;
+            for (var index = 0; index < body.Length; index++)
+            {
+                if (length == literal.Length) { return null; }
+                var character = body[index];
+                if (character == '~')
+                {
+                    if (!TryReadWildcardEscape(body, ref index, out character)) { return null; }
+                }
+                else if (!char.IsAsciiDigit(character) && character is not (' ' or '-' or '_'))
+                { return null; }
+                literal[length++] = character;
+            }
+            return new(tokens[start + 2].Text, range, string.Concat("\"", literal[..length], "\""));
+        }
+
+        if (body.Length is 0 or > 32) { return null; }
         foreach (var character in body)
         {
-            if (!char.IsAsciiDigit(character) && character is not (' ' or '-' or '_')
-                && (wildcard || !char.IsAsciiLetter(character))) { return null; }
+            if (!char.IsAsciiLetterOrDigit(character) && character is not (' ' or '-' or '_'))
+            { return null; }
         }
         return new(tokens[start + 2].Text, range, string.Concat("\"", body, "\""));
     }

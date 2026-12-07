@@ -1094,9 +1094,10 @@ text. Single-cell matrices with one ordered threshold also accept a
 case-sensitive regex substring such as `(?-i:cat)` over
 `IF(ISTEXT(range);range;"")`, with identical range references and aligned
 areas. Its body has 1–32 ASCII letters, digits, spaces, hyphens or
-underscores. Wildcard mode accepts a literal body between stars (e.g.
-`*20-*`), up to 32 ASCII digits, spaces, hyphens or underscores with at
-least one digit. Other partial-cell criteria keep caches.
+underscores. Wildcard mode accepts a literal substring between stars, such
+as `*20~**`. Its body contains at least one ASCII digit and up to 32 characters
+after decoding `~*`, `~?` and `~~` as literal symbols. Spaces, hyphens
+and underscores are also allowed. Other partial-cell criteria keep caches.
 
 With one/two ordered thresholds, quoted integers and integer percentages
 allow signs, leading zeros and up to 15 ASCII digits. A trailing `%`

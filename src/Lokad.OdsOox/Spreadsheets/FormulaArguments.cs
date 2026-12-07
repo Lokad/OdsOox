@@ -174,9 +174,8 @@ internal sealed partial class OpenFormula
                 context.CancellationToken.ThrowIfCancellationRequested(); var c = value[i];
                 if (c == '~')
                 {
-                    if (++i == value.Length || value[i] is not ('*' or '?' or '~'))
+                    if (!TryReadWildcardEscape(value, ref i, out c))
                     { UnsupportedReference("This wildcard escape has no qualified mapping; the matching formula is omitted."); return (null, null); }
-                    c = value[i];
                 }
                 else if (c is '*' or '?')
                 { regex.Append(c == '*' ? "(?s:.*)" : "(?s:.)"); active = true; decoded.Append(c); continue; }
@@ -187,6 +186,12 @@ internal sealed partial class OpenFormula
             regex.Append("\\z"); return (decoded.ToString(), active ? regex.ToString() : null);
         }
         static string Quote(string text) => "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+    }
+
+    private static bool TryReadWildcardEscape(ReadOnlySpan<char> source, ref int index, out char literal)
+    {
+        literal = ++index < source.Length ? source[index] : default;
+        return literal is '*' or '?' or '~';
     }
 
     private static bool FiniteNumber(string source)
