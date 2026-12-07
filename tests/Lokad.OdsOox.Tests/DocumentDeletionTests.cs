@@ -2271,22 +2271,38 @@ public sealed class DocumentDeletionTests
         int inheritedLevels, string side)
         => AssertQualifiedNoteParagraphPaint(sourceOpacity, ooXmlAlpha, inheritedLevels, side);
 
+    [Theory]
+    [InlineData(null, null, 1, "firstLine-zero")]
+    [InlineData(null, null, 1, "firstLine-positive")]
+    [InlineData("55%", "45000", 2, "hanging")]
+    public Task QualifiedNoteHistoryUsesFixedFirstLineAndAncestorPaint(string? sourceOpacity, string? ooXmlAlpha,
+        int inheritedLevels, string indent)
+        => AssertQualifiedNoteParagraphPaint(sourceOpacity, ooXmlAlpha, inheritedLevels, indent);
+
     private static async Task AssertQualifiedNoteParagraphPaint(string? sourceOpacity, string? ooXmlAlpha,
-        int inheritedLevels, string? side)
+        int inheritedLevels, string? indent)
     {
         const string extension = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
         XNamespace wordPaint = "http://schemas.microsoft.com/office/word/2010/wordml";
         var opacityAttribute = sourceOpacity is null ? "" : $" loext:opacity=\"{sourceOpacity}\"";
         var paintOwner = inheritedLevels == 0 ? "TintedNote" : "PaintOwner";
+        (string Property, string NativeAttribute, string NativeValue)? indentProfile = indent switch
+        {
+            "firstLine-zero" => ("""fo:text-indent="0cm" style:auto-text-indent="false" """, "firstLine", "0"),
+            "firstLine-positive" => ("""fo:text-indent="0.2cm" style:auto-text-indent="false" """, "firstLine", "113"),
+            "hanging" => ("""fo:text-indent="-0.2cm" style:auto-text-indent="false" """, "hanging", "113"),
+            null => null,
+            string side => ($"""fo:margin-{side}="0.2cm" """, side, "113")
+        };
         var descendants = inheritedLevels == 2
             ? """<style:style style:name="PaintBridge" style:family="paragraph" style:parent-style-name="PaintOwner"/>"""
             : "";
         if (inheritedLevels > 0)
         {
             var parent = inheritedLevels == 2 ? "PaintBridge" : "PaintOwner";
-            var indent = side is null ? "" : $"""<style:paragraph-properties fo:margin-{side}="0.2cm"/>""";
+            var paragraphProperties = indentProfile is { } layout ? $"<style:paragraph-properties {layout.Property}/>" : "";
             descendants += $"""
-                <style:style style:name="TintedNote" style:family="paragraph" style:parent-style-name="{parent}">{indent}</style:style>
+                <style:style style:name="TintedNote" style:family="paragraph" style:parent-style-name="{parent}">{paragraphProperties}</style:style>
                 """;
         }
         var paragraphStyle = $"""
@@ -2313,6 +2329,11 @@ public sealed class DocumentDeletionTests
             """;
         var body = "<text:p>Call" + TextDocumentNoteTests.Note("footnote", "1", current, "") + " tail.</text:p>";
         using var source = Package(Content(body, Deletion(deleted), null), direct, paragraphStyle);
+        if (indent == "hanging")
+        {
+            DocumentSettingsTests.AddSettings(source, DocumentSettingsTests.Group("configuration-settings",
+                DocumentSettingsTests.Item("NoGapAfterNoteNumber", "boolean", "true")));
+        }
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(source,
             UnsupportedContentHandling.Strict, sink), path =>
@@ -2326,9 +2347,9 @@ public sealed class DocumentDeletionTests
             Assert.NotNull(paragraphStyleId);
             var definitions = Read(zip, "word/styles.xml").Descendants(W + "style").ToArray();
             var owner = FindStyle(paragraphStyleId);
-            if (side is not null)
+            if (indentProfile is { } layout)
             {
-                Assert.Equal("113", (string?)owner.Element(W + "pPr")?.Element(W + "ind")?.Attribute(W + side));
+                Assert.Equal(layout.NativeValue, (string?)owner.Element(W + "pPr")?.Element(W + "ind")?.Attribute(W + layout.NativeAttribute));
                 Assert.Null(deletion.Parent?.Element(W + "pPr")?.Element(W + "ind"));
             }
             for (var level = 0; level < inheritedLevels; level++)

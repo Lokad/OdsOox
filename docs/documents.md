@@ -956,8 +956,8 @@ text beyond the opposite edge. Acceptance removes the range. Rejection restores 
 After rejection, the note and restored text can follow qualified named color and
 opacity, including fully transparent or unspecified opacity. Paragraph paint can
 come from the applied style or through plain named descendants of a paint owner.
-The applied descendant can own its left or right indent independently. Direct run
-paint takes precedence.
+The applied descendant can independently own its left, right or fixed first-line
+indent. Direct run paint takes precedence.
 
 With loss permission, a once-used inline body deletion keeps footnotes and endnotes
 in plain text or direct named spans. One span can keep direct formatting around one

@@ -1012,6 +1012,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && CurrentRevisions.HasStandaloneNoteBookmark(continuation.Position)
             ? styles.UseNamedNoteParagraphPaint(definition, paragraphFont,
                 firstLineCharacters is null && format.Paragraph is { Borders: null, Direction: not ParagraphDirection.RightToLeft }
+                && (definition.Patch.Paragraph.FirstLine is null || format.Paragraph.AutomaticFirstLineIndent != true)
                 && nativeBase.Borders is null && (format.Paragraph.Left, format.Paragraph.Right, format.Paragraph.FirstLine)
                     == (nativeBase.Left, nativeBase.Right, nativeBase.FirstLine))
             : default;

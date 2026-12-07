@@ -1121,10 +1121,20 @@ internal sealed class TextStyles : IDisposable
         if (definition.Patch.Run is { Color: not null } ownPaint) { return (ownPaint, false); }
 
         var local = definition.Patch.Paragraph;
-        var ownsSideIndent = canUseStyleIndents && local is { Left: > 0, Right: null } or { Left: null, Right: > 0 }
-            && definition.Patch == WordStyleFormat.Empty with { Paragraph = new() { Left = local.Left, Right = local.Right } };
+        var ownsIndent = canUseStyleIndents && local is
+            { Left: > 0, Right: null, FirstLine: null, AutomaticFirstLineIndent: null }
+            or { Left: null, Right: > 0, FirstLine: null, AutomaticFirstLineIndent: null }
+            or { Left: null, Right: null, FirstLine: not null, AutomaticFirstLineIndent: not true }
+            && definition.Patch == WordStyleFormat.Empty with
+            {
+                Paragraph = new()
+                {
+                    Left = local.Left, Right = local.Right, FirstLine = local.FirstLine,
+                    AutomaticFirstLineIndent = local.AutomaticFirstLineIndent
+                }
+            };
         var owner = definition;
-        while ((owner.Patch == WordStyleFormat.Empty || owner == definition && ownsSideIndent)
+        while ((owner.Patch == WordStyleFormat.Empty || owner == definition && ownsIndent)
             && !owner.FontAliases.Any && FindNamed(true, owner.Parent) is { } parent)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -1141,7 +1151,7 @@ internal sealed class TextStyles : IDisposable
         for (var item = definition; item != owner && item is not null && !item.UsesInheritedNoteParagraphPaint;
             item = FindNamed(true, item.Parent))
         { item.UsesInheritedNoteParagraphPaint = true; }
-        return (paint, ownsSideIndent);
+        return (paint, ownsIndent);
     }
 
     public bool UseNamedNoteEmphasis(TextStyleDefinition? definition, WordRunFormat format)
