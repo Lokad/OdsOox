@@ -1436,7 +1436,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && yAxis?.Style is
             {
                 Scale: { Logarithmic: false, Minimum: > 0, Maximum: not null } positiveScale,
-                Ticks: { MajorInterval: null or > 0, MinorDivisor: null },
+                Ticks: { MajorInterval: null or > 0 } positiveTicks,
                 Visible: not false, ShowLabels: not false, Reversed: not true
             }
             && (HasZeroAreaLineCrossing(xAxis?.Style)
@@ -1444,7 +1444,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     && valueCrossing.Value > positiveScale.Minimum && valueCrossing.Value < positiveScale.Maximum)
             && (HasZeroAreaLineCrossing(yAxis?.Style)
                 || yAxis?.Style?.Crossing is { Kind: ChartCrossingKind.Value, Value: > 1 } categoryCrossing
-                    && categoryCrossing.Value < categories?.Count && categoryCrossing.Value == Math.Truncate(categoryCrossing.Value));
+                    && categoryCrossing.Value < categories?.Count && categoryCrossing.Value == Math.Truncate(categoryCrossing.Value))
+            && (positiveTicks.MinorDivisor is null || positiveTicks is { MajorInterval: > 0, MinorDivisor: > 1 }
+                && positiveTicks.MajorInterval / positiveTicks.MinorDivisor > 0
+                && HasZeroAreaLineCrossing(xAxis?.Style) && HasZeroAreaLineCrossing(yAxis?.Style));
         var qualifiedLocalTable = chartLocal && HasQualifiedLocalTable();
         if (localLineWallDiagnostic is not null)
         {
@@ -1645,6 +1648,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var primaryY = BuildAxis(yAxis, true, yFormat, false);
         if (positiveFloorLocalAreaLine)
         {
+            if (yAxis?.Style?.Ticks.MinorDivisor is not null)
+            {
+                context.Unsupported("A chart minor interval divisor is replaced by the equivalent fixed minor spacing. Changing the major spacing in the target can change the original minor-to-major ratio.");
+            }
             // Calc expresses its zero-crossing mode as ODF axis-position="0", even when zero is outside the visible range.
             primaryX = primaryX with { Crossing = NormalizeZeroCrossing(primaryX.Crossing) };
             primaryY = primaryY with { Crossing = NormalizeZeroCrossing(primaryY.Crossing) };

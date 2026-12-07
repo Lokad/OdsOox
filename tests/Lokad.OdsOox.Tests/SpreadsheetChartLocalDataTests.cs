@@ -2325,6 +2325,7 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData(2, "positive-floor-automatic-major-painted-right", true)]
     [InlineData(3, "positive-floor-automatic-major-translucent-bottom", true)]
     [InlineData(2, "positive-floor-automatic-major-with-minor", false)]
+    [InlineData(2, "positive-floor-fixed-major-with-minor", true)]
     [InlineData(2, "positive-floor-crossing-at-lower-bound", false)]
     [InlineData(2, "positive-floor-category-axis-crossing", true)]
     [InlineData(2, "positive-floor-value-axis-crossing", true)]
@@ -2371,7 +2372,8 @@ public sealed class SpreadsheetChartLocalDataTests
             "positive-floor-fractional-category-crossing" => "1.5",
             _ => "0"
         };
-        var positiveFloor = categoryAxisCrossing != "0" || valueAxisCrossing != "0" || profile is "positive-floor-scale" or "positive-floor-painted-right"
+        var fixedMinorWithLoss = profile == "positive-floor-fixed-major-with-minor";
+        var positiveFloor = fixedMinorWithLoss || categoryAxisCrossing != "0" || valueAxisCrossing != "0" || profile is "positive-floor-scale" or "positive-floor-painted-right"
             or "positive-floor-translucent-bottom" or "positive-floor-automatic-major" or "positive-floor-crossing-at-lower-bound"
             or "positive-floor-automatic-major-painted-right" or "positive-floor-automatic-major-translucent-bottom"
             or "positive-floor-automatic-major-with-minor";
@@ -2432,7 +2434,7 @@ public sealed class SpreadsheetChartLocalDataTests
                         .SetAttributeValue(OdfChart + "axis-position", categoryAxisCrossing);
                     axisStyle.SetAttributeValue(OdfChart + "axis-position", valueAxisCrossing);
                 }
-                if (profile is "zero-based-scale-automatic-major-with-minor" or "positive-floor-automatic-major-with-minor")
+                if (fixedMinorWithLoss || profile is "zero-based-scale-automatic-major-with-minor" or "positive-floor-automatic-major-with-minor")
                 {
                     axisStyle.SetAttributeValue(OdfChart + "interval-minor-divisor", "2");
                 }
@@ -2499,8 +2501,24 @@ public sealed class SpreadsheetChartLocalDataTests
             return;
         }
 
-        await SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None);
-        Assert.Empty(sink.Diagnostics);
+        if (fixedMinorWithLoss)
+        {
+            var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+                SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+            AssertMinorDivisorDiagnostic(sink);
+            sink.Diagnostics.Clear();
+            source.Position = 0;
+            output.SetLength(0);
+            await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink,
+                CancellationToken.None);
+            AssertMinorDivisorDiagnostic(sink);
+        }
+        else
+        {
+            await SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None);
+            Assert.Empty(sink.Diagnostics);
+        }
         await SpreadsheetFormulaTests.Validate(output);
         using var target = new ZipArchive(output, ZipArchiveMode.Read);
         var chart = SpreadsheetConversionTests.ReadXml(target, "xl/charts/chart1.xml");
@@ -2522,7 +2540,7 @@ public sealed class SpreadsheetChartLocalDataTests
         }
         Assert.Equal(fixedBounds ? "90" : null, (string?)scale.Element(C + "max")?.Attribute("val"));
         Assert.Equal(fixedBounds && !automaticMajor ? "10" : null, (string?)valueAxis.Element(C + "majorUnit")?.Attribute("val"));
-        Assert.Empty(valueAxis.Elements(C + "minorUnit"));
+        Assert.Equal(fixedMinorWithLoss ? "5" : null, (string?)valueAxis.Element(C + "minorUnit")?.Attribute("val"));
         Assert.Empty(chart.Descendants(C + "f"));
         if (automaticLegend)
         {
@@ -2565,6 +2583,13 @@ public sealed class SpreadsheetChartLocalDataTests
         if (areaCount == 3) { AssertValues(bands[2], "19", "-7", "19"); }
         AssertValues(lineSeries, "43", lineBlank ? null : "-4", "61");
         Assert.Equal(0, budget.Current);
+
+        static void AssertMinorDivisorDiagnostic(SpreadsheetConversionTests.DiagnosticSink sink)
+        {
+            var diagnostic = Assert.Single(sink.Diagnostics);
+            Assert.Equal(Part, diagnostic.Part);
+            Assert.Equal("A chart minor interval divisor is replaced by the equivalent fixed minor spacing. Changing the major spacing in the target can change the original minor-to-major ratio.", diagnostic.Message);
+        }
 
         static void SetBlank(XElement cell)
         {
