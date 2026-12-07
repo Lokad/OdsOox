@@ -183,13 +183,15 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                         {
                             var clearsStartMarker = reader.GetAttribute("marker-start", Draw) == ""
                                 && reader.GetAttribute("stroke-dash", Draw) is null && !markerEnd;
-                            var markerWidth = reader.GetAttribute("marker-start-width", Draw);
-                            next = next with
+                            if (clearsStartMarker)
                             {
-                                ClearsNoteStartMarker = clearsStartMarker && markerWidth == "0in",
-                                LocalNoteOutlineJoin = clearsStartMarker && markerWidth is null or "0in"
-                                    && next.Shape.StrokeJoin is "round" or "bevel" or "miter" ? next.Shape.StrokeJoin : null
-                            };
+                                next = next with { NoteStartMarkerReset = reader.GetAttribute("marker-start-width", Draw) switch
+                                {
+                                    null => NoteStartReset.Clear,
+                                    "0in" => NoteStartReset.ClearWithZeroWidth,
+                                    _ => null
+                                } };
+                            }
                         }
                     }
                     var admitsTabStops = property == "paragraph-properties" && family is StyleFamily.Graphic or StyleFamily.Paragraph;

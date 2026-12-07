@@ -745,7 +745,7 @@ public sealed class SpreadsheetCommentTests
             <office:styles {{draw}}>
               <style:style style:name="Default" style:family="graphic"/>
               <style:style style:name="Note" style:family="graphic" style:parent-style-name="Default">
-                <style:graphic-properties draw:stroke-linejoin="bevel"/>
+                <style:graphic-properties draw:stroke-linejoin="round"/>
               </style:style>
             </office:styles>
             """;
@@ -798,6 +798,70 @@ public sealed class SpreadsheetCommentTests
             source, refused, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
         Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
         Assert.Contains("stroke-opacity", Assert.Single(strict.Diagnostics).Message);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData("bevel", "bevel")]
+    [InlineData("miter", "miter")]
+    [InlineData("round", null)]
+    public async Task CalcNoteCopiesOnlyNondefaultInheritedOutlineJoin(string ownerJoin, string? inheritedJoin)
+    {
+        const string draw = """xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" """;
+        const string outline = """svg:stroke-width="1.6mm" svg:stroke-color="#000000" draw:stroke="solid" draw:marker-start="" """;
+        const string ownerLoss = "The inherited annotation outline join is retained on this note. Edits to the named graphic style do not update the XLSX note.";
+        var styles = $$"""
+            <office:styles {{draw}}>
+              <style:style style:name="Default" style:family="graphic"/>
+              <style:style style:name="Note" style:family="graphic" style:parent-style-name="Default">
+                <style:graphic-properties draw:stroke-linejoin="{{ownerJoin}}"/>
+              </style:style>
+            </office:styles>
+            """;
+        var automatic = $$"""
+            <office:automatic-styles {{draw}}>
+              <style:style style:name="Inherit" style:family="graphic" style:parent-style-name="Note">
+                <style:graphic-properties svg:stroke-opacity="100%" {{outline}}/>
+              </style:style>
+              <style:style style:name="Override" style:family="graphic" style:parent-style-name="Note">
+                <style:graphic-properties svg:stroke-opacity="100%" {{outline}} draw:stroke-linejoin="round"/>
+              </style:style>
+              <style:style style:name="Transparent" style:family="graphic" style:parent-style-name="Note">
+                <style:graphic-properties svg:stroke-opacity="75%" {{outline}}/>
+              </style:style>
+            </office:automatic-styles>
+            """;
+        string Cell(string role) => "<table:table-cell>" +
+            Note($"<text:p>{role}</text:p>", $"""{draw} draw:style-name="{role}" """) +
+            "</table:table-cell>";
+        using var source = SpreadsheetStyleTests.Package(styles, automatic, $"""
+            <table:table table:name="Notes"><table:table-column table:number-columns-repeated="3"/>
+              <table:table-row>{Cell("Inherit")}{Cell("Override")}{Cell("Transparent")}</table:table-row>
+            </table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var target = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(source, target, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        var warnings = sink.Diagnostics.Where(diagnostic => diagnostic.Message == ownerLoss).ToArray();
+        if (inheritedJoin is null) { Assert.Empty(warnings); }
+        else { Assert.Equal("A1", Assert.Single(warnings).Cell); }
+        Assert.Equal(3, sink.Diagnostics.Count(diagnostic => diagnostic.Message.Contains("stroke-opacity", StringComparison.Ordinal)));
+        await SpreadsheetFormulaTests.Validate(target);
+        using var zip = new ZipArchive(target, ZipArchiveMode.Read, true);
+        Assert.Equal(new[] { inheritedJoin, "round", null },
+            Shapes(zip).Descendants(V + "shape").Select(shape => (string?)shape.Element(V + "stroke")?.Attribute("joinstyle")));
+        Assert.Equal(new[] { "Inherit", "Override", "Transparent" }, Notes(zip).Descendants(S + "t").Select(node => node.Value));
+
+        source.Position = 0;
+        using var refused = new MemoryStream();
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, refused, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("stroke-opacity", Assert.Single(strict.Diagnostics).Message);
+        Assert.Equal(0, refused.Length);
         Assert.Equal(0, budget.Current);
     }
 

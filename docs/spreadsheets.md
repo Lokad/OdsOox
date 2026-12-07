@@ -1603,7 +1603,10 @@ require loss permission. With multiple notes on a cell, only the first survives.
   miter join under its named `Note` graphic style. The note needs an unmirrored
   solid black outline, positive local width, explicit 100% opacity, flat or implicit
   caps, a local start-marker reset, and no end marker, visible source shadow or box
-  corner radius. Pinned Calc can edit the join after reopening the XLSX.
+  corner radius. Pinned Calc can edit the join after reopening the XLSX. For the
+  same outline, an inherited bevel or miter becomes a per-note join with a loss
+  diagnostic. Editing the named graphic style in the reopened XLSX leaves the
+  stored joins intact.
   Stroke opacity has its own diagnostic. Disabled outlines leave visibility and
   shadows independent. VML shadows use Cartesian points. Excel rounds shadow
   opacity to a 16-bit fraction. Calc can ignore shadows.
