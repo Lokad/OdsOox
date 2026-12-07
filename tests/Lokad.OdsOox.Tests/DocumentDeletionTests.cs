@@ -2245,6 +2245,73 @@ public sealed class DocumentDeletionTests
     }
 
     [Fact]
+    public async Task QualifiedNoteHistoryUsesNamedParagraphPaintWithoutLiftingIdenticalDirectPaint()
+    {
+        const string extension = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
+        XNamespace wordPaint = "http://schemas.microsoft.com/office/word/2010/wordml";
+        const string paragraphStyle = $"""
+            <office:styles xmlns:loext="{extension}">
+                <style:style style:name="TintedNote" style:family="paragraph">
+                    <style:text-properties fo:color="#9e184d" loext:opacity="55%"/>
+                </style:style>
+                <style:style style:name="Emphasis" style:family="text">
+                    <style:text-properties fo:font-style="italic"/>
+                </style:style>
+            </office:styles>
+            """;
+        const string direct = $"""
+            <style:style style:name="DirectPaint" style:family="text" xmlns:loext="{extension}">
+                <style:text-properties fo:color="#9e184d" loext:opacity="55%"/>
+            </style:style>
+            """;
+        const string deleted = """
+            <text:p text:style-name="TintedNote"><text:bookmark-start text:name="Saved Name"/>plain <text:span text:style-name="Emphasis">italic</text:span> suffix<text:bookmark-end text:name="Saved Name"/> after</text:p>
+            """;
+        const string current = """
+            <text:p text:style-name="TintedNote">Inherited <text:change text:change-id="d"/><text:span text:style-name="DirectPaint">Same paint</text:span></text:p>
+            """;
+        var body = "<text:p>Call" + TextDocumentNoteTests.Note("footnote", "1", current, "") + " tail.</text:p>";
+        using var source = Package(Content(body, Deletion(deleted), null), direct, paragraphStyle);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(source,
+            UnsupportedContentHandling.Strict, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var note = Read(zip, "word/footnotes.xml");
+            var deletion = Assert.Single(note.Descendants(W + "del"));
+            Assert.Single(deletion.Elements(W + "bookmarkStart"));
+            Assert.Single(deletion.Elements(W + "bookmarkEnd"));
+            var paragraphStyleId = (string?)deletion.Parent?.Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val");
+            Assert.NotNull(paragraphStyleId);
+            var owner = Assert.Single(Read(zip, "word/styles.xml").Descendants(W + "style"),
+                style => (string?)style.Attribute(W + "styleId") == paragraphStyleId);
+            AssertPaint(Assert.IsType<XElement>(owner.Element(W + "rPr")));
+            AssertPaint(RunProperties(note, "t", "Same paint"));
+            foreach (var properties in new[]
+            {
+                RunProperties(note, "t", "Inherited"),
+                RunProperties(deletion, "delText", "plain"),
+                RunProperties(deletion, "delText", "italic"),
+            })
+            {
+                Assert.Null(properties.Element(W + "color"));
+                Assert.Null(properties.Element(wordPaint + "textFill"));
+            }
+            Assert.NotNull(RunProperties(deletion, "delText", "italic").Element(W + "rStyle"));
+        });
+
+        void AssertPaint(XElement properties)
+        {
+            Assert.Equal("9E184D", (string?)properties.Element(W + "color")?.Attribute(W + "val"));
+            Assert.Equal("45000", (string?)Assert.Single(properties.Descendants(wordPaint + "alpha")).Attribute(wordPaint + "val"));
+        }
+
+        static XElement RunProperties(XContainer parent, string element, string value)
+            => Assert.IsType<XElement>(Assert.Single(parent.Descendants(W + element), text => text.Value.Contains(value, StringComparison.Ordinal))
+                .Parent?.Element(W + "rPr"));
+    }
+
+    [Fact]
     public async Task BookmarkInAnUnqualifiedNestedDeletionKeepsTheDiagnosedFallback()
     {
         const string deleted = """

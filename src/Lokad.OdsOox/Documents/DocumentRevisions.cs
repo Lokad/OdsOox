@@ -1476,6 +1476,11 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
     public bool HasSingleDeletionAnchor(XmlSourcePosition paragraph)
         => deletionAnchors.TryGetValue(paragraph, out var anchors) && anchors.Count == 1;
 
+    public bool HasStandaloneNoteBookmark(XmlSourcePosition paragraph)
+        => deletionAnchors.TryGetValue(paragraph, out var anchors) && anchors is [(var position, var name)]
+            && !OmittedDeletion(position) && definitions.TryGetValue(name, out var source)
+            && source is { StandaloneNoteBookmark: true, PointUses: 1 };
+
     public bool OmittedDeletion(XmlSourcePosition position) => mixedDeletions.ContainsKey(position) || omittedTerminals.Contains(position);
 
     public bool HasIndependentCrossingPair(XmlSourcePosition paragraph, DocumentComments comments, DocumentLinks links)

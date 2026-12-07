@@ -1072,6 +1072,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         }
         if (indexStart is not null) { await paragraph.BeginIndexAsync(indexStart).ConfigureAwait(false); }
         if (automaticIndent is not null) { paragraph.TrackAutomaticIndent(); }
+        if (noteBody is not null && !commentBody && !textBoxStory && !stylesDocument && !suppressIdentities
+            && deletionBody is null && cellDepth == 1 && xml.Reader.Depth + 1 == noteChangeMarkerDepth
+            && !continuation.Heading && list is null && markFont is null && revision is null && !format.ControlsLayout
+            && inherited == WordStyleFormat.Empty && !contextual && nativeDefinition == definition
+            && definition is { Key.Scope: TextStyleScope.Named, Patch.Run: { Color: not null, Opacity: > 0 and < 100000 } paint }
+            && CurrentRevisions.HasStandaloneNoteBookmark(continuation.Position))
+        { paragraph.UseNamedNoteParagraphPaint(paint); }
         await WriteParagraphContentAsync(xml, writer, paragraph, format.Paragraph, format.Paragraph.LeadingIndent(list, true, context),
             continuation with { MoveFrom = moveFrom }, false).ConfigureAwait(false);
         await paragraph.FinishAsync().ConfigureAwait(false);
@@ -1632,7 +1639,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     var noteBookmark = ordinaryNoteFragment && source.StandaloneNoteBookmark && !leading
                         && source.PointUses == 1 && CurrentRevisions.ActiveCount == 0 && !current.Format.ControlsLayout
                         && CurrentRevisions.HasSingleDeletionAnchor(current.Position);
-                    await paragraph.DeletedAsync(source, inheritHyperlink: wrappedDeletion == WrappedLinkDeletion.None, history => WriteDeletedInlineAsync(source, body, writer, history, current, position,
+                    await paragraph.DeletedAsync(source, inheritHyperlink: wrappedDeletion == WrappedLinkDeletion.None, inheritParagraphPaint: noteBookmark, history => WriteDeletedInlineAsync(source, body, writer, history, current, position,
                         plainHistoricalFragment, noteBookmark, crossing, interior, priorInsertion, priorFormatting, historicalNotes)).ConfigureAwait(false);
                 }
             }

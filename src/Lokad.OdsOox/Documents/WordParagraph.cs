@@ -13,7 +13,7 @@ internal sealed partial class WordParagraph : IDisposable
     private readonly TextCombinationIds combinationIds;
     private readonly IMemoryReservation reservation;
     private readonly StringBuilder buffer;
-    private readonly List<(int Depth, WordRunFormat Font, string? Style, WordHyperlink? Link, int? NamedPaintOpacity)> frames = [];
+    private readonly List<(int Depth, WordRunFormat Font, string? Style, WordHyperlink? Link, int? NamedPaintOpacity, bool OverridesParagraphPaint)> frames = [];
     private readonly List<(DocumentBookmark? Bookmark, bool End, WordHyperlink? Link, WordDrawingFrame? Drawing, (int Id, bool Range)? Comment, RevisionSource? Revision, Func<RawSpaceState, Task>? History)> markers = [];
     private readonly IMemoryBudget budget;
     private readonly DocumentRevisions? revisions;
@@ -30,6 +30,8 @@ internal sealed partial class WordParagraph : IDisposable
     private WordRunFormat? bufferedFont;
     private bool useNamedEmphasis;
     private int? namedPaintOpacity;
+    private WordRunFormat? namedNoteParagraphPaint;
+    private bool overridesParagraphPaint;
     private bool useNamedBodyFace;
     private bool useNamedParagraphFace;
     private bool useNamedParagraphLatinSize;
@@ -88,8 +90,10 @@ internal sealed partial class WordParagraph : IDisposable
             Admit(capacity, markers.Capacity);
             frames.Capacity = capacity;
         }
-        frames.Add((depth, font, style, link, namedPaintOpacity));
+        frames.Add((depth, font, style, link, namedPaintOpacity, overridesParagraphPaint));
         namedPaintOpacity = paintOpacity;
+        overridesParagraphPaint |= namedNoteParagraphPaint is not null
+            && patch is { Color: not null } or { AutomaticColor: not null } or { Opacity: not null };
         if (patch.Combination.Mode == TextCombinationMode.Letters)
         { patch = patch with { Combination = patch.Combination with { LetterScope = ++nextLetterScope } }; }
         font = font.Overlay(patch);
@@ -103,6 +107,7 @@ internal sealed partial class WordParagraph : IDisposable
         style = frames[^1].Style;
         link = frames[^1].Link;
         namedPaintOpacity = frames[^1].NamedPaintOpacity;
+        overridesParagraphPaint = frames[^1].OverridesParagraphPaint;
         frames.RemoveAt(frames.Count - 1);
     }
 
@@ -151,10 +156,11 @@ internal sealed partial class WordParagraph : IDisposable
         GrowMarkers(); markers.Add((bookmark, end, hyperlink, null, comment, revision, null));
     }
 
-    public async Task DeletedAsync(RevisionSource source, bool inheritHyperlink, Func<WordParagraph, Task> write)
+    public async Task DeletedAsync(RevisionSource source, bool inheritHyperlink, bool inheritParagraphPaint, Func<WordParagraph, Task> write)
     {
         whitespaceLineHeight.ObserveOpaqueContent();
-        var sourceFont = EffectiveFont; var sourceStyle = style; var sourceLink = inheritHyperlink ? link : null;
+        var paint = inheritParagraphPaint && !overridesParagraphPaint ? namedNoteParagraphPaint : null;
+        var sourceFont = paint is null ? EffectiveFont : ResolvedFont; var sourceStyle = style; var sourceLink = inheritHyperlink ? link : null;
         var sourceContent = content; var sourceScript = textScript;
         if (pendingSpace is null) { await WriteAsync(RawSpaceState.None).ConfigureAwait(false); }
         else { GrowMarkers(); markers.Add((null, false, null, null, null, null, WriteAsync)); }
@@ -165,8 +171,10 @@ internal sealed partial class WordParagraph : IDisposable
             await SwitchLinkAsync(null).ConfigureAwait(false);
             using var history = new WordParagraph(writer, sourceFont, paragraphDefault, textDefault, trackScripts, bindStyles, revisions, source, links, combinationIds, budget, context);
             history.hiddenTextLineHeight = hiddenTextLineHeight.ForNestedContent();
+            history.namedNoteParagraphPaint = paint;
             history.style = sourceStyle; history.link = sourceLink; history.content = sourceContent && precedingRawSpace != RawSpaceState.Written; history.textScript = sourceScript;
-            if (precedingRawSpace == RawSpaceState.Trimmed) { history.pendingSpace = (sourceFont, sourceStyle, sourceLink, false); }
+            if (precedingRawSpace == RawSpaceState.Trimmed)
+            { history.pendingSpace = (paint is null ? sourceFont : history.EffectiveFont, sourceStyle, sourceLink, false); }
             await write(history).ConfigureAwait(false); await history.FinishAsync().ConfigureAwait(false);
             hiddenTextLineHeight.ObserveOpaqueContent(history.hiddenTextLineHeight.HasHiddenText);
         }
@@ -1156,6 +1164,7 @@ internal sealed partial class WordParagraph : IDisposable
 
     public void UseNamedEmphasis() => useNamedEmphasis = true;
     public void UseNamedBodyFace() => useNamedBodyFace = true;
+    public void UseNamedNoteParagraphPaint(WordRunFormat paint) => namedNoteParagraphPaint = paint;
 
     public void UseNamedParagraphFace(bool inheritAsianFace, bool inheritComplexSize, bool inheritKerning, bool inheritLatinSize)
     {
@@ -1170,13 +1179,19 @@ internal sealed partial class WordParagraph : IDisposable
     private static WordRunFormat InheritEmphasis(WordRunFormat value)
         => value with { Bold = null, Italic = null, Color = null, AutomaticColor = null, Opacity = null };
 
+    private WordRunFormat ResolvedFont => (style is null ? paragraphDefault : textDefault).Overlay(font);
+
     private WordRunFormat EffectiveFont
     {
         get
         {
-            var effective = (style is null ? paragraphDefault : textDefault).Overlay(font);
-            // Paragraph opacity still applies when the named color has no matching opacity.
-            return bindStyles && namedPaintOpacity == (effective.Opacity ?? 100000)
+            var effective = ResolvedFont;
+            // Even equal automatic-style paint is authored separately from the named paragraph.
+            var inheritsParagraph = namedNoteParagraphPaint is { } paint && !overridesParagraphPaint
+                && effective.Color == paint.Color && effective.Opacity == paint.Opacity;
+            // The paragraph can contribute opacity when a named character style does not set it.
+            var inheritsCharacter = namedPaintOpacity == (effective.Opacity ?? 100000);
+            return bindStyles && (inheritsParagraph || inheritsCharacter)
                 && effective is { AutomaticColor: not true, Outline: not true, Relief: null or WordFontRelief.None, Shadow: null }
                 ? effective with { Color = null, AutomaticColor = null, Opacity = null }
                 : effective;
