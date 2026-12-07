@@ -1279,6 +1279,24 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData(false, false, "id", "ID", "0", true, true, true)]
+    [InlineData(true, true, "id", "ID", "0", false, false, true)]
+    [InlineData(true, false, "id", "ID", "0", true, true, false)]
+    [InlineData(false, false, "ms", "MY", "0", true, true, false)]
+    [InlineData(true, true, "id", "ID", "0", true, false, false)]
+    [InlineData(true, true, "id", "ID", "2", false, false, false)]
+    public Task OrdinaryWholeRupiahKeepsParenthesesAndCellPaint(bool positiveGrouped,
+        bool negativeGrouped, string negativeLanguage, string negativeCountry, string precision,
+        bool positiveNamed, bool negativeNamed, bool qualified)
+    {
+        var amount = "[$Rp-421]" + (positiveGrouped ? "#,##0" : "0");
+        return AssertCurrencySignPair("id", "ID", "IDR", precision, positiveGrouped, negativeGrouped, "ID", "Rp",
+            negativeLanguage, negativeCountry, "Rp", false, qualified ? $"{amount};\\({amount}\\)" : null,
+            (null, null, null), false, qualified && positiveGrouped ? RupiahGroupingLoss : null,
+            (positiveNamed, negativeNamed), ("(", ")"));
+    }
+
+    [Theory]
     [InlineData(false, false, "ja", "JP", "￥", "0", true, true, true, true)]
     [InlineData(true, true, "ja", "JP", "￥", "0", true, false, false, true)]
     [InlineData(false, false, "ja", "JP", "￥", "0", false, true, true, true)]

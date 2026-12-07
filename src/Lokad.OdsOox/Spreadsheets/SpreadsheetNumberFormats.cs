@@ -239,8 +239,11 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 if (numericMask.IndexOfAnyExcept("0#,.") < 0)
                 { displayLoss = RegionalSeparatorLoss; }
             }
+            var permitsUnpaintedNegative = sign.Color == NumberSectionColor.None
+                && (russianRuble || sign.JapaneseLeadingMinus
+                    || (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale));
             if (displayLoss is not null && (differentMasks && !swedishMixedGrouping
-                || sign.Color != NumberSectionColor.Red && !((russianRuble || sign.JapaneseLeadingMinus) && sign.Color == NumberSectionColor.None)
+                || sign.Color != NumberSectionColor.Red && !permitsUnpaintedNegative
                 || nonnegative is not { Color: NumberSectionColor.None, VolatileDiagnostic: not null })) { continue; }
             if (sign.ThresholdAtOne && (differentMasks
                 || nonnegative is not { Color: NumberSectionColor.None, VolatileDiagnostic: not null }

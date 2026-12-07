@@ -1306,7 +1306,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             };
             var japaneseLeadingMinus = (kind, locale) is (NumberFormatKind.Currency, JapaneseLocale)
                 && signMaps == 1 && mainCode == "\"-\"" + body;
-            var permitsUnpaintedNegative = sectionColor == NumberSectionColor.None && (locale == RussianLocale || japaneseLeadingMinus);
+            var permitsUnpaintedNegative = sectionColor == NumberSectionColor.None
+                && (locale is RussianLocale or IndonesianLocale || japaneseLeadingMinus);
             if (body is null || regionalCurrencySymbol is not null && (signMaps == 0 ? volatileDiagnostic is null
                 : sectionColor != NumberSectionColor.Red && !permitsUnpaintedNegative))
             { return null; }

@@ -137,7 +137,7 @@ both the positive and zero sections.
 | nb-NO | Named two-decimal kroner with leading `kr`, one ordinary space, red negatives with a leading minus and `kr –` at exact zero. Both sign sections must use the same grouping. Requires loss permission for editor separators. |
 | pt-BR, sv-SE | Both require loss permission and support grouped or ungrouped two-decimal amounts. pt-BR uses leading `R$` with the same ordinary or no-break space in both branches. sv-SE uses trailing `kr` and red parentheses. Exact zero can show an en dash or use the nonnegative picture. Swedish pictures can group either sign section independently with either exact-zero choice. Editors can use their configured grouping and decimal separators. |
 | es-CL | Whole pesos with an immediate `$` and red negatives that place a space and minus after the symbol. Both sections require the same grouping and explicit CLP in the same style scope. Zero uses the nonnegative picture. Grouped amounts require loss permission for editor separators. |
-| id-ID | Whole rupiah with immediate `Rp` and red parentheses for negatives. Both sections require the same grouping and explicit IDR in the same style scope. Zero uses the nonnegative picture. Grouped amounts require loss permission for editor separators. |
+| id-ID | Whole rupiah with immediate `Rp` and ordinary or red parentheses for negatives. Both sections require the same grouping and explicit IDR in the same style scope. Zero uses the nonnegative picture. Grouped amounts require loss permission for editor separators. |
 | tr-TR | Whole lira or two-decimal amounts with an immediate `₺` and red negatives that place a minus before the symbol. Both sections require the same precision and grouping, an explicit tr-TR currency symbol and the same style scope. Zero uses the nonnegative picture. Grouped and two-decimal amounts require loss permission for editor separators. |
 | ru-RU | Whole rubles or two-decimal amounts with an ordinary space before `₽` and a leading minus on ordinary or red negatives. Both sections require the same precision and grouping, an explicit ru-RU currency symbol and the same style scope. Zero uses the nonnegative picture. Grouped and two-decimal amounts require loss permission for editor separators. |
 | vi-VN | Named ungrouped whole đồng, red parentheses and trailing `₫` with tight, ordinary-space or no-break-space placement. Exact zero can use the matching numeric picture or an en dash with a spaced suffix. Grouped whole amounts with one ordinary space and matching numeric zero require loss permission because editors can use their configured grouping separators. |
@@ -229,7 +229,8 @@ grouped sign pictures and suffixes also require loss permission.
 
 Stored values, caches and units survive display rounding. Midpoints can differ in either en-US
 fixed sign branch and in grouped fixed profiles. Grouped fixed pictures can also pad blank fractions
-differently. Capped it-IT improper and de-DE or fr-FR
+differently. At `±0.0625`, Excel's British grouped eighths display one eighth with
+its sign and unit. Calc displays zero at that midpoint. Capped it-IT improper and de-DE or fr-FR
 grouped optional pictures may show zero for small nonzero values. Grouped es-ES, it-IT and nl-NL
 variable pairs can also differ at small nonzero values. Excel normalizes typed negative
 zero and can show one fewer zero in a rounded-zero mixed numerator. For `# ??/00`, Excel hides
