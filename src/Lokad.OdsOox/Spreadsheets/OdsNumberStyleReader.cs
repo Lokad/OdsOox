@@ -152,7 +152,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             {
                 BritishEnglishLocale => "£",
                 AustralianEnglishLocale or CanadianEnglishLocale or CanadianFrenchLocale or MexicanSpanishLocale => "$",
-                FrenchLocale or GermanLocale or AustrianGermanLocale or IrishEnglishLocale => "€",
+                FrenchLocale or GermanLocale or AustrianGermanLocale or IrishEnglishLocale or NetherlandsDutchLocale => "€",
                 JapaneseLocale => "￥",
                 KoreanLocale => "￦",
                 VietnameseLocale => "₫",
@@ -1286,7 +1286,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     (VietnameseLocale, "#,##0") when signMaps == 0 && fill is null && currencyPrefixSpace == ' ' => "#,##0\" \"\"₫\"",
                     (CanadianEnglishLocale or MexicanSpanishLocale, "0.00" or "#,##0.00") => "\"$\"" + signMask,
                     (IrishEnglishLocale, "0.00" or "#,##0.00") => "\"€\"" + signMask,
-                    (SwissGermanLocale or DanishLocale or NorwegianBokmalLocale, "0.00" or "#,##0.00") => $"\"{regionalCurrencySymbol}\"\" \"{signMask}",
+                    (SwissGermanLocale or DanishLocale or NorwegianBokmalLocale or NetherlandsDutchLocale, "0.00" or "#,##0.00") => $"\"{regionalCurrencySymbol}\"\" \"{signMask}",
                     (SwedishLocale, "0.00" or "#,##0.00") => signMask + "\" \"\"kr\"",
                     (BrazilianPortugueseLocale, "0.00" or "#,##0.00") => $"\"R$\"\"{currencyPrefixSpace}\"{signMask}",
                     (FrenchLocale, "0") or (GermanLocale, "0.00" or "#,##0.00") => signMask + "\" \"\"€\"",
@@ -1311,7 +1311,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var japaneseLeadingMinus = (kind, locale) is (NumberFormatKind.Currency, JapaneseLocale)
                 && signMaps == 1 && mainCode == "\"-\"" + body;
             var permitsUnpaintedNegative = sectionColor == NumberSectionColor.None
-                && (locale is RussianLocale or IndonesianLocale or MalayLocale or AustralianEnglishLocale || japaneseLeadingMinus);
+                && (locale is RussianLocale or IndonesianLocale or MalayLocale or AustralianEnglishLocale or NetherlandsDutchLocale
+                    || japaneseLeadingMinus);
             if (body is null || regionalCurrencySymbol is not null && (signMaps == 0 ? volatileDiagnostic is null
                 : sectionColor != NumberSectionColor.Red && !permitsUnpaintedNegative))
             { return null; }
@@ -1410,6 +1411,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 {
                     (NumberFormatKind.Currency, ChileanSpanishLocale) => mainCode == "\"$\"\" -\"" + signMask,
                     (NumberFormatKind.Currency, TurkishLocale or RussianLocale or MalayLocale or AustralianEnglishLocale) => mainCode == "\"-\"" + body,
+                    (NumberFormatKind.Currency, NetherlandsDutchLocale) => mainCode == body + "\"-\"",
                     (NumberFormatKind.Currency, JapaneseLocale) => japaneseLeadingMinus
                         || scope == StyleScope.Named && mainCode == "\"(\"" + body + "\")\"",
                     _ => mainCode == "\"(\"" + body + "\")\"" || suffix

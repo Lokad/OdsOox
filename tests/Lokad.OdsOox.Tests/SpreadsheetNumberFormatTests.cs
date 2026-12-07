@@ -1388,6 +1388,33 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData(true, true, "NL", "€", "2", true, " ", null, "-", true, true, true)]
+    [InlineData(false, false, "NL", "€", "2", true, " ", null, "-", true, true, true)]
+    [InlineData(true, true, "NL", "€", "2", false, " ", null, "-", true, true, true)]
+    [InlineData(false, false, "NL", "€", "2", false, " ", null, "-", true, true, true)]
+    [InlineData(false, false, "BE", "€", "2", true, " ", null, "-", true, true, false)]
+    [InlineData(false, false, "NL", "fl", "2", true, " ", null, "-", true, true, false)]
+    [InlineData(true, false, "NL", "€", "2", true, " ", null, "-", true, true, false)]
+    [InlineData(false, false, "NL", "€", "2", true, " ", "-", null, true, true, false)]
+    [InlineData(false, false, "NL", "€", "2", true, " ", "(", ")", true, true, false)]
+    [InlineData(false, false, "NL", "€", "3", true, " ", null, "-", true, true, false)]
+    [InlineData(false, false, "NL", "€", "2", true, null, null, "-", true, true, false)]
+    [InlineData(false, false, "NL", "€", "2", true, " ", null, "-", false, false, false)]
+    [InlineData(false, false, "NL", "€", "2", true, " ", null, "-", true, false, false)]
+    public Task DutchEuroCentsKeepSpacedCurrencyAndTrailingMinus(bool positiveGrouped, bool negativeGrouped,
+        string negativeCountry, string negativeSymbol, string precision, bool red, string? space, string? negativePrefix,
+        string? negativeSuffix, bool positiveNamed, bool negativeNamed, bool qualified)
+    {
+        const string prefix = @"[$€-413]\ ";
+        var amount = prefix + (positiveGrouped ? "#,##0.00" : "0.00");
+        var separator = positiveGrouped ? "grouping and decimal separators" : "decimal separator";
+        return AssertCurrencySignPair("nl", "NL", "EUR", precision, positiveGrouped, negativeGrouped, "NL", "€",
+            "nl", negativeCountry, negativeSymbol, red, qualified ? $"{amount};{(red ? "[RED]" : "")}{amount}\\-" : null,
+            (space, space, null), false, qualified ? $"Spreadsheet editors can use their configured {separator} in this Dutch euro sign picture." : null,
+            (positiveNamed, negativeNamed), (negativePrefix, negativeSuffix));
+    }
+
+    [Theory]
     [InlineData(" ", 0, "fr", "FR", "€", true)]
     [InlineData("\u00a0", 0, "fr", "FR", "€", false)]
     [InlineData("", 0, "fr", "FR", "€", false)]

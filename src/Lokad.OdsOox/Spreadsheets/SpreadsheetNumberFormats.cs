@@ -189,7 +189,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             if (sign.NonnegativeStyle is not { } target) { continue; }
             var reference = new NumberStyleReference(sign.Part == "styles.xml", target);
             var russianRuble = (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.RussianLocale);
-            var sameScopeCurrency = russianRuble || sign.JapaneseLeadingMinus || (definition.Kind, sign.LocaleId)
+            var dutchEuro = (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.NetherlandsDutchLocale);
+            var sameScopeCurrency = russianRuble || dutchEuro || sign.JapaneseLeadingMinus || (definition.Kind, sign.LocaleId)
                 is (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale or OdsNumberStyleReader.ChileanSpanishLocale
                     or OdsNumberStyleReader.TurkishLocale or OdsNumberStyleReader.MalayLocale or OdsNumberStyleReader.AustralianEnglishLocale);
             var nonnegativeDefinition = sameScopeCurrency ? definitions.GetValueOrDefault(new(key.Scope, target)) : FindDefinition(reference);
@@ -210,6 +211,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                     sign.Mask == "#,##0.00" || swedishMixedGrouping
                         ? "Spreadsheet editors can use their configured grouping and decimal separators in this Swedish krona sign picture."
                         : "Spreadsheet editors can use their configured decimal separator in this ungrouped Swedish krona sign picture.",
+                (NumberFormatKind.Currency, OdsNumberStyleReader.NetherlandsDutchLocale, "0.00" or "#,##0.00")
+                    => $"Spreadsheet editors can use their configured {(sign.Mask == "0.00" ? "decimal separator" : "grouping and decimal separators")} in this Dutch euro sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.FrenchLocale, "0.00")
                     => "Excel uses its configured decimal separator in this French euro sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale, "#,##0") =>
@@ -248,7 +251,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 { displayLoss = RegionalSeparatorLoss; }
             }
             var permitsUnpaintedNegative = sign.Color == NumberSectionColor.None
-                && (russianRuble || sign.JapaneseLeadingMinus
+                && (russianRuble || dutchEuro || sign.JapaneseLeadingMinus
                     || (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale
                         or OdsNumberStyleReader.MalayLocale or OdsNumberStyleReader.AustralianEnglishLocale));
             if (displayLoss is not null && (differentMasks && !swedishMixedGrouping
@@ -282,6 +285,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 (NumberFormatKind.Currency, OdsNumberStyleReader.CanadianEnglishLocale) => ("[$$-1009]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.MexicanSpanishLocale) => ("[$$-80A]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.IrishEnglishLocale) => ("[$€-1809]", ""),
+                (NumberFormatKind.Currency, OdsNumberStyleReader.NetherlandsDutchLocale) => (@"[$€-413]\ ", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale) => ("[$Rp-421]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.ChileanSpanishLocale) => ("[$$-340A]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.TurkishLocale) => ("[$₺-41F]", ""),
@@ -309,6 +313,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                     || currencyLocale is OdsNumberStyleReader.TurkishLocale or OdsNumberStyleReader.RussianLocale
                         or OdsNumberStyleReader.MalayLocale or OdsNumberStyleReader.AustralianEnglishLocale
                     => $"{locale}{positiveBody};{negativeColor}\\-{locale}{body}",
+                _ when dutchEuro => $"{locale}{positiveBody};{negativeColor}{locale}{body}\\-",
                 (_, SaudiArabicIndicFractionLocale) => $"{locale}{positiveBody};{negativeColor}{locale}\\({body}\\)",
                 _ when sign.ThresholdAtOne => $"[>=1]{locale}{positiveBody};{negativeColor}[<0]\\({body}\\);{negativeColor}\\({body}\\)",
                 _ when sign.NegativeBody is { } negativeBody => $"{positiveColor}{locale}{positiveBody};{negativeColor}\\({unit}{negativeBody}",
