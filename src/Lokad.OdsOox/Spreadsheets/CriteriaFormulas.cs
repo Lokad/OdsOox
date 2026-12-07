@@ -817,10 +817,11 @@ internal sealed partial class OpenFormula
         if (calcProducer && liveFirst && ReadLiveOrderedCriterion(call, first + 3) is { } second)
         {
             // The column reduction already handles a live collapse to one row.
+            var qualifiedSingleton = call.Name is "COUNTIFS" or MinIfs or MaxIfs;
             var singleton = !columns && IsCalcWorksheetFormula()
-                && IsExplicitLocalRelativeSingleton(call.Arguments[first])
-                && IsExplicitLocalRelativeSingleton(call.Arguments[first + 2])
-                && (first == 0 || IsExplicitLocalRelativeSingleton(call.Arguments[0]));
+                && IsExplicitRelativeSingleton(call.Arguments[first], qualifiedSingleton)
+                && IsExplicitRelativeSingleton(call.Arguments[first + 2], qualifiedSingleton)
+                && (first == 0 || IsExplicitRelativeSingleton(call.Arguments[0], qualifiedSingleton));
             var area = columns || singleton ? null : AlignedOrderedCriteriaArea(call, first, allowQualified: first != 0);
             if (columns || singleton || area is not null)
             {
@@ -909,8 +910,10 @@ internal sealed partial class OpenFormula
         if (second.Reference.Contains('!')) { return null; }
         var hasValues = offset != 0;
         var nativePriority = call.Name is "AVERAGEIFS" or MinIfs or MaxIfs;
-        var authoredSingleton = alignedArea is null && IsExplicitLocalRelativeSingleton(call.Arguments[offset])
-            && (third is not null || call.Name is "COUNTIFS" or MinIfs or MaxIfs);
+        var authoredSingleton = alignedArea is null && (third is not null
+            ? IsExplicitLocalRelativeSingleton(call.Arguments[offset])
+            : call.Name is "COUNTIFS" or MinIfs or MaxIfs
+                && IsExplicitRelativeSingleton(call.Arguments[offset], allowQualified: true));
         var firstRange = TokenText(call.Arguments[offset]);
         var secondRange = TokenText(call.Arguments[offset + 2]);
         var valid = bindAreaCoordinates ? "_xlpm.zv" : "_xlpm.keyvalid";

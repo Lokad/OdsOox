@@ -107,12 +107,16 @@ internal sealed partial class OpenFormula
     }
 
     private bool IsExplicitLocalRelativeSingleton((int Start, int End) argument)
+        => IsExplicitRelativeSingleton(argument, allowQualified: false);
+
+    private bool IsExplicitRelativeSingleton((int Start, int End) argument, bool allowQualified)
     {
         var (start, end) = Unwrap(argument);
         return end == start + 1
             && tokens[start] is { ExplicitRange: true, AuthoredReference: true, ContainsAbsentWorksheet: false,
-                Area: { First: { Sheet: null, FixedColumn: false, FixedRow: false },
-                    Last: { Sheet: null, FixedColumn: false, FixedRow: false } } area }
+                Area: { First: { FixedColumn: false, FixedRow: false },
+                    Last: { FixedColumn: false, FixedRow: false } } area }
+            && (allowQualified ? SameWorksheet(area) : area is { First.Sheet: null, Last.Sheet: null })
             && IsSingleCell(area);
     }
 

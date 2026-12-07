@@ -500,6 +500,49 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("""COUNTIFS(['First key'.A2:.A2];">="&N([.F2]);['Second key'.B2:.B2];"<="&N([.F3]))""", true)]
+    [InlineData("""COUNTIFS(['Second key'.B2:.B2];"<="&N([.F3]);[.A2:.A2];">="&N([.F2]))""", true)]
+    [InlineData("""COM.MICROSOFT.MINIFS(['Values'.C2:.C2];['First key'.A2:.A2];">="&N([.F2]);['Second key'.B2:.B2];"<="&N([.F3]))""", true)]
+    [InlineData("""COM.MICROSOFT.MAXIFS(['Values'.C2:.C2];['Second key'.B2:.B2];"<="&N([.F3]);['First key'.A2:.A2];">="&N([.F2]))""", true)]
+    [InlineData("""COM.MICROSOFT.MAXIFS(['Values'.C2:.C2];[.A2:.A2];">="&N([.F2]);[.B2:.B2];"<="&N([.F3]))""", true)]
+    [InlineData("""COUNTIFS(['First key'.A2];">="&N([.F2]);['Second key'.B2:.B2];"<="&N([.F3]))""", false)]
+    [InlineData("""COUNTIFS(['First key'.$A$2:.$A$2];">="&N([.F2]);['Second key'.B2:.B2];"<="&N([.F3]))""", false)]
+    [InlineData("""COUNTIFS(['First key'.A2:.A2];">="&N(['First key'.F2]);['Second key'.B2:.B2];"<="&N([.F3]))""", false)]
+    [InlineData("""COM.MICROSOFT.MINIFS(['Values'.C2:.C2];['First key'.A2:.A2];">="&N([.F2]);['Second key'.B2:.B3];"<="&N([.F3]))""", false)]
+    [InlineData("""SUMIFS(['Values'.C2:.C2];['First key'.A2:.A2];">="&N([.F2]);['Second key'.B2:.B2];"<="&N([.F3]))""", false)]
+    public async Task CalcPairedOrderedCountAndExtremaKeepQualifiedSingletonRangesLive(string source, bool live)
+    {
+        var formulaCell = SpreadsheetFormulaTests.Cell("of:=" + source, "float", "999");
+        using var input = SpreadsheetFormulaTests.Input(formulaCell, "", "First key", "Second key", "Values");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        var diagnostic = Assert.Single(sink.Diagnostics).Message;
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+        if (!live)
+        {
+            Assert.Null(cell.Element(S + "f"));
+            Assert.Contains("dynamic criteria are omitted", diagnostic, StringComparison.Ordinal);
+            return;
+        }
+        Assert.Contains("retains both live criteria", diagnostic, StringComparison.Ordinal);
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.Contains("ISREF(", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("N(F2)", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("N(F3)", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("!", formula.Value, StringComparison.Ordinal);
+        Assert.True(formula.Value.Length <= 8096);
+    }
+
+    [Theory]
     [InlineData("MINIFS", "MIN")]
     [InlineData("MAXIFS", "MAX")]
     public async Task CalcExtremaKeepPairedOrderedCriteriaAndExplicitSingletonResults(string function, string reduction)
