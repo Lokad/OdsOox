@@ -1572,7 +1572,8 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData(" ", " ", false, true, "VND", """0\ [$₫-42A];[RED]\(0\ [$₫-42A]\);"– "[$₫-42A]""")]
     [InlineData("", "", false, false, "VND", """0[$₫-42A];[RED]\(0[$₫-42A]\);0[$₫-42A]""")]
     [InlineData("\u00a0", "\u00a0", false, false, "VND", "0\\\u00a0[$₫-42A];[RED]\\(0\\\u00a0[$₫-42A]\\);0\\\u00a0[$₫-42A]")]
-    [InlineData(" ", " ", true, false, "VND", null)]
+    [InlineData(" ", " ", true, false, "VND", """#,##0\ [$₫-42A];[RED]\(#,##0\ [$₫-42A]\);#,##0\ [$₫-42A]""")]
+    [InlineData(" ", " ", true, true, "VND", null)]
     [InlineData(" ", "", false, false, "VND", null)]
     [InlineData(" ", " ", false, false, "USD", null)]
     public Task WholeDongSectionsKeepSuffixSpacingAndExactZero(string positiveSpace, string negativeSpace,
@@ -1584,8 +1585,9 @@ public sealed class SpreadsheetNumberFormatTests
         var number = $"""<number:number number:decimal-places="0" number:grouping="{(grouped ? "true" : "false")}"/>""";
         string Amount(string space) => number + (space.Length == 0 ? "" : $"<number:text>{space}</number:text>") + symbol;
         var zero = zeroDash ? "<number:text>– </number:text>" + symbol : Amount(positiveSpace);
+        var displayLoss = grouped ? "Spreadsheet editors can use their configured grouping separator in this Vietnamese đồng accounting picture." : null;
         return AssertMappedZeroDash(("vi", "VN", unit), "currency", ("currency", zero, ""),
-            Amount(positiveSpace), Amount(negativeSpace), true, expected, null, "");
+            Amount(positiveSpace), Amount(negativeSpace), true, expected, displayLoss, "");
     }
 
     [Theory]

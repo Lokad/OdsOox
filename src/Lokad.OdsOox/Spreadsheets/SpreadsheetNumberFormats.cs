@@ -491,7 +491,9 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             var mask = positiveSign.Mask;
             var space = vietnamese ? positiveSign.CurrencyPrefixSpace : ' ';
             var frenchCanadianCents = frenchCanadian && mask == "0.00";
-            if (!(austrian ? mask is "0.00" or "#,##0.00" : mask == "0" || frenchCanadianCents) || mask != negativeSign.Mask || sections.Zero is not null
+            var groupedVietnamese = vietnamese && mask == "#,##0" && space == ' ';
+            if (!(austrian ? mask is "0.00" or "#,##0.00" : mask == "0" || frenchCanadianCents || groupedVietnamese)
+                || mask != negativeSign.Mask || sections.Zero is not null
                 || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red
                 || vietnamese && space != negativeSign.CurrencyPrefixSpace)
             { return; }
@@ -505,13 +507,17 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 zero = @"\–";
                 Report(sign, "Excel uses its configured decimal separator in this French-Canadian dollar format.");
             }
-            else if (space == ' ' && standalone == $"\"– \"\"{symbol}\"") { zero = "\"– \"" + unit; }
+            else if (!groupedVietnamese && space == ' ' && standalone == $"\"– \"\"{symbol}\"") { zero = "\"– \"" + unit; }
             else if (standalone == $"{mask}{spacing}\"{symbol}\"") { zero = amount; }
             else { return; }
             prefix = "";
             positivePicture = amount;
             negativePicture = @"\(" + amount + @"\)";
             if (austrian) { Report(sign, RegionalSeparatorLoss); }
+            if (groupedVietnamese)
+            {
+                Report(sign, "Spreadsheet editors can use their configured grouping separator in this Vietnamese đồng accounting picture.");
+            }
         }
         if (polish)
         {

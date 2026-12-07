@@ -1110,7 +1110,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             && regionalCurrencySymbols == 1 && fill is null && volatileDiagnostic is null && signColors == 0
             && !omittedFields && context.WarningsReported == initialWarnings
             && (namedTrailingCurrencyCents || namedFrenchCanadianDollar || namedVietnameseDong
-                ? decimalSignMask && (namedTrailingCurrencyCents ? signMask is "0.00" or "#,##0.00" : signMask == "0")
+                ? decimalSignMask && (namedTrailingCurrencyCents ? signMask is "0.00" or "#,##0.00"
+                    : signMask == "0" || namedVietnameseDong && signMask == "#,##0" && tokens.Count == 3 && tokens[1].Code == "\" \"")
                     && (tokens.Count == 2 && namedVietnameseDong || tokens.Count == 3
                         && (tokens[1].Code == "\" \"" || namedVietnameseDong && tokens[1].Code == "\"\u00a0\""))
                     && tokens[0].Code == signMask
@@ -1239,6 +1240,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     (CanadianFrenchLocale, "0" or "0.00") when signMaps == 0 && fill is null => signMask + "\" \"\"$\"",
                     (VietnameseLocale, "0") when signMaps == 0 && fill is null => currencyPrefixSpace == '\0'
                         ? signMask + "\"₫\"" : $"{signMask}\"{currencyPrefixSpace}\"\"₫\"",
+                    (VietnameseLocale, "#,##0") when signMaps == 0 && fill is null && currencyPrefixSpace == ' ' => "#,##0\" \"\"₫\"",
                     (CanadianEnglishLocale or MexicanSpanishLocale, "0.00" or "#,##0.00") => "\"$\"" + signMask,
                     (IrishEnglishLocale, "0.00" or "#,##0.00") => "\"€\"" + signMask,
                     (SwissGermanLocale, "0.00" or "#,##0.00") => "\"CHF\"\" \"" + signMask,
