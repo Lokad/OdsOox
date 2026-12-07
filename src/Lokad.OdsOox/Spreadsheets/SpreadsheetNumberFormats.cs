@@ -187,6 +187,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 || nonnegative.ExplicitPercentSign || partner.Kind != definition.Kind || nonnegative.LocaleId != sign.LocaleId
                 || nonnegative.CurrencyPrefixSpace != sign.CurrencyPrefixSpace) { continue; }
             var differentMasks = nonnegative.Mask != sign.Mask;
+            var swedishMixedGrouping = differentMasks && (definition.Kind, sign.LocaleId, nonnegative.Mask, sign.Mask)
+                is (NumberFormatKind.Currency, OdsNumberStyleReader.SwedishLocale, "0.00" or "#,##0.00", "0.00" or "#,##0.00");
             var hasParenthesisReserve = nonnegative.ClosingParenthesisWidthDiagnostic is not null;
             if (hasParenthesisReserve && (key.Scope != StyleScope.Named || differentMasks || sign.Color != NumberSectionColor.Red
                 || sign.LocaleId == OdsNumberStyleReader.CanadianEnglishLocale))
@@ -194,10 +196,10 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             var displayLoss = (definition.Kind, sign.LocaleId, sign.Mask) switch
             {
                 (NumberFormatKind.Currency, OdsNumberStyleReader.BrazilianPortugueseLocale, _) => RegionalSeparatorLoss,
-                (NumberFormatKind.Currency, OdsNumberStyleReader.SwedishLocale, "#,##0.00") =>
-                    "Spreadsheet editors can use their configured grouping and decimal separators in this Swedish krona sign picture.",
-                (NumberFormatKind.Currency, OdsNumberStyleReader.SwedishLocale, "0.00") =>
-                    "Spreadsheet editors can use their configured decimal separator in this ungrouped Swedish krona sign picture.",
+                (NumberFormatKind.Currency, OdsNumberStyleReader.SwedishLocale, "0.00" or "#,##0.00") =>
+                    sign.Mask == "#,##0.00" || swedishMixedGrouping
+                        ? "Spreadsheet editors can use their configured grouping and decimal separators in this Swedish krona sign picture."
+                        : "Spreadsheet editors can use their configured decimal separator in this ungrouped Swedish krona sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.FrenchLocale, "0.00")
                     => "Excel uses its configured decimal separator in this French euro sign picture.",
                 _ => FractionSignDisplayLoss(sign.LocaleId, sign.Mask)
@@ -215,12 +217,12 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 if (numericMask.IndexOfAnyExcept("0#,.") < 0)
                 { displayLoss = RegionalSeparatorLoss; }
             }
-            if (displayLoss is not null && (differentMasks || sign.Color != NumberSectionColor.Red
+            if (displayLoss is not null && (differentMasks && !swedishMixedGrouping || sign.Color != NumberSectionColor.Red
                 || nonnegative is not { Color: NumberSectionColor.None, VolatileDiagnostic: not null })) { continue; }
             if (sign.ThresholdAtOne && (differentMasks
                 || nonnegative is not { Color: NumberSectionColor.None, VolatileDiagnostic: not null }
                 || definitions.ContainsKey(new(StyleScope.StylesAutomatic, target)))) { continue; }
-            if (differentMasks)
+            if (differentMasks && !swedishMixedGrouping)
             {
                 if (definition.Kind != NumberFormatKind.Number
                     || sign is not { Color: NumberSectionColor.Red, NegativeBody: null }
@@ -255,7 +257,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             };
             var locale = unit.Length != 0 || trailingUnit.Length != 0 ? unit : $"[$-{sign.LocaleId}]";
             var body = definition.Kind == NumberFormatKind.Percentage ? sign.Mask + "%" : sign.Mask + trailingUnit;
-            var positiveBody = differentMasks ? nonnegative.Mask : hasParenthesisReserve ? body + "_)" : body;
+            var positiveBody = differentMasks ? nonnegative.Mask + trailingUnit : hasParenthesisReserve ? body + "_)" : body;
             var positiveColor = nonnegative.Color.Token();
             var negativeColor = sign.Color.Token();
             // The explicit negative section suppresses Excel's automatic minus before the red parentheses.
