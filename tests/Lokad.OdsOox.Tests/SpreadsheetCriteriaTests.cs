@@ -660,7 +660,9 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("COM.MICROSOFT.MAXIFS", "G5:.I7", 2, "C3:.E5", "(?-i:cat)", true, "cat")]
     [InlineData("COUNTIFS", null, 0, "C3:.E5", "*20~**", false, null)]
     [InlineData("COUNTIFS", null, 1, "C3:.E5", "*20?*", true, null)]
-    [InlineData("COUNTIFS", null, 2, "C3:.D5", "*20~**", true, null)]
+    [InlineData("COUNTIFS", null, 2, "C3:.D5", "*20~**", true, "20*")]
+    [InlineData("SUMIFS", "G5:.I6", 1, "C3:.E5", "*20~**", true, "20*")]
+    [InlineData("AVERAGEIFS", "G5:.I7", 0, "C3:.E3", "(?-i:cat)", true, "cat")]
     public async Task CalcTypedPartialTextWithTwoLiveOrderedThresholds(string function, string? values,
         int position, string upper, string pattern, bool matrix, string? literal)
     {
@@ -709,6 +711,9 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Contains($"IF(ISNUMBER(FIND(\"{literal}\",T(A2:C4))),\"x\",\"\"),\"x\"", translated.Value);
         Assert.Contains("\">=\"&N(H2)", translated.Value);
         Assert.Contains("\"<\"&N(H3)", translated.Value);
+        Assert.Contains(upper.Replace(":.", ":", StringComparison.Ordinal), translated.Value);
+        Assert.Contains("ROWS(", translated.Value);
+        Assert.Contains("COLUMNS(", translated.Value);
         Assert.Contains($"--ISNUMBER(FIND(\"{literal}\",T(INDEX(", translated.Value);
         Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains(
             "two live ordered criteria and a case-sensitive partial text criterion", StringComparison.Ordinal));

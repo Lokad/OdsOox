@@ -857,14 +857,11 @@ internal sealed partial class OpenFormula
         var orderedFirst = ReadLiveOrderedCriterion(call, offset + 1) is not null;
         var index = orderedFirst ? offset + 2 : offset;
         if (ReadPartialTextProjection(call.Arguments[index], call.Arguments[index + 1]) is not { } text
-            || BoundedForwardCriteriaArea(call.Arguments[orderedFirst ? offset : offset + 2]) is not { } ordered
-            || !SameCriteriaAreaExtents(ordered, text.Bounds))
+            || BoundedForwardCriteriaArea(call.Arguments[orderedFirst ? offset : offset + 2]) is null
+            || offset != 0 && BoundedForwardCriteriaArea(call.Arguments[0]) is null)
         { return null; }
 
         var values = offset == 0 ? "" : TokenText(call.Arguments[0]);
-        if (offset != 0 && (BoundedForwardCriteriaArea(call.Arguments[0]) is not { } valueArea
-            || !SameCriteriaAreaExtents(ordered, valueArea)))
-        { return null; }
         return TryCompileCombinedOrderedCriteria(call, offset, values, text);
     }
 
@@ -1234,12 +1231,11 @@ internal sealed partial class OpenFormula
         // The compensated sum and average also need room for Excel's saved
         // spelling after the worksheet owners have been renamed.
         var compactTextNumeric = typedText is not null && call.Name is ("SUMIFS" or "AVERAGEIFS");
-        var shapeError = compactTextNumeric ? "#VALUE!" : """VALUE("range size")""";
+        // Use the short invalid number to retain Calc's Err:502 alongside
+        // Excel's #VALUE! even when deletion selects the other branch.
+        var shapeError = compactTextNumeric ? """VALUE("x")""" : """VALUE("range size")""";
         var guardFalse = compactTextNumeric ? "0" : "FALSE()";
         var criteriaAligned = SameCriteriaAreaExtents(firstArea, secondArea) && SameCriteriaAreaExtents(firstArea, thirdArea);
-        if (typedText is not null &&
-            (!criteriaAligned || valueArea is { } textValues && !SameCriteriaAreaExtents(firstArea, textValues)))
-        { return null; }
         var checkCriteriaBeforeValues = valueArea is { } valueBounds
             && (literal.Criterion.Quoted is not null || hasPresence || typedText is not null
                 || !criteriaAligned || !SameCriteriaAreaExtents(firstArea, valueBounds));
