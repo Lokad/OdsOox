@@ -577,15 +577,15 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             var frenchDecimal = french && positive.Kind == NumberFormatKind.Number;
             var frenchText = frenchDecimal && sign.TextAffixes is not null;
             var zeroPicture = frenchDecimal ? "\"-\"" : swedish ? "\"– \"\"kr\"" : "\"–\"";
-            if (negativeSign.Mask != mask || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red
+            if (!swedish && negativeSign.Mask != mask || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red
                 || sections.Zero is not null && !frenchText || (frenchText ? zero : standalone) != zeroPicture) { return; }
             if (swedish)
             {
-                if (positive.Kind != NumberFormatKind.Currency || mask is not ("0.00" or "#,##0.00")) { return; }
+                if (positive.Kind != NumberFormatKind.Currency
+                    || (mask, negativeSign.Mask) is not ("0.00" or "#,##0.00", "0.00" or "#,##0.00")) { return; }
                 prefix = "";
-                var amount = mask + SwedishKronaUnit;
-                positivePicture = amount;
-                negativePicture = "\\(" + amount + "\\)";
+                positivePicture = mask + SwedishKronaUnit;
+                negativePicture = @"\(" + negativeSign.Mask + SwedishKronaUnit + @"\)";
                 zero = "\"– \"[$kr-41D]";
                 Report(sign, RegionalSeparatorLoss);
             }
