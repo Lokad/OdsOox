@@ -1516,6 +1516,35 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData(true, true, "zh", "CN", "￥", "0", false, "-", null, false, false, true)]
+    [InlineData(true, true, "zh", "CN", "￥", "2", false, "-", null, false, false, true)]
+    [InlineData(true, true, "zh", "CN", "￥", "0", true, "-", null, false, false, true)]
+    [InlineData(true, true, "zh", "CN", "￥", "2", true, "-", null, false, false, true)]
+    [InlineData(true, true, "ja", "JP", "￥", "2", true, "-", null, false, false, false)]
+    [InlineData(true, true, "zh", "CN", "¥", "2", true, "-", null, false, false, false)]
+    [InlineData(true, true, "zh", "CN", "￥", "2", true, null, "-", false, false, false)]
+    [InlineData(true, true, "zh", "CN", "￥", "2", true, "- ", null, false, false, false)]
+    [InlineData(true, false, "zh", "CN", "￥", "2", true, "-", null, false, false, false)]
+    [InlineData(false, false, "zh", "CN", "￥", "2", true, "-", null, false, false, false)]
+    [InlineData(true, true, "zh", "CN", "￥", "3", true, "-", null, false, false, false)]
+    [InlineData(true, true, "zh", "CN", "￥", "2", true, "-", null, true, false, false)]
+    [InlineData(true, true, "zh", "CN", "￥", "2", true, "-", null, true, true, false)]
+    public Task ChineseYuanKeepsFullwidthSignAndItsOwnLocale(bool positiveGrouped, bool negativeGrouped,
+        string negativeLanguage, string negativeCountry, string negativeSymbol, string precision, bool red,
+        string? negativePrefix, string? negativeText, bool positiveNamed, bool negativeNamed, bool qualified)
+    {
+        const string unit = "[$￥-804]";
+        var mask = precision == "0" ? "#,##0" : "#,##0.00";
+        var separator = precision == "0" ? "grouping separator" : "grouping and decimal separators";
+        return AssertCurrencySignPair("zh", "CN", "CNY", precision, positiveGrouped, negativeGrouped, "CN", "￥",
+            negativeLanguage, negativeCountry, negativeSymbol, red,
+            qualified ? $"{unit}{mask};{(red ? "[RED]" : "")}\\-{unit}{mask}" : null,
+            (null, negativeText, null), false,
+            qualified ? $"Spreadsheet editors can use their configured {separator} in this Chinese yuan sign picture." : null,
+            (positiveNamed, negativeNamed), (negativePrefix, null));
+    }
+
+    [Theory]
     [InlineData(" ", 0, "fr", "FR", "€", true)]
     [InlineData("\u00a0", 0, "fr", "FR", "€", false)]
     [InlineData("", 0, "fr", "FR", "€", false)]
