@@ -2286,6 +2286,13 @@ public sealed class DocumentDeletionTests
         int inheritedLevels, string indent)
         => AssertQualifiedNoteParagraphPaint(sourceOpacity, ooXmlAlpha, inheritedLevels, indent);
 
+    [Theory]
+    [InlineData("55%", "45000", "split-left-hanging")]
+    [InlineData(null, null, "split-right-zero")]
+    public Task QualifiedNoteHistoryUsesSplitNamedIndentsAndAncestorPaint(string? sourceOpacity, string? ooXmlAlpha,
+        string indent)
+        => AssertQualifiedNoteParagraphPaint(sourceOpacity, ooXmlAlpha, 2, indent);
+
     private static async Task AssertQualifiedNoteParagraphPaint(string? sourceOpacity, string? ooXmlAlpha,
         int inheritedLevels, string? indent)
     {
@@ -2300,11 +2307,20 @@ public sealed class DocumentDeletionTests
             "hanging" => ("""fo:text-indent="-0.2cm" style:auto-text-indent="false" """, "hanging", "113"),
             "right-zero" => ("""fo:margin-right="0.2cm" fo:text-indent="0cm" style:auto-text-indent="false" """, "right", "113"),
             "left-hanging" => ("""fo:margin-left="0.2cm" fo:text-indent="-0.2cm" style:auto-text-indent="false" """, "left", "113"),
+            "split-left-hanging" => ("""fo:margin-left="0.2cm" """, "left", "113"),
+            "split-right-zero" => ("""fo:text-indent="0cm" style:auto-text-indent="false" """, "firstLine", "0"),
             null => null,
             string side => ($"""fo:margin-{side}="0.2cm" """, side, "113")
         };
+        (string Property, string NativeAttribute)? bridgeIndent = indent switch
+        {
+            "split-left-hanging" => ("""fo:text-indent="-0.2cm" style:auto-text-indent="false" """, "hanging"),
+            "split-right-zero" => ("""fo:margin-right="0.2cm" """, "right"),
+            _ => null
+        };
+        var bridgeProperties = bridgeIndent is { } bridge ? $"""<style:paragraph-properties {bridge.Property}/>""" : "";
         var descendants = inheritedLevels == 2
-            ? """<style:style style:name="PaintBridge" style:family="paragraph" style:parent-style-name="PaintOwner"/>"""
+            ? $"""<style:style style:name="PaintBridge" style:family="paragraph" style:parent-style-name="PaintOwner">{bridgeProperties}</style:style>"""
             : "";
         if (inheritedLevels > 0)
         {
@@ -2338,7 +2354,7 @@ public sealed class DocumentDeletionTests
             """;
         var body = "<text:p>Call" + TextDocumentNoteTests.Note("footnote", "1", current, "") + " tail.</text:p>";
         using var source = Package(Content(body, Deletion(deleted), null), direct, paragraphStyle);
-        if (indent is "hanging" or "left-hanging")
+        if (indent is "hanging" or "left-hanging" or "split-left-hanging")
         {
             DocumentSettingsTests.AddSettings(source, DocumentSettingsTests.Group("configuration-settings",
                 DocumentSettingsTests.Item("NoGapAfterNoteNumber", "boolean", "true")));
@@ -2362,6 +2378,15 @@ public sealed class DocumentDeletionTests
                 Assert.Equal(layout.NativeValue, (string?)namedIndents?.Attribute(W + layout.NativeAttribute));
                 if (indent == "left-hanging") { Assert.Equal("113", (string?)namedIndents?.Attribute(W + "hanging")); }
                 if (indent == "right-zero") { Assert.Equal("0", (string?)namedIndents?.Attribute(W + "firstLine")); }
+                if (bridgeIndent is { } independent)
+                {
+                    var parent = FindStyle((string?)owner.Element(W + "basedOn")?.Attribute(W + "val"));
+                    Assert.Single(Assert.IsType<XElement>(namedIndents).Attributes());
+                    var parentIndents = Assert.IsType<XElement>(parent.Element(W + "pPr")?.Element(W + "ind"));
+                    var attribute = Assert.Single(parentIndents.Attributes());
+                    Assert.Equal(W + independent.NativeAttribute, attribute.Name);
+                    Assert.Equal("113", attribute.Value);
+                }
                 Assert.Null(deletion.Parent?.Element(W + "pPr")?.Element(W + "ind"));
             }
             for (var level = 0; level < inheritedLevels; level++)

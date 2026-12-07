@@ -958,8 +958,8 @@ After rejection, the note and restored text can follow qualified named color and
 opacity, including fully transparent or unspecified opacity. Paragraph paint can
 come from the applied style or through plain named descendants of a paint owner.
 The applied descendant can own one side indent, a fixed first-line indent, or both.
-These indents remain editable independently of ancestor paint. Direct run paint
-takes precedence.
+The applied style and its named parent can also own these indents separately.
+The indents and ancestor paint remain independently editable. Direct run paint takes precedence.
 
 With loss permission, a once-used inline body deletion keeps footnotes and endnotes
 in plain text or direct named spans. One span can keep direct formatting around one

@@ -324,6 +324,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool UsesNamedKeepPathIndents { get; set; }
     public bool UsesInheritedPaginationLatinSize { get; set; }
     public bool UsesInheritedNoteParagraphPaint { get; set; }
+    public bool UsesInheritedNoteParagraphIndents { get; set; }
     public bool UsesInheritedNamedGridSnap { get; set; }
     public TextStyleDefinition? NamedAlignmentOwner { get; set; }
     public bool HasPlainNamedRightAlignmentChain { get; set; }
@@ -1117,24 +1118,21 @@ internal sealed class TextStyles : IDisposable
     }
 
     public (WordRunFormat? Paint, bool UseStyleIndents) UseNamedNoteParagraphPaint(TextStyleDefinition definition,
-        WordRunFormat sourceFont, bool canUseStyleIndents)
+        WordRunFormat sourceFont, bool canUseStyleIndents, bool hasFixedFirstLine)
     {
         if (definition.Patch.Run is { Color: not null } ownPaint) { return (ownPaint, false); }
 
         var local = definition.Patch.Paragraph;
-        var ownsIndent = canUseStyleIndents
-            && (local.FirstLine is null ? local.AutomaticFirstLineIndent is null : local.AutomaticFirstLineIndent != true)
-            && local is { Left: > 0, Right: null } or { Left: null, Right: > 0 } or { Left: null, Right: null, FirstLine: not null }
-            && definition.Patch == WordStyleFormat.Empty with
-            {
-                Paragraph = new()
-                {
-                    Left = local.Left, Right = local.Right, FirstLine = local.FirstLine,
-                    AutomaticFirstLineIndent = local.AutomaticFirstLineIndent
-                }
-            };
+        var ownsIndent = canUseStyleIndents && (local.FirstLine is null || hasFixedFirstLine)
+            && HasOnlyNoteIndents(definition);
+        // Keep the side and first-line values on their separate basedOn links.
+        var splitOwner = ownsIndent && hasFixedFirstLine && FindNamed(true, definition.Parent) is { } geometryParent
+            && HasOnlyNoteIndents(geometryParent) && (local, geometryParent.Patch.Paragraph) is
+                ({ Left: null, Right: null, FirstLine: not null }, { FirstLine: null }) or
+                ({ FirstLine: null }, { Left: null, Right: null, FirstLine: not null })
+            ? geometryParent : null;
         var owner = definition;
-        while ((owner.Patch == WordStyleFormat.Empty || owner == definition && ownsIndent)
+        while ((owner.Patch == WordStyleFormat.Empty || owner == definition && ownsIndent || owner == splitOwner)
             && !owner.FontAliases.Any && FindNamed(true, owner.Parent) is { } parent)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -1151,7 +1149,27 @@ internal sealed class TextStyles : IDisposable
         for (var item = definition; item != owner && item is not null && !item.UsesInheritedNoteParagraphPaint;
             item = FindNamed(true, item.Parent))
         { item.UsesInheritedNoteParagraphPaint = true; }
+        if (splitOwner is not null)
+        {
+            definition.UsesInheritedNoteParagraphIndents = true;
+            splitOwner.UsesInheritedNoteParagraphIndents = true;
+        }
         return (paint, ownsIndent);
+
+        static bool HasOnlyNoteIndents(TextStyleDefinition style)
+        {
+            var local = style.Patch.Paragraph;
+            return (local.FirstLine is null ? local.AutomaticFirstLineIndent is null : local.AutomaticFirstLineIndent != true)
+                && local is { Left: > 0, Right: null } or { Left: null, Right: > 0 } or { Left: null, Right: null, FirstLine: not null }
+                && style.Patch == WordStyleFormat.Empty with
+                {
+                    Paragraph = new()
+                    {
+                        Left = local.Left, Right = local.Right, FirstLine = local.FirstLine,
+                        AutomaticFirstLineIndent = local.AutomaticFirstLineIndent
+                    }
+                };
+        }
     }
 
     public bool UseNamedNoteEmphasis(TextStyleDefinition? definition, WordRunFormat format)

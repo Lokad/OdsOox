@@ -225,6 +225,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                         inheritsPaginationLatinSize |= inheritsParentKeeps && parent.UsesInheritedPaginationLatinSize;
                         var alignment = styles.StyleNamedAlignment(definition, format);
                         var useStyleIndents = definition.UseStyleIndents || definition.UsesNamedKeepPathIndents
+                            || definition.UsesInheritedNoteParagraphIndents
                             || inheritsParentKeeps && parent.UsesNamedKeepPathIndents
                             || alignment is NamedAlignmentUse.AlignmentAndIndents or NamedAlignmentUse.AlignmentIndentsAndDirection
                             || styles.StyleUsesNamedTabIndents(definition, paragraph);
