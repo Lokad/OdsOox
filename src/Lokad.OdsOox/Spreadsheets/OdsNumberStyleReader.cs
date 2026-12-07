@@ -43,6 +43,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     internal const string DanishLocale = "406";
     internal const string NorwegianBokmalLocale = "414";
     internal const string IndonesianLocale = "421";
+    internal const string ChileanSpanishLocale = "340A";
     private const string MyanmarLocale = "455";
     private const string PersianLocale = "429";
     private const string SaudiArabicLocale = "401";
@@ -140,7 +141,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var regionalDecimalSignProfile = regionalSignLocale && scope == StyleScope.Named
             && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage);
         var regionalCurrencySymbol = kind == NumberFormatKind.Currency
-            && (scope == StyleScope.Named || locale == IndonesianLocale && scope == StyleScope.ContentAutomatic)
+            && (scope == StyleScope.Named || locale is (IndonesianLocale or ChileanSpanishLocale) && scope == StyleScope.ContentAutomatic)
             ? locale switch
             {
                 BritishEnglishLocale => "£",
@@ -152,6 +153,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 SwissGermanLocale => "CHF",
                 DanishLocale => "kr.",
                 IndonesianLocale => "Rp",
+                ChileanSpanishLocale => "$",
                 BrazilianPortugueseLocale => "R$",
                 SwedishLocale or NorwegianBokmalLocale => "kr",
                 PolishLocale => "zł",
@@ -1262,7 +1264,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 NumberFormatKind.Currency when regionalCurrencySymbols == 1 => (locale, signMask) switch
                 {
                     (BritishEnglishLocale, "0" or "0.00" or "#,##0.00") => "\"£\"" + signMask,
-                    (IndonesianLocale, "0" or "#,##0") when fill is null && parenthesisWidthDiagnostic is null => "\"Rp\"" + signMask,
+                    (IndonesianLocale or ChileanSpanishLocale, "0" or "#,##0") when fill is null && parenthesisWidthDiagnostic is null
+                        => $"\"{regionalCurrencySymbol}\"{signMask}",
                     (CanadianEnglishLocale, "0" or "#,##0") when signMaps == 0 && fill is null => "\"$\"" + signMask,
                     (CanadianFrenchLocale, "0" or "0.00") when signMaps == 0 && fill is null => signMask + "\" \"\"$\"",
                     (VietnameseLocale, "0") when signMaps == 0 && fill is null => currencyPrefixSpace == '\0'
@@ -1382,7 +1385,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 return new(mask, signLocale, null, NumberSectionColor.None, context.Part, volatileDiagnostic, null)
                     { CurrencyPrefixSpace = currencyPrefixSpace };
             }
-            if (signMaps == 1 && signColors <= 1 && volatileDiagnostic is null && (mainCode == "\"(\"" + body + "\")\"" || suffix))
+            if (signMaps == 1 && signColors <= 1 && volatileDiagnostic is null
+                && ((kind, locale) is (NumberFormatKind.Currency, ChileanSpanishLocale)
+                    ? mainCode == "\"$\"\" -\"" + signMask
+                    : mainCode == "\"(\"" + body + "\")\"" || suffix))
             {
                 return new(mask, signLocale, nonnegativeStyle, sectionColor, context.Part, null, suffix ? signMask + "\"" + unit + ")\"" : null)
                 {
@@ -1955,7 +1961,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "es-419" => "580A",
             "es-ar" => "2C0A",
             "es-bo" => "400A",
-            "es-cl" => "340A",
+            "es-cl" => ChileanSpanishLocale,
             "es-co" => "240A",
             "es-cr" => "140A",
             "es-cu" => "5C0A",
