@@ -961,7 +961,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 if (legend is not null && primaryCount != 0)
                 {
                     var paint = plotKind != SpreadsheetChartKind.Area ? AutomaticLegendPaint.Solid
-                        : localArea && primaryCount == 1
+                        : localArea
                             ? AutomaticLegendPaint.Solid | AutomaticLegendPaint.Transparent | AutomaticLegendPaint.SolidWithOpacity
                         : AutomaticLegendPaint.Transparent;
                     return new(legend, paint);
@@ -1240,7 +1240,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 {
                     plainLegendPlot &= style?.Grouping is null && (style?.BlankMode is (null or ChartBlankMode.Gap) || localZeroRadar);
                 }
-                if (line && !groupedLine || !plainLegendPlot) { CompleteLegendPaint(plainLegendPlot); }
+                if (line && !groupedLine || !plainLegendPlot && !HasDeferredStackedAreaLegendPaint())
+                { CompleteLegendPaint(plainLegendPlot); }
                 if (style is not null)
                 {
                     if (doughnut) { holeSize = style.HoleSize; }
@@ -1445,7 +1446,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
         if (chartLocal && legendPaint is not null)
         {
-            CompleteLegendPaint(plainLegendPlot && manualLayout is null && qualifiedLocalTable);
+            CompleteLegendPaint((plainLegendPlot || HasDeferredStackedAreaLegendPaint()) && manualLayout is null && qualifiedLocalTable);
         }
         CompleteLegendPaint(false);
         var dualColumns = bars && secondarySeriesStart is not null && lineSeriesStart is null;
@@ -1669,11 +1670,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
 
         bool HasStackedAreaLineSeries(int firstLine) => firstLine is 2 or 3 && series.Count == firstLine + 1;
 
+        bool HasDeferredStackedAreaLegendPaint() => localArea && grouping == ChartGrouping.Stacked
+            && legendPaint is { Style.AutomaticLegend: { Transparent: false } };
+
         bool HasQualifiedLocalAreaLine(int firstLine) => localAreaLine
-            && (grouping == ChartGrouping.Stacked
-                ? HasStackedAreaLineSeries(firstLine) && (!legendSeen || transparentAreaLineLegend is not null)
-                : firstLine == 1 && series.Count == 2
-                    && (!legendSeen || transparentAreaLineLegend is not null || legendPaint is { Style.AutomaticLegend: not null }))
+            && (grouping == ChartGrouping.Stacked ? HasStackedAreaLineSeries(firstLine) : firstLine == 1 && series.Count == 2)
+            && (!legendSeen || transparentAreaLineLegend is not null || legendPaint is { Style.AutomaticLegend: { Transparent: false } })
             && secondaryYAxis is null && HasAreaLineBindings()
             && SupportsAutomaticZeroCrossingAreaLineScale(yAxis?.Style) && HasGeneralLocalAxis(yAxis)
             && xAxis?.Style?.Reversed != true;
@@ -1951,7 +1953,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (code == "0%" || (localLine || localBars) && code == "[$-409]0%");
 
         string LocalAreaDiagnostic() => lineSeriesStart.HasValue && grouping == ChartGrouping.Stacked
-            ? "A chart-local stacked area and line chart requires automatic layout, two or three cumulative areas followed by one straight line, typed column-oriented local categories, labels and values, zero display for blanks, and one shared automatic value axis without series annotations. A plain automatic right or wide bottom legend and one typed interior blank across all series are supported. The chart is omitted."
+            ? "A chart-local stacked area and line chart requires automatic layout, two or three cumulative areas followed by one straight line, typed column-oriented local categories, labels and values, zero display for blanks, and one shared automatic value axis without series annotations. The automatic right or wide bottom legend can have no fill or outline, or a solid fill with whole-percent translucency and an opaque solid outline. One typed interior blank across all series is supported. The chart is omitted."
             : lineSeriesStart.HasValue
             ? "A chart-local area and line chart requires automatic layout, one overlapping area followed by one straight line, typed column-oriented local categories and labels, complete area values, at most one interior blank in the line, zero display for blanks, and one shared automatic value axis, without series annotations. The automatic right or wide bottom legend can have no fill or outline, or a solid fill with whole-percent translucency and an opaque solid outline. The chart is omitted."
             : rowSeriesStyle is not null && grouping == ChartGrouping.PercentStacked
@@ -1978,12 +1980,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 && OdfDrawingLength.TryReadValue(y, context, out _, "The chart legend y coordinate");
         }
 
-        void CompleteLegendPaint(bool plainPlot)
+        void CompleteLegendPaint(bool qualifiedPlot)
         {
             if (legendPaint is not { } paint) { return; }
             legendPaint = null;
             var automatic = paint.Style.AutomaticLegend;
-            if (!plainPlot || automatic is not null && !lineSeriesStart.HasValue
+            if (!qualifiedPlot || automatic is not null && !lineSeriesStart.HasValue
                 || line && grouping != ChartGrouping.Standard && !PairedLegendPaint(paint.Style))
             { context.Unsupported(paint.Diagnostic); return; }
             var graphic = paint.Style.Graphic;

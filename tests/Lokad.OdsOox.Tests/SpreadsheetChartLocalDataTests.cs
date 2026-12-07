@@ -2307,11 +2307,19 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData(2, "area-blank-right-legend", true)]
     [InlineData(3, "high-bottom-legend", false)]
     [InlineData(2, "fixed-axis-right-legend", false)]
+    [InlineData(2, "painted-right-legend", true)]
+    [InlineData(3, "translucent-bottom-legend", true)]
+    [InlineData(2, "area-blank-painted-right-legend", true)]
+    [InlineData(2, "translucent-outline-legend", false)]
+    [InlineData(2, "fixed-axis-painted-right-legend", false)]
     public async Task ChartLocalStackedAreasAndLineKeepSeparateEditableData(int areaCount, string profile, bool supported)
     {
-        var automaticLegend = profile is "right-legend" or "wide-bottom-legend" or "area-blank-right-legend"
+        var paintedLegend = profile is "painted-right-legend" or "translucent-bottom-legend" or "area-blank-painted-right-legend"
+            or "translucent-outline-legend" or "fixed-axis-painted-right-legend";
+        var automaticLegend = paintedLegend || profile is "right-legend" or "wide-bottom-legend" or "area-blank-right-legend"
             or "high-bottom-legend" or "fixed-axis-right-legend";
-        var areaBlank = profile is "area-blank" or "area-blank-right-legend";
+        var areaBlank = profile is "area-blank" or "area-blank-right-legend" or "area-blank-painted-right-legend";
+        var wideBottomLegend = profile is "wide-bottom-legend" or "translucent-bottom-legend";
         using var source = await LocalAreaAsync("relative");
         using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
         {
@@ -2326,20 +2334,30 @@ public sealed class SpreadsheetChartLocalDataTests
             if (automaticLegend)
             {
                 XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+                var graphic = new XElement(Style + "graphic-properties", new XAttribute(Draw + "fill", paintedLegend ? "solid" : "none"));
+                if (paintedLegend)
+                {
+                    graphic.SetAttributeValue(Draw + "fill-color", "#efc14a");
+                    graphic.SetAttributeValue(Svg + "stroke-color", "#6c21aa");
+                    graphic.SetAttributeValue(Svg + "stroke-width", "0.055cm");
+                    if (profile == "translucent-bottom-legend") { graphic.SetAttributeValue(Draw + "opacity", "37%"); }
+                    if (profile == "translucent-outline-legend") { graphic.SetAttributeValue(Svg + "stroke-opacity", "66%"); }
+                }
+                else { graphic.SetAttributeValue(Draw + "stroke", "none"); }
                 legendStyle.ReplaceNodes(
                     new XElement(Style + "chart-properties", new XAttribute(OdfChart + "auto-position", "true")),
-                    new XElement(Style + "graphic-properties", new XAttribute(Draw + "stroke", "none"), new XAttribute(Draw + "fill", "none")),
+                    graphic,
                     new XElement(Style + "text-properties", new XAttribute(fo + "font-size", "10pt"),
                         new XAttribute(Style + "font-size-asian", "10pt"), new XAttribute(Style + "font-size-complex", "10pt")));
-                legend.SetAttributeValue(OdfChart + "legend-position", profile is "wide-bottom-legend" or "high-bottom-legend" ? "bottom" : "end");
-                legend.SetAttributeValue(Style + "legend-expansion", profile == "wide-bottom-legend" ? "wide" : "high");
+                legend.SetAttributeValue(OdfChart + "legend-position", wideBottomLegend || profile == "high-bottom-legend" ? "bottom" : "end");
+                legend.SetAttributeValue(Style + "legend-expansion", wideBottomLegend ? "wide" : "high");
             }
             else if (profile != "legend")
             {
                 legend.Remove();
                 legendStyle.Remove();
             }
-            if (profile is "fixed-axis" or "fixed-axis-right-legend")
+            if (profile is "fixed-axis" or "fixed-axis-right-legend" or "fixed-axis-painted-right-legend")
             {
                 var axis = Assert.Single(plot.Elements(OdfChart + "axis"), node =>
                     (string?)node.Attribute(OdfChart + "dimension") == "y");
@@ -2418,11 +2436,27 @@ public sealed class SpreadsheetChartLocalDataTests
         if (automaticLegend)
         {
             var legend = Assert.Single(chart.Descendants(C + "legend"));
-            Assert.Equal(profile == "wide-bottom-legend" ? "b" : "r", (string?)legend.Element(C + "legendPos")?.Attribute("val"));
+            Assert.Equal(wideBottomLegend ? "b" : "r", (string?)legend.Element(C + "legendPos")?.Attribute("val"));
             Assert.Equal("0", (string?)legend.Element(C + "overlay")?.Attribute("val"));
             Assert.Empty(legend.Elements(C + "layout"));
             Assert.Empty(legend.Elements(C + "legendEntry"));
-            Assert.NotNull(legend.Element(C + "spPr")?.Element(A + "noFill"));
+            var paint = Assert.IsType<XElement>(legend.Element(C + "spPr"));
+            var outline = Assert.IsType<XElement>(paint.Element(A + "ln"));
+            if (paintedLegend)
+            {
+                var fill = Assert.IsType<XElement>(paint.Element(A + "solidFill")?.Element(A + "srgbClr"));
+                Assert.Equal("EFC14A", (string?)fill.Attribute("val"));
+                Assert.Equal(profile == "translucent-bottom-legend" ? "37000" : null, (string?)fill.Element(A + "alpha")?.Attribute("val"));
+                var stroke = Assert.IsType<XElement>(outline.Element(A + "solidFill")?.Element(A + "srgbClr"));
+                Assert.Equal("6C21AA", (string?)stroke.Attribute("val"));
+                Assert.Equal("19800", (string?)outline.Attribute("w"));
+                Assert.Null(stroke.Element(A + "alpha"));
+            }
+            else
+            {
+                Assert.NotNull(paint.Element(A + "noFill"));
+                Assert.NotNull(outline.Element(A + "noFill"));
+            }
             Assert.Equal("1000", (string?)Assert.Single(legend.Descendants(A + "defRPr")).Attribute("sz"));
         }
         else { Assert.Empty(chart.Descendants(C + "legend")); }
