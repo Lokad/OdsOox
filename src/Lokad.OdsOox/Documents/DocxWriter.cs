@@ -180,7 +180,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Value(writer, "name", name).ConfigureAwait(false);
                 var format = definition.Key.Paragraph ? styles.ParagraphFormat(definition) : styles.Format(definition);
                 var next = definition.Key.Paragraph ? styles.NextParagraphStyle(definition) : null;
-                var inheritsPaginationLatinSize = definition.UsesInheritedPaginationLatinSize;
+                var inheritsNamedLatinSize = definition.UsesInheritedNamedLatinSize;
                 if (definition.Key.Paragraph)
                 {
                     format.ValidateTabDelimiters(context);
@@ -223,7 +223,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                                             LineSpacing = local.LineSpacing
                                         }
                                     });
-                        inheritsPaginationLatinSize |= inheritsParentKeeps && parent.UsesInheritedPaginationLatinSize;
+                        inheritsNamedLatinSize |= inheritsParentKeeps && parent.UsesInheritedNamedLatinSize;
                         var alignment = styles.StyleNamedAlignment(definition, format);
                         var useStyleIndents = definition.UseStyleIndents || definition.UsesNamedKeepPathIndents
                             || definition.UsesInheritedNoteParagraphIndents
@@ -274,7 +274,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                         if (definition.UsesInheritedWriterStandardKerning)
                         { styleRun = styleRun with { Kerning = null }; }
                     }
-                    if (inheritsPaginationLatinSize && lineNumbers?.UsesDormantBase(definition) != true)
+                    if (inheritsNamedLatinSize && lineNumbers?.UsesDormantBase(definition) != true)
                     { styleRun = styleRun with { Size = null }; }
                     if (definition.UsesInheritedNoteParagraphPaint)
                     { styleRun = styleRun with { Color = null, AutomaticColor = null, Opacity = null }; }

@@ -36,6 +36,46 @@ public sealed class DocumentAutomaticIndentTests
     }
 
     [Fact]
+    public async Task NamedAutomaticIndentFollowsTheExplicitWesternStyleSize()
+    {
+        const string pointSize = """fo:font-size="12pt" """;
+        var named = Styles(Style("Owner", "", Enabled, pointSize) + Style("Child", "Owner", "", "")
+            + Style("Equal", "Owner", "", pointSize) + Style("Reset", "Owner", Reset, ""));
+        using var source = Source(Para("Owner", "Owned") + Para("Child", "Inherited")
+            + Para("Equal", "EqualSize") + Para("Reset", "FixedIndent"), "", named, "true");
+        using var result = Open(await ConvertBytes(source));
+        var styles = Read(result, "word/styles.xml");
+        string? Size(XElement? node) => (string?)node?.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val");
+        XElement Named(string name) => Assert.Single(styles.Descendants(W + "style"),
+            style => style.Element(W + "name")?.Attribute(W + "val")?.Value == name);
+        var paragraphs = Read(result, "word/document.xml").Descendants(W + "p").ToArray();
+        Assert.Equal("24", Size(Named("Owner")));
+        Assert.Null(Size(Named("Child")));
+        Assert.Equal("24", Size(Named("Equal")));
+        Assert.Equal("24", Size(Named("Reset")));
+        Assert.Equal(new string?[] { null, null, "24", "24" }, paragraphs.Select(p => Size(p.Element(W + "r"))));
+        Assert.Equal("200", StyleIndent(styles, "Owner")?.Attribute(W + "firstLineChars")?.Value);
+        Assert.Equal("0", StyleIndent(styles, "Reset")?.Attribute(W + "firstLineChars")?.Value);
+        Assert.Equal("140", StyleIndent(styles, "Reset")?.Attribute(W + "firstLine")?.Value);
+    }
+
+    [Fact]
+    public async Task NamedAutomaticIndentKeepsAnExplicitEqualRunSize()
+    {
+        const string pointSize = """fo:font-size="12pt" """;
+        const string span = """<style:style style:name="Equal" style:family="text"><style:text-properties fo:font-size="12pt"/></style:style>""";
+        var named = Styles(Style("Owner", "", Enabled, pointSize) + span);
+        using var source = Source(Para("Owner", """Plain <text:span text:style-name="Equal">Explicit</text:span>"""),
+            "", named, "true");
+        var sink = new DiagnosticSink();
+        using var result = Open(await Convert(source, UnsupportedContentHandling.AllowLossy, sink));
+        var runs = Read(result, "word/document.xml").Descendants(W + "r").ToArray();
+        Assert.Null(runs[0].Element(W + "rPr")?.Element(W + "sz"));
+        Assert.Equal("24", (string?)runs[1].Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val"));
+        Assert.Contains("Independently styled text", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ContextualParagraphCanResetAnAutomaticDocumentDefault()
     {
         var named = Styles("<style:default-style style:family=\"paragraph\"><style:paragraph-properties "

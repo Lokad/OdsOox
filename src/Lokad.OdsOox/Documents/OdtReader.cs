@@ -1036,7 +1036,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         using var paragraph = new WordParagraph(writer, paragraphFont, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, ParagraphRevisions, deletionBody, links, combinationIds, budget, context);
         if (ordinaryNoteContinuation && usesNamedTabs && markFont is null && styles.UseNamedNoteEmphasis(definition, format.Run))
         { paragraph.UseNamedEmphasis(); }
-        if (ordinaryBody && markFont is null && HasWriterBuiltInStyleProfile)
+        if (ordinaryBody && markFont is null && automaticIndent == 200
+            && definition is not null && nativeDefinition == definition
+            && styles.UseNamedAutomaticIndentLatinSize(definition, paragraphFont))
+        { paragraph.UseNamedLatinSize(); }
+        else if (ordinaryBody && markFont is null && HasWriterBuiltInStyleProfile)
         {
             if (styles.UseWriterStandardFace(definition, format, out var usesStandardAsianFace,
                 out var usesStandardComplexSize, out var usesStandardKerning)
@@ -1053,7 +1057,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             else if (definition is not null && nativeDefinition == definition
                 && (styles.UseWriterContextualDefaultLatinSize(definition, paragraphFont)
                     || usesStyleIndents && namedKeeps is (true, true) && styles.UseNamedPaginationLatinSize(definition, paragraphFont)))
-            { paragraph.UseNamedPaginationLatinSize(); }
+            { paragraph.UseNamedLatinSize(); }
         }
         else if (ordinaryBlock && plannedLayout && noteBody is null && xml.Reader.Depth == 5 && xml.Is(OdfPackage.Text, "p")
             && list is { VisibleLabel: true, Level: 0, Layout: { LegacyPositioning: false, Suffix: "tab" } }

@@ -322,7 +322,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public TextStyleDefinition? NamedKeepPathAncestor { get; set; }
     public bool NamedKeepPathHasLeftIndent { get; set; }
     public bool UsesNamedKeepPathIndents { get; set; }
-    public bool UsesInheritedPaginationLatinSize { get; set; }
+    public bool UsesInheritedNamedLatinSize { get; set; }
     public bool UsesInheritedNoteParagraphPaint { get; set; }
     public bool UsesInheritedNoteParagraphIndents { get; set; }
     public bool UsesInheritedNamedGridSnap { get; set; }
@@ -749,6 +749,24 @@ internal sealed class TextStyles : IDisposable
             linesOwner is not null && UseNamedKeepPath(definition, linesOwner, keepNext: false, keepLines: true));
     }
 
+    public bool UseNamedAutomaticIndentLatinSize(TextStyleDefinition definition, WordRunFormat format)
+    {
+        if (definition.Key.Scope != TextStyleScope.Named || format.Position is not null) { return false; }
+        var owner = definition.PlainNamedLineChild && definition.Patch == WordStyleFormat.Empty
+            ? FindNamed(true, definition.Parent) : definition;
+        if (owner is not { Parent: null, Patch: { Run.Size: { Relative: false } size,
+            Paragraph: { AutomaticFirstLineIndent: true, FirstLine: null or 0 } paragraph } }
+            || format.Size != size
+            || owner.Patch != WordStyleFormat.Empty with
+            {
+                Run = WordStyleFormat.Empty.Run with { Size = size },
+                Paragraph = new() { AutomaticFirstLineIndent = true, FirstLine = paragraph.FirstLine }
+            })
+        { return false; }
+        if (definition != owner) { definition.UsesInheritedNamedLatinSize = true; }
+        return true;
+    }
+
     public bool UseNamedPaginationLatinSize(TextStyleDefinition definition, WordRunFormat format)
     {
         if (definition is not { UsesNamedKeepPathIndents: true, NamedKeepOwner: { } owner }
@@ -761,7 +779,7 @@ internal sealed class TextStyles : IDisposable
             size = SourceDefault.Run.Size;
         }
         if (size is not { Relative: false } || format.Size != size) { return false; }
-        if (definition.UsesInheritedPaginationLatinSize) { return true; }
+        if (definition.UsesInheritedNamedLatinSize) { return true; }
 
         // Every native basedOn link must leave the size with the same authored owner.
         for (var item = definition; item != owner; item = FindNamed(true, item.Parent))
@@ -771,9 +789,9 @@ internal sealed class TextStyles : IDisposable
             { return false; }
         }
         if (owner == writerContextualStandard && !BindContextualWriterStandardSize(owner)) { return false; }
-        for (var item = definition; item != owner && item is not null && !item.UsesInheritedPaginationLatinSize;
+        for (var item = definition; item != owner && item is not null && !item.UsesInheritedNamedLatinSize;
             item = FindNamed(true, item.Parent))
-        { item.UsesInheritedPaginationLatinSize = true; }
+        { item.UsesInheritedNamedLatinSize = true; }
         return true;
     }
 
