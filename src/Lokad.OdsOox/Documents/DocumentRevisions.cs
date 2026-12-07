@@ -1184,12 +1184,14 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         var hasSpan = false;
         var hasMultipleSpans = false;
         var plainBeforeSpan = false;
-        var plainSinceSpan = false;
+        var plainAfterSpan = false;
+        var blankAfterSpan = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
             {
-                var requiresOneEdge = !hasMultipleSpans && (plainBeforeSpan || plainSinceSpan);
+                if (!hasMultipleSpans && blankAfterSpan) { return false; }
+                var requiresOneEdge = !hasMultipleSpans && (plainBeforeSpan || plainAfterSpan);
                 return closed && (requiresOneEdge ? leadingText != text : leadingText || text);
             }
             if (reader.Depth != depth + 1) { return false; }
@@ -1197,10 +1199,11 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             {
                 if (hasSpan && !closed)
                 {
-                    if (!plainSinceSpan)
+                    // The single-span range retains its existing plain-text and edge requirements.
+                    if (!hasMultipleSpans && !plainAfterSpan && !blankAfterSpan)
                     {
-                        plainSinceSpan = await ReadNonWhitespaceAsync(xml).ConfigureAwait(false);
-                        if (!plainSinceSpan && !hasMultipleSpans) { return false; }
+                        plainAfterSpan = await ReadNonWhitespaceAsync(xml).ConfigureAwait(false);
+                        blankAfterSpan = !plainAfterSpan;
                     }
                 }
                 else if (!text) { text = await ReadNonWhitespaceAsync(xml).ConfigureAwait(false); }
@@ -1220,16 +1223,11 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                 }
                 else if (range is not null && !closed && IsNamedTextSpan(xml))
                 {
-                    if (hasSpan)
-                    {
-                        if (!plainSinceSpan) { return false; }
-                        hasMultipleSpans = true;
-                    }
+                    if (hasSpan) { hasMultipleSpans = true; }
                     else { plainBeforeSpan = text; }
                     if (!await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false)) { return false; }
                     hasSpan = true;
                     text = true;
-                    plainSinceSpan = false;
                 }
                 else { return false; }
             }

@@ -2038,7 +2038,6 @@ public sealed class DocumentDeletionTests
     [Theory]
     [InlineData("endnote", "i", "", " ends. ", "distinct-spans", true)]
     [InlineData("footnote", "1", "Cut ", "", "distinct-spans-tail-space", true)]
-    [InlineData("endnote", "i", "", " ends. ", "adjacent-spans", false)]
     public Task StandaloneDeletionInASurvivingNoteKeepsTwoDistinctNamedSpansSeparatedByPlainTextAtOneEdge(
         string kind, string citation, string before, string after, string profile, bool qualifies)
         => AssertStandaloneNoteBookmark(kind, citation, before, after, profile, qualifies);
@@ -2054,7 +2053,6 @@ public sealed class DocumentDeletionTests
     [Theory]
     [InlineData("endnote", "i", "", " ends. ", "three-distinct", true)]
     [InlineData("footnote", "1", "Cut ", " ends. ", "three-distinct", true)]
-    [InlineData("footnote", "1", "Cut ", " ends. ", "three-blank-second-gap", false)]
     [InlineData("footnote", "1", "", "", "three-distinct", false)]
     public Task StandaloneDeletionInASurvivingNoteKeepsThreeDistinctNamedSpansSeparatedByPlainText(
         string kind, string citation, string before, string after, string profile, bool qualifies)
@@ -2066,8 +2064,18 @@ public sealed class DocumentDeletionTests
     [InlineData("endnote", "i", "", " ends. ", "three-repeated-style", true)]
     [InlineData("footnote", "1", "Cut ", " ends. ", "four-distinct", true)]
     [InlineData("endnote", "i", "Cut ", "", "many-repeated", true)]
-    [InlineData("footnote", "1", "Cut ", " ends. ", "adjacent-same", false)]
     public Task StandaloneDeletionInASurvivingNoteKeepsSeparatedNamedSpansAndTheirStyleOwners(
+        string kind, string citation, string before, string after, string profile, bool qualifies)
+        => AssertStandaloneNoteBookmark(kind, citation, before, after, profile, qualifies);
+
+    [Theory]
+    [InlineData("footnote", "1", "Cut ", " ends. ", "adjacent-distinct", true)]
+    [InlineData("endnote", "i", "Cut ", "", "adjacent-distinct", true)]
+    [InlineData("footnote", "1", "Cut ", " ends. ", "adjacent-same", true)]
+    [InlineData("endnote", "i", "", " ends. ", "blank-first-gap", true)]
+    [InlineData("footnote", "1", "Cut ", " ends. ", "three-blank-second-gap", true)]
+    [InlineData("footnote", "1", "Cut ", "", "single-blank-suffix", false)]
+    public Task StandaloneDeletionInASurvivingNoteKeepsAdjacentTextSpansAndTheirStyleOwners(
         string kind, string citation, string before, string after, string profile, bool qualifies)
         => AssertStandaloneNoteBookmark(kind, citation, before, after, profile, qualifies);
 
@@ -2090,7 +2098,9 @@ public sealed class DocumentDeletionTests
             "mixed-two-spans" => ("prefix " + namedSpan + " and " + namedSpan, "prefix marked and marked"),
             "distinct-spans" => ("prefix " + namedSpan + " and " + secondSpan, "prefix marked and second"),
             "distinct-spans-tail-space" => (namedSpan + " and " + secondSpan + " ", "marked and second "),
-            "adjacent-spans" => (namedSpan + " " + secondSpan, "marked second"),
+            "adjacent-distinct" => (namedSpan + secondSpan, "markedsecond"),
+            "blank-first-gap" => (namedSpan + " " + secondSpan, "marked second"),
+            "single-blank-suffix" => (namedSpan + " ", "marked "),
             "three-repeated-style" => (namedSpan + " and " + secondSpan + " then " + namedSpan, "marked and second then marked"),
             "adjacent-same" => (namedSpan + namedSpan, "markedmarked"),
             "many-repeated" => (string.Join(" then ", Enumerable.Range(0, manySpanCount).Select(i => i % 2 == 0 ? namedSpan : secondSpan)),
@@ -2145,8 +2155,9 @@ public sealed class DocumentDeletionTests
             {
                 "plain" => [],
                 "mixed-two-spans" => new[] { "marked", "marked" },
-                "distinct-spans" or "distinct-spans-tail-space" => ["marked", "second"],
-                "three-distinct" => ["marked", "second", "third"],
+                "adjacent-same" => ["markedmarked"],
+                "distinct-spans" or "distinct-spans-tail-space" or "adjacent-distinct" or "blank-first-gap" => ["marked", "second"],
+                "three-distinct" or "three-blank-second-gap" => ["marked", "second", "third"],
                 "three-repeated-style" => ["marked", "second", "marked"],
                 "four-distinct" => ["marked", "second", "third", "fourth"],
                 "many-repeated" => Enumerable.Range(0, manySpanCount).Select(i => i % 2 == 0 ? "marked" : "second").ToArray(),
@@ -2156,7 +2167,7 @@ public sealed class DocumentDeletionTests
             var styleIds = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var run in styled)
             {
-                var rgb = run.Value switch { "marked" => "B62A33", "second" => "1C6837", "third" => "2545A1", _ => "9E5801" };
+                var rgb = run.Value switch { "marked" or "markedmarked" => "B62A33", "second" => "1C6837", "third" => "2545A1", _ => "9E5801" };
                 var styleId = AssertNamedPaint(run, rgb);
                 if (!styleIds.TryAdd(run.Value, styleId)) { Assert.Equal(styleIds[run.Value], styleId); }
             }
@@ -2175,15 +2186,22 @@ public sealed class DocumentDeletionTests
     }
 
     [Fact]
-    public async Task AQualifiedNoteBookmarkKeepsDirectColorSeparateFromNamedPaint()
+    public Task AQualifiedNoteBookmarkKeepsDirectColorSeparateFromNamedPaint()
+        => AssertNoteBookmarkKeepsDirectColorSeparateFromNamedPaint(" and ");
+
+    [Fact]
+    public Task AQualifiedNoteBookmarkKeepsAdjacentDirectColorSeparateFromNamedPaint()
+        => AssertNoteBookmarkKeepsDirectColorSeparateFromNamedPaint("");
+
+    private static async Task AssertNoteBookmarkKeepsDirectColorSeparateFromNamedPaint(string separator)
     {
         const string automatic = """
             <style:style style:name="Direct" style:family="text" style:parent-style-name="Red">
                 <style:text-properties fo:color="#4f172e"/>
             </style:style>
             """;
-        const string deleted = """
-            <text:p>prior <text:bookmark-start text:name="Saved Name"/><text:span text:style-name="Direct">local</text:span> and <text:span text:style-name="Green">named</text:span><text:bookmark-end text:name="Saved Name"/> after</text:p>
+        var deleted = $"""
+            <text:p>prior <text:bookmark-start text:name="Saved Name"/><text:span text:style-name="Direct">local</text:span>{separator}<text:span text:style-name="Green">named</text:span><text:bookmark-end text:name="Saved Name"/> after</text:p>
             """;
         const string current = """
             <text:p>Before <text:change text:change-id="d"/><text:span text:style-name="Green">current</text:span> after</text:p>
