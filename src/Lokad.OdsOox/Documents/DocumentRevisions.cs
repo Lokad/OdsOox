@@ -1181,7 +1181,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         var closed = false;
         var text = false;
         var leadingText = false;
-        var namedSpan = false;
+        string? firstSpanStyle = null;
+        var secondSpan = false;
         var plainBeforeSpan = false;
         var plainAfterSpan = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
@@ -1194,7 +1195,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             if (reader.Depth != depth + 1) { return false; }
             if (IsHistoryText(reader.NodeType))
             {
-                if (namedSpan && !closed)
+                if (firstSpanStyle is not null && !closed)
                 {
                     if (!plainAfterSpan && !await ReadNonWhitespaceAsync(xml).ConfigureAwait(false))
                     { return false; }
@@ -1215,11 +1216,21 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                     else { return false; }
                     text = false;
                 }
-                else if (range is not null && !closed && !namedSpan && IsNamedTextSpan(xml))
+                else if (range is not null && !closed && IsNamedTextSpan(xml))
                 {
+                    var style = reader.GetAttribute("style-name", OdfPackage.Text);
+                    if (firstSpanStyle is null)
+                    {
+                        firstSpanStyle = style;
+                        plainBeforeSpan = text;
+                    }
+                    else
+                    {
+                        if (secondSpan || !plainAfterSpan || style == firstSpanStyle) { return false; }
+                        secondSpan = true;
+                    }
                     if (!await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false)) { return false; }
-                    plainBeforeSpan = text;
-                    text = namedSpan = true;
+                    text = true;
                 }
                 else { return false; }
             }

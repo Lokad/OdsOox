@@ -2036,12 +2036,23 @@ public sealed class DocumentDeletionTests
         string kind, string citation, string before, string after, string profile, bool qualifies)
         => AssertStandaloneNoteBookmark(kind, citation, before, after, profile, qualifies);
 
+    [Theory]
+    [InlineData("endnote", "i", "", " ends. ", "distinct-spans", true)]
+    [InlineData("footnote", "1", "Cut ", "", "distinct-spans-tail-space", true)]
+    [InlineData("endnote", "i", "Cut ", " ends. ", "distinct-spans", false)]
+    [InlineData("endnote", "i", "", " ends. ", "adjacent-spans", false)]
+    [InlineData("endnote", "i", "", " ends. ", "three-spans", false)]
+    public Task StandaloneDeletionInASurvivingNoteKeepsTwoDistinctNamedSpansSeparatedByPlainTextAtOneEdge(
+        string kind, string citation, string before, string after, string profile, bool qualifies)
+        => AssertStandaloneNoteBookmark(kind, citation, before, after, profile, qualifies);
+
     private static async Task AssertStandaloneNoteBookmark(string kind, string citation, string before, string after,
         string profile, bool qualifies)
     {
         const string start = "<text:bookmark-start text:name='Saved Name'/>";
         const string end = "<text:bookmark-end text:name='Saved Name'/>";
         const string namedSpan = "<text:span text:style-name='Red'>marked</text:span>";
+        const string secondSpan = "<text:span text:style-name='Green'>second</text:span>";
         var (marked, covered) = profile switch
         {
             "styled" => (namedSpan, "marked"),
@@ -2049,6 +2060,10 @@ public sealed class DocumentDeletionTests
             "mixed-after" => (namedSpan + " suffix", "marked suffix"),
             "mixed-surround" => ("prefix " + namedSpan + " suffix", "prefix marked suffix"),
             "mixed-two-spans" => ("prefix " + namedSpan + " and " + namedSpan, "prefix marked and marked"),
+            "distinct-spans" => ("prefix " + namedSpan + " and " + secondSpan, "prefix marked and second"),
+            "distinct-spans-tail-space" => (namedSpan + " and " + secondSpan + " ", "marked and second "),
+            "adjacent-spans" => (namedSpan + " " + secondSpan, "marked second"),
+            "three-spans" => (namedSpan + " and " + secondSpan + " then " + secondSpan, "marked and second then second"),
             _ => ("marked", "marked"),
         };
         var historical = "<text:p>" + before + start + marked + end + after + "</text:p>";
@@ -2092,6 +2107,16 @@ public sealed class DocumentDeletionTests
             var styled = runs.Where(run => run.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val")?.Value == "B62A33");
             if (profile == "plain") { Assert.Empty(styled); }
             else { Assert.Equal("marked", Assert.Single(styled).Value); }
+            if (profile is "distinct-spans" or "distinct-spans-tail-space")
+            {
+                var second = Assert.Single(runs, run =>
+                    run.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val")?.Value == "1C6837");
+                Assert.Equal("second", second.Value);
+                Assert.Equal(" and ", second.ElementsBeforeSelf().Last().Value);
+                Assert.NotEqual(
+                    styled.Single().Element(W + "rPr")?.Element(W + "rStyle")?.Attribute(W + "val")?.Value,
+                    second.Element(W + "rPr")?.Element(W + "rStyle")?.Attribute(W + "val")?.Value);
+            }
         });
     }
 
