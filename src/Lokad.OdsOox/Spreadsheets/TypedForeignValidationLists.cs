@@ -10,6 +10,7 @@ internal sealed partial class SpreadsheetValidations
     private const int SmallTypedVectorReserve = 48;
     private const int MediumTypedVectorReserve = 96;
     private const int LargeTypedVectorReserve = 256;
+    private const int ExtendedTypedVectorReserve = 1_024;
     // A:F are used by the shared validation tracker and generated sheet indices.
     private const int TypedVectorFirstColumn = 7;
     private readonly Dictionary<(string Owner, int Column, int First, int Last), TypedVectorProjection> typedVectorProjections = [];
@@ -35,7 +36,7 @@ internal sealed partial class SpreadsheetValidations
             || formulas.ValidationSourceSheet(sheet) is not { } owner
             || string.Equals(owner, recipient, StringComparison.OrdinalIgnoreCase)
             || first.Column <= 0 || first.Column != last.Column || first.Row <= 0 || last.Row <= first.Row
-            || last.Row - first.Row >= LargeTypedVectorReserve)
+            || last.Row - first.Row >= ExtendedTypedVectorReserve)
         { return null; }
 
         return new(owner, recipient, first.Column, first.Row, last.Row);
@@ -60,7 +61,8 @@ internal sealed partial class SpreadsheetValidations
             {
                 < SmallTypedVectorReserve => SmallTypedVectorReserve,
                 < MediumTypedVectorReserve => MediumTypedVectorReserve,
-                _ => LargeTypedVectorReserve
+                < LargeTypedVectorReserve => LargeTypedVectorReserve,
+                _ => ExtendedTypedVectorReserve
             };
             context.Unsupported($"This hidden foreign list reserves {reserve} live entries. If its source grows beyond the reserve, the rule rejects nonempty entries.");
             var column = XlsxWriter.ColumnName(vector.Column);

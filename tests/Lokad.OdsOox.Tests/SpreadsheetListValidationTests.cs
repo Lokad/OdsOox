@@ -307,7 +307,9 @@ public sealed class SpreadsheetListValidationTests
     [InlineData("no", "true", "stop", "Lookup", 96, true, true, true)]
     [InlineData("no", "true", "stop", "Lookup", 97, true, true, true)]
     [InlineData("no", "true", "stop", "Lookup", 256, true, true, true)]
-    [InlineData("no", "true", "stop", "Lookup", 257, true, true, false)]
+    [InlineData("no", "true", "stop", "Lookup", 257, true, true, true)]
+    [InlineData("no", "true", "stop", "Lookup", 1_024, true, true, true)]
+    [InlineData("no", "true", "stop", "Lookup", 1_025, true, true, false)]
     [InlineData("none", "true", "stop", "Lookup", 3, true, true, false)]
     [InlineData("no", "false", "stop", "Lookup", 3, true, true, false)]
     [InlineData("no", "true", "warning", "Lookup", 3, true, true, false)]
@@ -384,7 +386,8 @@ public sealed class SpreadsheetListValidationTests
         {
             <= 48 => 48,
             <= 96 => 96,
-            _ => 256
+            <= 256 => 256,
+            _ => 1_024
         };
         var guard = reserve + 1;
         Assert.StartsWith("IF(ISBLANK(INDEX($1:$1048576,ROW(),COLUMN())),TRUE(),", formula, StringComparison.Ordinal);
