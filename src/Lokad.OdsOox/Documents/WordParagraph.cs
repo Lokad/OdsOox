@@ -1176,7 +1176,7 @@ internal sealed partial class WordParagraph : IDisposable
         {
             var effective = (style is null ? paragraphDefault : textDefault).Overlay(font);
             // Paragraph opacity still applies when the named color has no matching opacity.
-            return bindStyles && namedPaintOpacity is > 0 && namedPaintOpacity == (effective.Opacity ?? 100000)
+            return bindStyles && namedPaintOpacity == (effective.Opacity ?? 100000)
                 && effective is { AutomaticColor: not true, Outline: not true, Relief: null or WordFontRelief.None, Shadow: null }
                 ? effective with { Color = null, AutomaticColor = null, Opacity = null }
                 : effective;

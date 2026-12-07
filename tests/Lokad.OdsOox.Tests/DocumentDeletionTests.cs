@@ -2184,9 +2184,16 @@ public sealed class DocumentDeletionTests
     [Theory]
     [InlineData("55%", null)]
     [InlineData(null, "18000")]
-    [InlineData("0%", "100000")]
-    public async Task QualifiedDeletedNotePaintFollowsItsNamedOpacityOnlyWhenItOwnsTheEffectivePaint(
+    [InlineData("0%", null)]
+    public Task QualifiedDeletedNotePaintFollowsItsNamedOpacityOnlyWhenItOwnsTheEffectivePaint(
         string? namedOpacity, string? directTransparency)
+        => AssertQualifiedNoteOpacity("82%", namedOpacity, directTransparency);
+
+    [Fact]
+    public Task QualifiedDeletedNotePaintKeepsFullyTransparentParagraphOpacity()
+        => AssertQualifiedNoteOpacity("0%", null, "100000");
+
+    private static async Task AssertQualifiedNoteOpacity(string paragraphOpacity, string? namedOpacity, string? directTransparency)
     {
         const string extension = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
         XNamespace wordPaint = "http://schemas.microsoft.com/office/word/2010/wordml";
@@ -2194,7 +2201,7 @@ public sealed class DocumentDeletionTests
         var styles = $"""
             <office:styles xmlns:loext="{extension}">
                 <style:style style:name="TintedNote" style:family="paragraph">
-                    <style:text-properties fo:color="#3d2631" loext:opacity="82%"/>
+                    <style:text-properties fo:color="#3d2631" loext:opacity="{paragraphOpacity}"/>
                 </style:style>
                 <style:style style:name="Paint" style:family="text">
                     <style:text-properties fo:color="#9e184d"{opacity}/>
@@ -2228,10 +2235,11 @@ public sealed class DocumentDeletionTests
             var alpha = properties.Descendants(wordPaint + "alpha").SingleOrDefault();
             Assert.Equal(directTransparency, (string?)alpha?.Attribute(wordPaint + "val"));
             Assert.Equal(directTransparency is null ? null : "9E184D", (string?)properties.Element(W + "color")?.Attribute(W + "val"));
-            if (namedOpacity == "55%")
+            if (namedOpacity is "55%" or "0%")
             {
                 Assert.Null(properties.Element(wordPaint + "textFill"));
-                Assert.Equal("45000", (string?)Assert.Single(owner.Descendants(wordPaint + "alpha")).Attribute(wordPaint + "val"));
+                var ownerTransparency = namedOpacity == "55%" ? "45000" : "100000";
+                Assert.Equal(ownerTransparency, (string?)Assert.Single(owner.Descendants(wordPaint + "alpha")).Attribute(wordPaint + "val"));
             }
         });
     }
