@@ -297,6 +297,7 @@ public sealed class DocumentKeepLinesTests
     [Theory]
     [InlineData("""fo:margin-right="0.15in" fo:text-indent="0in" style:auto-text-indent="true" """)]
     [InlineData("""fo:margin-right="0.15in" fo:text-indent="0.05in" fo:margin-top="0.05in" """)]
+    [InlineData("""fo:margin-right="0.15in" fo:text-indent="0.05in" fo:margin-top="0.05in" fo:margin-bottom="0in" style:contextual-spacing="false" fo:line-height="0.2in" """)]
     public async Task LaterAppliedNamedChildKeepsFallbackForAutomaticIndentOrCompetingSpacing(string properties)
     {
         var later = await LaterAppliedStyleProperties(properties);
@@ -305,6 +306,31 @@ public sealed class DocumentKeepLinesTests
         var ind = later.Element(W + "pPr")?.Element(W + "ind");
         Assert.Equal("288", (string?)ind?.Attribute(W + "left"));
         Assert.Equal("216", (string?)ind?.Attribute(W + "right"));
+    }
+
+    [Theory]
+    [InlineData("0.1in", "0in", false, false, "144", "0")]
+    [InlineData("0in", "0.15in", false, false, "0", "216")]
+    [InlineData("0in", "0in", false, false, "0", "0")]
+    [InlineData("0.1in", "0.15in", false, true, "144", "216")]
+    [InlineData("0.1in", "0.15in", true, true, "144", "216")]
+    public async Task LaterAppliedNamedChildKeepsPairedLocalSpacingAndInheritedPagination(
+        string before, string after, bool contextual, bool fixedIndents, string nativeBefore, string nativeAfter)
+    {
+        var spacing = $"""fo:margin-top="{before}" fo:margin-bottom="{after}" style:contextual-spacing="{(contextual ? "true" : "false")}" """;
+        var indents = fixedIndents ? """fo:margin-right="0.25in" fo:text-indent="-0.05in" style:auto-text-indent="false" """ : "";
+        var later = await LaterAppliedStyleProperties(spacing + indents);
+        Assert.Null(Value(later, "keepNext"));
+        Assert.Null(Value(later, "keepLines"));
+        Assert.Equal(contextual ? "1" : "0", Value(later, "contextualSpacing"));
+        var properties = later.Element(W + "pPr");
+        var spacingProperties = properties?.Element(W + "spacing");
+        Assert.Equal(nativeBefore, (string?)spacingProperties?.Attribute(W + "before"));
+        Assert.Equal(nativeAfter, (string?)spacingProperties?.Attribute(W + "after"));
+        var ind = properties?.Element(W + "ind");
+        Assert.Null((string?)ind?.Attribute(W + "left"));
+        Assert.Equal(fixedIndents ? "360" : null, (string?)ind?.Attribute(W + "right"));
+        Assert.Equal(fixedIndents ? "72" : null, (string?)ind?.Attribute(W + "hanging"));
     }
 
     private static async Task<XElement> LaterAppliedStyleProperties(string properties)

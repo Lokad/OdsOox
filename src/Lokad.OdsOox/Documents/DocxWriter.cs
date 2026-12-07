@@ -197,19 +197,23 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     if (parent is not null)
                     {
                         var local = definition.Patch.Paragraph;
-                        // A child applied later can own fixed local indents while following its parent's pagination.
+                        // A child applied later can own local indents and spacing while following its parent's pagination.
+                        var hasLocalSpacing = local is { Before: >= 0, After: >= 0, ContextualSpacing: not null };
                         var inheritsParentKeeps = definition.Key.Scope == TextStyleScope.Named
                             && parent is { UsesInheritedNamedKeep: true, UsesInheritedNamedKeepLines: true }
                             && (definition.Patch == WordStyleFormat.Empty
                                 || parent.UsesNamedKeepPathIndents
                                     && local is { Right: null or >= 0, AutomaticFirstLineIndent: not true }
-                                    && (local.FirstLine is not null || local.Right is not null && local.AutomaticFirstLineIndent is null)
+                                    && (local.AutomaticFirstLineIndent is null || local.FirstLine is not null)
+                                    && (local.FirstLine is not null || local.Right is not null || hasLocalSpacing)
+                                    && (hasLocalSpacing || local is { Before: null, After: null, ContextualSpacing: null })
                                     && definition.Patch == WordStyleFormat.Empty with
                                     {
                                         Paragraph = new()
                                         {
                                             Right = local.Right, FirstLine = local.FirstLine,
-                                            AutomaticFirstLineIndent = local.AutomaticFirstLineIndent
+                                            AutomaticFirstLineIndent = local.AutomaticFirstLineIndent,
+                                            Before = local.Before, After = local.After, ContextualSpacing = local.ContextualSpacing
                                         }
                                     });
                         var alignment = styles.StyleNamedAlignment(definition, format);
