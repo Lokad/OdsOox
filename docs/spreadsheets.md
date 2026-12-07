@@ -1098,7 +1098,12 @@ In Calc partial-cell mode, the five multiple-criteria functions accept one or tw
 live ordered thresholds and one physical blank or occupied criterion over bounded
 direct multi-cell areas. `""` and `"="` match physically blank cells.
 `"<>"`, all-star wildcard patterns, and the regular expression `(?s).*` match
-occupied cells, including formulas that return empty text. Other partial-cell
+occupied cells, including formulas that return empty text. In regular-expression
+mode, a single-cell Calc matrix formula also accepts one ordered threshold and a
+case-sensitive substring such as `(?-i:cat)` over `IF(ISTEXT(range);range;"")`.
+The two range references in the projection must be identical. The projected
+criteria and other input areas start aligned. The substring can contain up to
+32 ASCII letters, digits, spaces, hyphens or underscores. Other partial-cell
 criteria stay cached because they can depend on the displayed value.
 
 | Single criterion | Supported inputs |

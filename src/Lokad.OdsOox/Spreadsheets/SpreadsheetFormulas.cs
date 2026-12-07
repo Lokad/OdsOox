@@ -48,7 +48,7 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
         if (displayed == true) { Unmapped("Calculation using displayed precision has no qualified mapping; full stored precision remains and matching formulas are omitted."); }
         compiler.PartialCellMatching = whole == false;
         if (compiler.PartialCellMatching)
-        { context.Unsupported("XLSX cannot retain the workbook partial-cell matching setting. Only qualified physical blank and occupied criteria remain editable."); }
+        { context.Unsupported("XLSX cannot retain the workbook partial-cell matching setting. Only qualified partial-cell criteria remain editable."); }
         if (!xml.CheckAttributes((table, "null-year"), (table, "use-regular-expressions"), (table, "use-wildcards"),
             (table, "case-sensitive"), (table, "precision-as-shown"), (table, "search-criteria-must-apply-to-whole-cell"), (table, "automatic-find-labels")))
         { compiler.MatchingEnabled = false; }

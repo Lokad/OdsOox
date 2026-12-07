@@ -503,7 +503,7 @@ internal sealed partial class OpenFormula
         var reduction = count && columns
             ? CompileMixedLiveNumericCount(exactRange, exact.Input, orderedRange, ordered)
             : CompileMixedLiveNumericReduction(call.Name, basis, exactRange, exact.Input, quoted: null, CriteriaPresence.None,
-                orderedRange, ordered, bounds, compactBindings, shortNames: false, initiallyUnequal: false);
+                textNeedle: null, orderedRange, ordered, bounds, compactBindings, shortNames: false, initiallyUnequal: false);
         var size = $"ROWS({firstRange})=ROWS({secondRange})";
         if (!columns)
         {
@@ -555,7 +555,7 @@ internal sealed partial class OpenFormula
     }
 
     private static string CompileMixedLiveNumericReduction(string function, string values, string exactRange, string equality,
-        string? quoted, CriteriaPresence presence, string orderedRange, LiveOrderedCriterion ordered, FormulaArea? area,
+        string? quoted, CriteriaPresence presence, string? textNeedle, string orderedRange, LiveOrderedCriterion ordered, FormulaArea? area,
         bool compactBindings, bool shortNames, bool initiallyUnequal)
     {
         // Keep the equality operand numeric. Only the ordered criterion passes through Calc's decimal spelling.
@@ -576,7 +576,7 @@ internal sealed partial class OpenFormula
         {
             if (function == "COUNTIFS")
             {
-                var authoredBounds = initiallyUnequal || presence != CriteriaPresence.None ? null : bounds;
+                var authoredBounds = initiallyUnequal || presence != CriteriaPresence.None || textNeedle is not null ? null : bounds;
                 return scope.Finish(MapCriteriaAreaCount(exactRange, authoredBounds, At), logical: false, out _);
             }
 
@@ -598,7 +598,9 @@ internal sealed partial class OpenFormula
         {
             var exactCell = $"INDEX({exactRange},{indices})";
             var orderedCell = $"INDEX({orderedRange},{indices})";
-            var exactMatch = MatchCriteriaPresence(exactCell, presence) ?? Match(exactCell, equality, "=");
+            var exactMatch = textNeedle is null
+                ? MatchCriteriaPresence(exactCell, presence) ?? Match(exactCell, equality, "=")
+                : $"--IF(ISTEXT({exactCell}),ISNUMBER(FIND({textNeedle},{exactCell})),FALSE())";
             if (quoted is not null) { exactMatch = MatchQuotedNumericCriterion(exactCell, quoted, exactMatch); }
             var pair = $"{exactMatch}*{Match(orderedCell, threshold, ordered.Comparison)}";
             if (function == "COUNTIFS")
@@ -836,9 +838,57 @@ internal sealed partial class OpenFormula
         return FinishLiveOrderedReduction(name, expression, singlePair: true);
     }
 
-    private string? TryCompileCombinedOrderedCriteria(MappedCall call, int first, string values)
+    private readonly record struct PartialTextCriterion(string Reference, FormulaArea Bounds, string Needle);
+
+    private string? TryCompilePartialTextCriteria(MappedCall call, int offset)
     {
-        if (namedDefinition || validationScalar || validationRange || InArrayCalculation()
+        if (!calcProducer || namedDefinition || validationScalar || validationRange
+            || authoredMatrix is not { Rows: 1, Columns: 1 } || MatchingSyntax != FormulaMatchSyntax.RegularExpression
+            || call.Arguments.Count != offset + 4)
+        { return null; }
+
+        var orderedFirst = ReadLiveOrderedCriterion(call, offset + 1) is not null;
+        var index = orderedFirst ? offset + 2 : offset;
+        if (ReadPartialTextProjection(call.Arguments[index], call.Arguments[index + 1]) is not { } text
+            || BoundedForwardCriteriaArea(call.Arguments[orderedFirst ? offset : offset + 2]) is not { } ordered
+            || !SameCriteriaAreaExtents(ordered, text.Bounds))
+        { return null; }
+
+        var values = offset == 0 ? "" : TokenText(call.Arguments[0]);
+        if (offset != 0 && (BoundedForwardCriteriaArea(call.Arguments[0]) is not { } valueArea
+            || !SameCriteriaAreaExtents(ordered, valueArea)))
+        { return null; }
+        return TryCompileCombinedOrderedCriteria(call, offset, values, text);
+    }
+
+    private PartialTextCriterion? ReadPartialTextProjection((int Start, int End) area, (int Start, int End) key)
+    {
+        var (start, end) = Unwrap(area);
+        var (keyStart, keyEnd) = Unwrap(key);
+        if (end != start + 9 || tokens[start].Text != "IF(" || tokens[start + 1].Text != "ISTEXT("
+            || tokens[start + 3].Text != ")" || tokens[start + 4].Text != "," || tokens[start + 6].Text != ","
+            || tokens[start + 7].Text != "\"\"" || tokens[start + 8].Text != ")"
+            || BoundedForwardCriteriaArea((start + 2, start + 3)) is not { } range
+            || BoundedForwardCriteriaArea((start + 5, start + 6)) is null
+            || tokens[start + 2].Text != tokens[start + 5].Text
+            || keyEnd != keyStart + 1)
+        { return null; }
+
+        var pattern = tokens[keyStart].Text.AsSpan();
+        if (!pattern.StartsWith("\"(?-i:", StringComparison.Ordinal) || !pattern.EndsWith(")\"", StringComparison.Ordinal))
+        { return null; }
+        var body = pattern[6..^2];
+        if (body.Length is 0 or > 32) { return null; }
+        foreach (var character in body)
+        {
+            if (!char.IsAsciiLetterOrDigit(character) && character is not (' ' or '-' or '_')) { return null; }
+        }
+        return new(tokens[start + 2].Text, range, string.Concat("\"", body, "\""));
+    }
+
+    private string? TryCompileCombinedOrderedCriteria(MappedCall call, int first, string values, PartialTextCriterion? typedText)
+    {
+        if (namedDefinition || validationScalar || validationRange || (typedText is null && InArrayCalculation())
             || call.Name is not ("COUNTIFS" or "SUMIFS" or MinIfs or MaxIfs or "AVERAGEIFS") || call.Arguments.Count != first + 4
             || call.LiveNumericCriterion is null || call.Name == "AVERAGEIFS" && !calcProducer)
         { return null; }
@@ -880,13 +930,16 @@ internal sealed partial class OpenFormula
             }
         }
         var literal = call.Arguments[liveFirst ? first + 3 : first + 1];
-        if (ReadOrderedCriteriaLiteral(call, literal, allowQuoted: IsCalcWorksheetFormula()) is not { } criterionLiteral) { return null; }
+        var literalCriterion = typedText is null ? ReadOrderedCriteriaLiteral(call, literal, allowQuoted: IsCalcWorksheetFormula())
+            : new CriteriaLiteral("\"x\"", null, false, CriteriaPresence.None);
+        if (literalCriterion is not { } criterionLiteral) { return null; }
 
-        FormulaArea? literalArea = null;
+        FormulaArea? literalArea = typedText?.Bounds;
         var initiallyUnequal = false;
         var presence = criterionLiteral.Presence;
         var hasPresence = presence != CriteriaPresence.None;
-        if (!columns || firstThresholdQualified || criterionLiteral.Quoted is not null || criterionLiteral.ExplicitDecimal || hasPresence)
+        if (typedText is null && (!columns || firstThresholdQualified || criterionLiteral.Quoted is not null
+            || criterionLiteral.ExplicitDecimal || hasPresence))
         {
             if (!IsCalcWorksheetFormula()) { return null; }
             literalArea = AlignedOrderedCriteriaArea(call, first, allowQualified: true);
@@ -903,23 +956,31 @@ internal sealed partial class OpenFormula
             { return null; }
         }
 
-        var firstRange = TokenText(call.Arguments[first]);
-        var secondRange = TokenText(call.Arguments[first + 2]);
+        var firstRange = !liveFirst && typedText is { } firstText ? firstText.Reference : TokenText(call.Arguments[first]);
+        var secondRange = liveFirst && typedText is { } secondText ? secondText.Reference : TokenText(call.Arguments[first + 2]);
         var (range, other) = liveFirst ? (firstRange, secondRange) : (secondRange, firstRange);
         var literalText = criterionLiteral.Source;
         var qualifiedAreas = firstRange.Contains('!') || secondRange.Contains('!') || first != 0 && values.Contains('!');
         var shortNames = (qualifiedAreas || firstThresholdQualified) && call.Name is ("SUMIFS" or "AVERAGEIFS");
         var excel = literalArea is { } bounds
             ? CompileMixedLiveNumericReduction(call.Name, values, other, criterionLiteral.Number, criterionLiteral.Quoted, presence,
-                range, criterion, bounds, compactBindings: shortNames, shortNames, initiallyUnequal)
+                typedText?.Needle, range, criterion, bounds, compactBindings: shortNames, shortNames, initiallyUnequal)
             : CompileLiveOrderedCriteriaResult(call, range, values, criterion.Comparison, criterion.Input, CriteriaPredicate(literal, other, out _));
+        // Match a marker in the Calc-compatible array. The XLSX may reopen with
+        // different search settings, but the explicit FIND already made the decision.
+        var nativeKeys = typedText is { } text
+            ? $$"""IF(ISTEXT({{other}}),IF(ISNUMBER(FIND({{text.Needle}},{{other}})),"x",""),"")"""
+            : other;
+        var nativeFirst = liveFirst ? firstRange : nativeKeys;
+        var nativeSecond = liveFirst ? nativeKeys : secondRange;
         var native = NativeCall(NativeCriteriaName(call.Name), first == 0
-            ? [firstRange, liveFirst ? criterion.Text : literalText, secondRange, liveFirst ? literalText : criterion.Text]
-            : [values, firstRange, liveFirst ? criterion.Text : literalText, secondRange, liveFirst ? literalText : criterion.Text]);
+            ? [nativeFirst, liveFirst ? criterion.Text : literalText, nativeSecond, liveFirst ? literalText : criterion.Text]
+            : [values, nativeFirst, liveFirst ? criterion.Text : literalText, nativeSecond, liveFirst ? literalText : criterion.Text]);
 
         // A missing value range remains #REF! in Calc, including after reload.
         // Leave criterion range failures to native Calc, where reload can change their error code.
-        var checkShapeBeforeValues = first == 1 && (initiallyUnequal || criterionLiteral.Quoted is not null || hasPresence);
+        var checkShapeBeforeValues = first == 1
+            && (initiallyUnequal || criterionLiteral.Quoted is not null || hasPresence || typedText is not null);
         if (first == 1 && !checkShapeBeforeValues) { native = GuardCriteriaReference($"ISREF({values})", native); }
         var valueReference = first == 1 && !checkShapeBeforeValues ? $"ISREF({values})," : "";
         var valueSize = first == 1 ? $",ROWS({values})=ROWS({range})" : "";
@@ -931,12 +992,12 @@ internal sealed partial class OpenFormula
             {
                 size += $",COLUMNS({values})=COLUMNS({range}),ROWS({values})*COLUMNS({values})<={Dimension(SheetGeometry.MaxRows)}";
             }
-            else if (initiallyUnequal || hasPresence)
+            else if (initiallyUnequal || hasPresence || typedText is not null)
             {
                 size += $",ROWS({range})*COLUMNS({range})<={Dimension(SheetGeometry.MaxRows)}";
             }
         }
-        if (hasPresence)
+        if (hasPresence || typedText is not null)
         {
             var overLimit = $"IFERROR(ROWS({range})*COLUMNS({range})>{Dimension(SheetGeometry.MaxRows)},FALSE())";
             native = $$"""IF({{overLimit}},VALUE("range size"),{{native}})""";
@@ -961,7 +1022,8 @@ internal sealed partial class OpenFormula
             arrayFormula = true;
             var nativeName = NativeCriteriaName(call.Name);
             var name = call.Name is MinIfs or MaxIfs ? nativeName[6..] : nativeName;
-            context.Unsupported($"The XLSX {name} retains one live ordered criterion and a {criterionLiteral.Description}. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.");
+            var description = typedText is null ? criterionLiteral.Description : "case-sensitive partial text criterion";
+            context.Unsupported($"The XLSX {name} retains one live ordered criterion and a {description}. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.");
             return expression;
         }
         if (call.Name == "AVERAGEIFS") { return FinishLiveOrderedReduction(call.Name, expression, singlePair: false); }
@@ -1548,11 +1610,13 @@ internal sealed partial class OpenFormula
         var first = call.Name == "COUNTIFS" ? 0 : 1;
         if (call.Arguments.Count < first + 2 || (call.Arguments.Count - first) % 2 != 0
             || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
+        if (wholeCell && PartialCellMatching && TryCompilePartialTextCriteria(call, first) is { } typedText)
+        { return typedText; }
         var basis = StaticArea(call.Arguments[0]);
         if (basis is null) { return null; }
         if (PartialCellMatching)
         {
-            return (wholeCell ? TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text)
+            return (wholeCell ? TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text, typedText: null)
                 ?? TryCompileThreeCriteriaWithOrderedThresholds(call, first, basis.Value.Text) : null)
                 ?? UnsupportedReference("Matching formulas require supported calculation settings; the formula is omitted.");
         }
@@ -1562,7 +1626,7 @@ internal sealed partial class OpenFormula
             if (TryCompileMixedLiveNumericCriteria(call, first, basis.Value.Text) is { } mixed) { return mixed; }
             if (TryCompileSingleOrderedCriteria(call, basis.Value.Text) is { } singlePair) { return singlePair; }
             if (TryCompileThreeCriteriaWithOrderedThresholds(call, first, basis.Value.Text) is { } threeCriteria) { return threeCriteria; }
-            if (TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text) is { } ordered) { return ordered; }
+            if (TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text, typedText: null) is { } ordered) { return ordered; }
         }
         var bounds = CriteriaBounds(basis.Value.Area);
         var predicates = new List<string>((call.Arguments.Count - first) / 2); var nesting = 0;

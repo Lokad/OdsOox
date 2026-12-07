@@ -571,6 +571,57 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.InRange(translated.Value.Length, 1, 8096);
     }
 
+    [Theory]
+    [InlineData(true, "A2:.C4", "(?-i:cat)", true)]
+    [InlineData(true, "A2:.C4", "(?-i:lot-20)", true)]
+    [InlineData(false, "A2:.C4", "(?-i:cat)", false)]
+    [InlineData(true, "B2:.D4", "(?-i:cat)", false)]
+    [InlineData(true, "A2:.C4", "(?-i:c.t)", false)]
+    [InlineData(true, "A2:.C4", "cat", false)]
+    public async Task CalcPartialSearchRequiresAOneCellTypedTextMatrix(bool matrix, string projected,
+        string pattern, bool editable)
+    {
+        const string settings = """
+            <table:calculation-settings table:search-criteria-must-apply-to-whole-cell="false"
+                table:use-regular-expressions="true"/>
+            """;
+        XNamespace table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        var formula = $$"""of:=COUNTIFS(IF(ISTEXT([.A2:.C4]);[.{{projected}}];"");"{{pattern}}";[.D2:.F4];">="&N([.H2]))""";
+        var cell = new XElement(table + "table-cell", new XAttribute(table + "formula", formula),
+            new XAttribute(office + "value-type", "float"), new XAttribute(office + "value", "1"));
+        if (matrix)
+        {
+            cell.SetAttributeValue(table + "number-matrix-rows-spanned", 1);
+            cell.SetAttributeValue(table + "number-matrix-columns-spanned", 1);
+        }
+        using var input = SpreadsheetStyleTests.Package("", "",
+            settings + "<table:table table:name=\"Criteria\"><table:table-row>" + cell + "</table:table-row></table:table>");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var result = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("1", result.Element(S + "v")?.Value);
+        if (!editable)
+        {
+            Assert.Null(result.Element(S + "f"));
+            return;
+        }
+
+        var translated = Assert.IsType<XElement>(result.Element(S + "f"));
+        Assert.Equal("array", (string?)translated.Attribute("t"));
+        Assert.Equal("A1", (string?)translated.Attribute("ref"));
+        var literal = pattern[5..^1];
+        Assert.Contains($"""COUNTIFS(IF(ISTEXT(A2:C4),IF(ISNUMBER(FIND("{literal}",A2:C4)),"x",""),""),"x",D2:F4""", translated.Value);
+        Assert.Contains($"""ISNUMBER(FIND("{literal}",INDEX(A2:C4""", translated.Value);
+        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("case-sensitive partial text criterion", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task CalcSumIfsKeepsTheCompensatedSelectedSumForTwoLocalThresholds()
     {
