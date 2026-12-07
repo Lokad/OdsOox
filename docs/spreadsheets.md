@@ -1756,8 +1756,9 @@ require loss permission. With multiple notes on a cell, only the first survives.
   Note style's Western face and size above 10 pt in the plain ASCII text after
   an explicit Liberation Sans 10 pt prefix in the same paragraph. A prefix with
   explicit automatic color also lets the continuation keep an opaque RGB text
-  color from that owner. XLSX stores the continuation as run formatting. New notes
-  use destination defaults.
+  color from that owner. Bold and italic can also survive when the prefix
+  explicitly resets each inherited emphasis to regular. XLSX stores the
+  continuation as run formatting. New notes use destination defaults.
 
 ## Validation and filters
 

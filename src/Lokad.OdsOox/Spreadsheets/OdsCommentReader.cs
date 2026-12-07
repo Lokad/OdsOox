@@ -119,9 +119,14 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         }, column, row, columns, rows);
         if (retained && continuationFont is not null)
         {
-            context.Unsupported(continuationFont.Color is null
-                ? "The inherited Western face and size are retained on the note continuation. Later edits to the named graphic style do not update this XLSX note."
-                : "The inherited Western face, size and color are retained on the note continuation. Later edits to the named graphic style do not update this XLSX note.");
+            var typography = (continuationFont.Latin is { Bold: true } or { Italic: true }, continuationFont.Color is not null) switch
+            {
+                (true, true) => "face, size, emphasis and color",
+                (true, false) => "face, size and emphasis",
+                (false, true) => "face, size and color",
+                _ => "face and size"
+            };
+            context.Unsupported($"The inherited Western {typography} are retained on the note continuation. Later edits to the named graphic style do not update this XLSX note.");
         }
         if (retained && longOutlineDash)
         { context.Unsupported("The inherited dashed annotation outline is retained on this note. Edits to the named graphic style do not update the XLSX note."); }

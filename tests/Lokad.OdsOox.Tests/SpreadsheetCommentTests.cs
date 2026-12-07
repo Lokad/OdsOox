@@ -268,6 +268,72 @@ public sealed class SpreadsheetCommentTests
             });
     }
 
+    [Theory]
+    [InlineData(true, false, false, true)]
+    [InlineData(false, true, false, true)]
+    [InlineData(true, true, false, true)]
+    [InlineData(true, true, true, true)]
+    [InlineData(true, true, false, false)]
+    public async Task CalcNoteRetainsInheritedBoldAndItalicAfterExplicitRegularPrefix(
+        bool bold, bool italic, bool painted, bool resets)
+    {
+        const string draw = "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
+        var owner = (bold ? " fo:font-weight=\"bold\"" : "") + (italic ? " fo:font-style=\"italic\"" : "")
+            + (painted ? " fo:color=\"#2050a0\"" : "");
+        var prefix = (bold && resets ? " fo:font-weight=\"normal\"" : "") + (italic ? " fo:font-style=\"normal\"" : "")
+            + (painted ? " style:use-window-font-color=\"true\"" : "");
+        using var source = SpreadsheetStyleTests.Package($$"""
+            <office:styles>
+              <style:style style:name="Default" style:family="graphic"/>
+              <style:style style:name="Note" style:family="graphic" style:parent-style-name="Default">
+                <style:text-properties fo:font-family="'DejaVu Sans'" fo:font-size="14pt"{{owner}}/>
+              </style:style>
+            </office:styles>
+            """, $$"""
+            <office:automatic-styles>
+              <style:style style:name="Caption" style:family="graphic" style:parent-style-name="Note"/>
+              <style:style style:name="Prefix" style:family="text">
+                <style:text-properties fo:font-family="'Liberation Sans'" fo:font-size="10pt"{{prefix}}/>
+              </style:style>
+            </office:automatic-styles>
+            """, $$"""
+            <table:table table:name="Notes"><table:table-row>
+              <table:table-cell>{{Note("""<text:p><text:span text:style-name="Prefix">First </text:span>suffix</text:p>""",
+                  draw + " draw:style-name=\"Caption\"")}}</table:table-cell>
+            </table:table-row></table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        if (resets)
+        {
+            var typography = painted ? "face, size, emphasis and color" : "face, size and emphasis";
+            Assert.Equal($"The inherited Western {typography} are retained on the note continuation. Later edits to the named graphic style do not update this XLSX note.",
+                Assert.Single(sink.Diagnostics).Message);
+        }
+        else { Assert.Empty(sink.Diagnostics); }
+        output.Position = 0;
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Collection(Notes(zip).Descendants(S + "r"),
+            lead => ReadRun(lead, "First ", "Liberation Sans", "10", false, false, null),
+            suffix => ReadRun(suffix, "suffix", resets ? "DejaVu Sans" : "Arial", resets ? "14" : "10",
+                resets && bold, resets && italic, painted ? "FF2050A0" : null));
+
+        static void ReadRun(XElement run, string text, string name, string size, bool bold, bool italic, string? color)
+        {
+            Assert.Equal(text, (string?)run.Element(S + "t"));
+            var font = Assert.IsType<XElement>(run.Element(S + "rPr"));
+            Assert.Equal(name, (string?)font.Element(S + "rFont")?.Attribute("val"));
+            Assert.Equal(size, (string?)font.Element(S + "sz")?.Attribute("val"));
+            Assert.Equal(bold ? "1" : "0", (string?)font.Element(S + "b")?.Attribute("val"));
+            Assert.Equal(italic ? "1" : "0", (string?)font.Element(S + "i")?.Attribute("val"));
+            Assert.Equal(color, (string?)font.Element(S + "color")?.Attribute("rgb"));
+        }
+    }
+
     [Fact]
     public async Task ResolvedOpaqueNoteFillPreservesInheritedAndExplicitColorsWithIndependentShadow()
     {

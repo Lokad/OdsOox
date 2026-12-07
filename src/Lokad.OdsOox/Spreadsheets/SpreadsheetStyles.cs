@@ -274,17 +274,25 @@ internal sealed class SpreadsheetStyles : IDisposable
         var first = prefix.Latin;
         var ownerFont = owner.Patch.Font;
         var color = ownerFont.Color;
-        if (first is not { Size: 10, Bold: null, Italic: null }
+        if (first.Size != 10
+            || !UsesRegularPrefix(first.Bold, western.Bold) || !UsesRegularPrefix(first.Italic, western.Italic)
             || color is not null && (!opaqueText || prefix.AutomaticColor != true)
             || prefix != (FontPatch.Empty with { Latin = first, AutomaticColor = color is null ? null : true })
-            || western is not { Bold: null, Italic: null }
             || ownerFont != (FontPatch.Empty with { Latin = western, Asian = ownerFont.Asian, Complex = ownerFont.Complex, Color = color }))
         { return null; }
         var firstFace = first.Name;
         if (first.Alias is { } alias && TryFontFace(first.StylesDocument, alias, out var hint)) { firstFace = hint.Name; }
         if (firstFace != "Liberation Sans") { return null; }
 
-        return FontPatch.Empty with { Latin = FontProfile.Empty with { Name = face, Size = western.Size }, Color = color };
+        return FontPatch.Empty with
+        {
+            Latin = FontProfile.Empty with { Name = face, Size = western.Size, Bold = western.Bold, Italic = western.Italic },
+            Color = color
+        };
+
+        // Calc opens the first rich-text run at the caption defaults.
+        static bool UsesRegularPrefix(bool? prefix, bool? owner) =>
+            owner is null && prefix is null || owner == true && prefix == false;
     }
 
     public DrawingLinearGradient? MatchShapeGradient(string? graphic, string? paragraph)
