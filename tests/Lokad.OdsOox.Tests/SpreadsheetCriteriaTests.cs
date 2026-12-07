@@ -371,7 +371,11 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("""COM.MICROSOFT.MAXIFS(['Values'.G5:.I7];['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];0)""",
         """_xlfn.MAXIFS('Values'!G5:I7,'Left keys'!D5:F7,">="&N('Order limits'!H2),'Right keys'!B9:D11,0)""", "MATCH(1,--ISERROR(")]
     [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.C11];1)""", null, null)]
-    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];"1")""", null, null)]
+    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];"1")""",
+        """COUNTIFS('Left keys'!D5:F7,">="&N('Order limits'!H2),'Right keys'!B9:D11,"1")""", "EXACT(")]
+    [InlineData("""SUMIFS(['Values'.G5:.I7];['Right keys'.B9:.D11];"-1";['Left keys'.D5:.F7];"<"&N(['Order limits'.H2]))""",
+        """SUMIFS('Values'!G5:I7,'Right keys'!B9:D11,"-1",'Left keys'!D5:F7,"<"&N('Order limits'!H2))""", "EXACT(")]
+    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];"01")""", null, null)]
     [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];1;['Right keys'.B9:.D11];1)""", null, null)]
     public async Task CalcKeepsOrderedThresholdAndLiteralLiveAcrossAlignedAreas(string source, string? native, string? reducer)
     {
@@ -395,7 +399,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
             return;
         }
 
-        Assert.Contains("retains one live ordered criterion and a numeric literal", message);
+        var expectedLiteral = reducer == "EXACT(" ? "quoted canonical integer" : "numeric literal";
+        Assert.Contains($"retains one live ordered criterion and a {expectedLiteral}", message);
         var formula = Assert.IsType<XElement>(result.Element(S + "f"));
         Assert.Equal("array", (string?)formula.Attribute("t"));
         Assert.Equal("A1", (string?)formula.Attribute("ref"));
@@ -441,7 +446,10 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("COUNTIFS", null, 2, "C11", "1", false, "SUM(_xlfn.MAP(")]
     [InlineData("SUMIFS", "G5:.I6", 0, "D11", "1", false, "_xlfn.REDUCE(")]
     [InlineData("SUMIFS", "G5", 0, "D11", "1", false, null)]
-    [InlineData("COUNTIFS", null, 1, "D11", "\"1\"", false, null)]
+    [InlineData("COUNTIFS", null, 1, "D11", "\"1\"", false, "SUM(_xlfn.MAP(")]
+    [InlineData("AVERAGEIFS", "G5:.I7", 0, "C11", "\"-1\"", false, "_xlfn.REDUCE(")]
+    [InlineData("COUNTIFS", null, 2, "D11", "\"9007199254740993\"", false, null)]
+    [InlineData("COUNTIFS", null, 2, "D11", "\"-0\"", false, null)]
     [InlineData("AVERAGEIFS", "G5:.I7", 2, "D11", "1", true, null)]
     public async Task CalcKeepsTwoOrderedThresholdsAndOneNumericLiteralLiveAcrossAlignedAreas(
         string name, string? values, int literalIndex, string literalEnd, string literal, bool nested, string? reduction)
@@ -480,7 +488,9 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
             return;
         }
 
-        Assert.Contains("retains two live ordered criteria and a numeric literal", message);
+        var quoted = literal[0] == '"';
+        var expectedLiteral = quoted ? "quoted canonical integer" : "numeric literal";
+        Assert.Contains($"retains two live ordered criteria and a {expectedLiteral}", message);
         var formula = Assert.IsType<XElement>(result.Element(S + "f"));
         Assert.Equal("array", (string?)formula.Attribute("t"));
         Assert.Equal("A1", (string?)formula.Attribute("ref"));
@@ -494,6 +504,7 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         if (values is not null) { rendered.Insert(0, "'Values'!" + values.Replace(":.", ":", StringComparison.Ordinal)); }
         Assert.Contains($"{native}({string.Join(',', rendered)})", formula.Value);
         Assert.Contains(reduction, formula.Value);
+        if (quoted) { Assert.Contains("EXACT(", formula.Value); }
         Assert.InRange(formula.Value.Length, 1, 8096);
     }
 

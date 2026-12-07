@@ -501,7 +501,7 @@ internal sealed partial class OpenFormula
         var compactBindings = qualifiedValueReduction && call.Name is "SUMIFS" or "AVERAGEIFS";
         var reduction = count && columns
             ? CompileMixedLiveNumericCount(exactRange, exact.Input, orderedRange, ordered)
-            : CompileMixedLiveNumericReduction(call.Name, basis, exactRange, exact.Input, orderedRange, ordered, bounds, compactBindings, shortNames: false);
+            : CompileMixedLiveNumericReduction(call.Name, basis, exactRange, exact.Input, quoted: null, orderedRange, ordered, bounds, compactBindings, shortNames: false);
         var size = $"ROWS({firstRange})=ROWS({secondRange})";
         if (!columns)
         {
@@ -553,7 +553,7 @@ internal sealed partial class OpenFormula
     }
 
     private static string CompileMixedLiveNumericReduction(string function, string values, string exactRange, string equality,
-        string orderedRange, LiveOrderedCriterion ordered, FormulaArea? area, bool compactBindings, bool shortNames)
+        string? quoted, string orderedRange, LiveOrderedCriterion ordered, FormulaArea? area, bool compactBindings, bool shortNames)
     {
         // Keep the equality operand numeric. Only the ordered criterion passes through Calc's decimal spelling.
         var binding = 0;
@@ -577,7 +577,8 @@ internal sealed partial class OpenFormula
             }
 
             var compactVector = function is "SUMIFS" or "AVERAGEIFS";
-            BindSelectedCriteriaArea(scope, values, data, At, compactVector, allocateCoordinateName: shortNames ? allocateName : null);
+            BindSelectedCriteriaArea(scope, values, data, At, compactVector, allocateCoordinateName: shortNames ? allocateName : null,
+                alignedDimensions: null);
             var firstError = shortNames ? AllocateBinding() : "_xlpm.err";
             return scope.Finish(CompileSelectedCriteriaAreaReduction(function, data, compactVector,
                 shortNames ? allocateName : null, firstError), logical: false, out _);
@@ -593,8 +594,11 @@ internal sealed partial class OpenFormula
         {
             var exactCell = $"INDEX({exactRange},{indices})";
             var orderedCell = $"INDEX({orderedRange},{indices})";
-            var pair = $"{Match(exactCell, equality, "=")}*{Match(orderedCell, threshold, ordered.Comparison)}";
-            return function == "COUNTIFS" ? SkipBlankCriteriaCell(exactCell, SkipBlankCriteriaCell(orderedCell, pair)) : pair;
+            var exactMatch = Match(exactCell, equality, "=");
+            if (quoted is not null) { exactMatch = MatchQuotedNumericCriterion(exactCell, quoted, exactMatch); }
+            var pair = $"{exactMatch}*{Match(orderedCell, threshold, ordered.Comparison)}";
+            if (function == "COUNTIFS") { return SkipBlankCriteriaCell(exactCell, SkipBlankCriteriaCell(orderedCell, pair)); }
+            return quoted is not null ? SkipBlankCriteriaCell(exactCell, pair) : pair;
         }
 
         string Match(string range, string numeric, string comparison)
@@ -612,13 +616,14 @@ internal sealed partial class OpenFormula
 
     private static void BindSelectedCriteriaArea(LetScope scope, string values, string data, Func<string, string> predicate,
         bool bindCoordinates)
-        => BindSelectedCriteriaArea(scope, values, data, predicate, bindCoordinates, allocateCoordinateName: null);
+        => BindSelectedCriteriaArea(scope, values, data, predicate, bindCoordinates, allocateCoordinateName: null, alignedDimensions: null);
 
     private static void BindSelectedCriteriaArea(LetScope scope, string values, string data, Func<string, string> predicate,
-        bool bindCoordinates, Func<string>? allocateCoordinateName)
+        bool bindCoordinates, Func<string>? allocateCoordinateName, (string Rows, string Columns)? alignedDimensions)
     {
-        var rows = scope.Bind("rows", $"ROWS({values})");
-        var total = scope.Bind("size", $"{rows}*COLUMNS({values})");
+        var rows = alignedDimensions?.Rows ?? scope.Bind("rows", $"ROWS({values})");
+        var columns = alignedDimensions?.Columns ?? $"COLUMNS({values})";
+        var total = scope.Bind("size", $"{rows}*{columns}");
         // Calc visits columns first for the first selected error and the numeric fold.
         // Keep the MAP binding with the criterion matcher so Calc can reopen its invocation.
         var sequence = $"_xlfn.SEQUENCE({total},1,0)";
@@ -867,24 +872,25 @@ internal sealed partial class OpenFormula
             }
         }
         var literal = call.Arguments[liveFirst ? first + 3 : first + 1];
-        if (!TryNumericLiteral(literal, out _)) { return null; }
+        if (ReadOrderedCriteriaLiteral(literal, allowQuoted: IsCalcWorksheetFormula()) is not { } criterionLiteral) { return null; }
 
         FormulaArea? literalArea = null;
-        if (!columns || firstThresholdQualified)
+        if (!columns || firstThresholdQualified || criterionLiteral.Quoted is not null)
         {
             if (!IsCalcWorksheetFormula()) { return null; }
             literalArea = AlignedOrderedCriteriaArea(call, first, allowQualified: true);
-            if (literalArea is null) { return null; }
+            if (literalArea is null || criterionLiteral.Quoted is not null && !IsWithinCriteriaAreaLimit(literalArea))
+            { return null; }
         }
 
         var firstRange = TokenText(call.Arguments[first]);
         var secondRange = TokenText(call.Arguments[first + 2]);
         var (range, other) = liveFirst ? (firstRange, secondRange) : (secondRange, firstRange);
-        var literalText = TokenText(literal);
+        var literalText = criterionLiteral.Source;
         var qualifiedAreas = firstRange.Contains('!') || secondRange.Contains('!') || first != 0 && values.Contains('!');
         var shortNames = (qualifiedAreas || firstThresholdQualified) && call.Name is ("SUMIFS" or "AVERAGEIFS");
         var excel = literalArea is { } bounds
-            ? CompileMixedLiveNumericReduction(call.Name, values, other, literalText, range, criterion, bounds,
+            ? CompileMixedLiveNumericReduction(call.Name, values, other, criterionLiteral.Number, criterionLiteral.Quoted, range, criterion, bounds,
                 compactBindings: shortNames, shortNames)
             : CompileLiveOrderedCriteriaResult(call, range, values, criterion.Comparison, criterion.Input, CriteriaPredicate(literal, other, out _));
         var native = NativeCall(NativeCriteriaName(call.Name), first == 0
@@ -893,8 +899,9 @@ internal sealed partial class OpenFormula
 
         // A missing value range remains #REF! in Calc, including after reload.
         // Leave criterion range failures to native Calc, where reload can change their error code.
-        if (first == 1) { native = GuardCriteriaReference($"ISREF({values})", native); }
-        var valueReference = first == 1 ? $"ISREF({values})," : "";
+        var checkQuotedShapeBeforeValues = first == 1 && criterionLiteral.Quoted is not null;
+        if (first == 1 && !checkQuotedShapeBeforeValues) { native = GuardCriteriaReference($"ISREF({values})", native); }
+        var valueReference = first == 1 && !checkQuotedShapeBeforeValues ? $"ISREF({values})," : "";
         var valueSize = first == 1 ? $",ROWS({values})=ROWS({range})" : "";
         var size = $"ROWS({other})=ROWS({range}){valueSize}";
         if (literalArea is not null)
@@ -909,8 +916,15 @@ internal sealed partial class OpenFormula
         excel = GuardCriteriaReference($"AND({valueReference}ISREF({other}),ISREF({range}))", excel);
         // Calc gives a live threshold error priority over failed vectors in either order.
         var input = criterion.Input;
-        var expression = GuardCriteriaReference($"ISREF({criterion.Reference})",
-            $"IF(ISERROR({input}),{input},IF({CalcRegexAvailable},{native},{excel}))");
+        var result = $"IF({CalcRegexAvailable},{native},{excel})";
+        if (checkQuotedShapeBeforeValues)
+        {
+            // With a lost value range, differing criterion extents can still win.
+            var criteriaSize = $"AND(ROWS({other})=ROWS({range}),COLUMNS({other})=COLUMNS({range}))";
+            var lostValues = $$"""IF(IFERROR({{criteriaSize}},TRUE()),{{ReferenceErrorFormula}},VALUE("range size"))""";
+            result = $"IF(IFERROR(ISREF({values}),FALSE()),{result},{lostValues})";
+        }
+        var expression = GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF(ISERROR({input}),{input},{result})");
         if (literalArea is not null)
         {
             var limit = qualifiedAreas || firstThresholdQualified ? MaxFormulaLength - CriteriaExcelSaveLengthAllowance : MaxFormulaLength;
@@ -918,7 +932,7 @@ internal sealed partial class OpenFormula
             arrayFormula = true;
             var nativeName = NativeCriteriaName(call.Name);
             var name = call.Name is MinIfs or MaxIfs ? nativeName[6..] : nativeName;
-            context.Unsupported($"The XLSX {name} retains one live ordered criterion and a numeric literal. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.");
+            context.Unsupported($"The XLSX {name} retains one live ordered criterion and a {criterionLiteral.Description}. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.");
             return expression;
         }
         if (call.Name == "AVERAGEIFS") { return FinishLiveOrderedReduction(call.Name, expression, singlePair: false); }
@@ -948,11 +962,12 @@ internal sealed partial class OpenFormula
                 1 => (initial, final),
                 _ => (initial, middle)
             };
-            if (left is not { } firstLive || right is not { } secondLive || !TryNumericLiteral(literalArgument, out _))
+            if (left is not { } firstLive || right is not { } secondLive
+                || ReadOrderedCriteriaLiteral(literalArgument, allowQuoted: true) is not { } criterionLiteral)
             { return null; }
 
             var literal = new OrderedCriteriaLiteral(literalIndex,
-                TokenText(call.Arguments[offset + literalIndex * 2]), TokenText(literalArgument));
+                TokenText(call.Arguments[offset + literalIndex * 2]), criterionLiteral);
             return TryCompileOrderedLiteralCriteriaGroup(call, offset, values, firstLive, secondLive, literal);
         }
 
@@ -991,7 +1006,36 @@ internal sealed partial class OpenFormula
         _ => function
     };
 
-    private readonly record struct OrderedCriteriaLiteral(int Index, string Range, string Number);
+    private readonly record struct OrderedCriteriaLiteral(int Index, string Range, CriteriaLiteral Criterion);
+
+    private readonly record struct CriteriaLiteral(string Number, string? Quoted)
+    {
+        public string Source => Quoted ?? Number;
+        public string Description => Quoted is null ? "numeric literal" : "quoted canonical integer";
+    }
+
+    private CriteriaLiteral? ReadOrderedCriteriaLiteral((int Start, int End) argument, bool allowQuoted)
+    {
+        if (TryNumericLiteral(argument, out _)) { return new(TokenText(argument), null); }
+        if (!allowQuoted) { return null; }
+        var (start, end) = Unwrap(argument);
+        if (end != start + 1 || tokens[start].Text is not { Length: >= 3 } token
+            || token[0] != '"' || token[^1] != '"')
+        { return null; }
+
+        // Cap the invariant integer spelling at Excel's 15 decimal digits.
+        // Decimal separators, leading zeroes, signs on zero and other text remain opaque.
+        var number = token.AsSpan(1, token.Length - 2);
+        var negative = number[0] == '-';
+        var digits = negative ? number[1..] : number;
+        if (digits.Length is 0 or > 15 || digits.IndexOfAnyExceptInRange('0', '9') >= 0
+            || digits[0] == '0' && (digits.Length != 1 || negative))
+        { return null; }
+        return new(number.ToString(), token);
+    }
+
+    private static string MatchQuotedNumericCriterion(string range, string quoted, string numericMatch)
+        => $"IF(ISTEXT({range}),--EXACT({range},{quoted}),{numericMatch})";
 
     private string? TryCompileOrderedLiteralCriteriaGroup(MappedCall call, int offset, string values, LiveOrderedCriterion first,
         LiveOrderedCriterion second, OrderedCriteriaLiteral literal)
@@ -1006,7 +1050,7 @@ internal sealed partial class OpenFormula
 
         var criteriaAligned = SameCriteriaAreaExtents(firstArea, secondArea) && SameCriteriaAreaExtents(firstArea, thirdArea);
         var checkCriteriaBeforeValues = valueArea is { } valueBounds
-            && (!criteriaAligned || !SameCriteriaAreaExtents(firstArea, valueBounds));
+            && (literal.Criterion.Quoted is not null || !criteriaAligned || !SameCriteriaAreaExtents(firstArea, valueBounds));
         var firstRange = TokenText(call.Arguments[offset + (literal.Index == 0 ? 2 : 0)]);
         var secondRange = TokenText(call.Arguments[offset + (literal.Index == 2 ? 2 : 4)]);
         var binding = 0;
@@ -1032,17 +1076,18 @@ internal sealed partial class OpenFormula
         if (count) { reduced = MapCriteriaAreaCount(left, criteriaAligned ? firstArea : null, MatchAt); }
         else
         {
+            var alignedDimensions = literal.Criterion.Quoted is not null ? (rows, columns) : ((string, string)?)null;
             var samples = Name();
             var compactVector = call.Name is "SUMIFS" or "AVERAGEIFS";
             if (compactVector)
             {
                 var selected = calculation.Bind("selected", MatchAt(null));
                 BindSelectedCriteriaArea(calculation, data, samples, indices => $"INDEX({selected},{indices})",
-                    bindCoordinates: true, Name);
+                    bindCoordinates: true, Name, alignedDimensions);
             }
             else
             {
-                BindSelectedCriteriaArea(calculation, data, samples, MatchAt, bindCoordinates: true, Name);
+                BindSelectedCriteriaArea(calculation, data, samples, MatchAt, bindCoordinates: true, Name, alignedDimensions);
             }
             reduced = CompileSelectedCriteriaAreaReduction(call.Name, samples, compactVector, Name, Name());
         }
@@ -1074,7 +1119,7 @@ internal sealed partial class OpenFormula
         List<string> nativeArguments = count
             ? [firstRange, first.Text, secondRange, second.Text]
             : [values, firstRange, first.Text, secondRange, second.Text];
-        nativeArguments.InsertRange(offset + literal.Index * 2, [literal.Range, literal.Number]);
+        nativeArguments.InsertRange(offset + literal.Index * 2, [literal.Range, literal.Criterion.Source]);
         var nativeName = NativeCriteriaName(call.Name);
         var native = NativeCall(nativeName, nativeArguments);
         var calc = $"IFERROR(AND({CalcRegexAvailable},ISREF({first.Reference}){valueReference}),FALSE())";
@@ -1085,7 +1130,7 @@ internal sealed partial class OpenFormula
 
         arrayFormula = true;
         var name = call.Name is MinIfs or MaxIfs ? nativeName[6..] : nativeName;
-        context.Unsupported($"The XLSX {name} retains two live ordered criteria and a numeric literal. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.");
+        context.Unsupported($"The XLSX {name} retains two live ordered criteria and a {literal.Criterion.Description}. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.");
         return expression;
 
         FormulaArea? BoundedForwardArea(int index)
@@ -1099,11 +1144,11 @@ internal sealed partial class OpenFormula
         string MatchAt(string? indices)
         {
             return $"{MatchOrdered(left, first, firstInput)}*{MatchOrdered(right, second, secondInput)}*"
-                + OrderedGroupMatch(matcher, exact, indices, literal.Number, "0", "0");
+                + OrderedGroupMatch(matcher, exact, indices, literal.Criterion.Number, "0", "0", literal.Criterion.Quoted);
 
             string MatchOrdered(string range, LiveOrderedCriterion criterion, string input)
                 => OrderedGroupMatch(matcher, range, indices, input, criterion.Comparison[0] == '>' ? "1" : "-1",
-                    criterion.Comparison.Length == 2 ? "0" : "1");
+                    criterion.Comparison.Length == 2 ? "0" : "1", quoted: null);
         }
 
         static string GuardThreshold(LiveOrderedCriterion criterion, string expression)
@@ -1128,10 +1173,11 @@ internal sealed partial class OpenFormula
         return FutureCall("LAMBDA", [valid, key, rawParameter, direction, inclusive, mask]);
     }
 
-    private static string OrderedGroupMatch(string matcher, string range, string? indices, string input, string sign, string limit)
+    private static string OrderedGroupMatch(string matcher, string range, string? indices, string input, string sign, string limit, string? quoted)
     {
         var cell = indices is null ? range : $"INDEX({range},{indices})";
         var match = $"{matcher}({NumericCriteriaKey(cell)},IFERROR({cell}*1,0),{input},{sign},{limit})";
+        if (quoted is not null) { match = MatchQuotedNumericCriterion(cell, quoted, match); }
         return indices is null ? match : SkipBlankCriteriaCell(cell, match);
     }
 
@@ -1298,7 +1344,7 @@ internal sealed partial class OpenFormula
                 }
                 else { outer.BindName(selected, MatchGroup(null)); }
                 BindSelectedCriteriaArea(outer, sampleArea, samples, indices => $"INDEX({selected},{indices})",
-                    bindAreaCoordinates, allocateCoordinateName: shortNames ? allocateName : null);
+                    bindAreaCoordinates, allocateCoordinateName: shortNames ? allocateName : null, alignedDimensions: null);
             }
             var reductionNames = compactQualifiedArea ? allocateName : null;
             var firstError = shortNames ? AllocateAreaBinding() : "_xlpm.err";
@@ -1318,7 +1364,7 @@ internal sealed partial class OpenFormula
             {
                 var sign = criterion.Comparison[0] == '>' ? "1" : "-1";
                 var limit = criterion.Comparison.Length == 2 ? "0" : "1";
-                return OrderedGroupMatch(matcher, range, indices, criterion.Input, sign, limit);
+                return OrderedGroupMatch(matcher, range, indices, criterion.Input, sign, limit, quoted: null);
             }
         }
 
