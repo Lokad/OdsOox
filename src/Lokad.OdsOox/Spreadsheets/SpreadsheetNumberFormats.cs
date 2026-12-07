@@ -193,7 +193,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 is (NumberFormatKind.Currency, OdsNumberStyleReader.RussianLocale or OdsNumberStyleReader.CzechLocale);
             var dutchEuro = (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.NetherlandsDutchLocale);
             var israeliShekel = (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.HebrewLocale);
-            var sameScopeCurrency = rubleOrKoruna || dutchEuro || israeliShekel || sign.JapaneseLeadingMinus || (definition.Kind, sign.LocaleId)
+            var southAfricanRand = (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.SouthAfricanEnglishLocale);
+            var sameScopeCurrency = rubleOrKoruna || dutchEuro || israeliShekel || southAfricanRand || sign.JapaneseLeadingMinus || (definition.Kind, sign.LocaleId)
                 is (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale or OdsNumberStyleReader.ChileanSpanishLocale
                     or OdsNumberStyleReader.TurkishLocale or OdsNumberStyleReader.MalayLocale or OdsNumberStyleReader.AustralianEnglishLocale);
             var nonnegativeDefinition = sameScopeCurrency ? definitions.GetValueOrDefault(new(key.Scope, target)) : FindDefinition(reference);
@@ -220,6 +221,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                     => "Excel uses its configured decimal separator in this French euro sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale, "#,##0") =>
                     "Spreadsheet editors can use their configured grouping separator in this Indonesian rupiah sign picture.",
+                (NumberFormatKind.Currency, OdsNumberStyleReader.SouthAfricanEnglishLocale, "#,##0" or "#,##0.00") =>
+                    $"Spreadsheet editors can use their configured {(sign.Mask == "#,##0" ? "grouping separator" : "grouping and decimal separators")} in this South African rand sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.ChileanSpanishLocale, "#,##0") =>
                     "Spreadsheet editors can use their configured grouping separator in this Chilean peso sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.JapaneseLocale, "#,##0") when sign.JapaneseLeadingMinus =>
@@ -256,7 +259,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 { displayLoss = RegionalSeparatorLoss; }
             }
             var permitsUnpaintedNegative = sign.Color == NumberSectionColor.None
-                && (rubleOrKoruna || dutchEuro || israeliShekel || sign.JapaneseLeadingMinus
+                && (rubleOrKoruna || dutchEuro || israeliShekel || southAfricanRand || sign.JapaneseLeadingMinus
                     || (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale
                         or OdsNumberStyleReader.MalayLocale or OdsNumberStyleReader.AustralianEnglishLocale));
             if (displayLoss is not null && (differentMasks && !swedishMixedGrouping
@@ -294,6 +297,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 (NumberFormatKind.Currency, OdsNumberStyleReader.NetherlandsDutchLocale) => (@"[$€-413]\ ", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale) => ("[$Rp-421]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.ChileanSpanishLocale) => ("[$$-340A]", ""),
+                (NumberFormatKind.Currency, OdsNumberStyleReader.SouthAfricanEnglishLocale) => ("[$R-1C09]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.TurkishLocale) => ("[$₺-41F]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.MalayLocale) => ("[$RM-43E]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.RussianLocale) => ("", "\\ [$₽-419]"),
@@ -320,6 +324,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                     || rubleOrKoruna || currencyLocale is OdsNumberStyleReader.TurkishLocale
                         or OdsNumberStyleReader.MalayLocale or OdsNumberStyleReader.AustralianEnglishLocale
                     => $"{locale}{positiveBody};{negativeColor}\\-{locale}{body}",
+                _ when southAfricanRand => $"{locale}\\ {positiveBody};{negativeColor}{locale}\\-{body}",
                 _ when israeliShekel => $"{locale}\\ {positiveBody};{negativeColor}{locale}\" -\"{body}",
                 _ when dutchEuro => $"{locale}{positiveBody};{negativeColor}{locale}{body}\\-",
                 (_, SaudiArabicIndicFractionLocale) => $"{locale}{positiveBody};{negativeColor}{locale}\\({body}\\)",

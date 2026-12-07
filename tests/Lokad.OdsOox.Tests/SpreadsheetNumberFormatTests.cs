@@ -1488,6 +1488,34 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData(true, true, "ZA", "R", "0", false, " ", "-", false, false, true)]
+    [InlineData(true, true, "ZA", "R", "2", false, " ", "-", false, false, true)]
+    [InlineData(true, true, "ZA", "R", "0", true, " ", "-", false, false, true)]
+    [InlineData(true, true, "ZA", "R", "2", true, " ", "-", false, false, true)]
+    [InlineData(true, true, "US", "R", "2", true, " ", "-", false, false, false)]
+    [InlineData(true, true, "ZA", "A$", "2", true, " ", "-", false, false, false)]
+    [InlineData(true, true, "ZA", "R", "2", true, " ", " -", false, false, false)]
+    [InlineData(true, true, "ZA", "R", "2", true, "\u00a0", "-", false, false, false)]
+    [InlineData(true, false, "ZA", "R", "2", true, " ", "-", false, false, false)]
+    [InlineData(false, false, "ZA", "R", "2", true, " ", "-", false, false, false)]
+    [InlineData(true, true, "ZA", "R", "3", true, " ", "-", false, false, false)]
+    [InlineData(true, true, "ZA", "R", "2", true, " ", "-", true, false, false)]
+    [InlineData(true, true, "ZA", "R", "2", true, " ", "-", true, true, false)]
+    public Task SouthAfricanRandKeepsSpacedPositiveAndTightNegative(bool positiveGrouped, bool negativeGrouped,
+        string negativeCountry, string negativeSymbol, string precision, bool red, string positiveSpace,
+        string negativeText, bool positiveNamed, bool negativeNamed, bool qualified)
+    {
+        const string unit = "[$R-1C09]";
+        var mask = precision == "0" ? "#,##0" : "#,##0.00";
+        var separator = precision == "0" ? "grouping separator" : "grouping and decimal separators";
+        return AssertCurrencySignPair("en", "ZA", "ZAR", precision, positiveGrouped, negativeGrouped, "ZA", "R",
+            "en", negativeCountry, negativeSymbol, red, qualified ? $"{unit}\\ {mask};{(red ? "[RED]" : "")}{unit}\\-{mask}" : null,
+            (positiveSpace, negativeText, null), false,
+            qualified ? $"Spreadsheet editors can use their configured {separator} in this South African rand sign picture." : null,
+            (positiveNamed, negativeNamed), (null, null));
+    }
+
+    [Theory]
     [InlineData(" ", 0, "fr", "FR", "€", true)]
     [InlineData("\u00a0", 0, "fr", "FR", "€", false)]
     [InlineData("", 0, "fr", "FR", "€", false)]
