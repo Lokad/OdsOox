@@ -1026,6 +1026,7 @@ internal sealed partial class OpenFormula
     {
         public string Source => Quoted ?? Number;
         public string Description => Quoted is null ? "numeric literal"
+            : Quoted[^2] == '%' ? "quoted integer percentage"
             : Number.AsSpan().SequenceEqual(Quoted.AsSpan(1, Quoted.Length - 2))
                 ? "quoted canonical integer" : "quoted integer with an explicit sign or padding";
     }
@@ -1042,9 +1043,17 @@ internal sealed partial class OpenFormula
         // Keep the text spelling for exact matching and the native criterion.
         // Normalize only the numeric operand within Excel's 15 decimal digits.
         var number = token.AsSpan(1, token.Length - 2);
-        var digits = number[0] is '+' or '-' ? number[1..] : number;
+        var percent = number[^1] == '%';
+        var firstDigit = number[0] is '+' or '-' ? 1 : 0;
+        var digits = number[firstDigit..(percent ? ^1 : ^0)];
         if (digits.Length is 0 or > 15 || digits.IndexOfAnyExceptInRange('0', '9') >= 0)
         { return null; }
+        if (percent)
+        {
+            var value = decimal.Parse(digits, NumberStyles.None, CultureInfo.InvariantCulture);
+            var scaled = (number[0] == '-' ? -value : value) / 100m;
+            return new(scaled.ToString("0.##", CultureInfo.InvariantCulture), token);
+        }
         var magnitude = digits.TrimStart('0');
         var numeric = magnitude.IsEmpty ? "0"
             : number[0] == '-' ? string.Concat("-", magnitude) : magnitude.ToString();

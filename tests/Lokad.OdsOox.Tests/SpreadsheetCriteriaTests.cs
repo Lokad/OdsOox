@@ -386,6 +386,10 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         """SUMIFS('Values'!G5:I7,'Right keys'!B9:C11,"+1",'Left keys'!D5:F7,"<"&N('Order limits'!H2))""", "--EXACT(")]
     [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];"-")""", null, null)]
     [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];1;['Right keys'.B9:.D11];1)""", null, null)]
+    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D10];"+050%")""",
+        """COUNTIFS('Left keys'!D5:F7,">="&N('Order limits'!H2),'Right keys'!B9:D10,"+050%")""", "--EXACT(")]
+    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];"50.0%")""", null, null)]
+    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];"+%")""", null, null)]
     public async Task CalcKeepsOrderedThresholdAndLiteralLiveAcrossAlignedAreas(string source, string? native, string? reducer)
     {
         var inputCell = SpreadsheetFormulaTests.Cell("of:=" + source, "float", "999");
@@ -408,7 +412,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
             return;
         }
 
-        var expectedLiteral = reducer switch
+        var expectedLiteral = native.Contains("%\"", StringComparison.Ordinal) ? "quoted integer percentage"
+            : reducer switch
         {
             "EXACT(" => "quoted canonical integer",
             "--EXACT(" => "quoted integer with an explicit sign or padding",
@@ -467,6 +472,9 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("AVERAGEIFS", "G5:.I7", 1, "C11", "\"-001\"", false, "_xlfn.REDUCE(")]
     [InlineData("COUNTIFS", null, 2, "D11", "\"0000000000000001\"", false, null)]
     [InlineData("AVERAGEIFS", "G5:.I7", 2, "D11", "1", true, null)]
+    [InlineData("AVERAGEIFS", "G5:.I7", 1, "C11", "\"-33%\"", false, "_xlfn.REDUCE(")]
+    [InlineData("COUNTIFS", null, 2, "D11", "\"100%\"", false, "SUM(_xlfn.MAP(")]
+    [InlineData("COUNTIFS", null, 2, "D11", "\"0000000000000033%\"", false, null)]
     public async Task CalcKeepsTwoOrderedThresholdsAndOneNumericLiteralLiveAcrossAlignedAreas(
         string name, string? values, int literalIndex, string literalEnd, string literal, bool nested, string? reduction)
     {
@@ -505,7 +513,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         }
 
         var quoted = literal[0] == '"';
-        var expectedLiteral = literal is "\"-0\"" or "\"-001\""
+        var expectedLiteral = literal.EndsWith("%\"", StringComparison.Ordinal) ? "quoted integer percentage"
+            : literal is "\"-0\"" or "\"-001\""
             ? "quoted integer with an explicit sign or padding"
             : quoted ? "quoted canonical integer" : "numeric literal";
         Assert.Contains($"retains two live ordered criteria and a {expectedLiteral}", message);

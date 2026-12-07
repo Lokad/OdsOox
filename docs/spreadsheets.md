@@ -1090,11 +1090,12 @@ same shape.
 | Ordered singletons | All five functions accept two or three ordered thresholds over local one-cell ranges with explicit identical relative endpoints. With two ordered thresholds, `COUNTIFS`, `MINIFS` and `MAXIFS` also accept those direct ranges on any sheet in the workbook. |
 | Two bare thresholds or one bare and one ordered | All five standalone Calc functions accept aligned direct local multi-cell areas. Bare `N(cell)` and mixed thresholds may name direct cells on any workbook sheet. Mixed criteria work in either order with aligned direct multi-cell ranges on any workbook sheet. With two bare thresholds, `COUNTIFS` accepts foreign criteria areas, and `SUMIFS` and `AVERAGEIFS` accept a foreign value area with local criteria areas. |
 
-With one or two ordered thresholds, a quoted integer of up to 15 ASCII digits
-may have a sign and leading zeros. It matches numbers and logicals numerically
-and matches cell text with the original spelling, including the sign and padding.
-Whole-cell wildcard, regular-expression and literal modes preserve that behavior.
-Other quoted numeric spellings stay cached.
+With one or two ordered thresholds, a quoted integer or integer percentage of
+up to 15 ASCII digits may have a sign and leading zeros. Percentages end in `%`.
+These criteria compare numbers and logicals numerically and match cell text with
+the original spelling. Whole-cell wildcard, regular-expression and literal modes
+preserve that behavior. Decimal separators, scientific notation, and other quoted
+numeric spellings stay cached.
 With one or two ordered thresholds and one numeric or qualified quoted literal,
 individually bounded direct multi-cell ranges may start unequal. The formula stays
 editable and reports a shape error until all ranges align. Excel reopened the tested wildcard cases after sheet
