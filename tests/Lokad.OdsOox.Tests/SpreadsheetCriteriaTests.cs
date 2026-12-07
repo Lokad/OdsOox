@@ -435,6 +435,59 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.True(formula.Value.Length <= 8096);
     }
 
+    [Theory]
+    [InlineData("literal", "", "=", true)]
+    [InlineData("literal", "<>", "<>", true)]
+    [InlineData("wildcard", "**", "<>", true)]
+    [InlineData("regexp", "(?s).*", "<>", true)]
+    [InlineData("literal", "*", null, false)]
+    [InlineData("regexp", ".*", null, false)]
+    [InlineData("wildcard", "cat", null, false)]
+    [InlineData("literal", "1", null, false)]
+    public async Task CalcPartialMatchingKeepsOnlyPhysicalBlankAndOccupiedCriteria(
+        string mode, string criterion, string? nativeOperand, bool editable)
+    {
+        var wildcard = mode == "wildcard" ? "true" : "false";
+        var regexp = mode == "regexp" ? "true" : "false";
+        var settings = $"""
+            <table:calculation-settings table:search-criteria-must-apply-to-whole-cell="false"
+                table:use-wildcards="{wildcard}" table:use-regular-expressions="{regexp}"/>
+            """;
+        XNamespace table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        var cell = new XElement(table + "table-cell",
+            new XAttribute(table + "formula", $$"""of:=SUMIFS([.G5:.I7];[.D5:.F7];">="&N([.H2]);[.B9:.C11];"{{criterion}}")"""),
+            new XAttribute(office + "value-type", "float"), new XAttribute(office + "value", "999"));
+        using var input = SpreadsheetStyleTests.Package("", "",
+            settings + "<table:table table:name=\"Criteria\"><table:table-row>" + cell + "</table:table-row></table:table>");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var result = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", result.Element(S + "v")?.Value);
+        Assert.Equal(2, sink.Diagnostics.Count);
+        Assert.Contains("workbook partial-cell matching setting", sink.Diagnostics[0].Message);
+        if (!editable)
+        {
+            Assert.Null(result.Element(S + "f"));
+            Assert.Contains("omitted", sink.Diagnostics[1].Message);
+            return;
+        }
+
+        var operand = Assert.IsType<string>(nativeOperand);
+        var translated = Assert.IsType<XElement>(result.Element(S + "f"));
+        Assert.Equal("array", (string?)translated.Attribute("t"));
+        Assert.Equal("A1", (string?)translated.Attribute("ref"));
+        Assert.Contains($$"""SUMIFS(G5:I7,D5:F7,">="&N(H2),B9:C11,"{{operand}}")""", translated.Value);
+        Assert.Contains(operand == "=" ? "--ISBLANK(" : "--NOT(ISBLANK(", translated.Value);
+        Assert.True(translated.Value.Length <= 8192);
+    }
+
     [Fact]
     public async Task CalcSumIfsKeepsTheCompensatedSelectedSumForTwoLocalThresholds()
     {

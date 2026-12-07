@@ -1085,6 +1085,13 @@ require loss permission. A direct area stays on one sheet. Local references
 are unqualified references on the formula's sheet. Aligned areas have the
 same shape.
 
+In Calc partial-cell mode, the five multiple-criteria functions accept one live
+ordered threshold and one physical blank or occupied criterion over bounded
+direct multi-cell areas. `""` and `"="` match physically blank cells.
+`"<>"`, all-star wildcard patterns, and the regular expression `(?s).*` match
+occupied cells, including formulas that return empty text. Other partial-cell
+criteria stay cached because they can depend on the displayed value.
+
 | Single criterion | Supported inputs |
 | --- | --- |
 | Bare `SUMIF` and `AVERAGEIF` | Direct local multi-cell criteria area, threshold on any sheet, and omitted values or a direct value anchor or range for the top-left projection. |

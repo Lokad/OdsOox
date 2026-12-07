@@ -57,6 +57,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private bool validationScalar;
     private Func<string?, string, string?>? validationName;
     public bool MatchingEnabled { get; set; } = true;
+    public bool PartialCellMatching { get; set; }
     public bool? CaseSensitive { get; set; }
     public bool NeedsUnicodeTextPositions { get; private set; }
     public FormulaMatchSyntax MatchingSyntax { get; set; } = FormulaMatchSyntax.RegularExpression;
@@ -925,7 +926,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         FinanceIndex = financeIndex, WorksheetIndex = ordinaryIndex, OffsetSelector = offsetSelector,
                         LaterLogicalErrorInspector = namedReferenceSelector && function is "AND" or "OR" && position < lastErrorInspector
                     } : null;
-                if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
+                if (matching && (!MatchingEnabled || PartialCellMatching && !IsMultipleCriteria(function)))
+                { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
                 if (call is not null)
                 {
                     // Finance INDEX uses a separate counter for generated projection bindings.
