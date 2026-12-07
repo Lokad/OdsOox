@@ -2015,8 +2015,16 @@ public sealed class DocumentDeletionTests
     [Theory]
     [InlineData("endnote", "i", "", " ends. ", "styled", true)]
     [InlineData("footnote", "1", "Cut ", "", "styled", true)]
-    [InlineData("endnote", "i", "", " ends. ", "mixed", false)]
     public Task StandaloneDeletionInASurvivingNoteCanKeepANamedSpanBookmarkAtOneEdge(
+        string kind, string citation, string before, string after, string profile, bool qualifies)
+        => AssertStandaloneNoteBookmark(kind, citation, before, after, profile, qualifies);
+
+    [Theory]
+    [InlineData("endnote", "i", "", " ends. ", "mixed", true)]
+    [InlineData("footnote", "1", "Cut ", "", "mixed-after", true)]
+    [InlineData("endnote", "i", "", " ends. ", "mixed-surround", false)]
+    [InlineData("footnote", "1", "Cut ", " ends. ", "mixed", false)]
+    public Task StandaloneDeletionInASurvivingNoteKeepsOnePlainSegmentWithANamedSpanAtOneEdge(
         string kind, string citation, string before, string after, string profile, bool qualifies)
         => AssertStandaloneNoteBookmark(kind, citation, before, after, profile, qualifies);
 
@@ -2026,13 +2034,14 @@ public sealed class DocumentDeletionTests
         const string start = "<text:bookmark-start text:name='Saved Name'/>";
         const string end = "<text:bookmark-end text:name='Saved Name'/>";
         const string namedSpan = "<text:span text:style-name='Red'>marked</text:span>";
-        var marked = profile switch
+        var (marked, covered) = profile switch
         {
-            "styled" => namedSpan,
-            "mixed" => "prefix " + namedSpan,
-            _ => "marked",
+            "styled" => (namedSpan, "marked"),
+            "mixed" => ("prefix " + namedSpan, "prefix marked"),
+            "mixed-after" => (namedSpan + " suffix", "marked suffix"),
+            "mixed-surround" => ("prefix " + namedSpan + " suffix", "prefix marked suffix"),
+            _ => ("marked", "marked"),
         };
-        var covered = profile == "mixed" ? "prefix marked" : "marked";
         var historical = "<text:p>" + before + start + marked + end + after + "</text:p>";
         const string paragraph = "<text:p>Before <text:change text:change-id='d'/>after</text:p>";
         var content = Content("<text:p>Call" + TextDocumentNoteTests.Note(kind, citation, paragraph, "") + " tail.</text:p>",
@@ -2068,11 +2077,12 @@ public sealed class DocumentDeletionTests
             Assert.Equal("OdsOox1", (string?)bookmarkStart.Attribute(W + "name"));
             Assert.Equal((string?)bookmarkStart.Attribute(W + "id"), (string?)bookmarkEnd.Attribute(W + "id"));
             Assert.Equal(before, string.Concat(bookmarkStart.ElementsBeforeSelf().Select(item => item.Value)));
-            var run = Assert.Single(bookmarkStart.ElementsAfterSelf().TakeWhile(item => item != bookmarkEnd));
-            Assert.Equal(covered, run.Value);
+            var runs = bookmarkStart.ElementsAfterSelf().TakeWhile(item => item != bookmarkEnd).ToArray();
+            Assert.Equal(covered, string.Concat(runs.Select(item => item.Value)));
             Assert.Equal(after, string.Concat(bookmarkEnd.ElementsAfterSelf().Select(item => item.Value)));
-            if (profile == "styled")
-            { Assert.Equal("B62A33", (string?)run.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val")); }
+            var styled = runs.Where(run => run.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val")?.Value == "B62A33");
+            if (profile == "plain") { Assert.Empty(styled); }
+            else { Assert.Equal("marked", Assert.Single(styled).Value); }
         });
     }
 
