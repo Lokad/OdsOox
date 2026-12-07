@@ -496,10 +496,10 @@ and `LAMBDA` for `RATE` and the `XIRR` retry grid. Pinned Calc uses native itera
 
 ### Scalar and text functions
 
-A complete worksheet `LET` binds one or two locals to `N(cell)`, numeric
-literals or arithmetic over earlier locals. At least one `N` reads a direct
-cell. The body accepts numbers, locals and arithmetic. Other bindings,
-nesting and array contexts require loss permission.
+Worksheet `LET` accepts one or two locals bound to `N(cell)`, numeric literals
+or arithmetic over earlier locals. It requires a direct cell read via `N`.
+The body accepts numbers, locals and arithmetic. Other bindings, nesting
+and array contexts require loss permission.
 
 #### Text conversion
 
@@ -507,15 +507,14 @@ Excel uses Microsoft 365 regex functions for these parsers.
 
 | Function | Live inputs and limits |
 | --- | --- |
-| `VALUE` | Qualified en-US numbers, currency, percentages, dates and clocks at the default epoch. Two-digit year window for dates. `MAP` for arrays. Nonzero subnormals give `#NUM!` in Excel. Editable text in names or validation, unions and multi-sheet references require loss permission. |
-| `NUMBERVALUE` | Editable text and separators. Calc rules for omitted separators, pre-decimal grouping, XML whitespace and trailing percentages. Excel also uses text functions and can round subnormals to zero, give `#VALUE!` or round large values to 15 significant digits. |
-| `DATEVALUE`, `TIMEVALUE` | Scalar dates, clocks and date-times. `DATEVALUE` needs the default epoch and applies the two-digit year window to short numeric or month-name dates. `TIMEVALUE` needs default date settings. Editor-specific local spellings. |
+| `VALUE` | Qualified en-US numbers, currency, percentages, dates and clocks at the default epoch. Two-digit year window and array `MAP`. Excel gives `#NUM!` for nonzero subnormals. Editable text in names or validation, unions and multi-sheet references require loss permission. |
+| `NUMBERVALUE` | Editable text and separators, with Calc rules for omitted separators, pre-decimal grouping, XML whitespace and trailing percentages. Excel uses text functions and can give zero for subnormals, `#VALUE!` or 15-digit rounding for large values. |
+| `DATEVALUE`, `TIMEVALUE` | Scalar dates, clocks and date-times, with editor-local spellings. `DATEVALUE` requires the default epoch and applies the two-digit year window to short numeric and month-name dates. `TIMEVALUE` requires default date settings. |
 
-`FIXED` can group digits. `DOLLAR` uses local currency and an en-US leading
-minus. Both use editor separators, floor editable scalar precision within
-−15 to 15 and default to two places. Explicit empty `DOLLAR` precision gives
-zero places. Excel can return `#NUM!` on scaling overflow and `#VALUE!` for
-extreme finite currency amounts.
+`FIXED` supports grouping and `DOLLAR` uses local currency and an en-US leading
+minus. Both use editor separators and floor editable scalar precision in −15 to 15.
+The default is two places. Explicit empty `DOLLAR` precision gives zero.
+Excel can give `#NUM!` on scaling overflow and `#VALUE!` for extreme finite currency.
 
 `TEXT` accepts editable worksheet scalars and literal pictures up to 128
 characters. `IF`, `IFERROR`, `IFNA` and `CHOOSE` can select eligible
@@ -524,54 +523,51 @@ pictures. Other format codes and arbitrary format text require loss permission.
 | Picture | Supported forms |
 | --- | --- |
 | Number | Decimals, grouping, scaling, percentages, scientific notation, quoted affixes, sign and zero sections, and two-section negative thresholds. |
-| Calendar | Default epoch with Julian-to-Gregorian cutover. `yyyy-mm-dd`, `yyyy/mm/dd`, `dd.mm.yyyy`, both slash orders with two- or four-digit years, `yy`, `yyyy`, `mmm`, `mmmm`, `ddd`, `dddd` and `NNNN`. Editor-local names and separators. Microsoft 365 regex for date text in Excel. |
-| Clock and elapsed time | Hours, minutes, seconds, AM/PM and up to nine fractional second digits. Standalone `[hh]:mm:ss` and similar pictures show signed elapsed time with `#FMT` above 4,294,967,295 seconds. A full date followed by a space or quoted or escaped `T` can prefix a clock, with brackets visible. Date prefixes and potentially nonnumeric operands need the default epoch and qualified two-digit year window. |
-| Mixed fractions | One to three `?` positions on each side in `# ?/?`. Fixed denominators 1–9999 without leading zeros, e.g. `# ?/16`. Calc padding and rounding with `#FMT` at magnitude ≥2³². Editable date-text coercion needs the same date settings. Variable denominators need Microsoft 365 array functions in Excel. |
+| Calendar | Default epoch and Julian-to-Gregorian cutover. `yyyy-mm-dd`, `yyyy/mm/dd`, `dd.mm.yyyy`, both slash orders with two- or four-digit years, `yy`, `yyyy`, `mmm`, `mmmm`, `ddd`, `dddd` and `NNNN`. Editor-local names and separators. Excel uses Microsoft 365 regex for date text. |
+| Clock and elapsed time | Hours, minutes, seconds, AM/PM and up to nine fractional second digits. Standalone `[hh]:mm:ss` and similar pictures show signed elapsed time, with `#FMT` above 4,294,967,295 seconds. A full date can prefix a clock with a space or quoted or escaped `T`, with visible brackets. Date prefixes and potentially nonnumeric operands require the default epoch and qualified two-digit year window. |
+| Mixed fractions | One to three `?` positions on each side of `# ?/?`, or a fixed denominator 1–9999 without leading zeros. Calc padding and rounding, with `#FMT` at magnitude ≥2³². Editable date-text coercion needs the clock profile's date settings. Excel uses Microsoft 365 arrays for variable denominators. |
 
 `COM.MICROSOFT.TEXTJOIN` and `COM.MICROSOFT.CONCAT` accept scalars and
 rectangles. Unions and 3-D ranges require loss permission.
 
-`TEXTJOIN` allows a rectangular delimiter, scalar skip-empty flag and 252
-text arguments. Whole-cell Calc `TEXTJOIN` with a literal text delimiter
-and `TRUE()` or `FALSE()` accepts literals, direct local cells and ordered
-local ranges. Its single-cell array keeps each range editable and preserves blanks, error order
-and Boolean `1` or `0`. Other rectangular fields use native Boolean
-coercion. Multiple-field translations over 8,192 characters keep native
-`TEXTJOIN` with loss permission.
+`TEXTJOIN` allows rectangular delimiters, a scalar skip-empty flag and 252 text
+arguments. Whole-cell Calc `TEXTJOIN` with a literal text delimiter and `TRUE()` or
+`FALSE()` accepts literals, direct local cells and ordered local ranges. A
+single-cell array preserves editable ranges, blanks, error order and Boolean
+`1` or `0`. Other rectangular fields use native Boolean coercion. Multiple-field
+translations above 8,192 characters keep native `TEXTJOIN` with loss permission.
 
-Eligible `TEXTJOIN` and literal-text arms work in whole-cell `IF` when
-`ISBLANK`, `ISERROR` or `ISNA` tests a direct local cell. `IFERROR` and
-`IFNA` require an eligible `TEXTJOIN` first and accept the same fallback
-arms. A direct local-cell fallback requires loss permission because
-deletion and reopening can change its type. The combined formula limit
-is 8,192 characters.
+Whole-cell `IF` can select an eligible `TEXTJOIN` or literal text when `ISBLANK`,
+`ISERROR` or `ISNA` tests a direct local cell. `IFERROR` and `IFNA` require
+eligible `TEXTJOIN` first and accept the same fallbacks. A direct local fallback
+cell requires loss permission because deletion and reopening can change its type.
+The combined formula limit is 8,192 characters.
 
-`CONCAT` reads in row order, treats omissions as empty text and supports
-more than 253 arguments. Editors control text coercion and length.
-Generated `LET` preserves operand order in `CONCAT`, `TEXTJOIN` and
-`CONCATENATE`. Conditional character offsets, concatenation and reductions
-such as `SUM(LEN(...), LEN(...))` can share a scope. `EXACT` returns a live logical.
+`CONCAT` reads rows in order and accepts omissions as empty text and more than
+253 arguments. Editors control coercion and text length. Generated `LET` preserves
+operand order in `CONCAT`, `TEXTJOIN` and `CONCATENATE`. Conditional character
+offsets, joins and reductions such as `SUM(LEN(...), LEN(...))` can share a scope.
+`EXACT` returns an editable logical result.
 
-`ORG.LIBREOFFICE.REGEX` keeps worksheet text and match positions live.
-General patterns use Microsoft 365 regex in Excel. Supported syntax
-includes case-sensitive literals, ranges, nested unions, intersections
-and differences, common Unicode properties, groups, alternation,
-quantifiers and anchors. Numbered and named replacement captures work.
-`IF`, `IFERROR`, `IFNA` and `CHOOSE` can select authored patterns and replacements.
+`ORG.LIBREOFFICE.REGEX` keeps worksheet text and match positions editable.
+General patterns use Microsoft 365 regex in Excel. Supported syntax includes
+case-sensitive literals, ranges, nested unions, intersections and differences,
+common Unicode properties, groups, alternation, quantifiers, anchors and numbered
+or named replacement captures. `IF`, `IFERROR`, `IFNA` and `CHOOSE` can select
+authored patterns and replacements.
 
-Later matches generally need a consuming pattern or the empty pattern.
-A standalone call with direct subject and occurrence cells, a literal
-consuming pattern and optional literal replacement checks the raw numeric
-range and truncates toward zero. For standalone `REGEX` calls on a live cell, bare `^`,
-`\A`, `\z`, `$` and `\Z` also accept a direct occurrence or `g` flag cell
-and optional plain literal replacement. The first three anchors also take
-a literal `g` or second occurrence. Second replacement keeps the text
-and second extraction gives `#N/A`. The last two match at the end and before
+Later matches generally require a consuming or empty pattern. A standalone `REGEX`
+call with direct subject and occurrence cells, a literal consuming pattern and optional
+literal replacement range-checks the raw occurrence and truncates toward zero.
+With a live subject, bare `^`, `\A`, `\z`, `$` and `\Z` accept a direct occurrence
+or `g` flag cell and optional plain literal replacement. The first three also
+accept literal `g` or a second occurrence, which leaves text unchanged on
+replacement and gives `#N/A` on extraction. `$` and `\Z` match at the end and before
 a final terminator, counting CRLF together.
 
-Calc XLSX reads can omit LF/CRLF in rich-text cells. Formula-produced line
-breaks remain visible. Unsupported syntax, excess Excel regex nesting
-and unbounded patterns or replacements require loss permission.
+Calc can omit rich-text LF/CRLF on XLSX read and retains formula-produced line
+breaks. Unsupported syntax, excess Excel regex nesting and unbounded patterns
+or replacements require loss permission.
 
 | Scalar function | Character rules |
 | --- | --- |
@@ -581,20 +577,18 @@ and unbounded patterns or replacements require loss permission.
 | `UNICHAR` | Number to text, including NUL, noncharacters and isolated UTF-16 surrogates. Excel uses `REGEXREPLACE` for NUL and noncharacters. |
 | `UNICODE` | First code point, including isolated surrogates. Logical → `1` or `0`. A hidden worksheet preserves Calc leading-digit rounding for normal finite numbers. Subnormals use the editor decoder. |
 
-`CHAR` and `CODE` follow Calc UTF-8 rules and use Microsoft 365 regex in
-Excel. Explicit areas and unions require loss permission. With default
-calendar settings, `CLEAN` and `UNICHAR` accept live worksheet `INDEX`
-selectors. Zero positions intersect the caller. Areas without a scalar
-selector require loss permission.
+`CHAR` and `CODE` follow Calc UTF-8 rules and use Microsoft 365 regex in Excel.
+Explicit areas and unions require loss permission. With default calendar settings,
+`CLEAN` and `UNICHAR` accept worksheet `INDEX` with a live scalar selector. Zero
+positions intersect the caller. Areas without a scalar selector need loss permission.
 
 #### Numerals and radices
 
-`ROMAN`, `ARABIC`, `DECIMAL`, `BASE` and the signed radix conversions use
-`LET`. The first four intersect scalar worksheet references and support
-elementwise qualified reductions. `ARABIC` and `DECIMAL` also use modern
-array functions. Explicit reference operators and multi-sheet ranges
-require loss permission. So do defined expressions and validation formulas
-for `ARABIC`, `DECIMAL`, `BASE` and signed radix conversions.
+These conversions use `LET`. `ROMAN`, `ARABIC`, `DECIMAL` and `BASE` intersect
+scalar worksheet references and support qualified elementwise reductions.
+`ARABIC` and `DECIMAL` also use modern arrays. Explicit reference operators and
+multi-sheet ranges require loss permission, as do defined expressions and
+validation formulas for all these conversions except `ROMAN`.
 
 | Function | Rules |
 | --- | --- |
@@ -808,37 +802,33 @@ Recalculation uses `VSTACK`, `HSTACK` and `TAKE`.
 
 #### Product sums and subtotals
 
-`SUMPRODUCT` evaluates each computed operand once, then sums products at matching
-positions. Unequal dimensions give `#VALUE!`. Logicals count as 1/0 and blanks and
-text as zero. Errors propagate even beside zero. A live depreciation slice skips
-positions with text, including any errors there. Arithmetic and comparisons keep
-array evaluation and scalar broadcasting. Rectangular constants must fit formula
-limits and the 255-argument limit.
+`SUMPRODUCT` evaluates computed operands once and sums products at matching positions.
+Unequal dimensions give `#VALUE!`. Logicals count as 1/0, blanks and text as zero.
+Errors propagate even beside zero. Depreciation slices skip positions with text and
+any errors there. Arithmetic and comparisons broadcast scalars. Rectangular constants
+must fit formula limits and the 255-argument limit.
 
-Wide calls keep literals and references direct and split computed operands into
-`LET` scopes. Pinned Calc can reject those scopes in compound formulas. With a
-numeric literal as its other operand, an outer `SUMPRODUCT` can retain a live wide
-call in literal addition or the true arm of scalar `IF` with a numeric literal or
-qualified error alternative.
+Wide calls keep literals and references direct and split computed operands into `LET`
+scopes, which Calc can reject in compound formulas. An outer `SUMPRODUCT` with a
+numeric literal as its other operand can keep a wide call in literal addition or a
+scalar `IF` true arm with a numeric literal or qualified error alternative.
 
-`SUBTOTAL` uses literal codes 1–11 or 101–111 and explicit same-sheet references.
-Both skip mapped filter-hidden rows and nested subtotals. Codes 101–111 also skip
-manual hides. XLSX can lose that distinction with codes 1–11. Manual hides inside
-a mapped AutoFilter or filter-hidden rows outside it need loss permission and keep
-the saved value.
+`SUBTOTAL` uses literal codes 1–11 or 101–111 with explicit same-sheet references.
+Both skip mapped filter hides and nested subtotals. Codes 101–111 also skip manual
+hides. XLSX can lose the distinction with codes 1–11. Manual hides inside a mapped
+AutoFilter and filter hides outside it keep the saved value with loss permission.
 
-`COM.MICROSOFT.AGGREGATE` accepts literal COUNT (2), COUNTA (3) and SUM (9) with
-literal options 0–7 over one ordered local rectangle (use explicit range syntax,
-including `A2:A2`). Excel reduces columns in order and treats logicals as 1/0 in
-numeric reductions. Single-cell `INDEX` ranges preserve visibility and nested
-exclusions. Calc retains range identity after shrinking and reopening. Manual hides
-overlapping a live filter can change Excel's upstream `SUBTOTAL` result.
+`COM.MICROSOFT.AGGREGATE` uses literal codes and options over one ordered local
+rectangle with explicit range syntax, including `A2:A2`. Codes COUNT (2), COUNTA
+(3) and SUM (9) support options 0–7. Excel reduces in column order and counts
+logicals as 1/0 in numeric reductions. Single-cell `INDEX` ranges preserve visibility
+and nested exclusions. Calc retains range identity after shrink and reopen. Manual
+hides in a live filter can change Excel's upstream `SUBTOTAL` result.
 
-Option 6 also maps complete scalar calls over one ordered local rectangle of at
-most 1,048,576 positions to a single-cell XLSX array. It counts logicals as 1/0,
-includes hidden and nested numbers and skips errors. Excel can round subnormals
-to zero. Growth past the limit gives Excel `#VALUE!`, with the variance and
-deviation exceptions below.
+Option 6 also supports the complete scalar calls below over up to 1,048,576 positions.
+Their single-cell arrays count logicals as 1/0, include hidden and nested numbers,
+and skip errors. Excel can round subnormals to zero. Growth above the limit gives
+`#VALUE!` in Excel, with the variance and deviation exceptions below.
 
 | Function code | Result and arguments |
 | --- | --- |
@@ -852,15 +842,13 @@ deviation exceptions below.
 | QUARTILE.EXC (19) | Live literals, direct cells, `cell+0` and `IF(ISBLANK(cell), number, cell)`. Calc approximate floor before the 1–3 check. Selector errors precede a deleted sample range. |
 | PERCENTILE.INC (16), PERCENTILE.EXC (18) | Live scalar selectors including literals, direct cells, arithmetic and `IF(ISBLANK(cell), number, cell)`. Selector errors precede range reads. INC includes 0 and 1. EXC requires an interior percentile and rank inside the sample, e.g. `0.5` for one value. |
 
-Quartile 2 gives the median. Other quartiles and percentiles interpolate between
-neighboring ranks.
-
-For a saved `[#REF!]` sample, QUARTILE.INC reports an invalid argument for an
-invalid numeric selector or the broken reference otherwise. PERCENTILE.INC,
-PERCENTILE.EXC and QUARTILE.EXC accept a direct local cell, numeric literal or
-`NA()`. QUARTILE.EXC also accepts a local cell plus zero. Invalid numeric selectors
-give an invalid argument. Exclusive functions propagate selector errors. After live
-deletion, XLSX can retain a selector error while reopened ODS reports the broken reference.
+Quartile 2 gives the median. Other quartiles and percentiles interpolate adjacent
+ranks. With a saved `[#REF!]` sample, both percentile functions and QUARTILE.EXC
+accept a direct local cell, numeric literal or `NA()`. QUARTILE.EXC also accepts
+cell plus zero. Invalid numeric selectors give an invalid argument. QUARTILE.INC
+otherwise reports the broken reference. Exclusive functions propagate selector
+errors. After live deletion, XLSX can retain a selector error while reopened ODS
+reports the reference error.
 
 Other codes, bare data cells, computed ranges, multiple areas, defined expressions,
 validation rules and authored arrays need loss permission.
@@ -1316,81 +1304,46 @@ and path groups are unsupported.
 
 **Labels and text boxes**
 
-Labels preserve styled paragraphs, supported script fonts, spaces, tabs,
-breaks, alignment and insets. `fo:wrap-option` inherits and resets even in empty
-shapes. Graphic and paragraph styles retain `style:punctuation-wrap`, including
-empty insertion. This policy requires loss permission in cells, notes and
-print stories. Calc can drop wrapping on save. Automatic color falls back to
-a fixed color with a warning outside the rectangle profile above. Text links
-and unsupported layout or paint effects require loss permission.
+Labels preserve styled paragraphs, supported script fonts, spaces, tabs, breaks,
+alignment and insets. Text boxes share shape anchors, paint and shadows. They need
+fixed dimensions or cell endpoints.
 
-Shape flow supports horizontal LTR or RTL, Asian vertical (`tb-rl`/`tb`,
-`tb-lr`) and sideways. Paragraph direction controls start/end alignment.
-`page` follows the shape or anchor. Uniform vertical paragraphs can supply
-missing body orientation. Mixed orientations and automatic editing-time
-direction require loss permission. Unsupported direction in cells, notes and
-print stories is diagnosed. Calc can misrender Mongolian text and drop
-horizontal column direction.
+| Text setting | Editable range and limits |
+| --- | --- |
+| Wrapping | `fo:wrap-option` inherits and resets, including in empty shapes. Graphic and paragraph styles keep `style:punctuation-wrap`, including empty insertion. It requires loss permission in cells, notes and print stories. Calc can drop wrapping on save. |
+| Flow | Horizontal LTR and RTL, Asian vertical (`tb-rl`/`tb`, `tb-lr`) and sideways. Paragraph direction controls start/end alignment. `page` follows the shape or anchor. Uniform vertical paragraphs can supply body orientation. Mixed and editing-time automatic directions require loss permission. Unsupported direction in cells, notes and print stories is diagnosed. Calc can misrender Mongolian text or drop horizontal column direction. |
+| Tabs | Up to 32 left, center or right stops, with inheritance and resets. A direct Calc automatic paragraph style can keep a positive physical interval in a fixed sheet-anchored box with one paragraph, alongside explicit stops. Character alignment, leaders and other intervals require loss permission. Editors can differ beyond explicit stops. |
+| Languages | Latin, East Asian and complex-script languages inherit with span overrides. Empty insertion keeps one language. Conflicting insertion languages and languages in cells, notes and print stories require loss permission. |
+| Line height and kerning | Automatic height uses font metrics. Horizontal LTR worksheet boxes keep direct fixed spacing to 0.01 pt, whole percentages and normal resets. Minimum, additive and font-independent spacing require loss permission. Excel applies explicit pair kerning and resets, which Calc can ignore on XLSX import. |
+| Letter spacing | Physical spacing and `normal` resets in direct spans and plain paragraphs of dimensioned, ungrouped sheet-anchored boxes, with exclusive automatic label styles. Drawing or insertion styles, automatic inter-script spacing and other tracking require loss permission. |
+| Paragraph geometry | Direct automatic paragraph styles exclusive to fixed ungrouped worksheet boxes keep physical left margins in horizontal LTR labels, independent of box insets. Positive left margins allow first-line and hanging indents that start inside the text body. Direct spacing before and after retains 0.01 pt precision. Calc uses the larger adjoining margin and can lose positive right margins or first-line indents at zero left margin on XLSX resave. Those cases require loss permission. |
 
-Paragraphs retain up to 32 editable left, center or right tab stops, with
-inheritance and resets. A direct LibreOffice automatic paragraph style keeps a
-positive physical default interval in a single-paragraph fixed sheet-anchored
-text box, including alongside explicit stops. Character alignment, leaders
-and other default intervals require loss permission. Editors can differ beyond the explicit stops. Latin, East Asian and complex-script run languages
-inherit and accept span overrides. Empty insertion keeps one language.
-Conflicting insertion languages and language settings in cells, notes and
-print stories require loss permission.
+Solid single or double underlines keep fixed paint and local text-color resets.
+A bold single line also qualifies in these cases.
 
-Automatic line height uses font metrics. Qualified horizontal LTR worksheet
-text boxes keep direct fixed spacing, whole percentages and normal resets.
-Fixed spacing rounds to hundredths of a point. Minimum, additive and
-font-independent spacing require loss permission. Excel applies explicit pair
-kerning and resets. Calc can ignore them on XLSX import.
+- An exclusive direct automatic span style with its own color selector in an
+  ungrouped worksheet box.
+- A fixed ordinary text box with matching automatic graphic and insertion styles,
+  including explicit ordinary paragraph overrides.
+- A named graphic style with fixed RGB or text-following paint and one automatic
+  child exclusive to plain labels in fixed worksheet boxes.
 
-Physical letter spacing and `normal` resets stay editable in direct spans and
-plain paragraphs of ungrouped sheet-anchored text boxes with explicit
-dimensions, using automatic styles exclusive to those labels. Spacing on
-drawing or insertion styles, automatic spacing between scripts and other
-tracking require loss permission.
+A solid underline with its own color selector uses one line if a direct automatic
+span or paragraph style or child graphic style omits the type. Other untyped
+overrides of inherited double lines can need loss permission. Automatic text color
+outside the rectangle profile above becomes fixed with a warning. Text links and
+unsupported layout or paint effects require loss permission.
 
-Direct automatic paragraph styles exclusive to fixed ungrouped worksheet text
-boxes keep physical left margins in horizontal LTR labels. A positive left
-margin permits first-line and hanging indents if the first line starts inside
-the text body.
-Paragraph margins and box insets are independent. Direct physical spacing
-before and after paragraphs stays editable to hundredths of a point. Pinned
-Calc uses the larger adjoining margin. Positive right margins and first-line
-indents at zero left margin need loss permission. Pinned Calc can apply them
-on import and drop them on XLSX resave.
+With loss permission, a fixed-width, ungrouped sheet-anchored box with one wrapping
+LTR paragraph and no size bounds keeps automatic height. Edits can shrink it below
+the saved minimum. Other growth settings retain saved size. Linked boxes, nested
+lists or tables, and size constraints also need loss permission. Calc can drop box
+flags and empty insertion defaults on save.
 
-Labels retain fixed underline colors for solid single and double lines and
-local resets to text color. A bold single line also stays editable in these
-profiles.
-
-- A direct automatic span style with its own color selector, exclusive to
-  ungrouped worksheet text boxes.
-- A fixed-size ordinary text box with matching automatic graphic and insertion
-  styles, including explicit ordinary paragraph overrides.
-- A named graphic style with fixed RGB or text-following paint, inherited by
-  one automatic child exclusive to plain labels in fixed worksheet text boxes.
-
-Solid underlines with their own color selector use one line when a direct
-automatic span or paragraph style, or a child graphic style, omits the type.
-Other untyped overrides of inherited double lines can require loss permission.
-
-Text boxes share shape text, anchors, paint and shadows and need fixed dimensions
-or cell endpoints. With loss permission, an ungrouped sheet-anchored fixed-width
-box with one wrapping LTR paragraph and no size bounds keeps automatic height.
-Edits can shrink it below the saved source minimum. Other growth settings keep
-saved size with loss permission. Linked boxes, nested lists or tables, and size
-constraints also need loss permission. Calc can drop box flags and empty
-insertion defaults on save.
-
-An ordinary fixed worksheet text box can keep its decorative flag as native
-accessibility metadata when its automatic graphic style is exclusive to such
-boxes. A false flag retains alternative titles and descriptions. Decorative
-true with alternative metadata requires loss permission. Marking a native shape
-decorative in Excel clears that metadata.
+An ordinary fixed worksheet box with an exclusive automatic graphic style can keep
+its native decorative flag. False retains alternative titles and descriptions.
+True with alternatives requires loss permission. Marking a native shape decorative
+in Excel clears its alternative metadata.
 
 **Connectors and shadows**
 

@@ -549,10 +549,10 @@ are outside the profile.
 
 ### Shapes and text frames
 
-Word 2010 and later edits rectangles with square or circular rounded corners,
-full circles and ellipses, straight lines and enhanced rectangles. Enhanced rectangles
-need full rectangular paths and text areas with standard connection sites. Writer
-literal view boxes and imported width and height guides qualify.
+Word 2010 and later edits square and round-corner rectangles, full circles and
+ellipses, straight lines and enhanced rectangles. Enhanced rectangles need full
+rectangular paths and text areas with standard connection sites. Writer literal
+view boxes and imported width and height guides qualify.
 [Shape anchoring and wrapping](#pictures)
 
 | Feature | Preserved properties |
@@ -564,42 +564,30 @@ literal view boxes and imported width and height guides qualify.
 Other writing modes, drawing overrides, empty or collapsed groups, independent
 child anchors, group effects, transforms and unlisted contours need loss permission.
 
-Grouped connectors keep straight routes, up to five orthogonal segments or one to four
-open cubic segments matching a DrawingML preset within 0.02 mm per control-point axis.
-Ends attach at ordinary sibling rectangle side midpoints. Explicit sides allow two twips per axis
+Grouped connectors keep straight routes, up to five orthogonal segments or one to
+four open cubics within 0.02 mm per control-point axis of a DrawingML preset. Ends
+attach at sibling rectangle side midpoints. Explicit sides allow two twips per axis
 of Writer rounding. Inferred sides need a unique match within 0.01 mm per axis.
 Word reroutes on edit. Writer import can lose attachments.
 
-With loss permission, unqualified distances or ends keep saved routes and qualified
-sites. Standalone connectors become editable straight lines. Qualified single open
-paths become freeforms, including cubics outside presets. Both lose routing and attachments.
-Writer inline paths can use the saved baseline for missing starts if end displacement
-agrees. Two standard rectangle sites in one paragraph can establish a shared translation
-for free-floating paths with fixed paragraph offsets. Square-wrapped paths can overhang
-horizontally on fixed-margin single-column pages. Unsupported routes are omitted with a diagnostic.
+With loss permission, unqualified ends or distances keep saved routes and qualifying
+sites. Standalone connectors become lines and qualified single open paths become
+freeforms, including nonpreset cubics. Both lose routing and attachments. Inline
+paths can infer missing starts from the saved baseline when end displacement agrees.
+Two rectangle sites in one paragraph can establish a common translation for floating
+paths with fixed paragraph offsets. Square-wrapped paths can overhang fixed-margin,
+single-column pages horizontally. Unsupported routes warn and are omitted.
 
-Text frames keep fixed width, fixed or content-sized height, inline or floating placement,
-solid backgrounds and uniform borders and padding. Fixed frames can join groups. Stories
+Frames keep fixed width, fixed or content-sized height, inline or floating placement,
+solid backgrounds, uniform borders and padding. Fixed frames can join groups. Stories
 keep supported paragraphs, lists, tables, links and inline pictures.
 
-With loss permission, pictures attached directly to a fixed run-through frame keep edge,
-content-area or horizontal-margin offsets when insets are known. A visible uniform border
-supplies width in place of a drawing stroke. Pictures on the frame's side of body text share
-an editable, resizable group with native stacking. Explicit paragraph offsets keep separate layers
-anchored when the frame moves. Other floating pictures become inline, in separate paragraphs
-when standalone.
-
-Word sizes unbounded nonwrapping frames in a single-column body from available
-width and font metrics. Lossy sizing keeps editable content. Fixed-width frames wrap nonwrapping text.
-Variable width bounds, tables or manual breaks in automatic-width frames, and
-`FrameAutowidthWithMorePara` warn. The latter gives multi-paragraph frames the container
-width. Equal positive bounds can fix width or height. Auto-height needs positive room
-for text and padding. With loss permission, caps drop and positive minima set initial heights.
-
-Named fixed-size floating frames form editable chains within the body or a single header
-or footer. A continuation can use an empty paragraph. With loss permission, unmapped chains
-keep separate stories and repeated links bind the first expanded copy. Nested text boxes also
-need loss permission.
+| Frame feature | Supported behavior and limits |
+| --- | --- |
+| Direct pictures | With loss permission, a fixed run-through frame with known insets keeps edge, content-area or horizontal-margin offsets. A visible uniform border supplies stroke width. Pictures on the frame's side of body text share a resizable group with native stacking. Explicit paragraph offsets keep separate layers anchored when the frame moves. Other floating pictures become inline, in separate paragraphs if standalone. |
+| Width | Word sizes unbounded nonwrapping frames in a single-column body from available width and font metrics. Lossy sizing keeps content editable. Fixed-width frames wrap nonwrapping text. Variable width bounds, tables or manual breaks in automatic-width frames, and `FrameAutowidthWithMorePara` warn. That setting gives multiparagraph frames container width. |
+| Sizing bounds | Equal positive bounds can fix width or height. Automatic height needs room for text and padding. With loss permission, caps drop and positive minima set initial heights. |
+| Chains | Named fixed-size floating frames form editable chains within the body or a single header or footer. A continuation can use an empty paragraph. With loss permission, unmapped chains keep separate stories and repeated links bind the first expanded copy. Nested text boxes also require loss permission. |
 
 ### Equations
 
@@ -822,11 +810,10 @@ positive leading, trailing and first-line indents.
 
 ## Comments
 
-Editable main-story comments span paragraphs and tables. Repeats have separate
-bodies and IDs. Paragraphs and lists keep supported spans, links, bookmarks,
-fields and PNG/JPEG/SVG pictures. Resolved formatting survives native style
-edits unchanged. Threads need plain bodies and top-level paragraph or supported
-table-cell anchors.
+Body comments can span paragraphs and tables. Repeats get separate bodies and IDs.
+Paragraphs and lists keep supported spans, links, bookmarks, fields and PNG/JPEG/SVG
+pictures. Resolved formatting is fixed through native style edits. Threads require
+plain bodies and a top-level paragraph or supported table-cell anchor.
 
 | Form | Supported anchors |
 | --- | --- |
@@ -838,22 +825,21 @@ table-cell anchors.
 | Shared range | Two to eight replies. The root starts first or last. Ends follow opening order or its reverse. Two replies allow up to two direct text-only styled spans or a direct tab between plain text. Larger threads use plain text. |
 | Table cell | Direct paragraph in an unmerged, nonrepeated cell of a top-level body table. Up to three same-point replies, first optionally named. Three shared-range replies at most use the order above and up to two direct text-only styled spans. Two replies allow two direct tabs at most. Three allow one direct tab, or one manual break in an all-open thread. Text surrounds controls, with plain text between two tabs. |
 
-Replies name the root and usually share its resolution. Mixed resolution
-qualifies for the separate two-reply profile above and a plain four-reply range.
-Resolved body threads require a table-free layout, ordinarily Word mode 15 with
-justified shrinking. The mixed four-reply range also allows mode 14 with external
-leading and justified shrinking off, in the absence of lists, regions, explicit
-page sequences or page-wide footnotes. Drawings, positive hyphenation zones,
-deferred list tabs, page-start spacing and other reply or resolution profiles
-need loss permission.
+Replies name the root and share its resolution except in the two-reply profile
+above or a plain four-reply range. Resolved body threads require a table-free
+layout, ordinarily Word mode 15 with justified shrinking. The mixed four-reply
+range also allows mode 14 without external leading, justified shrinking, lists,
+regions, explicit page sequences or page-wide footnotes. Drawings, positive
+hyphenation zones, deferred list tabs, page-start spacing and other reply or
+resolution profiles need loss permission.
 
-Authors and optional initials allow 255 and nine UTF-16 units. Missing authors
-use an empty string. Optional dates require positive four-digit years and roll
-hour 24 to midnight with its fraction and offset. Invalid values fail. Ranges need
-story-unique names. Points can share names. Unmatched ends are ignored. Extra
-repeat starts become points. Extra ends warn and are omitted. Anchors in notes,
-headers, footers, frames or comments, unmapped blocks, box geometry, initially
-open boxes and date captions need loss permission.
+Authors and optional initials allow 255 and nine UTF-16 units. Missing authors are
+empty. Optional dates require positive four-digit years and roll hour 24 to midnight
+with the fraction and offset. Invalid values fail. Range names are unique per story.
+Points can share names. Unmatched ends are ignored. Extra repeat starts become
+points and extra ends warn and are omitted. Anchors in notes, headers, footers,
+frames or comments, unmapped blocks, box geometry, initially open boxes and date
+captions require loss permission.
 
 Ordinary body paragraphs support these anchors in plain inline deletions. A
 Writer helper at a historical start cannot have a live annotation or reference.
@@ -865,12 +851,11 @@ Writer helper at a historical start cannot have a live annotation or reference.
 | Crossing | A Writer helper starts a range in a once-used deletion. The end lies in the same live paragraph. Two ranges can share a surviving start with distinct ends. Two deletions can each hold a start if the first range ends before the second deletion. |
 | Crossing with points | One crossing range and one or two distinct interior points separated by text in the same deletion. |
 
-A crossing helper can sit between two direct text-only styled spans. The live
-start can be direct or in an annotation-only styled span. A separate styled span
-can hold surviving text before the direct end. Other boundary anchors and mixed
-deleted content need loss permission. Acceptance drops contained comments and
-keeps crossing ranges. Rejection restores contained anchors with deleted text
-and crossing starts by name.
+A crossing helper can sit between two direct text-only styled spans. The live start
+can be direct or in an annotation-only span. A separate span can hold surviving text
+before the direct end. Other boundary anchors and mixed deleted content require loss
+permission. Acceptance drops contained comments and keeps crossing ranges. Rejection
+restores contained anchors with the text and crossing starts by name.
 
 A single interior Writer point in styled deleted text needs loss permission.
 Word keeps one review action. Writer can split it and leave the point and some
@@ -881,128 +866,107 @@ pending comment and reopening in Writer can recreate a point and split the delet
 
 ## Tracked changes
 
-Main-story and note insertions and paragraph-based deletions stay editable. Changed
-paragraph marks preserve joins and restored breaks across paragraphs and repeated cells.
-Deleted content keeps supported spans, links, fields and PNG/JPEG/SVG pictures. Authors
-are required. Dates and authors follow the [comment limits](#comments). Editors can
-add a caret paragraph to an empty story.
+Body and note insertions and paragraph deletions stay editable. Changed paragraph
+marks preserve joins and breaks across paragraphs and repeated cells. Deletions
+keep supported spans, links, fields and PNG/JPEG/SVG pictures. Authors are required.
+Editors can add a caret paragraph to an empty story. [Author and date limits](#comments)
 
 ### Stacked changes
 
-A once-used inline deletion can preserve an earlier insertion in the same Writer
-record. Body and surviving note content can retain plain text, complete bookmark
-ranges, named spans, direct web links and links to live bookmarks. In otherwise
-plain text, one range can wrap one or two named spans. Mixed spans require
-non-whitespace text. One named span in a surviving note can include explicit spaces
-between words or one interior manual line break. An ordinary paragraph in an unmerged,
-non-repeated cell of a top-level body table supports plain text or up to two adjacent
-named spans of nonblank text. Reject the deletion to restore the content and review
-the insertion separately. Other attachments need loss permission for omitted history.
+A once-used inline deletion can retain an earlier insertion in the same record.
+Reject it to restore content and review the insertion separately.
 
-With loss permission, a hyperlink containing only the three revision markers keeps
-the deleted link and both attributions when both destinations and link styles match.
-History supports plain text, spaces and sibling named spans. An interior deletion point
-allows a live named span on each side and a direct tab or break between historical runs. Word can review the prior insertion in
-fragments. After DOCX reopen, Writer can extend a live link onto following text on
-acceptance, truncate surviving or restored destinations, or flatten restored
-footnote styles.
+| Location | Content retained |
+| --- | --- |
+| Body or surviving note | Plain text, complete bookmark ranges, named spans, direct web links and live bookmark links. One range can wrap one or two named spans in otherwise plain text. Mixed spans require nonblank text. One named note span can include explicit word spaces or one interior manual break. |
+| Ordinary paragraph in an unmerged, unrepeated top-level body table cell | Plain text or up to two adjacent named spans of nonblank text. |
 
-A saved prior text style can keep an earlier insertion within a formatting record.
-Missing prior styles fail. A once-used inline deletion can keep prior formatting
-review for one styled fragment between adjacent reviews with matching prior style,
-author and date. Writer rejection restores text with that review pending. Other formatting
-attachments need loss permission. A character-format change in one ordinary
-paragraph restores prior properties and can yield separate run and mark revisions.
+Other attachments need loss permission for omitted history.
+
+With loss permission, a hyperlink containing only three revision markers keeps the
+deleted link and both attributions when destinations and styles match. History can
+contain plain text, spaces and sibling named spans. An interior deletion point can
+have a live named span on each side and a direct tab or break between historical
+runs. Word can split prior insertion review. After DOCX reopen, Writer can extend
+a live link on acceptance, truncate destinations or flatten restored footnote styles.
+
+A formatting record can keep an earlier insertion with a resolved prior text style.
+Missing prior styles fail. A once-used inline deletion can preserve review of one
+styled fragment between adjacent reviews with matching prior style, author and date.
+Writer rejection restores text with the review pending. Other formatting attachments
+need loss permission. An ordinary paragraph's character-format change restores prior
+properties and can produce separate run and mark revisions.
 
 ### Structure and stories
 
-- **Paragraphs.** A once-used leading deletion keeps two plain body paragraphs
-  under one review. The first and empty join follow the surviving style. Only the
-  second paragraph can differ in named alignment, left indent and spacing before.
-  It can also retain a named positive trailing indent as its sole difference when
-  the survivor has no trailing indent. The same trailing-indent profile keeps
-  two independent named interiors in a three-paragraph deletion. Longer
-  deletions also qualify when the first paragraph and empty join use the same
-  named style as the survivor. An interior can reuse that style or differ only
-  in positive side indents declared on its named style. Each changed side starts
-  at zero in the survivor. Leading-indent edits qualify in left-to-right text.
-- **Moves.** One plain body paragraph can cross its immediate neighbor. Source
-  point and full destination share identity, text and attribution. Both paragraphs
-  need Default or Writer Standard, up to 512 printable ASCII characters with single
-  spaces, and an empty same-style join. An upward move can keep a separate
-  insertion after surviving source text. Other moves keep supported changes with loss
-  permission.
-- **Rows.** Native changes need unmerged, unrepeated body rows outside headers,
-  shared cell attribution and `loext:text-changes-only=false`. Deletion needs one
-  plain deleted paragraph per cell. Insertion needs a terminal U+200D in the first
-  cell's insertion and at most one plain insertion per other cell. Other row changes
-  keep supported text history with loss permission.
-- **Numbered items.** In a top-level body list, a plain middle item keeps decimal labels
-  with a period when the item and empty join share list and paragraph styles and the
-  change is at the next plain item. Reject restores the counter through contiguous
-  plain same-style items up to an explicit restart or list end, optionally across one
-  explicit backward continuation into a matching root list. A qualified historical
-  restart keeps a separate review. Other restarts keep the surrounding counter.
-  Nested lists, overlaps, unresolved continuations and incompatible changes need loss
-  permission.
+- **Paragraphs.** A once-used leading deletion keeps two plain body paragraphs under
+  one review. The first and empty join use the survivor's style. The second can
+  differ in named alignment, left indent and spacing before. A named positive
+  trailing indent can be the sole difference when the survivor's is zero. This also
+  supports two independent interiors in a three-paragraph deletion. Longer deletions
+  keep the same first and join style. Interiors may differ only in named positive side
+  indents on sides where the survivor has zero. Leading indent qualifies in LTR text.
+- **Moves.** One plain body paragraph can cross a neighbor. The source point and full
+  destination share identity, text and attribution. Both paragraphs use Default or
+  Writer Standard, up to 512 printable ASCII characters with single spaces, and an
+  empty same-style join. An upward move can keep a separate insertion after surviving
+  source text. Other moves keep supported changes with loss permission.
+- **Rows.** Native changes need unmerged, unrepeated nonheader body rows, shared cell
+  attribution and `loext:text-changes-only=false`. Deletion needs one plain deleted
+  paragraph per cell. Insertion needs terminal U+200D in the first cell's insertion and
+  at most one plain insertion per other cell. Other row changes keep supported text
+  history with loss permission.
+- **Numbered items.** A plain middle item in a top-level body list keeps decimal labels
+  with a period if the item and empty join share styles and the change is at the next
+  plain item. Rejection restores the counter through contiguous plain same-style items
+  until a restart or list end, optionally through one explicit backward continuation
+  into a matching root list. A qualified historical restart keeps separate review.
+  Other restarts keep the surrounding counter. Nested lists, overlaps, unresolved
+  continuations and incompatible changes need loss permission.
 - **Page stories.** Ordinary paragraphs in visible default, first-page and even-page
-  headers and footers retain local changes and marks. Word records document-wide.
-  Conflicting story settings need loss permission.
+  headers and footers retain local changes and marks. Word tracks document-wide, so
+  conflicting story settings need loss permission.
 
 ### Anchors in deletions
 
-An ordinary inline body deletion can keep static string getters in plain text and
-direct named spans. A once-used deletion can bind contained bookmark points and ranges
-around both when all getters and bookmarks qualify. Nested and overlapping ranges
-keep endpoints. Word can expose an empty pending range or keep a boundary point
-on acceptance. Dangling references, crossing markers and other variable bindings
-need loss permission.
+Ordinary inline body deletions can keep static string getters in plain text and direct
+named spans. A once-used deletion can bind contained bookmark points and ranges
+across both forms, including nested and overlapping ranges. Word can expose an empty
+pending range or keep a boundary point on acceptance. Dangling references, crossing
+markers and other variable bindings need loss permission.
 
-In an ordinary surviving footnote or endnote, one inline deletion can keep a single
-bookmark range around plain text or one named text-only span. The range can touch
-one deletion edge when nonblank plain deleted text remains on its other side.
-A range touching exactly one edge can also include plain text on either or
-both sides of the named span. Acceptance removes the range. Rejection restores
-it with the deleted text.
-On a restored named span in an edge-aligned range, the saved direct color
-overrides later color edits to its style.
+An ordinary surviving footnote or endnote can keep one inline deletion bookmark
+around plain text or one named text-only span. The range can touch one deletion edge
+if nonblank plain deleted text remains beyond the other edge. That range can include
+plain text on either side of the span, or both. Acceptance removes the range and
+rejection restores it. Saved direct color on an edge-aligned restored span overrides
+later style color edits.
 
-With loss permission, a once-used inline body deletion keeps footnotes and
-endnotes in plain text or direct named spans. One span can wrap one anchor and keep
-direct formatting when a separate reference style applies. Restored notes retain
-named lists, unnumbered continuations, restarts and up to nine inherited levels.
-Word restores tables with direct rows and unmerged text cells. Writer can drop them.
+With loss permission, a once-used inline body deletion keeps footnotes and endnotes
+in plain text or direct named spans. One span can keep direct formatting around one
+anchor with a separate reference style. Note references, bodies and text share one review.
 
-Note paragraphs keep two named-span levels, spaces, tabs, line breaks, direct
-HTTP(S) and retained bookmark links, live body bookmark text references and
-document-wide string getters. Direct citations to surviving notes stay live in Word.
-Writer can keep the cache and drop the citation field. Direct decimal page counts
-update with pagination and Word can save a provisional count. Inline PNG, JPEG
-and SVG retain editable dimensions and note-local relationships. SVG can keep a
-following raster alternative. Unresolved cross-references and formula displays use
-their caches.
+| Restored note feature | Behavior |
+| --- | --- |
+| Lists and tables | Named lists, unnumbered continuations, restarts and up to nine inherited levels. Word restores tables with direct rows and unmerged text cells. Writer can drop the tables. |
+| Text and fields | Two named-span levels, spaces, tabs, line breaks, direct HTTP(S) or retained bookmark links, live body bookmark text references and document-wide string getters. Word keeps direct surviving-note citations live. Writer can retain only the cache. Direct decimal page counts update with pagination. Word can save a provisional count. Unresolved references and formula displays use caches. |
+| Pictures | Inline PNG, JPEG and SVG keep editable dimensions and note-local relationships. SVG can keep a following raster alternative. |
+| Marks | Custom marks of one to ten UTF-16 units without whitespace or controls. Word can count pending automatic notes. Writer can lose custom marks on ODT reopen or keep them as separate DOCX text. Ambiguous historical placeholders use caches with loss permission. |
 
-Custom marks allow one to ten UTF-16 units without whitespace or controls.
-References, bodies and text share one review action. Word can count pending
-automatic notes when numbering later notes. Writer can lose custom marks on ODT
-reopen or keep them as separate DOCX text. Ambiguous historical placeholders use
-caches with loss permission.
-
-A plain deletion can keep one interior point comment and one static string getter
-in either order. Word can retain the historical cache after a variable edit and
-rejection. Writer can split the imported deletion into separate actions.
+A plain deletion can keep one interior point comment and one static string getter in
+either order. Word can retain the cache after a variable edit and rejection. Writer
+can split the imported deletion into separate actions.
 
 ### Recording and fallback
 
-`text:track-changes` defaults to true in a tracked-change declaration. Markup defaults to
-shown. See [`ShowRedlineChanges`](#editing-view-and-saved-state). Empty
-`RedlineProtectionKey` leaves tracking unlocked. A nonempty key needs loss permission and
-keeps recording without the lock.
+`text:track-changes` defaults to true and markup defaults to shown. An empty
+`RedlineProtectionKey` leaves tracking unlocked. A nonempty key keeps recording
+without the lock under loss permission. [`ShowRedlineChanges`](#editing-view-and-saved-state)
 
-Ranges must balance within a story. Marks without scoped declarations are ignored. Loss
-permission covers crossing repeats, overlapping marks, empty or unattached changes,
-unqualified formatting, tracking in comments or other secondary content, unqualified
-mixed or structural histories and anchors outside the [supported comment profiles](#comments).
+Balance ranges within one story. Marks without scoped declarations are ignored. Crossing
+repeats, overlapping marks, empty or unattached changes, unqualified formatting or mixed
+and structural histories, secondary-story tracking and other comment anchors require loss
+permission. [Supported comment profiles](#comments)
 
 ## Fields, properties and indexes
 
