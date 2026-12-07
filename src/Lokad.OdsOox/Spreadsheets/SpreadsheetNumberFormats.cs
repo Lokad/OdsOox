@@ -94,7 +94,9 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 "Excel uses its configured grouping separator and can round fixed-quarter midpoint captions differently in this grouped fraction picture.",
             GroupedQuarterSignMask + "\" m\"" when locale == OdsNumberStyleReader.BritishEnglishLocale =>
                 "Excel uses its configured grouping separator and can change blank-fraction padding and fixed-quarter midpoint rounding in this grouped fraction picture.",
-            // British grouped eighths already have a separate sign-section profile.
+            "#,##0 ?/8\" m\"" or "#,##0 ?/8\" ft\"" when locale == OdsNumberStyleReader.BritishEnglishLocale =>
+                "Spreadsheet editors can use their configured grouping separator and can differ in blank-fraction padding or midpoint rounding for this fixed-eighth picture.",
+            // Bare British grouped eighths retain their separate sign-section profile.
             "#,##0 ?/8" or "#,##0 ?/8\" m\"" or "#,##0 ?/8\" ft\"" when locale != OdsNumberStyleReader.BritishEnglishLocale =>
                 "Excel uses its configured grouping separator and can round fixed-eighth midpoint captions differently in this grouped fraction picture.",
             "#,##0 ?/16" or "#,##0 ?/16\" m\"" or "#,##0 ?/16\" ft\"" =>

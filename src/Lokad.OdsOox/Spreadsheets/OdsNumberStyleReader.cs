@@ -1340,7 +1340,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 return new(signMask, locale, nonnegativeStyle, sectionColor, context.Part, null, null) { RejectedPair = true };
             }
             if (canadianWholePartner || namedTrailingCurrencyCents || namedFrenchCanadianDollar || namedVietnameseDong || namedDanishKrone || namedNorwegianKrone) { return null; }
-            var regionalGroupedFixedWithUnits = fractionDisplayLoss
+            var britishGroupedEighthWithUnits = (locale, signMask, scope) is (BritishEnglishLocale, "#,##0 ?/8", StyleScope.Named)
+                && (signMaps == 0 ? volatileDiagnostic is not null : signMaps == 1 && sectionColor == NumberSectionColor.Red);
+            var regionalGroupedFixedWithUnits = britishGroupedEighthWithUnits || fractionDisplayLoss
                 && (signMask != SpreadsheetNumberFormats.GroupedQuarterSignMask || locale == BritishEnglishLocale)
                 && SpreadsheetNumberFormats.IsNamedRegionalGroupedFixedFraction(locale, signMask);
             var groupedZeroFilled = fractionDisplayLoss && signMask is ("#,##0 00/??" or "#,##0 000/???");
@@ -1364,9 +1366,12 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 : regionalDecimalSignProfile && decimalSignMask && kind == NumberFormatKind.Number ? ReadMeasurementSuffix() : null;
             var suffix = unit is not null;
             var mask = suffix ? signMask + "\"" + unit + "\"" : signMask;
-            if (unit == " m" && signLocale == BritishEnglishLocale && signMask == SpreadsheetNumberFormats.GroupedQuarterSignMask
+            if ((britishGroupedEighthWithUnits && suffix
+                    || unit == " m" && signLocale == BritishEnglishLocale && signMask == SpreadsheetNumberFormats.GroupedQuarterSignMask)
                 && nonnegativeStyle is not null && formats.FindDefinition(new(true, nonnegativeStyle)) is { Sign: { } knownPartner }
-                && knownPartner.Mask != mask)
+                && knownPartner.Mask != mask
+                && !(britishGroupedEighthWithUnits && knownPartner.LocaleId == signLocale
+                    && knownPartner.Mask is ("#,##0 ?/8\" m\"" or "#,##0 ?/8\" ft\"")))
             { return null; }
             if (signMaps == 0 && signColors == 0 && (mainCode == body || suffix))
             {

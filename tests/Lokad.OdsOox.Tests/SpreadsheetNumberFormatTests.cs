@@ -2774,6 +2774,24 @@ public sealed class SpreadsheetNumberFormatTests
         string language, string country, string locale, int denominator, bool named, string negativeUnit, string nonnegativeUnit, bool qualified)
         => AssertGroupedFixedFractionUnitPair(denominator, named, negativeUnit, nonnegativeUnit, (language, country, locale), qualified);
 
+    [Theory]
+    [InlineData(true, "#ff0000", " ft", " ft", true)]
+    [InlineData(true, "#ff0000", " m", " m", true)]
+    [InlineData(true, "#ff0000", " m", " ft", false)]
+    [InlineData(true, "#ff0000", " m", "", false)]
+    [InlineData(true, "#0000ff", " ft", " ft", false)]
+    [InlineData(false, "#ff0000", " ft", " ft", false)]
+    public Task BritishGroupedEighthUnitsRequireMatchingNamedRedSections(bool named, string rgb,
+        string negativeUnit, string positiveUnit, bool qualified)
+    {
+        const string displayLoss =
+            "Spreadsheet editors can use their configured grouping separator and can differ in blank-fraction padding or midpoint rounding for this fixed-eighth picture.";
+        static string Field(string unit) => FixedSignField(true, 1, 8)
+            + (unit.Length == 0 ? "" : $"<number:text>{unit}</number:text>");
+        return AssertGroupedFractionSignPair(named, rgb, Field(negativeUnit), Field(positiveUnit),
+            ("en", "GB", "809"), ("#,##0 ?/8", displayLoss, negativeUnit), qualified);
+    }
+
     [Fact]
     public Task BritishGroupedEighthSignsKeepUnpaintedAutomaticSections() =>
         AssertEditableSignSections("number", "", FixedSignField(true, 1, 8), "", ClosingSignText, "en", "GB", false,
