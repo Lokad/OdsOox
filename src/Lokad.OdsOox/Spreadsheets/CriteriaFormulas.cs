@@ -838,7 +838,11 @@ internal sealed partial class OpenFormula
         return FinishLiveOrderedReduction(name, expression, singlePair: true);
     }
 
+    private const string PartialTextMarker = "\"x\"";
+
     private readonly record struct PartialTextCriterion(string Reference, FormulaArea Bounds, string Needle);
+    private readonly record struct OrderedPartialTextCriterion(PartialTextCriterion Text,
+        LiveOrderedCriterion Ordered, bool OrderedFirst, string? SingletonOrderedRange);
 
     private string? TryCompilePartialTextCriteria(MappedCall call, int offset)
     {
@@ -854,10 +858,15 @@ internal sealed partial class OpenFormula
         }
         if (call.Arguments.Count != offset + 4) { return null; }
 
-        var orderedFirst = ReadLiveOrderedCriterion(call, offset + 1) is not null;
+        var live = ReadLiveOrderedCriterion(call, offset + 1);
+        var orderedFirst = live is not null;
+        live ??= ReadLiveOrderedCriterion(call, offset + 3);
+        if (live is not { } ordered) { return null; }
+
         var index = orderedFirst ? offset + 2 : offset;
+        var orderedArgument = call.Arguments[orderedFirst ? offset : offset + 2];
         if (ReadPartialTextProjection(call.Arguments[index], call.Arguments[index + 1]) is not { } text
-            || BoundedPartialTextCompanionArea(call.Arguments[orderedFirst ? offset : offset + 2], text) is null)
+            || BoundedPartialTextCompanionArea(orderedArgument, text) is not { } orderedArea)
         { return null; }
 
         var values = "";
@@ -866,7 +875,10 @@ internal sealed partial class OpenFormula
             if (BoundedPartialTextCompanionArea(call.Arguments[0], text) is not { } valueArea) { return null; }
             values = PartialTextCompanionRange(call.Arguments[0], valueArea);
         }
-        return TryCompileCombinedOrderedCriteria(call, offset, values, text);
+        var singletonOrderedRange = IsSingleCell(text.Bounds) && IsSingleCell(orderedArea)
+            ? PartialTextCompanionRange(orderedArgument, orderedArea) : null;
+        return TryCompileCombinedOrderedCriteria(call, offset, values,
+            new(text, ordered, orderedFirst, singletonOrderedRange));
     }
 
     private PartialTextCriterion? ReadPartialTextProjection((int Start, int End) area, (int Start, int End) key)
@@ -922,15 +934,17 @@ internal sealed partial class OpenFormula
         return new(PartialTextRange(tokens[start + 2].Text, range), range, string.Concat("\"", body, "\""));
     }
 
-    private string? TryCompileCombinedOrderedCriteria(MappedCall call, int first, string values, PartialTextCriterion? typedText)
+    private string? TryCompileCombinedOrderedCriteria(MappedCall call, int first, string values,
+        OrderedPartialTextCriterion? orderedText)
     {
+        var typedText = orderedText?.Text;
         if (namedDefinition || validationScalar || validationRange || (typedText is null && InArrayCalculation())
             || call.Name is not ("COUNTIFS" or "SUMIFS" or MinIfs or MaxIfs or "AVERAGEIFS") || call.Arguments.Count != first + 4
             || call.LiveNumericCriterion is null || call.Name == "AVERAGEIFS" && !calcProducer)
         { return null; }
 
-        var live = ReadLiveOrderedCriterion(call, first + 1);
-        var liveFirst = live is not null;
+        var live = orderedText?.Ordered ?? ReadLiveOrderedCriterion(call, first + 1);
+        var liveFirst = orderedText?.OrderedFirst ?? (live is not null);
         live ??= ReadLiveOrderedCriterion(call, first + 3);
         if (live is not { } criterion) { return null; }
         var firstThresholdQualified = criterion.Reference.Contains('!');
@@ -967,7 +981,7 @@ internal sealed partial class OpenFormula
         }
         var literal = call.Arguments[liveFirst ? first + 3 : first + 1];
         var literalCriterion = typedText is null ? ReadOrderedCriteriaLiteral(call, literal, allowQuoted: IsCalcWorksheetFormula())
-            : new CriteriaLiteral("\"x\"", null, false, CriteriaPresence.None);
+            : new CriteriaLiteral(PartialTextMarker, null, false, CriteriaPresence.None);
         if (literalCriterion is not { } criterionLiteral) { return null; }
 
         FormulaArea? literalArea = typedText?.Bounds;
@@ -994,10 +1008,8 @@ internal sealed partial class OpenFormula
 
         var firstRange = !liveFirst && typedText is { } firstText ? firstText.Reference : TokenText(call.Arguments[first]);
         var secondRange = liveFirst && typedText is { } secondText ? secondText.Reference : TokenText(call.Arguments[first + 2]);
-        var (range, other) = liveFirst ? (firstRange, secondRange) : (secondRange, firstRange);
-        if (typedText is { } projection && IsSingleCell(projection.Bounds)
-            && BoundedPartialTextArea(call.Arguments[liveFirst ? first : first + 2]) is { } orderedArea)
-        { range = PartialTextCompanionRange(call.Arguments[liveFirst ? first : first + 2], orderedArea); }
+        var (authoredRange, other) = liveFirst ? (firstRange, secondRange) : (secondRange, firstRange);
+        var range = orderedText?.SingletonOrderedRange ?? authoredRange;
         var literalText = criterionLiteral.Source;
         var qualifiedAreas = firstRange.Contains('!') || secondRange.Contains('!') || first != 0 && values.Contains('!');
         var shortNames = (qualifiedAreas || firstThresholdQualified) && call.Name is ("SUMIFS" or "AVERAGEIFS");
@@ -1076,7 +1088,7 @@ internal sealed partial class OpenFormula
         => $"--IF(ISTEXT({reference}),ISNUMBER(FIND({needle},{reference})),FALSE())";
 
     private static string CalcPartialTextMarkers(string reference, string needle)
-        => $$"""IF(ISTEXT({{reference}}),IF(ISNUMBER(FIND({{needle}},{{reference}})),"x",""),"")""";
+        => $$"""IF(ISTEXT({{reference}}),IF(ISNUMBER(FIND({{needle}},{{reference}})),{{PartialTextMarker}},""),"")""";
 
     private string? TryCompileThreeCriteriaWithOrderedThresholds(MappedCall call, int offset, string values, bool partialTextOnly)
     {
@@ -1103,7 +1115,7 @@ internal sealed partial class OpenFormula
             {
                 if (ReadPartialTextProjection(literalRange, literalArgument) is not { } text) { return null; }
                 var marker = new OrderedCriteriaLiteral(literalIndex, text.Reference,
-                    new("\"x\"", null, false, CriteriaPresence.None));
+                    new(PartialTextMarker, null, false, CriteriaPresence.None));
                 return TryCompileOrderedLiteralCriteriaGroup(call, offset, values, firstLive, secondLive, marker, text);
             }
             if (ReadOrderedCriteriaLiteral(call, literalArgument, allowQuoted: true) is not { } criterionLiteral)
@@ -1335,7 +1347,7 @@ internal sealed partial class OpenFormula
         // a nonempty needle, this avoids a second qualified reference.
         var nativeLiteral = typedText is { } textCriterion
             ? CalcPartialTextMarkerArea(literal.Range,
-                $$"""IF(ISNUMBER(FIND({{textCriterion.Needle}},T({{literal.Range}}))),"x","")""", IsSingleCell(textCriterion.Bounds))
+                $$"""IF(ISNUMBER(FIND({{textCriterion.Needle}},T({{literal.Range}}))),{{PartialTextMarker}},"")""", IsSingleCell(textCriterion.Bounds))
             : literal.Range;
         nativeArguments.InsertRange(offset + literal.Index * 2, [nativeLiteral, literal.Criterion.Source]);
         var nativeName = NativeCriteriaName(call.Name);
@@ -1730,7 +1742,7 @@ internal sealed partial class OpenFormula
         if (basis is null) { return null; }
         if (PartialCellMatching)
         {
-            return (wholeCell ? TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text, typedText: null)
+            return (wholeCell ? TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text, orderedText: null)
                 ?? TryCompileThreeCriteriaWithOrderedThresholds(call, first, basis.Value.Text, partialTextOnly: false) : null)
                 ?? UnsupportedReference("Matching formulas require supported calculation settings; the formula is omitted.");
         }
@@ -1740,7 +1752,7 @@ internal sealed partial class OpenFormula
             if (TryCompileMixedLiveNumericCriteria(call, first, basis.Value.Text) is { } mixed) { return mixed; }
             if (TryCompileSingleOrderedCriteria(call, basis.Value.Text) is { } singlePair) { return singlePair; }
             if (TryCompileThreeCriteriaWithOrderedThresholds(call, first, basis.Value.Text, partialTextOnly: false) is { } threeCriteria) { return threeCriteria; }
-            if (TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text, typedText: null) is { } ordered) { return ordered; }
+            if (TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text, orderedText: null) is { } ordered) { return ordered; }
         }
         var bounds = CriteriaBounds(basis.Value.Area);
         var predicates = new List<string>((call.Arguments.Count - first) / 2); var nesting = 0;

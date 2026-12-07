@@ -616,40 +616,18 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
                 <table:calculation-settings table:search-criteria-must-apply-to-whole-cell="false"
                     table:use-regular-expressions="true"/>
                 """;
-        XNamespace table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
-        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
         var formula = $$"""of:=COUNTIFS(IF(ISTEXT([.A2:.C4]);[.{{projected}}];"");"{{pattern}}";[.D2:.F4];">="&N([.H2]))""";
-        var cell = new XElement(table + "table-cell", new XAttribute(table + "formula", formula),
-            new XAttribute(office + "value-type", "float"), new XAttribute(office + "value", "1"));
-        if (matrix)
-        {
-            cell.SetAttributeValue(table + "number-matrix-rows-spanned", 1);
-            cell.SetAttributeValue(table + "number-matrix-columns-spanned", 1);
-        }
-        using var input = SpreadsheetStyleTests.Package("", "",
-            settings + "<table:table table:name=\"Criteria\"><table:table-row>" + cell + "</table:table-row></table:table>");
-        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
-        using var output = new MemoryStream();
-        using var budget = new TrackingBudget(32 * 1024 * 1024);
-        var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
-        await SpreadsheetFormulaTests.Validate(output);
-        Assert.Equal(0, budget.Current);
-        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
-        var result = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
-        Assert.Equal("1", result.Element(S + "v")?.Value);
+        var (translated, diagnostics) = await ConvertCalcTypedPartialTextFixture(formula, settings, matrix);
         if (literal is null)
         {
-            Assert.Null(result.Element(S + "f"));
+            Assert.Null(translated);
             return;
         }
 
-        var translated = Assert.IsType<XElement>(result.Element(S + "f"));
-        Assert.Equal("array", (string?)translated.Attribute("t"));
-        Assert.Equal("A1", (string?)translated.Attribute("ref"));
+        Assert.NotNull(translated);
         Assert.Contains($"""COUNTIFS(IF(ISTEXT(A2:C4),IF(ISNUMBER(FIND("{literal}",A2:C4)),"x",""),""),"x",D2:F4""", translated.Value);
         Assert.Contains($"""ISNUMBER(FIND("{literal}",INDEX(A2:C4""", translated.Value);
-        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("case-sensitive partial text criterion", StringComparison.Ordinal));
+        Assert.Contains(diagnostics, diagnostic => diagnostic.Message.Contains("case-sensitive partial text criterion", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -692,39 +670,16 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         List<string> pairs = [$$"""{{lowerRange}};">="&N([.H2])""", $$"""{{upperRange}};"<"&N([.H3])"""];
         pairs.Insert(position, $"IF(ISTEXT([.{textArea}]);[.{textArea}];\"\");\"{pattern}\"");
         if (values is not null) { pairs.Insert(0, $"[.{values}]"); }
-        XNamespace table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
-        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
-        var cell = new XElement(table + "table-cell",
-            new XAttribute(table + "formula", $"of:={function}({string.Join(';', pairs)})"),
-            new XAttribute(office + "value-type", "float"), new XAttribute(office + "value", "1"));
-        if (matrix)
-        {
-            cell.SetAttributeValue(table + "number-matrix-rows-spanned", 1);
-            cell.SetAttributeValue(table + "number-matrix-columns-spanned", 1);
-        }
-
-        using var input = SpreadsheetStyleTests.Package("", "",
-            settings + "<table:table table:name=\"Criteria\"><table:table-row>" + cell + "</table:table-row></table:table>");
-        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
-        using var output = new MemoryStream();
-        using var budget = new TrackingBudget(32 * 1024 * 1024);
-        var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
-        await SpreadsheetFormulaTests.Validate(output);
-        Assert.Equal(0, budget.Current);
-        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
-        var result = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
-        Assert.Equal("1", result.Element(S + "v")?.Value);
+        var formula = $"of:={function}({string.Join(';', pairs)})";
+        var (translated, diagnostics) = await ConvertCalcTypedPartialTextFixture(formula, settings, matrix);
         if (literal is null)
         {
-            Assert.Null(result.Element(S + "f"));
-            Assert.DoesNotContain(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("partial text criterion", StringComparison.Ordinal));
+            Assert.Null(translated);
+            Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Message.Contains("partial text criterion", StringComparison.Ordinal));
             return;
         }
 
-        var translated = Assert.IsType<XElement>(result.Element(S + "f"));
-        Assert.Equal("array", (string?)translated.Attribute("t"));
-        Assert.Equal("A1", (string?)translated.Attribute("ref"));
+        Assert.NotNull(translated);
         var singleton = textArea == "A2:.A2";
         var textRange = singleton ? "A2" : textArea.Replace(":.", ":", StringComparison.Ordinal);
         var marker = $"IF(ISNUMBER(FIND(\"{literal}\",T({textRange}))),\"x\",\"\")";
@@ -740,8 +695,42 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Contains("ROWS(", translated.Value);
         Assert.Contains("COLUMNS(", translated.Value);
         Assert.Contains($"--ISNUMBER(FIND(\"{literal}\",T(INDEX(", translated.Value);
-        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains(
+        Assert.Contains(diagnostics, diagnostic => diagnostic.Message.Contains(
             "two live ordered criteria and a case-sensitive partial text criterion", StringComparison.Ordinal));
+    }
+
+    private static async Task<(XElement? Formula, IReadOnlyList<ConversionDiagnostic> Diagnostics)>
+        ConvertCalcTypedPartialTextFixture(string formula, string settings, bool matrix)
+    {
+        XNamespace table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        var cell = new XElement(table + "table-cell", new XAttribute(table + "formula", formula),
+            new XAttribute(office + "value-type", "float"), new XAttribute(office + "value", "1"));
+        if (matrix)
+        {
+            cell.SetAttributeValue(table + "number-matrix-rows-spanned", 1);
+            cell.SetAttributeValue(table + "number-matrix-columns-spanned", 1);
+        }
+        using var input = SpreadsheetStyleTests.Package("", "",
+            settings + "<table:table table:name=\"Criteria\"><table:table-row>" + cell + "</table:table-row></table:table>");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var result = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("1", result.Element(S + "v")?.Value);
+
+        var translated = result.Element(S + "f");
+        if (translated is not null)
+        {
+            Assert.Equal("array", (string?)translated.Attribute("t"));
+            Assert.Equal("A1", (string?)translated.Attribute("ref"));
+        }
+        return (translated, sink.Diagnostics);
     }
 
     [Fact]
