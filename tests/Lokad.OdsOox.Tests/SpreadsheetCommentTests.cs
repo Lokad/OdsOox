@@ -383,6 +383,77 @@ public sealed class SpreadsheetCommentTests
             after => ReadNoteRun(after, "er note", face, size, qualified, qualified, ownerColor));
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task CalcNoteRetainsIndependentColorAndItalicSpansWithInheritedTextBetween(bool colorFirst, bool separated)
+    {
+        const string draw = "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
+        const string named = """
+            <office:styles>
+              <style:style style:name="Default" style:family="graphic"/>
+              <style:style style:name="Note" style:family="graphic" style:parent-style-name="Default">
+                <style:text-properties fo:font-family="'DejaVu Sans'" fo:font-size="14pt"
+                  fo:font-weight="bold" fo:font-style="italic" fo:color="#2050a0"/>
+              </style:style>
+            </office:styles>
+            """;
+        const string automatic = """
+            <office:automatic-styles>
+              <style:style style:name="Caption" style:family="graphic" style:parent-style-name="Note"/>
+              <style:style style:name="Prefix" style:family="text">
+                <style:text-properties fo:font-family="'Liberation Sans'" fo:font-size="10pt"
+                  fo:font-weight="normal" fo:font-style="normal" style:use-window-font-color="true"/>
+              </style:style>
+              <style:style style:name="Color" style:family="text">
+                <style:text-properties fo:color="#994020" fo:font-weight="normal"/>
+              </style:style>
+              <style:style style:name="Italic" style:family="text">
+                <style:text-properties fo:font-style="normal"/>
+              </style:style>
+            </office:automatic-styles>
+            """;
+        var first = colorFirst ? "Color" : "Italic";
+        var second = colorFirst ? "Italic" : "Color";
+        var middle = separated ? "er " : "";
+        var text = $"""
+            <text:p><text:span text:style-name="Prefix">Native </text:span>o<text:span text:style-name="{first}">wn</text:span>{middle}<text:span text:style-name="{second}">no</text:span>te</text:p>
+            """;
+        using var source = SpreadsheetStyleTests.Package(named, automatic, $$"""
+            <table:table table:name="Notes"><table:table-row>
+              <table:table-cell>{{Note(text, draw + " draw:style-name=\"Caption\"")}}</table:table-cell>
+            </table:table-row></table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        if (separated)
+        {
+            Assert.Equal("The inherited Western face, size, emphasis and color are retained on the note continuation. Later edits to the named graphic style do not update this XLSX note.",
+                Assert.Single(sink.Diagnostics).Message);
+        }
+        else { Assert.Empty(sink.Diagnostics); }
+        output.Position = 0;
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var runs = Notes(zip).Descendants(S + "r").ToArray();
+        Assert.Equal(separated ? 6 : 5, runs.Length);
+        ReadNoteRun(runs[0], "Native ", "Liberation Sans", "10", false, false, null);
+        var face = separated ? "DejaVu Sans" : "Arial";
+        var size = separated ? "14" : "10";
+        var inheritedColor = separated ? "FF2050A0" : null;
+        ReadNoteRun(runs[1], "o", face, size, separated, separated, inheritedColor);
+        ReadNoteRun(runs[2], "wn", face, size, separated && !colorFirst, separated && colorFirst,
+            colorFirst ? "FF994020" : inheritedColor);
+        if (separated) { ReadNoteRun(runs[3], "er ", face, size, true, true, inheritedColor); }
+        ReadNoteRun(runs[^2], "no", face, size, separated && colorFirst, separated && !colorFirst,
+            colorFirst ? inheritedColor : "FF994020");
+        ReadNoteRun(runs[^1], "te", face, size, separated, separated, inheritedColor);
+    }
+
     private static void ReadNoteRun(XElement run, string text, string name, string size, bool bold, bool italic, string? color)
     {
         Assert.Equal(text, (string?)run.Element(S + "t"));

@@ -13,6 +13,23 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
     private const string Office = OdfPackage.Office;
     private const string Story = "Excel notes";
 
+    private static bool HasContinuationResets(IReadOnlyList<TextRun> runs)
+    {
+        if (runs.Count is not (4 or 6) || runs[1].Font != FontPatch.Empty || runs[^1].Font != FontPatch.Empty)
+        { return false; }
+        var first = runs[2].Font;
+        if (runs.Count == 4) { return HasColorAndRegularWeight(first); }
+        if (runs[3].Font != FontPatch.Empty) { return false; }
+
+        var second = runs[4].Font;
+        var regularItalic = FontPatch.Empty with { Latin = FontProfile.Empty with { Italic = false } };
+        return HasColorAndRegularWeight(first) && second == regularItalic
+            || first == regularItalic && HasColorAndRegularWeight(second);
+
+        static bool HasColorAndRegularWeight(FontPatch font) => font.Color is not null
+            && font == (FontPatch.Empty with { Latin = FontProfile.Empty with { Bold = false }, Color = font.Color });
+    }
+
     public async Task ReadAsync(XmlPart xml, SheetComments comments, int column, int row, int columns, int rows)
     {
         using var scratch = new RowBuffer(budget, context);
@@ -100,10 +117,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         var runs = text.RetainRuns();
         // Calc reimports the first XLSX run at its caption default. An authored
         // prefix already at that face and size leaves the second run independently editable.
-        var localReset = directOpaqueSpans
-            && runs is [_, { Font: var before }, { Font: { Color: not null } local }, { Font: var after }]
-            && before == FontPatch.Empty && after == FontPatch.Empty
-            && local == (FontPatch.Empty with { Latin = FontProfile.Empty with { Bold = false }, Color = local.Color });
+        var localReset = directOpaqueSpans && HasContinuationResets(runs);
         var continuationFont = plainBody && textStyle is null
             && (localReset || runs is [_, { Font: var continuation }] && continuation == FontPatch.Empty)
             && body.AsSpan().IndexOfAnyExceptInRange(' ', '~') < 0

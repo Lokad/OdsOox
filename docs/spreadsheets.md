@@ -1687,8 +1687,10 @@ require loss permission. With multiple notes on a cell, only the first survives.
   color from that owner. Bold and italic can also survive when the prefix
   explicitly resets each inherited emphasis to regular. One interior span can
   set an opaque RGB color and regular weight while keeping the inherited face,
-  size and italic. The surrounding text keeps the inherited bold and color.
-  XLSX stores the continuation as run formatting. New notes use destination defaults.
+  size and italic. A separate interior span can turn off italic and keep the
+  inherited bold and color. The two spans can occur in either order with plain
+  text before, between and after them. XLSX stores the continuation as run
+  formatting. New notes use destination defaults.
 
 ## Validation and filters
 
