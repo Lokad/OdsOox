@@ -2316,19 +2316,26 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData(2, "zero-based-scale-painted-right", true)]
     [InlineData(3, "zero-based-scale-translucent-bottom", true)]
     [InlineData(2, "positive-floor-scale", false)]
-    [InlineData(2, "zero-based-scale-automatic-major", false)]
+    [InlineData(2, "zero-based-scale-automatic-major", true)]
+    [InlineData(2, "zero-based-scale-automatic-major-painted-right", true)]
+    [InlineData(3, "zero-based-scale-automatic-major-translucent-bottom", true)]
+    [InlineData(2, "zero-based-scale-automatic-major-with-minor", false)]
     public async Task ChartLocalStackedAreasAndLineKeepSeparateEditableData(int areaCount, string profile, bool supported)
     {
         var paintedLegend = profile is "painted-right-legend" or "translucent-bottom-legend" or "area-blank-painted-right-legend"
             or "translucent-outline-legend" or "fixed-axis-painted-right-legend"
-            or "zero-based-scale-painted-right" or "zero-based-scale-translucent-bottom";
+            or "zero-based-scale-painted-right" or "zero-based-scale-translucent-bottom"
+            or "zero-based-scale-automatic-major-painted-right" or "zero-based-scale-automatic-major-translucent-bottom";
         var automaticLegend = paintedLegend || profile is "right-legend" or "wide-bottom-legend" or "area-blank-right-legend"
             or "high-bottom-legend" or "fixed-axis-right-legend";
         var areaBlank = profile is "area-blank" or "area-blank-right-legend" or "area-blank-painted-right-legend";
-        var translucentBottomLegend = profile is "translucent-bottom-legend" or "zero-based-scale-translucent-bottom";
+        var translucentBottomLegend = profile is "translucent-bottom-legend" or "zero-based-scale-translucent-bottom"
+            or "zero-based-scale-automatic-major-translucent-bottom";
         var wideBottomLegend = translucentBottomLegend || profile == "wide-bottom-legend";
-        var fixedBounds = profile is "zero-based-scale" or "zero-based-scale-painted-right"
-            or "zero-based-scale-translucent-bottom" or "positive-floor-scale" or "zero-based-scale-automatic-major";
+        var automaticMajor = profile is "zero-based-scale-automatic-major" or "zero-based-scale-automatic-major-painted-right"
+            or "zero-based-scale-automatic-major-translucent-bottom" or "zero-based-scale-automatic-major-with-minor";
+        var fixedBounds = automaticMajor || profile is "zero-based-scale" or "zero-based-scale-painted-right"
+            or "zero-based-scale-translucent-bottom" or "positive-floor-scale";
         using var source = await LocalAreaAsync("relative");
         using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
         {
@@ -2376,7 +2383,11 @@ public sealed class SpreadsheetChartLocalDataTests
                     axisStyle.SetAttributeValue(OdfChart + "minimum", profile == "positive-floor-scale" ? "5" : "0");
                     axisStyle.SetAttributeValue(OdfChart + "maximum", "90");
                 }
-                if (profile != "zero-based-scale-automatic-major")
+                if (profile == "zero-based-scale-automatic-major-with-minor")
+                {
+                    axisStyle.SetAttributeValue(OdfChart + "interval-minor-divisor", "2");
+                }
+                if (!automaticMajor)
                 {
                     axisStyle.SetAttributeValue(OdfChart + "interval-major", "10");
                 }
@@ -2452,7 +2463,7 @@ public sealed class SpreadsheetChartLocalDataTests
         var scale = Assert.Single(valueAxis.Elements(C + "scaling"));
         Assert.Equal(fixedBounds ? "0" : null, (string?)scale.Element(C + "min")?.Attribute("val"));
         Assert.Equal(fixedBounds ? "90" : null, (string?)scale.Element(C + "max")?.Attribute("val"));
-        Assert.Equal(fixedBounds ? "10" : null, (string?)valueAxis.Element(C + "majorUnit")?.Attribute("val"));
+        Assert.Equal(fixedBounds && !automaticMajor ? "10" : null, (string?)valueAxis.Element(C + "majorUnit")?.Attribute("val"));
         Assert.Empty(valueAxis.Elements(C + "minorUnit"));
         Assert.Empty(chart.Descendants(C + "f"));
         if (automaticLegend)
