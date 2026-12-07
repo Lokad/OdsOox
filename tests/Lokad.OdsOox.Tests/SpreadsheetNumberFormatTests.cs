@@ -1442,6 +1442,40 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData(false, false, 2, "kr.", "DK", "kr.", "DK", true)]
+    [InlineData(true, true, 2, "kr.", "DK", "kr.", "DK", true)]
+    [InlineData(true, false, 2, "kr.", "DK", "kr.", "DK", false)]
+    [InlineData(false, false, 3, "kr.", "DK", "kr.", "DK", false)]
+    [InlineData(false, false, 2, "kr.", "NO", "kr.", "DK", false)]
+    [InlineData(false, false, 2, "kr.", "DK", "kr", "NO", false)]
+    [InlineData(false, false, 2, "kr", "DK", "kr.", "DK", false)]
+    public Task NamedDanishKroneAccountingRequiresExplicitDkkInAllSections(bool positiveGrouped,
+        bool negativeGrouped, int precision, string negativeSymbol, string negativeCountry,
+        string zeroSymbol, string zeroCountry, bool qualified)
+    {
+        static string Symbol(string currency, string country)
+        {
+            var language = country == "DK" ? "da" : "nb";
+            return $"""<number:currency-symbol number:language="{language}" number:country="{country}">{currency}</number:currency-symbol>""";
+        }
+        static string Amount(bool grouped, int decimalPlaces, string currency, string country) =>
+            $"""{Symbol(currency, country)}<number:text> </number:text><number:number number:decimal-places="{decimalPlaces}" number:grouping="{(grouped ? "true" : "false")}"/>""";
+        var amount = @"[$kr.-406]\ " + (positiveGrouped ? "#,##0.00" : "0.00");
+        var expected = $"{amount};[RED]\\({amount}\\);[$kr.-406]\" –\"";
+        var loss = positiveGrouped
+            ? "Spreadsheet editors can use their configured grouping and decimal separators in this Danish krone accounting picture."
+            : "Spreadsheet editors can use their configured decimal separator in this Danish krone accounting picture.";
+        return AssertMappedZeroDash(("da", "DK", "DKK"), ("currency", Symbol(zeroSymbol, zeroCountry) + "<number:text> –</number:text>"),
+            Amount(positiveGrouped, 2, "kr.", "DK"), Amount(negativeGrouped, precision, negativeSymbol, negativeCountry), true,
+            qualified ? expected : null, loss);
+    }
+
+    [Fact]
+    public Task DanishKroneTwoSectionPairRetainsItsNumericFallback() =>
+        AssertNamedCurrencySignPair("da", "DK", "DKK", "2", true, true, "DK", "kr.",
+            "da", "DK", "kr.", true, null, (" ", " ", null), false, null);
+
+    [Theory]
     [InlineData(true, true, 2, "ordinary", "number", "PLN", "[$-415]#,##0.00\" zł\";[RED][$-415]\\(#,##0.00\" zł\"\\);[$-415]#,##0.00\" zł\"")]
     [InlineData(true, true, 2, "ordinary", "dash", "PLN", "[$-415]#,##0.00\" zł\";[RED][$-415]\\(#,##0.00\" zł\"\\);[$-415]\"– zł\"")]
     [InlineData(false, false, 2, "ordinary", "number", "PLN", "[$-415]0.00\" zł\";[RED][$-415]\\(0.00\" zł\"\\);[$-415]0.00\" zł\"")]

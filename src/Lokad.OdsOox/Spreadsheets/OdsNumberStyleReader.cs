@@ -40,6 +40,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     internal const string GermanLocale = "407";
     internal const string AustrianGermanLocale = "C07";
     internal const string SwissGermanLocale = "807";
+    internal const string DanishLocale = "406";
     private const string MyanmarLocale = "455";
     private const string PersianLocale = "429";
     private const string SaudiArabicLocale = "401";
@@ -146,6 +147,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 KoreanLocale => "￦",
                 VietnameseLocale => "₫",
                 SwissGermanLocale => "CHF",
+                DanishLocale => "kr.",
                 BrazilianPortugueseLocale => "R$",
                 SwedishLocale => "kr",
                 PolishLocale => "zł",
@@ -154,6 +156,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             : null;
         var namedSwedishKrona = locale == SwedishLocale && regionalCurrencySymbol is not null;
         var namedSwissFranc = locale == SwissGermanLocale && regionalCurrencySymbol is not null;
+        var namedDanishKrone = locale == DanishLocale && regionalCurrencySymbol is not null;
         var namedCanadianDollar = locale == CanadianEnglishLocale && regionalCurrencySymbol is not null;
         var namedFrenchCanadianDollar = locale == CanadianFrenchLocale && regionalCurrencySymbol is not null;
         var namedTrailingCurrencyCents = locale is (AustrianGermanLocale or PolishLocale) && regionalCurrencySymbol is not null;
@@ -576,8 +579,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 {
                     var mappedTextSections = textSectionsProfile
                         && (locale != FrenchLocale || textFields == 1 && textPrefix.Length != 0 && textSuffix.Length == 0);
-                    var swissUnqualifiedZero = SwissUnqualifiedCurrencyZeroPicture();
-                    if ((signProfile || mappedTextSections || NamedZeroDashPicture() || swissUnqualifiedZero
+                    var unqualifiedLeadingZero = UnqualifiedLeadingCurrencyZeroPicture();
+                    if ((signProfile || mappedTextSections || NamedZeroDashPicture() || unqualifiedLeadingZero
                         || ThaiKilogramZeroPicture() || BengaliNumericZeroPicture()) && xml.Reader.IsEmptyElement && xml.Is(Style, "map")
                         && xml.Reader.GetAttribute("apply-style-name", Style) is { Length: > 0 } target
                         && xml.FirstUnsupportedAttribute((Style, "condition"), (Style, "apply-style-name")) is null)
@@ -585,7 +588,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         var condition = xml.Reader.GetAttribute("condition", Style);
                         var hasExplicitSigns = mappedTextSections || englishSignLocale && kind == NumberFormatKind.Number
                             || EnglishPercentNumericZeroPicture() || NamedZeroDashPicture() || NamedIndicAccountingNumericZeroPicture() || NamedRegionalCurrencyNumericZeroPicture()
-                            || ThaiKilogramZeroPicture() || BengaliNumericZeroPicture() || FrenchCanadianForeignDollarZeroPicture() || swissUnqualifiedZero;
+                            || ThaiKilogramZeroPicture() || BengaliNumericZeroPicture() || FrenchCanadianForeignDollarZeroPicture() || unqualifiedLeadingZero;
                         if (signProfile && !namedBengaliDecimal && !indicAccountingCurrency && condition == "value()>=0"
                             && (!brazilianMixedSixteenth || fractionDisplayLoss && sectionColor == NumberSectionColor.Red))
                         { nonnegativeStyle = target; }
@@ -1089,9 +1092,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             && digits == DigitSystem.Western && selection.Name is null && fill is null && regionalCurrencySymbols == 0
             && tokens.Count == 2 && tokens[0].Code == "\"– \"" && tokens[1].Code == "\"$\"";
 
-        bool SwissUnqualifiedCurrencyZeroPicture() => !chart && scope == StyleScope.Named && locale == SwissGermanLocale
+        bool UnqualifiedLeadingCurrencyZeroPicture() => !chart && scope == StyleScope.Named && locale is (SwissGermanLocale or DanishLocale)
             && digits == DigitSystem.Western && selection.Name is null && fill is null && regionalCurrencySymbols == 0
-            && (kind == NumberFormatKind.Number && tokens.Count == 1 && tokens[0].Code == "\"CHF –\""
+            && (kind == NumberFormatKind.Number && tokens.Count == 1
+                && tokens[0].Code == (locale == SwissGermanLocale ? "\"CHF –\"" : "\"kr. –\"")
                 || kind == NumberFormatKind.Currency && tokens.Count == 2 && tokens[1].Code == "\" –\"");
 
         bool NamedZeroDashPicture() => !chart && scope == StyleScope.Named && selection.Name is null && fill is null
@@ -1105,8 +1109,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 || (namedFrenchCanadianDollar || namedVietnameseDong) && digits == DigitSystem.Western && regionalCurrencySymbols == 1
                 && tokens.Count == 2 && tokens[0].Code == "\"– \""
                 && tokens[1].Code == (namedVietnameseDong ? "\"₫\"" : "\"$\"")
-                || namedSwissFranc && digits == DigitSystem.Western && regionalCurrencySymbols == 1
-                && tokens.Count == 2 && tokens[0].Code == "\"CHF\"" && tokens[1].Code == "\" –\""
+                || (namedSwissFranc || namedDanishKrone) && digits == DigitSystem.Western && regionalCurrencySymbols == 1
+                && tokens.Count == 2 && tokens[0].Code == (namedSwissFranc ? "\"CHF\"" : "\"kr.\"") && tokens[1].Code == "\" –\""
                 || namedCanadianDollar && digits == DigitSystem.Western && regionalCurrencySymbols == 1
                 && tokens.Count == 2 && tokens[0].Code == "\"$\""
                 && (tokens[1].Code == "\"–\"" || parenthesisWidthDiagnostic is not null && tokens[1].Code == "\"– \"")
@@ -1202,7 +1206,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 && tokens.All(token => token.Code == signMask || token.Code == "%" || token.Code.StartsWith('"'));
             if (positiveStyle is not null || negativeStyle is not null || zeroStyle is not null)
             {
-                var unqualifiedZeroCurrency = FrenchCanadianForeignDollarZeroPicture() || SwissUnqualifiedCurrencyZeroPicture();
+                var unqualifiedZeroCurrency = FrenchCanadianForeignDollarZeroPicture() || UnqualifiedLeadingCurrencyZeroPicture();
                 var sectionsMatch = textSectionsProfile
                     ? zeroStyle is not null && signMaps == 3 && textFields == 1 && fill is null
                         && tokens.All(token => token.Field == 't' || token.Code.StartsWith('"'))
@@ -1254,7 +1258,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     (VietnameseLocale, "#,##0") when signMaps == 0 && fill is null && currencyPrefixSpace == ' ' => "#,##0\" \"\"₫\"",
                     (CanadianEnglishLocale or MexicanSpanishLocale, "0.00" or "#,##0.00") => "\"$\"" + signMask,
                     (IrishEnglishLocale, "0.00" or "#,##0.00") => "\"€\"" + signMask,
-                    (SwissGermanLocale, "0.00" or "#,##0.00") => "\"CHF\"\" \"" + signMask,
+                    (SwissGermanLocale or DanishLocale, "0.00" or "#,##0.00") => $"\"{regionalCurrencySymbol}\"\" \"{signMask}",
                     (SwedishLocale, "0.00" or "#,##0.00") => signMask + "\" \"\"kr\"",
                     (BrazilianPortugueseLocale, "0.00" or "#,##0.00") => $"\"R$\"\"{currencyPrefixSpace}\"{signMask}",
                     (FrenchLocale, "0") or (GermanLocale, "0.00" or "#,##0.00") => signMask + "\" \"\"€\"",
@@ -1291,7 +1295,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             }
             var currencyZeroPartner = namedTrailingCurrencyCents || namedFrenchCanadianDollar || namedVietnameseDong || canadianWholePartner || namedCanadianDollar && signMask is ("0.00" or "#,##0.00")
                 || sterlingAccounting && regionalCurrencySymbol is not null && sectionColor == NumberSectionColor.Red && signMask == "#,##0.00"
-                || namedSwissFranc || regionalCurrencySymbol is not null && locale is (FrenchLocale or JapaneseLocale or SwedishLocale or KoreanLocale);
+                || namedSwissFranc || namedDanishKrone || regionalCurrencySymbol is not null && locale is (FrenchLocale or JapaneseLocale or SwedishLocale or KoreanLocale);
             if (signedEnglishPercent && signMask == "0.00" && signMaps == 0 && fill is null && volatileDiagnostic is not null)
             {
                 if (sectionColor == NumberSectionColor.None && mainCode == "\"+\"0.00%")
@@ -1321,7 +1325,12 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         { Section = NumberSignSection.Positive, CurrencyPrefixSpace = currencyPrefixSpace };
                 }
             }
-            if (canadianWholePartner || namedTrailingCurrencyCents || namedFrenchCanadianDollar || namedVietnameseDong) { return null; }
+            if (namedDanishKrone && signMaps == 1 && signColors == 1 && nonnegativeStyle is not null
+                && mainCode == "\"(\"" + body + "\")\"")
+            {
+                return new(signMask, locale, nonnegativeStyle, sectionColor, context.Part, null, null) { RejectedPair = true };
+            }
+            if (canadianWholePartner || namedTrailingCurrencyCents || namedFrenchCanadianDollar || namedVietnameseDong || namedDanishKrone) { return null; }
             var regionalGroupedFixedWithUnits = fractionDisplayLoss
                 && (signMask != SpreadsheetNumberFormats.GroupedQuarterSignMask || locale == BritishEnglishLocale)
                 && SpreadsheetNumberFormats.IsNamedRegionalGroupedFixedFraction(locale, signMask);
@@ -1972,7 +1981,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "ro-ro" => "418",
             "ru-md" => "819",
             "ru-ru" => "419",
-            "da-dk" => "406",
+            "da-dk" => DanishLocale,
             "fi-fi" => "40B",
             "fo-fo" => "438",
             "is-is" => "40F",

@@ -51,6 +51,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     private const string FrenchEuroUnit = "\\ [$€-40C]";
     private const string SwedishKronaUnit = "\\ [$kr-41D]";
     private const string SwissFrancUnit = "[$CHF-807]";
+    private const string DanishKroneUnit = "[$kr.-406]";
     internal const string FrenchSpacedPercentage = "0.00\" \"%";
     private const string RegionalSeparatorLoss = "Excel uses its configured decimal and grouping separators in this regional sign picture.";
     private const string JapaneseYenUnit = "[$￥-411]";
@@ -336,6 +337,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         var french = sign.LocaleId == OdsNumberStyleReader.FrenchLocale;
         var swedish = sign.LocaleId == OdsNumberStyleReader.SwedishLocale;
         var swissFranc = sign.LocaleId == OdsNumberStyleReader.SwissGermanLocale && positive.Kind == NumberFormatKind.Currency;
+        var danishKrone = sign.LocaleId == OdsNumberStyleReader.DanishLocale && positive.Kind == NumberFormatKind.Currency;
         var indicAccountingPrefix = OdsNumberStyleReader.IndicAccountingLocalePrefix(sign.LocaleId);
         var localeZeroDash = french || swedish || sign.LocaleId == OdsNumberStyleReader.JapaneseLocale;
         var korean = sign.LocaleId == OdsNumberStyleReader.KoreanLocale;
@@ -528,21 +530,28 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 Report(sign, "Spreadsheet editors can use their configured grouping separator in this Vietnamese đồng accounting picture.");
             }
         }
-        if (swissFranc)
+        if (swissFranc || danishKrone)
         {
             var positiveMask = positiveSign.Mask;
             var negativeMask = negativeSign.Mask;
             if ((positiveMask, negativeMask) is not ("0.00" or "#,##0.00", "0.00" or "#,##0.00") || sections.Zero is not null
+                || danishKrone && positiveMask != negativeMask
                 || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red
-                || standalone != "\"CHF\"\" –\"") { return; }
-            const string amountPrefix = SwissFrancUnit + @"\ ";
+                || standalone != (swissFranc ? "\"CHF\"\" –\"" : "\"kr.\"\" –\"")) { return; }
+            var unit = swissFranc ? SwissFrancUnit : DanishKroneUnit;
+            var amountPrefix = swissFranc ? SwissFrancUnit + @"\ " : DanishKroneUnit + @"\ ";
             prefix = "";
             positivePicture = amountPrefix + positiveMask;
             negativePicture = @"\(" + amountPrefix + negativeMask + @"\)";
-            zero = SwissFrancUnit + "\" –\"";
-            Report(sign, (positiveMask, negativeMask) == ("0.00", "0.00")
-                ? "Spreadsheet editors can use their configured decimal separator in this Swiss franc accounting picture."
-                : "Spreadsheet editors can use their configured grouping and decimal separators in this Swiss franc accounting picture.");
+            zero = unit + "\" –\"";
+            var ungrouped = (positiveMask, negativeMask) == ("0.00", "0.00");
+            Report(sign, (swissFranc, ungrouped) switch
+            {
+                (true, true) => "Spreadsheet editors can use their configured decimal separator in this Swiss franc accounting picture.",
+                (true, false) => "Spreadsheet editors can use their configured grouping and decimal separators in this Swiss franc accounting picture.",
+                (false, true) => "Spreadsheet editors can use their configured decimal separator in this Danish krone accounting picture.",
+                _ => "Spreadsheet editors can use their configured grouping and decimal separators in this Danish krone accounting picture."
+            });
         }
         if (polish)
         {
@@ -609,7 +618,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         Admit(composite.Length);
         sign.Composite = composite;
         sign.WorksheetOnlyComposite = signedPercent || bengaliDecimal || thaiKilograms || indicAccountingPrefix is not null || localeZeroDash || korean
-            || sterlingAccounting || canadian || austrian || frenchCanadian || vietnamese || polish || swissFranc || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
+            || sterlingAccounting || canadian || austrian || frenchCanadian || vietnamese || polish || swissFranc || danishKrone || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
             || zeroColor.Length != 0 || percentageZero;
         sign.CompositeKind = positive.Kind;
         sign.LegacyKoreanWon = legacyKoreanWon;
