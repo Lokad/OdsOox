@@ -747,9 +747,16 @@ internal sealed class TextStyles : IDisposable
     public bool UseNamedPaginationLatinSize(TextStyleDefinition definition, WordRunFormat format)
     {
         if (definition is not { UsesNamedKeepPathIndents: true, NamedKeepOwner: { } owner }
-            || owner.Patch.Run is not { Size: { Relative: false } size, AsianSize: null, ComplexSize: null }
-            || format is not { Position: null } || format.Size != size)
+            || owner.Patch.Run is not { AsianSize: null, ComplexSize: null } || format.Position is not null)
         { return false; }
+        var size = owner.Patch.Run.Size;
+        if (size is null && writerStandard is { } standard && owner.Parent == standard.Key.Name)
+        {
+            // The already-qualified native Normal style owns the Writer default.
+            owner = standard;
+            size = SourceDefault.Run.Size;
+        }
+        if (size is not { Relative: false } || format.Size != size) { return false; }
         if (definition.UsesInheritedPaginationLatinSize) { return true; }
 
         // Every native basedOn link must leave the size with the same authored owner.

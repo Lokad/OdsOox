@@ -424,6 +424,67 @@ public sealed class DocumentKeepLinesTests
         Assert.Equal("atLeast", (string?)Style(styles, "LaterMinimum").Descendants(W + "spacing").Single().Attribute(W + "lineRule"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NamedPaginationUsesNativeNormalForWriterDefaultLatinSize(bool contextualSibling)
+    {
+        const string body = """
+            <text:p text:style-name="Deep">Plain <text:span text:style-name="Explicit">ExplicitSize</text:span></text:p>
+            <text:p text:style-name="Standard">DefaultPeer</text:p>
+            """;
+        const string automatic = """
+            <style:style style:name="Explicit" style:family="text"><style:text-properties fo:font-size="12pt"/></style:style>
+            """;
+        const string standard = """
+            <style:default-style style:family="paragraph"><style:text-properties fo:font-size="12pt"/></style:default-style>
+            <style:style style:name="Standard" style:family="paragraph" style:class="text"/>
+            """;
+        const string later = """
+            <style:style style:name="LaterMinimum" style:family="paragraph" style:parent-style-name="Deep">
+              <style:paragraph-properties style:line-height-at-least="0.2in"/>
+            </style:style>
+            """;
+        const string contextual = """
+            <style:style style:name="Contextual" style:family="paragraph" style:parent-style-name="Deep">
+              <style:paragraph-properties style:contextual-spacing="true"/>
+            </style:style>
+            """;
+        var keepStyles = SplitKeeps(nextFar: true).Replace("style:name=\"Owner\" style:family=\"paragraph\"",
+            "style:name=\"Owner\" style:family=\"paragraph\" style:parent-style-name=\"Standard\"", StringComparison.Ordinal);
+        var (chain, _) = PlainKeepPath(3);
+        chain = WithIntermediateProperties(chain, "fo:margin-left=\"0.2in\"");
+        var layout = Styles(standard + keepStyles + chain + later + (contextualSibling ? contextual : ""));
+        using var source = Package(body, automatic, layout.Replace("<office:master-styles/>",
+            "<office:automatic-styles/><office:master-styles/>", StringComparison.Ordinal));
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await TextDocumentConverter.ConvertAsync(source, output,
+            new(contextualSibling ? UnsupportedContentHandling.AllowLossy : UnsupportedContentHandling.Strict),
+            budget, sink, CancellationToken.None);
+        if (contextualSibling) { Assert.Contains("class", Assert.Single(sink.Diagnostics).Message); }
+        else { Assert.Empty(sink.Diagnostics); }
+        Assert.Equal(0, budget.Current);
+        output.Position = 0;
+        using var zip = new ZipArchive(output);
+        var styles = Read(zip, "word/styles.xml");
+        var story = Read(zip, "word/document.xml");
+        string? Size(XElement node) => (string?)node.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val");
+        XElement Run(string token) => Assert.Single(story.Descendants(W + "r"),
+            run => run.Element(W + "t")?.Value.Trim() == token);
+        var normal = Style(styles, contextualSibling ? "Standard" : "Normal");
+        Assert.Equal("24", Size(normal));
+        Assert.Equal(Id(normal), (string?)Style(styles, "Owner").Element(W + "basedOn")?.Attribute(W + "val"));
+        foreach (var name in new[] { "Owner", "Deep", "LaterMinimum" })
+        { Assert.Equal(contextualSibling ? "24" : null, Size(Style(styles, name))); }
+        Assert.Equal(contextualSibling ? "24" : null, Size(Run("Plain")));
+        Assert.Equal("24", Size(Run("ExplicitSize")));
+        Assert.Equal("24", Size(Run("DefaultPeer")));
+    }
+
     private static async Task<XElement> LaterAppliedStyleProperties(string properties)
     {
         const string body = """<text:p text:style-name="Deep">deep</text:p>""";
