@@ -262,12 +262,35 @@ public sealed class DocumentKeepLinesTests
         var styles = Read(zip, "word/styles.xml");
         var later = Style(styles, "Later");
         Assert.Equal(Id(Style(styles, "Deep")), (string?)later.Element(W + "basedOn")?.Attribute(W + "val"));
-        Assert.Equal(localRightMargin ? "1" : null, Value(later, "keepNext"));
-        Assert.Equal(localRightMargin ? "1" : null, Value(later, "keepLines"));
+        Assert.Null(Value(later, "keepNext"));
+        Assert.Null(Value(later, "keepLines"));
         var ind = later.Element(W + "pPr")?.Element(W + "ind");
-        Assert.Equal(localRightMargin ? "288" : null, (string?)ind?.Attribute(W + "left"));
+        Assert.Null((string?)ind?.Attribute(W + "left"));
         Assert.Equal(localRightMargin ? "144" : null, (string?)ind?.Attribute(W + "right"));
         Assert.Equal(Id(Style(styles, "Deep")), Value(Paragraph(Read(zip, "word/document.xml"), "deep"), "pStyle"));
+    }
+
+    [Theory]
+    [InlineData(true, "0in", false)]
+    [InlineData(false, "0.1in", true)]
+    public async Task NamedChildWithARightIndentResetOrAnotherLocalIndentKeepsItsOwnFallback(
+        bool nextFar, string rightMargin, bool firstLine)
+    {
+        const string body = """<text:p text:style-name="Deep">deep</text:p>""";
+        var (chain, _) = PlainKeepPath(3);
+        chain = WithIntermediateProperties(chain, "fo:margin-left=\"0.2in\"");
+        var firstLineProperty = firstLine ? """ fo:text-indent="0.05in" """ : "";
+        var unused = $"""<style:style style:name="Later" style:family="paragraph" style:parent-style-name="Deep"><style:paragraph-properties fo:margin-right="{rightMargin}"{firstLineProperty}/></style:style>""";
+        using var source = Package(body, "", Styles(SplitKeeps(nextFar) + chain + unused));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var later = Style(styles, "Later");
+        Assert.Equal("1", Value(later, "keepNext"));
+        Assert.Equal("1", Value(later, "keepLines"));
+        var ind = later.Element(W + "pPr")?.Element(W + "ind");
+        Assert.Equal("288", (string?)ind?.Attribute(W + "left"));
+        Assert.Equal(firstLine ? "144" : "0", (string?)ind?.Attribute(W + "right"));
+        Assert.Equal(firstLine ? "72" : null, (string?)ind?.Attribute(W + "firstLine"));
     }
 
     private static void AssertOnlyIntermediateOwnsLeftIndent(XDocument styles, XElement paragraph, IEnumerable<string> path)

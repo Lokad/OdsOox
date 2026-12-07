@@ -197,10 +197,12 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     if (parent is not null)
                     {
                         var local = definition.Patch.Paragraph;
-                        // A plain child can be applied later. Its already-qualified parent still owns pagination.
+                        // A child applied later can follow its parent's pagination while owning only the right indent.
                         var inheritsParentKeeps = definition.Key.Scope == TextStyleScope.Named
-                            && definition.Patch == WordStyleFormat.Empty
-                            && parent is { UsesInheritedNamedKeep: true, UsesInheritedNamedKeepLines: true };
+                            && parent is { UsesInheritedNamedKeep: true, UsesInheritedNamedKeepLines: true }
+                            && (definition.Patch == WordStyleFormat.Empty
+                                || parent.UsesNamedKeepPathIndents && local.Right is > 0 and { } right
+                                    && definition.Patch == WordStyleFormat.Empty with { Paragraph = new() { Right = right } });
                         var alignment = styles.StyleNamedAlignment(definition, format);
                         var useStyleIndents = definition.UseStyleIndents || definition.UsesNamedKeepPathIndents
                             || inheritsParentKeeps && parent.UsesNamedKeepPathIndents
