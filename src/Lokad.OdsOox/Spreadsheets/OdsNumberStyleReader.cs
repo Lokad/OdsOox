@@ -160,13 +160,15 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var namedVietnameseDong = locale == VietnameseLocale && regionalCurrencySymbol is not null;
         var arabicFractionSignProfile = !chart && scope == StyleScope.Named && locale == SaudiArabicLocale
             && digits == DigitSystem.ArabicIndic && kind == NumberFormatKind.Number && selection.Name is null;
+        var brazilianMixedSixteenth = !chart && scope == StyleScope.Named && locale == BrazilianPortugueseLocale
+            && digits == DigitSystem.Western && kind == NumberFormatKind.Number && selection.Name is null;
         var indicAccountingLocale = IndicAccountingLocalePrefix(locale) is not null;
         var indicAccountingCurrency = !chart && scope == StyleScope.Named && indicAccountingLocale
             && kind == NumberFormatKind.Currency && digits is (DigitSystem.Bengali or DigitSystem.Devanagari) && selection.Name is null;
         var namedBengaliDecimal = !chart && scope == StyleScope.Named && locale == BengaliBangladeshLocale
             && digits == DigitSystem.Bengali && selection.Name is null && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage);
         var bengaliVolatilePartner = namedBengaliDecimal && xml.Reader.GetAttribute("volatile", Style) == "true";
-        var signProfile = bengaliVolatilePartner || indicAccountingCurrency || arabicFractionSignProfile || thaiVolatilePartner || !chart && (englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
+        var signProfile = bengaliVolatilePartner || indicAccountingCurrency || arabicFractionSignProfile || brazilianMixedSixteenth || thaiVolatilePartner || !chart && (englishSignLocale && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage)
             || kind == NumberFormatKind.Currency && (locale == UsEnglishLocale || regionalCurrencySymbol is not null)
             || regionalSignLocale && kind == NumberFormatKind.Number || regionalDecimalSignProfile)
             && selection.Name is null && digits == DigitSystem.Western;
@@ -365,7 +367,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                                 && (!namedFractionOnly || scope == StyleScope.Named)
                                 && SpreadsheetNumberFormats.FractionSignDisplayLoss(
                                     arabicFractionSignProfile ? SpreadsheetNumberFormats.SaudiArabicIndicFractionLocale : locale, signFraction) is not null;
-                            if (signProfile && kind == NumberFormatKind.Number
+                            if (brazilianMixedSixteenth && !fractionDisplayLoss) { ReportPendingSignProperties(); }
+                            if (brazilianMixedSixteenth ? fractionDisplayLoss : signProfile && kind == NumberFormatKind.Number
                                 && (blankWholeFraction || fraction is ("# ??/??" or "# ?/16")
                                     || locale is (SpanishLocale or NetherlandsDutchLocale) && fraction == "# ???/???"
                                     || !regionalMixedFractionLocale && fraction is ("??/??" or "# ???/???" or "???/???" or "# ?/8" or "# ??/32"
@@ -578,7 +581,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         var hasExplicitSigns = mappedTextSections || englishSignLocale && kind == NumberFormatKind.Number
                             || EnglishPercentNumericZeroPicture() || NamedZeroDashPicture() || NamedIndicAccountingNumericZeroPicture() || NamedRegionalCurrencyNumericZeroPicture()
                             || ThaiKilogramZeroPicture() || BengaliNumericZeroPicture() || FrenchCanadianForeignDollarZeroPicture();
-                        if (signProfile && !namedBengaliDecimal && !indicAccountingCurrency && condition == "value()>=0") { nonnegativeStyle = target; }
+                        if (signProfile && !namedBengaliDecimal && !indicAccountingCurrency && condition == "value()>=0"
+                            && (!brazilianMixedSixteenth || fractionDisplayLoss && sectionColor == NumberSectionColor.Red))
+                        { nonnegativeStyle = target; }
                         else if (condition == "value()>=1" && scope == StyleScope.Named && signProfile && locale == UsEnglishLocale
                             && kind == NumberFormatKind.Number && signMask == SpreadsheetNumberFormats.ThresholdFractionMask
                             && volatileDiagnostic is null && signMaps == 0 && signColors == 1 && sectionColor == NumberSectionColor.Red

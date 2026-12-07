@@ -110,6 +110,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         ("409", "?? ??/??" or "?? ???/???") => AlignedVariableFractionDisplayLoss,
         (OdsNumberStyleReader.UsEnglishLocale, ZeroFilledFixedSixteenthSignMask) =>
             "Excel can change zero padding and midpoint rounding in this fixed-sixteenth fraction picture.",
+        (OdsNumberStyleReader.BrazilianPortugueseLocale, "# ?/16") =>
+            "Excel can change blank-fraction padding and midpoint rounding in this Brazilian fixed-sixteenth fraction picture.",
         (SaudiArabicIndicFractionLocale, ThresholdFractionMask) => SaudiArabicIndicFractionDisplayLoss,
         (OdsNumberStyleReader.BritishEnglishLocale, UngroupedQuarterSignMask) =>
             "Excel can change blank-fraction padding and midpoint rounding in this ungrouped fixed-quarter picture.",

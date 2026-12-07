@@ -2284,6 +2284,19 @@ public sealed class SpreadsheetNumberFormatTests
             ("# 00/16", "Excel can change zero padding and midpoint rounding in this fixed-sixteenth fraction picture.", ""), true);
     }
 
+    [Theory]
+    [InlineData(true, "BR", "416", 16, true)]
+    [InlineData(false, "BR", "416", 16, false)]
+    [InlineData(true, "PT", "816", 16, false)]
+    [InlineData(true, "BR", "416", 32, false)]
+    public Task BrazilianFixedSixteenthsRequireMatchingNamedRedPictures(bool named, string country, string locale,
+        int positiveDenominator, bool qualified)
+    {
+        return AssertGroupedFractionSignPair(named, "#ff0000", FixedSignField(false, 1, 16),
+            FixedSignField(false, 1, positiveDenominator), ("pt", country, locale),
+            ("# ?/16", "Excel can change blank-fraction padding and midpoint rounding in this Brazilian fixed-sixteenth fraction picture.", ""), qualified);
+    }
+
     private const string GroupedQuarterDisplayLoss =
         "Excel uses its configured grouping separator and can round fixed-quarter midpoint captions differently in this grouped fraction picture.";
 

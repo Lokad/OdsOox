@@ -199,6 +199,9 @@ Sign pairs share picture and locale unless specified.
 Named en-GB `# ?/4` keeps red negative parentheses with loss permission. Excel can change
 blank-fraction padding. Its midpoint rounding for the ungrouped picture remains open.
 
+Named pt-BR `# ?/16` keeps matching nonnegative and red parenthesized negative pictures
+with loss permission. Excel can change blank-fraction padding and midpoint rounding.
+
 Ungrouped en-US worksheets keep two blank whole slots in standalone pictures and matching sign
 pairs, with two optional numerator slots for fixed sixteenths. Red negatives in `?? ??/??` and
 `?? ???/???` require loss permission for near-zero rounding, as do blank-whole differential pairs.
