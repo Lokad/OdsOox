@@ -1181,27 +1181,26 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         var closed = false;
         var text = false;
         var leadingText = false;
-        string? firstSpanStyle = null;
-        string? secondSpanStyle = null;
-        var hasThirdSpan = false;
+        var hasSpan = false;
+        var hasMultipleSpans = false;
         var plainBeforeSpan = false;
         var plainSinceSpan = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
             {
-                var requiresOneEdge = secondSpanStyle is null && (plainBeforeSpan || plainSinceSpan);
+                var requiresOneEdge = !hasMultipleSpans && (plainBeforeSpan || plainSinceSpan);
                 return closed && (requiresOneEdge ? leadingText != text : leadingText || text);
             }
             if (reader.Depth != depth + 1) { return false; }
             if (IsHistoryText(reader.NodeType))
             {
-                if (firstSpanStyle is not null && !closed)
+                if (hasSpan && !closed)
                 {
                     if (!plainSinceSpan)
                     {
                         plainSinceSpan = await ReadNonWhitespaceAsync(xml).ConfigureAwait(false);
-                        if (!plainSinceSpan && secondSpanStyle is null) { return false; }
+                        if (!plainSinceSpan && !hasMultipleSpans) { return false; }
                     }
                 }
                 else if (!text) { text = await ReadNonWhitespaceAsync(xml).ConfigureAwait(false); }
@@ -1221,20 +1220,14 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                 }
                 else if (range is not null && !closed && IsNamedTextSpan(xml))
                 {
-                    var style = reader.GetAttribute("style-name", OdfPackage.Text);
-                    if (firstSpanStyle is null)
+                    if (hasSpan)
                     {
-                        firstSpanStyle = style;
-                        plainBeforeSpan = text;
+                        if (!plainSinceSpan) { return false; }
+                        hasMultipleSpans = true;
                     }
-                    else
-                    {
-                        if (hasThirdSpan || !plainSinceSpan || style == firstSpanStyle || style == secondSpanStyle)
-                        { return false; }
-                        if (secondSpanStyle is null) { secondSpanStyle = style; }
-                        else { hasThirdSpan = true; }
-                    }
+                    else { plainBeforeSpan = text; }
                     if (!await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false)) { return false; }
+                    hasSpan = true;
                     text = true;
                     plainSinceSpan = false;
                 }

@@ -2030,7 +2030,6 @@ public sealed class DocumentDeletionTests
     [Theory]
     [InlineData("endnote", "i", "", " ends. ", "mixed-surround", true)]
     [InlineData("footnote", "1", "Cut ", "", "mixed-surround", true)]
-    [InlineData("endnote", "i", "", " ends. ", "mixed-two-spans", false)]
     [InlineData("footnote", "1", "Cut ", " ends. ", "mixed-surround", false)]
     public Task StandaloneDeletionInASurvivingNoteKeepsPlainTextAroundOneNamedSpanAtOneEdge(
         string kind, string citation, string before, string after, string profile, bool qualifies)
@@ -2040,7 +2039,6 @@ public sealed class DocumentDeletionTests
     [InlineData("endnote", "i", "", " ends. ", "distinct-spans", true)]
     [InlineData("footnote", "1", "Cut ", "", "distinct-spans-tail-space", true)]
     [InlineData("endnote", "i", "", " ends. ", "adjacent-spans", false)]
-    [InlineData("endnote", "i", "", " ends. ", "three-spans", false)]
     public Task StandaloneDeletionInASurvivingNoteKeepsTwoDistinctNamedSpansSeparatedByPlainTextAtOneEdge(
         string kind, string citation, string before, string after, string profile, bool qualifies)
         => AssertStandaloneNoteBookmark(kind, citation, before, after, profile, qualifies);
@@ -2048,7 +2046,6 @@ public sealed class DocumentDeletionTests
     [Theory]
     [InlineData("endnote", "i", "Cut ", " ends. ", "distinct-spans", true)]
     [InlineData("footnote", "1", "Cut ", " ends. ", "distinct-spans", true)]
-    [InlineData("footnote", "1", "Cut ", " ends. ", "mixed-two-spans", false)]
     [InlineData("endnote", "i", "", "", "distinct-spans", false)]
     public Task StandaloneDeletionInASurvivingNoteKeepsTwoDistinctNamedSpansSeparatedByPlainTextInAnInteriorRange(
         string kind, string citation, string before, string after, string profile, bool qualifies)
@@ -2058,9 +2055,19 @@ public sealed class DocumentDeletionTests
     [InlineData("endnote", "i", "", " ends. ", "three-distinct", true)]
     [InlineData("footnote", "1", "Cut ", " ends. ", "three-distinct", true)]
     [InlineData("footnote", "1", "Cut ", " ends. ", "three-blank-second-gap", false)]
-    [InlineData("footnote", "1", "Cut ", " ends. ", "four-distinct", false)]
     [InlineData("footnote", "1", "", "", "three-distinct", false)]
     public Task StandaloneDeletionInASurvivingNoteKeepsThreeDistinctNamedSpansSeparatedByPlainText(
+        string kind, string citation, string before, string after, string profile, bool qualifies)
+        => AssertStandaloneNoteBookmark(kind, citation, before, after, profile, qualifies);
+
+    [Theory]
+    [InlineData("endnote", "i", "", " ends. ", "mixed-two-spans", true)]
+    [InlineData("footnote", "1", "Cut ", " ends. ", "mixed-two-spans", true)]
+    [InlineData("endnote", "i", "", " ends. ", "three-repeated-style", true)]
+    [InlineData("footnote", "1", "Cut ", " ends. ", "four-distinct", true)]
+    [InlineData("endnote", "i", "Cut ", "", "many-repeated", true)]
+    [InlineData("footnote", "1", "Cut ", " ends. ", "adjacent-same", false)]
+    public Task StandaloneDeletionInASurvivingNoteKeepsSeparatedNamedSpansAndTheirStyleOwners(
         string kind, string citation, string before, string after, string profile, bool qualifies)
         => AssertStandaloneNoteBookmark(kind, citation, before, after, profile, qualifies);
 
@@ -2073,6 +2080,7 @@ public sealed class DocumentDeletionTests
         const string secondSpan = "<text:span text:style-name='Green'>second</text:span>";
         const string thirdSpan = "<text:span text:style-name='Blue'>third</text:span>";
         const string fourthSpan = "<text:span text:style-name='Amber'>fourth</text:span>";
+        const int manySpanCount = 129;
         var (marked, covered) = profile switch
         {
             "styled" => (namedSpan, "marked"),
@@ -2083,7 +2091,10 @@ public sealed class DocumentDeletionTests
             "distinct-spans" => ("prefix " + namedSpan + " and " + secondSpan, "prefix marked and second"),
             "distinct-spans-tail-space" => (namedSpan + " and " + secondSpan + " ", "marked and second "),
             "adjacent-spans" => (namedSpan + " " + secondSpan, "marked second"),
-            "three-spans" => (namedSpan + " and " + secondSpan + " then " + secondSpan, "marked and second then second"),
+            "three-repeated-style" => (namedSpan + " and " + secondSpan + " then " + namedSpan, "marked and second then marked"),
+            "adjacent-same" => (namedSpan + namedSpan, "markedmarked"),
+            "many-repeated" => (string.Join(" then ", Enumerable.Range(0, manySpanCount).Select(i => i % 2 == 0 ? namedSpan : secondSpan)),
+                string.Join(" then ", Enumerable.Range(0, manySpanCount).Select(i => i % 2 == 0 ? "marked" : "second"))),
             "three-distinct" => (namedSpan + " and " + secondSpan + " then " + thirdSpan, "marked and second then third"),
             "three-blank-second-gap" => (namedSpan + " and " + secondSpan + " " + thirdSpan, "marked and second third"),
             "four-distinct" => (namedSpan + " and " + secondSpan + " then " + thirdSpan + " and " + fourthSpan,
@@ -2130,28 +2141,27 @@ public sealed class DocumentDeletionTests
             Assert.Equal(after, string.Concat(bookmarkEnd.ElementsAfterSelf().Select(item => item.Value)));
             var styles = Read(zip, "word/styles.xml");
             var styled = runs.Where(run => run.Element(W + "rPr")?.Element(W + "rStyle") is not null).ToArray();
-            if (profile == "plain") { Assert.Empty(styled); }
-            else
+            var expected = profile switch
             {
-                Assert.Equal("marked", styled[0].Value);
-                AssertNamedPaint(styled[0], "B62A33");
-            }
-            if (profile is "distinct-spans" or "distinct-spans-tail-space" or "three-distinct")
+                "plain" => [],
+                "mixed-two-spans" => new[] { "marked", "marked" },
+                "distinct-spans" or "distinct-spans-tail-space" => ["marked", "second"],
+                "three-distinct" => ["marked", "second", "third"],
+                "three-repeated-style" => ["marked", "second", "marked"],
+                "four-distinct" => ["marked", "second", "third", "fourth"],
+                "many-repeated" => Enumerable.Range(0, manySpanCount).Select(i => i % 2 == 0 ? "marked" : "second").ToArray(),
+                _ => ["marked"]
+            };
+            Assert.Equal(expected, styled.Select(run => run.Value));
+            var styleIds = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var run in styled)
             {
-                Assert.Equal(profile == "three-distinct" ? 3 : 2, styled.Length);
-                Assert.Equal("second", styled[1].Value);
-                Assert.Equal(" and ", styled[1].ElementsBeforeSelf().Last().Value);
-                AssertNamedPaint(styled[1], "1C6837");
-                if (profile == "three-distinct")
-                {
-                    Assert.Equal("third", styled[2].Value);
-                    Assert.Equal(" then ", styled[2].ElementsBeforeSelf().Last().Value);
-                    AssertNamedPaint(styled[2], "2545A1");
-                }
+                var rgb = run.Value switch { "marked" => "B62A33", "second" => "1C6837", "third" => "2545A1", _ => "9E5801" };
+                var styleId = AssertNamedPaint(run, rgb);
+                if (!styleIds.TryAdd(run.Value, styleId)) { Assert.Equal(styleIds[run.Value], styleId); }
             }
-            else if (profile != "plain") { Assert.Single(styled); }
 
-            void AssertNamedPaint(XElement run, string expected)
+            string AssertNamedPaint(XElement run, string expected)
             {
                 var properties = run.Element(W + "rPr");
                 Assert.Null(properties?.Element(W + "color"));
@@ -2159,6 +2169,7 @@ public sealed class DocumentDeletionTests
                 Assert.NotNull(styleId);
                 var style = Assert.Single(styles.Descendants(W + "style"), item => (string?)item.Attribute(W + "styleId") == styleId);
                 Assert.Equal(expected, (string?)style.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val"));
+                return styleId;
             }
         });
     }
