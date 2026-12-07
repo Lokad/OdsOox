@@ -1476,6 +1476,36 @@ public sealed class SpreadsheetNumberFormatTests
             "da", "DK", "kr.", true, null, (" ", " ", null), false, null);
 
     [Theory]
+    [InlineData(false, false, 2, "NO", "NO", true, true)]
+    [InlineData(true, true, 2, "NO", "NO", true, true)]
+    [InlineData(false, false, 2, "SE", "NO", true, false)]
+    [InlineData(false, false, 2, "NO", "SE", true, false)]
+    [InlineData(true, false, 2, "NO", "NO", true, false)]
+    [InlineData(false, false, 3, "NO", "NO", true, false)]
+    [InlineData(false, false, 2, "NO", "NO", false, false)]
+    public Task NamedNorwegianKroneAccountingRequiresExplicitNokInLeadingMinusAndZeroSections(
+        bool positiveGrouped, bool negativeGrouped, int precision, string negativeCountry, string zeroCountry,
+        bool negativeMinus, bool qualified)
+    {
+        static string Symbol(string country)
+        {
+            var language = country == "NO" ? "nb" : "sv";
+            return $"""<number:currency-symbol number:language="{language}" number:country="{country}">kr</number:currency-symbol>""";
+        }
+        static string Amount(bool grouped, int decimalPlaces, string country) =>
+            $"""{Symbol(country)}<number:text> </number:text><number:number number:decimal-places="{decimalPlaces}" number:grouping="{(grouped ? "true" : "false")}"/>""";
+        var amount = @"[$kr-414]\ " + (positiveGrouped ? "#,##0.00" : "0.00");
+        var expected = $"{amount};[RED]\\-{amount};[$kr-414]\" –\"";
+        var loss = positiveGrouped
+            ? "Spreadsheet editors can use their configured grouping and decimal separators in this Norwegian krone accounting picture."
+            : "Spreadsheet editors can use their configured decimal separator in this Norwegian krone accounting picture.";
+        return AssertMappedZeroDash(("nb", "NO", "NOK"), "currency",
+            ("currency", Symbol(zeroCountry) + "<number:text> –</number:text>", ""),
+            Amount(positiveGrouped, 2, "NO"), Amount(negativeGrouped, precision, negativeCountry), true,
+            qualified ? expected : null, loss, "", negativeMinus);
+    }
+
+    [Theory]
     [InlineData(true, true, 2, "ordinary", "number", "PLN", "[$-415]#,##0.00\" zł\";[RED][$-415]\\(#,##0.00\" zł\"\\);[$-415]#,##0.00\" zł\"")]
     [InlineData(true, true, 2, "ordinary", "dash", "PLN", "[$-415]#,##0.00\" zł\";[RED][$-415]\\(#,##0.00\" zł\"\\);[$-415]\"– zł\"")]
     [InlineData(false, false, 2, "ordinary", "number", "PLN", "[$-415]0.00\" zł\";[RED][$-415]\\(0.00\" zł\"\\);[$-415]0.00\" zł\"")]
