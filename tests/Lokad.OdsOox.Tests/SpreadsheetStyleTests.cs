@@ -424,6 +424,80 @@ public sealed class SpreadsheetStyleTests
         Assert.Equal(0, budget.Current);
     }
 
+    [Fact]
+    public async Task CalcGeneralNumbersFollowOnlyCompleteDirectNamedFont()
+    {
+        const string named = """
+            <office:styles>
+              <style:default-style style:family="table-cell">
+                <style:text-properties fo:font-family="Arial" fo:font-size="10pt"/>
+              </style:default-style>
+              <style:style style:name="Default" style:family="table-cell"/>
+              <style:style style:name="Complete" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties fo:font-family="FreeSerif" fo:font-size="17pt"
+                                       fo:font-weight="bold" fo:font-style="italic" fo:color="#264f68"/>
+              </style:style>
+              <style:style style:name="Inherited" style:family="table-cell" style:parent-style-name="Complete"/>
+              <style:style style:name="Partial" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties fo:font-family="FreeSerif" fo:font-weight="bold"/>
+              </style:style>
+              <style:style style:name="ScriptSpecific" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties fo:font-family="FreeSerif" fo:font-size="17pt"
+                                       fo:font-weight="bold" fo:font-style="italic" style:font-size-asian="12pt"/>
+              </style:style>
+              <style:style style:name="ScriptColumn" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties style:font-size-asian="13pt"/>
+              </style:style>
+            </office:styles>
+            """;
+        const string local = """
+            <office:automatic-styles>
+              <style:style style:name="LocalSize" style:family="table-cell" style:parent-style-name="Complete">
+                <style:text-properties fo:font-size="17pt"/>
+              </style:style>
+            </office:automatic-styles>
+            """;
+        using var source = Package(named, local, """
+            <table:table table:name="Fonts">
+              <table:table-column table:default-cell-style-name="ScriptColumn"/>
+              <table:table-row>
+                <table:table-cell office:value-type="float" office:value="101" table:style-name="Complete"/>
+                <table:table-cell office:value-type="float" office:value="102" table:style-name="Complete"/>
+                <table:table-cell office:value-type="float" office:value="103" table:style-name="Partial"/>
+                <table:table-cell office:value-type="float" office:value="104" table:style-name="Inherited"/>
+                <table:table-cell office:value-type="float" office:value="105" table:style-name="LocalSize"/>
+                <table:table-cell office:value-type="float" office:value="106" table:style-name="ScriptSpecific"/>
+                <table:table-cell office:value-type="string" table:style-name="Complete"><text:p>Held text</text:p></table:table-cell>
+              </table:table-row>
+              <table:table-row table:default-cell-style-name="Partial">
+                <table:table-cell/>
+                <table:table-cell office:value-type="float" office:value="107" table:style-name="Complete"/>
+              </table:table-row>
+            </table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Single(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("later edits to its named ancestor", StringComparison.Ordinal));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = Read(zip, "xl/styles.xml");
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToDictionary(c => (string)c.Attribute("r")!);
+        var localFormat = Format(styles, cells["B1"]);
+        Assert.Equal("0", (string?)localFormat.Attribute("applyFont"));
+        var namedOwner = styles.Root!.Element(Main + "cellStyles")!.Elements(Main + "cellStyle")
+            .Single(s => (string?)s.Attribute("name") == "Complete");
+        Assert.Equal((string?)namedOwner.Attribute("xfId"), (string?)localFormat.Attribute("xfId"));
+        var ownerFormat = Indexed(styles, "cellStyleXfs", "xf", localFormat, "xfId");
+        Assert.Equal((string?)ownerFormat.Attribute("fontId"), (string?)localFormat.Attribute("fontId"));
+        var font = Indexed(styles, "fonts", "font", localFormat, "fontId");
+        Assert.Equal("FF264F68", (string?)font.Element(Main + "color")?.Attribute("rgb"));
+        foreach (var address in new[] { "A1", "C1", "D1", "E1", "F1", "G1", "B2" })
+        { Assert.Equal("1", (string?)Format(styles, cells[address]).Attribute("applyFont")); }
+        Assert.Equal("102", cells["B1"].Element(Main + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
     [Theory]
     [InlineData("calc-default.ods", false)]
     [InlineData("calc-odf13.ods", true)]

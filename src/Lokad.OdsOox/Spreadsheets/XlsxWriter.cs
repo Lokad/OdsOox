@@ -374,6 +374,8 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 style = styles.AlignmentStyle(style, cell.Kind, cell.Formula is not null);
                 style = styles.ValueStyle(style, cell.Kind, cell.Currency, cell.Value, formulas.Date1904);
                 style = styles.ScalarFontStyle(style, cell.Kind, cell.Formula is not null);
+                if (cell.Kind == CellKind.Number && cell.Formula is null && format.Style is null && cell.Style is { } own)
+                { style = styles.ExplicitNamedNumberFont(own, style); }
                 if (multiline) { style = styles.MultilineStyle(style); }
                 // The complete property cascade is serialized as a native cell format.
                 await writer.WriteAttributeStringAsync(null, "s", null, Invariant(styles.NativeFormat(style))).ConfigureAwait(false);

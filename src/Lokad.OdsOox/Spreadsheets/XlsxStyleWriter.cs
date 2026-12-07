@@ -236,7 +236,7 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, IReadOnlyList<in
             {
                 var inheritNormalFont = format.InheritNormalFont && format.Font == styles.Formats[0].Font;
                 await Attribute(writer, "xfId", Invariant(inheritNormalFont ? 0 : format.BaseStyle)).ConfigureAwait(false);
-                var inheritFont = inheritNormalFont || format.InheritNamedRowFont
+                var inheritFont = inheritNormalFont || format.InheritNamedFont
                     && format.Font == styles.Formats[styles.NativeFormat(styles.NamedStyles[format.BaseStyle].Format)].Font;
                 await Attribute(writer, "applyFont", inheritFont ? "0" : "1").ConfigureAwait(false);
                 await Attribute(writer, "applyFill", "1").ConfigureAwait(false);

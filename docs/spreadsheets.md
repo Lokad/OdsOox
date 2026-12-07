@@ -255,6 +255,10 @@ An explicit cell with a named owner takes those properties from its own style an
 cell-family default. Unstyled cells continue to follow edits to a named row owner with a
 complete Western font when they use its whole native font. Partial row fonts and direct cell
 font overrides retain the resolved formatting.
+A Calc number in General format can follow native edits to a directly
+applied named style that derives from Calc's empty named Default and directly sets Western
+face, size, weight and posture. This requires the cell's whole font to match the named style,
+with no competing row default or directly authored Asian or complex-script font properties.
 
 Roman, swiss, modern, script and decorative hints share matching face names within scope. Direct
 hints need a face on the same element. A face change clears its classification. Loss permission

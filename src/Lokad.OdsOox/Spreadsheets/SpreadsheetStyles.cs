@@ -17,7 +17,7 @@ internal sealed record CellFormat(int Font, int Fill, int Border, AlignmentSpec 
     public FontSet? ScriptFonts { get; init; }
     public bool ValueTypeAlignment { get; init; }
     public bool InheritNormalFont { get; init; }
-    public bool InheritNamedRowFont { get; init; }
+    public bool InheritNamedFont { get; init; }
 }
 internal readonly record struct CellStyleReference(int Id);
 internal readonly record struct NamedCellStyle(string Name, int Format);
@@ -465,7 +465,10 @@ internal sealed class SpreadsheetStyles : IDisposable
         var declared = definition.Declared ?? throw new InvalidOperationException("Resolve declared style properties before use.");
         declared = declared with { Font = declared.Font.ForBinding() };
         var format = InternFormat(patch, basis ?? 0, definition == calcDefaultFontOwner);
-        id = new(bindings.Intern(new(declared, format, basis, Conditions.HasMaps(key) ? key : null)));
+        var namedNumberFont = calcDefaultFontOwner is not null && definition.NamedId is > 0
+            && definition.Parent == "Default" && !definition.Patch.Font.HasScriptProfiles
+            && CompleteWesternFont(definition.Patch.Font.Latin);
+        id = new(bindings.Intern(new(declared, format, basis, Conditions.HasMaps(key) ? key : null, namedNumberFont)));
         Retain(0);
         cellIds.Add(key, id);
         return id;
@@ -489,15 +492,27 @@ internal sealed class SpreadsheetStyles : IDisposable
     {
         var binding = bindings.Values[row.Id];
         if (!calcProducer || binding.NamedBase is not { } basis || basis == 0) { return format; }
-        var western = binding.Declared.Font.Latin;
-        if ((western.Name is null && western.Alias is null) || western.Size is null
-            || western.Bold is null || western.Italic is null) { return format; }
+        return CompleteWesternFont(binding.Declared.Font.Latin) ? UseNamedFont(basis, format) : format;
+    }
+
+    public int ExplicitNamedNumberFont(CellStyleReference style, int format)
+    {
+        var binding = bindings.Values[style.Id];
+        return binding is { NamedNumberFont: true, NamedBase: { } basis } && formats.Values[format].NumberFormat is null
+            ? UseNamedFont(basis, format) : format;
+    }
+
+    private static bool CompleteWesternFont(FontProfile font) => (font.Name is not null || font.Alias is not null)
+        && font.Size is not null && font.Bold is not null && font.Italic is not null;
+
+    private int UseNamedFont(int basis, int format)
+    {
         var owner = formats.Values[namedStyles[basis].Format];
         var current = formats.Values[format];
-        // Excel and Calc can inherit the whole font from the named row owner when no local font supersedes it.
+        // A native style inherits its font as a unit, including color and decoration.
         return current.BaseStyle == basis && !owner.InheritNormalFont && current.Font == owner.Font
             && current.ScriptFonts == owner.ScriptFonts
-            ? InternFormat(current with { InheritNamedRowFont = true }) : format;
+            ? InternFormat(current with { InheritNamedFont = true }) : format;
     }
 
     public StyleKey? ConditionalStyle(CellStyleReference? style) => style is { } value ? bindings.Values[value.Id].Conditional : null;
@@ -982,7 +997,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         public bool Visiting { get; set; }
     }
 
-    private sealed record CellBinding(StylePatch Declared, int Format, int? NamedBase, StyleKey? Conditional);
+    private sealed record CellBinding(StylePatch Declared, int Format, int? NamedBase, StyleKey? Conditional, bool NamedNumberFont);
 
     private sealed class StyleTable<T>(SpreadsheetStyles owner) where T : notnull
     {
