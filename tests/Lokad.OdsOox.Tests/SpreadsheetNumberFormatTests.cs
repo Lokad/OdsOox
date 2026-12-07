@@ -1353,6 +1353,41 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData(false, false, "AU", "0", true, null, "-", true, true, true)]
+    [InlineData(true, true, "AU", "0", true, null, "-", false, false, true)]
+    [InlineData(false, false, "AU", "2", true, null, "-", true, true, true)]
+    [InlineData(true, true, "AU", "2", true, null, "-", false, false, true)]
+    [InlineData(false, false, "AU", "0", false, null, "-", true, true, true)]
+    [InlineData(true, true, "AU", "0", false, null, "-", false, false, true)]
+    [InlineData(false, false, "AU", "2", false, null, "-", true, true, true)]
+    [InlineData(true, true, "AU", "2", false, null, "-", false, false, true)]
+    [InlineData(true, false, "AU", "2", true, null, "-", true, true, false)]
+    [InlineData(false, false, "NZ", "2", true, null, "-", true, true, false)]
+    [InlineData(false, false, "US", "2", true, null, "-", true, true, false)]
+    [InlineData(false, false, "AU", "3", true, null, "-", true, true, false)]
+    [InlineData(false, false, "AU", "0", true, " ", "-", true, true, false)]
+    [InlineData(true, true, "AU", "0", true, null, "-", true, false, false)]
+    [InlineData(false, false, "AU", "0", true, null, null, true, true, false)]
+    public Task AustralianDollarsKeepImmediateSymbolAndNegativeSign(bool positiveGrouped,
+        bool negativeGrouped, string negativeCountry, string precision, bool red, string? space, string? negativePrefix,
+        bool positiveNamed, bool negativeNamed, bool qualified)
+    {
+        const string unit = "[$$-C09]";
+        var amount = unit + (positiveGrouped ? "#,##0" : "0") + (precision == "2" ? ".00" : "");
+        var separator = qualified ? (positiveGrouped, precision) switch
+        {
+            (true, "0") => "grouping separator",
+            (false, "2") => "decimal separator",
+            (true, "2") => "grouping and decimal separators",
+            _ => null
+        } : null;
+        return AssertCurrencySignPair("en", "AU", "AUD", precision, positiveGrouped, negativeGrouped, "AU", "$",
+            "en", negativeCountry, "$", red, qualified ? $"{amount};{(red ? "[RED]" : "")}\\-{amount}" : null,
+            (space, space, null), false, separator is null ? null : $"Spreadsheet editors can use their configured {separator} in this Australian dollar sign picture.",
+            (positiveNamed, negativeNamed), (negativePrefix, null));
+    }
+
+    [Theory]
     [InlineData(" ", 0, "fr", "FR", "€", true)]
     [InlineData("\u00a0", 0, "fr", "FR", "€", false)]
     [InlineData("", 0, "fr", "FR", "€", false)]

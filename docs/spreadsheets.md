@@ -96,6 +96,7 @@ In this table, cents means two decimal places.
 | Locale | Currency and section rules |
 | --- | --- |
 | en-GB, en-IE | Leading £ on ungrouped whole pounds or grouped or ungrouped cents. Leading € on Irish grouped or ungrouped cents. |
+| en-AU | Whole amounts or cents with an immediate $ and an ordinary or red leading minus. Sign sections use matching precision and grouping, explicit en-AU symbols and the same style scope. Zero uses the nonnegative picture. Grouping and cents require loss permission for editor separators. |
 | en-CA, es-MX | Leading local dollar or peso sign on grouped or ungrouped cents. Named en-CA worksheet pairs also support matching grouped or ungrouped whole amounts or cents, red parentheses, and numeric zero or a dollar sign plus en dash. Cent pictures can reserve the closing width for positive and exact-zero sections. |
 | fr-CA | Named worksheet pairs use a space before trailing `$` and red parentheses. Matching ungrouped whole pictures use numeric zero or an en dash before `$`. Matching ungrouped cents use a bare en dash and require loss permission for Excel separators. |
 | de-CH | `CHF` plus one space and cents. Grouping requires loss permission for editor separators. Named red-parenthesis accounting pictures can group independently and show `CHF –` at exact zero, with loss permission for editor separators. |

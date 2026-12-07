@@ -191,7 +191,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             var russianRuble = (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.RussianLocale);
             var sameScopeCurrency = russianRuble || sign.JapaneseLeadingMinus || (definition.Kind, sign.LocaleId)
                 is (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale or OdsNumberStyleReader.ChileanSpanishLocale
-                    or OdsNumberStyleReader.TurkishLocale or OdsNumberStyleReader.MalayLocale);
+                    or OdsNumberStyleReader.TurkishLocale or OdsNumberStyleReader.MalayLocale or OdsNumberStyleReader.AustralianEnglishLocale);
             var nonnegativeDefinition = sameScopeCurrency ? definitions.GetValueOrDefault(new(key.Scope, target)) : FindDefinition(reference);
             if (nonnegativeDefinition is not { Sign: { NonnegativeStyle: null, Section: NumberSignSection.None or NumberSignSection.Positive, Sections: null } nonnegative } partner
                 || nonnegative.ExplicitPercentSign || partner.Kind != definition.Kind || nonnegative.LocaleId != sign.LocaleId
@@ -218,7 +218,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                     "Spreadsheet editors can use their configured grouping separator in this Chilean peso sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.JapaneseLocale, "#,##0") when sign.JapaneseLeadingMinus =>
                     "Spreadsheet editors can use their configured grouping separator in this Japanese yen sign picture.",
-                (NumberFormatKind.Currency, OdsNumberStyleReader.TurkishLocale or OdsNumberStyleReader.RussianLocale or OdsNumberStyleReader.MalayLocale,
+                (NumberFormatKind.Currency, OdsNumberStyleReader.TurkishLocale or OdsNumberStyleReader.RussianLocale
+                    or OdsNumberStyleReader.MalayLocale or OdsNumberStyleReader.AustralianEnglishLocale,
                     "#,##0" or "0.00" or "#,##0.00") => $"Spreadsheet editors can use their configured {sign.Mask switch
                     {
                         "#,##0" => "grouping separator",
@@ -228,6 +229,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                     {
                         OdsNumberStyleReader.RussianLocale => "Russian ruble",
                         OdsNumberStyleReader.MalayLocale => "Malaysian ringgit",
+                        OdsNumberStyleReader.AustralianEnglishLocale => "Australian dollar",
                         _ => "Turkish lira"
                     }} sign picture.",
                 _ => FractionSignDisplayLoss(sign.LocaleId, sign.Mask)
@@ -247,7 +249,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             }
             var permitsUnpaintedNegative = sign.Color == NumberSectionColor.None
                 && (russianRuble || sign.JapaneseLeadingMinus
-                    || (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale or OdsNumberStyleReader.MalayLocale));
+                    || (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale
+                        or OdsNumberStyleReader.MalayLocale or OdsNumberStyleReader.AustralianEnglishLocale));
             if (displayLoss is not null && (differentMasks && !swedishMixedGrouping
                 || sign.Color != NumberSectionColor.Red && !permitsUnpaintedNegative
                 || nonnegative is not { Color: NumberSectionColor.None, VolatileDiagnostic: not null })) { continue; }
@@ -275,6 +278,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             var (unit, trailingUnit) = (definition.Kind, sign.LocaleId) switch
             {
                 (NumberFormatKind.Currency, OdsNumberStyleReader.BritishEnglishLocale) => ("[$£-809]", ""),
+                (NumberFormatKind.Currency, OdsNumberStyleReader.AustralianEnglishLocale) => ("[$$-C09]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.CanadianEnglishLocale) => ("[$$-1009]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.MexicanSpanishLocale) => ("[$$-80A]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.IrishEnglishLocale) => ("[$€-1809]", ""),
@@ -302,7 +306,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             {
                 (NumberFormatKind.Currency, OdsNumberStyleReader.ChileanSpanishLocale) => $"{locale}{positiveBody};{negativeColor}{locale}\" -\"{body}",
                 (NumberFormatKind.Currency, var currencyLocale) when sign.JapaneseLeadingMinus
-                    || currencyLocale is OdsNumberStyleReader.TurkishLocale or OdsNumberStyleReader.RussianLocale or OdsNumberStyleReader.MalayLocale
+                    || currencyLocale is OdsNumberStyleReader.TurkishLocale or OdsNumberStyleReader.RussianLocale
+                        or OdsNumberStyleReader.MalayLocale or OdsNumberStyleReader.AustralianEnglishLocale
                     => $"{locale}{positiveBody};{negativeColor}\\-{locale}{body}",
                 (_, SaudiArabicIndicFractionLocale) => $"{locale}{positiveBody};{negativeColor}{locale}\\({body}\\)",
                 _ when sign.ThresholdAtOne => $"[>=1]{locale}{positiveBody};{negativeColor}[<0]\\({body}\\);{negativeColor}\\({body}\\)",
