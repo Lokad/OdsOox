@@ -511,7 +511,7 @@ internal sealed partial class SpreadsheetValidations
     private void PlanTemporalTrackerSheet()
     {
         if (temporalSheet is not { } name) { return; }
-        var count = Math.Max(Math.Max(temporalRows?.Count ?? 0, temporalAddressRows?.Count ?? 0), fixedTimeIntervalRows?.Count ?? 0);
+        var count = Math.Max(TypedVectorRows, Math.Max(Math.Max(temporalRows?.Count ?? 0, temporalAddressRows?.Count ?? 0), fixedTimeIntervalRows?.Count ?? 0));
         if (count == 0) { return; }
         // A reference discovered during emission must never bind to our helper.
         if (workbook.HasReference(name))
@@ -528,7 +528,7 @@ internal sealed partial class SpreadsheetValidations
         var axisCount = temporalRows?.Count ?? 0;
         var addressCount = temporalAddressRows?.Count ?? 0;
         var intervalCount = fixedTimeIntervalRows?.Count ?? 0;
-        var rowCount = Math.Max(Math.Max(axisCount, addressCount), intervalCount);
+        var rowCount = Math.Max(TypedVectorRows, Math.Max(Math.Max(axisCount, addressCount), intervalCount));
         for (var i = 0; i < rowCount; i++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -564,6 +564,7 @@ internal sealed partial class SpreadsheetValidations
                 await WriteCell("E" + row, null, $"MAX({values})", "0").ConfigureAwait(false);
                 await WriteCell("F" + row, null, $"ISTEXT({first})+ISTEXT({second})", "0").ConfigureAwait(false);
             }
+            if (i < TypedVectorRows) { await WriteTypedVectorCellsAsync(writer, i + 1, row).ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         return rowCount;

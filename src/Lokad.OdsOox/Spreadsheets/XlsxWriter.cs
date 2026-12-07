@@ -710,7 +710,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             }
             if (definitionsStarted) { await writer.WriteEndElementAsync().ConfigureAwait(false); }
             if (formulas.HasCells || namedSelectorSheet.HasValue || addressSheet.HasValue
-                || validations.HasRectangularProjections || settings.AutomaticCalculation is not null)
+                || validations.HasRectangularProjections || validations.HasTypedForeignLists || settings.AutomaticCalculation is not null)
             {
                 var automatic = settings.AutomaticCalculation != false;
                 await writer.WriteStartElementAsync(null, "calcPr", Main).ConfigureAwait(false);

@@ -34,7 +34,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         hasHiddenCallerRowBand = hasHiddenCallerRowBand || condition.First is ReferencedValidationOperand
             { Source: ReferencedValidationSource { HiddenCallerBand: not null, ListRange: { IsCallerRowBand: true } } };
         hasProjectedLists = hasProjectedLists || SpreadsheetValidations.ProjectedList(condition) is not null
-            || condition.First is FilteredValidationList;
+            || condition.First is FilteredValidationList || rule.TypedForeignVector is not null;
         if (lastRanges.TryGetValue(key, out var previous) && ranges[previous].LastRow + 1 == row)
         {
             ranges[previous] = ranges[previous] with { LastRow = row + rows - 1 };
@@ -177,7 +177,9 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 var source = range.Rule.Condition is { } condition ? SpreadsheetValidations.ProjectedList(condition) : null;
-                if (range.Rule.Condition?.First is FilteredValidationList filtered)
+                if (automaticCalculation && definitions.BindTypedForeignVector(range, sheet) is { } typedList)
+                { Add(typedList); }
+                else if (range.Rule.Condition?.First is FilteredValidationList filtered)
                 {
                     if (definitions.BindFilteredValidationList(range, filtered, automaticCalculation) is { } binding) { Add(binding); }
                 }
@@ -246,7 +248,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         if (rule.Condition is not { } condition) { return; }
         var blankOnly = condition.Type == "none" && !rule.AllowEmpty;
         var dateInterval = SpreadsheetValidations.IsComputedDateInterval(condition);
-        var type = blankOnly || dateInterval ? "custom" : condition.Type;
+        var type = blankOnly || dateInterval || binding.UsesTypedMembership ? "custom" : condition.Type;
         var typed = type is not ("none" or "list" or "custom");
         var referencedBound = condition.First is ReferencedValidationOperand or LocalValidationOperand
             || condition.Second is ReferencedValidationOperand or LocalValidationOperand;
@@ -368,11 +370,12 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             First: LocalValidationOperand { Offset: { FixedRow: true, FixedColumn: true } }
         };
         var allowNativeBlank = rule.AllowEmpty && (callerRelativeTimeBound || callerTemporalBlankGuard
-            || absoluteTemporalComparison || temporal is not null || groupedTemporal is not null || !explicitBlank && type != "custom");
+            || absoluteTemporalComparison || temporal is not null || groupedTemporal is not null
+            || binding.UsesTypedMembership || !explicitBlank && type != "custom");
         await writer.WriteStartElementAsync(prefix, "dataValidation", ns).ConfigureAwait(false);
         await Attribute("type", type).ConfigureAwait(false);
         if (typed) { await Attribute("operator", condition.Operator).ConfigureAwait(false); }
-        if (condition.Type == "list") { await Attribute("showDropDown", rule.ShowList ? "0" : "1").ConfigureAwait(false); }
+        if (type == "list") { await Attribute("showDropDown", rule.ShowList ? "0" : "1").ConfigureAwait(false); }
         await Attribute("allowBlank", allowNativeBlank ? "1" : "0").ConfigureAwait(false);
         await Attribute("showInputMessage", rule.Help?.Display == true ? "1" : "0").ConfigureAwait(false);
         await Attribute("showErrorMessage", rule.Error?.Display == true ? "1" : "0").ConfigureAwait(false);

@@ -121,6 +121,9 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
                         && condition.Contains("[.", StringComparison.Ordinal) && condition.Contains('$')
                         && (condition.Contains("cell-content-is-date()", StringComparison.Ordinal)
                             || condition.Contains("cell-content-is-time()", StringComparison.Ordinal));
+                    temporalRules |= SpreadsheetValidations.IsDirectTypedListCondition(condition)
+                        && reader.GetAttribute("display-list", Table).AsSpan().Trim().SequenceEqual("no")
+                        && reader.GetAttribute("allow-empty-cell", Table).AsSpan().Trim() is not ("false" or "0");
                     Record(condition);
                     Record(reader.GetAttribute("base-cell-address", Table));
                     break;

@@ -6,6 +6,7 @@ namespace Lokad.OdsOox;
 internal readonly record struct BoundValidation(ValidationRange Range, string? SourceFormula)
 {
     public bool UsesExtendedList { get; init; }
+    public bool UsesTypedMembership { get; init; }
 }
 
 internal sealed partial class SpreadsheetValidations

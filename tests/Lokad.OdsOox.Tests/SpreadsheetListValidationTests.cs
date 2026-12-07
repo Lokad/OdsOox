@@ -301,6 +301,155 @@ public sealed class SpreadsheetListValidationTests
         }
     }
 
+    [Theory]
+    [InlineData("no", "true", "stop", "Lookup", 48, true, true, true)]
+    [InlineData("no", "true", "stop", "Lookup", 49, true, true, false)]
+    [InlineData("none", "true", "stop", "Lookup", 3, true, true, false)]
+    [InlineData("no", "false", "stop", "Lookup", 3, true, true, false)]
+    [InlineData("no", "true", "warning", "Lookup", 3, true, true, false)]
+    [InlineData("no", "true", "stop", "Entry", 3, true, true, false)]
+    [InlineData("no", "true", "stop", "Lookup", 3, false, true, false)]
+    [InlineData("none", "true", "stop", "Lookup", 3, true, false, false)]
+    public async Task CalcHiddenForeignColumnKeepsTypedMembershipOnlyWithinItsReserve(
+        string visibility, string allowEmpty, string alert, string owner, int count, bool automatic, bool calc, bool projected)
+    {
+        var definition = Rule($"of:cell-content-is-in-list([${owner}.$A$2:.$A${count + 1}])",
+            $"""table:display-list="{visibility}" table:base-cell-address="Entry.A1" table:allow-empty-cell="{allowEmpty}" """,
+            $"""<table:error-message table:display="true" table:message-type="{alert}" table:title="Entry"><text:p>Rejected</text:p></table:error-message>""");
+        const string bindings = """
+            <table:table-row table:number-rows-repeated="3">
+              <table:table-cell table:content-validation-name="Rule" table:number-columns-repeated="2"/>
+            </table:table-row>
+            """;
+        const string lookup = """
+            <table:table table:name="Lookup">
+              <table:table-row><table:table-cell office:value-type="string"><text:p>first</text:p></table:table-cell></table:table-row>
+              <table:table-row><table:table-cell office:value-type="float" office:value="0"/></table:table-row>
+            </table:table>
+            """;
+        using var input = SpreadsheetStyleTests.Package("", "", "<table:content-validations>" + definition
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(bindings) + lookup);
+        if (calc) { MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>"); }
+        if (!automatic)
+        {
+            SpreadsheetViewTests.WithSettings(input, """
+                <o:document-settings xmlns:o="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+                  xmlns:c="urn:oasis:names:tc:opendocument:xmlns:config:1.0" xmlns:v="http://openoffice.org/2004/office" o:version="1.3">
+                  <o:settings><c:config-item-set c:name="v:configuration-settings">
+                    <c:config-item c:name="AutoCalculate" c:type="boolean">false</c:config-item>
+                  </c:config-item-set></o:settings>
+                </o:document-settings>
+                """);
+        }
+
+        XNamespace extended = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
+        XNamespace excel = "http://schemas.microsoft.com/office/excel/2006/main";
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var book = Read(zip, "xl/workbook.xml");
+        var sheet = SpreadsheetPrintTests.Sheet(zip);
+        Assert.Empty(sheet.Descendants(S + "c"));
+        if (!projected)
+        {
+            Assert.Equal(2, book.Descendants(S + "sheet").Count());
+            Assert.Empty(sheet.Descendants(extended + "dataValidation"));
+            Assert.Equal("list", (string?)SpreadsheetValidationTests.Single(zip).Attribute("type"));
+            Assert.DoesNotContain(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("reserves 48", StringComparison.Ordinal));
+            return;
+        }
+
+        Assert.Equal("auto", (string?)book.Descendants(S + "calcPr").Single().Attribute("calcMode"));
+        Assert.Equal("1", (string?)book.Descendants(S + "calcPr").Single().Attribute("fullCalcOnLoad"));
+        var helper = Assert.Single(book.Descendants(S + "sheet"), el => (string?)el.Attribute("state") == "veryHidden");
+        var helperName = (string?)helper.Attribute("name");
+        var validation = Assert.Single(sheet.Descendants(extended + "dataValidation"));
+        Assert.Equal("custom", (string?)validation.Attribute("type"));
+        Assert.Equal("1", (string?)validation.Attribute("allowBlank"));
+        Assert.Equal("stop", (string?)validation.Attribute("errorStyle"));
+        Assert.Equal("Entry", (string?)validation.Attribute("errorTitle"));
+        Assert.Equal("Rejected", (string?)validation.Attribute("error"));
+        Assert.Null(validation.Attribute("showDropDown"));
+        Assert.Equal("A1:B3", validation.Element(excel + "sqref")?.Value);
+        var formula = Assert.Single(validation.Descendants(excel + "f")).Value;
+        Assert.StartsWith("IF(ISBLANK(INDEX($1:$1048576,ROW(),COLUMN())),TRUE(),", formula, StringComparison.Ordinal);
+        Assert.Contains($"INDEX('{helperName}'!$G$1:$G$48,0,1)", formula);
+        Assert.Contains($"INDEX('{helperName}'!$H$1:$H$48,0,1)", formula);
+        Assert.Contains($"NOT(ISERROR('{helperName}'!$G$49))", formula);
+        Assert.Contains($"IF('{helperName}'!$G$49,FALSE()", formula);
+        Assert.Empty(book.Descendants(S + "definedName"));
+        var tracked = Read(zip, "xl/worksheets/sheet3.xml").Descendants(S + "c").ToDictionary(c => (string)c.Attribute("r")!);
+        Assert.Equal(97, tracked.Count);
+        Assert.Contains("ISTEXT(INDEX('Lookup'!$A$2:$A$49,48,1))", tracked["G48"].Element(S + "f")?.Value ?? "");
+        Assert.Contains("ISLOGICAL(INDEX('Lookup'!$A$2:$A$49,48,1))", tracked["H48"].Element(S + "f")?.Value ?? "");
+        Assert.Equal("ROWS('Lookup'!$A$2:$A$49)>48", tracked["G49"].Element(S + "f")?.Value);
+        Assert.Single(sink.Diagnostics, d => d.Message.Contains("rejects nonempty entries", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(" no ", "")]
+    [InlineData("no", " ")]
+    public async Task CalcHiddenForeignColumnReservesItsHelperBeforeReadingLaterSheets(string visibility, string argumentSpace)
+    {
+        var definition = Rule($"of:cell-content-is-in-list({argumentSpace}[$Lookup.$A$2:.$A$3])",
+            $"""table:display-list="{visibility}" table:base-cell-address="Entry.A1" table:allow-empty-cell=" true " """,
+            """<table:error-message table:display="true" table:message-type="stop"><text:p>Rejected</text:p></table:error-message>""");
+        const string lookup = """
+            <table:table table:name="Lookup">
+              <table:table-row>
+                <table:table-cell table:formula="of:=IFERROR([$_OdsOoxTemporal.$A$1];-77)" office:value-type="float" office:value="-77"/>
+                <table:table-cell office:value-type="string"><text:p><text:a xmlns:xlink="http://www.w3.org/1999/xlink" xlink:type="simple" xlink:href="#%5FOdsOoxTemporal2.A1">Dangling</text:a></text:p></table:table-cell>
+              </table:table-row>
+              <table:table-row><table:table-cell office:value-type="float" office:value="2"/></table:table-row>
+            </table:table>
+            """;
+        using var input = SpreadsheetStyleTests.Package("", "", "<table:content-validations>" + definition
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table("<table:table-row>"
+                + SpreadsheetValidationTests.Cell + "</table:table-row>") + lookup);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var book = Read(zip, "xl/workbook.xml");
+        Assert.Equal(["Entry", "Lookup", "_OdsOoxTemporal3"], book.Descendants(S + "sheet").Select(sheet => (string?)sheet.Attribute("name")));
+        var source = Read(zip, "xl/worksheets/sheet2.xml");
+        Assert.Equal("'_OdsOoxTemporal2'!A1", (string?)Assert.Single(source.Descendants(S + "hyperlink")).Attribute("location"));
+        XNamespace excel = "http://schemas.microsoft.com/office/excel/2006/main";
+        var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(excel + "f"));
+        Assert.Contains("INDEX('_OdsOoxTemporal3'!$G$1:$G$48,0,1)", rule.Value);
+    }
+
+    [Fact]
+    public async Task CalcHiddenTransposeKeepsItsExistingListRule()
+    {
+        const string rule = """
+            <table:content-validation table:name="Rule" table:condition="of:cell-content-is-in-list(TRANSPOSE([$Lookup.$A$2:.$A$4]))"
+                table:display-list="no" table:base-cell-address="Entry.A1" table:allow-empty-cell="true">
+              <table:error-message table:display="true" table:message-type="stop"><text:p>Rejected</text:p></table:error-message>
+            </table:content-validation>
+            """;
+        const string lookup = """
+            <table:table table:name="Lookup"><table:table-row><table:table-cell office:value-type="float" office:value="2"/></table:table-row></table:table>
+            """;
+        using var input = SpreadsheetStyleTests.Package("", "", "<table:content-validations>" + rule
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table("<table:table-row>"
+                + SpreadsheetValidationTests.Cell + "</table:table-row>") + lookup);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            Assert.Equal(2, Read(zip, "xl/workbook.xml").Descendants(S + "sheet").Count());
+            Assert.Equal("list", (string?)SpreadsheetValidationTests.Single(zip).Attribute("type"));
+        });
+    }
+
     internal static string Rule(string condition, string attributes, string children) =>
         "<table:content-validation table:name=\"Rule\" table:condition=\"" + SecurityElement.Escape(condition)
             .Replace("\r", "&#xD;", StringComparison.Ordinal).Replace("\n", "&#xA;", StringComparison.Ordinal).Replace("\t", "&#x9;", StringComparison.Ordinal)

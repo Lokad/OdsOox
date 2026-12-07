@@ -31,6 +31,7 @@ internal sealed record ValidationMessage(bool Display, string Title, string Text
 internal sealed record ValidationRule(ValidationCondition? Condition, bool AllowEmpty, ValidationMessage? Help, ValidationMessage? Error, bool ShowList)
 {
     public bool RequiresFixedProjection { get; init; }
+    public TypedForeignValidationVector? TypedForeignVector { get; init; }
 }
 
 // Definitions precede tables in ODF. Native references remain live; source cells
@@ -93,6 +94,8 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var allowEmpty = Boolean(reader.GetAttribute("allow-empty-cell", Table), true);
         var displayList = reader.GetAttribute("display-list", Table)?.Trim();
         var condition = Compile(source, basis, reader, allowEmpty, displayList);
+        var typedForeignVector = calcProducer && allowEmpty && displayList == "no" && !formulas.UsesR1C1StringReferences
+            && IsDirectTypedListCondition(source);
         // Calc writes "no" for a hidden dropdown, including in its ODF 1.3 save.
         var requiresFixedProjection = false;
         if (displayList == "none" && allowEmpty && condition?.First is ReferencedValidationOperand
@@ -149,7 +152,11 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         }
         Retain(name.Length + (long)OperandLength(condition?.First) + OperandLength(condition?.Second));
         rules.Add(name, new(condition, allowEmpty, help, error, displayList != "none")
-        { RequiresFixedProjection = requiresFixedProjection });
+        {
+            RequiresFixedProjection = requiresFixedProjection,
+            TypedForeignVector = typedForeignVector && error is { Display: true, Style: "stop" }
+                ? ReadTypedForeignVector(condition, basis) : null
+        });
 
         bool CanSeparateForeignEmptySlots(string? sourceSheet)
             => sourceSheet is not null && !formulas.UsesR1C1StringReferences
@@ -175,7 +182,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             if (reader.LookupNamespace(expression[..colon].ToString()) != OpenFormula.Namespace) { return Unsupported(); }
             expression = expression[(colon + 1)..].Trim();
         }
-        if (SpreadsheetConditionSyntax.Take(ref expression, "cell-content-is-in-list("))
+        if (SpreadsheetConditionSyntax.Take(ref expression, ListCondition))
         {
             return CompileList(expression, basis, allowEmpty, calcProducer && displayList == "no",
                 calcProducer && displayList == "none" && allowEmpty);
