@@ -125,6 +125,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private bool reportedLinearEllipseGradient;
     private bool reportedNamedCellWeightInheritance;
     private bool reportedNamedNumberPictureInheritance;
+    private bool reportedNamedNumberScriptFonts;
     private readonly IMemoryReservation reservation;
     private readonly Dictionary<StyleKey, Definition> definitions = [];
     private bool defaultHasActiveRasterColor;
@@ -466,9 +467,10 @@ internal sealed class SpreadsheetStyles : IDisposable
         var declared = definition.Declared ?? throw new InvalidOperationException("Resolve declared style properties before use.");
         declared = declared with { Font = declared.Font.ForBinding() };
         var format = InternFormat(patch, basis ?? 0, definition == calcDefaultFontOwner);
+        var authored = definition.Patch.Font;
         var namedNumberFont = calcDefaultFontOwner is not null && definition.NamedId is > 0
-            && definition.Parent == "Default" && !definition.Patch.Font.HasScriptProfiles
-            && CompleteWesternFont(definition.Patch.Font.Latin);
+            && definition.Parent == "Default" && CompleteFont(authored.Latin)
+            && (!authored.HasScriptProfiles || CompleteFont(authored.Asian) && CompleteFont(authored.Complex));
         id = new(bindings.Intern(new(declared, format, basis, Conditions.HasMaps(key) ? key : null, namedNumberFont)));
         Retain(0);
         cellIds.Add(key, id);
@@ -493,7 +495,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     {
         var binding = bindings.Values[row.Id];
         if (!calcProducer || binding.NamedBase is not { } basis || basis == 0) { return format; }
-        return CompleteWesternFont(binding.Declared.Font.Latin) ? UseNamedFont(basis, format) : format;
+        return CompleteFont(binding.Declared.Font.Latin) ? UseNamedFont(basis, format) : format;
     }
 
     public int ExplicitNamedNumberFont(CellStyleReference style, int format)
@@ -501,7 +503,19 @@ internal sealed class SpreadsheetStyles : IDisposable
         var binding = bindings.Values[style.Id];
         if (binding is not { NamedNumberFont: true, NamedBase: { } basis }) { return format; }
         var number = formats.Values[format].NumberFormat;
-        if (number is null) { return UseNamedFont(basis, format); }
+        var declared = binding.Declared.Font;
+        if (number is null)
+        {
+            if (!declared.HasScriptProfiles) { return UseNamedFont(basis, format); }
+            var generalFont = UseNamedFont(basis, format);
+            if (generalFont != format && !reportedNamedNumberScriptFonts)
+            {
+                context.Unsupported("The General number keeps its editable Western font, but the Asian and complex fonts of the named cell style cannot remain independently editable in XLSX.");
+                reportedNamedNumberScriptFonts = true;
+            }
+            return generalFont;
+        }
+        if (declared.HasScriptProfiles) { return format; }
         var owner = formats.Values[namedStyles[basis].Format];
         if (binding.Declared.DataStyle is null || number != owner.NumberFormat
             || number is not { Id: >= 164, Kind: NumberFormatKind.Number, TextAffixes: null })
@@ -520,7 +534,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         return inherited;
     }
 
-    private static bool CompleteWesternFont(FontProfile font) => (font.Name is not null || font.Alias is not null)
+    private static bool CompleteFont(FontProfile font) => (font.Name is not null || font.Alias is not null)
         && font.Size is not null && font.Bold is not null && font.Italic is not null;
 
     private int UseNamedFont(int basis, int format)
