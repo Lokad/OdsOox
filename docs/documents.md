@@ -47,7 +47,7 @@ are accepted. Code, bindings and unknown registry content need loss permission.
 
 | Setting | Mapping and limits |
 | --- | --- |
-| `GutterAtTop`, `PrinterIndependentLayout` | Top gutters default to zero width. `disabled` uses printer metrics and `high-resolution` uses device independence. `low-resolution` uses device independence with a warning. |
+| `PrinterIndependentLayout` | `disabled` uses printer metrics. `high-resolution` uses device independence, as does `low-resolution` with a warning. |
 | Printer defaults | Empty `PrinterName`, `PrinterSetup`, `PrintFaxName`. Enable `AllowPrintJobCancel`, `PrintTables`, `PrintLeftPages` and `PrintRightPages`. Disable `PrinterPaperFromSetup`, `PrintPaperFromSetup`, `PrintReversed`, `PrintProspect` and `PrintProspectRTL`. Other values need loss permission. |
 | `PrintDrawings`, `PrintGraphics`, `PrintAnnotationMode` | Later drawing alias wins. False needs loss permission and keeps objects editable. Annotation modes 0–3 are inactive without comments. Other values or comments need permission and use Word markup preferences. |
 | `PrintHiddenText`, `PrintEmptyPages` | False hidden printing and true blank-page printing use native defaults. Hidden printing with relevant styles/fields or suppressing parity/restart blanks needs loss permission. |
@@ -62,7 +62,7 @@ are accepted. Code, bindings and unknown registry content need loss permission.
 | --- | --- |
 | Floating frames, `UseFormerObjectPositioning` | Legacy modes shift the origin and mode 15 keeps it. False uses modern spacing. Offset mismatches, negative paragraph offsets under mode 15 wrapping, conflicts beside wrapped frames/tables and legacy positioning from paragraph tops/middles need loss permission. |
 | `ConsiderTextWrapOnObjPos`, `ForceTopAlignmentInCellWithFloatingAnchor` | Wrap influence is inactive inline or with unbounded wrap-through. With influence, mode 14 keeps confined paragraph-relative alignment in aligned body cells with square wrap, or wrap-through with the force flag on. With influence off or wrap-through, top-level tables use native flow-constrained placement. Outside overlaps, incompatible modes and mode 15 conflicts need loss permission. Cell alignment survives. |
-| `UseFormerTextWrapping`, `SurroundTextWrapSmall` | Legacy floating wraps need loss permission and use native wrapping. The second flag applies only to floating dynamic wrap. Nonnegative `style:wrap-dynamic-threshold` requires `style:wrap="dynamic"`. Dynamic wrap uses two-sided square wrapping with permission. See [picture wrapping](#pictures). |
+| `UseFormerTextWrapping` | Legacy floating wraps use native wrapping with loss permission. See [dynamic picture wrapping](#pictures). |
 | `MsWordCompMinLineHeightByFly`, `ClipAsCharacterAnchoredWriterFlyFrames`, `ClippedPictures` | Inline drawings use native line height with permission. Element anchors win. Still images and inline pictures preserve native dimensions. Inline frames with clipping preserve widths with permission. Possible floating animations or placeholders need permission. |
 | `DoNotCaptureDrawObjsOnPage`, `DisableOffPagePositioning` | Capture is inactive inline and for page anchors. Omission enables capture with declared wrap influence or in LibreOffice files without configuration. Other Writer configurations default to unbounded placement. The second flag keeps free wrap-through body offsets. Capture after edits, constrained page positions, unconstrained character origins, unqualified stories and unbounded mode 15 cell anchors need loss permission. |
 | `BackgroundParaOverDrawings`, `SubtractFlysAnchoredAtFlys`, `PaintHellOverHeaderFooter` | True background shading uses Word paint order. False or absent over behind-text drawings needs permission. Cells receive table/row fills. Floating clipping or frames outside ordinary inline body content need permission, as do behind-text drawings with populated active header/footer stories. |
@@ -432,9 +432,12 @@ Direct unparented watermark styles on fixed ungrouped paragraph-anchored body pi
 editable brightness/contrast with permission. They need opaque 8-bit RGB PNG without ancillary
 chunks, interlace, crop, transform or conflicting effects.
 
-External/base64 media, picture text, frame objects, conditional mirrors and dynamic wrap need
-permission. Missing dimensions can use PNG/JFIF density or 96 dpi and intrinsic ratio. SVG-only
-frames without both dimensions are omitted. EXIF orientation and color management are unsupported.
+Floating dynamic wrap uses two-sided square wrapping with loss permission. Only this wrap uses
+`SurroundTextWrapSmall`. A nonnegative `style:wrap-dynamic-threshold` requires `style:wrap="dynamic"`.
+
+External/base64 media, picture text, frame objects and conditional mirrors need permission.
+Missing dimensions can use PNG/JFIF density or 96 dpi and intrinsic ratio. SVG-only frames
+without both dimensions are omitted. EXIF orientation and color management are unsupported.
 
 ### Shapes and text frames
 
@@ -525,14 +528,15 @@ direct breaks or sections.
 Mirroring swaps margins/gutters on even pages. Mixed policies use the first, and mirrored top
 gutters fold into the top margin, with warnings. Separate gutters preserve body area and columns.
 `style:margin-gutter` and `loext:margin-gutter` inherit or reset at zero. `GutterAtTop` overrides
-binding side. Gutters must fit the binding margin and be nonnegative. Geometry uses the 22-inch/twip
-limits. Negative margins reset with warnings. Unsupported flow needs permission.
+binding side. Top gutters default to zero width. Gutters must fit the binding margin and be
+nonnegative. Geometry uses the 22-inch/twip limits. Negative margins reset with warnings.
+Unsupported flow needs permission.
 
-Insets include strokes and padding. Native strokes include solid, dashed, dotted and
-[supported double borders](#character-and-paragraph-formatting). Word uses one offset origin, text
-or page. Incompatible offsets and unequal mirrored horizontal insets need permission, retaining
-exact body insets. Black lower-right shadows need equal offsets matching strokes within half a
-twip. Other shadows need permission. Inset from an omitted single unblurred shadow survives.
+Insets include strokes and padding. Page borders use the [paragraph stroke palette](#character-and-paragraph-formatting).
+Word uses one offset origin, text or page. Incompatible offsets and unequal mirrored horizontal
+insets need permission, retaining exact body insets. Black lower-right shadows need equal offsets
+matching strokes within half a twip.
+Other shadows need permission. Inset from an omitted single unblurred shadow survives.
 
 #### Columns, sections and protection
 

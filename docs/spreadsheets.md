@@ -489,7 +489,7 @@ require loss permission. Excel can reject numeric text like `1E308`.
 | Function | Inputs and evaluation |
 | --- | --- |
 | `FVSCHEDULE` | Scalar rates, constant arrays, areas, intersections and `INDEX`. Ranges and arrays skip text, coerce logicals and give `#VALUE!` for errors. Scalars coerce numerically and propagate errors. Bare names, unreduced computed areas and unions need loss permission. |
-| `IRR` | Skips blanks and text. Areas, named sequences and `INDEX` allow up to 1,048,576 cells. A one-cell name gives `#VALUE!`. The guess selects the root in up to 20 Newton steps. Non-convergence gives `#NUM!`. Mapping saved `Err:523` to `#NUM!` needs loss permission. |
+| `IRR` | Skips blanks and text. Areas, named sequences and `INDEX` allow up to 1,048,576 cells. A one-cell name gives `#VALUE!`. The guess selects the root, with up to 20 iterations. Non-convergence gives `#NUM!`. Mapping saved `Err:523` to `#NUM!` needs loss permission. |
 | `MIRR` | Accepts arithmetic on literal arrays and counts zero and logicals as periods. Errors propagate. A missing sign gives `#VALUE!`. Undefined discounts or fractional powers of negative ratios give `#NUM!`. Conditional or computed worksheet areas need loss permission. |
 | `NPV` | Discounts from period one. Areas read by row and skip blanks and text. Constant arrays read by column and require numbers or logicals, each taking one period, including zero and false. Missing scalars count as zero and scalar text gives `#VALUE!`. Named areas and `INDEX` over explicit areas allow 1,048,576 cells. Larger explicit areas and computed-area intersections need loss permission. |
 | `XNPV` | Needs equal schedule lengths and at least two pairs. Text and blanks count as zero and logicals as 0/1. Rate errors propagate. Invalid schedules or discounts give `#VALUE!`. |
@@ -499,9 +499,9 @@ require loss permission. Excel can reject numeric text like `1E308`.
 dates, the first date and a 365-day year. Multi-sheet areas and unions need loss
 permission in `IRR`, `NPV`, `XNPV` and `XIRR`.
 
-Recalculation uses `LET`, `SEQUENCE` and `FILTER` for `IRR` and `NPV`, also
-`HSTACK` for `NPV`, and `LET` and `SEQUENCE` for `XNPV`. Excel uses `REDUCE`
-and `LAMBDA` for `RATE` and the `XIRR` retry grid. Pinned Calc uses native iteration.
+Recalculation needs `LET`, `SEQUENCE` and `FILTER` for `IRR` and `NPV`, plus
+`HSTACK` for `NPV`. `XNPV` needs `LET` and `SEQUENCE`. Excel uses `REDUCE`
+and `LAMBDA` for `RATE` and `XIRR`. Calc recalculates these two natively.
 
 ### Scalar and text functions
 
@@ -552,11 +552,11 @@ eligible `TEXTJOIN` first and accept the same fallbacks. A direct local fallback
 cell requires loss permission because deletion and reopening can change its type.
 The combined formula limit is 8,192 characters.
 
-`CONCAT` reads rows in order and accepts omissions as empty text and more than
-253 arguments. Editors control coercion and text length. Generated `LET` preserves
-operand order in `CONCAT`, `TEXTJOIN` and `CONCATENATE`. Conditional character
-offsets, joins and reductions such as `SUM(LEN(...), LEN(...))` can share a scope.
-`EXACT` returns an editable logical result.
+`CONCAT` reads rows in order, treats omissions as empty text and accepts more than
+253 arguments. `CONCAT`, `TEXTJOIN` and `CONCATENATE` preserve operand order. Editors
+control coercion and text length. Eligible conditional character offsets, joins and
+reductions such as `SUM(LEN(...), LEN(...))` stay live in one formula. `EXACT` returns
+an editable logical result.
 
 `ORG.LIBREOFFICE.REGEX` keeps worksheet text and match positions editable.
 General patterns use Microsoft 365 regex in Excel. Supported syntax includes
@@ -954,15 +954,14 @@ The live `PROB`, `TREND`, `GROWTH`, `LINEST` and `LOGEST` profiles below need lo
 | `TREND`, `GROWTH` | One native prediction from a local cell or number over two equal-height local columns, or an authored array over direct local ranges. Each observation gives one result. One predictor accepts independent prediction row/column orientation and uses `1..n` if omitted. Multiple predictors need a training rectangle matching response length and a prediction rectangle with the same predictor count (up to 64). Omitted prediction points reuse the training predictor and extent. Intercept is omitted or a logical literal. Singular fits can differ. Excel can give `#VALUE!` for logical/error inputs and keeps `#REF!` for deleted training or prediction ranges. On reopening ODS, Calc can give `Err:502` for deleted training or cross-axis/multipredictor prediction ranges and `Err:504` for deleted training in a vector fit. |
 | `LINEST`, `LOGEST` | Authored coefficient row or exact five-row statistics block with `TRUE()`. Up to 64 slopes or exponential bases in reverse predictor order, then the constant. A direct local response row/column and predictor rectangle match observation counts on that axis. Omitted/empty predictor uses `1..n`. Intercept accepts logical literals and defaults to `TRUE()`. Fit and deleted-range errors vary by editor. |
 | `TTEST`, `COM.MICROSOFT.T.TEST` | One- or two-tailed paired, pooled or Welch tests with approximate floor for scalar selectors. Unpaired shapes may differ. Matching paired ranges skip pairs with a missing member, including partner errors. |
-| `FTEST`, `COM.MICROSOFT.F.TEST` | Two-tailed equal-variance test over independently shaped rectangles. Each sample needs ≥2 values and positive variance, or `#VALUE!`. Variance overflow gives `#NUM!`. Scaling retains subnormal variances. |
-| `LEGACY.CHITEST`, `COM.MICROSOFT.CHISQ.TEST` | Right-tail test over matching actual/expected rectangles. Shape sets degrees of freedom. Skip pairs with a blank member. Text gives `#VALUE!`, zero expected gives `#DIV/0!`, and logicals count as 1/0. Scaling handles subnormal squared differences and expected literals. Finite statistics give zero on probability underflow. |
+| `FTEST`, `COM.MICROSOFT.F.TEST` | Two-tailed equal-variance test over independently shaped rectangles. Each sample needs ≥2 values and positive variance, or `#VALUE!`. Subnormal variances survive, and variance overflow gives `#NUM!`. |
+| `LEGACY.CHITEST`, `COM.MICROSOFT.CHISQ.TEST` | Right-tail test over matching actual/expected rectangles. Shape sets degrees of freedom. Skip pairs with a blank member. Text gives `#VALUE!`, zero expected gives `#DIV/0!`, and logicals count as 1/0. Handles subnormal squared differences and expected literals. Finite statistics give zero on probability underflow. |
 | `ZTEST`, `COM.MICROSOFT.Z.TEST` | One-sided upper tail, ≥2 numbers counting every union occurrence. Omitted population deviation uses the positive sample estimate. Empty/nonpositive supplied deviation gives `#VALUE!`. Direct and absolute named spans follow sheet insertion/removal. Excel needs three-dimensional `HSTACK`. |
 
-T, F and Z tests skip text and blanks and count logicals as 1/0. In Z tests, scaling
-protects mean and variance, direct upper-tail evaluation retains small probabilities
-and exact signed accumulation keeps cancellation remainders with a small supplied
-deviation. Array and formula limits can force scaled summation. Calc uses ranked
-retrieval. Excel rounds subnormal worksheet values to zero.
+T, F and Z tests skip text and blanks and count logicals as 1/0. Z tests preserve
+mean and variance for wide values, small upper-tail probabilities and cancellation
+remainders with small supplied deviations. Array or formula limits can change
+rounding. Excel rounds subnormal worksheet values to zero.
 
 ### Calendar and duration formulas
 
@@ -1024,10 +1023,9 @@ Week functions floor serials even at extreme values and truncate modes.
 ISO years 0001–9999 use Gregorian rules. Year ends, mode 150 and extreme
 serials can vary by editor.
 
-Direct generated date/day-count operands share `LET` within formula
-limits. Larger scopes stay separate. Scalar-predicate `IF` evaluates
-only the selected arm. Calc can import empty text as blank or reject
-nested `LET`.
+Eligible date and day-count operands stay live together within formula limits.
+Scalar-predicate `IF` evaluates only the selected arm. Calc can import empty text
+as blank or reject nested `LET`.
 
 ### Criteria and lookup formulas
 
@@ -1108,12 +1106,11 @@ separators and an ungrouped signed decimal of up to 15 ASCII digits. With a nume
 quoted literal and one or two ordered thresholds, unequal bounded direct multi-cell areas recover
 when they align, including wildcard edits and sheet renames in Excel.
 
-Live Calc reductions skip blanks/text and count logicals as 1/0. Separate
-value areas propagate the first selected error in column order even after
-shrinking to a row. Sums and averages use compensated accumulation. Empty
-matches give zero for sum/extrema or `#DIV/0!` for averages. Single-criterion
-and aligned reductions cap each area at 1,048,576 positions, with
-`#VALUE!` after excess growth.
+Live Calc reductions skip blanks and text and count logicals as 1/0. Separate value
+areas propagate the first selected error in column order, even after shrinking to a row.
+Sums and averages limit accumulated rounding. No match gives zero for sums and extrema or `#DIV/0!`
+for averages. Single-criterion and aligned reductions give `#VALUE!` above 1,048,576
+positions per area.
 
 Sums, averages and extrema check thresholds before their missing ranges,
 in reverse criteria order. One ordered threshold error precedes unequal
@@ -1383,11 +1380,11 @@ content require loss permission.
 
 | Plot | Data and editable features |
 | --- | --- |
-| Bars and columns | Equal categories/values. Automatic orientation and cluster, stack or percent stack (percent takes precedence). Local gap 0–500% (default 100%) and overlap −100% to 100%. Blanks leave gaps. Negatives keep series paint (default light blue/black). Rectangular category levels need one value direction and equal counts. Automatic linked clusters with default spacing support one series per axis, shared text/date categories, primary first, overlapping independent scales and a hidden date mirror. Captions use worksheet or fixed date formats. Layout and titles affect ticks. Mixed units, authored side-by-side separation and other dual axes require loss permission. |
+| Bars and columns | Equal categories/values. Automatic orientation and cluster, stack or percent stack (percent takes precedence). Local gap 0–500% (default 100%) and overlap −100% to 100%. Blanks leave gaps. Negatives keep series paint (default light blue/black). Rectangular category levels need one value direction and equal counts. Automatic linked clusters with default spacing accept shared text or [date categories](#axes-and-layout), one series per overlapping independent scale, primary first. Layout and titles affect ticks. Authored side-by-side separation and other dual axes require loss permission. |
 | Areas | Categories at ticks, solid paint and outline, overlap, stack or percent stack. Blanks default to zero, with gaps allowed for overlap. Local blanks and all-zero categories plot at zero. Local row stacks need `chart:treat-empty-cells="use-zero"`. Rotation, stack gaps and spanning blanks require loss permission. |
 | Lines and XY scatter | Unequal lengths and unstacked gaps, spans or zeros. Lines can number categories and default to gaps. Scatter defaults to spans, numeric axes and separate X/Y ranges, with optional X reuse. Two linked scatter series on separate value axes can share X or use one X per Y independently. Automatic layout hides X. A visible forward linear X can have automatic or fixed bounds/major spacing. Forward base-10 log X requires fixed positive bounds and automatic spacing. |
-| Linked lines | Automatic unstacked lines can use two value axes and one shared equal-length category range with a hidden mirror, primary first. Fixed linked-date ticks need matching units. Mixed units and independently visible category axes require loss permission. Single-scale cubic splines keep the calendar axis with loss permission if bounds/minor spacing are automatic and major spacing is whole years or matching explicit day/month units. Smoothing is approximate and Calc can clip crowded dates. Stacks need `chart:treat-empty-cells="use-zero"`. Lossy mapping converts other stack policies to zero and rotates lines to horizontal categories. |
-| Columns with lines | Clustered or stacked columns then ordinary lines keep ranges, paint and markers. Automatic clusters/straight lines share editable linked dates on one value axis or one primary column and one secondary line with a hidden category mirror. Fixed intervals use matching date units. Secondary scale, ticks, title and format stay independent. Both axes can share equal, one-direction rectangular category levels. Hierarchical stacks, horizontal plots, percent stacks and interleaving are omitted with loss permission. |
+| Linked lines | Automatic unstacked lines can use two value axes, primary first. See [shared categories and cubic splines](#axes-and-layout). Stacks need `chart:treat-empty-cells="use-zero"`. Lossy mapping converts other stack policies to zero and rotates lines to horizontal categories. |
+| Columns with lines | Clustered or stacked columns then ordinary lines keep ranges, paint and markers. With [linked dates](#axes-and-layout), automatic clusters and straight lines use one value axis or one primary column and one secondary line on separate axes. Secondary scale, ticks, title and format stay independent. Both axes can share equal, one-direction rectangular category levels. Hierarchical stacks, horizontal plots, percent stacks and interleaving are omitted with loss permission. |
 | Local columns with lines | Automatic clusters followed by lines keep editable column-oriented data, scales and formats. Solid or qualified dashed lines keep matching-fill square/diamond markers with editor outlines, including one point shape/size override with series paint per line. Explicit gaps preserve blank points or series. One rectangular dash can keep width-relative length and spacing with loss permission for shared preset edits. |
 | Radar | Equal categories/values, solid outlines, fill/opacity, marker and point overrides, and independent directions. Blanks can leave gaps, plot as zero or span. Stacks and axis titles require loss permission. |
 | 2-D bubbles | Equal X/Y/size ranges, with a point only when coordinates are present and size is positive. Series can reuse the first domains. Solid fills and outlines. Automatic local column tables allow independent ranges with at least one number each. Numeric blanks and nonpositive sizes remain editable. Titles use size columns. One of two local Y ranges may be wholly blank if its X/size are complete and the other series plots a point. Excel keeps blank slots on reopen and can save `#N/A` after Y array reassignment. Title-only labels can sit above or at bubble center. Other fields, captions, positions, paint, categories and blank policies require loss permission. |
@@ -1444,10 +1441,25 @@ offsets on the outer ring.
 | Axis setting | Support and limits |
 | --- | --- |
 | Scales and crossings | Cartesian direction and start/end/numeric crossings. Editors can clip crossings. Linear and base-10 log accept independent finite endpoints (including fractional percentages), with omitted bounds automatic. Loss permission for nonfinite or unordered endpoints, nonpositive log endpoints and numeric category scaling. |
-| Formats | Local number/currency/percent or worksheet-linked. Linked percent scales use the plot. Automatic linked clustered columns and unstacked straight lines without trends keep source-linked Calc dates with equal ranges. Calc can detach the link on save while keeping ranges and formats. Qualified single-scale lines/clusters use automatic or positive whole day/month/year intervals and preserve years. Qualified single-scale lines and dual-scale clusters can fix either bound to a whole default-calendar date from March 1900. Other bounds, units, category or temporal formats and incompatible fixed-to-linked changes need loss permission. |
+| Formats | Local number, currency or percent formats, or worksheet-linked formats. Linked percent scales use the plot. |
 | Labels | Near-axis or outside either perpendicular endpoint, including reversed axes. Hidden by default on bars/columns. `near-axis-other-side` uses the usual side and hidden labels drop alternate positions with loss permission. Hidden orientation survives. Whole turns normalize. ±90° round to 1/60000°, larger rotations fall back with loss permission. Stacked labels preserve direction and need loss permission for nonzero rotation. |
 | Grids and ticks | Major/minor grids keep solid RGB, width, opacity and no stroke. Ticks can face in/out, cross or be absent. Scatter keeps both major grids. With loss permission dashes become solid and detached ticks move to the axis. Fixed-major linear axes resolve the Calc divisor to a fixed minor interval, which survives major edits. Divisors with automatic major or fixed category/log intervals use automatic spacing with loss permission. |
 | Layout | Complete in-viewport manual rectangle or automatic layout, which ignores cached geometry and requires loss permission for partial/out-of-viewport rectangles. Inner `chart:coordinate-region` overrides outer `chart:plot-area`. Drawing anchors survive. |
+
+Dual-scale linked lines and calendar plots share one equal-length category range and a hidden
+mirror. Linked lines with independently visible category axes need loss permission.
+Automatic linked column clusters and unstacked straight lines without trends keep source-linked
+Calc dates over equal ranges. Cluster captions use worksheet or fixed date formats. Calc can
+detach links on save while keeping ranges and formats.
+
+Single-scale lines and clusters use automatic or positive whole day, month or year intervals.
+Fixed intervals use matching units. Qualified single-scale lines and dual-scale clusters can fix either
+bound to a whole default-calendar date from March 1900. Other bounds, units, category or
+temporal formats and incompatible fixed-to-linked changes need loss permission.
+
+Cubic lines keep a date axis with loss permission on one scale, with automatic bounds and minor
+spacing. Major intervals use whole years or whole days or months with matching explicit base and
+major units. Calc can clip crowded dates. Smoothing is approximate.
 
 #### Legends
 
