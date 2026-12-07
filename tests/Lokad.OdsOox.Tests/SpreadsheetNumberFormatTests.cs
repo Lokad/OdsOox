@@ -1453,6 +1453,41 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData(true, true, "cs", "CZ", "0", true, " ", "-", null, false, false, true)]
+    [InlineData(false, false, "cs", "CZ", "0", true, " ", "-", null, true, true, true)]
+    [InlineData(true, true, "cs", "CZ", "2", true, " ", "-", null, false, false, true)]
+    [InlineData(false, false, "cs", "CZ", "2", true, " ", "-", null, true, true, true)]
+    [InlineData(true, true, "cs", "CZ", "0", false, " ", "-", null, false, false, true)]
+    [InlineData(false, false, "cs", "CZ", "0", false, " ", "-", null, true, true, true)]
+    [InlineData(true, true, "cs", "CZ", "2", false, " ", "-", null, false, false, true)]
+    [InlineData(false, false, "cs", "CZ", "2", false, " ", "-", null, true, true, true)]
+    [InlineData(false, false, "sk", "SK", "2", true, " ", "-", null, true, true, false)]
+    [InlineData(true, false, "cs", "CZ", "2", true, " ", "-", null, true, true, false)]
+    [InlineData(false, false, "cs", "CZ", "2", true, " ", null, "-", true, true, false)]
+    [InlineData(false, false, "cs", "CZ", "2", true, "\u00a0", "-", null, true, true, false)]
+    [InlineData(false, false, "cs", "CZ", "3", true, " ", "-", null, true, true, false)]
+    [InlineData(true, true, "cs", "CZ", "0", true, " ", "-", null, true, false, false)]
+    public Task CzechKorunaKeepsSpacedSuffixAndSignedAmount(bool positiveGrouped, bool negativeGrouped,
+        string negativeLanguage, string negativeCountry, string precision, bool red, string space,
+        string? negativePrefix, string? negativeSuffix, bool positiveNamed, bool negativeNamed, bool qualified)
+    {
+        const string suffix = @"\ [$Kč-405]";
+        var amount = (positiveGrouped ? "#,##0" : "0") + (precision == "2" ? ".00" : "") + suffix;
+        var separator = qualified ? (positiveGrouped, precision) switch
+        {
+            (true, "0") => "grouping separator",
+            (false, "2") => "decimal separator",
+            (true, "2") => "grouping and decimal separators",
+            _ => null
+        } : null;
+        return AssertCurrencySignPair("cs", "CZ", "CZK", precision, positiveGrouped, negativeGrouped, "CZ", "Kč",
+            negativeLanguage, negativeCountry, "Kč", red, qualified ? $"{amount};{(red ? "[RED]" : "")}\\-{amount}" : null,
+            (space, space, null), true,
+            separator is null ? null : $"Spreadsheet editors can use their configured {separator} in this Czech koruna sign picture.",
+            (positiveNamed, negativeNamed), (negativePrefix, negativeSuffix));
+    }
+
+    [Theory]
     [InlineData(" ", 0, "fr", "FR", "€", true)]
     [InlineData("\u00a0", 0, "fr", "FR", "€", false)]
     [InlineData("", 0, "fr", "FR", "€", false)]
