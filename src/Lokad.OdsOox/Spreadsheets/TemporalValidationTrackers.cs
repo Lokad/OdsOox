@@ -280,10 +280,11 @@ internal sealed partial class SpreadsheetValidations
             var width = binding.LastColumn - binding.FirstColumn;
             var firstColumn = first.Offset.Column;
             var secondColumn = second.Offset.Column;
-            var singleColumnOpposed = condition.Operator == "notBetween" && binding.FirstRow < binding.LastRow
-                && AreOpposedSameRowBounds(first.Offset, second.Offset);
+            var singleColumnGroup = binding.FirstRow < binding.LastRow
+                && (defaultSameSideDate || condition.Operator == "notBetween"
+                    && AreOpposedSameRowBounds(first.Offset, second.Offset));
             // Each translated bound stays outside the group and the other bound band.
-            if (width == 0 && !singleColumnOpposed || Math.Abs(firstColumn) <= width || Math.Abs(secondColumn) <= width
+            if (width == 0 && !singleColumnGroup || Math.Abs(firstColumn) <= width || Math.Abs(secondColumn) <= width
                 || secondColumn - firstColumn <= width) { return null; }
         }
         var trackCalcCorners = calcProducer && SupportsDefaultCalendarA1TemporalTracker;

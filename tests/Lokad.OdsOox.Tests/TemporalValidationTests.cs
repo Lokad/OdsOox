@@ -1750,7 +1750,7 @@ public sealed class TemporalValidationTests
     [InlineData(".C6", ".G6", false, 1, false)]
     public Task Native1904SameRowDateExclusionTracksOnlyDisjointSameSideBands(string first, string second,
         bool allow, int width, bool tracked)
-        => VerifySameRowDateInterval(first, second, allow, width, tracked, exclusion: true, date1904: true);
+        => VerifySameRowDateInterval(first, second, allow, width, height: 2, tracked, exclusion: true, date1904: true);
 
     [Theory]
     [InlineData(".C6", ".G6", false, 3, true)]
@@ -1762,7 +1762,7 @@ public sealed class TemporalValidationTests
     [InlineData(".L6", ".P6", false, 2, true)]
     public Task Native1904SameRowDateInclusionTracksOnlyDisjointSameSideBands(string first, string second,
         bool allow, int width, bool tracked)
-        => VerifySameRowDateInterval(first, second, allow, width, tracked, exclusion: false, date1904: true);
+        => VerifySameRowDateInterval(first, second, allow, width, height: 2, tracked, exclusion: false, date1904: true);
 
     [Theory]
     [InlineData(".C6", ".G6", false, 3, false, true)]
@@ -1775,13 +1775,22 @@ public sealed class TemporalValidationTests
     [InlineData(".N6", ".R6", true, 3, true, true)]
     [InlineData(".E6", ".G6", false, 2, true, true)]
     [InlineData(".G6", ".H6", false, 3, false, false)]
-    [InlineData(".C6", ".G6", false, 1, true, false)]
+    [InlineData(".C6", ".G6", false, 1, true, true)]
     public Task DefaultCalendarSameRowDateIntervalsTrackOnlyDisjointSameSideBands(string first, string second,
         bool allow, int width, bool exclusion, bool tracked)
-        => VerifySameRowDateInterval(first, second, allow, width, tracked, exclusion, date1904: false);
+        => VerifySameRowDateInterval(first, second, allow, width, height: 2, tracked, exclusion, date1904: false);
+
+    [Theory]
+    [InlineData(".C6", ".G6", false, false, 2, true)]
+    [InlineData(".N6", ".R6", true, true, 3, true)]
+    [InlineData(".R6", ".N6", false, false, 3, true)]
+    [InlineData(".C6", ".G6", false, true, 1, false)]
+    public Task DefaultCalendarSameSideDateIntervalsTrackSingleColumnsWithMultipleRows(string first, string second,
+        bool allow, bool exclusion, int height, bool tracked)
+        => VerifySameRowDateInterval(first, second, allow, width: 1, height, tracked, exclusion, date1904: false);
 
     private static async Task VerifySameRowDateInterval(string first, string second,
-        bool allow, int width, bool tracked, bool exclusion, bool date1904)
+        bool allow, int width, int height, bool tracked, bool exclusion, bool date1904)
     {
         const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
         const string limitation = "Excel's validation decisions after edits to the rule or its bounds have not been qualified.";
@@ -1789,7 +1798,7 @@ public sealed class TemporalValidationTests
         var rule = Rule("Interval", "date", $"{expression}([{first}],[{second}])", allow ? "true" : "false", "Entry.J6");
         var rows = $"""
             <table:table-row table:number-rows-repeated="5"/>
-            <table:table-row table:number-rows-repeated="2">
+            <table:table-row table:number-rows-repeated="{height}">
               <table:table-cell table:number-columns-repeated="9"/>
               <table:table-cell table:number-columns-repeated="{width}" table:content-validation-name="Interval"/>
             </table:table-row>
@@ -1820,7 +1829,8 @@ public sealed class TemporalValidationTests
         Assert.Equal(date1904 ? "1" : "0", (string?)SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml")
             .Descendants(ns + "workbookPr").Single().Attribute("date1904"));
         var validation = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
-        Assert.Equal(width switch { 1 => "J6:J7", 2 => "J6:K7", _ => "J6:L7" }, (string?)validation.Attribute("sqref"));
+        var range = width == 1 && height == 1 ? "J6" : $"J6:{(char)('J' + width - 1)}{5 + height}";
+        Assert.Equal(range, (string?)validation.Attribute("sqref"));
         Assert.Equal("date", (string?)validation.Attribute("type"));
         Assert.Equal(exclusion ? "notBetween" : "between", (string?)validation.Attribute("operator"));
         Assert.Equal(allow ? "1" : "0", (string?)validation.Attribute("allowBlank"));
