@@ -1499,13 +1499,13 @@ and the line remains independent of the stack.
 
 | Data and area series | Value scales | Legend and blanks |
 | --- | --- | --- |
-| Worksheet text categories, one overlapping area | Shared automatic linear scale or a separate right axis for the line. Independent scales can be automatic or fixed from zero with a positive maximum and explicit major interval. | Explicit zero. Shared automatic scales support plain right or wide bottom legends. The two fixed scales also support painted legends at those docks. |
+| Worksheet text categories, one overlapping area | Shared automatic linear scale or a separate right axis for the line. Independent scales can be automatic or fixed from zero with a positive maximum and explicit major interval. | Explicit zero. Shared automatic scales support plain right or wide bottom legends. Independent axes with at least one fixed scale also support painted legends at those docks. |
 | Worksheet categories, two or three stacked areas and one line | Shared automatic linear scale. Editors choose ranges and tick labels. | Automatic right or explicitly wide bottom legend. The areas stack with zero for blanks. |
 | Chart-local columns, one overlapping area and one line | Shared automatic scale. | Explicit zero. Area values must be complete. One interior Calc numeric blank in the line stays editable and plots at zero. |
 | Chart-local columns, two or three stacked areas and one line | Shared automatic scale, or fixed nonnegative bounds with automatic or explicit major spacing. With positive floors, crossings can stay at zero or move within the value range and to interior whole-category positions. With a fixed major interval and zero crossings, loss permission keeps the initial minor spacing. Later major edits can change the ratio. | Typed blanks stay editable and plot at zero, including endpoint categories blank in every series. Entire series may be blank if the chart contains at least one number. |
 
 In stacked combinations, right legends list areas in reverse band order, then the line.
-Wide bottom legends follow series order. Worksheet-linked stacks, overlapping combinations with two fixed scales, and both local combinations
+Wide bottom legends follow series order. Worksheet-linked stacks, overlapping combinations with at least one fixed scale, and both local combinations
 support these automatic docks with one explicit point size across scripts. They accept absent fill and
 outline, or solid fill with an opaque solid outline. Fill may be opaque or have 1–99%
 whole-percent opacity. Conflicting expansion direction needs loss permission. Replacing

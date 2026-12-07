@@ -254,7 +254,6 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [InlineData("fixed-translucent-bottom", true)]
     [InlineData("fixed-plain-right", true)]
     [InlineData("fixed-legend-height", false)]
-    [InlineData("right-automatic-painted", false)]
     [InlineData("right-floor", false)]
     [InlineData("wrong-axis", false)]
     public Task WorksheetAreaAndSecondaryLineKeepIndependentlyFixedZeroValueScales(string profile, bool supported)
@@ -262,6 +261,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
 
     [Theory]
     [InlineData("automatic", true)]
+    [InlineData("automatic-painted", false)]
     [InlineData("automatic-alternate-interval", false)]
     [InlineData("automatic-alternate-crossing", false)]
     public Task WorksheetAreaAndSecondaryLineKeepBothValueScalesAutomatic(string profile, bool supported)
@@ -270,6 +270,9 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [Theory]
     [InlineData("left-automatic", true)]
     [InlineData("right-automatic", true)]
+    [InlineData("right-automatic-painted", true)]
+    [InlineData("left-automatic-translucent-bottom", true)]
+    [InlineData("right-automatic-bold", false)]
     [InlineData("left-automatic-right-floor", false)]
     public Task WorksheetAreaAndSecondaryLineKeepOneFixedZeroValueScale(string profile, bool supported)
         => AssertWorksheetAreaLineValueAxesAsync(profile, supported);
@@ -279,8 +282,9 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
         var automaticPair = profile.StartsWith("automatic", StringComparison.Ordinal);
         var automaticLeft = automaticPair || profile.StartsWith("left-automatic", StringComparison.Ordinal);
         var automaticRight = automaticPair || profile.StartsWith("right-automatic", StringComparison.Ordinal);
-        var painted = profile is "fixed-painted-right" or "fixed-translucent-bottom" or "right-automatic-painted" or "fixed-legend-height";
-        var bottom = profile == "fixed-translucent-bottom";
+        var painted = profile is "fixed-painted-right" or "fixed-translucent-bottom" or "right-automatic-painted"
+            or "left-automatic-translucent-bottom" or "right-automatic-bold" or "automatic-painted" or "fixed-legend-height";
+        var bottom = profile.EndsWith("translucent-bottom", StringComparison.Ordinal);
         var usesLegend = painted || profile == "fixed-plain-right";
         using var source = await SpreadsheetChartTests.AlterAsync(zip =>
         {
@@ -325,11 +329,12 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                     paint.SetAttributeValue(Svg + "stroke-width", "0.055cm");
                     if (bottom) { paint.SetAttributeValue(Draw + "opacity", "37%"); }
                 }
+                var text = new XElement(Style + "text-properties", new XAttribute(fo + "font-size", "10pt"),
+                    new XAttribute(Style + "font-size-asian", "10pt"), new XAttribute(Style + "font-size-complex", "10pt"));
+                if (profile == "right-automatic-bold") { text.SetAttributeValue(fo + "font-weight", "bold"); }
                 chart.Descendants(Style + "style").First().AddBeforeSelf(new XElement(Style + "style",
                     new XAttribute(Style + "name", "FixedAxesLegend"), new XAttribute(Style + "family", "chart"),
-                    new XElement(Style + "chart-properties", new XAttribute(Chart + "auto-position", "true")), paint,
-                    new XElement(Style + "text-properties", new XAttribute(fo + "font-size", "10pt"),
-                        new XAttribute(Style + "font-size-asian", "10pt"), new XAttribute(Style + "font-size-complex", "10pt"))));
+                    new XElement(Style + "chart-properties", new XAttribute(Chart + "auto-position", "true")), paint, text));
                 legend.SetAttributeValue(Chart + "legend-position", bottom ? "bottom" : "end");
                 legend.SetAttributeValue(Style + "legend-expansion", bottom ? "wide" : "high");
                 legend.SetAttributeValue(Chart + "style-name", "FixedAxesLegend");
@@ -433,7 +438,8 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             var expected = profile switch
             {
                 "wrong-axis" => "Mixed series",
-                "right-automatic-painted" or "fixed-legend-height" => "Unsupported XML attribute",
+                "automatic-painted" or "fixed-legend-height" => "Unsupported XML attribute",
+                "right-automatic-bold" => "This chart style property group is omitted",
                 _ => "The chart has an unsupported additional axis"
             };
             Assert.StartsWith(expected, diagnostic.Message, StringComparison.Ordinal);

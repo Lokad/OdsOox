@@ -1474,12 +1474,16 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
         var qualifiedWorksheetAreaLine = worksheetAreaLine && lineSeriesStart is { } firstWorksheetLine
             && SupportsAreaLineSeriesLayout(firstWorksheetLine) && HasAreaLineBindings();
-        var qualifiedFixedSecondaryAreaLine = qualifiedWorksheetAreaLine && grouping == ChartGrouping.Standard && secondarySeriesStart == 1
-            && HasFixedAreaLineValueScale(yAxis?.Style) && HasFixedAreaLineValueScale(secondaryYAxis?.Style)
+        var fixedPrimaryAreaLineScale = HasFixedAreaLineValueScale(yAxis?.Style);
+        var fixedSecondaryAreaLineScale = HasFixedAreaLineValueScale(secondaryYAxis?.Style);
+        var qualifiedIndependentAreaLineLegend = qualifiedWorksheetAreaLine && grouping == ChartGrouping.Standard && secondarySeriesStart == 1
+            && (fixedPrimaryAreaLineScale || fixedSecondaryAreaLineScale)
+            && (fixedPrimaryAreaLineScale || SupportsAutomaticAreaLineValueScale(yAxis?.Style))
+            && (fixedSecondaryAreaLineScale || SupportsAutomaticAreaLineValueScale(secondaryYAxis?.Style))
             && HasZeroAreaLineCrossing(xAxis?.Style) && HasZeroAreaLineCrossing(yAxis?.Style)
             && yAxis?.Style?.ShowLabels != false && secondaryYAxis?.Style is { ShowLabels: not false, Crossing.Kind: ChartCrossingKind.Maximum };
         var retainPaintedWorksheetAreaLineLegend = qualifiedWorksheetAreaLine
-            && (grouping == ChartGrouping.Stacked || qualifiedFixedSecondaryAreaLine) && HasDeferredWorksheetAreaLegendPaint();
+            && (grouping == ChartGrouping.Stacked || qualifiedIndependentAreaLineLegend) && HasDeferredWorksheetAreaLegendPaint();
         CompleteLegendPaint(retainPaintedWorksheetAreaLineLegend);
         var dualColumns = bars && secondarySeriesStart is not null && lineSeriesStart is null;
         var dateCategoryFormat = BindDateCategoryFormat();
@@ -1493,7 +1497,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
         var retainTransparentAreaLineLegend = transparentAreaLineLegend is not null
             && (chartLocal ? localArea && lineSeriesStart.HasValue && qualifiedLocalTable
-                : qualifiedFixedSecondaryAreaLine || worksheetAreaLine && secondaryYAxis is null
+                : qualifiedIndependentAreaLineLegend || worksheetAreaLine && secondaryYAxis is null
                     && (grouping == ChartGrouping.Standard
                         ? lineSeriesStart == 1 && SupportsAutomaticAreaLineValueScale(yAxis?.Style)
                         : grouping == ChartGrouping.Stacked && qualifiedWorksheetAreaLine));
@@ -1564,7 +1568,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             context.Unsupported(grouping == ChartGrouping.Stacked
                 ? "A stacked area and line chart requires automatic layout, two or three stacked areas followed by one straight line, shared worksheet text categories and an automatic shared value axis, zero display for blanks, and no series annotations. Automatic right or wide bottom legends need uniform font size and either no fill or outline or a solid fill and opaque solid outline. The chart is omitted."
-                : "An area and line chart requires automatic layout, one overlapping area followed by straight lines, equally sized worksheet ranges with shared text categories, zero display for blanks, and no series annotations. Multiple lines require one shared automatic value axis. For one line, each separate value axis must be automatic or fixed from zero with explicit major spacing. A shared automatic value axis supports a plain automatic right or wide bottom legend. Qualified independently fixed axes also support solid fill with an opaque solid outline in these docks. The chart is omitted.");
+                : "An area and line chart requires automatic layout, one overlapping area followed by straight lines, equally sized worksheet ranges with shared text categories, zero display for blanks, and no series annotations. Multiple lines require one shared automatic value axis. For one line, each separate value axis must be automatic or fixed from zero with explicit major spacing. A shared automatic value axis supports a plain automatic right or wide bottom legend. Qualified independent axes with at least one fixed scale also support solid fill with an opaque solid outline in these docks. The chart is omitted.");
             return null;
         }
         if (bubble && xAxis?.CategoriesSeen == true)
