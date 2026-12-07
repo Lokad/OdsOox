@@ -1642,8 +1642,9 @@ require loss permission. With multiple notes on a cell, only the first survives.
   set an opaque RGB color and regular weight while keeping the inherited face,
   size and italic. A separate interior span can turn off italic and keep the
   inherited bold and color. The two spans can occur in either order with plain
-  text before, between and after them. XLSX stores the continuation as run
-  formatting. New notes use destination defaults.
+  text before, between and after them. One soft break can sit inside a plain
+  inherited run. XLSX stores the continuation as run formatting. New notes use
+  destination defaults.
 
 ## Validation and filters
 

@@ -30,6 +30,23 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
             && font == (FontPatch.Empty with { Latin = FontProfile.Empty with { Bold = false }, Color = font.Color });
     }
 
+    private static bool HasContinuationText(ReadOnlySpan<char> body, IReadOnlyList<TextRun> runs, int? softBreak)
+    {
+        if (body.IndexOfAnyExceptInRange(' ', '~') < 0) { return true; }
+        if (softBreak is not int offset || offset < 0 || body[offset] != '\n'
+            || body[..offset].IndexOfAnyExceptInRange(' ', '~') >= 0
+            || body[(offset + 1)..].IndexOfAnyExceptInRange(' ', '~') >= 0)
+        { return false; }
+        // Keep a soft break inside inherited text, away from a styled run boundary.
+        foreach (var run in runs)
+        {
+            if (run.Font == FontPatch.Empty && run.Start < offset
+                && run.Start + run.Length > offset + 1)
+            { return true; }
+        }
+        return false;
+    }
+
     public async Task ReadAsync(XmlPart xml, SheetComments comments, int column, int row, int columns, int rows)
     {
         using var scratch = new RowBuffer(budget, context);
@@ -68,6 +85,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         string? author = null; string? alignment = null; var paragraphs = 0;
         var plainBody = false;
         var directOpaqueSpans = true;
+        int? softBreak = null;
         var depth = r.Depth;
         if (!r.IsEmptyElement)
         {
@@ -120,7 +138,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         var localReset = directOpaqueSpans && HasContinuationResets(runs);
         var continuationFont = plainBody && textStyle is null
             && (localReset || runs is [_, { Font: var continuation }] && continuation == FontPatch.Empty)
-            && body.AsSpan().IndexOfAnyExceptInRange(' ', '~') < 0
+            && HasContinuationText(body.AsSpan(), runs, softBreak)
             ? styles.CalcNoteContinuationFont(graphicName, runs[0].Font, graphic.TextOpaque is not false) : null;
         if (localReset && continuationFont is not { Color: not null, Latin: { Bold: true, Italic: true } })
         { continuationFont = null; }
@@ -275,7 +293,14 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
                     text.Spaces(count); xml.CheckAttributes((Text, "c")); await EmptyAsync().ConfigureAwait(false);
                 }
                 else if (xml.Is(Text, "tab") || xml.Is(Text, "line-break"))
-                { text.Append(xml.Is(Text, "tab") ? "\t" : "\n"); xml.CheckAttributes(); await EmptyAsync().ConfigureAwait(false); }
+                {
+                    var tab = xml.Is(Text, "tab");
+                    text.Append(tab ? "\t" : "\n");
+                    if (!tab)
+                    { softBreak = softBreak is null && r.Depth == paragraphDepth + 1 ? text.Length - 1 : -1; }
+                    xml.CheckAttributes();
+                    await EmptyAsync().ConfigureAwait(false);
+                }
                 else if (xml.Is(Text, "a"))
                 {
                     directOpaqueSpans = false;

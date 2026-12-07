@@ -454,6 +454,55 @@ public sealed class SpreadsheetCommentTests
         ReadNoteRun(runs[^1], "te", face, size, separated, separated, inheritedColor);
     }
 
+    [Theory]
+    [InlineData("a<text:line-break/>b", "a\nb", true)]
+    [InlineData("a</text:p><text:p>b", "a\nb", false)]
+    [InlineData("a<text:line-break/><text:line-break/>b", "a\n\nb", false)]
+    [InlineData("<text:line-break/>ab", "\nab", false)]
+    [InlineData("a<text:tab/>b", "a\tb", false)]
+    public async Task CalcNoteRetainsInheritedContinuationAcrossOneDirectInteriorSoftBreak(
+        string continuation, string storedText, bool retained)
+    {
+        const string draw = "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
+        var body = $"""<text:p><text:span text:style-name="Prefix">Native </text:span>{continuation}</text:p>""";
+        using var source = SpreadsheetStyleTests.Package("""
+            <office:styles>
+              <style:style style:name="Default" style:family="graphic"/>
+              <style:style style:name="Note" style:family="graphic" style:parent-style-name="Default">
+                <style:text-properties fo:font-family="'DejaVu Sans'" fo:font-size="14pt"/>
+              </style:style>
+            </office:styles>
+            """, """
+            <office:automatic-styles>
+              <style:style style:name="Caption" style:family="graphic" style:parent-style-name="Note"/>
+              <style:style style:name="Prefix" style:family="text">
+                <style:text-properties fo:font-family="'Liberation Sans'" fo:font-size="10pt"/>
+              </style:style>
+            </office:automatic-styles>
+            """, $$"""
+            <table:table table:name="Notes"><table:table-row>
+              <table:table-cell>{{Note(body, draw + " draw:style-name=\"Caption\"")}}</table:table-cell>
+            </table:table-row></table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        if (retained)
+        {
+            Assert.Equal("The inherited Western face and size are retained on the note continuation. Later edits to the named graphic style do not update this XLSX note.",
+                Assert.Single(sink.Diagnostics).Message);
+        }
+        else { Assert.Empty(sink.Diagnostics); }
+        output.Position = 0;
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Collection(Notes(zip).Descendants(S + "r"),
+            lead => ReadNoteRun(lead, "Native ", "Liberation Sans", "10", false, false, null),
+            suffix => ReadNoteRun(suffix, storedText, retained ? "DejaVu Sans" : "Arial", retained ? "14" : "10", false, false, null));
+    }
+
     private static void ReadNoteRun(XElement run, string text, string name, string size, bool bold, bool italic, string? color)
     {
         Assert.Equal(text, (string?)run.Element(S + "t"));
