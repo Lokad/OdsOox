@@ -46,7 +46,7 @@ internal sealed partial class OpenFormula
     }
 
     internal static (LookupRangeDefinition Range, DefinedOffsetAnchor? Alias, bool Selector)
-        LookupNamedExpression(string source, int start, CancellationToken cancellation)
+        LookupNamedExpression(string source, int start, bool calcProducer, CancellationToken cancellation)
     {
         var expression = UnwrapNamedExpression(source, start, cancellation);
         if (expression.IsEmpty) { return default; }
@@ -61,10 +61,10 @@ internal sealed partial class OpenFormula
         }
         if (source.Length <= MaxFormulaLength && IsReferenceSelector(function) && arguments.StartsWith('('))
         { return (default, null, true); }
-        return (default, ReadSimpleNameAlias(expression), false);
+        return (default, ReadSimpleNameAlias(expression, calcProducer), false);
     }
 
-    internal static IReadOnlyList<DefinedOffsetAnchor>? NamedReferenceSelector(string source, int start, CancellationToken cancellation)
+    internal static IReadOnlyList<DefinedOffsetAnchor>? NamedReferenceSelector(string source, int start, bool calcProducer, CancellationToken cancellation)
     {
         var expression = UnwrapNamedExpression(source, start, cancellation);
         List<DefinedOffsetAnchor> names = [];
@@ -105,7 +105,7 @@ internal sealed partial class OpenFormula
                 } while (true);
                 return hasReference && (index ? slot <= 3 : conditional ? slot == 2 : slot >= 1);
             }
-            if (ReadSimpleNameAlias(text) is not { } target) { return false; }
+            if (ReadSimpleNameAlias(text, calcProducer) is not { } target) { return false; }
             if (target.Sheet is null && text[0] != '$' && target.Name.LastIndexOf('.') is var dot && dot > 0
                 && ValidSheet(target.Name[..dot]) && IsName(target.Name[(dot + 1)..]))
             { target = new(target.Name[(dot + 1)..], target.Name[..dot]); }
@@ -179,7 +179,7 @@ internal sealed partial class OpenFormula
         return -1;
     }
 
-    private static DefinedOffsetAnchor? ReadSimpleNameAlias(ReadOnlySpan<char> expression)
+    private static DefinedOffsetAnchor? ReadSimpleNameAlias(ReadOnlySpan<char> expression, bool calcProducer)
     {
         if (expression.Length > MaxFormulaLength || !(char.IsLetter(expression[0]) || expression[0] is '_' or '$' or '\'')) { return null; }
         var text = expression.ToString();
@@ -200,7 +200,7 @@ internal sealed partial class OpenFormula
             if (problem != ReferenceProblem.None || position != text.Length) { return null; }
         }
         else { name = text[position..]; }
-        return name is not null && IsName(name) ? new(name, scope is { Length: > 0 } ? scope : null) : null;
+        return name is not null && IsName(name, calcProducer) ? new(name, scope is { Length: > 0 } ? scope : null) : null;
     }
 
     internal static string? ReadNameAliasBasis(string source)

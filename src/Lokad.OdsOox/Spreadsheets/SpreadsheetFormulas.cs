@@ -158,6 +158,9 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
 
     public string? ValidationSourceSheet(string name) => lookupNames.CanonicalWorksheetName(name);
 
+    public bool IsValidationReferenceName(string name, string? basis)
+        => OpenFormula.IsName(name) || lookupNames.HasCalcName(name, basis is null ? null : OpenFormula.ReadNameAliasBasis(basis));
+
     public void UseFixedValidationAlias(NamedValidationRange rectangle)
         => lookupNames.UseFixedValidationAlias(rectangle);
 
@@ -243,7 +246,7 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
                 var baseAddress = xml.Reader.GetAttribute("base-cell-address", table);
                 if (referenceSelector && baseAddress is null && (context.Sheet ?? lookupNames.FirstWorksheet) is { } implicitSheet)
                 { baseAddress = "$" + OpenFormula.QuoteSheet(implicitSheet) + ".$A$1"; }
-                if (!OpenFormula.IsName(name)) { context.Unsupported("A defined name cannot retain its identity in the supported XLSX name profile."); }
+                if (!lookupNames.AcceptsDeclaredName(name)) { context.Unsupported("A defined name cannot retain its identity in the supported XLSX name profile."); }
                 else if (range)
                 {
                     if (expression.Length > 8192)

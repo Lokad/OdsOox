@@ -985,7 +985,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     identifier = identifier[(qualifier + 1)..];
                 }
             }
-            if (!IsName(identifier)) { return Unsupported("This formula name cannot retain its identity in the supported XLSX name profile."); }
+            if (!IsName(identifier) && !lookupNames.HasCalcName(identifier, sheet is { Length: > 0 } ? sheet
+                : context.Sheet ?? (baseAddress is null ? null : ReadNameAliasBasis(baseAddress))))
+            { return Unsupported("This formula name cannot retain its identity in the supported XLSX name profile."); }
             if (ReferenceQueryConsumer(throughIndex: true)?.Name == "AREAS")
             { return Unsupported("Defined names in an AREAS reference operand can return unqualified reference lists; this formula is omitted."); }
             RecordMatrixSiblingArea(direct: true);
@@ -1376,17 +1378,28 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         return address;
     }
 
-    public static bool IsName(string name)
+    public static bool IsName(string name) => IsName(name, calcProducer: false);
+
+    public static bool IsName(string name, bool calcProducer)
     {
         if (name.Length == 0 || name.Length > 255 || !(char.IsLetter(name[0]) || name[0] == '_')
             || name.Any(c => !char.IsLetterOrDigit(c) && c != '_')
             || name.Equals("R", StringComparison.OrdinalIgnoreCase) || name.Equals("C", StringComparison.OrdinalIgnoreCase)
             || name.Equals("TRUE", StringComparison.OrdinalIgnoreCase) || name.Equals("FALSE", StringComparison.OrdinalIgnoreCase)
             || name.StartsWith("_xlnm", StringComparison.OrdinalIgnoreCase)) { return false; }
-        // ODF identifiers exclude A1-shaped names even outside Excel's coordinate bounds.
+        // Calc can declare A1-shaped names outside Excel's cell grid.
         var index = 0;
         while (index < name.Length && char.IsAsciiLetter(name[index])) { index++; }
-        if (index > 0 && index < name.Length && name.AsSpan(index).IndexOfAnyExceptInRange('0', '9') < 0) { return false; }
+        if (index > 0 && index < name.Length && name.AsSpan(index).IndexOfAnyExceptInRange('0', '9') < 0)
+        {
+            if (!calcProducer) { return false; }
+            if (index > 3) { return true; }
+            var column = 0;
+            foreach (var letter in name.AsSpan(0, index)) { column = column * 26 + char.ToUpperInvariant(letter) - 'A' + 1; }
+            var rowDigits = name.AsSpan(index).TrimStart('0');
+            return column > SheetGeometry.MaxColumns || rowDigits.IsEmpty
+                || !int.TryParse(rowDigits, NumberStyles.None, CultureInfo.InvariantCulture, out var row) || row > SheetGeometry.MaxRows;
+        }
         if (name[0] is 'R' or 'r')
         {
             index = 1;

@@ -1541,7 +1541,7 @@ public sealed class SpreadsheetValidationSourceTests
         Assert.Contains("Excel can reject eligible Boolean values", warning, StringComparison.Ordinal);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName")
-            .ToDictionary(n => (string)n.Attribute("name")!, n => n.Value);
+            .ToDictionary(n => Assert.IsType<string>((string?)n.Attribute("name")), n => n.Value);
         Assert.Equal($"'Other'!{Absolute(endpoints[0])}:{Absolute(endpoints[1])}", names["Choices"]);
         Assert.Equal("Choices", names["_OdsOox.ValidationFixed1.Box"]);
         var worksheet = SpreadsheetPrintTests.Sheet(zip);
@@ -1980,6 +1980,76 @@ public sealed class SpreadsheetValidationSourceTests
         Assert.Contains("INDIRECT(ADDRESS(ROW(),COLUMN(),4))", formulas[0]);
         Assert.DoesNotContain("INDIRECT", formulas[1]);
         Assert.Contains("INDIRECT(ADDRESS(ROW(),COLUMN(),4))", formulas[2]);
+    }
+
+    [Fact]
+    public async Task CalcHiddenListKeepsDeclaredNamesOutsideTheExcelGrid()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:content-validations>
+              <table:content-validation table:name="List" table:display-list="no" table:allow-empty-cell="true"
+                table:base-cell-address="$Entry.$A$1" table:condition="of:cell-content-is-in-list(RowSourceStep001)"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:content-validation-name="List"/>
+              <table:table-cell table:formula="of:=INDEX(RowSourceStep001;1;1)" office:value-type="float" office:value="1"/>
+            </table:table-row></table:table>
+            <table:table table:name="Data"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:named-expressions>
+              <table:named-range table:name="XFE1" table:cell-range-address="$Data.$A$1:.$A$3"/>
+              <table:named-expression table:name="A0" table:expression="XFE1"/>
+              <table:named-expression table:name="RowSourceStep001" table:expression="A0"/>
+            </table:named-expressions>
+            """);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+        Assert.Single(sink.Diagnostics);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName")
+            .ToDictionary(n => (string)n.Attribute("name")!, n => n.Value);
+        Assert.Equal("'Data'!$A$1:$A$3", names["XFE1"]);
+        Assert.Equal("XFE1", names["A0"]);
+        Assert.Equal("A0", names["RowSourceStep001"]);
+        Assert.Equal("RowSourceStep001", names["_OdsOox.ValidationFixed1.Box"]);
+        var sheet = SpreadsheetPrintTests.Sheet(zip);
+        Assert.Equal("INDEX(RowSourceStep001,1,1)", Assert.Single(sheet.Descendants(S + "f")).Value);
+        Assert.Single(sheet.Descendants(X14 + "dataValidation"));
+    }
+
+    [Theory]
+    [InlineData("XFD1048576", true, true)]
+    [InlineData("XFD00000001", true, true)]
+    [InlineData("RowSourceStep001", true, false)]
+    [InlineData("RowSourceStep001", false, true)]
+    public async Task OutOfGridNameAdmissionRequiresAnEligibleCalcDeclaration(string name, bool calcProducer, bool declared)
+    {
+        var definition = declared ? $"""
+            <table:named-expressions>
+              <table:named-range table:name="{name}" table:cell-range-address="$Entry.$A$1"/>
+            </table:named-expressions>
+            """ : "";
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell office:value-type="float" office:value="4"/>
+              <table:table-cell table:formula="of:={{name}}" office:value-type="float" office:value="9"/>
+            </table:table-row></table:table>{{definition}}
+            """);
+        if (calcProducer) { MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>"); }
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("supported XLSX name profile", StringComparison.Ordinal));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Empty(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName"));
+        var result = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "c"), element => (string?)element.Attribute("r") == "B1");
+        Assert.Null(result.Element(S + "f"));
+        Assert.Equal("9", result.Element(S + "v")?.Value);
     }
 
     [Fact]

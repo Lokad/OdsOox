@@ -147,7 +147,8 @@ internal sealed partial class OpenFormula
     }
 
     private static bool IsReferenceAtom(Token token)
-        => token.Area is not null || IsName(token.Text[0] == '\'' ? token.Text[(token.Text.LastIndexOf('!') + 1)..] : token.Text);
+        => token.Area is not null || IsName(token.Text[0] == '\'' ? token.Text[(token.Text.LastIndexOf('!') + 1)..] : token.Text,
+            calcProducer: token.DefinedName);
 
     private bool IsNamedFormulaPresenceIndexSource(MappedCall call)
     {

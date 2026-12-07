@@ -1836,6 +1836,10 @@ names, and reopening the file. Excel kept worksheet-local fixed lists tied to th
 same-sheet and cross-sheet cell copies, sheet renames, name retargeting, and reopening. The
 receiving sheet's own rule stayed independent. Those checks covered text and physical blanks.
 
+Calc can declare names such as `RowSourceStep001` that resemble coordinates outside
+the Excel grid. Worksheet formulas, aliases and validation lists can keep these names
+when they resolve to a declaration. Valid cell addresses remain reserved.
+
 `OFFSET` needs one dimension fixed at one. `INDEX`, `IF` and `CHOOSE` return cells, vectors
 or caller-relative rectangles. Names follow rule scope. Relative inputs and `INDEX` positions
 follow the validated cell. `OFFSET` anchors and one-axis `INDEX` keep ranges and aliases live.

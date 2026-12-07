@@ -417,7 +417,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
                     var expression = formulas.CompileInlineValidationFormula(clock.ToString());
                     return expression is not null ? new ClockValidationOperand(expression, sign, cell) : null;
                 }
-                if (bracketed || offset.Length <= 255 && OpenFormula.IsName(offset.ToString()))
+                if (bracketed || offset.Length <= 255 && formulas.IsValidationReferenceName(offset.ToString(), basis))
                 { kind = ValidationFormulaKind.ScalarExpression; }
             }
             var reference = CompileReference(value, basis, kind);

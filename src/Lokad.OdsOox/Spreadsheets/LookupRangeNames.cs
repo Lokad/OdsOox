@@ -17,7 +17,7 @@ internal readonly record struct NamedValidationRange(string Name, long Cells, bo
 }
 internal readonly record struct WorkbookRangeAlias(string Worksheet, string Name, string Target);
 
-internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext context) : IDisposable
+internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext context, bool calcProducer) : IDisposable
 {
     private const string Table = OdfPackage.Table;
     public const int MaximumHiddenValidationAliasHops = 64;
@@ -66,6 +66,12 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
     public string? FirstWorksheet { get; private set; }
 
     public bool ContainsWorksheet(string name) => local.ContainsKey(name);
+
+    public bool AcceptsDeclaredName(string name) => OpenFormula.IsName(name, calcProducer);
+
+    public bool HasCalcName(string name, string? sheet)
+        => calcProducer && (global.ContainsKey(name)
+            || sheet is not null && local.TryGetValue(sheet, out var owner) && owner.Names?.ContainsKey(name) == true);
 
     public void ObserveOrdinaryName(string name, string? scope, bool directListConsumer, bool rebaseLocalAlias)
     {
@@ -130,7 +136,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
             if (reader.Depth == depth && reader.NodeType == XmlNodeType.EndElement) { return; }
             if (reader.Depth != depth + 1 || !xml.Is(Table, "named-range") && !xml.Is(Table, "named-expression")) { continue; }
             var name = reader.GetAttribute("name", Table);
-            if (name is null || !OpenFormula.IsName(name)) { continue; }
+            if (name is null || !AcceptsDeclaredName(name)) { continue; }
             string? fixedRangeSheet = null;
             var range = xml.Is(Table, "named-range") && reader.GetAttribute("cell-range-address", Table) is { } address
                 ? OpenFormula.FixedLookupRange(address, out fixedRangeSheet) : default;
@@ -142,13 +148,13 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
                 if (uri == OpenFormula.Namespace)
                 {
                     bool selector;
-                    (range, target, selector) = OpenFormula.LookupNamedExpression(expression, start, context.CancellationToken);
+                    (range, target, selector) = OpenFormula.LookupNamedExpression(expression, start, calcProducer, context.CancellationToken);
                     if (selector) { candidate = (expression, start); }
                 }
             }
             using var scratch = candidate is { } source ? context.Reserve(budget, 4096 + 32L * source.Source.Length) : null;
             var branches = candidate is { } selection
-                ? OpenFormula.NamedReferenceSelector(selection.Source, selection.Start, context.CancellationToken) : null;
+                ? OpenFormula.NamedReferenceSelector(selection.Source, selection.Start, calcProducer, context.CancellationToken) : null;
             string? basis = null;
             if ((sheet is not null && target is { Sheet: null } || branches?.Any(static branch => branch.Sheet is null) == true)
                 && reader.GetAttribute("base-cell-address", Table) is { } origin)

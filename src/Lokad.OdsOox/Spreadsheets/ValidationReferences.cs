@@ -192,7 +192,7 @@ internal sealed partial class SpreadsheetValidations
     {
         context.CancellationToken.ThrowIfCancellationRequested();
         var identifier = body.Length is > 0 and <= 255 && body[0] != '[' ? body.ToString() : null;
-        var named = predicateAllowEmpty is null && identifier is not null && OpenFormula.IsName(identifier);
+        var named = predicateAllowEmpty is null && identifier is not null && formulas.IsValidationReferenceName(identifier, basis);
         string? expression; string? baseSheet = null; string? pending = null;
         ValidationListRange? listRange = null, rectangularList = null;
         var fixedRectangularList = false;
