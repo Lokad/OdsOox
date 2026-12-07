@@ -1828,7 +1828,9 @@ Insertions can affect other projections.
 Excel resizes rectangle spills to the worksheet row limit. It can accept denied blanks and
 disagree with Calc on Booleans, zero, one and errors. Excel preserved workbook name chains
 through 64 aliases after copying rules, inserting rows and columns, renaming sheets, rebinding
-names, and reopening the file. Worksheet-local name edits and copies remain unverified in Excel.
+names, and reopening the file. Excel kept worksheet-local fixed lists tied to their source after
+same-sheet and cross-sheet cell copies, sheet renames, name retargeting, and reopening. The
+receiving sheet's own rule stayed independent. Those checks covered text and physical blanks.
 
 `OFFSET` needs one dimension fixed at one. `INDEX`, `IF` and `CHOOSE` return cells, vectors
 or caller-relative rectangles. Names follow rule scope. Relative inputs and `INDEX` positions
