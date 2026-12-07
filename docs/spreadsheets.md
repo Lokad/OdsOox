@@ -237,7 +237,9 @@ face, size, weight and posture. This requires the cell's whole font to match the
 with no competing row default or directly authored Asian or complex-script font properties.
 With loss permission, the same font binding works for plain numbers carrying their style's
 explicit en-US `0.00` or `#,##0.00` picture. The displayed format survives, and later edits to
-the named number picture leave it unchanged.
+the named number picture leave it unchanged. An automatic child of a complete Western-only
+font style can instead own either fixed-decimal picture as its only local formatting. Font
+edits follow the owner, and local picture edits stay independent.
 With loss permission, General numbers can also follow Western font edits to a directly
 applied named Calc style that sets face, size, weight and posture in all three script profiles.
 Asian and complex fonts cannot remain independently editable through the named style.

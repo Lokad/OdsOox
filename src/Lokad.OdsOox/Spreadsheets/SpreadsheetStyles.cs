@@ -482,9 +482,15 @@ internal sealed class SpreadsheetStyles : IDisposable
         {
             var owner = parent.Patch;
             if (owner == (Empty with { Font = owner.Font }) && CompleteNamedNumberFont(owner.Font)
-                && HasLocalNumberAppearance(definition.Patch, !owner.Font.HasScriptProfiles)
                 && !Conditions.HasMaps(new(StyleFamily.Cell, StyleScope.Named, definition.Parent!)))
-            { namedNumberFont = NamedNumberFont.LocalAppearance; }
+            {
+                var local = definition.Patch;
+                if (HasLocalNumberAppearance(local, !owner.Font.HasScriptProfiles))
+                { namedNumberFont = NamedNumberFont.LocalAppearance; }
+                else if (!owner.Font.HasScriptProfiles && local.DataStyle is not null
+                    && local == (Empty with { DataStyle = local.DataStyle }))
+                { namedNumberFont = NamedNumberFont.LocalPicture; }
+            }
         }
         id = new(bindings.Intern(new(declared, format, basis, conditional, namedNumberFont)));
         Retain(0);
@@ -518,6 +524,12 @@ internal sealed class SpreadsheetStyles : IDisposable
         var binding = bindings.Values[style.Id];
         if (binding is not { NamedNumberFont: not NamedNumberFont.None, NamedBase: { } basis }) { return format; }
         var number = formats.Values[format].NumberFormat;
+        if (binding.NamedNumberFont == NamedNumberFont.LocalPicture)
+        {
+            // The child owns the picture. Only the complete Western font follows the named style.
+            return number == formats.Values[binding.Format].NumberFormat && IsQualifiedFixedDecimal(number)
+                ? UseNamedFont(basis, format) : format;
+        }
         var declared = binding.Declared.Font;
         if (number is null)
         {
@@ -541,12 +553,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         }
         if (binding.NamedNumberFont != NamedNumberFont.Direct || declared.HasScriptProfiles) { return format; }
         var owner = formats.Values[namedStyles[basis].Format];
-        if (binding.Declared.DataStyle is null || number != owner.NumberFormat
-            || number is not { Id: >= 164, Kind: NumberFormatKind.Number, TextAffixes: null })
-        { return format; }
-        const string us = "[$-" + OdsNumberStyleReader.UsEnglishLocale + "]";
-        if (Numbers.Pictures[number.Value.Id - 164] is not
-            { StandardCode: us + "0.00" or us + "#,##0.00", ExtendedCode: null })
+        if (binding.Declared.DataStyle is null || number != owner.NumberFormat || !IsQualifiedFixedDecimal(number))
         { return format; }
 
         var inherited = UseNamedFont(basis, format);
@@ -556,6 +563,14 @@ internal sealed class SpreadsheetStyles : IDisposable
             reportedNamedNumberPictureInheritance = true;
         }
         return inherited;
+    }
+
+    private bool IsQualifiedFixedDecimal(NumberFormatSpec? number)
+    {
+        if (number is not { Id: >= 164, Kind: NumberFormatKind.Number, TextAffixes: null } fixedDecimal) { return false; }
+        const string us = "[$-" + OdsNumberStyleReader.UsEnglishLocale + "]";
+        return Numbers.Pictures[fixedDecimal.Id - 164] is
+            { StandardCode: us + "0.00" or us + "#,##0.00", ExtendedCode: null };
     }
 
     private static bool HasLocalNumberAppearance(StylePatch local, bool combineBorderAndAppearance)
@@ -1078,7 +1093,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         public bool Visiting { get; set; }
     }
 
-    private enum NamedNumberFont { None, Direct, Partial, LocalAppearance }
+    private enum NamedNumberFont { None, Direct, Partial, LocalAppearance, LocalPicture }
 
     private sealed record CellBinding(StylePatch Declared, int Format, int? NamedBase, StyleKey? Conditional, NamedNumberFont NamedNumberFont);
 

@@ -898,6 +898,82 @@ public sealed class SpreadsheetStyleTests
     }
 
     [Fact]
+    public async Task CalcLocalFixedDecimalRetainsIndependentNamedWesternFont()
+    {
+        const string western = """
+            fo:font-family="FreeSerif" fo:font-size="17pt" fo:font-weight="bold" fo:font-style="italic"
+            """;
+        using var source = Package($$"""
+            <office:styles>
+              <style:style style:name="Default" style:family="table-cell"/>
+              <number:number-style style:name="Fixed" number:language="en" number:country="US">
+                <number:number number:decimal-places="2" number:min-integer-digits="1"/>
+              </number:number-style>
+              <number:number-style style:name="Grouped" number:language="en" number:country="US">
+                <number:number number:decimal-places="2" number:min-integer-digits="1" number:grouping="true"/>
+              </number:number-style>
+              <number:number-style style:name="Three" number:language="en" number:country="US">
+                <number:number number:decimal-places="3" number:min-integer-digits="1"/>
+              </number:number-style>
+              <style:style style:name="Western" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties {{western}}/>
+              </style:style>
+              <style:style style:name="Split" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties {{western}}
+                  style:font-family-asian="IPAGothic" style:font-size-asian="13pt" style:font-weight-asian="normal" style:font-style-asian="normal"
+                  style:font-family-complex="Loma" style:font-size-complex="19pt" style:font-weight-complex="normal" style:font-style-complex="normal"/>
+              </style:style>
+            </office:styles>
+            """, """
+            <office:automatic-styles>
+              <style:style style:name="Plain" style:family="table-cell" style:parent-style-name="Western" style:data-style-name="Fixed"/>
+              <style:style style:name="Group" style:family="table-cell" style:parent-style-name="Western" style:data-style-name="Grouped"/>
+              <style:style style:name="DirectSize" style:family="table-cell" style:parent-style-name="Western" style:data-style-name="Fixed">
+                <style:text-properties fo:font-size="17pt"/>
+              </style:style>
+              <style:style style:name="ThreePlaces" style:family="table-cell" style:parent-style-name="Western" style:data-style-name="Three"/>
+              <style:style style:name="SplitPicture" style:family="table-cell" style:parent-style-name="Split" style:data-style-name="Fixed"/>
+            </office:automatic-styles>
+            """, """
+            <table:table table:name="LocalPictures">
+              <table:table-row>
+                <table:table-cell office:value-type="float" office:value="2902.5" table:style-name="Plain"/>
+                <table:table-cell office:value-type="float" office:value="2903.5" table:style-name="Group"/>
+                <table:table-cell office:value-type="float" office:value="2904.5" table:style-name="DirectSize"/>
+                <table:table-cell office:value-type="float" office:value="2905.5" table:style-name="ThreePlaces"/>
+                <table:table-cell office:value-type="float" office:value="2906.5" table:style-name="SplitPicture"/>
+                <table:table-cell office:value-type="float" office:value="290.25" table:style-name="Plain" table:formula="of:=[.A1]/10"/>
+              </table:table-row>
+            </table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = Read(zip, "xl/styles.xml");
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        var formats = cells.Select(cell => Format(styles, cell)).ToArray();
+        Assert.Equal(new[] { "0", "0", "1", "1", "1", "1" }, formats.Select(f => (string?)f.Attribute("applyFont")));
+        var pictures = styles.Descendants(Main + "numFmt").ToDictionary(n => (string)n.Attribute("numFmtId")!);
+        for (var index = 0; index < 2; index++)
+        {
+            var format = formats[index];
+            var owner = Indexed(styles, "cellStyleXfs", "xf", format, "xfId");
+            Assert.Equal((string?)owner.Attribute("fontId"), (string?)format.Attribute("fontId"));
+            Assert.Equal("1", (string?)format.Attribute("applyNumberFormat"));
+            Assert.Equal("0", (string?)owner.Attribute("numFmtId"));
+            var picture = (string)format.Attribute("numFmtId")!;
+            Assert.Equal(index == 0 ? "[$-409]0.00" : "[$-409]#,##0.00", (string?)pictures[picture].Attribute("formatCode"));
+        }
+        Assert.Equal("2902.5", cells[0].Element(Main + "v")?.Value);
+        Assert.Equal("A1/10", cells[5].Element(Main + "f")?.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
     public async Task CalcNamedFixedDecimalCellsKeepEditableWesternFont()
     {
         const string font = """
