@@ -297,7 +297,7 @@ public sealed class DocumentKeepLinesTests
     [Theory]
     [InlineData("""fo:margin-right="0.15in" fo:text-indent="0in" style:auto-text-indent="true" """)]
     [InlineData("""fo:margin-right="0.15in" fo:text-indent="0.05in" fo:margin-top="0.05in" """)]
-    [InlineData("""fo:margin-right="0.15in" fo:text-indent="0.05in" fo:margin-top="0.05in" fo:margin-bottom="0in" style:contextual-spacing="false" style:line-height-at-least="0.2in" """)]
+    [InlineData("""fo:margin-right="0.15in" fo:text-indent="0.05in" fo:margin-top="0.05in" fo:margin-bottom="0in" style:contextual-spacing="false" fo:line-height="120%" """)]
     public async Task LaterAppliedNamedChildKeepsFallbackForAutomaticIndentOrCompetingSpacing(string properties)
     {
         var later = await LaterAppliedStyleProperties(properties);
@@ -336,18 +336,29 @@ public sealed class DocumentKeepLinesTests
     [Theory]
     [InlineData("0.2in", false, "288")]
     [InlineData("0.3in", true, "432")]
-    public async Task LaterAppliedNamedChildKeepsLocalExactHeightAndInheritedPagination(
+    public Task LaterAppliedNamedChildKeepsLocalExactHeightAndInheritedPagination(
         string height, bool localGeometry, string nativeHeight)
+        => AssertLaterAppliedLocalHeight("fo:line-height", height, "exact", localGeometry, nativeHeight);
+
+    [Theory]
+    [InlineData("0.2in", false, "288")]
+    [InlineData("0.25in", true, "360")]
+    public Task LaterAppliedNamedChildKeepsLocalMinimumHeightAndInheritedPagination(
+        string height, bool localGeometry, string nativeHeight)
+        => AssertLaterAppliedLocalHeight("style:line-height-at-least", height, "atLeast", localGeometry, nativeHeight);
+
+    private static async Task AssertLaterAppliedLocalHeight(
+        string sourceProperty, string height, string nativeRule, bool localGeometry, string nativeHeight)
     {
         const string geometry = """ fo:margin-right="0.25in" fo:text-indent="-0.05in" style:auto-text-indent="false" fo:margin-top="0.1in" fo:margin-bottom="0.15in" style:contextual-spacing="true" """;
-        var line = $$"""fo:line-height="{{height}}" """;
+        var line = $$"""{{sourceProperty}}="{{height}}" """;
         var later = await LaterAppliedStyleProperties(line + (localGeometry ? geometry : ""));
         Assert.Null(Value(later, "keepNext"));
         Assert.Null(Value(later, "keepLines"));
         Assert.Equal(localGeometry ? "1" : null, Value(later, "contextualSpacing"));
         var properties = later.Element(W + "pPr");
         var spacing = properties?.Element(W + "spacing");
-        Assert.Equal("exact", (string?)spacing?.Attribute(W + "lineRule"));
+        Assert.Equal(nativeRule, (string?)spacing?.Attribute(W + "lineRule"));
         Assert.Equal(nativeHeight, (string?)spacing?.Attribute(W + "line"));
         Assert.Equal(localGeometry ? "144" : null, (string?)spacing?.Attribute(W + "before"));
         Assert.Equal(localGeometry ? "216" : null, (string?)spacing?.Attribute(W + "after"));
