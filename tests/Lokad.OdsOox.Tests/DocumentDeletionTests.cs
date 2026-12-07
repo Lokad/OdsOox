@@ -2199,7 +2199,9 @@ public sealed class DocumentDeletionTests
     [InlineData("footnote", "1", "nested-first", true)]
     [InlineData("endnote", "i", "nested-last", true)]
     [InlineData("footnote", "1", "touching", false)]
-    [InlineData("footnote", "1", "two-pairs", false)]
+    [InlineData("footnote", "1", "two-pairs", true)]
+    [InlineData("endnote", "i", "two-pairs-reverse", true)]
+    [InlineData("footnote", "1", "two-inners", false)]
     [InlineData("endnote", "i", "final-edge", false)]
     public async Task StandaloneDeletionInASurvivingNoteRetainsANestedPairAndADisjointRange(
         string kind, string citation, string profile, bool qualifies)
@@ -2209,9 +2211,12 @@ public sealed class DocumentDeletionTests
         const string azure = "<text:span text:style-name='Blue'>azure</text:span>";
         const string copper = "<text:span text:style-name='Red'>copper</text:span>";
         const string zinc = "<text:span text:style-name='Green'>zinc</text:span>";
-        var pair = BookmarkRange("Outer", "prefix " + scarlet + BookmarkRange("Inner", olive + " middle " + azure) + " suffix");
-        var sibling = BookmarkRange("Separate", copper + (profile == "two-pairs" ? BookmarkRange("OtherInner", zinc) : zinc) + " tail");
-        var groups = profile == "nested-last"
+        var twoPairs = profile is "two-pairs" or "two-pairs-reverse";
+        var reversed = profile is "nested-last" or "two-pairs-reverse";
+        var prefix = profile == "two-inners" ? BookmarkRange("OtherInner", scarlet) + " gap " : scarlet;
+        var pair = BookmarkRange("Outer", "prefix " + prefix + BookmarkRange("Inner", olive + " middle " + azure) + " suffix");
+        var sibling = BookmarkRange("Separate", copper + (twoPairs ? BookmarkRange("OtherInner", zinc) : zinc) + " tail");
+        var groups = reversed
             ? sibling + " between " + pair
             : pair + (profile == "touching" ? "" : " between ") + sibling;
         var historical = "<text:p>Cut " + groups + (profile == "final-edge" ? "" : " end.") + "</text:p>";
@@ -2226,31 +2231,33 @@ public sealed class DocumentDeletionTests
             qualifies ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy, sink), path =>
         {
             using var zip = ZipFile.OpenRead(path);
-            const string outerText = "prefix scarletolive middle azure suffix";
+            var outerText = profile == "two-inners" ? "prefix scarlet gap olive middle azure suffix" : "prefix scarletolive middle azure suffix";
             const string separateText = "copperzinc tail";
             var note = Read(zip, "word/" + kind + "s.xml");
-            var expectedGroups = profile == "nested-last" ? separateText + " between " + outerText
+            var expectedGroups = reversed ? separateText + " between " + outerText
                 : outerText + (profile == "touching" ? "" : " between ") + separateText;
             var expectedText = "Cut " + expectedGroups + (profile == "final-edge" ? "" : " end.");
             AssertStandaloneNoteDeletionText(note, expectedText);
             if (!qualifies)
             {
-                AssertStandaloneNoteBookmarkOmission(note, sink, profile == "two-pairs" ? 8 : 6);
+                AssertStandaloneNoteBookmarkOmission(note, sink, profile == "two-inners" ? 8 : 6);
                 return;
             }
             Assert.Empty(sink.Diagnostics);
             var deletion = Assert.Single(note.Descendants(W + "del"));
             var starts = deletion.Elements(W + "bookmarkStart").ToArray();
             var ends = deletion.Elements(W + "bookmarkEnd").ToArray();
-            string[] names = profile == "nested-last" ? ["Separate", "Outer", "Inner"] : ["Outer", "Inner", "Separate"];
+            string[] siblingNames = twoPairs ? ["Separate", "OtherInner"] : ["Separate"];
+            string[] names = reversed ? [..siblingNames, "Outer", "Inner"] : ["Outer", "Inner", ..siblingNames];
             Assert.Equal(names, starts.Select(start => (string?)start.Attribute(W + "name")));
-            Assert.Equal(3, ends.Length);
-            Assert.Equal(3, starts.Select(start => (string?)start.Attribute(W + "id")).Distinct().Count());
+            Assert.Equal(names.Length, ends.Length);
+            Assert.Equal(names.Length, starts.Select(start => (string?)start.Attribute(W + "id")).Distinct().Count());
             var ranges = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["Outer"] = outerText,
                 ["Inner"] = "olive middle azure",
-                ["Separate"] = separateText
+                ["Separate"] = separateText,
+                ["OtherInner"] = "zinc"
             };
             foreach (var start in starts)
             {

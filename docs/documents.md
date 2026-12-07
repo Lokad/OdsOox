@@ -699,8 +699,9 @@ Word can show empty pending ranges or retain boundary points after acceptance. D
 crossings and other variable bindings need permission.
 
 In ordinary surviving notes, inline deletions keep bookmarks across plain text and adjacent or
-separated named text-only spans. Repeated styles follow the same edits. Nonblank plain deleted text
-separates disjoint ranges and surrounds the outer ranges, including one strictly nested pair.
+separated named text-only spans. Repeated styles follow the same edits. Disjoint outer ranges need
+nonblank plain deleted text between them and beyond at least one edge. Each can enclose one strictly
+nested range if nonblank plain deleted text remains at both edges.
 A sole edge range can include plain text around one named span if nonblank plain deleted text
 remains beyond the opposite edge. Acceptance removes the ranges. Rejection restores them.
 

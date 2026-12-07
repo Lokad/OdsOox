@@ -1227,8 +1227,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                     {
                         if (range is not null)
                         {
-                            // A contained range must start strictly inside its enclosing range.
-                            if (!leadingText || !text || hasNestedRange) { return false; }
+                            // Each outer range can have one strictly contained range.
+                            if (!leadingText || !text || currentRangeHasNestedRange) { return false; }
                             nestedRange = bookmark;
                             hasNestedRange = currentRangeHasNestedRange = true;
                         }
