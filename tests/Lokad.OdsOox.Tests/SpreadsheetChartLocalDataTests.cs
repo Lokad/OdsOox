@@ -2304,8 +2304,9 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData(2, "edge-blank", true)]
     [InlineData(2, "trailing-line-blank", true)]
     [InlineData(2, "all-role-edge-blanks", true)]
-    [InlineData(2, "whole-area-blank", false)]
-    [InlineData(2, "whole-line-blank", false)]
+    [InlineData(2, "whole-area-blank", true)]
+    [InlineData(2, "whole-line-blank", true)]
+    [InlineData(2, "whole-two-series-blank", false)]
     [InlineData(2, "untyped-interior-blank", false)]
     [InlineData(2, "fixed-axis", false)]
     [InlineData(2, "legend", false)]
@@ -2343,6 +2344,8 @@ public sealed class SpreadsheetChartLocalDataTests
     public async Task ChartLocalStackedAreasAndLineKeepSeparateEditableData(int areaCount, string profile, bool supported)
     {
         var allRoleEdgeBlanks = profile == "all-role-edge-blanks";
+        var wholeAreaBlank = profile is "whole-area-blank" or "whole-two-series-blank";
+        var wholeLineBlank = profile is "whole-line-blank" or "whole-two-series-blank";
         var paintedLegend = profile is "painted-right-legend" or "translucent-bottom-legend" or "area-blank-painted-right-legend"
             or "translucent-outline-legend" or "fixed-axis-painted-right-legend"
             or "zero-based-scale-painted-right" or "zero-based-scale-translucent-bottom"
@@ -2483,12 +2486,13 @@ public sealed class SpreadsheetChartLocalDataTests
                     foreach (var cell in row.Elements(Table + "table-cell").Skip(1)) { SetBlank(cell); }
                 }
             }
-            if (profile is "whole-area-blank" or "whole-line-blank")
+            if (wholeAreaBlank || wholeLineBlank)
             {
                 foreach (var row in rows.Skip(1))
                 {
                     var cells = row.Elements(Table + "table-cell");
-                    SetBlank(profile == "whole-area-blank" ? cells.ElementAt(1) : cells.Last());
+                    if (wholeAreaBlank) { SetBlank(cells.ElementAt(1)); }
+                    if (wholeLineBlank) { SetBlank(cells.Last()); }
                 }
             }
             if (profile == "untyped-interior-blank")
@@ -2599,12 +2603,14 @@ public sealed class SpreadsheetChartLocalDataTests
             : new[] { "Planned", "Actual", "Reserve", "Separate target" },
             roles.Select(s => s.Element(C + "tx")?.Element(C + "v")?.Value));
         Assert.All(roles, s => Assert.Equal(new[] { "Q1", "Edited quarter", "Q3" }, Points(s, "strLit")));
-        AssertValues(bands[0], allRoleEdgeBlanks || profile == "edge-blank" ? null : "10",
-            profile == "all-role-interior-blank" ? null : "72", allRoleEdgeBlanks ? null : "15");
+        AssertValues(bands[0], wholeAreaBlank || allRoleEdgeBlanks || profile == "edge-blank" ? null : "10",
+            wholeAreaBlank || profile == "all-role-interior-blank" ? null : "72",
+            wholeAreaBlank || allRoleEdgeBlanks ? null : "15");
         AssertValues(bands[1], allRoleEdgeBlanks ? null : "8", areaBlank ? null : "13", allRoleEdgeBlanks ? null : "14");
         if (areaCount == 3) { AssertValues(bands[2], "19", "-7", "19"); }
-        AssertValues(lineSeries, allRoleEdgeBlanks ? null : "43", lineBlank ? null : "-4",
-            allRoleEdgeBlanks || profile == "trailing-line-blank" ? null : "61");
+        AssertValues(lineSeries, wholeLineBlank || allRoleEdgeBlanks ? null : "43",
+            wholeLineBlank || lineBlank ? null : "-4",
+            wholeLineBlank || allRoleEdgeBlanks || profile == "trailing-line-blank" ? null : "61");
         Assert.Equal(0, budget.Current);
 
         static void AssertMinorDivisorDiagnostic(SpreadsheetConversionTests.DiagnosticSink sink)

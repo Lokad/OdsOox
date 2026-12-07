@@ -172,7 +172,7 @@ internal sealed partial class OdsChartReader
         }
     }
 
-    private enum LocalGapPolicy { None, SingleInterior, AnywhereWithValue, Anywhere }
+    private enum LocalGapPolicy { None, SingleInterior, AnywhereWithAtMostOneEmptySeries, Anywhere }
 
     private bool MatchesLocalData(ChartLocalData data, ChartRange? categories, IReadOnlyList<ChartSeries> series,
         bool nonnegativeValues, LocalGapPolicy gaps, int? onlyInteriorGapSeries)
@@ -186,6 +186,7 @@ internal sealed partial class OdsChartReader
             if (data.SeriesCell(point, 1) is not { Text: not null, Numeric: false }) { return false; }
         }
         var interiorGapSeen = false;
+        var emptySeriesSeen = false;
         for (var i = 0; i < series.Count; i++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -212,13 +213,17 @@ internal sealed partial class OdsChartReader
                     hasValue = true;
                     continue;
                 }
-                if (gaps is LocalGapPolicy.Anywhere or LocalGapPolicy.AnywhereWithValue) { continue; }
+                if (gaps is LocalGapPolicy.Anywhere or LocalGapPolicy.AnywhereWithAtMostOneEmptySeries) { continue; }
                 if (gaps == LocalGapPolicy.None || interiorGapSeen
                     || point == 2 || point == lastPoint
                     || onlyInteriorGapSeries.HasValue && onlyInteriorGapSeries.Value != i) { return false; }
                 interiorGapSeen = true;
             }
-            if (gaps == LocalGapPolicy.AnywhereWithValue && !hasValue) { return false; }
+            if (gaps == LocalGapPolicy.AnywhereWithAtMostOneEmptySeries && !hasValue)
+            {
+                if (emptySeriesSeen) { return false; }
+                emptySeriesSeen = true;
+            }
         }
         return true;
     }
