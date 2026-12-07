@@ -2318,7 +2318,10 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData(2, "positive-floor-scale", true)]
     [InlineData(2, "positive-floor-painted-right", true)]
     [InlineData(3, "positive-floor-translucent-bottom", true)]
-    [InlineData(2, "positive-floor-automatic-major", false)]
+    [InlineData(2, "positive-floor-automatic-major", true)]
+    [InlineData(2, "positive-floor-automatic-major-painted-right", true)]
+    [InlineData(3, "positive-floor-automatic-major-translucent-bottom", true)]
+    [InlineData(2, "positive-floor-automatic-major-with-minor", false)]
     [InlineData(2, "positive-floor-nonzero-crossing", false)]
     [InlineData(2, "zero-based-scale-automatic-major", true)]
     [InlineData(2, "zero-based-scale-automatic-major-painted-right", true)]
@@ -2330,18 +2333,23 @@ public sealed class SpreadsheetChartLocalDataTests
             or "translucent-outline-legend" or "fixed-axis-painted-right-legend"
             or "zero-based-scale-painted-right" or "zero-based-scale-translucent-bottom"
             or "zero-based-scale-automatic-major-painted-right" or "zero-based-scale-automatic-major-translucent-bottom"
-            or "positive-floor-painted-right" or "positive-floor-translucent-bottom";
+            or "positive-floor-painted-right" or "positive-floor-translucent-bottom"
+            or "positive-floor-automatic-major-painted-right" or "positive-floor-automatic-major-translucent-bottom";
         var automaticLegend = paintedLegend || profile is "right-legend" or "wide-bottom-legend" or "area-blank-right-legend"
             or "high-bottom-legend" or "fixed-axis-right-legend";
         var areaBlank = profile is "area-blank" or "area-blank-right-legend" or "area-blank-painted-right-legend";
         var translucentBottomLegend = profile is "translucent-bottom-legend" or "zero-based-scale-translucent-bottom"
-            or "zero-based-scale-automatic-major-translucent-bottom" or "positive-floor-translucent-bottom";
+            or "zero-based-scale-automatic-major-translucent-bottom" or "positive-floor-translucent-bottom"
+            or "positive-floor-automatic-major-translucent-bottom";
         var wideBottomLegend = translucentBottomLegend || profile == "wide-bottom-legend";
         var automaticMajor = profile is "zero-based-scale-automatic-major" or "zero-based-scale-automatic-major-painted-right"
             or "zero-based-scale-automatic-major-translucent-bottom" or "zero-based-scale-automatic-major-with-minor"
-            or "positive-floor-automatic-major";
+            or "positive-floor-automatic-major" or "positive-floor-automatic-major-painted-right"
+            or "positive-floor-automatic-major-translucent-bottom" or "positive-floor-automatic-major-with-minor";
         var positiveFloor = profile is "positive-floor-scale" or "positive-floor-painted-right"
-            or "positive-floor-translucent-bottom" or "positive-floor-automatic-major" or "positive-floor-nonzero-crossing";
+            or "positive-floor-translucent-bottom" or "positive-floor-automatic-major" or "positive-floor-nonzero-crossing"
+            or "positive-floor-automatic-major-painted-right" or "positive-floor-automatic-major-translucent-bottom"
+            or "positive-floor-automatic-major-with-minor";
         var fixedBounds = automaticMajor || positiveFloor || profile is "zero-based-scale" or "zero-based-scale-painted-right"
             or "zero-based-scale-translucent-bottom";
         using var source = await LocalAreaAsync("relative");
@@ -2399,7 +2407,7 @@ public sealed class SpreadsheetChartLocalDataTests
                         .SetAttributeValue(OdfChart + "axis-position", profile == "positive-floor-nonzero-crossing" ? "5" : "0");
                     axisStyle.SetAttributeValue(OdfChart + "axis-position", "0");
                 }
-                if (profile == "zero-based-scale-automatic-major-with-minor")
+                if (profile is "zero-based-scale-automatic-major-with-minor" or "positive-floor-automatic-major-with-minor")
                 {
                     axisStyle.SetAttributeValue(OdfChart + "interval-minor-divisor", "2");
                 }
