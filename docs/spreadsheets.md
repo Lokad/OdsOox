@@ -5,146 +5,111 @@ See the [usage example](../README.md#use-the-library) and
 
 ## Packages and values
 
-Input accepts ODF 1.2–1.4 in single-disk ZIP32, UTF-8 part names, stored or
-deflate compression and omitted column declarations. The stored mimetype
-comes first with no local extra field and a matching manifest entry. The
-reader checks identities, paths, headers, manifest references and CRCs of
-consumed parts. Encryption, ZIP64, DTDs and external XML entities are
-unsupported. Empty script and event registries are accepted. Other registry
-content is omitted with loss permission. See `tests/fixtures/SOURCE-SCHEMA.md`
-in the checkout for schema and compatibility checks.
+ODF 1.2–1.4 input uses single-disk ZIP32, UTF-8 part names and stored or
+deflate compression. The stored mimetype comes first, has no local extra
+field and matches the manifest. The reader validates identities, paths,
+headers, manifest references and consumed CRCs. Encryption, ZIP64, DTDs and
+external XML entities are unsupported. Nonempty script and event registries
+are omitted with loss permission. See `tests/fixtures/SOURCE-SCHEMA.md` for
+schema and compatibility checks.
 
-Output uses Transitional SpreadsheetML/OPC with fixed timestamps and ordering.
+Transitional SpreadsheetML/OPC output uses fixed timestamps and ordering.
 ZIP32 allows 65,534 parts, with sizes and offsets below the ZIP64 sentinel.
 Unrepresentable or case-insensitively duplicate sheet names fail.
 
 | Source | Mapping |
 | --- | --- |
-| Blanks and strings | Blanks and explicit empty strings stay distinct. Unicode uses inline strings. Leading `=` and literal OOXML escapes stay text. |
+| Blanks and strings | Distinct blanks and explicit empty strings. Unicode inline strings keep leading `=` and literal OOXML escapes as text. |
 | Finite numbers and Booleans | Trimmed numeric spelling without a double round trip. Native Booleans, including false. |
-| Calendar and clock values | Native numbers in the 1900 or qualified 1904 system. Fixed nonnegative durations use numeric days and elapsed formats, including over 24 hours. |
+| Dates and clocks | Native 1900 or qualified 1904 numbers. Fixed nonnegative durations use numeric days and elapsed formats, including over 24 hours. |
 | Percentages and currencies | Original numbers, supported formats and three-letter uppercase currency codes. |
-| Repeats and sparse blanks | Compact source records. Blank ranges advance coordinates without expansion. |
+| Repeats and sparse blanks | Compact records and coordinate advances without expanding blank ranges. Repeat arithmetic is checked before expansion. Column declarations can be omitted. |
 | Merges | Rectangles and covered-cell scalars. Overlap or missing coverage fails. |
-| Hidden dimensions | Hidden rows and columns survive, including blank rows and compact column ranges. |
+| Hidden dimensions | Hidden rows and columns, including blank rows and compact ranges. |
 
 Limits are 1,048,576 rows, 16,384 columns and 32,767 UTF-16 units per cell or
-note. Repeat arithmetic is checked before expansion. Unknown scalar types
-and unmapped temporal domains fail under both policies.
+note. Unknown scalar types and unmapped temporal domains fail under both policies.
 
-ODF 1.4 error scalars and legacy Calc error caches accept `#DIV/0!`, `#NAME?`,
-`#N/A`, `#NULL!`, `#NUM!`, `#REF!` and `#VALUE!`. Explicit errors use
-`office:value-type="error"` and a nonempty `office:string-value`. Ordinary
-strings stay text. The prose-only `office:error` attribute, unknown codes and
-display-only errors fail. Unsupported captions and rich error formatting need
-loss permission.
+ODF 1.4 errors (`office:value-type="error"` and nonempty `office:string-value`)
+and legacy Calc caches support `#DIV/0!`, `#NAME?`, `#N/A`, `#NULL!`,
+`#NUM!`, `#REF!` and `#VALUE!`. Ordinary strings stay text. `office:error`,
+unknown codes and display-only errors fail. Unsupported captions or rich error
+formatting require loss permission.
 
-Raw paragraph tabs, CR and LF become spaces. Spaces collapse across spans
-and trim at the ends. Explicit `text:s`, tabs, breaks and NBSP survive. Scalar
-`office:string-value` preserves literal whitespace. Without it, loss permission
-is needed to retain space-only paragraphs in multiline literals or one
-trailing ASCII space in a plain single paragraph. Paragraph boundaries, hard
-breaks and scalar LF enable wrapping. Conflicting no-wrap is overridden with
-loss permission. Fixed row heights can clip.
+Raw paragraph tabs, CR and LF collapse into spaces across spans and trim at
+the ends. Explicit `text:s`, tabs, breaks, NBSP and literal whitespace in
+`office:string-value` survive. Without that scalar, retaining a space-only
+paragraph in multiline text or one trailing ASCII space in a plain paragraph
+requires loss permission. Paragraph boundaries, hard breaks and scalar LF
+enable wrapping. Overriding conflicting no-wrap requires loss permission.
+Fixed row heights can clip.
 
 ### Calendar and number formats
 
 #### Date systems
 
-The 1900 system maps January 1 to 1, February 28 to 59 and March 1 to 61. February 29 has no mapping.
-Before March, Excel can show the previous weekday and Calc the previous day. Calendar-formatted
-numbers start on March 1. Earlier typed dates fail with numeric or elapsed formats, cell formulas
-or used value-validation predicates. Prompt-only controls and unused rules are exempt.
+| Epoch | Mapping |
+| --- | --- |
+| 1900 | January 1 maps to 1, February 28 to 59 and March 1 to 61. February 29 has no mapping. Before March, Excel can show the previous weekday and Calc the previous day. Calendar-formatted numbers start on March 1. Earlier typed dates fail with numeric or elapsed formats, formulas or used value-validation predicates. Prompt-only controls and unused rules are exempt. |
+| 1904 | Native in chart-free workbooks with a January 1, 1904 epoch, typed dates from that day and calendar-formatted numbers from serial 1. Stored numbers stay unchanged. Other 1904 workbooks or epochs use 1900 with loss permission. |
 
-Years 1900–9999, unzoned clocks and XML end-of-day `24:00:00` use 100 ns resolution. Rounding into
-another day fails. Zoned and earlier dates, negative durations and calendar month or year durations
-are unmapped. Fixed durations must be below 2,958,466 days.
+Years 1900–9999, unzoned clocks and XML `24:00:00` use 100 ns resolution.
+Rounding into another day, zoned or earlier dates, negative durations and
+calendar month or year durations fail. Fixed durations must stay below
+2,958,466 days.
 
-A January 1, 1904 epoch uses the native 1904 system in a chart-free workbook if typed dates start
-on January 1 and calendar-formatted numbers start at serial 1. Stored numbers keep their values.
-Calendar algorithms, dependent matching formulas, the 1900 fallback for other 1904 workbooks or
-epochs, displayed precision, partial-cell matching and iteration require loss permission.
-See [saved results](#defined-names-and-saved-results) for calculation mode.
+Calendar algorithms, dependent matching formulas, displayed precision,
+partial-cell matching and iteration require loss permission. See
+[saved results](#defined-names-and-saved-results) for calculation mode.
 
-Date, time, percentage and currency cells retain source type, value and unit in the cell
-`extLst/ext` with URI `urn:lokad:odsoox:source-scalar:1`. Its `scalar` element in
-`urn:lokad:odsoox:source-data:1` contains the ODF `office:*` attributes with canonical calendar
-or ISO-duration spelling. Native display and calculation use floating-point precision.
+Typed date, time, percentage and currency cells preserve source type, value
+and unit in `extLst/ext` with URI `urn:lokad:odsoox:source-scalar:1`. Its
+`scalar` element in `urn:lokad:odsoox:source-data:1` stores ODF `office:*`
+attributes with canonical calendar or ISO-duration spelling. Native display
+and calculation use floating-point precision.
 
 #### Number pictures
 
-Explicit styles take precedence over typed fallbacks. Styles resolve in their declaring part
-with common named fallback, inheritance and defaults. The fallbacks use ISO dates and clocks,
-elapsed hours with milliseconds, and two decimal places for percentages and amounts with literal
-currency codes. Omitted decimal precision uses native General and can display differently.
+Explicit pictures resolve in the declaring part with common named fallback,
+inheritance and defaults. Typed fallbacks use ISO dates and clocks, elapsed
+hours with milliseconds, and two decimals for percentages and amounts with
+literal currency codes. Omitted decimal precision uses native General and
+can display differently.
 
-- Native fields include padding, grouping, optional decimals, scientific notation, quoted literals,
-  Gregorian fields and localized names, clocks, elapsed fields, AM/PM, percentage scaling and text
-  placeholders. A spacing `number:fill-character` of one UTF-16 code unit can fill a worksheet picture
-  with an explicit field. Chart, extra and General fills require loss permission.
-- Decimal scaling supports powers of 1,000 up to a divisor exponent of 128 plus decimal slots,
-  plus two for percentages. Engineering intervals 2–30 keep mantissa padding, including zero.
-  Other factors, grouped padding wider than the interval and overlength zero sections require loss permission.
-- Explicit ungrouped decimals accept `number:embedded-text` at positions 1–30 from the right, or
-  before the first digit in shorter numbers. A single space aligns optional digits. Other active
-  replacements require loss permission, including an empty replacement with only optional digits
-  because Excel shows a decimal point on whole values.
-- Fixed-precision en-US and en-GB decimal and percentage pictures, plus en-US USD,
-  keep parenthesized negatives with optional red and a matching `value()>=0` branch.
-  Decimal and percentage pairs with matching locale tags and volatile sign branches can add
-  an exact-zero picture with literal text and an optional fixed-precision field. A percent zero field needs
-  percentage sign sections. US decimal sign sections accept a literal dollar prefix.
-- Named en-US and en-GB percentages with two matching decimal places keep a literal
-  positive plus, red minus and an en dash at exact zero. The en-US red-minus picture
-  also accepts numeric zero. Its zero-dash picture also accepts red parentheses.
-- With loss permission, named fixed-precision decimal and percentage pairs in de-DE,
-  es-ES, fr-FR, it-IT and nl-NL keep red parenthesized negatives and matching nonnegative
-  pictures. French ungrouped two-decimal percentages can show an en dash at exact zero
-  and keep one ordinary space before `%` in both sign sections.
-  Named ungrouped French two-decimal numbers can show a hyphen at exact zero.
-  Excel uses its configured decimal separator.
-- Named Thai kilogram pictures keep two decimals, optional grouping, red parenthesized
-  negatives, and Thai digits or an en dash at exact zero, with the suffix ` กก.`.
-  Grouped pictures with one required whole digit accept optional fractional digits after a
-  required one. Decimal pairs can share a suffix of a space and ASCII letters with an
-  optional degree sign before the letters. German two-decimal pairs also keep grouped
-  ` m²` and ungrouped ` m³`.
-- Qualified en-US and en-GB decimal and percentage sections keep black, blue, cyan, green,
-  magenta, red, white or yellow independently of the cell font. The palette and percentage zero
-  pictures require loss permission in differential formats. A fourth section accepts one text
-  placeholder with literal affixes. Calc can omit affixes on formula text and typed numeric-looking
-  strings where Excel applies them.
-  Named ungrouped French two-decimal pictures can also use one literal prefix before the
-  text placeholder with red parenthesized negatives and a hyphen at exact zero. This requires
-  loss permission for decimal separators and text-prefix display.
-
-Named currency pairs with red parenthesized negatives require the same explicit symbol
-in both branches. For those en-US and en-GB pairs, matching two-decimal masks can reserve the
-closing parenthesis width in the nonnegative section. Named en-GB grouped cents can use
-an exact-zero en dash without a pound sign and reserve the closing parenthesis width in
-both the positive and zero sections.
-
-| Currency profile | Number pictures and sign sections |
+| Field or profile | Support and limits |
 | --- | --- |
-| en-GB | Leading £ on ungrouped whole pounds or grouped and ungrouped two-decimal pounds. |
-| en-CA, es-MX | Leading local dollar or peso sign on grouped and ungrouped two-decimal amounts. Named en-CA worksheet pairs also keep matching grouped or ungrouped whole dollars or cents, red parentheses, and numeric zero or a dollar sign followed by an en dash. Cent sections can reserve the closing parenthesis width in positive and exact-zero sections. |
-| fr-CA | Named worksheet pairs use an ordinary space before the trailing dollar sign and red parentheses. Matching ungrouped whole dollars use numeric zero or an en dash before the dollar sign. Matching ungrouped cents use a bare en dash at exact zero and require loss permission because Excel uses its configured decimal separator. |
-| en-IE | Leading € on grouped and ungrouped two-decimal amounts. |
-| de-CH | Leading `CHF` and one ordinary space on two-decimal amounts. Grouped francs need loss permission for grouping separators. Named accounting pictures can show `CHF –` at exact zero and retain red parenthesized negatives. Their sign sections can group independently. Editors can use their configured separators, so these accounting pictures require loss permission. |
-| de-DE, de-AT | Trailing € after one ordinary space. de-DE needs loss permission for grouped or ungrouped two-decimal euros. Named de-AT worksheet pairs keep red parentheses and numeric zero or an en dash before €. Excel and Calc can use their configured decimal and grouping separators. |
-| pl-PL | Named grouped or ungrouped two-decimal zł with an ordinary space before the suffix, red parentheses and numeric zero or an en dash before zł. Needs loss permission. Excel uses its configured separators. |
-| da-DK | Named grouped or ungrouped two-decimal kroner with leading `kr.`, one ordinary space, red parenthesized negatives and `kr. –` at exact zero. Requires loss permission for editor separators. |
-| nb-NO | Named two-decimal kroner with leading `kr`, one ordinary space, red negatives with a leading minus and `kr –` at exact zero. Both sign sections must use the same grouping. Requires loss permission for editor separators. |
-| pt-BR, sv-SE | Both require loss permission and support grouped or ungrouped two-decimal amounts. pt-BR uses leading `R$` with the same ordinary or no-break space in both branches. sv-SE uses trailing `kr` and red parentheses. Exact zero can show an en dash or use the nonnegative picture. Swedish pictures can group either sign section independently with either exact-zero choice. Editors can use their configured grouping and decimal separators. |
-| es-CL | Whole pesos with an immediate `$` and red negatives that place a space and minus after the symbol. Both sections require the same grouping and explicit CLP in the same style scope. Zero uses the nonnegative picture. Grouped amounts require loss permission for editor separators. |
-| id-ID | Whole rupiah with immediate `Rp` and ordinary or red parentheses for negatives. Both sections require the same grouping and explicit IDR in the same style scope. Zero uses the nonnegative picture. Grouped amounts require loss permission for editor separators. |
-| tr-TR | Whole lira or two-decimal amounts with an immediate `₺` and red negatives that place a minus before the symbol. Both sections require the same precision and grouping, an explicit tr-TR currency symbol and the same style scope. Zero uses the nonnegative picture. Grouped and two-decimal amounts require loss permission for editor separators. |
-| ru-RU | Whole rubles or two-decimal amounts with an ordinary space before `₽` and a leading minus on ordinary or red negatives. Both sections require the same precision and grouping, an explicit ru-RU currency symbol and the same style scope. Zero uses the nonnegative picture. Grouped and two-decimal amounts require loss permission for editor separators. |
-| ms-MY | Whole ringgit or two-decimal amounts with immediate `RM` and a leading minus on ordinary or red negatives. Both sections require the same precision and grouping, an explicit ms-MY currency symbol and the same style scope. Zero uses the nonnegative picture. Grouped and two-decimal amounts require loss permission for editor separators. |
-| vi-VN | Named ungrouped whole đồng, red parentheses and trailing `₫` with tight, ordinary-space or no-break-space placement. Exact zero can use the matching numeric picture or an en dash with a spaced suffix. Grouped whole amounts with one ordinary space and matching numeric zero require loss permission because editors can use their configured grouping separators. |
-| ja-JP, fr-FR | Grouped or ungrouped whole yen with leading ￥ (U+FFE5) and Western digits, or ungrouped whole euros with an ordinary space before trailing €. Either can use an en dash at exact zero. Ungrouped euros with two decimal places also keep matching red negative parentheses and the ordinary space before € with loss permission because Excel uses its configured decimal separator. Differential formats need loss permission. |
-| ja-JP leading minus | Whole yen with immediate ￥ (U+FFE5) and a leading minus on ordinary or red negatives. Both sections require the same grouping, explicit ja-JP currency symbols and the same style scope. Zero uses the nonnegative picture. Grouped amounts require loss permission for editor separators. |
-| ko-KR | Named whole won with leading fullwidth won (U+FFE6) or narrow won (U+20A9), red parentheses and an en dash at exact zero. The sign can be tight, spaced with an ordinary space for ungrouped amounts, or spaced with a no-break space for grouped amounts. Tight ungrouped sections can show numeric zero. Excel uses its configured grouping separator. If Calc uses narrow won as the cell's currency identifier, the matching format keeps the glyph and records `KRW` in the source-value extension. Differential formats need loss permission. |
+| Native fields | Padding, grouping, optional decimals, scientific notation, quoted literals, Gregorian fields and localized names, clocks, elapsed fields, AM/PM, percentage scaling and text placeholders. One UTF-16 spacing `number:fill-character` works with an explicit worksheet field. Chart, extra and General fills require loss permission. |
+| Scaling | Powers of 1,000 through divisor exponent 128 plus decimal slots and two more for percentages. Engineering intervals 2–30 preserve mantissa padding, including zero. Other factors, grouped padding wider than the interval and overlength zero sections require loss permission. |
+| Embedded text | Explicit ungrouped decimals accept `number:embedded-text` at positions 1–30 from the right, or before shorter numbers. One space aligns optional digits. Other active replacements require loss permission, including an empty replacement with only optional digits because Excel shows a decimal point on whole values. |
+| English signs and zero | Fixed-precision en-US and en-GB numbers and percentages, plus en-US USD, keep optionally red parentheses and matching `value()>=0`. Decimal and percentage pairs with matching locale tags and volatile sign branches can add literal exact-zero text and an optional fixed-precision field. A percent zero field needs percentage sign sections. US decimal signs accept a literal dollar prefix. |
+| Signed percentages | Named en-US and en-GB pictures with two matching decimal places keep positive plus, red minus and an exact-zero en dash. The en-US red-minus picture also accepts numeric zero, and its dash picture also accepts red parentheses. |
+| European decimal signs | With loss permission, matching fixed-precision number and percentage pairs in de-DE, es-ES, fr-FR, it-IT and nl-NL keep red parentheses. French ungrouped two-decimal percentages can show an exact-zero en dash and one ordinary space before `%` in both sign sections. Named ungrouped French cents can use an exact-zero hyphen. Excel uses its configured separator. |
+| Units | Named Thai ` กก.` keeps two decimals, optional grouping, red parentheses and Thai digits or an exact-zero en dash. Grouped pictures with one required whole digit can add optional digits after the required fractional digit. Decimal pairs can share a space and ASCII letters, optionally preceded by a degree sign. German two-decimal pairs keep grouped ` m²` and ungrouped ` m³`. |
+| Paint and text | Qualified en-US and en-GB number and percent sections keep black, blue, cyan, green, magenta, red, white or yellow independently of the font. Palette and percent zero pictures require loss permission in differential formats. A fourth section accepts one text placeholder with literal affixes. Calc can omit affixes on formula text and typed numeric-looking strings. Named ungrouped French two-decimal pictures can combine a text prefix with red parentheses and an exact-zero hyphen, with loss permission for separators and text display. |
+
+Named currency pairs with red parentheses require equal explicit symbols.
+Matching two-decimal en-US and en-GB sections can reserve the closing
+parenthesis width in the nonnegative picture. Named en-GB grouped cents can
+reserve it in the positive and exact-zero sections with a bare en dash.
+In this table, cents means two decimal places.
+
+| Locale | Currency and section rules |
+| --- | --- |
+| en-GB, en-IE | Leading £ on ungrouped whole pounds or grouped or ungrouped cents. Leading € on Irish grouped or ungrouped cents. |
+| en-CA, es-MX | Leading local dollar or peso sign on grouped or ungrouped cents. Named en-CA worksheet pairs also support matching grouped or ungrouped whole amounts or cents, red parentheses, and numeric zero or a dollar sign plus en dash. Cent pictures can reserve the closing width for positive and exact-zero sections. |
+| fr-CA | Named worksheet pairs use a space before trailing `$` and red parentheses. Matching ungrouped whole pictures use numeric zero or an en dash before `$`. Matching ungrouped cents use a bare en dash and require loss permission for Excel separators. |
+| de-CH | `CHF` plus one space and cents. Grouping requires loss permission for editor separators. Named red-parenthesis accounting pictures can group independently and show `CHF –` at exact zero, with loss permission for editor separators. |
+| de-DE, de-AT | One space before trailing €. German grouped or ungrouped cents require loss permission for editor separators. Named Austrian worksheet pairs keep red parentheses and numeric zero or an en dash before €. Excel and Calc can use their configured separators. |
+| pl-PL | Named grouped or ungrouped cents with trailing spaced zł, red parentheses and numeric zero or en dash before zł. Loss permission for Excel separators. |
+| da-DK | Named grouped or ungrouped cents with `kr.` plus one space, red parentheses and `kr. –` at exact zero. Loss permission for editor separators. |
+| nb-NO | Named cents with `kr` plus one space, red leading minus and `kr –` at exact zero. Matching grouping and loss permission for editor separators. |
+| pt-BR, sv-SE | Grouped or ungrouped cents with loss permission for editor separators. Brazilian pictures use leading `R$` with matching ordinary or no-break space. Swedish pictures use trailing `kr` with red parentheses and can group each sign independently. Both allow an en dash or the nonnegative picture at zero. |
+| es-CL, id-ID | Whole amounts, matching grouping and explicit CLP or IDR in the same scope. Chilean `$` is immediate with a space and minus after it on red negatives. Indonesian `Rp` is immediate with ordinary or red parentheses. Zero uses the nonnegative picture. Grouping requires loss permission for editor separators. |
+| tr-TR, ru-RU, ms-MY | Whole amounts or cents with matching precision and grouping, explicit locale symbols and the same scope. A leading minus precedes immediate `₺` (red negatives), spaced trailing `₽` or immediate `RM` (ordinary or red). Zero uses the nonnegative picture. Grouping or cents require loss permission for editor separators. |
+| vi-VN | Named ungrouped whole amounts with red parentheses and trailing `₫`, tight or separated by an ordinary or no-break space. Exact zero can use the matching number or an en dash with a spaced suffix. Grouped whole amounts with one ordinary space and matching numeric zero require loss permission for editor separators. |
+| ja-JP, fr-FR | Grouped or ungrouped whole yen with leading ￥ (U+FFE5) and Western digits, or ungrouped whole euros with a space before €. Both allow an exact-zero en dash. Ungrouped euro cents also keep matching red parentheses and the spaced suffix with loss permission for Excel separators. Differential formats require loss permission. |
+| ja-JP leading minus | Whole amounts with immediate ￥ (U+FFE5) and ordinary or red leading minus. Matching grouping, explicit ja-JP symbols and the same scope. Zero uses the nonnegative picture. Grouping requires loss permission for editor separators. |
+| ko-KR | Named whole amounts with leading fullwidth won (U+FFE6) or narrow won (U+20A9), red parentheses and an exact-zero en dash. The symbol is tight, spaced with an ordinary space for ungrouped amounts, or spaced with NBSP for grouped amounts. Tight ungrouped pictures allow numeric zero. Excel uses its configured grouping separator. Matching Calc narrow-won currency identifiers keep the glyph and record `KRW` in the source-value extension. Differential formats require loss permission. |
 
 Other conditional or colored styles, unmapped locales, automatic ordering and implicit currency
 symbols require loss permission. Limits are 30 digit or decimal positions, seven fractional
@@ -180,11 +145,12 @@ Short Thai and Burmese transliteration keeps padded, wrapping `HH:MM:SS.00 AM/PM
 editable with loss permission. Excel and Calc can round hundredth-second displays
 differently.
 
-Other calendars and numeral systems require diagnosed fallback. Excel uses its configured separators
-and can save a locale placeholder in place of a fallback. Calc can drop named tags on save or use
-its profile locale on import for sw-KE, az-Cyrl-AZ, bs-Cyrl-BA, es-419, es-CU, es-US, fr-029, fr-CD,
-fr-CM, fr-HT, fr-MA, fr-RE, hr-BA, ru-MD and both Serbian scripts in BA. Localized names and AM/PM
-also vary by editor and region.
+Other calendars and numeral systems require diagnosed fallback. Excel
+uses configured separators and can save placeholders for fallback locales.
+Calc can drop named tags on save or import sw-KE, az-Cyrl-AZ, bs-Cyrl-BA,
+es-419, es-CU, es-US, fr-029, fr-CD, fr-CM, fr-HT, fr-MA, fr-RE, hr-BA,
+ru-MD and both Serbian scripts in BA using its profile locale. Localized
+names and AM/PM vary by editor and region.
 
 #### Fractions
 
@@ -206,42 +172,45 @@ Sign pairs share picture and locale unless specified.
 | Named grouped variable worksheet pairs with loss permission | Caps 99 and 999 with red negatives. In de-DE and fr-FR, optional or zero-filled numerators can share ` ft` or ` m`. In en-GB the shared suffix is ` m`, plus ` ft` with three zero-filled digits. In es-ES, it-IT and nl-NL, optional numerators can share ` m`. |
 | Named grouped fixed worksheet pairs with loss permission | In de-DE, en-GB, es-ES, fr-FR, it-IT and nl-NL, `#,##0 ?/16`, `#,##0 ??/32` and `#,##0 ??/64` keep red negatives and optional matching ` ft` or ` m`. The same profile covers `#,##0 ?/8`, with a matching feet or metre suffix required for the British red-section profile. `#,##0 ?/4` also keeps matching sections in de-DE without a suffix and in en-GB with an optional matching ` ft` or ` m` suffix. |
 
-Named en-GB `# ?/4` keeps red negative parentheses with loss permission. Excel can change
-blank-fraction padding. Its midpoint rounding for the ungrouped picture remains open.
+Named en-GB `# ?/4` and pt-BR `# ?/16` keep matching red-parenthesis
+negatives with loss permission. Excel can change blank-fraction padding
+and, for Brazilian sixteenths, midpoint rounding. Excel midpoint behavior for ungrouped British quarters is unverified.
 
-Named pt-BR `# ?/16` keeps matching nonnegative and red parenthesized negative pictures
-with loss permission. Excel can change blank-fraction padding and midpoint rounding.
+Ungrouped en-US worksheets keep two blank whole slots, alone or with
+matching sign sections. Fixed sixteenths accept two optional numerator
+slots. Red negatives in `?? ??/??` and `?? ???/???` and blank-whole
+differential pairs need loss permission for near-zero rounding. A Calc
+maximum numerator width equal to its explicit minimum is redundant for
+fixed fractions.
 
-Ungrouped en-US worksheets keep two blank whole slots in standalone pictures and matching sign
-pairs, with two optional numerator slots for fixed sixteenths. Red negatives in `?? ??/??` and
-`?? ???/???` require loss permission for near-zero rounding, as do blank-whole differential pairs.
-A Calc maximum numerator width equal to its explicit minimum is redundant for fixed fractions.
-
-Extended zero-filled numerators need explicit minima and worksheet caps of 99 or 999.
-Wider maxima retain leading optional slots up to 30 total. The en-US worksheet picture
-`# ??/00` capped at 99 requires loss permission. Other extended zero-filled denominators,
-grouped sign pictures and suffixes also require loss permission.
+Extended zero-filled numerators require explicit minima and worksheet
+caps 99 or 999, with optional leading slots for wider maxima up to 30.
+Other zero-filled denominators, grouped sign pictures and suffixes require
+loss permission, including en-US `# ??/00` capped at 99.
 
 | Lossy fallback | Result |
 | --- | --- |
-| Explicit maximum through eight digits | Widen as needed to the same-width all-nine bound. One warning covers widening, clipping excess denominator padding or both. |
-| Omitted maximum with explicit numerator minimum 0–30 and denominator minimum 0–8 | Choose a finite maximum from 9 to 99,999,999 and report it. A zero denominator minimum keeps one optional slot. |
-| Other unsupported maxima or padding | Use General, or omit excess padding for a fixed denominator. |
+| Explicit maximum through eight digits | Widen to same-width all-nine if needed. One warning covers widening, excess denominator clipping or both. |
+| Omitted maximum, explicit numerator minimum 0–30 and denominator minimum 0–8 | Report a finite maximum from 9 to 99,999,999. Zero denominator minimum keeps one optional slot. |
+| Other unsupported maxima or padding | General or, for fixed denominators, omit excess padding. |
 
-Stored values, caches and units survive display rounding. Midpoints can differ in either en-US
-fixed sign branch and in grouped fixed profiles. Grouped fixed pictures can also pad blank fractions
-differently. At `±0.0625`, Excel's British grouped eighths display one eighth with
-its sign and unit. Calc displays zero at that midpoint. Capped it-IT improper and de-DE or fr-FR
-grouped optional pictures may show zero for small nonzero values. Grouped es-ES, it-IT and nl-NL
-variable pairs can also differ at small nonzero values. Excel normalizes typed negative
-zero and can show one fewer zero in a rounded-zero mixed numerator. For `# ??/00`, Excel hides
-that fraction and Calc shows `0/01`. At one denominator digit, mixed `±0.0625` is hidden in Excel,
-which shows improper `0/1`, while Calc shows `±1/9`.
+Stored values, caches and units survive rounding. Grouped fixed pictures
+can differ in blank padding. Midpoints can differ in either en-US fixed
+sign and in grouped fixed pictures. For example, Excel shows signed
+British grouped eighths with their unit at `±0.0625`, where Calc shows
+zero. Capped it-IT improper and grouped de-DE or fr-FR optional pictures
+may round small nonzero values to zero. Grouped es-ES, it-IT and nl-NL
+variable pairs can also differ near zero. Excel normalizes entered negative
+zero and can show one fewer zero in rounded-zero mixed numerators.
+Excel hides the fraction in `# ??/00` and Calc shows `0/01`. At one
+denominator digit and `±0.0625`, Excel hides the mixed fraction and shows
+improper `0/1`. Calc shows `±1/9`.
 
-Excel can suppress `±1/99999999` and approximate other values differently. With enough column
-space it retains all-nine widths 8–30 with zero or full denominator padding. Calc displays
-General at widths 9–18 in ODS and XLSX. At 19–30 it displays a one-digit fraction in ODS
-and General in XLSX. Other editors can ignore large maxima or source style scope.
+Excel can suppress `±1/99999999` and approximate other values differently.
+With sufficient width it keeps all-nine widths 8–30 with zero or full
+denominator padding. Calc shows General at widths 9–18 in ODS/XLSX and
+at 19–30 in XLSX. At 19–30 in ODS it shows one-digit fractions. Other
+editors can ignore large maxima or style scope.
 
 ## Styles and geometry
 
@@ -339,46 +308,51 @@ order stay independent. Vertical and sideways modes need loss permission.
 
 ### Protection
 
-Protection controls editing in unencrypted XLSX. Cell styles retain edit locks and formula
-visibility across inheritance, resets, row and column defaults, blanks and supported conditional
-styles. The fixed style applies when no condition matches. Formula results stay visible.
+Unencrypted XLSX keeps edit locks and formula visibility across
+inheritance, resets, row/column defaults, blanks and qualified conditional
+styles. The fixed style applies when no condition matches. Results stay
+visible.
 
-`loext:table-protection` preserves selection for locked and unlocked cells and permissions for
-row and column insertion/deletion, filters and pivots. It accepts `true`/`false` with XML whitespace,
-historical `table`/`officeooo` elements and selection aliases. It denies omitted options. Without
-the element, protected sheets allow selection. Options are dormant on unprotected sheets. Pivot
-permissions are independent of pivot table support.
+`loext:table-protection` preserves locked/unlocked selection and permissions
+for row/column insertion or deletion, filters and pivots. It accepts XML
+whitespace around `true`/`false`, historical `table`/`officeooo` names
+and selection aliases. Omitted options deny. Without the element,
+protected sheets allow selection. Options are dormant when unprotected.
+Pivot permissions are independent of pivot support.
 
 Two-byte base64 keys with `table:protection-key-digest-algorithm` set to
-`http://docs.oasis-open.org/office/ns/table/legacy-hash-excel` copy to the XLSX legacy verifier
-without password recovery. Zero and verifiers on unprotected sheets also survive. Other
-algorithms, including default SHA-1, second digests and incompatible keys require a warning and
-loss permission to drop the password requirement.
+`http://docs.oasis-open.org/office/ns/table/legacy-hash-excel` copy to
+the XLSX verifier without password recovery, including zero and unprotected
+sheets. Default SHA-1, second digests and other incompatible keys need
+loss permission to drop the password.
 
-Cell `table:protected="false"` keeps style protection. `true` needs loss permission to omit the
-independent lock. Malformed flags fail. Whole-cell hiding needs loss permission and keeps the
-cell locked, the formula hidden and the displayed content visible. A hidden number format would
-keep the content hidden after unprotection.
+`table:protected="false"` keeps style protection. True omits the independent
+lock with loss permission. Malformed flags fail. Whole-cell hiding requires
+loss permission, keeps lock and formula hiding, and leaves content visible.
+A hidden number format would also hide content after unprotection.
 
 ### Conditional styles
 
-Ordered table-cell maps keep six numeric relational comparisons and between/not-between with
-literal XML decimals, retaining operand spelling and order. Targets are common named cell styles
-with inherited properties and declaring-part number formats. Differential formats keep font
-effect resets, RGB or automatic text color, RGB fill, supported borders, non-temporal pictures
-and cell protection. Omitted values inherit the combined cell, row and column base.
+Ordered table-cell maps retain six numeric comparisons and between/not-between
+with literal XML decimals, preserving spelling/order. Targets use common
+named cell styles with inherited properties and declaring-part pictures.
+Differential formats keep font resets, RGB or automatic text color, RGB
+fill, compatible borders, non-temporal pictures and protection. Omitted
+values use the combined cell, row and column base.
 
-Incompatible script effects fall back to Latin with loss permission. Font face and size, alignment,
-thick or double outer borders and temporal picture changes also need loss permission. The complete
-predicate and supported effects survive. Cell maps mask row then column maps even without a match.
-Sparse and blank bindings use compact rectangles without adding values. Conditional diagonal
-directions and paint resolve together against the saved base. Later base edits leave those
-diagonals fixed. Pinned Calc renders the qualified rules. Excel PDF export can show fixed diagonals
-despite correct `DisplayFormat` results.
+Incompatible script effects fall back to Latin with loss permission,
+which face/size, alignment, thick/double outer borders and temporal
+pictures also need. Supported effects and the full predicate survive.
+Cell maps mask row then column maps even without a match. Sparse and
+blank bindings stay compact and valueless. Conditional diagonals resolve
+paint and direction against the saved base and stay fixed after base edits.
+Calc renders qualified rules. Excel PDF export can differ from
+`DisplayFormat`.
 
-Unsupported predicates omit the full ordered mapping with warnings. Fixed style and data survive.
-Unsupported cases include string or formula predicates, nested targets, other style families,
-data bars, color scales and icon sets. Editor style assignment leaves saved ODF map bindings fixed.
+Unsupported predicates omit the ordered map with warnings. Fixed style
+and data survive. Examples include string/formula predicates, nested
+targets, other families, data bars, color scales and icon sets. Editor
+style assignment leaves ODF map bindings fixed.
 
 ## Formulas and names
 
@@ -416,67 +390,69 @@ and [criteria and lookups](#criteria-and-lookup-formulas).
   `MONTHS`, `WEEKS`, `WEEKSINYEAR` and `YEARS`. `EASTERSUNDAY` accepts this prefix or the bare
   spelling saved by Calc.
 
-With the default calendar, scalar comparisons accept cells, literals, arithmetic, concatenation
-and `INDEX` over one worksheet reference. `IF`, `CHOOSE`, `IFERROR` and `IFNA` can
-select those operands or blanks. Logicals compare as 0/1. Numeric comparisons use
-Calc's near-equality tolerance and distinguish representable integers. Text equality
-defaults to case sensitive. An explicit false flag ignores case. An explicit true flag
-needs loss permission for ordered text or equality outside this profile. Ordering depends
-on locale. If both operands select error cells, the right error wins. Other errors
-follow evaluation order.
+Default-calendar scalar comparisons accept cells, literals, arithmetic,
+concatenation and `INDEX` over one sheet reference. `IF`, `CHOOSE`,
+`IFERROR` and `IFNA` select these operands or blanks. Logicals compare
+as 0/1. Numbers use Calc near-equality and distinguish representable
+integers. Text equality is case-sensitive unless the flag is explicitly
+false. Explicit true needs loss permission for ordered text or other
+equality profiles. Ordering uses locale. With two error cells, the right
+error wins. Otherwise evaluation order applies.
 
-Single-cell arrays can share comparisons across logical expressions and homogeneous `IF`
-branches. Mixed-type `IF` conditions can share one repeated pair. Long logical expressions
-can share `INDEX` positions across lazy branches and supported error handlers. Scalar logical
-and rounding functions can share scopes for conditional text. Composed `AND` and `OR` keep
-eager errors and native range handling.
+Single-cell arrays share comparisons across logic and homogeneous `IF`
+arms. Mixed-type `IF` can share one repeated pair. Long logic can share
+`INDEX` positions across lazy branches and supported handlers. Scalar logic
+and rounding can share conditional text scopes. `AND`/`OR` preserve eager
+errors and native range handling.
 
 | Branch | Behavior |
 | --- | --- |
-| `IF` | Condition only returns a logical. Omitted third argument returns `FALSE`. An explicit empty branch gives numeric zero. Calc keeps the outer conditional and mixed result types when a cell is compared with a numeric literal of magnitude at least `1E-280` and one arm uses a generated scope. |
-| `CHOOSE`, `IFNA` | Native `CHOOSE` keeps Boolean and text results. `IFNA` takes two scalars and uses its fallback for `#N/A`. |
-| `COM.MICROSOFT.IFS` | Up to 127 ordered scalar pairs, with omitted conditions false. With literal or supported error results, text coercion covers one direct-cell condition or one or two followed by a `TRUE()` fallback. Empty or unrecognized text gives `#VALUE!`. Two supported equalities between cells and numbers followed by `TRUE()` share bindings for numeric, Boolean and text literals and supported errors. The second equality runs after the first returns false. |
-| `COM.MICROSOFT.SWITCH` | Up to 126 ordered scalar pairs and a default. A standalone worksheet call with a direct-cell selector and numeric literal keys can use locale-dependent key spellings. Blanks fall through, logicals match 0/1, and numbers and errors retain their behavior. Verified in Calc en-US and cs-CZ and Excel with a decimal point. |
+| `IF` | A lone condition returns a logical, omitted third returns `FALSE` and explicit empty arm gives numeric zero. Calc keeps the outer conditional and mixed types for cell comparisons with a numeric literal of magnitude ≥`1E-280` and one generated scope. |
+| `CHOOSE`, `IFNA` | Native Boolean/text results for `CHOOSE`. Two scalars for `IFNA`, with fallback on `#N/A`. |
+| `COM.MICROSOFT.IFS` | Up to 127 ordered scalar pairs, omitted conditions false. With literal/supported error results, one direct-cell condition or up to two plus `TRUE()` use text coercion. Empty/unknown text gives `#VALUE!`. Two supported cell/number equalities then `TRUE()` share bindings with scalar literals/errors, evaluating the second equality only if the first is false. |
+| `COM.MICROSOFT.SWITCH` | Up to 126 scalar pairs and a default. Whole-cell calls on a direct-cell selector with numeric literal keys can use locale-dependent spelling. Blanks fall through, logicals match 0/1 and number/error behavior survives. Locale-specific numeric spelling covers Calc en-US/cs-CZ and Excel with a decimal point. |
 
-`IFS` and `SWITCH` use editor coercion outside the rules above. Unmapped omissions and
-explicit unreduced ranges need loss permission. Composed scalar `SWITCH` formulas apply the spelling rule once, preferring a
-direct call, a direct result arm of an unchanged three-argument scalar `IF`, then a
-complete scalar `POWER` operand. Rewritten or ambiguous sites and keys outside XLSX
-limits use native coercion.
+Other `IFS`/`SWITCH` cases use editor coercion. Unmapped omissions and
+unreduced ranges require loss permission. Composed `SWITCH` applies spelling
+once in priority order (direct call, direct result of unchanged three-argument
+scalar `IF`, complete scalar `POWER` operand). Rewritten/ambiguous sites or
+keys beyond formula limits use native coercion.
 
-With the default calendar, direct worksheet `INDEX`, `ABS` and scalar arithmetic
-keep live selectors over one worksheet reference. Scalar uses intersect at the caller.
-A complete `INDEX` argument to `SUM` reads the whole range, counts logicals, ignores
-text and retains column-order errors. An omitted position is zero and leaves its axis
-unrestricted. Arithmetic on cells and literals (`+`, `-`, `*`, `/`, `%`) coerces numeric,
-logical, ISO date and clock text. Positions truncate within signed bounds. Worksheet
-comparisons keep Calc's approximate rounding of numbers and decimal text. Elsewhere
-Excel can choose a different position for decimal text near an integer.
+With the default calendar, worksheet `INDEX`, `ABS` and scalar arithmetic
+keep live selectors over one worksheet reference. Scalars intersect at the
+caller. Whole `INDEX` arguments to `SUM` read the area, count logicals,
+skip text and keep column-order errors. An omitted position is zero and
+leaves the axis unrestricted. Cell/literal arithmetic (`+`, `-`, `*`,
+`/`, `%`) coerces numeric, logical, ISO date and clock text. Positions
+truncate within signed bounds. Worksheet comparisons keep Calc's approximate
+number/text rounding. Elsewhere Excel can choose a different position for
+numeric text near integers.
 
-Worksheet, defined and authored-array `OFFSET` keep live references. Anchors include
-names, nested `OFFSET`, explicit same-sheet ranges or intersections, and reference-form
-`INDEX`, `IF` and `CHOOSE`. Reference-form `INDEX` accepts same-sheet lists and two-argument
-row-vector selection. `IF` and `CHOOSE` need scalar selectors and contiguous branches.
-`IF` also allows `#N/A` branches. Scalar and disjoint anchors need loss permission. Positions use
-Calc's near-integer rounding. Scalar geometry defaults empty offsets to zero and omitted
-or empty dimensions to the anchor size. Explicit dimensions must round positive. Direct
-reference and literal coercion errors follow Calc's reverse argument order.
+Worksheet, defined and authored-array `OFFSET` accept live names, nested
+`OFFSET`, explicit same-sheet ranges/intersections and reference-form
+`INDEX`/`IF`/`CHOOSE`. `INDEX` accepts same-sheet lists and two-argument
+row-vector selection. `IF`/`CHOOSE` need scalar selectors and contiguous
+branches, with `#N/A` also in `IF`. Scalar/disjoint anchors require loss
+permission. Positions use Calc near-integer rounding. Empty offsets default
+to zero, omitted/empty sizes to anchor size and explicit sizes must round
+positive. Calc checks direct-reference/literal coercion in reverse argument
+order.
 
-Live Boolean `OFFSET` array results become 1/0. For a selected physical blank, Calc can
-keep empty-cell behavior and Excel recalculates to zero. Authored-array `SUM` and
-`SUMPRODUCT` count Boolean cells reached through `OFFSET` and ignore text. Arrays and
-`SUMPRODUCT` return `#VALUE!` for invalid geometry and retain errors in valid cells.
-Unqualified array consumers and formulas needing multiple generated scopes need loss permission. See
-[validation](#validation) for list sources and [saved results](#defined-names-and-saved-results)
-for Calc-specific cache errors.
+Logical `OFFSET` array results become 1/0. Selected physical blanks can stay
+empty in Calc and recalculate to zero in Excel. Authored-array `SUM` and
+`SUMPRODUCT` count logicals and skip text across these references. Arrays and
+`SUMPRODUCT` report invalid geometry as `#VALUE!` and keep valid-cell errors.
+Other array consumers and formulas needing multiple generated scopes require
+loss permission. See [validation](#validation) for list sources and
+[saved results](#defined-names-and-saved-results) for cache errors.
 
 ### Finance
 
 #### Scalar cash flow and depreciation
 
-With default calendar settings, scalar finance functions accept `INDEX` over
-one worksheet range and intersect row, column and area results at the caller.
-Multi-area selections need loss permission.
+Default-calendar scalar finance functions accept one-sheet `INDEX` and
+intersect row, column and area results at the caller. Multi-area choices
+require loss permission.
 
 | Functions | Inputs, defaults and error behavior |
 | --- | --- |
@@ -492,18 +468,19 @@ Multi-area selections need loss permission.
 | `NPER` | `PMT` cash flow and timing. Equal and opposite balances give zero periods. Undefined real growth ratios give `#NUM!`. |
 | `RATE` | Same cash flow and timing. The guess selects the root. Omission starts at 10% with retries. Empty arguments and blank cells start at zero. Nonpositive periods give `#VALUE!`. Undefined rates or non-convergence give `#NUM!`. General `LET` composition needs loss permission. |
 
-A whole-cell Calc `FV` can take `IRR` with a local vertical range and live local
-guess, or six-operand `RATE`, as its entire rate. `RATE` and the remaining `FV`
-operands accept local cells or numeric literals. Optional `FV` operands can be omitted.
+Whole-cell Calc `FV` accepts `IRR` on a local vertical range and
+live local guess, or six-operand `RATE`, as its entire rate. `RATE` and
+other `FV` operands accept local cells or literals, including omitted
+optional `FV` operands.
 
-`SLN` and `SYD` intersect rows, columns, whole axes and foreign-sheet rectangles
-at the caller's coordinates. A miss gives `#VALUE!` before coercion. `SUMPRODUCT`
-and paired statistics take rectangles and live `INDEX` slices, including under
-`IFERROR` and `ISERROR`, with matching reduced shapes. Depreciation broadcasts
-singleton axes and gives `#VALUE!` beyond shorter non-singleton operands.
-Arithmetic (`+`, `-`, `*`, `/`, `%`) crops unequal non-singleton axes and also
-takes cells and numeric or error literals. Other array consumers need loss
-permission. Excel can reject numeric text such as `1E308`.
+`SLN`/`SYD` intersect rows, columns, whole axes and foreign rectangles
+at the caller. Misses give `#VALUE!` before coercion. `SUMPRODUCT` and
+paired statistics take rectangles and live `INDEX` slices (including
+under `IFERROR`/`ISERROR`) of matching reduced shape. Depreciation
+broadcasts singleton axes and gives `#VALUE!` beyond shorter axes.
+Arithmetic (`+`, `-`, `*`, `/`, `%`) crops unequal nonsingleton
+axes and takes cells and numeric/error literals. Other array consumers
+require loss permission. Excel can reject numeric text like `1E308`.
 
 #### Schedules and returns
 
@@ -987,17 +964,17 @@ retrieval. Excel rounds subnormal worksheet values to zero.
 
 ### Calendar and duration formulas
 
-Clock and calendar extraction and `DATE` evaluate each live scalar once with
-`LET` (Excel 2021, Microsoft 365 or equivalent). Multi-cell and whole-axis operands
-need loss permission. Blanks supply 0 and logicals 1/0. Empty text and errors
-propagate. Editors parse text by locale.
+Clock/calendar extraction and `DATE` use live scalars once with `LET`
+(Excel 2021, Microsoft 365 or equivalent). Multi-cell and whole-axis
+operands require loss permission. Blanks supply zero and logicals 1/0.
+Empty text and errors propagate. Text parsing follows editor locale.
 
-Calendar formulas use the ODF epoch 1899-12-30 and Gregorian years 1–9999
-within the limits below. Other epochs require omission. Truncation is toward
-zero. `DAYS` and calendar extraction require the default null year.
-`DATEDIF`, `DAYS360`, `YEARFRAC`, business-day functions, month shifts and
-Calc add-ins except `EASTERSUNDAY` require it for possible text operands.
-The [calendar dependency guard](#calendar-and-number-formats) covers early typed dates.
+Calendar formulas use epoch 1899-12-30 and Gregorian years 1–9999 within
+the bounds below. Other epochs require omission. Truncation is toward
+zero. `DAYS` and extraction need the default null year. `DATEDIF`,
+`DAYS360`, `YEARFRAC`, business days, month shifts and Calc add-ins
+except `EASTERSUNDAY` need it for possible text. See the
+[calendar dependency guard](#calendar-and-number-formats) for early dates.
 
 | Function | Mapping and bounds |
 | --- | --- |
@@ -1021,226 +998,208 @@ The [calendar dependency guard](#calendar-and-number-formats) covers early typed
 | `WEEKNUM(date;mode)` | Modes 1, 2, 11–17, 21 and 150. Default or empty uses 1. Invalid gives `#VALUE!`. Conventional week 1 contains January 1 and counts can reach 54. |
 | `ISOWEEKNUM(date)` | ISO weeks, as in `WEEKNUM` modes 21 and 150. |
 
-Calc add-ins take numeric serials and unzoned ISO dates or timestamps. Other
-text uses editor coercion. Date-difference modes accept logicals.
+Calc add-ins accept serials and unzoned ISO dates/timestamps. Other text
+uses editor coercion. Date-difference modes accept logicals.
 
-`NETWORKDAYS` and `WORKDAY` default to Saturday and Sunday weekends.
-Custom weeks take seven Sunday-first numeric or logical flags in a constant
-array, row or column. Holidays take a numeric scalar, constant array or explicit
-range. Ranges skip blanks and text. Calc can count numeric text in ODS `WORKDAY`.
+`NETWORKDAYS` and `WORKDAY` default to Saturday/Sunday weekends and
+accept seven Sunday-first numeric/logical flags in a constant array,
+row or column. Holiday scalars, arrays and explicit ranges are supported.
+Ranges skip blanks/text, though Calc can count numeric text in ODS
+`WORKDAY`. `COM.MICROSOFT` aliases `NETWORKDAYS.INTL` and
+`WORKDAY.INTL` take a live weekend code or Monday-first mask before
+holidays. `WORKDAY.INTL` floors start, offset and holidays. Alias holiday
+arrays accept numeric text, ISO dates/timestamps and empty strings.
+Locale-dependent date text requires loss permission.
 
-The `COM.MICROSOFT` aliases `NETWORKDAYS.INTL` and `WORKDAY.INTL` take a live
-weekend code or Monday-first mask before holidays. `WORKDAY.INTL` floors start,
-offset and holidays. Alias holiday arrays also take numeric text, ISO dates
-and timestamps, and empty strings. Locale-dependent date text needs loss
-permission.
+Complete Calc `NETWORKDAYS`/`NETWORKDAYS.INTL`/`WORKDAY.INTL` use
+a single-cell array with an explicit multi-cell holiday column or one fixed
+by an unshadowed workbook name. Applicable bounds, offset and weekend
+inputs must be local cells.
 
-Complete Calc `NETWORKDAYS`, `NETWORKDAYS.INTL` and `WORKDAY.INTL` use a
-single-cell array for an explicit multi-cell holiday column or one fixed by an
-unshadowed workbook name. Applicable bounds, offset and weekend operands must
-be local cells.
+Extraction keeps midnight precision and whole-hour rollover for ISO
+dates/timestamps with space or `T`. Numeric text keeps its serial.
+Week functions floor serials even at extreme values and truncate modes.
+ISO years 0001–9999 use Gregorian rules. Year ends, mode 150 and extreme
+serials can vary by editor.
 
-Calendar extraction keeps midnight precision and whole-hour rollover for ISO dates
-and date-times separated by a space or `T`. Numeric text keeps its serial. Week
-functions floor serials even at out-of-range negative and large values, and
-truncate modes. ISO years 0001–9999 use Gregorian rules. Importers can differ at
-year ends, mode 150 and extreme serials.
-
-Direct generated date and day-count operands share `LET` within native limits.
-Larger expressions keep their scopes. A direct `IF` operand with a scalar
-predicate evaluates only the selected branch. Pinned Calc can import empty text
-as blank or reject nested `LET`.
+Direct generated date/day-count operands share `LET` within formula
+limits. Larger scopes stay separate. Scalar-predicate `IF` evaluates
+only the selected arm. Calc can import empty text as blank or reject
+nested `LET`.
 
 ### Criteria and lookup formulas
 
-**Matching.** Text criteria and lookup keys compare whole cells case-insensitively.
-Logicals become `TRUE` or `FALSE`. Number-to-text conversion and Unicode folds
-such as `ß` to `ss` vary by editor.
+**Matching.** Text criteria and lookup keys compare whole cells without case.
+Logicals convert to `TRUE`/`FALSE`. Numeric text and Unicode folds (e.g. `ß` to `ss`)
+vary by editor.
 
-| ODF mode | Text criteria and keys |
+| ODF mode | Criteria and keys |
 | --- | --- |
-| Default regex | Escaped punctuation is literal. Criteria with regex operators require loss permission. Regex lookups skip blanks and need Microsoft 365 regex functions plus an authored pattern or choice of patterns. Unsupported ICU syntax and arbitrary editable regex keys require loss permission. |
-| Literal | Punctuation is literal. |
-| Wildcard | Editable keys support `*`, `?`, `~*`, `~?` and `~~`. Active criteria wildcards require Microsoft 365 or equivalent `REGEXTEST` support. |
+| Default regex | Escaped punctuation is literal. Criteria with regex operators require loss permission. Regex lookups skip blanks and need Microsoft 365 and an authored pattern or choice. Unsupported ICU syntax and editable arbitrary patterns need loss permission. |
+| Literal | Literal punctuation. |
+| Wildcard | Editable `*`, `?`, `~*`, `~?` and `~~`. Active criteria need Microsoft 365 or equivalent `REGEXTEST`. |
 
-**Conditional aggregates.** Explicit ranges support numeric and logical literals, numeric
-comparisons, empty strings, and whole-cell text equality and inequality. Names and validation
-helpers require fixed sheets and axes. Single-cell arrays distinguish numbers, text, logicals,
-blanks and errors.
+**Conditional aggregates.** Direct ranges support numeric and logical
+literals, numeric comparisons, empty strings and whole-cell text
+equality/inequality. Names and validation helpers need fixed sheets/axes.
+Single-cell arrays distinguish numbers, text, logicals, blanks and errors.
 
-`SUMIF` and `AVERAGEIF` use the criteria range for omitted values. An explicit
-value range projects the criteria shape from its top-left cell, clipped to the grid.
-Standalone literal `COUNTIF` over a bounded direct local area returns zero for no
-matches and `#REF!` after full deletion if its guard fits XLSX formula limits.
+`SUMIF` and `AVERAGEIF` reuse criteria when values are omitted. An explicit
+value reference projects criteria geometry from its top-left, clipped to
+the grid. Standalone literal `COUNTIF` on a bounded direct local area
+returns zero for no match and `#REF!` on deletion within formula limits.
 
 `COUNTIFS`, `SUMIFS`, `AVERAGEIFS`, `COM.MICROSOFT.MINIFS` and
-`COM.MICROSOFT.MAXIFS` AND up to 127 pairs over equal-shaped ranges. Literal
-conditional averages, `MINIFS` and `MAXIFS` skip blanks and text and propagate selected
-errors. Literal averages share the match mask with `LET`, skip logicals (which Calc can
-count) and return `#DIV/0!` without numbers. Extrema count logicals as 1/0 and return
-zero without numeric or logical matches.
+`COM.MICROSOFT.MAXIFS` AND up to 127 equal-shaped pairs. Literal averages
+and extrema skip blanks/text and propagate selected errors. Averages skip
+logicals (Calc can count them), giving `#DIV/0!` with no numbers. Extrema
+count logicals as 1/0 and give zero with neither numbers nor logicals.
 
-**Live numeric criteria.** A bare `N(cell)` matches numbers and logicals.
-An ordered criterion joins `"<"`, `"<="`, `">"` or `">="` with `N(cell)`.
-Blank and text thresholds become zero. Ordered comparisons follow Calc's
-rendered precision, including the upper finite scientific decade, and
-approximate outside exact integers below 2^53. Excel can flush subnormals to zero.
+**Live numeric criteria.** Bare `N(cell)` matches numbers and logicals.
+Ordered criteria join `"<"`, `"<="`, `">"` or `">="` to `N(cell)`.
+Blank/text thresholds become zero. Orders follow Calc's rendered
+precision through its last finite scientific decade and approximate
+outside exact integers below 2^53. Excel can flush subnormals.
 
-Standalone Calc `COUNTIF` with a bare threshold takes a direct multi-cell area
-and skips blanks, text and range errors. The threshold and area may be on
-different sheets. A threshold error precedes `#REF!` for a deleted area or
-sheet. Unsupported uses keep the cache. With loss permission, `"="&N(cell)`
-over a local area also matches exact numeric text using the editor's decimal
-separator. That threshold must be an exact integer with magnitude below 2^53
-or the binary value of a multiple of 0.01 with magnitude below 10^12.
-Other thresholds return `#N/A`.
+Standalone Calc bare `COUNTIF` uses a direct multi-cell area, skips
+blanks/text/range errors and allows a foreign threshold or area. Threshold
+errors precede deleted-area/sheet `#REF!`. Unsupported uses keep caches.
+With loss permission, `"="&N(cell)` over a local area also matches text
+using the editor decimal separator. The threshold must be an exact integer
+with magnitude <2^53 or the binary value of a multiple of 0.01 with
+magnitude <10^12. Other thresholds give `#N/A`.
 
-Ordered `COUNTIF` and `SUMIF` support direct columns. This `SUMIF` profile
-needs a value column of equal height. The remaining live profiles below
-require loss permission. A direct area stays on one sheet. Local references
-are unqualified references on the formula's sheet. Aligned areas have the
-same shape.
+Ordered `COUNTIF` and `SUMIF` support direct columns, with equal-height
+values for `SUMIF`. The following live profiles require loss permission.
+Direct areas stay on one sheet, local references are unqualified, and
+aligned areas have equal shape.
 
-In Calc partial-cell mode, the five multiple-criteria functions accept one or two
-live ordered thresholds and one physical blank or occupied criterion over bounded
-direct multi-cell areas. `""` and `"="` match physically blank cells.
-`"<>"`, all-star wildcard patterns, and the regular expression `(?s).*` match
-occupied cells, including formulas that return empty text. In regular-expression
-mode, a single-cell Calc matrix formula also accepts one ordered threshold and a
-case-sensitive substring such as `(?-i:cat)` over `IF(ISTEXT(range);range;"")`.
-The two range references in the projection must be identical. The projected
-criteria and other input areas start aligned. The substring can contain up to
-32 ASCII letters, digits, spaces, hyphens or underscores. In wildcard mode,
-the same matrix profile accepts a literal body between two stars, such as
-`*20-*`. Its body must contain an ASCII digit and can also contain spaces,
-hyphens or underscores, up to 32 characters. Other partial-cell criteria
-stay cached because they can depend on the displayed value.
-
-| Single criterion | Supported inputs |
+| Criterion | Eligible areas and thresholds |
 | --- | --- |
-| Bare `SUMIF` and `AVERAGEIF` | Direct local multi-cell criteria area, threshold on any sheet, and omitted values or a direct value anchor or range for the top-left projection. |
-| Ordered `SUMIF` and `AVERAGEIF` | With omitted values, one direct row or rectangle supplies both inputs. The area and threshold may be on other sheets. With explicit values, direct criteria and value references use the top-left projection. The ordered threshold can be on any sheet in the workbook. |
-| Ordered `COUNTIF` | Direct row or rectangle of 2 to 1,048,576 cells. The area and threshold may be on other sheets. A threshold error precedes `#REF!` after deletion. |
+| Bare `SUMIF` / `AVERAGEIF` | Direct local multi-cell criteria and threshold on any sheet. Omit values or project a direct value anchor/range. |
+| Ordered `SUMIF` / `AVERAGEIF` | Omitted values use one direct row or rectangle. Explicit values use top-left projection from direct references. Area and threshold can be foreign. |
+| Ordered `COUNTIF` | Direct row or rectangle of 2–1,048,576 cells. Area and threshold can be foreign. Threshold errors precede deleted-area `#REF!`. |
+| One ordered | `SUMIFS`, `AVERAGEIFS`, `MINIFS` and `MAXIFS` with equal-height direct local columns. |
+| Two ordered | All five multiple-criteria functions with aligned direct local multi-cell areas. Standalone value reductions also allow areas and thresholds on any sheet. `COUNTIFS` allows foreign areas with at least one foreign threshold. |
+| Three ordered, or one/two ordered plus numeric literal | All five with aligned direct multi-cell areas and thresholds on any sheet. Literal in any position. |
+| Ordered singletons | Two or three ordered thresholds on local one-cell ranges with explicit identical relative endpoints. Two ordered `COUNTIFS`, `MINIFS` and `MAXIFS` also allow such ranges on any sheet. |
+| Two bare or bare plus ordered | All five standalone Calc functions with aligned direct local multi-cell areas and direct threshold cells on any sheet. Mixed order works with areas on any sheet. Two bare thresholds allow foreign `COUNTIFS` criteria areas or a foreign `SUMIFS`/`AVERAGEIFS` value area with local criteria. |
 
-| Multiple criteria | Supported inputs |
+Partial-cell Calc in all five functions accepts one/two live ordered
+thresholds and one physical blank or occupied test over bounded direct
+multi-cell areas. `""` and `"="` match physical blanks. `"<>"`, all-star
+wildcard patterns and `(?s).*` match occupied cells, including formula-empty
+text. Single-cell matrices with one ordered threshold also accept a
+case-sensitive regex substring such as `(?-i:cat)` over
+`IF(ISTEXT(range);range;"")`, with identical range references and aligned
+areas. Its body has 1–32 ASCII letters, digits, spaces, hyphens or
+underscores. Wildcard mode accepts a literal body between stars (e.g.
+`*20-*`), up to 32 ASCII digits, spaces, hyphens or underscores with at
+least one digit. Other partial-cell criteria keep caches.
+
+With one/two ordered thresholds, quoted integers and integer percentages
+allow signs, leading zeros and up to 15 ASCII digits. A trailing `%`
+marks percentages. Numbers/logicals compare numerically and cell text
+matches the original spelling in all whole-cell modes. Other quoted
+numeric spellings stay cached. Direct `NUMBERVALUE` compares numerically
+when both separators are supplied as different `.` and `,` literals
+and the signed decimal has at most 15 ASCII digits without grouping.
+With one/two ordered thresholds plus a numeric or qualified quoted literal,
+bounded direct multi-cell areas can start unequal. Shape errors clear
+when edited ranges align, including wildcard edits and sheet renames in Excel.
+
+Live Calc reductions skip blanks/text and count logicals as 1/0. Separate
+value areas propagate the first selected error in column order even after
+shrinking to a row. Sums and averages use compensated accumulation. Empty
+matches give zero for sum/extrema or `#DIV/0!` for averages. Single-criterion
+and aligned reductions cap each area at 1,048,576 positions, with
+`#VALUE!` after excess growth.
+
+Sums, averages and extrema check thresholds before their missing ranges,
+in reverse criteria order. One ordered threshold error precedes unequal
+ranges. With three ordered criteria, unequal sizes in the last two ranges
+precede the first threshold error. XLSX uses `#VALUE!` for unequal ranges
+(Calc `Err:502`) and `#REF!` for deletion. Calc can reopen deleted ordered
+criteria or wildcard `SUMIF` as `Err:504`. Generated size/nesting limits apply.
+
+Whole-cell wildcard `COUNTIF`/`SUMIF` take one editable local criterion
+and bounded matching local areas with loss permission. Editor matching
+and coercion apply, and deletion gives `#REF!`. Other dynamic criteria,
+locale coercion, unqualified tildes, ordered text and 3-D ranges also
+need loss permission.
+
+**Database functions.** `DSUM`, `DCOUNT`, `DCOUNTA`, `DAVERAGE`,
+`DMIN`, `DMAX`, `DPRODUCT`, `DGET`, `DVAR`, `DVARP`,
+`DSTDEV` and `DSTDEVP` accept live database/criteria rectangles in
+literal or wildcard mode and field index/header. Up to 16,384 conditions
+AND within rows and OR across populated rows, including insertions.
+Headers alone and empty conditions match all.
+
+Areas accept fixed workbook and local names, aliases, database names,
+and inline or named `OFFSET`, `IF` (including `NA()`),
+`CHOOSE` and `INDEX`. `INDEX` takes a scalar position in same-sheet
+areas. Named `CHOOSE` and `INDEX` can read very hidden sheets.
+
+Caller-relative selectors accept `NORMDIST`, `NORMINV`,
+`LEGACY.NORMSDIST`, `LEGACY.NORMSINV`, `LOGNORMDIST`, `LOGINV`,
+`EXPONDIST`, `WEIBULL`, `PHI`, `GAUSS`, `ERF`, `ERFC`,
+`STANDARDIZE`, `MOD`, `POWER`, `^`, `SQRT`, `LN`, `LOG10`,
+`LOG`, `ASIN`, `ACOS`, `EXP`, producer aliases and supported native
+scalars. Scalar `IF` supports six comparisons of results, cells or numbers
+and case-sensitive cell equality/inequality. `AND`, `OR` and `NOT`
+accept numeric predicates. `AND`/`OR` also accept direct cells. `IFNA`
+catches `#N/A` in selectors and predicates. Positions outside the grid
+give reference errors.
+
+| Function | Sample and results |
 | --- | --- |
-| One ordered threshold | `SUMIFS`, `AVERAGEIFS`, `MINIFS` and `MAXIFS` accept equal-height direct local columns. |
-| Two ordered thresholds | All five functions accept aligned direct local multi-cell criteria and value areas. Standalone value reductions also accept such areas and thresholds on any sheet. `COUNTIFS` accepts foreign areas when at least one threshold is foreign. |
-| Three ordered thresholds or one or two with a numeric literal | All five functions accept aligned direct multi-cell areas and thresholds on any workbook sheet. The literal can appear in any criterion position. |
-| Ordered singletons | All five functions accept two or three ordered thresholds over local one-cell ranges with explicit identical relative endpoints. With two ordered thresholds, `COUNTIFS`, `MINIFS` and `MAXIFS` also accept those direct ranges on any sheet in the workbook. |
-| Two bare thresholds or one bare and one ordered | All five standalone Calc functions accept aligned direct local multi-cell areas. Bare `N(cell)` and mixed thresholds may name direct cells on any workbook sheet. Mixed criteria work in either order with aligned direct multi-cell ranges on any workbook sheet. With two bare thresholds, `COUNTIFS` accepts foreign criteria areas, and `SUMIFS` and `AVERAGEIFS` accept a foreign value area with local criteria areas. |
+| Numeric reductions | Numbers, logicals as 1/0 and selected errors. Empty numeric/logical results give `#DIV/0!` for average, variance and deviation, zero for sums, products and extrema. Sample variance/deviation need two values. Excel flushes subnormals. |
+| `DCOUNT`, `DCOUNTA` | Omitted, rounded-zero index or identical database rectangle (including aliases) counts matches. Other multi-cell named fields give an argument error. `DCOUNTA` counts all nonblank cells, including formula-empty text. |
+| `DGET` | One field, including text, logicals and errors, also in names. No match or selected physical blank gives `#VALUE!`. Multiple matches give `#NUM!` even with blanks. |
 
-With one or two ordered thresholds, a quoted integer or integer percentage of
-up to 15 ASCII digits may have a sign and leading zeros. Percentages end in `%`.
-These criteria compare numbers and logicals numerically and match cell text with
-the original spelling. Whole-cell wildcard, regular-expression and literal modes
-preserve that behavior. Decimal separators, scientific notation, and other quoted
-numeric spellings stay cached. One or two ordered thresholds also accept a direct
-`NUMBERVALUE` criterion with both decimal and group separators explicitly supplied
-as different `.` and `,` literals. The signed decimal text can use up to 15 ASCII
-digits with no grouping. This criterion matches by numeric value.
-With one or two ordered thresholds and one numeric or qualified quoted literal,
-individually bounded direct multi-cell ranges may start unequal. The formula stays
-editable and reports a shape error until all ranges align. Excel reopened the tested wildcard cases after sheet
-renames and range repairs.
+Recalculation needs current array functions. Named complex `OFFSET` and
+short local addresses can fit formula limits. Regex requires loss permission.
+Calc can lose empty text or embedded LF on import, changing matches.
 
-Live Calc value reductions skip blanks and text and count logicals as 1/0. A separate
-value area propagates the first selected error in column order even after shrinking to one row.
-Sums and averages use compensated accumulation. Without selected numbers or logicals, sums
-and extrema return zero and averages return `#DIV/0!`. The single-criterion
-and aligned area reductions allow up to 1,048,576 positions per area.
-Growth above that cap gives `#VALUE!`.
-
-Calc sums, averages and extrema check thresholds before their missing ranges, in reverse
-criteria order. A single ordered threshold error also precedes unequal ranges. With
-three ordered criteria, unequal sizes in the last two ranges precede the first threshold
-error. XLSX reports unequal ranges as `#VALUE!` (Calc `Err:502`) and deletion as `#REF!`
-(Calc can reopen deleted ordered criteria and deleted wildcard `SUMIF` inputs as
-`Err:504`). Generated formulas must fit XLSX size and nesting limits.
-
-With loss permission, whole-cell wildcard `COUNTIF` and `SUMIF` take one
-editable local criterion and bounded, matching local areas. The editor
-controls matching and coercion. Deletion gives `#REF!`. Other dynamic
-criteria, locale-dependent coercion, unqualified tilde escapes, ordered
-text criteria and 3-D ranges also require loss permission.
-
-**Database functions.** `DSUM`, `DCOUNT`, `DCOUNTA`, `DAVERAGE`, `DMIN`, `DMAX`,
-`DPRODUCT`, `DGET`, `DVAR`, `DVARP`, `DSTDEV` and `DSTDEVP` accept editable
-database and criteria rectangles in literal and wildcard modes, with fields
-selected by index or header. Up to 16,384 condition cells combine with AND
-within rows and OR across populated rows, including inserted rows.
-Headers alone and empty conditions match all records.
-
-Ranges accept fixed workbook and sheet-local names, aliases, database range
-names and inline or named `OFFSET`, `IF` (including an `NA()` branch),
-`CHOOSE` and `INDEX` expressions. `INDEX` selects same-sheet areas by scalar
-position. Named `CHOOSE` and `INDEX` can read very hidden sheets.
-
-Caller-relative positions accept `NORMDIST`, `NORMINV`, `LEGACY.NORMSDIST`,
-`LEGACY.NORMSINV`, `LOGNORMDIST`, `LOGINV`, `EXPONDIST`, `WEIBULL`, `PHI`,
-`GAUSS`, `ERF`, `ERFC`, `STANDARDIZE`, `MOD`, `POWER`, `^`, `SQRT`, `LN`,
-`LOG10`, `LOG`, `ASIN`, `ACOS`, `EXP`, their producer aliases and supported
-native scalars. Scalar `IF` supports six comparisons of results, cells or
-numeric literals, plus case-sensitive cell equality and inequality.
-`AND`, `OR` and `NOT` accept numeric predicates. `AND` and `OR` also accept
-direct cells. `IFNA` catches `#N/A` in positions and predicates.
-Positions outside the grid give reference errors.
-
-| Functions | Sample and result rules |
-| --- | --- |
-| Numeric reductions | Use numbers, count logicals as 1/0 and propagate selected field errors. Without numbers or logicals, averages, variance and deviation give `#DIV/0!`, and sums, products and extrema give zero. Sample variance and deviation require two values. Excel flushes subnormal results to zero. |
-| `DCOUNT`, `DCOUNTA` | Count all matches when the field is omitted, its index rounds to zero or it repeats the database rectangle, including aliases. Other multi-cell named fields give an argument error. `DCOUNTA` counts nonblank cells, including empty formula results. |
-| `DGET` | Returns one matching field, including text, logicals and errors, also in defined expressions. No match or a selected physical blank gives `#VALUE!`. Multiple matches give `#NUM!` even with blank fields. |
-
-Recalculation needs current array functions. Named complex `OFFSET` ranges
-and short caller-sheet addresses can help fit XLSX formula limits.
-Regex criteria require loss permission. Calc can lose literal empty text
-and embedded line feeds on import, changing matches and nonblank counts.
-
-**Lookups.** Bounded ranges accept absolute names. A sheet qualifier selects
-that sheet's name, and local names shadow workbook names. Numbers and logicals
-share a match class. Exact text keys accept literals, references and simple
-numeric or logical strings. Casing and formatted text vary by editor and locale.
+**Lookups.** Bounded areas accept absolute names, qualified local names
+and local shadowing. Numbers and logicals share a match class. Exact text
+keys accept literals, references and simple number/Boolean strings.
+Case and formatted text vary by editor.
 
 | Lookup | Operands and behavior |
 | --- | --- |
-| Exact `MATCH`, `VLOOKUP`, `HLOOKUP` | `0`, `FALSE()` or an empty final slot selects exact mode over bounded rectangles. After edits `MATCH` needs a row, column or cell. Literal and wildcard modes accept live scalar keys and fixed single-cell names. Text keys search entered text in nonblank cells, including numbers and errors. |
-| Sorted legacy lookups | Sorted numeric ranges accept scalar numeric and logical keys, including `N(A1)` and other supported expressions. `MATCH` truncates modes toward zero and uses ascending order for `1` or omission, descending for `-1`. `VLOOKUP` and `HLOOKUP` use ascending ranges for `TRUE()`, nonzero numeric literals or omission. |
-| Legacy modes and result indexes | Numeric or logical keys permit mode cells, fixed single-cell names and scalar expressions, including numeric text and Boolean spellings. `VLOOKUP` and `HLOOKUP` floor scalar result indexes, check dimensions with `LET` and use the editor's numeric-text coercion. Multi-cell indexes require loss permission. |
-| `LOOKUP` | Numeric or logical scalars search the ascending first column of square or tall tables, or first row of wide tables. Omitted results use the opposite edge. An empty third argument supplies one zero. Explicit vectors can extend within the sheet. Named result vectors follow edits via volatile `OFFSET`. A direct text result gives `#VALUE!` in `SUM`. |
-| `COM.MICROSOFT.XMATCH`, `COM.MICROSOFT.XLOOKUP` | Scalar keys, bounded vectors and fixed single-cell key and fallback names. Forward and reverse searches support exact, nearest, wildcard and regex modes. Sorted keys allow exact and nearest binary searches. A blank key searches empty text. An omitted `XLOOKUP` key searches blanks. For an error-valued key cell, `XLOOKUP` uses zero to choose the key error or fallback. |
-| Live first or last exact lookup | Loss permission. Complete Calc `XMATCH` and `XLOOKUP` accept `IF(local cell,1,-1)` or the reverse. Key and fallback must be direct local cells. Search and return ranges must be direct local rows or columns of the same axis and length. Mode errors precede reference and key errors. XLSX gives `#REF!` for removed ranges and `#VALUE!` for invalid direction text or unequal ranges. Calc can report `Err:509` after removal and `Err:504` after reopen. |
-| `XLOOKUP` array results | Authored arrays return rows or columns matching the bounded search axis. A single search cell uses the vertical axis. Multi-value results convert logicals to numbers. Numeric reduction keys may run more than once. |
+| Exact `MATCH`, `VLOOKUP`, `HLOOKUP` | Use `0`, `FALSE()` or empty final slot over bounded rectangles. Edited `MATCH` needs a row, column or cell. Literal/wildcard modes allow live scalar keys and fixed singleton names. Text searches entered text of nonblank cells, including numbers/errors. |
+| Legacy sorted and modes | Sorted numeric ranges accept scalar number and logical keys, including `N(A1)`. `MATCH` truncates mode, with 1/default ascending and −1 descending. `VLOOKUP`/`HLOOKUP` use ascending for `TRUE()`, nonzero numeric literals or default. Numeric/logical keys accept mode cells, fixed singleton names and scalar expressions, including numeric/Boolean text. Result indexes floor scalar values using editor coercion. Multi-cell indexes require loss permission. |
+| `LOOKUP` | Numeric/logical scalar searches ascending first column of square/tall tables or first row of wide tables. Omitted values use the opposite edge. Empty third argument gives one zero. Explicit vectors can extend within the sheet, named vectors follow edits via volatile `OFFSET`, and direct text gives `#VALUE!` in `SUM`. |
+| `COM.MICROSOFT.XMATCH` / `COM.MICROSOFT.XLOOKUP` | Scalar keys, bounded vectors and fixed singleton key/fallback names. Exact, nearest, wildcard and regex in either direction, plus sorted binary exact/nearest. Blank key searches empty text, omitted `XLOOKUP` key searches blanks. Error key cells in `XLOOKUP` use zero to choose the key error or fallback. |
+| Live first/last exact | Loss permission. Complete Calc `XMATCH` and `XLOOKUP` take `IF(local cell,1,-1)` or its reverse, direct local key/fallback and equal-length local vectors on the same axis. Mode errors precede reference/key errors. XLSX gives `#REF!` for removal and `#VALUE!` for invalid direction text or unequal ranges. Calc can give `Err:509` after removal and `Err:504` after reopen. |
+| `XLOOKUP` arrays | Authored results match bounded search axis (single cell uses vertical). Multiple values convert logicals to numbers. Numeric reduction keys can run repeatedly. |
 
-For nearest `XMATCH` and `XLOOKUP`, linear search considers the key's match
-class, and a later physical blank can beat the nearest value. Binary
-search skips blanks and can scan the vector. Collation governs text order.
-Calc 26.8 can miss keys or exceed the nearest-match bound in horizontal
-binary search. Unmapped computed keys use native exact or nearest behavior.
+Nearest linear matching uses the key class and a later physical blank can
+win. Binary search skips blanks and may scan, with editor collation.
+Calc 26.8 can miss keys or exceed bounds in horizontal binary search.
+Unmapped computed keys use native exact/nearest behavior.
+`VLOOKUP`/`HLOOKUP` return logicals as numbers. Selected blanks can look
+like empty text in Excel standalone results or conditional branches.
+Type checks and arithmetic still distinguish the two.
 
-`VLOOKUP` and `HLOOKUP` return logicals as numbers. Excel can display selected blanks as
-empty text in standalone results or conditional branches. Type checks and arithmetic
-can distinguish them from formula-produced empty text.
+Calc-locale sorted text in legacy lookups, whole axes, 3-D areas, named
+lookup definitions and unqualified literal criteria require loss permission.
+So do single-cell or cross-sheet-edge `LOOKUP` extensions, where Calc and
+OpenFormula disagree.
 
-Loss permission covers Calc-locale sorted text in `LOOKUP`, `MATCH`, `VLOOKUP` and
-`HLOOKUP`, whole axes, 3-D areas, named lookup definitions and unqualified literal
-criteria. It also covers `LOOKUP` extensions of single-cell results or across sheet edges,
-where Calc and OpenFormula disagree.
+**Text positions.** `LEN`, `LEFT`, `RIGHT`, `MID`, `REPLACE`,
+`FIND` and `SEARCH` request Excel Compatibility Version 2 to count
+supplementary characters once. Older Excel can count them twice.
 
-**Text positions.** `LEN`, `LEFT`, `RIGHT`, `MID`, `REPLACE`, `FIND` and `SEARCH` request
-Excel Compatibility Version 2 to count supplementary characters once. Older Excel can
-count them twice.
-
-| Function | Scalar profiles and editor limits |
+| Function | Live profiles and limits |
 | --- | --- |
-| `SEARCH` | Needle, subject and optional start. Literal mode escapes live wildcards. Wildcard mode uses criteria tokens. Regex mode accepts literals and whole `\Q…\E` quotations. Other regex requires loss permission. Direct-cell literal and wildcard calls check start, subject and needle in that order. Starts accept logical text. |
-| Direct-cell `SEARCH` positions | Takes an explicit UTF-16 start and returns a character position, including after Calc resave. In wildcard mode an intact supplementary pair is one character and an interior start leaves one wildcard-matchable unit. Needs Microsoft 365 Excel with `LET`, `SEQUENCE`, `MAP` and `SCAN`. Supplementary wildcard matching also needs `REGEXREPLACE`, `REGEXTEST` and `REGEXEXTRACT`. Whole-cell `IFERROR(SEARCH(...), number)` and `ISNUMBER(SEARCH(...))` keep the mapping in literal and wildcard modes. The needle can be a direct cell or nonempty literal. Calc can return different positions or matches around line feeds after opening XLSX. Excel can miss multi-character case folds that Calc finds. |
-| `FIND` | One-based case-sensitive literal search, applied per position in authored arrays. An empty needle gives `#VALUE!`. Logical text arguments become `1` or `0`. |
-| Scalar `FIND` positions | Direct cells or literals preserve an explicit UTF-16 start and return character positions. `LET` and `SEQUENCE` preserve width-two positions after compatibility flag loss if start is omitted or a literal truncating to one. Whole-cell `IFERROR` supports `FIND` on two direct cells with an omitted or direct-cell start and a numeric literal fallback. |
+| `SEARCH` | Needle, subject and optional start. Literal mode escapes live wildcards, wildcard mode uses criteria tokens, and regex accepts literals or whole `\Q…\E` quotations. Other regex requires loss permission. Direct-cell literal and wildcard calls check start, subject then needle. Start accepts logical text. |
+| Direct-cell `SEARCH` | Explicit UTF-16 start, character result even after Calc resave. In wildcard mode an intact supplementary pair is one character and an interior start leaves one matchable unit. Needs Microsoft 365 `LET`, `SEQUENCE`, `MAP` and `SCAN`, plus `REGEXREPLACE`/`REGEXTEST`/`REGEXEXTRACT` for supplementary wildcards. Whole-cell `IFERROR(SEARCH(...), number)` and `ISNUMBER(SEARCH(...))` retain literal/wildcard behavior with a cell or nonempty literal needle. Calc can differ around LF after import, and Excel can miss multi-character folds. |
+| `FIND` | One-based case-sensitive, pointwise in authored arrays. Empty needle gives `#VALUE!` and logical text becomes `1`/`0`. Scalar cells/literals take explicit UTF-16 starts and return character positions. Omitted start or literal truncating to one keeps width-two positions after compatibility flag loss via `LET`/`SEQUENCE`. Whole-cell `IFERROR` accepts two direct cells with omitted or direct-cell start and a numeric literal fallback. |
 
-Empty or BMP-only subjects, wildcard patterns above 4,679 Excel `LEN` units and formulas
-exceeding generated size or nesting limits use native `SEARCH`. Case folding varies by
-editor.
+Empty or BMP-only subjects, patterns beyond 4,679 Excel `LEN` units and
+generated formulas beyond size or nesting limits use native `SEARCH`.
 
 ### Defined names and saved results
 
@@ -1293,331 +1252,217 @@ including package-member links, self-queries and XML base overrides.
 
 ### Shapes and groups
 
-Groups with positive extents retain nesting, order, geometry and metadata under
-one sheet, fixed-cell or resizing-cell anchor. Empty or collapsed groups, group
-effects and independent child anchors require loss permission.
-
-With loss permission, Calc's `drawooo:display="none"` keeps a fixed top-level
-worksheet group, its direct rectangular member or a fixed ungrouped worksheet
-rectangle hidden and editable. Strict conversion diagnoses this display policy.
-Showing a group leaves separately hidden members hidden. Ungrouped rectangles
-stay nonprinting. Calc can lose the separate print restriction after a
-visibility-only edit and resave. Screen-only and
-printer-only shapes require loss permission.
+Groups with positive extents retain nesting, order, geometry and metadata
+under one sheet, fixed-cell or resizing-cell anchor. Empty or collapsed
+groups, group effects and independent child anchors require loss permission.
+With loss permission, Calc's `drawooo:display="none"` preserves fixed
+top-level groups, direct rectangular members and fixed ungrouped rectangles
+as hidden and editable. Showing a group leaves separately hidden members
+hidden. Ungrouped rectangles stay nonprinting, although a Calc
+visibility edit and resave can lose that flag. Screen-only and printer-only
+shapes also require loss permission.
 
 **Geometry and paint**
 
-Plain and circular-corner rectangles, circles, ellipses and straight lines
-keep editable center/radius or bounding-box geometry. Bounds round to EMUs,
-including explicit zero sizes and negative positions. Shapes share picture
-anchors and repeats. Solid or absent paints retain RGB, opacity and stroke
-width. Unqualified default paint and elliptical corners need loss permission.
-Excel keeps editable corner guides. Calc can render them differently.
+| Profile | Support and limits |
+| --- | --- |
+| Rectangles, circles, ellipses, lines | Plain or circular-corner rectangles and editable center/radius or bounds. Bounds round to EMUs and allow zero size and negative positions. Shapes share picture anchors and repeats. Solid/absent paint keeps RGB, opacity and width. Unqualified default paint and elliptical corners require loss permission. Excel keeps editable corner guides. Calc can render them differently. |
+| Fixed unlabeled Calc shapes | Sheet-anchored diamonds, right triangles and upright centered isosceles triangles keep native contours, text areas and connection sites. Right triangles keep either flip. Calc can lose a vertically flipped shape moved above or left of the sheet. Custom contours, adjustments, labels, attached connectors and other mirroring are outside the profile. |
+| Rotation | LTR fixed unlabeled rectangles or full noncircular ellipses keep rotation then translation up to 45° counterclockwise or below 45° clockwise. Other angles and skew require loss permission. Calc can lose rotated shapes moved above the sheet on resave. |
+| Gradients | Fixed plain rectangles and unlabeled full fixed ellipses keep editable two-color linear gradients with matching Calc drawing and insertion paint, with loss permission. Rectangle flat fill borders below 100% in whole percents set the first stop. Independent border, named palette and reusable insertion paint are omitted with warnings. |
+| Open arcs, chords, sectors | Two angles in degrees, grads or radians. Equal means zero sweep. Missing angles omit shape and label with loss permission. Known collapsed bounds or distinct ends collapsing at 1/60000° fail with `UnsupportedInput`. Guides survive unequal resizing. |
+| Polygons, polylines, paths | Editable view-box scaling. SVG paths take absolute or relative moves, lines, cubic and quadratic curves, smooth reflection and closure. Unrepresentable precision fails. Untransformed standalone worksheet paths with absolute anchors can join cardinal points with one or two positive-radii axis-aligned elliptical arcs, lines and a final close. One contour needs a tight view box and explicit no fill if open. Signed sweeps and following lines stay native on movement and resizing. Calc keeps tail-point and radius edits for qualified two-arc paths. |
+| Regular polygons and stars | Corner count, concavity and signed sharpness on a 2^30-unit axis grid. Round, bevel and miter joins and butt, round and square caps inherit. Miter limit 4 and viewport dimensions up to 2,147,483,647. Degenerate models, deprecated or unspecified joins and omitted zero-view-box paths require loss permission. |
 
-Fixed, unlabeled Calc shapes support two editable profiles.
-
-- Sheet-anchored diamonds and right triangles keep native contours, text areas
-  and connection sites. Fixed right triangles retain horizontal and vertical
-  flips. Calc can lose a vertically flipped shape if an edit moves it above or
-  left of the sheet. Custom contours, adjustments, labels, attached connectors
-  and mirroring on other shapes fall outside this profile. An upright isosceles
-  triangle with Calc's standard centered apex keeps its editable native outline.
-- Rectangles and full noncircular ellipses on left-to-right sheets keep rotation
-  then translation up to 45° counterclockwise and below 45° clockwise. Other
-  angles and skew need loss permission. Calc can lose rotated shapes moved above
-  the sheet on XLSX resave.
-
-With loss permission, plain fixed worksheet rectangles keep editable two-color
-linear gradients with matching Calc drawing and insertion paint. Whole-percent
-flat fill borders below 100% set the first stop. The independent border setting,
-named palette and reusable insertion paint warn and are omitted. Unlabeled full
-fixed worksheet ellipses also qualify without a flat fill border.
-
-Fixed opaque ungrouped worksheet rectangles can keep native fill-dependent label
-color with loss permission. Explicit RGB stays fixed. Calc can fix automatic
-color on resave.
-
-Open arcs, chords and sectors need both angles in degrees, grads or radians.
-Missing angles require loss permission to omit the shape and label. Distinct
-endpoints collapsing at 1/60000 degree and known collapsed bounds fail with
-`UnsupportedInput`. Equal endpoints give zero sweep. Ellipse guides survive
-unequal axis resizing.
-
-Polygons, polylines and SVG paths keep editable contours and view-box scaling.
-Paths support absolute and relative moves, lines, cubic and quadratic curves,
-smooth reflection and closure. Unrepresentable precision fails. Untransformed
-standalone worksheet paths with absolute anchors can join cardinal points
-with one or two axis-aligned elliptical arcs of positive radii. One contour
-needs a tight view box and can include lines and a final close. Open contours
-need explicit no fill. Signed sweeps and following lines stay native after
-moves and resizing. Calc retains tail-point and radius edits on qualified
-two-arc paths.
-
-Regular polygons and stars retain corner count, concavity and signed sharpness
-on a 2^30-unit axis grid. Degenerate models require loss permission. Round,
-bevel and miter joins and butt, round and square caps inherit. The miter limit
-is four. Deprecated or unspecified joins and omission of zero-view-box paths
-require loss permission. Native viewport dimensions reach 2,147,483,647.
-Other elliptical path arcs, mixed open and closed filled paths, empty paths
-and path groups are unsupported.
+Other elliptical path arcs, mixed open/closed filled paths, empty paths and
+path groups are unsupported.
 
 **Labels and text boxes**
 
-Labels preserve styled paragraphs, supported script fonts, spaces, tabs, breaks,
-alignment and insets. Text boxes share shape anchors, paint and shadows. They need
-fixed dimensions or cell endpoints.
+Labels keep styled paragraphs, script fonts, spaces, tabs, breaks, alignment
+and insets. Boxes share shape anchors, paint and shadows and need fixed
+dimensions or cell endpoints. Fixed opaque ungrouped rectangles can keep
+native fill-dependent label color with loss permission. Explicit RGB stays
+fixed. Calc can fix automatic color on resave.
 
 | Text setting | Editable range and limits |
 | --- | --- |
-| Wrapping | `fo:wrap-option` inherits and resets, including in empty shapes. Graphic and paragraph styles keep `style:punctuation-wrap`, including empty insertion. It requires loss permission in cells, notes and print stories. Calc can drop wrapping on save. |
-| Flow | Horizontal LTR and RTL, Asian vertical (`tb-rl`/`tb`, `tb-lr`) and sideways. Paragraph direction controls start/end alignment. `page` follows the shape or anchor. Uniform vertical paragraphs can supply body orientation. Mixed and editing-time automatic directions require loss permission. Unsupported direction in cells, notes and print stories is diagnosed. Calc can misrender Mongolian text or drop horizontal column direction. |
-| Tabs | Up to 32 left, center or right stops, with inheritance and resets. A fixed sheet-anchored box can keep a positive physical default interval from a direct Calc automatic paragraph style alongside explicit stops. Two-paragraph boxes require a direct interval on each paragraph. Character alignment, leaders and other intervals require loss permission. Editors can differ beyond explicit stops. |
-| Languages | Latin, East Asian and complex-script languages inherit with span overrides. Empty insertion keeps one language. Conflicting insertion languages and languages in cells, notes and print stories require loss permission. |
-| Line height and kerning | Automatic height uses font metrics. Horizontal LTR worksheet boxes keep direct fixed spacing to 0.01 pt, whole percentages and normal resets. Minimum, additive and font-independent spacing require loss permission. Excel applies explicit pair kerning and resets, which Calc can ignore on XLSX import. |
-| Letter spacing | Physical spacing and `normal` resets in direct spans and plain paragraphs of dimensioned, ungrouped sheet-anchored boxes, with exclusive automatic label styles. Drawing or insertion styles, automatic inter-script spacing and other tracking require loss permission. |
-| Paragraph geometry | Direct automatic paragraph styles exclusive to fixed ungrouped worksheet boxes keep physical left margins in horizontal LTR labels, independent of box insets. Positive left margins allow first-line and hanging indents that start inside the text body. Direct spacing before and after retains 0.01 pt precision. Calc uses the larger adjoining margin and can lose positive right margins or first-line indents at zero left margin on XLSX resave. Those cases require loss permission. |
+| Wrapping | `fo:wrap-option` inherits and resets, including empty shapes. Graphic and paragraph `style:punctuation-wrap` includes empty insertion. It requires loss permission in cells, notes and print stories. Calc can drop wrapping on save. |
+| Flow | Horizontal LTR/RTL, Asian vertical (`tb-rl`/`tb`, `tb-lr`) and sideways. Paragraph direction controls start/end. `page` follows shape or anchor. Uniform vertical paragraphs can orient the body. Mixed and editing-time automatic directions require loss permission. Unsupported flow elsewhere is diagnosed. Calc can misrender Mongolian or lose horizontal column direction. |
+| Tabs | Up to 32 left, center or right stops, with inheritance and resets. Fixed sheet-anchored boxes accept positive physical intervals on direct Calc automatic paragraphs, including two-paragraph boxes with both intervals explicit. Character alignment, leaders and other intervals require loss permission. Editors can differ after the last stop. |
+| Language | Latin, East Asian and complex languages inherit with span overrides, and empty insertion keeps one. Conflicting insertion languages or languages in cells, notes and print stories require loss permission. |
+| Height and kerning | Automatic height uses font metrics. Horizontal LTR boxes keep direct fixed spacing to 0.01 pt, whole percentages and normal resets. Minimum, additive and font-independent spacing require loss permission. Excel applies explicit kerning and resets. Calc can ignore them on import. |
+| Letter spacing | Physical spacing and `normal` in direct spans and plain paragraphs of dimensioned, ungrouped sheet-anchored boxes with exclusive automatic label styles. Other tracking, drawing/insertion styles and automatic inter-script spacing require loss permission. |
+| Paragraph geometry | Exclusive direct automatic styles on fixed ungrouped horizontal LTR boxes keep physical left margins separate from insets, plus first-line/hanging indents starting inside the body with positive left margins. Before/after spacing keeps 0.01 pt. Calc uses the larger adjoining margin. Positive right margins and first-line indents at zero left margin can be lost on resave and need loss permission. |
 
-Solid single or double underlines keep fixed paint and local text-color resets.
-A bold single line also qualifies in these cases.
+Solid single/double underlines keep fixed paint and local text-color resets.
+Bold single lines also work with an exclusive direct automatic span with
+its own color selector in an ungrouped box, a fixed ordinary box with
+matching automatic graphic/insertion styles (including explicit ordinary
+paragraph overrides), or a named graphic style with fixed RGB or
+text-following paint and one exclusive automatic child on fixed plain
+labels. A separate color selector without type uses one line in direct
+automatic spans/paragraphs or child graphic styles. Other untyped overrides
+of inherited double lines can require loss permission. Other automatic
+text color becomes fixed with a warning. Links and unsupported layout or
+paint effects require loss permission.
 
-- An exclusive direct automatic span style with its own color selector in an
-  ungrouped worksheet box.
-- A fixed ordinary text box with matching automatic graphic and insertion styles,
-  including explicit ordinary paragraph overrides.
-- A named graphic style with fixed RGB or text-following paint and one automatic
-  child exclusive to plain labels in fixed worksheet boxes.
+With loss permission, fixed-width ungrouped sheet-anchored boxes with one
+wrapping LTR paragraph and no size bounds retain automatic height and can
+shrink below the saved minimum. Other growth settings keep saved size.
+Linked boxes, nested lists or tables, and size constraints require loss
+permission. Calc can lose box flags and empty insertion defaults.
 
-A solid underline with its own color selector uses one line if a direct automatic
-span or paragraph style or child graphic style omits the type. Other untyped
-overrides of inherited double lines can need loss permission. Automatic text color
-outside the rectangle profile above becomes fixed with a warning. Text links and
-unsupported layout or paint effects require loss permission.
-
-With loss permission, a fixed-width, ungrouped sheet-anchored box with one wrapping
-LTR paragraph and no size bounds keeps automatic height. Edits can shrink it below
-the saved minimum. Other growth settings retain saved size. Linked boxes, nested
-lists or tables, and size constraints also need loss permission. Calc can drop box
-flags and empty insertion defaults on save.
-
-An ordinary fixed worksheet box with an exclusive automatic graphic style can keep
-its native decorative flag. False retains alternative titles and descriptions.
-True with alternatives requires loss permission. Marking a native shape decorative
-in Excel clears its alternative metadata.
+A fixed ordinary worksheet box with an exclusive automatic graphic style
+keeps its decorative flag. False keeps titles and descriptions. True with
+alternatives requires loss permission. Excel clears alternatives when
+marking the shape decorative.
 
 **Connectors and shadows**
 
-Connectors retain straight lines, orthogonal routes of two to five segments
-and open routes of one to four cubics fitting a DrawingML preset. Tolerances
-are 0.01 mm at bends and 0.02 mm per axis at cubic control points. Attachments
-use matching side midpoints on ordinary same-sheet rectangles. With loss
-permission, one nonpreset open cubic remains an editable freeform without
-routing or attachments. Other unsupported routes warn and are omitted.
-Unresolved attachments keep the saved route with loss permission. Excel can
-recompute bends. Calc can drop links or drawings on import.
+Connectors retain straight lines, orthogonal routes of two to five segments,
+and one to four open cubics fitting a DrawingML preset. Tolerances are
+0.01 mm at bends and 0.02 mm per axis at cubic controls. Attachments use
+matching side midpoints on ordinary same-sheet rectangles. With loss
+permission, one other open cubic stays an editable freeform without routing
+or attachments, and an unresolved attachment keeps the saved route. Other
+routes warn and are omitted. Excel can recompute bends. Calc can drop links
+or drawings.
 
 Shape, picture and note shadows inherit visibility, RGB, opacity and signed
-physical offsets. Visible shadows need color and both offsets. Hidden shadows
-omit inactive parameters. DrawingML uses EMUs and 1/60000 degree. Resizing keeps
-the physical offset. Blur is unsupported.
+physical offsets. Visible shadows need color and both offsets. Hidden
+shadows omit inactive parameters. DrawingML uses EMUs and 1/60000 degree.
+Resizing keeps the physical offset. Blur is unsupported.
 
 ### Charts
 
-Inline and manifest-declared charts can link series names and values to any worksheet.
-Hidden cells plot by default unless excluded. Errors stay in cells.
+Inline and manifest-declared charts link series names and values across
+sheets. Hidden cells plot by default. Errors stay in cells.
 
-Automatic worksheet-linked open-high-low-close charts need four live series and no legend.
-Editable features include text or linked date categories, labels, and opaque rise, fall and
-high-low paint. A volume overlay adds one left-axis column with fixed bounds on the right
-linear price axis. Calc can switch to a category axis after rebinding. High-low-close, local
-stock data, other overlays, automatic overlay price scales and legends need loss permission.
+Automatic worksheet OHLC charts need four live series and no legend.
+Text or linked date categories, labels and opaque rise/fall/high-low paint
+stay editable. A volume overlay uses one left-axis column and fixed bounds
+on the right linear price axis. Calc can switch to a category axis after
+rebinding. High-low-close, local stock data, other overlays, automatic
+overlay price scales and legends require loss permission.
 
-Manifest-declared bars, columns, automatic lines, areas, scatter, bubble, radar and clockwise
-single-series pies and doughnuts accept chart-local tables with text labels, General numbers and
-dotted ranges such as `local-table.A2:.A4`. Row-oriented tables put categories in the top row and
-series names first in each data row. Editors choose the displayed orientation. Automatic clockwise
-doughnuts without legends also accept two column-oriented rings, first series outside.
+Manifest-declared bars, columns, automatic lines, areas, scatter, bubble,
+radar and clockwise single-series pies and doughnuts can use chart-local
+tables with text labels, General numbers and dotted ranges such as
+`local-table.A2:.A4`. Row tables place categories across the top and the
+series name at each row start. Editors choose displayed orientation.
+Automatic clockwise doughnuts without legends also accept two column rings,
+first series outside.
 
 | Chart-local plot | Data and formatting limits |
 | --- | --- |
-| Bars and columns | Automatic horizontal, row-oriented and stacked layouts. Sparse positions need explicit gaps in column-oriented clusters and explicit zero in stacks. |
-| Scatter | Automatic layout, independent unlinked axes, editable names and independent X/Y literals in rows or columns. At least one pair must be complete. Gaps, zeros and spans keep missing coordinates editable, including marker-only series. Generated headings stay implicit. Axes accept General, default or en-US fixed decimals and percentages with one required integer digit. Explicit en-US or de-DE grouping needs a fractional digit. Opaque straight and marker-only series keep native markers with loss permission. |
-| Lines | Opaque strokes. Gaps, spans and zeros work in unstacked lines. Unmarked stacks need explicit zero and retain blanks and all-zero categories. Unlinked axes accept General and default, en-US or en-GB formats with one required integer digit. Unstacked axes also accept explicit en-US or de-DE grouping with a fractional digit. All-optional fractions and plain French or German percentages with a required fractional digit need loss permission for separators. Solid and qualified dashed series keep native markers with loss permission. |
-| Radar | Complete categories in columns. Automatic unmarked lines and filled plots keep qualified opaque paint. Automatic lines and marker-only plots keep equal-sided square or diamond markers. Connected solid lines start with marker paint and stay separately editable. Series recoloring updates both in Calc. Excel can leave marker paint unchanged. |
-| Areas | Blanks and all-zero categories plot at zero. Row-oriented stacks need `chart:treat-empty-cells="use-zero"`. |
+| Bars and columns | Automatic horizontal, row-oriented or stacked. Sparse column clusters need explicit gaps, and stacks need explicit zero. |
+| Scatter | Automatic unlinked axes, editable names and independent X/Y literals in rows or columns, with one complete pair. Gaps, zeros and spans retain missing coordinates, including markers. Generated headings stay implicit. Axes accept General or default/en-US fixed decimals and percentages with one required integer digit. en-US/de-DE grouping needs a fractional digit. Opaque lines and marker-only series keep native markers with loss permission. |
+| Lines | Opaque strokes. Unstacked gaps, spans and zeros. Unmarked stacks need explicit zero and keep blanks and all-zero categories. Unlinked axes accept General or default/en-US/en-GB with one required integer digit. Unstacked en-US/de-DE grouping needs a fractional digit. All-optional fractional digits and French/German percent with a required fractional digit need loss permission for separators. Solid and qualified dashed series retain native markers with loss permission. |
+| Radar | Complete column categories. Automatic unmarked or filled plots retain qualified opaque paint. Automatic lines and marker-only plots accept equal square or diamond markers. Solid lines start with marker paint and remain independent. Calc recolors both on series edits and Excel can leave marker paint. |
+| Areas | Blanks and all-zero categories plot as zero. Row stacks need `chart:treat-empty-cells="use-zero"`. |
 
-Two connected marked radar series can keep independent or wholly blank values given a declared
-value axis, explicit gaps and at least four categories. A blank breaks the line at its spoke.
-Explicit zero plots the blank at zero on an automatic scale or one fixed from zero to a positive
-maximum. Excel can store `#N/A` after array reassignment. Initial spoke order and editable values
-survive. Calc can reverse the spokes on XLSX resave, which requires loss permission.
+Two connected marked radar series can have independent or wholly blank
+values with a value axis, explicit gaps and at least four categories.
+Zero mode plots blanks at zero on automatic scales or fixed zero-to-positive
+scales. Excel can save `#N/A` after array reassignment. Calc can reverse the
+spokes on resave, which requires loss permission.
 
-Local percentage stacks need nonnegative data, an automatic value range, 20% ticks and an
-independent `0%` axis. Bars, columns and lines accept default or en-US pictures. Areas use the default.
-
-`draw:stroke="none"` alone in an automatic chart-space style removes the white background's outline.
-Local bars, columns and automatic unmarked lines keep solid RGB walls without outlines, including
-qualified manual clustered columns. Empty style sections qualify. The workbook application property
-keeps embedded chart generators. Other wall styles, floor paint, local formulas or formatting,
-escape-like text, unqualified circular directions or series counts, external workbooks, replacement
-images, 3-D plots and unlisted content need loss permission.
+Local percentage stacks need nonnegative data, automatic range, 20% ticks
+and independent `0%` axis. Default and en-US formats work for bars, columns
+and lines. Areas use the default. Chart-space `draw:stroke="none"` alone
+removes the white background outline. Local bars, columns and automatic
+unmarked lines retain solid RGB walls without outlines, including qualified
+manual column clusters. Empty style sections qualify. The application
+property keeps embedded chart generators. Other walls, floor paint, local
+formulas or formatting, escape-like text, unqualified circular directions
+or series counts, external workbooks, replacement images, 3-D and unlisted
+content require loss permission.
 
 #### Plot types and series
 
-- **Bars and columns** need categories and equally sized values. Automatic styles
-  set orientation and clustered, stacked or percentage grouping. Percentage takes
-  precedence and uses a percent scale. Local value axes accept 0–500% gap (default
-  100%) and −100% to 100% overlap. Other spacing needs loss permission. Blanks leave
-  gaps. Negative values keep series paint, light blue with black outlines by default.
-  Editable rectangular category levels need one value direction and matching counts.
-  Automatic worksheet-linked clustered columns with default spacing can share text or
-  date categories, with one series per axis, the primary group first, overlapping
-  independent scales and an implicit hidden date mirror. Captions use the worksheet
-  or a fixed date picture. Layout and axis titles affect tick density. Mixed units,
-  authored side-by-side separation and other dual-axis layouts need loss permission.
-- **Areas** put categories at tick marks. Overlapping, stacked and percentage groups
-  keep solid fill and outline. Blanks default to zero. Overlapping areas can leave gaps.
-  Rotation, gaps in stacks and connecting across blanks need loss permission.
-- **Lines and XY scatter** accept unequal lengths and support gaps, connections or
-  zeros in unstacked plots. Lines can number categories and default to gaps. Scatter
-  defaults to connections and uses numeric axes and separate X/Y ranges, optionally
-  reusing the first X. Two worksheet-linked scatter series with separate value axes
-  can share or independently set X ranges with one X per Y. Automatic layout uses
-  a hidden X axis. Visible forward linear X allows automatic or fixed bounds and
-  major spacing. Forward base-10 log X needs fixed positive bounds and automatic
-  spacing. Automatic unstacked worksheet-linked lines can use two value axes and a
-  shared, equally sized category range with a hidden mirror, primary group first.
-  On source-linked dates, fixed major and minor units must match. Mixed units and
-  independently visible category axes need loss permission. The calendar axis of a
-  single-scale cubic spline survives with loss permission when bounds and minor spacing
-  are automatic. Major spacing can use whole years, or whole days or months with a
-  matching explicit base unit. Smoothing is approximate and Calc can clip crowded dates.
-  Stacked and percentage lines require `chart:treat-empty-cells="use-zero"`. Lossy
-  conversion uses zero for other stack policies and horizontal categories for rotated lines.
-- **Column and line combinations** keep ranges, paint and markers for clustered or stacked
-  columns followed by ordinary lines. Automatic clusters and straight lines can share an editable
-  worksheet date range on one value axis, or use one primary column and one secondary line through
-  a hidden category mirror. The date axis stays source-linked. Two fixed date intervals need matching
-  units. Secondary lines keep independent scale, ticks, title and format. Both axes can share live
-  rectangular category levels with one direction and matching counts. Lossy conversion omits
-  hierarchical stacks, horizontal plots, percentage stacks and interleaving.
-  Automatic clusters followed by lines also keep independently editable column-oriented local data,
-  scales and formats. Solid or qualified dashed lines keep square or diamond markers with matching
-  fill and an editor-supplied outline. One such point override per line keeps shape and size with
-  series paint. Explicit gaps retain blank positions and entire blank lines. With loss permission,
-  one rectangular dash keeps its width-relative length and spacing and loses shared preset edits.
-- **Radar** requires categories and equally sized values. It keeps solid outlines,
-  filled-radar paint and opacity, marker and point overrides, and independent axis
-  directions. Blanks allow gaps, zero or spans. Stacks and axis titles need loss
-  permission.
-- **2-D bubbles** need equal X, Y and size ranges. A plotted point needs both coordinates and a
-  positive size. Later series can reuse the first domains. Solid fills and outlines survive.
-  Automatic column-oriented local tables can use independent ranges with at least one number each.
-  Numeric blanks keep their positions. Zero and negative sizes stay editable and unplotted. Titles
-  come from size columns. In a two-series local plot, one Y range can be blank when its X and sizes
-  are complete and the other series plots a point. Excel keeps blank slots after reopening and can
-  save `#N/A` after Y array reassignment. Local and linked series can put the title alone above or
-  centered on each bubble. Point captions, other fields and positions, point paint, separate
-  categories and alternate blank policies need loss permission.
-- **Pies and doughnuts** use optional categories, gaps for blanks and one value
-  range per pie or ring, including Calc's `chart:circle` series in `chart:ring` plots.
-  Automatic holes use 10–90 whole percent. The default is one band's width rounded
-  to a whole percent. Defaults below 10% need loss permission. Slices run clockwise
-  and ring direction selects the outside series. Degrees, gradians and radians are
-  accepted. Explicit counterclockwise direction and fractional degrees need loss
-  permission. Angles round to the nearest degree, clockwise at a tie.
+| Plot | Data and editable features |
+| --- | --- |
+| Bars and columns | Equal categories/values. Automatic orientation and cluster, stack or percent stack (percent takes precedence). Local gap 0–500% (default 100%) and overlap −100% to 100%. Blanks leave gaps. Negatives keep series paint (default light blue/black). Rectangular category levels need one value direction and equal counts. Automatic linked clusters with default spacing support one series per axis, shared text/date categories, primary first, overlapping independent scales and a hidden date mirror. Captions use worksheet or fixed date formats. Layout and titles affect ticks. Mixed units, authored side-by-side separation and other dual axes require loss permission. |
+| Areas | Categories at ticks, solid paint and outline, overlapping/stacked/percentage groups. Blanks default to zero, with gaps allowed for overlap. Rotation, gaps in stacks and spanning blanks require loss permission. |
+| Lines and XY scatter | Unequal lengths and unstacked gaps, spans or zeros. Lines can number categories and default to gaps. Scatter defaults to spans, numeric axes and separate X/Y ranges, with optional X reuse. Two linked scatter series on separate value axes can share X or use one X per Y independently. Automatic layout hides X. A visible forward linear X can have automatic or fixed bounds/major spacing. Forward base-10 log X requires fixed positive bounds and automatic spacing. |
+| Linked lines | Automatic unstacked lines can use two value axes and one shared equal-length category range with a hidden mirror, primary first. Fixed linked-date ticks need matching units. Mixed units and independently visible category axes require loss permission. Single-scale cubic splines keep the calendar axis with loss permission if bounds/minor spacing are automatic and major spacing is whole years or matching explicit day/month units. Smoothing is approximate and Calc can clip crowded dates. Stacks need `chart:treat-empty-cells="use-zero"`. Lossy mapping converts other stack policies to zero and rotates lines to horizontal categories. |
+| Columns with lines | Clustered or stacked columns then ordinary lines keep ranges, paint and markers. Automatic clusters/straight lines share editable linked dates on one value axis or one primary column and one secondary line with a hidden category mirror. Fixed intervals use matching date units. Secondary scale, ticks, title and format stay independent. Both axes can share equal, one-direction rectangular category levels. Hierarchical stacks, horizontal plots, percent stacks and interleaving are omitted with loss permission. |
+| Local columns with lines | Automatic clusters followed by lines keep editable column-oriented data, scales and formats. Solid or qualified dashed lines keep matching-fill square/diamond markers with editor outlines, including one point shape/size override with series paint per line. Explicit gaps preserve blank points or series. One rectangular dash can keep width-relative length and spacing with loss permission for shared preset edits. |
+| Radar | Equal categories/values, solid outlines, filled paint/opacity, marker/point overrides and independent directions. Blanks allow gaps, zero or spans. Stacks and axis titles require loss permission. |
+| 2-D bubbles | Equal X/Y/size ranges, with a point only when coordinates are present and size is positive. Series can reuse the first domains. Solid fills and outlines. Automatic local column tables allow independent ranges with at least one number each. Numeric blanks and nonpositive sizes remain editable. Titles use size columns. One of two local Y ranges may be wholly blank if its X/size are complete and the other series plots a point. Excel keeps blank slots on reopen and can save `#N/A` after Y array reassignment. Title-only labels can sit above or at bubble center. Other fields, captions, positions, paint, categories and blank policies require loss permission. |
+| Pies and doughnuts | Optional categories and gaps. One value range per pie/ring, including `chart:circle` in `chart:ring`. Automatic holes are 10–90%, default one band rounded to whole percent. Smaller defaults require loss permission. Clockwise slices and ring direction choose the outside series. Degrees, gradians and radians accepted. Counterclockwise and fractional degrees require loss permission. Angles round to degrees, clockwise at a tie. |
 
-Area-and-line combinations use automatic layout and straight lines. Names and values stay live,
-and the line remains independent of the stack.
+Automatic area-and-line combinations retain live names/values and an
+independent straight line. They use these scales, legends and blank rules.
 
-| Data and area series | Value scales | Legend and blanks |
+| Data and area series | Scale and blanks | Legend |
 | --- | --- | --- |
-| Worksheet text categories, one overlapping area | Shared automatic linear scale or a separate right axis for the line. Independent scales can be automatic or fixed from zero with a positive maximum and explicit major interval. | Explicit zero. Shared automatic scales support plain right or wide bottom legends. Independent axes also support painted legends at those docks. |
-| Worksheet categories, two or three stacked areas and one line | Shared automatic linear scale. Editors choose ranges and tick labels. | Automatic right or explicitly wide bottom legend. The areas stack with zero for blanks. |
-| Chart-local columns, one overlapping area and one line | Shared automatic scale. | Explicit zero. Area values may be complete or entirely blank. Typed numeric blanks stay editable and plot at zero, including line endpoints. At least one series needs a numeric value. |
-| Chart-local columns, two or three stacked areas and one line | Shared automatic scale, or fixed nonnegative bounds with automatic or explicit major spacing. With positive floors, crossings can stay at zero or move within the value range and to interior whole-category positions. With a fixed major interval and zero crossings, loss permission keeps the initial minor spacing. Later major edits can change the ratio. | Typed blanks stay editable and plot at zero, including endpoint categories blank in every series. Entire series may be blank if the chart contains at least one number. |
+| Linked text categories, one overlapping area | Shared automatic linear or separate right line axis. Independent scales can be automatic or fixed zero-to-positive with explicit major spacing. Explicit zero. | Plain right/wide bottom on shared automatic axes. Independent axes also take paint. |
+| Linked categories, two or three stacked areas | Shared automatic linear range and ticks chosen by editor. Explicit zero. | Automatic right or explicit wide bottom. |
+| Local columns, one overlapping area | Shared automatic. Explicit zero, including editable numeric blanks at line endpoints. Entire area can be blank if one series contains a number. | Automatic right or wide bottom. |
+| Local columns, two or three stacked areas | Shared automatic or fixed nonnegative bounds with automatic or explicit major spacing. Positive floors accept zero or in-range value crossings and interior whole-category crossings. Fixed major and zero crossings keep initial minor spacing with loss permission. Later major edits can change the ratio. Editable blanks, including all-blank series or endpoints, plot at zero. At least one number required. | Automatic right or wide bottom. |
 
-In stacked combinations, right legends list areas in reverse band order, then the line.
-Wide bottom legends follow series order. Worksheet-linked stacks, overlapping combinations with independent scales, and both local combinations
-support these automatic docks with one explicit point size across scripts. They accept absent fill and
-outline, or solid fill with an opaque solid outline. Fill may be opaque or have 1–99%
-whole-percent opacity. Conflicting expansion direction needs loss permission. Replacing
-Calc's data table can duplicate an overlapping plot's line as an area. Lossy conversion omits
-plots with unsupported legends, axes or series annotations.
+Right legends on stacks reverse area band order before the line. Wide
+bottom legends follow series order. Linked stacks, independently scaled
+overlaps and both local combinations accept one explicit point size across
+scripts and absent paint or solid fill with an opaque solid outline. Fill
+can be opaque or 1–99% opacity in whole percent. Conflicting expansion
+direction requires loss permission. Replacing Calc's data table can duplicate
+an overlapping line as an area. Unsupported legends, axes or annotations
+omit the plot with loss permission.
 
-Cartesian strokes keep solid RGB, width, opacity and no stroke. Defaults use hairline
-strokes and blue connecting lines. Bars and columns also keep solid fill, opacity and
-no fill. Complex fills and dashes need loss permission. Local line dashes use one segment
-or two groups of one or two, with whole-percentage lengths and gaps. Rectangular presets
-default to flat caps. Either preset shape accepts square caps or round caps with gaps above
-198% of the stroke width. Shared presets become separate strokes.
+Cartesian strokes keep solid RGB, width, opacity and no stroke, with
+default hairline/blue lines. Bars/columns also keep solid RGB fill, opacity
+and no fill. Complex paints need loss permission. Local dashes use one
+segment or two groups of one or two, with whole-percent lengths/gaps.
+Rectangular presets default to flat caps. Either shape accepts square caps
+or round caps for gaps over 198% of width. Shared presets become separate.
 
-Line and scatter markers default to hidden. Plot, series and point styles select named or
-automatic symbols. Points can hide or recolor them. Active markers are independent of lines,
-inherit series stroke color and take 2–72 whole-point sizes. Local plots accept square,
-diamond, circle, cross, plus, up-arrow and horizontal bar. Equal sides use whole points or
-equivalent Calc hundredth-millimeter sizes. Square, diamond and circle overrides with inherited
-paint keep index, glyph and size, including in-range repeats. Marker paint can lag a series
-color edit or stay fixed. Unequal sizes, rounding, unsupported glyphs and image markers need
-loss permission.
+Line/scatter markers default to hidden. Plot, series and point styles
+select named/automatic symbols, and points can hide or recolor. Markers
+are independent of lines and inherit stroke color at 2–72 whole points.
+Local symbols include square, diamond, circle, cross, plus, up-arrow and
+horizontal bar. Equal sides use whole points or equivalent Calc hundredth
+millimeters. Inherited-paint square, diamond and circle overrides preserve
+index, glyph and size even across in-range repeats. Marker paint can lag or
+stay fixed after series edits. Unequal sizes, rounding, other glyphs and
+images require loss permission.
 
-A series `chart:lines` overrides scatter plot flags and stroke visibility. Default lines and
-unit-resolution splines use straight segments in local and worksheet-linked plots. With loss
-permission, other plot splines use native smoothing and steps become straight. Line-plot
-visibility flags and series-local interpolation also need loss permission.
+Series `chart:lines` overrides scatter flags and stroke visibility.
+Default lines and unit-resolution splines use straight segments. Other
+splines use native smoothing and steps become straight with loss permission,
+which line visibility flags and series-local interpolation also need.
 
-Circular series and point paint keep solid RGB, opacity, absolute outline width
-and explicit no fill or stroke. Points inherit unspecified series paint, including
-no fill, and repeats retain indices. Automatic slices use theme colors. Offsets
-allow 0–100 whole percent, including zero overrides. Larger offsets and out-of-range
-styled points require loss permission. Calc renders multi-ring offsets on the outer
-ring.
+Circular series and point paint keep solid RGB, opacity, absolute outline
+width and no fill/stroke. Points inherit omitted paint (including no fill)
+and repeats keep indices. Automatic slices use theme colors. Offsets are
+whole 0–100%, including zero overrides. Larger offsets or styled points
+outside the series need loss permission. Calc can display multi-ring
+offsets on the outer ring.
 
 #### Axes and layout
 
-- **Scales and crossings.** Cartesian axes keep direction and start, end or numeric
-  crossings. Editors can clip crossings to the plotted range. Linear and base-10
-  log scales accept independent finite endpoints, including fractional percentages.
-  Missing endpoints stay automatic. Non-finite endpoints, nonpositive log endpoints,
-  equal or inverted bounds and numeric scaling on category axes need loss permission.
-- **Formats and tick labels.** Numeric axes keep local number, currency and percentage formats
-  or worksheet links. The plot sets linked percentage scales. Automatic worksheet-linked clustered
-  columns and unstacked straight lines without trendlines can keep source-linked Calc date axes
-  with equal ranges. Calc can detach the link on XLSX save and keep formats and ranges. Qualified
-  single-scale lines and clustered columns allow automatic spacing or positive whole days, months
-  or years for each interval. Years keep their unit. Qualified single-scale lines and dual-scale
-  columns can fix either bound to a whole date from March 1900 onward in the default calendar.
-  Other fixed bounds or units, category or temporal formats, and replacing an incompatible fixed
-  format with linkage need loss permission.
-  Labels sit near the axis or outside either end of the perpendicular scale, including reversed
-  scales. Bars and columns hide them by default. With loss permission, `near-axis-other-side`
-  uses the usual side and hidden labels drop alternate positions. Hidden labels keep orientation.
-  Whole turns normalize. Rotations within ±90° round to 1/60000 degree. Greater rotations use
-  the default with loss permission. Stacked labels keep direction and need loss permission for
-  any nonzero rotation.
-- **Gridlines and ticks.** Cartesian axes retain major and minor grids with solid RGB,
-  width, opacity or no stroke, and inward, outward, crossing or absent ticks. Scatter
-  keeps both major grids. With loss permission, dashes become solid and detached ticks
-  move to the axis. Supported fixed-major linear axes export a fixed minor interval
-  computed from the Calc divisor. In XLSX, later major edits leave that minor interval
-  fixed. Lossy conversion uses automatic spacing for a divisor with automatic major
-  spacing or for fixed category or log intervals.
-- **Layout.** Automatic layout ignores cached geometry and stays available with loss
-  permission for partial or out-of-viewport rectangles. Complete manual rectangles
-  inside the viewport use native layout. Inner `chart:coordinate-region` overrides outer
-  `chart:plot-area`. Four legend positions and drawing anchors survive.
+| Axis setting | Support and limits |
+| --- | --- |
+| Scales and crossings | Cartesian direction and start/end/numeric crossings. Editors can clip crossings. Linear and base-10 log accept independent finite endpoints (including fractional percentages), with omitted bounds automatic. Loss permission for nonfinite or unordered endpoints, nonpositive log endpoints and numeric category scaling. |
+| Formats | Local number/currency/percent or worksheet-linked. Linked percent scales use the plot. Automatic linked clustered columns and unstacked straight lines without trends keep source-linked Calc dates with equal ranges. Calc can detach the link on save while keeping ranges and formats. Qualified single-scale lines/clusters use automatic or positive whole day/month/year intervals and preserve years. Qualified single-scale lines and dual-scale clusters can fix either bound to a whole default-calendar date from March 1900. Other bounds, units, category or temporal formats and incompatible fixed-to-linked changes need loss permission. |
+| Labels | Near-axis or outside either perpendicular endpoint, including reversed axes. Hidden by default on bars/columns. `near-axis-other-side` uses the usual side and hidden labels drop alternate positions with loss permission. Hidden orientation survives. Whole turns normalize. ±90° round to 1/60000°, larger rotations fall back with loss permission. Stacked labels preserve direction and need loss permission for nonzero rotation. |
+| Grids and ticks | Major/minor grids keep solid RGB, width, opacity and no stroke. Ticks can face in/out, cross or be absent. Scatter keeps both major grids. With loss permission dashes become solid and detached ticks move to the axis. Fixed-major linear axes resolve the Calc divisor to a fixed minor interval, which survives major edits. Divisors with automatic major or fixed category/log intervals use automatic spacing with loss permission. |
+| Layout | Complete in-viewport manual rectangle or automatic layout, which ignores cached geometry and requires loss permission for partial/out-of-viewport rectangles. Inner `chart:coordinate-region` overrides outer `chart:plot-area`. Four legend positions and drawing anchors survive. |
 
-Styled legends dock at the bottom or right. Use opaque solid RGB fill and solid RGB
-outline with absolute width from half an EMU before rounding through 22 inches. Set
-absent paint to `none`.
+Styled legends dock at bottom or right. Use opaque solid RGB fill and solid
+RGB outline of absolute width from half an EMU before rounding through
+22 inches. Use `none` for absent paint.
 
 | Data and plot | Legend paint | Layout and blanks |
 | --- | --- | --- |
-| Worksheet-linked unstacked line | Fill, outline or both | Automatic or qualified manual |
-| Worksheet-linked clustered columns | Both | Automatic or qualified manual |
-| Worksheet-linked XY scatter, bubble, unstacked, stacked or percentage-stacked areas, or horizontal clustered, stacked or percentage-stacked bars | Both | Automatic |
-| Worksheet-linked stacked or percentage-stacked line | Both | Automatic with explicit zero for blanks |
-| Worksheet-linked filled radar, unmarked radar lines or marker-only radar | Both | Automatic with gaps and no point overrides |
-| Chart-local clustered columns, unstacked or row-oriented stacked areas, single-series clockwise pie or doughnut, or clustered columns followed by unmarked lines | Both | Automatic |
+| Linked unstacked line | Fill, outline or both | Automatic or qualified manual |
+| Linked clustered columns | Both | Automatic or qualified manual |
+| Linked scatter, bubble, areas and horizontal bars (including stacks and percent stacks) | Both | Automatic |
+| Linked stacked and percent-stacked lines | Both | Automatic, explicit zero |
+| Linked filled, unmarked or marker-only radar | Both | Automatic, gaps and no point overrides |
+| Local clustered columns, unstacked/row-stacked areas, single-series clockwise pie/doughnut or clustered columns with unmarked lines | Both | Automatic |
 
 #### Labels, trendlines and error bars
 
@@ -1649,122 +1494,98 @@ absent paint to `none`.
 
 ### Notes
 
-Excel notes keep authors, Unicode rich text, repeated attachments, box geometry,
-visibility, alignment and shadows. Author names over 65,535 Unicode characters fail in
-either policy. Dates, initials, ranges, lists, links and unmapped geometry or effects
-require loss permission. With multiple notes on a cell, only the first survives.
+Notes retain authors, Unicode rich text, repeated attachments, geometry,
+visibility, alignment and shadows. Authors over 65,535 Unicode characters
+fail. Dates, initials, ranges, lists, links and unmapped effects or geometry
+require loss permission. With multiple notes on one cell, only the first
+survives.
 
-- **Outlines and shadows.** Solid black outlines keep positive widths. Other solid
-  colors use Excel's default with loss permission, including inherited colors.
-  Stroke opacity has its own diagnostic. Disabled outlines leave visibility and
-  shadows independent. VML shadows use Cartesian points. Excel rounds shadow opacity
-  to a 16-bit fraction. Calc can ignore shadows.
-- **Outline joins and dashes.** With loss permission, an existing note under Calc's
-  named `Note` graphic style can keep an editable local round, bevel or miter join,
-  or an inherited bevel or miter. Joins need an unmirrored solid black outline,
-  positive local width, explicit 100% opacity, flat or implicit caps, a local
-  start-marker reset, and no end marker, visible shadow or corner radius. An
-  inherited 8:3 dash needs a positive-width black outline and local start-marker
-  reset. Inherited joins and dashes become editable per-note settings with a loss
-  diagnostic. Later named-style edits leave them unchanged. Excel saves the dash
-  as `longDash`, which Calc reopens as solid.
-- **Markers.** Styles exclusive to existing notes keep solid black stroke and start marker
-  pairs. A zero-width stroke supports a 2.10 mm block or 3.50 mm diamond. A 0.35 mm
-  stroke supports a 2.10 mm block. A 0.80 mm stroke supports a 2.40 mm block or
-  4.00 mm diamond. Blocks are uncentered and diamonds centered. Shared or default
-  declarations, disabled markers, and other geometry or widths require loss permission.
-  Excel keeps marker line properties through edits and reopening. PDF print can
-  omit marker geometry.
-- **Fills.** Solid RGB keeps 0%, 25%, 50%, 75% or 100% opacity. Bound styles can inherit
-  RGB from the graphic-family default. Unbound notes use Excel's fill. Disabled
-  backgrounds and other opacities use that fill with loss permission.
-- **Text layout.** Top, center and bottom vertical alignment survive. A note uses one
-  horizontal alignment for all paragraphs, including justification. With loss
-  permission, mixed horizontal alignments keep the first, vertical justification
-  keeps the native setting, positive padding on bound notes uses default insets,
-  and fixed height or automatic width keeps saved dimensions. Text edits can
-  grow note height.
-- **Inherited text font.** With loss permission, a Calc note can keep the named
-  Note style's Western face and size above 10 pt after an explicit ASCII
-  Liberation Sans 10 pt prefix in the same paragraph. A single plain continuation
-  can include precomposed Latin-1 and Latin Extended-A letters. A prefix with
-  explicit automatic color also lets the continuation keep an opaque RGB text
-  color from that owner. Bold and italic can also survive when the prefix
-  explicitly resets each inherited emphasis to regular. One interior span can
-  set an opaque RGB color and regular weight while keeping the inherited face,
-  size and italic. A separate interior span can turn off italic and keep the
-  inherited bold and color. The two spans can occur in either order with plain
-  text before, between and after them. One soft break can sit inside a plain
-  inherited run. XLSX stores the continuation as run formatting. New notes use
-  destination defaults.
+| Feature | Support and limits |
+| --- | --- |
+| Outlines and shadows | Positive-width black solid stroke. Other colors, including inherited ones, use the Excel default with loss permission. Opacity has a separate diagnostic. Disabled outlines leave visibility and shadows independent. VML uses Cartesian points and Excel rounds shadow opacity to a 16-bit fraction. Calc can ignore shadows. |
+| Joins and dashes | Existing notes using Calc's named `Note` style can keep local round/bevel/miter or inherited bevel/miter joins with loss permission. Require unmirrored solid black stroke, positive local width, explicit 100% opacity, flat/implicit caps, local start-marker reset and no end marker, visible shadow or corner radius. Inherited 8:3 dash needs a positive-width black stroke and local start-marker reset. Inherited settings become per-note and stop following the owner. Excel saves `longDash`, which Calc reopens as solid. |
+| Markers | Exclusive existing-note styles with solid black stroke support 0 mm with 2.10 mm block or 3.50 mm diamond, 0.35 mm with 2.10 mm block, and 0.80 mm with 2.40 mm block or 4.00 mm diamond. Blocks are uncentered, diamonds centered. Shared/default declarations, disabled markers and other shapes/widths require loss permission. Excel keeps edited lines after reopening. PDF print can omit markers. |
+| Fills | Solid RGB and 0%, 25%, 50%, 75% or 100% opacity. Bound styles can inherit the graphic default RGB. Unbound notes use the Excel default, as do disabled fills or other opacities with loss permission. |
+| Text layout | Top/center/bottom and one paragraph alignment, including justification. With loss permission, mixed horizontal alignment keeps the first, vertical justification uses the native setting, positive bound padding uses default insets, and fixed height/automatic width keep saved dimensions. Edits can grow height. |
+
+With loss permission, a Calc note can keep its named Note owner's Western
+face and size above 10 pt in a plain continuation after an explicit ASCII
+Liberation Sans 10 pt prefix in the same paragraph. Continuations accept
+precomposed Latin-1 and Latin Extended-A and a soft break inside a plain run.
+A prefix with explicit automatic color allows inherited opaque RGB.
+Explicit regular resets on the prefix allow inherited bold and italic.
+Two interior spans can occur in either order with plain text around them.
+One can set opaque RGB and regular weight while keeping face, size and
+italic, and the other can turn off italic while keeping bold and color.
+XLSX stores the continuation as run formatting. New notes use destination
+defaults.
 
 ## Validation and filters
 
 ### Validation
 
-Whole-number, decimal, DATE, TIME and text-length rules support six comparisons,
-inclusive `between` and `notBetween` on filled, blank, repeated and covered cells. Plain messages,
-prompt-only rules, dropdowns and stop, warning and information actions survive. Defaults
-allow blanks and hide prompts and errors. Invalid saved values and caches can survive.
+Whole-number, decimal, DATE, TIME and text-length validation supports six
+comparisons and inclusive `between`/`notBetween` on filled, blank, repeated
+and covered cells. Plain messages, prompts, dropdowns and stop, warning and
+information actions survive. Defaults allow blanks and hide prompts and
+errors. Invalid saved values and caches can survive.
 
 | Rule | Supported inputs and limits |
 | --- | --- |
-| Literal bounds | Decimals keep their XML spelling. DATE bounds start at serial 61 in the 1900 epoch and serial 0 in qualified 1904 comparisons. Calc can treat bare zero as an omitted interval bound. |
-| Live bounds | One cell, supported name or scalar expression. DATE expressions and rolling times need the default epoch. DATE expressions rebase local references in either bound order. Excel can store edited January and February 1900 dates as numbers. Editors differ on errors and name edits. Multi-cell, standalone text and array bounds need loss permission. |
-| Custom | Scalar `is-true-formula` treats zero as false and other numbers as true. Errors reject input. Editors coerce text. Expressions handle blanks and blank-only rules with `allowBlank` off. Pinned Calc can reject allowed blanks and some caller-sheet names. |
+| Literal bounds | XML decimal spelling. DATE starts at serial 61 in 1900 or 0 in qualified 1904 comparisons. Calc can treat bare zero as an omitted interval bound. |
+| Live bounds | One cell, supported name or scalar expression. DATE expressions and rolling times require the default epoch. DATE references rebase locally in either bound order. Excel can store edited January and February 1900 dates as numbers. Errors and name edits vary by editor. Multi-cell, standalone text and array bounds require loss permission. |
+| Custom | Scalar `is-true-formula` accepts nonzero numbers and rejects zero and errors. Text coercion varies. Blank and blank-only rules can disable `allowBlank`. Calc can reject allowed blanks and some caller-sheet names. |
 
 **DATE and TIME bounds**
 
-Default-calendar DATE intervals with two absolute sheet-qualified bounds keep
-their blank policy through copy and reopen. This requires automatic A1 calculation
-and fixed sheet-qualified cells or literals in every mapped DATE interval.
+With automatic A1 calculation, default-calendar DATE intervals with two
+absolute sheet-qualified bounds preserve their blank policy through copies
+and reopening if every mapped DATE interval uses fixed sheet-qualified
+cells or literals.
 
-All six 1904 DATE comparisons accept an absolute sheet-qualified cell. Calc also
-tracks explicit same-sheet relative or mixed bounds at the singleton base through
-independent sheet edits. Mixed singletons use ordinary mapping if any mixed DATE
-declaration has a relative row offset. Other singleton 1904 `>=` rules with
-explicit relative bounds need loss permission. Per-recipient blank checks track
-interval copies and insertions for single cells and groups within 255 characters.
+All six 1904 DATE comparisons accept an absolute sheet-qualified cell.
+Calc tracks same-sheet relative or mixed singleton bounds through sheet
+edits. A mixed DATE declaration with a relative row offset sends mixed
+singletons to ordinary mapping. Other explicit relative singleton 1904 `>=` bounds
+require loss permission. Per-cell blank checks track copies and insertions
+within 255 characters.
 
-| 1904 DATE interval bounds, either order | Blank policy |
+| 1904 DATE interval, either bound order | Blank policy |
 | --- | --- |
-| Two sheet-qualified absolute cells, or one and a decimal literal of at least 1 | Either |
-| Two decimal literals of at least 1 | Deny |
-| A first-day fraction or signed midnight with another literal or sheet-qualified absolute cell | Either. Calc treats `+0` and `-0` as explicit midnight. |
+| Two absolute sheet-qualified cells, or one and a decimal literal at least 1 | Either |
+| Two decimal literals at least 1 | Deny |
+| First-day fraction or signed midnight with another literal or absolute sheet-qualified cell | Either. Calc treats `+0` and `-0` as explicit midnight. |
 
-Mixed DATE intervals pair a fixed sheet-qualified cell with a fully relative
-same-row bound. Calc A1 requires automatic calculation and a base below row 1
-and right of column A.
-1904 singletons and single-column groups accept adjacent bounds. Blank-denied
-single-column groups in either calendar accept adjacent or farther bounds with
-a fixed foreign cell. Both operators track copies, axis insertions and sheet
-renames. Relative bounds follow edits on the authored sheet. Default-calendar
-serials 0, 59, 60 and 61 stay numeric. DATE formulas use the editor's calendar.
-Editors can disagree on errors.
+Mixed intervals pair a fixed sheet-qualified cell and a fully relative
+same-row cell. Calc A1 requires automatic calculation and a base below
+row 1 and right of column A. 1904 singletons and single-column groups
+accept adjacent bounds. Blank-denied single-column groups in either
+calendar accept farther bounds with a fixed foreign cell. Both operators
+track copies, axis insertions and sheet renames, and relative bounds follow
+the authored sheet. Default-calendar 0, 59, 60 and 61 stay numeric. DATE
+formulas use the editor calendar and error behavior.
 
-Singleton DATE and TIME comparisons with absolute local bounds keep the native
-blank flag through copies and reopening, including across sheets. A failing computed
-DATE bound such as `DATEVALUE([.B1])` counts as zero when paired with a fully relative
-cell in a blank-denied interval, in either order. Singleton TIME comparisons and
-intervals accept fully relative local bounds on any row, and intervals can pair one
-with a literal within native formula limits.
+Singleton DATE and TIME comparisons with absolute local bounds keep the
+blank flag through cross-sheet copies and reopening. In either order of
+a blank-denied interval, a failing computed DATE bound such as
+`DATEVALUE([.B1])` counts as zero beside a fully relative cell. Singleton
+TIME comparisons and intervals accept fully relative local bounds on any
+row. Intervals can pair one with a literal within native formula limits.
 
 Multi-row TIME groups in either calendar track copies, structural edits and
-renames in automatic Calc A1 with loss permission. Copies retain the bound sheets.
+renames in automatic Calc A1 with loss permission. Copied bounds keep
+their sheets.
 
-- Either blank policy accepts two distinct sheet-qualified fixed bounds on other
-  sheets. Single-column groups also accept authored-sheet bounds above or below
-  the recipients. `between` accepts straddling bounds. Straddling `notBetween`
-  uses ordinary mapping, and Calc can check a neighboring row after deletion.
-  For tested same-sheet bounds above the group, Excel copies and edits match
-  the stock XLSX rules. Stored-value decisions can differ from Calc with
-  descending, blank, error or deleted endpoints.
+- Either blank policy accepts distinct sheet-qualified fixed bounds on other sheets.
+  Single-column groups also accept bounds above or below on the authored sheet.
+  `between` accepts straddling bounds. Straddling `notBetween` uses ordinary
+  mapping and Calc can check a neighboring row after deletion. Same-sheet bounds above the group follow native Excel copy and edit rules. Descending, blank,
+  error or deleted endpoints can change stored-value decisions.
 - Blank-denied groups accept a fixed foreign cell and a fully relative same-row
-  bound for either operator. For multi-column groups, translated bounds must
-  stay outside the recipients. Calc reads a deleted fixed bound as zero after
-  reopen. Multi-column decisions can differ before reopening. Excel can reject
-  stored errors. A wide `between` rule can accept `FALSE` at zero with a preceding
-  physical blank and a numeric fixed foreign bound.
+  bound in either order. Translated bounds must stay outside multi-column
+  recipients. Calc can differ before reopen and treats a deleted fixed bound
+  as zero afterward. Excel can reject stored errors. A wide `between` can accept
+  `FALSE` at zero with a preceding blank and a numeric fixed foreign bound.
 
 **Grouped relative intervals**
 
@@ -1785,48 +1606,50 @@ group cell as base. Same-row TIME bounds also track copies. Calc supports the
 | Same row and side of a DATE group, with disjoint translated bound ranges | Calc A1, either calendar, blank policy and bound order, for any multi-cell group. | Same as `between` |
 | Same row, opposite sides, one column across multiple rows | TIME, either blank policy | Calc A1 DATE or TIME, either calendar and blank policy |
 
-Same-side DATE intervals need loss permission. Default-calendar rules and 1904
-inclusion also require translated bounds outside other bindings of the same rule.
-Default-calendar Calc A1 groups accept either bound order and may share a row or
-column span when both translated ranges stay outside the group. In 1904 Calc A1,
-`notBetween` also accepts two same-column bounds above or below a multi-row group,
-in either order and with either blank policy, when translated ranges stay outside.
-Tracked bounds treat blanks and errors as zero, reject numbers against text and
-keep fractional DATE days. Excel edits remain unverified for same-side rules and
-rules with bounds above and below the group. Editors can differ on text and stored errors.
+Same-side DATE intervals require loss permission. Default-calendar and 1904
+inclusion rules need translated bounds outside other bindings of the same
+rule. Default-calendar Calc A1 allows either order or shared row/column
+spans if both translated ranges stay outside the group. In 1904 Calc A1,
+`notBetween` also accepts two same-column bounds above or below the group in
+either order and with either blank policy if both ranges stay outside.
+Tracked bounds treat blanks and errors as zero, reject numbers against text
+and retain fractional days. Excel edits are unverified for same-side and
+above/below rules. Text and stored-error decisions vary by editor.
 
-With automatic calculation, singleton DATE and TIME rules can fix one axis and
-follow the caller on the other, including on cross-sheet copies. Less-than can fix
-the row and rejects numbers against text. Greater-than-or-equal can fix the column
-and treats `#N/A` bounds as zero. Both accept either fixed axis in default-calendar
-A1. Calc greater-than, equal and not-equal also accept either fixed axis with zero
-relative displacement. Greater-than rejects numbers against text. Equality treats
-numbers as unequal to text, including formula-empty text. Error bounds count as zero
-within the 255-character guard limit. Less-than and greater-than-or-equal use shorter
-guards when needed. Other mixed offsets use native references.
+With automatic calculation, singleton DATE and TIME rules can fix one
+axis and follow the caller on the other, including cross-sheet copies.
 
-Calc TIME `between` rules on authored singletons track one fixed local axis with
-automatic calculation and the default calendar in A1 mode. When blanks are
-denied, the lower bound is in a fixed column to the left on an earlier row.
-The fully relative upper bound is to the left on a later row. When blanks are
-allowed, the upper bound is in a fixed row below and to the left. The fully
-relative lower bound is on an earlier row and farther left. A workbook name
-tracks the fixed axis, and bounds are read on the recipient sheet. These
-rules require loss permission. Excel's blank and typed decisions after edits
-remain unverified.
+| Comparison | Mixed-axis behavior |
+| --- | --- |
+| Less-than | Can fix the row. Rejects numbers against text. |
+| Greater-than-or-equal | Can fix the column. Treats `#N/A` bounds as zero. |
+| Both above | Either axis in default-calendar A1. Shorter guards when needed. |
+| Calc greater-than, equal, not-equal | Either axis with zero relative displacement. Greater-than rejects numbers against text. Equality treats numbers as unequal to text, including formula-empty text. |
+
+Errors count as zero within the 255-character guard limit. Other mixed
+offsets use native references.
+
+Singleton Calc TIME `between` with a fixed local axis requires the default
+calendar, automatic A1 and loss permission. With blanks denied, the lower
+bound uses an earlier row and a fixed column to the left. The relative
+upper bound is to the left on a later row. With blanks allowed, the upper
+bound uses a fixed row below and to the left. The relative lower bound is
+earlier and farther left. A workbook name tracks the fixed axis, with bounds
+read on the recipient sheet. Excel blank and typed decisions after edits
+are unverified.
 
 **Lists**
 
-Used literal lists retain order, duplicates, empty and formula-like text, punctuation
-and Unicode in collision-free very hidden sheets. Limits are 1,048,576 items and
-32,767 UTF-16 units each.
+Literal lists keep order, duplicates, empty and formula-like text,
+punctuation and Unicode in collision-free very hidden sheets. Limits are
+1,048,576 items and 32,767 UTF-16 units per item.
 
-Live lists use one area or supported name, including relative, whole-axis and cross-sheet
-references. Cells and vectors use inline ranges when they fit. Unqualified areas follow the
-caller. Lookup uses caller coordinates on the base sheet, defaulting to A1 on the first
-sheet. An explicit base must identify an existing sheet and cell. Undefined references stay
-unresolved. Blank entries in named sources can bypass Excel checks. Relative sheet
-displacement and multi-sheet areas need loss permission.
+Live lists accept one area or supported name (relative, whole-axis or
+cross-sheet), with inline cells and vectors when they fit. Unqualified
+areas follow the caller. Lookup uses caller coordinates on the base sheet,
+defaulting to A1 on the first sheet. An explicit base must exist. Undefined
+references stay unresolved. Named blanks can bypass Excel checks. Relative
+sheet displacement and multi-sheet areas require loss permission.
 
 | List source | Binding and copy behavior |
 | --- | --- |
@@ -1839,22 +1662,23 @@ displacement and multi-sheet areas need loss permission.
 | Workbook-named vector with fixed sheet and column | Two relative row endpoints follow the validated row on the source or another binding sheet, including copies within that sheet. Name edits and sheet renames stay live. |
 | Workbook-named vector with fixed source row | Two relative column endpoints follow copies. A single-sheet workbook or one other sheet using the direct name tracks source-row edits. Receiving sheets can share across distinct rules and disjoint bases if each caller column is a range endpoint. Direct worksheet `SUM` and scalar `INDEX` stay live. Retargeting must keep relative column offsets. Other shared consumers and aliases use ordinary mapping. |
 
-Hidden fixed Calc rectangles need an explicit A1 base on another sheet. Unshadowed workbook
-chains can reach 64 aliases with Calc `no` and blanks allowed, or two within the other fixed
-rectangle profiles. True blanks qualify. Formula-empty text needs an empty source slot.
+Hidden fixed Calc rectangles need a foreign A1 base. Workbook chains allow
+64 unshadowed aliases with Calc `no` and blanks allowed, or two in other
+fixed rectangle profiles. Physical blanks qualify. Formula-empty text needs
+an empty source slot.
 
-Calc copies of named hidden sources retain scope, though a save can drop a copied worksheet
-qualifier. With blanks allowed, retargeting stays live up to 256 rectangle cells or 16,384 vector
-entries. Above the reserve, Calc rejects nonempty entries and keeps the blank policy. With
-Calc `no` and blanks denied, larger rectangular retargets may need a save and reopen.
-Insertions can affect other projections.
+Copies retain named hidden source scope. Calc can drop a copied local
+qualifier on save. With blanks allowed, Calc retargets up to 256 rectangle
+cells or 16,384 vector entries, then rejects nonempty entries and honors
+the blank policy. With Calc `no` and blanks denied, larger rectangular
+retargets can need reopening. Insertions can affect other projections.
 
-Excel resizes rectangle spills to the worksheet row limit. It can accept denied blanks and
-disagree with Calc on Booleans, zero, one and errors. Excel preserved workbook name chains
-through 64 aliases after copying rules, inserting rows and columns, renaming sheets, rebinding
-names, and reopening the file. Excel kept worksheet-local fixed lists tied to their source after
-same-sheet and cross-sheet cell copies, sheet renames, name retargeting, and reopening. The
-receiving sheet's own rule stayed independent. Those checks covered text and physical blanks.
+Excel resizes rectangle spills to the row limit and can accept denied blanks
+or disagree with Calc on Booleans, zero, one and errors. In Excel, chains up
+to 64 aliases follow text/blank copies, axis insertions, sheet renames and
+name rebinding through reopen. Worksheet-local fixed lists also follow
+same-sheet and cross-sheet copies, renames and retargeting through reopen.
+Destination rules remain independent.
 
 Calc can declare names such as `RowSourceStep001` that resemble coordinates outside
 the Excel grid. Worksheet formulas, aliases and validation lists can keep these names
@@ -1885,81 +1709,82 @@ duplicate IDs, invalid flags and late definitions fail.
 
 ### Filters
 
-Representable database names become defined names. AutoFilter supports one
-row-oriented rectangle with headers per sheet. Zero-based fields accept numeric
-and text comparisons, begins/contains/ends and their negations, empty/nonempty
-tests and text selections. Fields combine with AND. One field accepts two same-type
-comparisons or OR text selections. Selection items override condition attributes.
+Representable database names become defined names. AutoFilter accepts one
+row-oriented rectangle with headers per sheet. Zero-based fields combine
+with AND. One field accepts two same-type comparisons or OR text selections.
+Numeric and text comparisons, begins/contains/ends and negations, and
+empty/nonempty tests are supported. Selections override condition attributes.
 Literal wildcards are escaped.
 
-Cross-column OR, excess clauses, case-sensitive text, regex, ranking, advanced
-or copy filtering, deduplication, extra ranges and headerless or column filtering
-need loss permission. Unsupported predicates are omitted as a whole. Requested
-buttons can survive. Sorting, connections and subtotals have separate diagnostics.
-Fields accept text or float/percentage/currency caches. Mixed, temporal,
-Boolean, error and merged domains require loss permission.
+Loss permission covers cross-column OR, excess clauses, case-sensitive text,
+regex, ranking, advanced or copy filtering, deduplication, extra ranges,
+headerless or column filtering, and mixed, temporal, Boolean, error or merged
+domains. Unsupported predicates are omitted whole. Requested buttons can
+survive. Sorting, connections and subtotals have separate diagnostics.
+Supported caches are text or float/percentage/currency.
 
-Row visibility is independent of editable criteria, which set `filterMode` when
-active. Hidden rows outside the range and repeats crossing its boundary keep manual
-flags with warnings. Collation and coercion depend on the editor. Structured tables
-are outside the profile.
+Editable criteria set `filterMode` independently of visibility. Hidden rows
+outside the range and repeats spanning its boundary keep manual flags
+with warnings. Collation and coercion depend on the editor. Structured
+tables are outside the profile.
 
 ## Printing and views
 
 ### Print layout
 
-Table, master and page layouts inherit within their declaring part. Absolute same-sheet unions
-retain all print cells. Page settings keep paper, orientation, margins, page order, centering,
-grid, headings, end comments, first page and contiguous top and left titles. Margins default to
-zero, or 2 cm for a referenced Calc layout without workbook defaults. Exact Calc decimal-inch
-sizes include A2–A6, ISO B4/B5, JIS B5/B6, C3–C6, C65, DL and #9–#11 envelopes. Standard
-measurements also identify #9–#12 and #14.
+Table, master and page styles inherit within their declaring part.
+Absolute same-sheet unions keep all print cells. Page settings preserve
+paper, orientation, margins, order, centering, grid, headings, end
+comments, first page and contiguous top/left titles. Margins default to
+zero, or 2 cm for a referenced Calc layout without workbook defaults.
+Exact Calc decimal-inch sizes include A2–A6, ISO B4/B5, JIS B5/B6, C3–C6,
+C65, DL and #9–#11 envelopes. Standard sizes also identify #9–#12 and #14.
 
-| Layout | Supported behavior and limits |
+| Layout | Support and limits |
 | --- | --- |
-| Page breaks | Inherit and repeat `fo:break-before` and `fo:break-after`. `auto` resets. Adjacent declarations share a full-axis break, and grid edges create no empty page. Style edits leave breaks fixed. Fitting can suppress them. Excel and XSD allow 1,024 per axis, the SDK 1,022 rows and 1,023 columns. Column-flow breaks need loss permission. |
-| Pagination | Integer scales of 10–400%, independent axis fitting and one-page fitting. First-page and fit counts reach 32,767. With loss permission, a total of two fits one wide by two tall for one explicit multirow column on portrait Letter without printed notes, headers or footers. Other totals use 100%. Rounded or clamped scales, side layouts, automatic master sequences, separate display or graphics policies and custom sizes need loss permission. Excel ignores custom sizes and validators disagree. |
-| Headers and footers | Aligned rich multiline text, first/even variants, explicit blanks and ordinary fallback. Disabled empty variants share ordinary stories when neither role needs a variant. Fixed height includes the gap and reserves body margins even for enabled blanks. Scaling adjusts reserves. Fitting with fixed height needs loss permission. Excel can show lines Calc clips. |
-| Fields | Live page number/count, sheet name, file name/path and plain date/time. Calc's generated two-decimal style stays live for canonical date or nanosecond time caches. A fitting generated title with no leading `+` or `-` snapshots printable ASCII, Latin-1, Extended-A/B and Latin Extended Additional letters, en/em dashes, curly double quotes and ellipses. Other titles and fixed, adjusted, unrecognized, formatted or explicitly valued fields use caches. Literal and cache fallbacks warn. |
-| Length | Each encoded variant allows 255 UTF-16 units. With loss permission, truncation warns and stops between commands and Unicode scalars. |
+| Breaks | Inherited/repeated `fo:break-before` and `fo:break-after`, reset by `auto`. Adjacent declarations share a full-axis break. Grid edges create no empty pages. Styles no longer change breaks. Fitting can suppress them. Excel/XSD allow 1,024 per axis, the SDK 1,022 rows and 1,023 columns. Column-flow breaks require loss permission. |
+| Pagination | Integer scales 10–400%, independent fitting and one-page fitting, with first-page/fit counts through 32,767. Lossy total 2 maps to one wide by two tall for an explicit multirow column on portrait Letter without printed notes/headers/footers. Other totals use 100%. Rounded/clamped scales, side layouts, automatic master sequences, separate display/graphics policies and custom sizes require loss permission. Excel ignores custom sizes and validators disagree. |
+| Headers and footers | Aligned rich multiline, first/even, blank and ordinary fallback stories. Disabled empty variants share the ordinary story when neither role needs a variant. Fixed height includes gaps and reserves margins even for blanks. Scaling adjusts reserves. Fitting fixed height requires loss permission. Excel may display lines that Calc clips. |
+| Fields | Live page number/count, sheet name, file name/path and plain date/time. Calc's generated two-decimal style stays live for canonical date or nanosecond time caches. A fitting generated title without leading `+`/`-` snapshots printable ASCII, Latin-1, Extended-A/B, Latin Extended Additional letters, en/em dashes, curly double quotes and ellipses. Other titles and fixed, adjusted, unknown, formatted or explicit fields use caches. Literal/cache fallback warns. |
+| Length | 255 UTF-16 units per encoded variant. Lossy truncation stops between commands and scalars. |
 
-Automatic Calc styles retain superscript (`101% 58%`), subscript (`-101% 58%`) and baseline reset
-(`0% 100%`). Other positions, Latin fallback for live names and dates, fractional sizes, automatic
-color, images, tables, dynamic sizing or spacing, borders and painted backgrounds need loss
-permission. Transparent backgrounds and empty image resets are supported. The automatic reserve
-takes the larger minimum or gap. At 100% without fitting, one ordinary line with both zero reserves
-space for its largest font. Edits can reflow.
+Calc automatic styles keep superscript (`101% 58%`), subscript
+(`-101% 58%`) and baseline (`0% 100%`). Other positions, Latin fallback
+for live names and dates, fractional sizes, automatic color, images, tables,
+dynamic sizing/spacing, borders and painted backgrounds require loss
+permission. Transparent backgrounds and empty image resets work. Automatic
+reserve uses the larger minimum/gap. At 100% without fitting, one ordinary
+line with both zero reserves its largest font. Edits can reflow.
 
-Printer defaults accept empty `PrinterName` and `PrinterSetup`, enabled `AllowPrintJobCancel` and
-disabled `PrinterPaperFromSetup`. Other values need loss permission.
+Printer defaults accept empty `PrinterName`/`PrinterSetup`, enabled
+`AllowPrintJobCancel` and disabled `PrinterPaperFromSetup`. Other values
+require loss permission.
 
 ### Saved views
 
-Views keep selections, scrolling, origin-relative freezes, zoom, preview and grid, header, zero,
-outline and tab flags. Movable panes keep origins, active pane and positive twip positions per
-axis. Page-break preview needs sheet-local zoom. Legacy pixel offsets, mixed freezes and splits,
-and other preview splits use active-pane scrolling with loss permission. Zoom defaults to 100%, or
-60% in preview, and warns when clamped to 10–400%. Fixed heights cover rows and empty ranges.
-Dynamic fitting and conflicting view and print-zero flags need loss permission.
+Views retain selections, scrolling, origin-relative freezes, zoom, preview
+and grid, header, zero, outline and tab flags. Movable panes keep origins,
+active pane and positive twips per axis. Page-break preview uses sheet zoom.
+Legacy pixels, mixed freezes/splits and other preview splits use active-pane
+scroll with loss permission. Zoom defaults to 100% (preview 60%) and clamps to 10–400% with a warning. Fixed heights cover rows and empty ranges. Dynamic fitting
+and conflicting view/print zero flags require loss permission.
 
-Grouped rows keep cells, formulas, initial visibility and up to seven outline levels with loss
-permission. Boundaries and collapse controls can differ. Grouped columns keep definitions and
-initial visibility, with diagnosed loss of outline controls. Hidden sheets keep cells and
-references. A hidden saved tab yields to the next visible or nearest preceding tab. With no saved
-tab, the first visible sheet opens. All-hidden workbooks unhide and open the first sheet with loss
-permission.
+Grouped rows retain cells, formulas, initial visibility and up to seven
+outline levels with loss permission. Boundaries and collapse can differ. Grouped columns retain definitions/visibility with diagnosed
+loss of controls. Hidden sheets retain cells and references. A hidden tab
+opens the next or nearest preceding visible tab. An omitted tab opens the
+first visible tab. All-hidden workbooks unhide/open the first sheet with
+loss permission.
 
 | Setting | Mapping and limits |
 | --- | --- |
-| Tab colors | Inherit table-style colors, including explicit black and the older OpenOffice spelling. Conflicts keep the standard color with loss permission. |
-| `ShowPageBreaks` | Sheet guides are independent of views, preview, breaks and scaling. Excel pagination queries can initialize them. Calc drops the hide flag on resave. View-scoped flags need loss permission. |
-| `GridColor` | Supports 24-bit RGB and `-1` resets in a 64-color palette. Visibility, cell RGB and automatic foregrounds are independent. Other alpha colors need loss permission. |
+| Tab colors | Inherit table-style colors, including black and the older OpenOffice spelling. Conflicts keep the standard color with loss permission. |
+| `ShowPageBreaks` | Independent sheet guides. Excel pagination queries can initialize them. Calc drops the hide flag on resave. View-scoped flags require loss permission. |
+| `GridColor` | 24-bit RGB and `-1` resets in a 64-color palette. Visibility, cell RGB and automatic foregrounds stay independent. Other alpha colors require loss permission. |
+| `VisibleAreaLeft/Top/Width/Height` | Embedded window on the first view's sheet. Twip-rounded widths and cached heights include blank repeats and hidden dimensions. RTL mirrors horizontal offsets. Missing/zero dimensions use defaults. Partial cells snap with a warning. Unknown or out-of-space geometry requires loss permission. Out-of-bounds rectangles fail. |
 
-Configuration needs unique typed Booleans. Diagnostics name unmapped keys or registries.
-`VisibleAreaLeft/Top/Width/Height` set the embedded window on the first view's sheet. Twip-rounded widths and
-cached heights include blank repeats and hidden dimensions. RTL mirrors horizontal offsets. Missing
-or zero dimensions use defaults. Partial cells snap with a warning. Unknown or out-of-space
-geometry needs loss permission. Out-of-bounds rectangles fail.
+Configuration requires unique typed Booleans. Diagnostics identify
+unmapped keys or registries.
 
 ### Workbook settings
 
