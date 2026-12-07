@@ -52,8 +52,8 @@ public sealed class DocumentAutomaticIndentTests
         Assert.Equal("24", Size(Named("Owner")));
         Assert.Null(Size(Named("Child")));
         Assert.Equal("24", Size(Named("Equal")));
-        Assert.Equal("24", Size(Named("Reset")));
-        Assert.Equal(new string?[] { null, null, "24", "24" }, paragraphs.Select(p => Size(p.Element(W + "r"))));
+        Assert.Null(Size(Named("Reset")));
+        Assert.Equal(new string?[] { null, null, "24", null }, paragraphs.Select(p => Size(p.Element(W + "r"))));
         Assert.Equal("200", StyleIndent(styles, "Owner")?.Attribute(W + "firstLineChars")?.Value);
         Assert.Equal("0", StyleIndent(styles, "Reset")?.Attribute(W + "firstLineChars")?.Value);
         Assert.Equal("140", StyleIndent(styles, "Reset")?.Attribute(W + "firstLine")?.Value);
@@ -81,6 +81,37 @@ public sealed class DocumentAutomaticIndentTests
         Assert.Equal("24", Size(Named("Third")));
         var paragraphs = Read(result, "word/document.xml").Descendants(W + "p");
         Assert.Equal(new string?[] { null, "24", "24" }, paragraphs.Select(p => Size(p.Element(W + "r"))));
+    }
+
+    [Fact]
+    public async Task FixedFirstLineResetKeepsItsOffsetAndInheritedWesternSize()
+    {
+        const string pointSize = """fo:font-size="12pt" """;
+        const string zero = """style:auto-text-indent="false" fo:text-indent="0pt" """;
+        const string hanging = """style:auto-text-indent="false" fo:text-indent="-4pt" """;
+        var named = Styles(Style("Owner", "", Enabled, pointSize) + Style("Bridge", "Owner", "", "")
+            + Style("Zero", "Owner", zero, "") + Style("Hanging", "Bridge", hanging, "")
+            + Style("LocalSize", "Owner", hanging, pointSize)
+            + Style("AsianSize", "Owner", hanging, """style:font-size-asian="16pt" """));
+        using var source = Source(Para("Zero", "Reset") + Para("Hanging", "Hanging")
+            + Para("LocalSize", "FixedSize") + Para("AsianSize", "ScriptSize"), "", named, "true");
+        using var result = Open(await ConvertBytes(source));
+        var styles = Read(result, "word/styles.xml");
+        string? Size(XElement? node) => (string?)node?.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val");
+        XElement Named(string name) => Assert.Single(styles.Descendants(W + "style"),
+            style => style.Element(W + "name")?.Attribute(W + "val")?.Value == name);
+        Assert.Null(Size(Named("Bridge")));
+        Assert.Null(Size(Named("Zero")));
+        Assert.Null(Size(Named("Hanging")));
+        Assert.Equal("24", Size(Named("LocalSize")));
+        Assert.Equal("24", Size(Named("AsianSize")));
+        Assert.Equal("0", StyleIndent(styles, "Zero")?.Attribute(W + "firstLineChars")?.Value);
+        Assert.Equal("0", StyleIndent(styles, "Zero")?.Attribute(W + "firstLine")?.Value);
+        Assert.Equal("80", StyleIndent(styles, "Hanging")?.Attribute(W + "hanging")?.Value);
+        var paragraphs = Read(result, "word/document.xml").Descendants(W + "p").ToArray();
+        Assert.Equal(new string?[] { null, null, "24", "24" }, paragraphs.Select(p => Size(p.Element(W + "r"))));
+        Assert.All(paragraphs.Take(2), p => Assert.Null(p.Element(W + "pPr")?.Element(W + "ind")));
+        Assert.All(paragraphs.Skip(2), p => Assert.NotNull(p.Element(W + "pPr")?.Element(W + "ind")));
     }
 
     [Fact]

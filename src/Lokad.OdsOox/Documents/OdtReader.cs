@@ -911,7 +911,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     && styles.InheritsWriterStandardSingleSpacing(definition) && nativeBase.LineSpacing == namedLine);
         var namedKeeps = ordinaryBody ? styles.UseNamedKeeps(definition, format, nativeBase.KeepNext == true,
             !pages.HasUnmappedPageWritingMode && nativeBase.KeepLines == true) : default;
-        var usesStyleIndents = (definition is { UsesNamedKeepPathIndents: true } && namedKeeps is (true, true)
+        var usesNamedAutomaticIndentSize = ordinaryBody && markFont is null && definition is not null
+            && nativeDefinition == definition && styles.UseNamedAutomaticIndentLatinSize(definition, paragraphFont, automaticIndent);
+        var usesStyleIndents = (usesNamedAutomaticIndentSize && automaticIndent is null
+            || definition is { UsesNamedKeepPathIndents: true } && namedKeeps is (true, true)
             || definition is { UseStyleIndents: true }
                 && (ordinaryBody || ordinaryCell
                     && (definition.IndentOwnership == StyleIndentOwnership.NamedChild || definition.HasIsolatedVerticalMargins)))
@@ -1036,10 +1039,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         using var paragraph = new WordParagraph(writer, paragraphFont, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, ParagraphRevisions, deletionBody, links, combinationIds, budget, context);
         if (ordinaryNoteContinuation && usesNamedTabs && markFont is null && styles.UseNamedNoteEmphasis(definition, format.Run))
         { paragraph.UseNamedEmphasis(); }
-        if (ordinaryBody && markFont is null && automaticIndent == 200
-            && definition is not null && nativeDefinition == definition
-            && styles.UseNamedAutomaticIndentLatinSize(definition, paragraphFont))
-        { paragraph.UseNamedLatinSize(); }
+        if (usesNamedAutomaticIndentSize) { paragraph.UseNamedLatinSize(); }
         else if (ordinaryBody && markFont is null && HasWriterBuiltInStyleProfile)
         {
             if (styles.UseWriterStandardFace(definition, format, out var usesStandardAsianFace,

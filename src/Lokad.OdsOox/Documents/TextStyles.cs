@@ -749,15 +749,21 @@ internal sealed class TextStyles : IDisposable
             linesOwner is not null && UseNamedKeepPath(definition, linesOwner, keepNext: false, keepLines: true));
     }
 
-    public bool UseNamedAutomaticIndentLatinSize(TextStyleDefinition definition, WordRunFormat format)
+    public bool UseNamedAutomaticIndentLatinSize(TextStyleDefinition definition, WordRunFormat format, int? automaticIndent)
     {
         if (definition.Key.Scope != TextStyleScope.Named || format.Position is not null) { return false; }
-        var parent = IsPlainChild(definition) ? FindNamed(true, definition.Parent) : null;
+        var fixedReset = definition.Parent is not null && automaticIndent is null
+            && definition.Patch.Paragraph is { AutomaticFirstLineIndent: false, FirstLine: not null } reset
+            && definition.Patch == WordStyleFormat.Empty with
+            { Paragraph = new() { AutomaticFirstLineIndent = false, FirstLine = reset.FirstLine } };
+        if (automaticIndent != 200 && !fixedReset) { return false; }
+        var parent = IsPlainChild(definition) || fixedReset ? FindNamed(true, definition.Parent) : null;
         var intermediate = IsPlainChild(parent) ? parent : null;
         var owner = intermediate is not null ? FindNamed(true, intermediate.Parent) : parent ?? definition;
         if (owner is not { Parent: null, Patch: { Run.Size: { Relative: false } size,
             Paragraph: { AutomaticFirstLineIndent: true, FirstLine: null or 0 } paragraph } }
             || format.Size != size
+            || fixedReset && AutomaticIndentCharacters(ParagraphFormat(owner)) != 200
             || owner.Patch != WordStyleFormat.Empty with
             {
                 Run = WordStyleFormat.Empty.Run with { Size = size },

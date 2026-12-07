@@ -278,9 +278,10 @@ Local 50–100%, above-single, exact and minimum heights remain editable without
 Plain body text and face-only spans inherit Western size from an explicit owner or default bound
 to Normal. Contextual siblings and paragraphs can use that default when no authored style claims
 Normal. Font-relative Latin indents follow a size-owning root through up to two plain named descendants.
-DOCX stores character units, and a later-applied style leaves existing direct sizes and fixed resets.
-Editors can compute different positions with local run sizes. Writer reopens with its automatic
-switch off.
+DOCX stores character units. A named descendant that explicitly turns off automatic indentation
+can keep a fixed first-line offset or hanging indent while inheriting Western size from the same
+owner. A later-applied style leaves direct run sizes in place. Editors can compute different
+positions with local run sizes. Writer reopens with its automatic switch off.
 
 Cell indents need a top-level fixed-width body table, nonnegative left and zero right insets.
 Single columns allow left/center alignment. Multiple positive absolute columns allow center or,
