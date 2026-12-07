@@ -1,7 +1,8 @@
 # Lokad.OdsOox
 
-A managed library for **ODS → XLSX** and **ODT → DOCX** on .NET 10 and .NET 11.
-It uses only .NET framework libraries and runs without Office or LibreOffice.
+A .NET 10 and .NET 11 library for converting **ODS to XLSX** and **ODT to DOCX**.
+Conversion uses only .NET framework libraries. Office and LibreOffice are optional
+development reference tools.
 
 ## Conversion support
 
@@ -14,13 +15,19 @@ Both retain [supported properties and theme colors](docs/properties.md).
 
 ## Use the library
 
-Build and pack the library, then install from the local feed in the consuming project.
+### Install from a local checkout
+
+Build and pack the library using the [commands below](#build-and-verify). Then run
+this command in the project that will use it, substituting your checkout path.
 
 ```powershell
 dotnet add package Lokad.OdsOox --version 0.1.0-dev --source "<checkout>/artifacts/nuget"
 ```
 
-Supply an `IMemoryBudget` and an `IConversionDiagnosticSink`. [Stream and memory contract](docs/memory.md)
+### Convert a file
+
+Pass the input and output streams, conversion options, an `IMemoryBudget`, and an
+`IConversionDiagnosticSink`.
 
 ```csharp
 using System.IO;
