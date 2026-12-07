@@ -1747,7 +1747,7 @@ public sealed class TemporalValidationTests
     [InlineData(".R6", ".N6", false, 3, true)]
     [InlineData(".N6", ".R6", true, 3, true)]
     [InlineData(".G6", ".H6", false, 3, false)]
-    [InlineData(".C6", ".G6", false, 1, false)]
+    [InlineData(".C6", ".G6", false, 1, true)]
     public Task Native1904SameRowDateExclusionTracksOnlyDisjointSameSideBands(string first, string second,
         bool allow, int width, bool tracked)
         => VerifySameRowDateInterval(first, second, allow, width, height: 2, tracked, exclusion: true, date1904: true);
@@ -1758,7 +1758,7 @@ public sealed class TemporalValidationTests
     [InlineData(".R6", ".N6", false, 3, true)]
     [InlineData(".N6", ".R6", true, 3, true)]
     [InlineData(".G6", ".H6", false, 3, false)]
-    [InlineData(".C6", ".G6", false, 1, false)]
+    [InlineData(".C6", ".G6", false, 1, true)]
     [InlineData(".L6", ".P6", false, 2, true)]
     public Task Native1904SameRowDateInclusionTracksOnlyDisjointSameSideBands(string first, string second,
         bool allow, int width, bool tracked)
@@ -1779,6 +1779,16 @@ public sealed class TemporalValidationTests
     public Task DefaultCalendarSameRowDateIntervalsTrackOnlyDisjointSameSideBands(string first, string second,
         bool allow, int width, bool exclusion, bool tracked)
         => VerifySameRowDateInterval(first, second, allow, width, height: 2, tracked, exclusion, date1904: false);
+
+    [Theory]
+    [InlineData(".G6", ".C6", true, false, 2, true)]
+    [InlineData(".R6", ".N6", false, false, 3, true)]
+    [InlineData(".N6", ".R6", true, true, 3, true)]
+    [InlineData(".C6", ".G6", false, true, 1, false)]
+    [InlineData(".N6", ".R6", false, false, 1, false)]
+    public Task Native1904SameSideDateIntervalsTrackSingleColumnsWithMultipleRows(string first, string second,
+        bool allow, bool exclusion, int height, bool tracked)
+        => VerifySameRowDateInterval(first, second, allow, width: 1, height, tracked, exclusion, date1904: true);
 
     [Theory]
     [InlineData(".C6", ".G6", false, false, 2, true)]

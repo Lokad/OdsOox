@@ -1736,7 +1736,7 @@ group cell as base. Same-row TIME bounds also track copies. Calc supports the
 | Above and below a multi-row group in the caller's column, with disjoint group and translated bound ranges | Calc A1 DATE or TIME, either calendar and blank policy, with loss permission | Same as `between` |
 | Opposite sides of a multi-column group on the base row | Allow. Calc DATE in A1 mode also permits denial. | Calc A1, either blank policy, with both translated bound ranges outside the group. TIME qualifies in either calendar. Default-calendar DATE needs multiple rows. The 1904 DATE profile also supports multi-cell groups. |
 | Same row, same side of a multi-column TIME group, with disjoint group and translated bound ranges | Calc A1, either calendar and blank policy | Calc A1, either calendar and blank policy |
-| Same row and side of a DATE group, with disjoint translated bound ranges | Calc A1, either blank policy and bound order. Default calendar supports any multi-cell group. The 1904 calendar requires multiple columns. | Same as `between` |
+| Same row and side of a DATE group, with disjoint translated bound ranges | Calc A1, either calendar, blank policy and bound order, for any multi-cell group. | Same as `between` |
 | Same row, opposite sides, one column across multiple rows | TIME, either blank policy | Calc A1 DATE or TIME, either calendar and blank policy |
 
 Same-side DATE intervals require loss permission. Default-calendar rules and 1904

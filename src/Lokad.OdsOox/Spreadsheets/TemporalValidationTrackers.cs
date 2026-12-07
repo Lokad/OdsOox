@@ -281,7 +281,7 @@ internal sealed partial class SpreadsheetValidations
             var firstColumn = first.Offset.Column;
             var secondColumn = second.Offset.Column;
             var singleColumnGroup = binding.FirstRow < binding.LastRow
-                && (defaultSameSideDate || condition.Operator == "notBetween"
+                && (defaultSameSideDate || horizontalSameSideDate1904 || condition.Operator == "notBetween"
                     && AreOpposedSameRowBounds(first.Offset, second.Offset));
             // Each translated bound stays outside the group and the other bound band.
             if (width == 0 && !singleColumnGroup || Math.Abs(firstColumn) <= width || Math.Abs(secondColumn) <= width
