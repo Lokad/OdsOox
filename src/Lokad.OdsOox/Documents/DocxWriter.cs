@@ -173,7 +173,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 context.Part = definition.Part;
-                var name = styles.WordName(definition);
+                var name = styles.EmittedWordName(definition);
                 await Start(writer, "style").ConfigureAwait(false);
                 await Attribute(writer, "type", definition.Key.Paragraph ? "paragraph" : "character").ConfigureAwait(false);
                 await Attribute(writer, "styleId", definition.Id).ConfigureAwait(false);

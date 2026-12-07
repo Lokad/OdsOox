@@ -478,6 +478,8 @@ internal sealed class TextStyles : IDisposable
     private bool writerHeaderHasChildren;
     private bool writerFooterHasChildren;
     private TextStyleDefinition? writerStandard;
+    private TextStyleDefinition? writerContextualStandard;
+    private bool writerContextualStandardOwnsSize;
     private TextStyleDefinition? writerHyperlink;
     private bool writerHyperlinkNameChecked;
     private const string NativeHyperlinkName = "Hyperlink";
@@ -751,9 +753,8 @@ internal sealed class TextStyles : IDisposable
             || owner.Patch.Run is not { AsianSize: null, ComplexSize: null } || format.Position is not null)
         { return false; }
         var size = owner.Patch.Run.Size;
-        if (size is null && writerStandard is { } standard && owner.Parent == standard.Key.Name)
+        if (size is null && (writerStandard ?? writerContextualStandard) is { } standard && owner.Parent == standard.Key.Name)
         {
-            // The already-qualified native Normal style owns the Writer default.
             owner = standard;
             size = SourceDefault.Run.Size;
         }
@@ -766,6 +767,28 @@ internal sealed class TextStyles : IDisposable
             context.CancellationToken.ThrowIfCancellationRequested();
             if (item is not { Patch.Run: { Size: null, AsianSize: null, ComplexSize: null } })
             { return false; }
+        }
+        if (owner == writerContextualStandard && !writerContextualStandardOwnsSize)
+        {
+            // Bind the sole plain Writer root to native Normal. Keep this identity
+            // separate from the broader built-in style and spacing resolutions.
+            if (!HasContextualSpacing || SourceDefault.Paragraph is not
+                { Left: null, Right: null, FirstLine: null, AutomaticFirstLineIndent: null,
+                    Before: null, After: null, LineSpacing: null, Borders: null,
+                    SnapToGrid: not true, ContextualSpacing: not true })
+            { return false; }
+            foreach (var style in Definitions)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (style != owner && (string.Equals(style.Key.Name, WriterBodyTextStyle.NormalName, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(WordName(style), WriterBodyTextStyle.NormalName, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(WordName(style), WriterBodyTextStyle.StandardName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    writerContextualStandard = null;
+                    return false;
+                }
+            }
+            writerContextualStandardOwnsSize = true;
         }
         for (var item = definition; item != owner && item is not null && !item.UsesInheritedPaginationLatinSize;
             item = FindNamed(true, item.Parent))
@@ -1139,6 +1162,8 @@ internal sealed class TextStyles : IDisposable
     public void UseWriterStandardName(TextStyleDefinition standard, bool keepSingleSpacingLive)
     { writerStandard = standard; writerStandardSingleSpacing = keepSingleSpacingLive; }
 
+    public void RecordWriterContextualStandard(TextStyleDefinition standard) => writerContextualStandard = standard;
+
     public bool InheritsWriterBodyFace(TextStyleDefinition? definition, WordStyleFormat format)
         => writerBodyText is { StylesDocument: true } owner
             && definition is { StylesDocument: true, Key: { Scope: TextStyleScope.Named, Paragraph: true, Name: WriterBodyFormattingDefaults.BodyIndentSourceKey },
@@ -1286,6 +1311,10 @@ internal sealed class TextStyles : IDisposable
     }
 
     public bool InheritsWriterStandardSingleSpacing(TextStyleDefinition? value) => writerStandardSingleSpacing && value == writerStandard;
+
+    public string EmittedWordName(TextStyleDefinition value)
+        => writerContextualStandardOwnsSize && value == writerContextualStandard
+            ? WriterBodyTextStyle.NormalName : WordName(value);
 
     public string WordName(TextStyleDefinition value) => value == writerStandard ? WriterBodyTextStyle.NormalName
         : value == writerBodyText ? WriterBodyTextStyle.NativeName

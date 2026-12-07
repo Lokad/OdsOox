@@ -427,7 +427,14 @@ public sealed class DocumentKeepLinesTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task NamedPaginationUsesNativeNormalForWriterDefaultLatinSize(bool contextualSibling)
+    public Task NamedPaginationUsesNativeNormalForWriterDefaultLatinSize(bool contextualSibling)
+        => AssertWriterDefaultLatinSize(contextualSibling, hasAuthoredNormal: false);
+
+    [Fact]
+    public Task ContextualWriterPaginationKeepsCustomStandardWhenNormalAlreadyExists()
+        => AssertWriterDefaultLatinSize(contextualSibling: true, hasAuthoredNormal: true);
+
+    private static async Task AssertWriterDefaultLatinSize(bool contextualSibling, bool hasAuthoredNormal)
     {
         const string body = """
             <text:p text:style-name="Deep">Plain <text:span text:style-name="Explicit">ExplicitSize</text:span></text:p>
@@ -454,7 +461,13 @@ public sealed class DocumentKeepLinesTests
             "style:name=\"Owner\" style:family=\"paragraph\" style:parent-style-name=\"Standard\"", StringComparison.Ordinal);
         var (chain, _) = PlainKeepPath(3);
         chain = WithIntermediateProperties(chain, "fo:margin-left=\"0.2in\"");
-        var layout = Styles(standard + keepStyles + chain + later + (contextualSibling ? contextual : ""));
+        const string authoredNormal = """
+            <style:style style:name="Normal" style:family="paragraph">
+              <style:text-properties fo:font-size="19pt"/>
+            </style:style>
+            """;
+        var layout = Styles(standard + keepStyles + chain + later + (contextualSibling ? contextual : "")
+            + (hasAuthoredNormal ? authoredNormal : ""));
         using var source = Package(body, automatic, layout.Replace("<office:master-styles/>",
             "<office:automatic-styles/><office:master-styles/>", StringComparison.Ordinal));
         MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
@@ -475,12 +488,13 @@ public sealed class DocumentKeepLinesTests
         string? Size(XElement node) => (string?)node.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val");
         XElement Run(string token) => Assert.Single(story.Descendants(W + "r"),
             run => run.Element(W + "t")?.Value.Trim() == token);
-        var normal = Style(styles, contextualSibling ? "Standard" : "Normal");
+        var normal = Style(styles, hasAuthoredNormal ? "Standard" : "Normal");
         Assert.Equal("24", Size(normal));
         Assert.Equal(Id(normal), (string?)Style(styles, "Owner").Element(W + "basedOn")?.Attribute(W + "val"));
         foreach (var name in new[] { "Owner", "Deep", "LaterMinimum" })
-        { Assert.Equal(contextualSibling ? "24" : null, Size(Style(styles, name))); }
-        Assert.Equal(contextualSibling ? "24" : null, Size(Run("Plain")));
+        { Assert.Equal(hasAuthoredNormal ? "24" : null, Size(Style(styles, name))); }
+        Assert.Equal(hasAuthoredNormal ? "24" : null, Size(Run("Plain")));
+        if (hasAuthoredNormal) { Assert.Equal("38", Size(Style(styles, "Normal"))); }
         Assert.Equal("24", Size(Run("ExplicitSize")));
         Assert.Equal("24", Size(Run("DefaultPeer")));
     }

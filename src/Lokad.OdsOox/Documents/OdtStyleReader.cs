@@ -189,7 +189,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         var writerPreformattedClass = classification is ("Preformatted_20_Text", "Preformatted Text", "html")
             && parent == "Standard" && next is null && list is null && outline is null && master is null
             && xml.FirstUnsupportedAttribute(NamedAttributes) is null;
-        var writerStandard = writerParagraph && !styles.HasContextualSpacing && WriterBodyTextStyle.IsPlainStandard(xml);
+        var plainWriterStandard = writerParagraph && WriterBodyTextStyle.IsPlainStandard(xml);
+        var writerStandard = plainWriterStandard && !styles.HasContextualSpacing;
         if ((writerBodyClass || writerStandard) && !writerBodyTextAvailable.HasValue)
         {
             var result = await WriterBodyTextStyle.InspectAsync(package, context).ConfigureAwait(false);
@@ -277,6 +278,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         if (writerBodyClass) { styles.UseWriterBodyTextName(definition); }
         if (writerPreformattedClass) { styles.UseWriterPreformattedFace(definition); }
         if (writerStandard) { styles.UseWriterStandardName(definition, writerStandardSingleSpacing); }
+        else if (plainWriterStandard) { styles.RecordWriterContextualStandard(definition); }
     }
 
     private async Task ReadRubyStyleAsync(XmlPart xml, TextStyleScope scope, bool document)
