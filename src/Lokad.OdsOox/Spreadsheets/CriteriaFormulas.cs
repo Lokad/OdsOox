@@ -591,15 +591,20 @@ internal sealed partial class OpenFormula
     }
 
     private static string CompileSelectedCriteriaAreaReduction(string function, string data, bool compactVector)
-        => CompileSelectedCriteriaAreaReduction(function, data, compactVector, allocateName: null);
+        => CompileSelectedCriteriaAreaReduction(function, data, compactVector, allocateName: null, "_xlpm.err");
 
-    private static string CompileSelectedCriteriaAreaReduction(string function, string data, bool compactVector, Func<string>? allocateName)
+    private static string CompileSelectedCriteriaAreaReduction(
+        string function, string data, bool compactVector, Func<string>? allocateName, string firstError)
         => function is MinIfs or MaxIfs
             ? CompileSelectedExtremum(function, data, data, "_xlpm.firsterr")
-            : $"_xlfn.LET({CompileSelectedCriteriaSumOrAverage(function, data, data, columnVector: compactVector, allocateName)})";
+            : $"_xlfn.LET({CompileSelectedCriteriaSumOrAverage(function, data, data, columnVector: compactVector, allocateName, firstError)})";
 
     private static void BindSelectedCriteriaArea(LetScope scope, string values, string data, Func<string, string> predicate,
         bool bindCoordinates)
+        => BindSelectedCriteriaArea(scope, values, data, predicate, bindCoordinates, allocateCoordinateName: null);
+
+    private static void BindSelectedCriteriaArea(LetScope scope, string values, string data, Func<string, string> predicate,
+        bool bindCoordinates, Func<string>? allocateCoordinateName)
     {
         var rows = scope.Bind("rows", $"ROWS({values})");
         var total = scope.Bind("size", $"{rows}*COLUMNS({values})");
@@ -610,8 +615,8 @@ internal sealed partial class OpenFormula
         {
             // Pass both coordinates directly to MAP. A LET inside its lambda fails Calc import.
             var points = scope.Bind("points", sequence);
-            var rowNumber = scope.Prefix + "prow";
-            var columnNumber = scope.Prefix + "pcol";
+            var rowNumber = allocateCoordinateName?.Invoke() ?? scope.Prefix + "prow";
+            var columnNumber = allocateCoordinateName?.Invoke() ?? scope.Prefix + "pcol";
             var select = FutureCall("LAMBDA", [rowNumber, columnNumber, At($"{rowNumber},{columnNumber}")]);
             scope.BindName(data, $"_xlfn.MAP(MOD({points},{rows})+1,INT({points}/{rows})+1,{select})");
         }
@@ -899,8 +904,6 @@ internal sealed partial class OpenFormula
         // The aligned-area carrier handles qualified thresholds. Keep the
         // earlier legacy columns and relative singletons on their local path.
         var qualifiedThreshold = first.Reference.Contains('!') || second.Reference.Contains('!') || third.Reference.Contains('!');
-        // The compensated sum/average carrier needs room for worksheet renames.
-        if (qualifiedThreshold && call.Name is ("SUMIFS" or "AVERAGEIFS")) { return null; }
         var columns = !qualifiedThreshold && IsLocalCriteriaVector(firstArea, out var height)
             && IsLocalCriteriaVector(secondArea, out var secondHeight) && secondHeight == height
             && IsLocalCriteriaVector(thirdArea, out var thirdHeight) && thirdHeight == height
@@ -948,17 +951,18 @@ internal sealed partial class OpenFormula
             || third is { } qualifiedPair && (values.Contains('!') || firstRange.Contains('!')
                 || secondRange.Contains('!') || qualifiedPair.Range.Contains('!')));
         bindAreaCoordinates |= compactQualifiedArea;
-        var valid = bindAreaCoordinates ? "_xlpm.zv" : "_xlpm.keyvalid";
-        var key = bindAreaCoordinates ? "_xlpm.zk" : "_xlpm.keynum";
-        var rawParameter = bindAreaCoordinates ? "_xlpm.zr" : "_xlpm.rawnum";
-        var direction = bindAreaCoordinates ? "_xlpm.zd" : "_xlpm.direction";
-        var inclusive = bindAreaCoordinates ? "_xlpm.zi" : "_xlpm.inclimit";
-        var matcher = bindAreaCoordinates ? "_xlpm.zm" : "_xlpm.matcher";
-        var selected = bindAreaCoordinates ? "_xlpm.zs" : "_xlpm.sel";
+        var shortNames = compactQualifiedArea && qualifiedThreshold && third is not null;
+        var binding = 0;
+        var valid = LocalName("zv", "keyvalid");
+        var key = LocalName("zk", "keynum");
+        var rawParameter = LocalName("zr", "rawnum");
+        var direction = LocalName("zd", "direction");
+        var inclusive = LocalName("zi", "inclimit");
+        var matcher = LocalName("zm", "matcher");
+        var selected = LocalName("zs", "sel");
         // A standalone third comparator lives in one private LAMBDA. Its bindings
         // need no invocation index, leaving room for longer worksheet addresses.
         var prefix = third is null ? CalendarPrefix(call, "_xlpm.c.", nested: true) : "_xlpm.c.";
-        var binding = 0;
         Func<string>? allocateName = compactArea ? AllocateAreaBinding : null;
         var scope = new LetScope(prefix, nested: true, allocateName);
         var raw = scope.Bind("raw", rawParameter);
@@ -1066,6 +1070,9 @@ internal sealed partial class OpenFormula
             : $"The XLSX {call.Name} formula retains #REF! for a deleted criteria range and #VALUE! for unequal ranges. Calc can reopen the ODS with Err:504 and reports Err:502 for unequal ranges. Lossy conversion retains both live criteria.");
         return expression;
 
+        string LocalName(string compact, string ordinary)
+            => shortNames ? AllocateAreaBinding() : "_xlpm." + (bindAreaCoordinates ? compact : ordinary);
+
         string AllocateAreaBinding()
         {
             if (!bindAreaCoordinates) { return "_xlpm.g" + Dimension(++binding); }
@@ -1073,18 +1080,22 @@ internal sealed partial class OpenFormula
             // thresholds, so there are no authored name expressions in its scope.
             // Single letters other than R and C are neither A1 nor R1C1 references.
             // Underscore starters avoid the compensated fold's generated names.
-            const string singleLetters = "ABDEFGHIJKLMNOPQSTUVWXYZ";
+            const string ascii = "ABDEFGHIJKLMNOPQSTUVWXYZ";
+            // Additional letters stay in the same identifier grammar and avoid
+            // lengthening frequently used names in the three-threshold formula.
+            const string additional = "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯЁ甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥";
+            var alphabet = shortNames ? ascii + additional : ascii;
             var index = binding++;
-            return "_xlpm." + (index < singleLetters.Length
-                ? singleLetters[index].ToString()
-                : "_" + XlsxWriter.ColumnName(index - singleLetters.Length + 1));
+            return "_xlpm." + (index < alphabet.Length
+                ? alphabet[index].ToString()
+                : "_" + XlsxWriter.ColumnName(index - alphabet.Length + 1));
         }
 
         string CompileAreaReduction()
         {
             var outer = new LetScope("_xlpm.", nested: false, allocateName);
             outer.BindName(matcher, predicate);
-            var samples = bindAreaCoordinates ? "_xlpm.zp" : "_xlpm.val";
+            var samples = LocalName("zp", "val");
             var extremum = call.Name is MinIfs or MaxIfs;
             if (extremum)
             {
@@ -1105,10 +1116,12 @@ internal sealed partial class OpenFormula
                     outer.BindName(selected, MatchRanges(null, left, right, thirdKeys));
                 }
                 else { outer.BindName(selected, MatchGroup(null)); }
-                BindSelectedCriteriaArea(outer, sampleArea, samples, indices => $"INDEX({selected},{indices})", bindCoordinates: bindAreaCoordinates);
+                BindSelectedCriteriaArea(outer, sampleArea, samples, indices => $"INDEX({selected},{indices})",
+                    bindAreaCoordinates, allocateCoordinateName: shortNames ? allocateName : null);
             }
             var reductionNames = compactQualifiedArea ? allocateName : null;
-            return outer.Finish(CompileSelectedCriteriaAreaReduction(call.Name, samples, compactVector: !extremum, reductionNames),
+            var firstError = shortNames ? AllocateAreaBinding() : "_xlpm.err";
+            return outer.Finish(CompileSelectedCriteriaAreaReduction(call.Name, samples, compactVector: !extremum, reductionNames, firstError),
                 logical: false, out _);
         }
 
@@ -1142,12 +1155,12 @@ internal sealed partial class OpenFormula
             return $"{data},{sample},{CompileSelectedExtremum(function, values, data, "_xlpm.firsterr")}";
         }
 
-        return $"{data},{sample},{CompileSelectedCriteriaSumOrAverage(function, values, data, columnVector: false, allocateName: null)}";
+        return $"{data},{sample},{CompileSelectedCriteriaSumOrAverage(function, values, data, columnVector: false, allocateName: null, "_xlpm.err")}";
     }
 
-    private static string CompileSelectedCriteriaSumOrAverage(string function, string values, string data, bool columnVector, Func<string>? allocateName)
+    private static string CompileSelectedCriteriaSumOrAverage(
+        string function, string values, string data, bool columnVector, Func<string>? allocateName, string firstError)
     {
-        const string firstError = "_xlpm.err";
         var position = SelectedErrorPosition(data, values);
         var reduction = CompensatedNumericReduction(data, "_xlpm.a", average: function is "AVERAGEIF" or "AVERAGEIFS", columnVector, allocateName);
         return $"{firstError},{position},IF(ISNA({firstError}),{reduction},INDEX({data},{firstError},1))";

@@ -1618,6 +1618,10 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("""AVERAGEIFS(['Output values'.G5:.I7];['First keys'.D5:.F7];">="&N([.J2]);['Second keys'.B9:.D11];"<"&N([.J3]);['Third''s keys'.L3:.N5];">="&N([.J4]))""",
         "AVERAGEIFS(", "J4", "_xlfn.REDUCE(")]
     [InlineData("""AVERAGEIFS(['Output values'.G5:.I7];['First keys'.D5:.F7];">="&N(['First keys'.J2]);['Second keys'.B9:.D11];"<"&N([.J3]);['Third''s keys'.L3:.N5];">="&N(['Third''s keys'.J4]))""",
+        "AVERAGEIFS(", "'Third''s keys'!J4", "_xlfn.REDUCE(")]
+    [InlineData("""SUMIFS([.G5:.I7];[.D5:.F7];">="&N(['First keys'.J2]);[.B9:.D11];"<"&N(['Second keys'.J3]);[.L3:.N5];">="&N(['Third''s keys'.J4]))""",
+        "SUMIFS(", "'Second keys'!J3", "_xlfn.REDUCE(")]
+    [InlineData("""SUMIFS([.G5:.I7];[.D5:.F7];">="&N(['First keys'.J2]);[.B9:.D11];"<"&N(['Second keys'.J3]);[.L3:.M5];">="&N(['Third''s keys'.J4]))""",
         null, null, null)]
     [InlineData("""COM.MICROSOFT.MINIFS(['Output values'.G5:.I7];['First keys'.D5:.F7];">="&N([.J2]);['Second keys'.B9:.D11];"<"&N(['Second keys'.J3]);['Third''s keys'.L3:.N5];">="&N([.J4]))""",
         "_xlfn.MINIFS(", "'Second keys'!J3", "MATCH(1,--ISERROR(")]
@@ -1655,10 +1659,19 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Contains($"ISREF({threshold})", formula.Value);
         Assert.Contains($"N({threshold})", formula.Value);
         Assert.Contains(Assert.IsType<string>(reducer), formula.Value);
-        Assert.Contains("=COLUMNS('Third''s keys'!L3:N5)", formula.Value);
         if (reducer == "_xlfn.REDUCE(")
         {
-            Assert.Contains("_xlpm.zm,_xlfn.LAMBDA(", formula.Value);
+            Assert.Contains("_xlfn.LAMBDA(", formula.Value);
+            if (threshold?.Contains('!') == true)
+            {
+                Assert.DoesNotContain("_xlpm.zm", formula.Value);
+                Assert.DoesNotContain("_xlpm.prow", formula.Value);
+            }
+            Assert.Contains("COLUMNS(", formula.Value);
+        }
+        else
+        {
+            Assert.Contains("=COLUMNS('Third''s keys'!L3:N5)", formula.Value);
         }
         Assert.True(formula.Value.Length <= 8096);
     }
