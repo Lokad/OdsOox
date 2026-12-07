@@ -239,7 +239,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 var chartRequirement = areaCount > 1 ? "A stacked area and line chart requires" : "An area and line chart requires";
                 var chartDiagnostic = Assert.Single(sink.Diagnostics, item => item.Message.StartsWith(chartRequirement, StringComparison.Ordinal));
                 var legendLimit = areaCount > 1 ? "Automatic right or wide bottom legends need uniform font size"
-                    : "Legends are limited to a plain automatic right or bottom dock on a shared automatic value axis.";
+                    : "A shared automatic value axis supports a plain automatic right or wide bottom legend.";
                 Assert.Contains(legendLimit, chartDiagnostic.Message, StringComparison.Ordinal);
             }
             using var zip = new ZipArchive(output, ZipArchiveMode.Read);
@@ -250,6 +250,11 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
 
     [Theory]
     [InlineData("fixed", true)]
+    [InlineData("fixed-painted-right", true)]
+    [InlineData("fixed-translucent-bottom", true)]
+    [InlineData("fixed-plain-right", true)]
+    [InlineData("fixed-legend-height", false)]
+    [InlineData("right-automatic-painted", false)]
     [InlineData("right-floor", false)]
     [InlineData("wrong-axis", false)]
     public Task WorksheetAreaAndSecondaryLineKeepIndependentlyFixedZeroValueScales(string profile, bool supported)
@@ -273,7 +278,10 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     {
         var automaticPair = profile.StartsWith("automatic", StringComparison.Ordinal);
         var automaticLeft = automaticPair || profile.StartsWith("left-automatic", StringComparison.Ordinal);
-        var automaticRight = automaticPair || profile == "right-automatic";
+        var automaticRight = automaticPair || profile.StartsWith("right-automatic", StringComparison.Ordinal);
+        var painted = profile is "fixed-painted-right" or "fixed-translucent-bottom" or "right-automatic-painted" or "fixed-legend-height";
+        var bottom = profile == "fixed-translucent-bottom";
+        var usesLegend = painted || profile == "fixed-plain-right";
         using var source = await SpreadsheetChartTests.AlterAsync(zip =>
         {
             const string part = "Area1/content.xml";
@@ -291,7 +299,11 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 ConfigureScale(right, "LineScale", null, null, profile == "automatic-alternate-interval" ? "250" : null,
                     profile == "automatic-alternate-crossing" ? "start" : "end");
             }
-            else { ConfigureScale(right, "LineScale", profile.EndsWith("right-floor", StringComparison.Ordinal) ? "200" : "0", "1000", "250", null); }
+            else
+            {
+                ConfigureScale(right, "LineScale", profile.EndsWith("right-floor", StringComparison.Ordinal) ? "200" : "0",
+                    "1000", "250", usesLegend ? "end" : null);
+            }
             var series = plot.Elements(Chart + "series").ToArray();
             Assert.Equal(2, series.Length);
             series[0].SetAttributeValue(Chart + "attached-axis", "left");
@@ -300,7 +312,32 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             var lineStyle = chart.Descendants(Style + "style").Single(e => (string?)e.Attribute(Style + "name") == "Second");
             Assert.Single(lineStyle.Elements(Style + "graphic-properties")).ReplaceWith(new XElement(Style + "graphic-properties",
                 new XAttribute(Draw + "stroke", "solid"), new XAttribute(Svg + "stroke-color", "#9a3618")));
-            Assert.Single(chart.Descendants(Chart + "legend")).Remove();
+            var legend = Assert.Single(chart.Descendants(Chart + "legend"));
+            if (usesLegend)
+            {
+                XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+                var paint = new XElement(Style + "graphic-properties", new XAttribute(Draw + "fill", painted ? "solid" : "none"),
+                    new XAttribute(Draw + "stroke", painted ? "solid" : "none"));
+                if (painted)
+                {
+                    paint.SetAttributeValue(Draw + "fill-color", "#efc14a");
+                    paint.SetAttributeValue(Svg + "stroke-color", "#6c21aa");
+                    paint.SetAttributeValue(Svg + "stroke-width", "0.055cm");
+                    if (bottom) { paint.SetAttributeValue(Draw + "opacity", "37%"); }
+                }
+                chart.Descendants(Style + "style").First().AddBeforeSelf(new XElement(Style + "style",
+                    new XAttribute(Style + "name", "FixedAxesLegend"), new XAttribute(Style + "family", "chart"),
+                    new XElement(Style + "chart-properties", new XAttribute(Chart + "auto-position", "true")), paint,
+                    new XElement(Style + "text-properties", new XAttribute(fo + "font-size", "10pt"),
+                        new XAttribute(Style + "font-size-asian", "10pt"), new XAttribute(Style + "font-size-complex", "10pt"))));
+                legend.SetAttributeValue(Chart + "legend-position", bottom ? "bottom" : "end");
+                legend.SetAttributeValue(Style + "legend-expansion", bottom ? "wide" : "high");
+                legend.SetAttributeValue(Chart + "style-name", "FixedAxesLegend");
+                legend.SetAttributeValue(Svg + "x", "10cm");
+                legend.SetAttributeValue(Svg + "y", "3cm");
+                if (profile == "fixed-legend-height") { legend.SetAttributeValue(Svg + "height", "2cm"); }
+            }
+            else { legend.Remove(); }
             SpreadsheetChartTests.Write(zip, part, chart);
 
             void ConfigureScale(XElement axis, string name, string? minimum, string? maximum, string? major, string? crossing)
@@ -330,6 +367,32 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             var categories = plot.Elements(C + "catAx").ToArray();
             Assert.Equal(2, categories.Length);
             Assert.Equal("1", (string?)categories[1].Element(C + "delete")?.Attribute("val"));
+            if (usesLegend)
+            {
+                var legend = Assert.Single(chart.Descendants(C + "legend"));
+                Assert.Equal(bottom ? "b" : "r", (string?)legend.Element(C + "legendPos")?.Attribute("val"));
+                Assert.Equal("0", (string?)legend.Element(C + "overlay")?.Attribute("val"));
+                Assert.Empty(legend.Elements(C + "layout"));
+                Assert.Equal("1000", (string?)Assert.Single(legend.Descendants(A + "defRPr")).Attribute("sz"));
+                var paint = Assert.Single(legend.Elements(C + "spPr"));
+                var outline = Assert.Single(paint.Elements(A + "ln"));
+                if (painted)
+                {
+                    var fill = Assert.Single(Assert.Single(paint.Elements(A + "solidFill")).Elements(A + "srgbClr"));
+                    Assert.Equal("EFC14A", (string?)fill.Attribute("val"));
+                    Assert.Equal(bottom ? "37000" : null, (string?)fill.Element(A + "alpha")?.Attribute("val"));
+                    var stroke = Assert.Single(Assert.Single(outline.Elements(A + "solidFill")).Elements(A + "srgbClr"));
+                    Assert.Equal("6C21AA", (string?)stroke.Attribute("val"));
+                    Assert.Equal("19800", (string?)outline.Attribute("w"));
+                    Assert.Null(stroke.Element(A + "alpha"));
+                }
+                else
+                {
+                    Assert.Single(paint.Elements(A + "noFill"));
+                    Assert.Single(outline.Elements(A + "noFill"));
+                }
+            }
+            else { Assert.Empty(chart.Descendants(C + "legend")); }
             var column = 'B';
             foreach (var group in new[] { Assert.Single(plot.Elements(C + "areaChart")), Assert.Single(plot.Elements(C + "lineChart")) })
             {
@@ -367,7 +430,13 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
             var diagnostic = Assert.Single(sink.Diagnostics);
             Assert.Equal("Area1/content.xml", diagnostic.Part);
-            Assert.StartsWith(profile == "wrong-axis" ? "Mixed series" : "The chart has an unsupported additional axis", diagnostic.Message, StringComparison.Ordinal);
+            var expected = profile switch
+            {
+                "wrong-axis" => "Mixed series",
+                "right-automatic-painted" or "fixed-legend-height" => "Unsupported XML attribute",
+                _ => "The chart has an unsupported additional axis"
+            };
+            Assert.StartsWith(expected, diagnostic.Message, StringComparison.Ordinal);
 
             source.Position = 0;
             output.SetLength(0);

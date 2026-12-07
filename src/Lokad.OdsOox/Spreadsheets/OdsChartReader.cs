@@ -938,6 +938,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var depth = reader.Depth;
             string? legend = null;
             var primaryCount = 0;
+            var separateValueAxes = false;
             while (await ReadChildAsync(xml, depth).ConfigureAwait(false))
             {
                 if (xml.Is(Chart, "legend"))
@@ -953,7 +954,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 }
                 else if (xml.Is(Chart, "plot-area"))
                 {
-                    primaryCount = await CountCombinationPrimarySeriesAsync(xml, plotKind, localArea).ConfigureAwait(false);
+                    (primaryCount, separateValueAxes) = await ReadCombinationShapeAsync(xml, plotKind, localArea).ConfigureAwait(false);
                     if (primaryCount == 0) { return null; }
                 }
                 else { await xml.SkipElementAsync().ConfigureAwait(false); }
@@ -961,7 +962,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 if (legend is not null && primaryCount != 0)
                 {
                     var paint = plotKind != SpreadsheetChartKind.Area ? AutomaticLegendPaint.Solid
-                        : localArea || primaryCount > 1
+                        : localArea || primaryCount > 1 || separateValueAxes
                             ? AutomaticLegendPaint.Solid | AutomaticLegendPaint.Transparent | AutomaticLegendPaint.SolidWithOpacity
                         : AutomaticLegendPaint.Transparent;
                     return new(legend, paint);
@@ -970,12 +971,15 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             return null;
         }
 
-        static async Task<int> CountCombinationPrimarySeriesAsync(XmlPart xml, SpreadsheetChartKind plotKind, bool localArea)
+        static async Task<(int PrimaryCount, bool SeparateValueAxes)> ReadCombinationShapeAsync(
+            XmlPart xml, SpreadsheetChartKind plotKind, bool localArea)
         {
             var reader = xml.Reader;
-            if (reader.IsEmptyElement) { return 0; }
+            if (reader.IsEmptyElement) { return default; }
             var depth = reader.Depth;
             var primaryCount = 0;
+            var worksheetArea = plotKind == SpreadsheetChartKind.Area && !localArea;
+            var valueAxisCount = 0;
             var lines = false;
             while (await ReadChildAsync(xml, depth).ConfigureAwait(false))
             {
@@ -989,11 +993,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     else if (kind == SpreadsheetChartKind.Line && primaryCount != 0
                         && (!lines || !localArea && primaryCount == 1))
                     { lines = true; }
-                    else { return 0; }
+                    else { return default; }
                 }
+                else if (worksheetArea && xml.Is(Chart, "axis") && reader.GetAttribute("dimension", Chart) == "y")
+                { valueAxisCount++; }
                 await xml.SkipElementAsync().ConfigureAwait(false);
             }
-            return lines ? primaryCount : 0;
+            return lines ? (primaryCount, valueAxisCount == 2) : default;
         }
 
         static async Task<bool> EnterChildAsync(XmlPart xml, string ns, string name)
@@ -1468,9 +1474,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
         var qualifiedWorksheetAreaLine = worksheetAreaLine && lineSeriesStart is { } firstWorksheetLine
             && SupportsAreaLineSeriesLayout(firstWorksheetLine) && HasAreaLineBindings();
-        var retainPaintedWorksheetStackedAreaLineLegend = qualifiedWorksheetAreaLine && grouping == ChartGrouping.Stacked
-            && HasDeferredWorksheetAreaLegendPaint();
-        CompleteLegendPaint(retainPaintedWorksheetStackedAreaLineLegend);
+        var qualifiedFixedSecondaryAreaLine = qualifiedWorksheetAreaLine && grouping == ChartGrouping.Standard && secondarySeriesStart == 1
+            && HasFixedAreaLineValueScale(yAxis?.Style) && HasFixedAreaLineValueScale(secondaryYAxis?.Style)
+            && HasZeroAreaLineCrossing(xAxis?.Style) && HasZeroAreaLineCrossing(yAxis?.Style)
+            && yAxis?.Style?.ShowLabels != false && secondaryYAxis?.Style is { ShowLabels: not false, Crossing.Kind: ChartCrossingKind.Maximum };
+        var retainPaintedWorksheetAreaLineLegend = qualifiedWorksheetAreaLine
+            && (grouping == ChartGrouping.Stacked || qualifiedFixedSecondaryAreaLine) && HasDeferredWorksheetAreaLegendPaint();
+        CompleteLegendPaint(retainPaintedWorksheetAreaLineLegend);
         var dualColumns = bars && secondarySeriesStart is not null && lineSeriesStart is null;
         var dateCategoryFormat = BindDateCategoryFormat();
         if ((worksheetLine || worksheetDateColumn) && dateCategory && dateCategoryFormat is null && valid && !dualColumns)
@@ -1483,7 +1493,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
         var retainTransparentAreaLineLegend = transparentAreaLineLegend is not null
             && (chartLocal ? localArea && lineSeriesStart.HasValue && qualifiedLocalTable
-                : worksheetAreaLine && secondaryYAxis is null
+                : qualifiedFixedSecondaryAreaLine || worksheetAreaLine && secondaryYAxis is null
                     && (grouping == ChartGrouping.Standard
                         ? lineSeriesStart == 1 && SupportsAutomaticAreaLineValueScale(yAxis?.Style)
                         : grouping == ChartGrouping.Stacked && qualifiedWorksheetAreaLine));
@@ -1550,11 +1560,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             return null;
         }
         if (area && !chartLocal && lineSeriesStart.HasValue
-            && (!qualifiedWorksheetAreaLine || legendSeen && !retainTransparentAreaLineLegend && !retainPaintedWorksheetStackedAreaLineLegend))
+            && (!qualifiedWorksheetAreaLine || legendSeen && !retainTransparentAreaLineLegend && !retainPaintedWorksheetAreaLineLegend))
         {
             context.Unsupported(grouping == ChartGrouping.Stacked
                 ? "A stacked area and line chart requires automatic layout, two or three stacked areas followed by one straight line, shared worksheet text categories and an automatic shared value axis, zero display for blanks, and no series annotations. Automatic right or wide bottom legends need uniform font size and either no fill or outline or a solid fill and opaque solid outline. The chart is omitted."
-                : "An area and line chart requires automatic layout, one overlapping area followed by straight lines, equally sized worksheet ranges with shared text categories, zero display for blanks, and no series annotations. Multiple lines require one shared automatic value axis. For one line, each separate value axis must be automatic or fixed from zero with explicit major spacing. Legends are limited to a plain automatic right or bottom dock on a shared automatic value axis. The chart is omitted.");
+                : "An area and line chart requires automatic layout, one overlapping area followed by straight lines, equally sized worksheet ranges with shared text categories, zero display for blanks, and no series annotations. Multiple lines require one shared automatic value axis. For one line, each separate value axis must be automatic or fixed from zero with explicit major spacing. A shared automatic value axis supports a plain automatic right or wide bottom legend. Qualified independently fixed axes also support solid fill with an opaque solid outline in these docks. The chart is omitted.");
             return null;
         }
         if (bubble && xAxis?.CategoriesSeen == true)
