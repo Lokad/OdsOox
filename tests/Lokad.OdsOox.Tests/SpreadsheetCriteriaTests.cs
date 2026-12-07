@@ -549,7 +549,6 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("""SUMIF(['Order keys'.B5:.D7];"<"&N(['Order owner'.F2]))""", true)]
     [InlineData("""AVERAGEIF(['Order keys'.B5:.D7];"<"&N(['Order owner'.F2]))""", true)]
     [InlineData("""AVERAGEIF(['Order keys'.D7:.B5];"<"&N(['Order owner'.F2]))""", false)]
-    [InlineData("""SUMIF(['Order keys'.B5:.D7];"<"&N(['Order owner'.F2]);[.B11])""", false)]
     [InlineData("""IFERROR(COUNTIF(['Order keys'.B5:.D7];"<"&N(['Order owner'.F2]));42)""", false)]
     public async Task CalcSingleOrderedRowAndRectangleKeepQualifiedInputsLive(string source, bool live)
     {
@@ -1458,11 +1457,20 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("""SUMIF([.A2:.C2];">="&N([.F2]);[.B4])""",
         """SUMIF(A2:C2,">="&N(F2),B4)""", "B4", "A2:C2")]
     [InlineData("""AVERAGEIF([.A2:.C1048576];">="&N([.J2]);[.G5])""", null, null, null)]
-    [InlineData("""AVERAGEIF([.D5:.F7];">="&N(['Order keys'.J2]);['Value''s'.G5])""", null, null, null)]
+    [InlineData("""AVERAGEIF([.D5:.F7];">="&N(['Order keys'.J2]);['Value''s'.G5])""",
+        """AVERAGEIF(D5:F7,">="&N('Order keys'!J2),'Value''s'!G5)""", "'Value''s'!G5", "D5:F7")]
+    [InlineData("""SUMIF(['Order keys'.D5:.F7];"<"&N(['Threshold owner'.J2]);['Value''s'.G5:.H6])""",
+        """SUMIF('Order keys'!D5:F7,"<"&N('Threshold owner'!J2),'Value''s'!G5:H6)""", "'Value''s'!G5:H6", "'Order keys'!D5:F7")]
+    [InlineData("""AVERAGEIF(['Order keys'.D5:.F5];">="&N(['Threshold owner'.J2]);['Value''s'.XFC5])""",
+        """AVERAGEIF('Order keys'!D5:F5,">="&N('Threshold owner'!J2),'Value''s'!XFC5)""", "'Value''s'!XFC5", "'Order keys'!D5:F5")]
+    [InlineData("""AVERAGEIF(['Order keys'.D5];">="&N(['Threshold owner'.J2]);['Value''s'.G5])""", null, null, null)]
+    [InlineData("""IFERROR(SUMIF(['Order keys'.D5:.F7];">="&N(['Threshold owner'.J2]);['Value''s'.G5]);42)""", null, null, null)]
+    [InlineData("""SUMIF(['Order keys'.B5:.D7];"<"&N(['Order owner'.F2]);[.B11])""",
+        """SUMIF('Order keys'!B5:D7,"<"&N('Order owner'!F2),B11)""", "B11", "'Order keys'!B5:D7")]
     public async Task CalcOrderedSingleCriterionProjectsExplicitValueWindow(string source, string? native, string? anchor, string? range)
     {
         var cell = SpreadsheetFormulaTests.Cell("of:=" + source, "float", "999");
-        using var input = SpreadsheetFormulaTests.Input(cell, "", "Order keys", "Value's");
+        using var input = SpreadsheetFormulaTests.Input(cell, "", "Order keys", "Value's", "Threshold owner", "Order owner");
         MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);

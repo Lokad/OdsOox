@@ -83,7 +83,7 @@ internal sealed partial class OpenFormula
 
         var ordered = ReadLiveOrderedCriterion(call, 1);
         (string Input, string Reference, string Text) criterion;
-        if (ordered is { } orderedCriterion && !orderedCriterion.Reference.Contains('!'))
+        if (ordered is { } orderedCriterion)
         { criterion = (orderedCriterion.Input, orderedCriterion.Reference, orderedCriterion.Text); }
         else if (IsDirectLocalCriteriaArea(call.Arguments[0]) && ReadBareNumericCriterion(call, 1, allowQualified: true) is { } numeric)
         { criterion = (numeric.Input, numeric.Reference, numeric.Input); }
