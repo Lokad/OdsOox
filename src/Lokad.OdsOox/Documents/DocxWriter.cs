@@ -197,12 +197,21 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     if (parent is not null)
                     {
                         var local = definition.Patch.Paragraph;
-                        // A child applied later can follow its parent's pagination while owning only the right indent.
+                        // A child applied later can own fixed local indents while following its parent's pagination.
                         var inheritsParentKeeps = definition.Key.Scope == TextStyleScope.Named
                             && parent is { UsesInheritedNamedKeep: true, UsesInheritedNamedKeepLines: true }
                             && (definition.Patch == WordStyleFormat.Empty
-                                || parent.UsesNamedKeepPathIndents && local.Right is > 0 and { } right
-                                    && definition.Patch == WordStyleFormat.Empty with { Paragraph = new() { Right = right } });
+                                || parent.UsesNamedKeepPathIndents
+                                    && local is { Right: null or >= 0, AutomaticFirstLineIndent: not true }
+                                    && (local.FirstLine is not null || local.Right is not null && local.AutomaticFirstLineIndent is null)
+                                    && definition.Patch == WordStyleFormat.Empty with
+                                    {
+                                        Paragraph = new()
+                                        {
+                                            Right = local.Right, FirstLine = local.FirstLine,
+                                            AutomaticFirstLineIndent = local.AutomaticFirstLineIndent
+                                        }
+                                    });
                         var alignment = styles.StyleNamedAlignment(definition, format);
                         var useStyleIndents = definition.UseStyleIndents || definition.UsesNamedKeepPathIndents
                             || inheritsParentKeeps && parent.UsesNamedKeepPathIndents

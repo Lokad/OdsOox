@@ -271,26 +271,52 @@ public sealed class DocumentKeepLinesTests
     }
 
     [Theory]
-    [InlineData(true, "0in", false)]
-    [InlineData(false, "0.1in", true)]
-    public async Task NamedChildWithARightIndentResetOrAnotherLocalIndentKeepsItsOwnFallback(
-        bool nextFar, string rightMargin, bool firstLine)
+    [InlineData(null, "0.1in", null, "144", null)]
+    [InlineData(null, "-0.05in", null, null, "72")]
+    [InlineData("0.25in", "-0.05in", "360", null, "72")]
+    [InlineData("0.25in", "0in", "360", "0", null)]
+    [InlineData("0in", null, "0", null, null)]
+    [InlineData("0in", "0in", "0", "0", null)]
+    [InlineData("0.25in", "0.05in", "360", "72", null)]
+    public async Task LaterAppliedNamedChildKeepsFixedLocalIndentsAndInheritedPagination(
+        string? right, string? firstLine, string? nativeRight, string? nativeFirst, string? nativeHanging)
     {
-        const string body = """<text:p text:style-name="Deep">deep</text:p>""";
-        var (chain, _) = PlainKeepPath(3);
-        chain = WithIntermediateProperties(chain, "fo:margin-left=\"0.2in\"");
-        var firstLineProperty = firstLine ? """ fo:text-indent="0.05in" """ : "";
-        var unused = $"""<style:style style:name="Later" style:family="paragraph" style:parent-style-name="Deep"><style:paragraph-properties fo:margin-right="{rightMargin}"{firstLineProperty}/></style:style>""";
-        using var source = Package(body, "", Styles(SplitKeeps(nextFar) + chain + unused));
-        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
-        var styles = Read(zip, "word/styles.xml");
-        var later = Style(styles, "Later");
+        var rightProperty = right is null ? "" : $""" fo:margin-right="{right}" """;
+        var firstProperty = firstLine is null ? "" : $""" fo:text-indent="{firstLine}" style:auto-text-indent="false" """;
+        var later = await LaterAppliedStyleProperties(rightProperty + firstProperty);
+        Assert.Null(Value(later, "keepNext"));
+        Assert.Null(Value(later, "keepLines"));
+        var ind = later.Element(W + "pPr")?.Element(W + "ind");
+        Assert.NotNull(ind);
+        Assert.Null((string?)ind.Attribute(W + "left"));
+        Assert.Equal(nativeRight, (string?)ind.Attribute(W + "right"));
+        Assert.Equal(nativeFirst, (string?)ind.Attribute(W + "firstLine"));
+        Assert.Equal(nativeHanging, (string?)ind.Attribute(W + "hanging"));
+    }
+
+    [Theory]
+    [InlineData("""fo:margin-right="0.15in" fo:text-indent="0in" style:auto-text-indent="true" """)]
+    [InlineData("""fo:margin-right="0.15in" fo:text-indent="0.05in" fo:margin-top="0.05in" """)]
+    public async Task LaterAppliedNamedChildKeepsFallbackForAutomaticIndentOrCompetingSpacing(string properties)
+    {
+        var later = await LaterAppliedStyleProperties(properties);
         Assert.Equal("1", Value(later, "keepNext"));
         Assert.Equal("1", Value(later, "keepLines"));
         var ind = later.Element(W + "pPr")?.Element(W + "ind");
         Assert.Equal("288", (string?)ind?.Attribute(W + "left"));
-        Assert.Equal(firstLine ? "144" : "0", (string?)ind?.Attribute(W + "right"));
-        Assert.Equal(firstLine ? "72" : null, (string?)ind?.Attribute(W + "firstLine"));
+        Assert.Equal("216", (string?)ind?.Attribute(W + "right"));
+    }
+
+    private static async Task<XElement> LaterAppliedStyleProperties(string properties)
+    {
+        const string body = """<text:p text:style-name="Deep">deep</text:p>""";
+        var (chain, _) = PlainKeepPath(3);
+        chain = WithIntermediateProperties(chain, "fo:margin-left=\"0.2in\"");
+        var unused = $"""<style:style style:name="Later" style:family="paragraph" style:parent-style-name="Deep"><style:paragraph-properties {properties}/></style:style>""";
+        using var source = Package(body, "", Styles(SplitKeeps(nextFar: true) + chain + unused));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        return Style(styles, "Later");
     }
 
     private static void AssertOnlyIntermediateOwnsLeftIndent(XDocument styles, XElement paragraph, IEnumerable<string> path)
