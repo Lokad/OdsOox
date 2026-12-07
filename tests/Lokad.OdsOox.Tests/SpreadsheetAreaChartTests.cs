@@ -43,6 +43,10 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [Theory]
     [InlineData("qualified", true, 2)]
     [InlineData("qualified", true, 3)]
+    [InlineData("transparent-legend", true, 2)]
+    [InlineData("wide-bottom-legend", true, 3)]
+    [InlineData("bold-legend", false, 2)]
+    [InlineData("high-bottom-legend", false, 3)]
     [InlineData("fixed-interval", false, 2)]
     [InlineData("additional-line", false, 2)]
     public Task WorksheetStackedAreasKeepCumulativeSeriesBelowAnOrdinaryLine(string profile, bool supported, int areas)
@@ -206,10 +210,11 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             if (profile is "legend" or "bold-legend" or "high-bottom-legend" or "bold-bottom-legend"
                 or "two-lines-high-bottom-legend" or "two-lines-bold-legend")
             {
-                var chartDiagnostic = Assert.Single(sink.Diagnostics, item =>
-                    item.Message.StartsWith("An area and line chart requires", StringComparison.Ordinal));
-                Assert.Contains("Legends are limited to a plain automatic right or bottom dock on a shared automatic value axis.",
-                    chartDiagnostic.Message, StringComparison.Ordinal);
+                var chartRequirement = areaCount > 1 ? "A stacked area and line chart requires" : "An area and line chart requires";
+                var chartDiagnostic = Assert.Single(sink.Diagnostics, item => item.Message.StartsWith(chartRequirement, StringComparison.Ordinal));
+                var legendLimit = areaCount > 1 ? "Legends are limited to a plain automatic right or wide bottom dock."
+                    : "Legends are limited to a plain automatic right or bottom dock on a shared automatic value axis.";
+                Assert.Contains(legendLimit, chartDiagnostic.Message, StringComparison.Ordinal);
             }
             using var zip = new ZipArchive(output, ZipArchiveMode.Read);
             Assert.Equal(2, zip.Entries.Count(entry => entry.FullName.StartsWith("xl/charts/chart", StringComparison.Ordinal)));

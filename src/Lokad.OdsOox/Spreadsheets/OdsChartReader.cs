@@ -1477,8 +1477,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
         var retainTransparentAreaLineLegend = transparentAreaLineLegend is not null
             && (chartLocal ? localArea && lineSeriesStart.HasValue && qualifiedLocalTable
-                : worksheetAreaLine && grouping == ChartGrouping.Standard && lineSeriesStart == 1
-                    && secondaryYAxis is null && SupportsAutomaticAreaLineValueScale(yAxis?.Style));
+                : worksheetAreaLine && secondaryYAxis is null
+                    && (grouping == ChartGrouping.Standard
+                        ? lineSeriesStart == 1 && SupportsAutomaticAreaLineValueScale(yAxis?.Style)
+                        : grouping == ChartGrouping.Stacked && lineSeriesStart is { } firstLine
+                            && SupportsAreaLineSeriesLayout(firstLine) && HasAreaLineBindings()));
         if (retainTransparentAreaLineLegend && transparentAreaLineLegend is { AutomaticLegend: { } automaticLegend } transparentLegend)
         {
             transparentLegend.UsedBy |= StyleUse.Legend;
@@ -1546,7 +1549,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 || !HasAreaLineBindings()))
         {
             context.Unsupported(grouping == ChartGrouping.Stacked
-                ? "A stacked area and line chart requires automatic layout, two or three stacked areas followed by one straight line, shared worksheet text categories and an automatic shared value axis, zero display for blanks, and no legend or series annotations. The chart is omitted."
+                ? "A stacked area and line chart requires automatic layout, two or three stacked areas followed by one straight line, shared worksheet text categories and an automatic shared value axis, zero display for blanks, and no series annotations. Legends are limited to a plain automatic right or wide bottom dock. The chart is omitted."
                 : "An area and line chart requires automatic layout, one overlapping area followed by straight lines, equally sized worksheet ranges with shared text categories, zero display for blanks, and no series annotations. Multiple lines require one shared automatic value axis. For one line, each separate value axis must be automatic or fixed from zero with explicit major spacing. Legends are limited to a plain automatic right or bottom dock on a shared automatic value axis. The chart is omitted.");
             return null;
         }

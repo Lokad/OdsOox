@@ -1486,11 +1486,12 @@ and the line remains independent of the stack.
 | Data and area series | Value scales | Legend and blanks |
 | --- | --- | --- |
 | Worksheet text categories, one overlapping area | Shared automatic linear scale or a separate right axis for the line. Independent scales can be automatic or fixed from zero with a positive maximum and explicit major interval. | Explicit zero. Plain right or explicitly wide bottom legend with series order, shared font size and absent fill and outline. |
-| Worksheet categories, two or three stacked areas and one line | Shared automatic linear scale. Editors choose ranges and tick labels. | No legend. The areas stack with zero for blanks. |
+| Worksheet categories, two or three stacked areas and one line | Shared automatic linear scale. Editors choose ranges and tick labels. | Plain automatic right or explicitly wide bottom legend. The areas stack with zero for blanks. |
 | Chart-local columns, one overlapping area and one line | Shared automatic scale. | Explicit zero. Area values must be complete. One interior Calc numeric blank in the line stays editable and plots at zero. |
-| Chart-local columns, two or three stacked areas and one line | Shared automatic scale, or fixed nonnegative bounds with automatic or explicit major spacing. With positive floors, crossings can stay at zero or move within the value range and to interior whole-category positions. With a fixed major interval and zero crossings, loss permission keeps the initial minor spacing. Later major edits can change the ratio. | Typed blanks stay editable and plot at zero, including endpoint categories blank in every series. Entire series may be blank if the chart contains at least one number. Right legends reverse area band order. Wide bottom follows series order. |
+| Chart-local columns, two or three stacked areas and one line | Shared automatic scale, or fixed nonnegative bounds with automatic or explicit major spacing. With positive floors, crossings can stay at zero or move within the value range and to interior whole-category positions. With a fixed major interval and zero crossings, loss permission keeps the initial minor spacing. Later major edits can change the ratio. | Typed blanks stay editable and plot at zero, including endpoint categories blank in every series. Entire series may be blank if the chart contains at least one number. |
 
-Both local combinations support an automatic right or wide bottom legend with a shared font
+In stacked combinations, right legends list the areas in reverse band order and then the line.
+Wide bottom legends follow series order. Both local combinations support an automatic right or wide bottom legend with a shared font
 size, absent fill and outline, or a solid fill (opaque or 1–99% whole-percent opacity) and opaque
 solid outline. Individual data edits keep both plots. Replacing the Calc data table can duplicate an
 overlapping plot's line as an area. Lossy conversion omits plots with unsupported legends, axes or
