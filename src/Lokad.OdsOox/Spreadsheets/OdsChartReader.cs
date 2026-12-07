@@ -1563,11 +1563,14 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             CompleteLegendPaint((plainLegendPlot || HasDeferredStackedAreaLegendPaint()) && manualLayout is null && qualifiedLocalTable,
                 standaloneStack: stackedLocalAreaByColumns);
         }
+        var independentAreaLineFixedMinor = worksheetAreaLine && HasIndependentAreaLineFixedMinor(yAxis?.Style, secondaryYAxis?.Style);
         var qualifiedWorksheetAreaLine = worksheetAreaLine && lineSeriesStart is { } firstWorksheetLine
-            && SupportsAreaLineSeriesLayout(firstWorksheetLine) && HasAreaLineBindings();
+            && SupportsAreaLineSeriesLayout(firstWorksheetLine) && HasAreaLineBindings()
+            && (!independentAreaLineFixedMinor || HasZeroAreaLineCrossing(xAxis?.Style));
         var qualifiedIndependentAreaLineLegend = qualifiedWorksheetAreaLine && grouping == ChartGrouping.Standard && secondarySeriesStart == 1
-            && (HasFixedAreaLineValueScale(yAxis?.Style) || SupportsAutomaticAreaLineValueScale(yAxis?.Style))
-            && (HasFixedAreaLineValueScale(secondaryYAxis?.Style) || SupportsAutomaticAreaLineValueScale(secondaryYAxis?.Style))
+            && (independentAreaLineFixedMinor
+                || (HasFixedAreaLineValueScale(yAxis?.Style) || SupportsAutomaticAreaLineValueScale(yAxis?.Style))
+                    && (HasFixedAreaLineValueScale(secondaryYAxis?.Style) || SupportsAutomaticAreaLineValueScale(secondaryYAxis?.Style)))
             && HasZeroAreaLineCrossing(xAxis?.Style) && HasZeroAreaLineCrossing(yAxis?.Style)
             && yAxis?.Style?.ShowLabels != false && secondaryYAxis?.Style is { ShowLabels: not false, Crossing.Kind: ChartCrossingKind.Maximum };
         var retainPaintedWorksheetAreaLineLegend = qualifiedWorksheetAreaLine
@@ -1755,12 +1758,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             DateIntervals = dateCategoryFormat is not null ? dateIntervals : null
         };
         var primaryY = BuildAxis(yAxis, true, yFormat, false);
+        if (independentAreaLineFixedMinor || positiveFloorLocalAreaLine && yAxis?.Style?.Ticks.MinorDivisor is not null)
+        {
+            context.Unsupported("A chart minor interval divisor is replaced by the equivalent fixed minor spacing. Changing the major spacing in the target can change the original minor-to-major ratio.");
+        }
         if (positiveFloorLocalAreaLine)
         {
-            if (yAxis?.Style?.Ticks.MinorDivisor is not null)
-            {
-                context.Unsupported("A chart minor interval divisor is replaced by the equivalent fixed minor spacing. Changing the major spacing in the target can change the original minor-to-major ratio.");
-            }
             // Calc expresses its zero-crossing mode as ODF axis-position="0", even when zero is outside the visible range.
             primaryX = primaryX with { Crossing = NormalizeZeroCrossing(primaryX.Crossing) };
             primaryY = primaryY with { Crossing = NormalizeZeroCrossing(primaryY.Crossing) };
@@ -1855,12 +1858,26 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             Visible: not false, Reversed: not true
         } && scale.Minimum < scale.Maximum;
 
+        static bool HasIndependentAreaLineFixedMinor(ChartStyle? primary, ChartStyle? secondary) =>
+            secondary is { Crossing.Kind: ChartCrossingKind.Maximum }
+            && HasZeroAreaLineCrossing(primary)
+            && (primary?.Ticks.MinorDivisor is not null || secondary.Ticks.MinorDivisor is not null)
+            && HasFixedMinorProjectionScale(primary) && HasFixedMinorProjectionScale(secondary);
+
+        static bool HasFixedMinorProjectionScale(ChartStyle? style) => style is
+        {
+            Scale: { Logarithmic: false, Minimum: 0, Maximum: > 0 },
+            Ticks: { MajorInterval: > 0 } ticks,
+            Visible: not false, ShowLabels: true, Reversed: not true
+        } && (ticks.MinorDivisor is null || ticks.MinorDivisor > 1 && ticks.MajorInterval / ticks.MinorDivisor > 0);
+
         bool SupportsAreaLineValueAxes(ChartStyle? primary, string? secondaryStyleName)
         {
             ChartStyle? secondary = null;
             if (secondaryStyleName is not null && (styles is null || !styles.TryGetValue(secondaryStyleName, out secondary)))
             { return false; }
-            if (HasFixedAreaLineValueScale(primary) && HasFixedAreaLineValueScale(secondary))
+            if (HasFixedAreaLineValueScale(primary) && HasFixedAreaLineValueScale(secondary)
+                || HasIndependentAreaLineFixedMinor(primary, secondary))
             { return true; }
             return SupportsAutomaticOrFixedAreaLineValueScale(primary) && SupportsAutomaticOrFixedAreaLineValueScale(secondary)
                 && primary?.Crossing is null or { Kind: ChartCrossingKind.Automatic } or { Kind: ChartCrossingKind.Value, Value: 0 }

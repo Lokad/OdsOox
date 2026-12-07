@@ -252,6 +252,9 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [InlineData("fixed", true)]
     [InlineData("fixed-painted-right", true)]
     [InlineData("fixed-translucent-bottom", true)]
+    [InlineData("fixed-painted-right-both-minor", true)]
+    [InlineData("fixed-right-minor-translucent-bottom", true)]
+    [InlineData("fixed-right-minor-implicit-labels", false)]
     [InlineData("fixed-plain-right", true)]
     [InlineData("fixed-legend-height", false)]
     [InlineData("right-floor", false)]
@@ -277,6 +280,8 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [InlineData("left-automatic-translucent-bottom", true)]
     [InlineData("right-automatic-bold", false)]
     [InlineData("left-automatic-right-floor", false)]
+    [InlineData("right-automatic-minor-divisor", false)]
+    [InlineData("right-automatic-fixed-left-minor", false)]
     public Task WorksheetAreaAndSecondaryLineKeepOneFixedZeroValueScale(string profile, bool supported)
         => AssertWorksheetAreaLineValueAxesAsync(profile, supported);
 
@@ -285,7 +290,11 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
         var automaticPair = profile.StartsWith("automatic", StringComparison.Ordinal);
         var automaticLeft = automaticPair || profile.StartsWith("left-automatic", StringComparison.Ordinal);
         var automaticRight = automaticPair || profile.StartsWith("right-automatic", StringComparison.Ordinal);
+        var minorLeft = profile is "fixed-painted-right-both-minor" or "right-automatic-fixed-left-minor";
+        var minorRight = profile is "fixed-painted-right-both-minor" or "fixed-right-minor-translucent-bottom"
+            or "fixed-right-minor-implicit-labels" or "right-automatic-minor-divisor";
         var painted = profile is "fixed-painted-right" or "fixed-translucent-bottom" or "right-automatic-painted"
+            or "fixed-painted-right-both-minor" or "fixed-right-minor-translucent-bottom"
             or "left-automatic-translucent-bottom" or "right-automatic-bold" or "automatic-painted"
             or "automatic-translucent-bottom" or "automatic-bold" or "fixed-legend-height";
         var bottom = profile.EndsWith("translucent-bottom", StringComparison.Ordinal);
@@ -298,19 +307,19 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             SpreadsheetChartTests.StyleProperties(chart, plot, "AreaLinePlot").SetAttributeValue(Chart + "treat-empty-cells", "use-zero");
             var left = Assert.Single(plot.Elements(Chart + "axis"), node => (string?)node.Attribute(Chart + "dimension") == "y");
             left.SetAttributeValue(Chart + "name", "left");
-            if (automaticLeft) { ConfigureScale(left, "AreaScale", null, null, null, "0"); }
-            else { ConfigureScale(left, "AreaScale", "0", "100", "25", null); }
+            if (automaticLeft) { ConfigureScale(left, "AreaScale", null, null, null, "0", null); }
+            else { ConfigureScale(left, "AreaScale", "0", "100", "25", null, minorLeft ? "2" : null); }
             var right = new XElement(Chart + "axis", new XAttribute(Chart + "name", "right"), new XAttribute(Chart + "dimension", "y"));
             left.AddAfterSelf(right);
             if (automaticRight)
             {
                 ConfigureScale(right, "LineScale", null, null, profile == "automatic-alternate-interval" ? "250" : null,
-                    profile == "automatic-alternate-crossing" ? "start" : "end");
+                    profile == "automatic-alternate-crossing" ? "start" : "end", minorRight ? "4" : null);
             }
             else
             {
                 ConfigureScale(right, "LineScale", profile.EndsWith("right-floor", StringComparison.Ordinal) ? "200" : "0",
-                    "1000", "250", usesLegend ? "end" : null);
+                    "1000", "250", usesLegend ? "end" : null, minorRight ? "4" : null);
             }
             var series = plot.Elements(Chart + "series").ToArray();
             Assert.Equal(2, series.Length);
@@ -349,7 +358,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             else { legend.Remove(); }
             SpreadsheetChartTests.Write(zip, part, chart);
 
-            void ConfigureScale(XElement axis, string name, string? minimum, string? maximum, string? major, string? crossing)
+            void ConfigureScale(XElement axis, string name, string? minimum, string? maximum, string? major, string? crossing, string? minorDivisor)
             {
                 axis.SetAttributeValue(Chart + "style-name", null);
                 var scale = SpreadsheetChartTests.StyleProperties(chart, axis, name);
@@ -357,6 +366,15 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 scale.SetAttributeValue(Chart + "maximum", maximum);
                 scale.SetAttributeValue(Chart + "interval-major", major);
                 scale.SetAttributeValue(Chart + "axis-position", crossing);
+                if ((minorLeft || minorRight) && (profile != "fixed-right-minor-implicit-labels" || name != "LineScale"))
+                {
+                    scale.SetAttributeValue(Chart + "display-label", "true");
+                }
+                if (minorDivisor is not null)
+                {
+                    scale.SetAttributeValue(Chart + "interval-minor-divisor", minorDivisor);
+                    scale.SetAttributeValue(Chart + "tick-marks-minor-outer", "true");
+                }
             }
         }, Source);
 
@@ -365,8 +383,25 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         if (supported)
         {
-            await SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None);
-            Assert.Empty(sink.Diagnostics);
+            if (minorLeft || minorRight)
+            {
+                const string warning = "Changing the major spacing in the target can change the original minor-to-major ratio.";
+                using var refused = new MemoryStream();
+                var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+                    SpreadsheetConversionTests.Convert(source, refused, budget, sink, CancellationToken.None));
+                Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+                Assert.Contains(warning, Assert.Single(sink.Diagnostics).Message);
+                Assert.Equal(0, budget.Current);
+                source.Position = 0;
+                sink = new SpreadsheetConversionTests.DiagnosticSink();
+                await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+                Assert.Contains(warning, Assert.Single(sink.Diagnostics).Message);
+            }
+            else
+            {
+                await SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None);
+                Assert.Empty(sink.Diagnostics);
+            }
             await SpreadsheetFormulaTests.Validate(output);
             using var zip = new ZipArchive(output, ZipArchiveMode.Read);
             var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
@@ -425,6 +460,9 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                     Assert.Equal("0", (string?)scale.Element(C + "min")?.Attribute("val"));
                     Assert.Equal(j == 0 ? "100" : "1000", (string?)scale.Element(C + "max")?.Attribute("val"));
                     Assert.Equal(j == 0 ? "25" : "250", (string?)axis.Element(C + "majorUnit")?.Attribute("val"));
+                    var expectedMinor = j == 0 ? (minorLeft ? "12.5" : null) : (minorRight ? "62.5" : null);
+                    Assert.Equal(expectedMinor, (string?)axis.Element(C + "minorUnit")?.Attribute("val"));
+                    if (expectedMinor is not null) { Assert.Equal("out", (string?)axis.Element(C + "minorTickMark")?.Attribute("val")); }
                 }
                 Assert.Equal("midCat", (string?)axis.Element(C + "crossBetween")?.Attribute("val"));
                 var series = Assert.Single(group.Elements(C + "ser"));
