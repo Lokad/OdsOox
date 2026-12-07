@@ -26,9 +26,6 @@ dotnet add package Lokad.OdsOox --version 0.1.0-dev --source "<checkout>/artifac
 
 ### Convert a file
 
-Pass the input and output streams, conversion options, an `IMemoryBudget`, and an
-`IConversionDiagnosticSink`.
-
 ```csharp
 using System.IO;
 using System.Threading;
@@ -56,9 +53,12 @@ zero. The converter leaves both streams open. Discard partial output after
 failure or cancellation.
 [Stream positioning and buffering](docs/memory.md#streams-and-outcomes)
 
+#### Loss handling
+
 `Strict` rejects unsupported content. `AllowLossy` warns for permitted fallbacks.
-Invalid input and format limits can fail in either mode. Formula recalculation
-depends on editor support. Some mappings use Microsoft 365 functions in Excel.
+Invalid input and format limits can fail in either mode.
+
+Some formulas need Microsoft 365 functions to recalculate in Excel.
 [Formula support](docs/spreadsheets.md#formulas-and-names)
 
 ## Build and verify

@@ -1,12 +1,9 @@
 # Text-document conversion: ODT → DOCX
 
-See the [usage example](../README.md#use-the-library) and [stream and memory contract](memory.md) for
-`TextDocumentConverter.ConvertAsync`. ODF 1.2–1.4 ZIP32 requires matching mimetype and manifest
+`TextDocumentConverter.ConvertAsync` reads ODF 1.2–1.4 ZIP32 with matching mimetype and manifest
 identities, valid XML, paths and CRCs. Encryption and ZIP64 fail. Empty script and event registries
 are accepted. Code, bindings and unknown registry content need loss permission.
-
-Strict conversion fails where this guide requires loss permission. `AllowLossy` permits the
-listed fallback with a diagnostic. Invalid inputs and format limits can still fail.
+[Usage](../README.md#use-the-library) · [Loss handling](../README.md#loss-handling) · [Streams and memory](memory.md)
 
 ## Document settings
 
@@ -223,9 +220,11 @@ without ancestor emphasis. Paired stops allow zero/positive first-line and trail
 alone or together. The first stop must follow the line start. Trailing overrides need both stops
 inside one column. Centered text near the edge can shift.
 
-Without a grid, an immediate child can combine exact/minimum height with a positive first-line or
-trailing indent when both stops fit. Both positive indents also stay editable in Writer. Inline
-formatting and local height with zero indents stay direct.
+Without a grid, paired stops that fit allow exact or minimum height on the immediate child
+alongside positive first-line or trailing indents. Both positive indents stay editable in Writer.
+Inline formatting and local height with zero indents stay direct. Ordinary repeating successors
+in new notes can inherit minimum height and keep local margins with one unled inherited left tab
+and three positive indents.
 
 Decimal tabs need authored `.` and explicit `en-US`. Word uses the host separator for tabs and
 `decimalSymbol` for fields. Explicit dot, hyphen, underscore or middle-dot overrides line style.
@@ -592,7 +591,7 @@ existing Writer note styles stay distinct. Name conflicts or incompatible parent
 | --- | --- |
 | Contextual successors | With permission, a noncontextual creation style can lead to positive paired margins in a repeating contextual style. An ordinary repeating terminal style can have zero top and positive bottom if the creation style has zero bottom. Word follows named edits. Writer can retain saved spacing and copy the terminal margins on Return. Citation size and pagination can differ. |
 | Script formatting | Creation or ordinary repeating successors can inherit script faces, locales, sizes and color when Latin/East Asian sizes match. Local complete East Asian locale, East Asian/complex face or absolute complex size stays independent. Word can carry a typed locale into the next paragraph and use shared size for Arabic. |
-| Line height | A named style adding only height can own exact/minimum height in direct continuations or through one plain named intermediate in unnumbered continuations. A positive top and zero bottom with contextual spacing off can be local, through an intermediate for minimum height. The first numbered paragraph stays direct. Ordinary repeating successors in new notes can inherit minimum height and keep local margins with an unled inherited left tab and three positive indents. See [Tabs](#tabs). |
+| Line height | A named style adding only height owns exact or minimum height in direct continuations or through one plain named intermediate in unnumbered continuations. Positive top and zero bottom margins can be local with contextual spacing off, through one intermediate for minimum height. The first numbered paragraph stays direct. See [height with tabs](#tabs). |
 
 - **Numbering gap and columns.** `NoGapAfterNoteNumber=true` keeps native spacing. Lossy output can
   omit an automatic gap while retaining text, indent and whitespace. `FootnoteInColumnToPageEnd`
@@ -699,18 +698,16 @@ Once-used deletions keep contained bookmark points/ranges, including overlaps an
 Word can show empty pending ranges or retain boundary points after acceptance. Dangling references,
 crossings and other variable bindings need permission.
 
-Inline deletion bookmarks in ordinary surviving footnotes and endnotes can span plain text and
-adjacent or separated named text-only spans. Repeated styles follow the same edits. Disjoint ranges
-can share one deletion if nonblank plain text separates them and remains outside the outer ranges.
-One strictly nested pair can share the deletion with disjoint ranges if nonblank plain deleted
-text remains before the first range and after the last. A sole edge range can include plain text
-around one named span if nonblank plain deleted text remains beyond the opposite edge.
-Acceptance removes the ranges. Rejection restores them.
+In ordinary surviving notes, inline deletions keep bookmarks across plain text and adjacent or
+separated named text-only spans. Repeated styles follow the same edits. Nonblank plain deleted text
+separates disjoint ranges and surrounds the outer ranges, including one strictly nested pair.
+A sole edge range can include plain text around one named span if nonblank plain deleted text
+remains beyond the opposite edge. Acceptance removes the ranges. Rejection restores them.
 
-Restored text can follow named color/opacity, including fully transparent or unspecified opacity.
-Plain named descendants can inherit paragraph paint. A selected style and named parent can own
-the side and fixed first-line indents together or separately. Indents stay independent of
-ancestor paint. Direct run paint wins.
+Restored text can follow named color and opacity, including transparent or unspecified opacity.
+Plain named descendants can inherit paragraph paint. A selected style and its named parent can
+own side and fixed first-line indents together or separately. Indents stay independent of paint.
+Direct run paint wins.
 
 With permission, once-used inline body deletions keep notes in plain text or direct named spans.
 One span can keep direct formatting around an anchor with its own reference style. References, bodies
