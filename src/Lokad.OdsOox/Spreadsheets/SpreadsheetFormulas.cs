@@ -150,11 +150,9 @@ internal sealed partial class SpreadsheetFormulas(SheetNames sheets, Spreadsheet
     public bool IsUnshadowedFixedValidationVector(string name, string? caller)
         => lookupNames.IsUnshadowedFixedValidationVector(name, caller);
 
-    public NamedValidationRange? FixedValidationVector(string name, string? sheet)
-        => lookupNames.FixedValidationVector(name, sheet);
-
-    public NamedValidationRange? FixedValidationRectangle(string name, string? sheet, int workbookAliasDepth)
-        => lookupNames.FixedValidationRectangle(name, sheet, workbookAliasDepth);
+    public NamedValidationRange? FixedValidationRange(string name, string? sheet, int workbookAliasDepth,
+        bool allowForeignVector)
+        => lookupNames.FixedValidationRange(name, sheet, workbookAliasDepth, allowForeignVector);
 
     public string? ValidationSourceSheet(string name) => lookupNames.CanonicalWorksheetName(name);
 

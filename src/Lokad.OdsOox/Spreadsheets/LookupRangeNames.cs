@@ -262,54 +262,34 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         {
             return binding.Range.Bounds is ({ Rows: 1 } or { Columns: 1 }) && ContainsWorksheet(sheet);
         }
-        return caller is not null && ForeignFixedValidationVector(binding, caller, workbookAliasDepth: 1).HasValue;
+        return caller is not null
+            && ResolveWorkbookValidationAliases(binding, maximumHops: 1) is { Hops: 1 } alias
+            && ForeignFixedValidationVector(alias.Source, caller).HasValue
+            && !HasShadowedWorkbookValidationAlias(binding, alias.Hops, firstHop: 1);
     }
 
-    public NamedValidationRange? FixedValidationVector(string name, string? caller)
+    private (string Sheet, LookupRangeBounds Bounds)? ForeignFixedValidationVector(NameEntry source, string caller)
     {
-        if (caller is null) { return null; }
-        if (local.TryGetValue(caller, out var worksheet)
-            && worksheet.Names?.TryGetValue(name, out var scoped) == true)
-        {
-            return scoped.FixedRangeSheet is not null
-                && ForeignFixedValidationVector(scoped, caller, workbookAliasDepth: 1) is { } scopedVector
-                ? ValidationVector(scoped.Name, scopedVector, worksheet.Name) : null;
-        }
-        if (!global.TryGetValue(name, out var binding) || HasLocalName(name)
-            || ForeignFixedValidationVector(binding, caller, MaximumHiddenValidationAliasHops) is not { } vector) { return null; }
-        return ValidationVector(binding.Name, vector, null);
-
-        static NamedValidationRange ValidationVector(string name, (string Sheet, LookupRangeBounds Bounds) vector, string? scope)
-            => new(name, (long)vector.Bounds.Rows * vector.Bounds.Columns, LocalProjectionBox: false, Scope: scope,
-                FixedSourceSheet: vector.Sheet, WorksheetAlias: false) { Vector = true };
-    }
-
-    private (string Sheet, LookupRangeBounds Bounds)? ForeignFixedValidationVector(NameEntry binding, string caller,
-        int workbookAliasDepth)
-    {
-        var source = binding;
-        var hops = 0;
-        if (binding.FixedRangeSheet is null)
-        {
-            if (ResolveWorkbookValidationAliases(binding, workbookAliasDepth) is not { Hops: > 0 } aliases)
-            { return null; }
-            (source, hops) = aliases;
-        }
         if (source.FixedRangeSheet is not { } sheet
             || string.Equals(sheet, caller, StringComparison.OrdinalIgnoreCase)
             || source.Range.Bounds is not { } bounds
             || bounds is not ({ Rows: 1, Columns: > 1 } or { Rows: > 1, Columns: 1 })
-            || !ContainsWorksheet(sheet)
-            || HasShadowedWorkbookValidationAlias(binding, hops, firstHop: 1)) { return null; }
+            || !ContainsWorksheet(sheet)) { return null; }
         return (sheet, bounds);
     }
 
-    public NamedValidationRange? FixedValidationRectangle(string name, string? caller, int workbookAliasDepth)
+    public NamedValidationRange? FixedValidationRange(string name, string? caller, int workbookAliasDepth,
+        bool allowForeignVector)
     {
+        var vectorCaller = allowForeignVector ? caller : null;
         caller ??= FirstWorksheet;
-        if (caller is null || !local.TryGetValue(caller, out var scope)) { return null; }
-        if (scope.Names is { } scopedNames && scopedNames.TryGetValue(name, out var scoped))
+        if (caller is null) { return null; }
+        local.TryGetValue(caller, out var scope);
+        if (scope?.Names is { } scopedNames && scopedNames.TryGetValue(name, out var scoped))
         {
+            if (vectorCaller is not null && ForeignFixedValidationVector(scoped, vectorCaller) is { } scopedVector)
+            { return ValidationVector(scoped.Name, scopedVector, scope.Name); }
+
             var resolved = scoped;
             if (scoped.Dependency is { Selector: false, Targets: [var anchor] } dependency)
             {
@@ -321,22 +301,33 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
             }
             return ValidationRectangle(scoped, resolved, scope.Name);
         }
-        if (!global.TryGetValue(name, out var binding)) { return null; }
+        if (scope is null && vectorCaller is null || !global.TryGetValue(name, out var binding)
+            || ResolveWorkbookValidationAliases(binding, workbookAliasDepth) is not { } aliases) { return null; }
 
-        if (ResolveWorkbookValidationAliases(binding, workbookAliasDepth) is not { } aliases) { return null; }
         var (source, hops) = aliases;
+        if (vectorCaller is not null && ForeignFixedValidationVector(source, vectorCaller) is { } vector)
+        {
+            return HasLocalName(binding.Name) || HasShadowedWorkbookValidationAlias(binding, hops, firstHop: 1)
+                ? null : ValidationVector(binding.Name, vector, null);
+        }
+
+        if (scope is null) { return null; }
         if (hops > 0)
         {
-            if (hops > 1 && (source.FixedRangeSheet is not { } foreign
-                || string.Equals(foreign, scope.Name, StringComparison.OrdinalIgnoreCase)
+            if (source.FixedRangeSheet is not { } sheet || source.Range.Bounds is not { Rows: > 1, Columns: > 1 })
+            { return null; }
+            if (hops > 1 && (string.Equals(sheet, scope.Name, StringComparison.OrdinalIgnoreCase)
                 || HasLocalName(binding.Name)
                 || HasShadowedWorkbookValidationAlias(binding, hops, firstHop: 2))) { return null; }
-            if (source.FixedRangeSheet is null || source.Range.Bounds is not { Rows: > 1, Columns: > 1 }
-                || HasLocalName(UnqualifiedAliasTarget(binding)!)) { return null; }
+            if (HasLocalName(UnqualifiedAliasTarget(binding)!)) { return null; }
         }
         return ValidationRectangle(binding, source, null) is { } rectangle
             ? rectangle with { ChainedWorkbookAlias = hops > 1 }
             : null;
+
+        static NamedValidationRange ValidationVector(string name, (string Sheet, LookupRangeBounds Bounds) vector, string? scope)
+            => new(name, (long)vector.Bounds.Rows * vector.Bounds.Columns, LocalProjectionBox: false, Scope: scope,
+                FixedSourceSheet: vector.Sheet, WorksheetAlias: false) { Vector = true };
     }
 
     private (NameEntry Source, int Hops)? ResolveWorkbookValidationAliases(NameEntry binding, int maximumHops)
