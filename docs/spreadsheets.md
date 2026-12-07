@@ -1810,8 +1810,9 @@ Calc `no` and blanks denied, larger rectangular retargets may need a save and re
 Insertions can affect other projections.
 
 Excel resizes rectangle spills to the worksheet row limit. It can accept denied blanks and
-disagree with Calc on Booleans, zero, one and errors. Excel readback covers one-hop vectors
-and a two-hop rectangle. Deeper chains and local-name edits or copies remain unverified in Excel.
+disagree with Calc on Booleans, zero, one and errors. Excel preserved workbook name chains
+through 64 aliases after copying rules, inserting rows and columns, renaming sheets, rebinding
+names, and reopening the file. Worksheet-local name edits and copies remain unverified in Excel.
 
 `OFFSET` needs one dimension fixed at one. `INDEX`, `IF` and `CHOOSE` return cells, vectors
 or caller-relative rectangles. Names follow rule scope. Relative inputs and `INDEX` positions
