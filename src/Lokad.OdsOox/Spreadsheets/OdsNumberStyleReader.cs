@@ -1210,7 +1210,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 };
             }
             if ((namedSwedishKrona || namedKoreanWon) && (fill is not null
-                || signMaps != 0 && (!namedSwedishKrona || signMaps != 1 || signMask != "#,##0.00"))) { return null; }
+                || signMaps != 0 && (!namedSwedishKrona || signMaps != 1 || signMask is not ("0.00" or "#,##0.00")))) { return null; }
             if (signMask is null || numericFields != 1) { return ReadStandaloneZeroSection(); }
             if (arabicFractionSignProfile && (fill is not null || (signMaps == 0
                 ? signMask != SpreadsheetNumberFormats.ThresholdFractionMask || volatileDiagnostic is null
@@ -1347,6 +1347,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             }
             if (signMaps == 1 && signColors <= 1 && volatileDiagnostic is null && (mainCode == "\"(\"" + body + "\")\"" || suffix))
             {
+                if (namedSwedishKrona && signMask == "0.00" && nonnegativeStyle is not null
+                    && formats.FindDefinition(new(true, nonnegativeStyle)) is { Sign: { Mask: "#,##0.00" } })
+                { return null; }
                 return new(mask, signLocale, nonnegativeStyle, sectionColor, context.Part, null, suffix ? signMask + "\"" + unit + ")\"" : null)
                 {
                     WorksheetOnlyComposite = blankWholeFraction || regionalCurrencySymbol is not null,

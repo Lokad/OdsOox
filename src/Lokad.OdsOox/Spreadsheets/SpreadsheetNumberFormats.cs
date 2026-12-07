@@ -196,6 +196,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 (NumberFormatKind.Currency, OdsNumberStyleReader.BrazilianPortugueseLocale, _) => RegionalSeparatorLoss,
                 (NumberFormatKind.Currency, OdsNumberStyleReader.SwedishLocale, "#,##0.00") =>
                     "Spreadsheet editors can use their configured grouping and decimal separators in this Swedish krona sign picture.",
+                (NumberFormatKind.Currency, OdsNumberStyleReader.SwedishLocale, "0.00") =>
+                    "Spreadsheet editors can use their configured decimal separator in this ungrouped Swedish krona sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.FrenchLocale, "0.00")
                     => "Excel uses its configured decimal separator in this French euro sign picture.",
                 _ => FractionSignDisplayLoss(sign.LocaleId, sign.Mask)

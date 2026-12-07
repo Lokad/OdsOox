@@ -989,7 +989,6 @@ public sealed class SpreadsheetNumberFormatTests
 
     [Theory]
     [InlineData(true, true, "SE", " ", true, true)]
-    [InlineData(false, false, "SE", " ", true, false)]
     [InlineData(true, false, "SE", " ", true, false)]
     [InlineData(true, true, "NO", " ", true, false)]
     [InlineData(true, true, "SE", "\u00a0", true, false)]
@@ -1003,6 +1002,22 @@ public sealed class SpreadsheetNumberFormatTests
         return AssertNamedCurrencySignPair("sv", "SE", "SEK", "2", positiveGrouped, negativeGrouped, "SE", "kr",
             negativeCountry == "SE" ? "sv" : "nb", negativeCountry, "kr", red, qualified ? code : null,
             (space, space, null), true, displayLoss);
+    }
+
+    [Theory]
+    [InlineData(false, "SE", "2", true)]
+    [InlineData(true, "SE", "2", false)]
+    [InlineData(false, "NO", "2", false)]
+    [InlineData(false, "SE", "1", false)]
+    public Task NamedSwedishKronaUngroupedTwoSectionSignsUseMatchingCents(bool positiveGrouped,
+        string negativeCountry, string precision, bool qualified)
+    {
+        const string displayLoss =
+            "Spreadsheet editors can use their configured decimal separator in this ungrouped Swedish krona sign picture.";
+        const string code = """0.00\ [$kr-41D];[RED]\(0.00\ [$kr-41D]\)""";
+        return AssertNamedCurrencySignPair("sv", "SE", "SEK", precision, positiveGrouped, false, "SE", "kr",
+            negativeCountry == "SE" ? "sv" : "nb", negativeCountry, "kr", true, qualified ? code : null,
+            (" ", " ", null), true, displayLoss);
     }
 
     private static async Task AssertNamedCurrencySignPair(string language, string country, string unit, string precision, bool positiveGrouped,
