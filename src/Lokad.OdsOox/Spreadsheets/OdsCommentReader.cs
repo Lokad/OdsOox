@@ -32,7 +32,20 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
 
     private static bool HasContinuationText(ReadOnlySpan<char> body, IReadOnlyList<TextRun> runs, int? softBreak)
     {
-        if (body.IndexOfAnyExceptInRange(' ', '~') < 0) { return true; }
+        var firstNonAscii = body.IndexOfAnyExceptInRange(' ', '~');
+        if (firstNonAscii < 0) { return true; }
+        if (softBreak is null && runs.Count == 2 && firstNonAscii >= runs[1].Start)
+        {
+            // Keep the printable ASCII prefix and admit only tested Western letter blocks in its continuation.
+            foreach (var character in body[firstNonAscii..])
+            {
+                if (character is not (>= ' ' and <= '~'
+                    or >= '\u00C0' and <= '\u00D6' or >= '\u00D8' and <= '\u00F6'
+                    or >= '\u00F8' and <= '\u017F'))
+                { return false; }
+            }
+            return true;
+        }
         if (softBreak is not int offset || offset < 0 || body[offset] != '\n'
             || body[..offset].IndexOfAnyExceptInRange(' ', '~') >= 0
             || body[(offset + 1)..].IndexOfAnyExceptInRange(' ', '~') >= 0)

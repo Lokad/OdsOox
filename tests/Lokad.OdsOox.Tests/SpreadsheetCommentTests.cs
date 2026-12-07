@@ -122,8 +122,21 @@ public sealed class SpreadsheetCommentTests
     [Theory]
     [InlineData("Liberation Sans", "DejaVu Sans", 14, true)]
     [InlineData("Arial", "Arial", 10, false)]
-    public async Task CalcNoteKeepsItsInheritedWesternContinuationAfterAQualifiedPrefix(
-        string prefixFace, string continuationFace, int continuationSize, bool retained)
+    public Task CalcNoteKeepsItsInheritedWesternContinuationAfterAQualifiedPrefix(
+        string prefixFace, string continuationFace, int continuationSize, bool retained) =>
+        AssertCalcNoteWesternContinuationAsync(prefixFace, "suffix", continuationFace, continuationSize, retained);
+
+    [Theory]
+    [InlineData("révisé Łódź Švédská", true)]
+    [InlineData("révisé 漢 אב", false)]
+    [InlineData("Cafe\u0301", false)]
+    [InlineData("é × ö", false)]
+    public Task CalcNoteKeepsOnlyPrecomposedWesternLettersInItsPlainContinuation(string continuation, bool retained) =>
+        AssertCalcNoteWesternContinuationAsync("Liberation Sans", continuation,
+            retained ? "DejaVu Sans" : "Arial", retained ? 14 : 10, retained);
+
+    private static async Task AssertCalcNoteWesternContinuationAsync(
+        string prefixFace, string continuation, string continuationFace, int continuationSize, bool retained)
     {
         const string draw = "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
         const string styles = """
@@ -146,7 +159,7 @@ public sealed class SpreadsheetCommentTests
         using var source = SpreadsheetStyleTests.Package(styles, automatic, $"""
             <table:table table:name="Notes"><table:table-column table:number-columns-repeated="2"/>
               <table:table-row>
-                <table:table-cell>{Note("<text:p><text:span text:style-name=\"Prefix\">First </text:span>suffix</text:p>", noteStyle)}</table:table-cell>
+                <table:table-cell>{Note($"""<text:p><text:span text:style-name="Prefix">First </text:span>{continuation}</text:p>""", noteStyle)}</table:table-cell>
                 <table:table-cell>{Note("<text:p>Uniform control</text:p>", noteStyle)}</table:table-cell>
               </table:table-row>
             </table:table>
@@ -177,7 +190,7 @@ public sealed class SpreadsheetCommentTests
         Assert.Collection(Notes(zip).Descendants(S + "comment"),
             note => Assert.Collection(note.Descendants(S + "r"),
                 run => CheckRun(run, "First ", prefixFace, "10"),
-                run => CheckRun(run, "suffix", continuationFace, continuationSize.ToString(System.Globalization.CultureInfo.InvariantCulture))),
+                run => CheckRun(run, continuation, continuationFace, continuationSize.ToString(System.Globalization.CultureInfo.InvariantCulture))),
             note => CheckRun(Assert.Single(note.Descendants(S + "r")), "Uniform control", "Arial", "10"));
 
         static void CheckRun(XElement run, string text, string face, string size)

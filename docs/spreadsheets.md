@@ -1634,8 +1634,9 @@ require loss permission. With multiple notes on a cell, only the first survives.
   and fixed height or automatic width keeps saved dimensions. Text edits can
   grow note height.
 - **Inherited text font.** With loss permission, a Calc note can keep the named
-  Note style's Western face and size above 10 pt in the plain ASCII text after
-  an explicit Liberation Sans 10 pt prefix in the same paragraph. A prefix with
+  Note style's Western face and size above 10 pt after an explicit ASCII
+  Liberation Sans 10 pt prefix in the same paragraph. A single plain continuation
+  can include precomposed Latin-1 and Latin Extended-A letters. A prefix with
   explicit automatic color also lets the continuation keep an opaque RGB text
   color from that owner. Bold and italic can also survive when the prefix
   explicitly resets each inherited emphasis to regular. One interior span can
