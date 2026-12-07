@@ -172,7 +172,7 @@ internal sealed partial class OdsChartReader
         }
     }
 
-    private enum LocalGapPolicy { None, SingleInterior, AnywhereWithAtMostTwoEmptySeries, Anywhere }
+    private enum LocalGapPolicy { None, SingleInterior, AnywhereWhenPopulated, Anywhere }
 
     private bool MatchesLocalData(ChartLocalData data, ChartRange? categories, IReadOnlyList<ChartSeries> series,
         bool nonnegativeValues, LocalGapPolicy gaps, int? onlyInteriorGapSeries)
@@ -186,7 +186,7 @@ internal sealed partial class OdsChartReader
             if (data.SeriesCell(point, 1) is not { Text: not null, Numeric: false }) { return false; }
         }
         var interiorGapSeen = false;
-        var emptySeriesCount = 0;
+        var hasNumericValue = false;
         for (var i = 0; i < series.Count; i++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -202,7 +202,6 @@ internal sealed partial class OdsChartReader
                 context.CancellationToken.ThrowIfCancellationRequested();
                 if (point.DataLabel.HasCaptionSettings) { return false; }
             }
-            var hasValue = false;
             for (var point = 2; point <= lastPoint; point++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -210,22 +209,17 @@ internal sealed partial class OdsChartReader
                 if (!cell.Numeric || nonnegativeValues && cell.Text is { } number && number.StartsWith('-')) { return false; }
                 if (cell.Text is not null)
                 {
-                    hasValue = true;
+                    hasNumericValue = true;
                     continue;
                 }
-                if (gaps is LocalGapPolicy.Anywhere or LocalGapPolicy.AnywhereWithAtMostTwoEmptySeries) { continue; }
+                if (gaps is LocalGapPolicy.Anywhere or LocalGapPolicy.AnywhereWhenPopulated) { continue; }
                 if (gaps == LocalGapPolicy.None || interiorGapSeen
                     || point == 2 || point == lastPoint
                     || onlyInteriorGapSeries.HasValue && onlyInteriorGapSeries.Value != i) { return false; }
                 interiorGapSeen = true;
             }
-            if (gaps == LocalGapPolicy.AnywhereWithAtMostTwoEmptySeries && !hasValue)
-            {
-                emptySeriesCount++;
-                if (emptySeriesCount > 2 || emptySeriesCount == series.Count) { return false; }
-            }
         }
-        return true;
+        return gaps != LocalGapPolicy.AnywhereWhenPopulated || hasNumericValue;
     }
 
     private bool MatchesLocalScatterData(ChartLocalData data, ChartRange? categories, IReadOnlyList<ChartSeries> series,

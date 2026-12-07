@@ -2309,7 +2309,9 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData(2, "whole-two-series-blank", true)]
     [InlineData(2, "whole-two-areas-blank", true)]
     [InlineData(2, "whole-all-roles-blank", false)]
-    [InlineData(3, "whole-three-roles-blank", false)]
+    [InlineData(3, "whole-three-roles-blank", true)]
+    [InlineData(3, "whole-three-areas-blank", true)]
+    [InlineData(3, "whole-all-roles-blank", false)]
     [InlineData(2, "untyped-interior-blank", false)]
     [InlineData(2, "fixed-axis", false)]
     [InlineData(2, "legend", false)]
@@ -2348,8 +2350,9 @@ public sealed class SpreadsheetChartLocalDataTests
     {
         var allRoleEdgeBlanks = profile == "all-role-edge-blanks";
         var wholeAreaBlank = profile is "whole-area-blank" or "whole-two-series-blank" or "whole-two-areas-blank"
-            or "whole-three-roles-blank" or "whole-all-roles-blank";
-        var wholeSecondAreaBlank = profile is "whole-two-areas-blank" or "whole-three-roles-blank" or "whole-all-roles-blank";
+            or "whole-three-roles-blank" or "whole-three-areas-blank" or "whole-all-roles-blank";
+        var wholeSecondAreaBlank = profile is "whole-two-areas-blank" or "whole-three-roles-blank" or "whole-three-areas-blank" or "whole-all-roles-blank";
+        var wholeThirdAreaBlank = areaCount == 3 && profile is "whole-three-areas-blank" or "whole-all-roles-blank";
         var wholeLineBlank = profile is "whole-line-blank" or "whole-two-series-blank" or "whole-three-roles-blank" or "whole-all-roles-blank";
         var paintedLegend = profile is "painted-right-legend" or "translucent-bottom-legend" or "area-blank-painted-right-legend"
             or "translucent-outline-legend" or "fixed-axis-painted-right-legend"
@@ -2491,13 +2494,14 @@ public sealed class SpreadsheetChartLocalDataTests
                     foreach (var cell in row.Elements(Table + "table-cell").Skip(1)) { SetBlank(cell); }
                 }
             }
-            if (wholeAreaBlank || wholeSecondAreaBlank || wholeLineBlank)
+            if (wholeAreaBlank || wholeSecondAreaBlank || wholeThirdAreaBlank || wholeLineBlank)
             {
                 foreach (var row in rows.Skip(1))
                 {
                     var cells = row.Elements(Table + "table-cell");
                     if (wholeAreaBlank) { SetBlank(cells.ElementAt(1)); }
                     if (wholeSecondAreaBlank) { SetBlank(cells.ElementAt(2)); }
+                    if (wholeThirdAreaBlank) { SetBlank(cells.ElementAt(3)); }
                     if (wholeLineBlank) { SetBlank(cells.Last()); }
                 }
             }
@@ -2614,7 +2618,10 @@ public sealed class SpreadsheetChartLocalDataTests
             wholeAreaBlank || allRoleEdgeBlanks ? null : "15");
         AssertValues(bands[1], wholeSecondAreaBlank || allRoleEdgeBlanks ? null : "8",
             wholeSecondAreaBlank || areaBlank ? null : "13", wholeSecondAreaBlank || allRoleEdgeBlanks ? null : "14");
-        if (areaCount == 3) { AssertValues(bands[2], "19", "-7", "19"); }
+        if (areaCount == 3)
+        {
+            AssertValues(bands[2], wholeThirdAreaBlank ? null : "19", wholeThirdAreaBlank ? null : "-7", wholeThirdAreaBlank ? null : "19");
+        }
         AssertValues(lineSeries, wholeLineBlank || allRoleEdgeBlanks ? null : "43",
             wholeLineBlank || lineBlank ? null : "-4",
             wholeLineBlank || allRoleEdgeBlanks || profile == "trailing-line-blank" ? null : "61");
