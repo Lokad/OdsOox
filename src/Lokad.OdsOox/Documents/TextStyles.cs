@@ -809,16 +809,17 @@ internal sealed class TextStyles : IDisposable
             {
                 Parent: { } root,
                 Patch: { Run.Size: { Relative: false } size,
-                    Paragraph: { KeepNext: true, Orphans: 0, Widows: 0, Before: null or 0, After: null or 0,
+                    Paragraph: { KeepNext: true, Widows: 0 or 2, Before: null or 0, After: null or 0,
                         ContextualSpacing: not true, LineSpacing: { Rule: WordLineSpacingRule.Exact, Value: > 0,
                             HasCompetingLeading: false } line } layout } patch
             }
+            || layout.Orphans != layout.Widows
             || LookupNamed(true, root) is not { Parent: null, Patch: var basis } || basis != WordStyleFormat.Empty
             || patch != WordStyleFormat.Empty with
             {
                 Paragraph = new()
                 {
-                    KeepNext = true, Orphans = 0, Widows = 0, LineSpacing = line,
+                    KeepNext = true, Orphans = layout.Orphans, Widows = layout.Widows, LineSpacing = line,
                     Before = layout.Before, After = layout.After, ContextualSpacing = layout.ContextualSpacing
                 },
                 Run = WordStyleFormat.Empty.Run with { Font = patch.Run.Font, Size = size }

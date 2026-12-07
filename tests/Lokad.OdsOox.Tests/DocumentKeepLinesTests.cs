@@ -581,12 +581,22 @@ public sealed class DocumentKeepLinesTests
     [InlineData(true, true)]
     [InlineData(false, true)]
     [InlineData(true, false)]
-    public async Task DirectNamedChildKeepsLiveWidowAndWesternSizeOwnership(bool attachChild, bool writerProfile)
+    public Task DirectNamedChildKeepsLiveWidowAndWesternSizeOwnership(bool attachChild, bool writerProfile)
+        => AssertDirectNamedWidowOwnership(attachChild, writerProfile, ownerCount: 0);
+
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 2)]
+    [InlineData(true, 1)]
+    public Task DirectNamedChildKeepsQualifiedPairedWidowCountsEditable(bool attachChild, int ownerCount)
+        => AssertDirectNamedWidowOwnership(attachChild, writerProfile: true, ownerCount);
+
+    private static async Task AssertDirectNamedWidowOwnership(bool attachChild, bool writerProfile, int ownerCount)
     {
-        const string styles = """
+        var styles = $"""
             <style:style style:name="Base" style:family="paragraph"/>
             <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="Base">
-              <style:paragraph-properties fo:keep-with-next="always" fo:orphans="0" fo:widows="0" fo:line-height="18pt"/>
+              <style:paragraph-properties fo:keep-with-next="always" fo:orphans="{ownerCount}" fo:widows="{ownerCount}" fo:line-height="18pt"/>
               <style:text-properties fo:font-size="19pt"/>
             </style:style>
             <style:style style:name="Used" style:family="paragraph" style:parent-style-name="Owner">
@@ -624,11 +634,12 @@ public sealed class DocumentKeepLinesTests
         var child = Style(definitions, "Used");
         var deep = Style(definitions, "Deep");
         var recipient = Paragraph(document, "inherits");
-        var live = attachChild && writerProfile;
-        Assert.Equal(live ? null : "0", Value(child, "widowControl"));
-        Assert.Equal(live ? null : "0", Value(deep, "widowControl"));
-        Assert.Equal(live ? null : "0", Value(recipient, "widowControl"));
-        Assert.Equal("0", Value(Style(definitions, "Owner"), "widowControl"));
+        var live = attachChild && writerProfile && ownerCount is 0 or 2;
+        var ownerWidow = ownerCount == 2 ? "1" : "0";
+        Assert.Equal(live ? null : ownerWidow, Value(child, "widowControl"));
+        Assert.Equal(live ? null : ownerWidow, Value(deep, "widowControl"));
+        Assert.Equal(live ? null : ownerWidow, Value(recipient, "widowControl"));
+        Assert.Equal(ownerWidow, Value(Style(definitions, "Owner"), "widowControl"));
         Assert.Equal(Id(deep), Value(recipient, "pStyle"));
         Assert.Equal("192", (string?)deep.Descendants(W + "spacing").Single().Attribute(W + "line"));
         Assert.Equal("288", (string?)deep.Descendants(W + "ind").Single().Attribute(W + "left"));
