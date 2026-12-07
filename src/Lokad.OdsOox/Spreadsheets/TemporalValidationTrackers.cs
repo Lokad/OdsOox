@@ -226,9 +226,15 @@ internal sealed partial class SpreadsheetValidations
             && first.Row != second.Row
             && (first.Row < 0 && second.Row < 0 || first.Row > 0 && second.Row > 0);
 
-    public (OpenFormula.LocalValidationBase Origin, int FirstOffset, int SecondOffset)? Calc1904SameSideDateInclusion(ValidationCondition condition)
-        => calcProducer && formulas.Date1904 && !formulas.UsesR1C1StringReferences
-            && condition is { Type: "date", Operator: "between", GroupedTemporalOrigin: { } origin,
+    private bool IsDefaultCalendarSameSideDate(string type, ValidationOperand first, ValidationOperand second)
+        => type == "date" && calcProducer && SupportsDefaultCalendarA1TemporalTracker
+            && first is LocalValidationOperand left && second is LocalValidationOperand right
+            && IsSameSideRowTemporalPair(left.Offset, right.Offset);
+
+    public (OpenFormula.LocalValidationBase Origin, int FirstOffset, int SecondOffset)? CalcSameSideDateConflictBand(ValidationCondition condition)
+        => calcProducer && !formulas.UsesR1C1StringReferences
+            && (formulas.DateCalendarSupported || formulas.Date1904 && condition.Operator == "between")
+            && condition is { Type: "date", GroupedTemporalOrigin: { } origin,
                 First: LocalValidationOperand first, Second: LocalValidationOperand second }
             && IsSameSideRowTemporalPair(first.Offset, second.Offset)
                 ? (origin, first.Offset.Column, second.Offset.Column) : null;
@@ -265,7 +271,8 @@ internal sealed partial class SpreadsheetValidations
         }
         var defaultOpposedDate = IsDefaultCalendarOpposedDateNotBetween(condition.Type, condition.Operator, first, second);
         if (defaultOpposedDate && binding.FirstRow == binding.LastRow) { return null; }
-        var trackHorizontal = horizontalDate1904 || defaultOpposedDate
+        var defaultSameSideDate = IsDefaultCalendarSameSideDate(condition.Type, first, second);
+        var trackHorizontal = horizontalDate1904 || defaultOpposedDate || defaultSameSideDate
             || IsSameRowTimeInterval(condition.Type, condition.Operator, first, second);
         if (trackHorizontal)
         {
@@ -333,6 +340,10 @@ internal sealed partial class SpreadsheetValidations
             warning = condition.Operator == "notBetween"
                 ? "This Calc 1904 DATE exclusion interval keeps both same-side bounds editable. Excel's validation decisions after edits to the rule or its bounds have not been qualified."
                 : "This Calc 1904 DATE inclusion interval keeps both same-side bounds editable. Excel's validation decisions after edits to the rule or its bounds have not been qualified.";
+        }
+        else if (defaultSameSideDate)
+        {
+            warning = "This Calc DATE validation keeps both same-side bounds editable. Excel's validation decisions after edits to the rule or its bounds have not been qualified.";
         }
         else if (verticalStraddle)
         {

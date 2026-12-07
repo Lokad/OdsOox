@@ -1750,7 +1750,7 @@ public sealed class TemporalValidationTests
     [InlineData(".C6", ".G6", false, 1, false)]
     public Task Native1904SameRowDateExclusionTracksOnlyDisjointSameSideBands(string first, string second,
         bool allow, int width, bool tracked)
-        => VerifyNative1904SameRowDateInterval(first, second, allow, width, tracked, exclusion: true);
+        => VerifySameRowDateInterval(first, second, allow, width, tracked, exclusion: true, date1904: true);
 
     [Theory]
     [InlineData(".C6", ".G6", false, 3, true)]
@@ -1762,10 +1762,26 @@ public sealed class TemporalValidationTests
     [InlineData(".L6", ".P6", false, 2, true)]
     public Task Native1904SameRowDateInclusionTracksOnlyDisjointSameSideBands(string first, string second,
         bool allow, int width, bool tracked)
-        => VerifyNative1904SameRowDateInterval(first, second, allow, width, tracked, exclusion: false);
+        => VerifySameRowDateInterval(first, second, allow, width, tracked, exclusion: false, date1904: true);
 
-    private static async Task VerifyNative1904SameRowDateInterval(string first, string second,
-        bool allow, int width, bool tracked, bool exclusion)
+    [Theory]
+    [InlineData(".C6", ".G6", false, 3, false, true)]
+    [InlineData(".G6", ".C6", true, 3, false, true)]
+    [InlineData(".R6", ".N6", false, 3, false, true)]
+    [InlineData(".N6", ".R6", true, 3, false, true)]
+    [InlineData(".C6", ".G6", false, 3, true, true)]
+    [InlineData(".G6", ".C6", true, 3, true, true)]
+    [InlineData(".R6", ".N6", false, 3, true, true)]
+    [InlineData(".N6", ".R6", true, 3, true, true)]
+    [InlineData(".E6", ".G6", false, 2, true, true)]
+    [InlineData(".G6", ".H6", false, 3, false, false)]
+    [InlineData(".C6", ".G6", false, 1, true, false)]
+    public Task DefaultCalendarSameRowDateIntervalsTrackOnlyDisjointSameSideBands(string first, string second,
+        bool allow, int width, bool exclusion, bool tracked)
+        => VerifySameRowDateInterval(first, second, allow, width, tracked, exclusion, date1904: false);
+
+    private static async Task VerifySameRowDateInterval(string first, string second,
+        bool allow, int width, bool tracked, bool exclusion, bool date1904)
     {
         const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
         const string limitation = "Excel's validation decisions after edits to the rule or its bounds have not been qualified.";
@@ -1778,7 +1794,7 @@ public sealed class TemporalValidationTests
               <table:table-cell table:number-columns-repeated="{width}" table:content-validation-name="Interval"/>
             </table:table-row>
             """;
-        using var source = SpreadsheetStyleTests.Package("", "", epoch + $"<table:content-validations>{rule}</table:content-validations>"
+        using var source = SpreadsheetStyleTests.Package("", "", (date1904 ? epoch : "") + $"<table:content-validations>{rule}</table:content-validations>"
             + SpreadsheetValidationTests.Table(rows));
         MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
         using var budget = new TrackingBudget(8 * 1024 * 1024);
@@ -1801,7 +1817,7 @@ public sealed class TemporalValidationTests
         Assert.Equal(tracked, sink.Diagnostics.Any(d => d.Cell == "J6" && d.Message.Contains(limitation, StringComparison.Ordinal)));
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var ns = SpreadsheetPrintTests.S;
-        Assert.Equal("1", (string?)SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml")
+        Assert.Equal(date1904 ? "1" : "0", (string?)SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml")
             .Descendants(ns + "workbookPr").Single().Attribute("date1904"));
         var validation = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
         Assert.Equal(width switch { 1 => "J6:J7", 2 => "J6:K7", _ => "J6:L7" }, (string?)validation.Attribute("sqref"));
@@ -1816,10 +1832,20 @@ public sealed class TemporalValidationTests
     }
 
     [Fact]
-    public async Task Native1904SameRowDateInclusionKeepsItsFallbackWhenABoundTouchesAnotherBinding()
+    public Task Native1904SameRowDateInclusionKeepsItsFallbackWhenABoundTouchesAnotherBinding()
+        => VerifySameRowDateIntervalTouchingAnotherBinding(date1904: true, exclusion: false);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task DefaultCalendarSameRowDateIntervalKeepsItsFallbackWhenABoundTouchesAnotherBinding(bool exclusion)
+        => VerifySameRowDateIntervalTouchingAnotherBinding(date1904: false, exclusion);
+
+    private static async Task VerifySameRowDateIntervalTouchingAnotherBinding(bool date1904, bool exclusion)
     {
         const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
-        var rule = Rule("Interval", "date", "-is-between([.L6],[.P6])", "false", "Entry.J6");
+        var operation = exclusion ? "-is-not-between" : "-is-between";
+        var rule = Rule("Interval", "date", $"{operation}([.L6],[.P6])", "false", "Entry.J6");
         const string rows = """
             <table:table-row table:number-rows-repeated="5"/>
             <table:table-row>
@@ -1828,7 +1854,7 @@ public sealed class TemporalValidationTests
               <table:table-cell table:content-validation-name="Interval" office:value-type="float" office:value="45292"/>
             </table:table-row>
             """;
-        using var source = SpreadsheetStyleTests.Package("", "", epoch + $"<table:content-validations>{rule}</table:content-validations>"
+        using var source = SpreadsheetStyleTests.Package("", "", (date1904 ? epoch : "") + $"<table:content-validations>{rule}</table:content-validations>"
             + SpreadsheetValidationTests.Table(rows));
         MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
         using var output = await SpreadsheetFormulaTests.Convert(source);

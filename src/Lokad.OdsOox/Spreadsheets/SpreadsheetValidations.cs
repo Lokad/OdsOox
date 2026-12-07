@@ -309,6 +309,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
                 || op == "notBetween" && IsSameSideColumnTemporalPair(left.Offset, right.Offset));
         var groupedOrigin = (recipientDate || defaultForeignRecipientDate || foreignRecipientTime || trackedDate1904
             || IsDefaultCalendarOpposedDateNotBetween(type, op, lower, upper)
+            || IsDefaultCalendarSameSideDate(type, lower, upper)
             || IsVerticalStraddle(type, lower, upper)
             || IsSameRowTimeInterval(type, op, lower, upper) || trackTemporal
             && IsGroupedTemporalTracker(lower, upper, op, allowEmpty, type == "time" || defaultDate))
