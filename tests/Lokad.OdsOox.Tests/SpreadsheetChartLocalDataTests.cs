@@ -2755,6 +2755,7 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("translucent-zero-scale-auto-major", true)]
     [InlineData("zero-scale-auto-major", true)]
     [InlineData("painted-positive-floor", true)]
+    [InlineData("painted-positive-floor-fixed-minor", true)]
     [InlineData("translucent-positive-floor-auto-major", true)]
     [InlineData("painted-positive-floor-minor-divisor", false)]
     [InlineData("painted-positive-floor-hidden-labels", false)]
@@ -2763,9 +2764,10 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("painted-zero-scale-implicit-labels", false)]
     public async Task ChartLocalStackedAreasByColumnsKeepEditableValues(string profile, bool supported)
     {
-        var positiveFloor = profile is "painted-positive-floor" or "translucent-positive-floor-auto-major"
+        var minorProjection = profile == "painted-positive-floor-fixed-minor";
+        var positiveFloor = minorProjection || profile is "painted-positive-floor" or "translucent-positive-floor-auto-major"
             or "painted-positive-floor-minor-divisor" or "painted-positive-floor-hidden-labels" or "painted-positive-floor-signed";
-        var fixedMajor = profile is "painted-zero-scale-fixed-major" or "painted-positive-floor"
+        var fixedMajor = minorProjection || profile is "painted-zero-scale-fixed-major" or "painted-positive-floor"
             or "painted-positive-floor-hidden-labels" or "painted-positive-floor-signed";
         var fullBounds = positiveFloor || fixedMajor || profile is "translucent-zero-scale-auto-major" or "zero-scale-auto-major"
             or "painted-zero-scale-minor-divisor" or "painted-zero-scale-implicit-labels";
@@ -2820,7 +2822,15 @@ public sealed class SpreadsheetChartLocalDataTests
                 if (fullBounds && profile != "painted-zero-scale-implicit-labels") { axis.SetAttributeValue(OdfChart + "display-label", profile == "painted-positive-floor-hidden-labels" ? "false" : "true"); }
                 if (fullBounds) { axis.SetAttributeValue(OdfChart + "minimum", positiveFloor ? "10" : "0"); }
                 if (fixedMajor) { axis.SetAttributeValue(OdfChart + "interval-major", "20"); }
-                if (profile is "painted-zero-scale-minor-divisor" or "painted-positive-floor-minor-divisor") { axis.SetAttributeValue(OdfChart + "interval-minor-divisor", "3"); }
+                if (minorProjection || profile is "painted-zero-scale-minor-divisor" or "painted-positive-floor-minor-divisor")
+                {
+                    if (minorProjection)
+                    {
+                        axis.SetAttributeValue(OdfChart + "interval-major", "30");
+                        axis.SetAttributeValue(OdfChart + "tick-marks-minor-outer", "true");
+                    }
+                    axis.SetAttributeValue(OdfChart + "interval-minor-divisor", "3");
+                }
             }
             var rows = part.Descendants(Table + "table-row").Skip(1).ToArray();
             if (profile == "sparse")
@@ -2852,8 +2862,27 @@ public sealed class SpreadsheetChartLocalDataTests
             Assert.Equal(0, budget.Current);
             return;
         }
-        await SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None);
-        Assert.Empty(sink.Diagnostics);
+        if (minorProjection)
+        {
+            using var refused = new MemoryStream();
+            var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+                SpreadsheetConversionTests.Convert(source, refused, budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+            Assert.Contains("Changing the major spacing in the target can change the original minor-to-major ratio.",
+                Assert.Single(sink.Diagnostics).Message);
+            Assert.Equal(0, budget.Current);
+
+            source.Position = 0;
+            sink = new SpreadsheetConversionTests.DiagnosticSink();
+            await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+            Assert.Contains("Changing the major spacing in the target can change the original minor-to-major ratio.",
+                Assert.Single(sink.Diagnostics).Message);
+        }
+        else
+        {
+            await SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None);
+            Assert.Empty(sink.Diagnostics);
+        }
         await SpreadsheetFormulaTests.Validate(output);
         using var target = new ZipArchive(output, ZipArchiveMode.Read);
         var chart = SpreadsheetConversionTests.ReadXml(target, "xl/charts/chart1.xml");
@@ -2867,8 +2896,10 @@ public sealed class SpreadsheetChartLocalDataTests
         var expectedMinimum = positiveFloor ? "10" : fullBounds ? "0" : null;
         Assert.Equal(expectedMinimum, (string?)scaling.Element(C + "min")?.Attribute("val"));
         Assert.Equal(fullBounds ? "100" : null, (string?)scaling.Element(C + "max")?.Attribute("val"));
-        Assert.Equal(fixedMajor ? "20" : null, (string?)valueAxis.Element(C + "majorUnit")?.Attribute("val"));
-        Assert.Null(valueAxis.Element(C + "minorUnit"));
+        var expectedMajor = minorProjection ? "30" : fixedMajor ? "20" : null;
+        Assert.Equal(expectedMajor, (string?)valueAxis.Element(C + "majorUnit")?.Attribute("val"));
+        Assert.Equal(minorProjection ? "10" : null, (string?)valueAxis.Element(C + "minorUnit")?.Attribute("val"));
+        if (minorProjection) { Assert.Equal("out", (string?)valueAxis.Element(C + "minorTickMark")?.Attribute("val")); }
         if (automaticLegend)
         {
             var legend = Assert.Single(chart.Descendants(C + "legend"));

@@ -1541,8 +1541,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var stackedLocalAreaByColumns = localAreaLine && grouping == ChartGrouping.Stacked && lineSeriesStart is null
             && series.Count is 2 or 3 && HasQualifiedLocalAreaLegend() && secondaryYAxis is null && HasAreaLineBindings()
             && (SupportsAutomaticZeroCrossingAreaLineScale(yAxis?.Style)
-                || yAxis?.Style is { ShowLabels: true } fixedStackAxis && HasNonnegativeAreaLineValueScale(fixedStackAxis)
-                    && HasZeroAreaLineCrossing(fixedStackAxis))
+                || yAxis?.Style is { ShowLabels: true } fixedStackAxis && HasZeroAreaLineCrossing(fixedStackAxis)
+                    && (HasNonnegativeAreaLineValueScale(fixedStackAxis)
+                        || positiveFloorLocalAreaLine && fixedStackAxis.Ticks.MinorDivisor is not null
+                            && fixedStackAxis.Scale.Minimum < fixedStackAxis.Scale.Maximum))
             && HasZeroAreaLineCrossing(xAxis?.Style) && HasGeneralLocalAxis(yAxis) && xAxis?.Style?.Reversed != true;
         var qualifiedLocalTable = chartLocal && HasQualifiedLocalTable();
         if (localLineWallDiagnostic is not null)

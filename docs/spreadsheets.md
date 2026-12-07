@@ -1395,8 +1395,10 @@ content require loss permission.
 Standalone local column stacks keep two or three editable nonnegative areas, with typed blanks
 plotted at zero and at least one number. The shared scale can be automatic or have a fixed
 nonnegative minimum and a greater maximum. Fixed scales need explicitly enabled labels, zero
-crossings, and automatic or positive explicit major spacing. A minor divisor requires loss
-permission.
+crossings, and automatic or positive explicit major spacing. With a positive fixed lower bound
+and explicit major spacing, loss permission writes the initial spacing as a fixed XLSX minor
+interval. Later major edits in Excel keep that interval fixed. Automatic major spacing with a
+minor divisor still omits this chart with loss permission.
 
 Automatic area and line combinations keep live names and values and an independent straight line.
 
