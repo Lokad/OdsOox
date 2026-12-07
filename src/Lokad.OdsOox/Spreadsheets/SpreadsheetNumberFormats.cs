@@ -14,7 +14,7 @@ internal readonly record struct NumberStyleDefinition(NumberFormatPicture Pictur
     NumberSignStyle? Sign, bool ZeroFilledWorksheetDenominator);
 internal sealed record NumberSectionMap(string Positive, string Negative, string? Zero)
 {
-    public bool HasForeignZeroCurrency { get; init; }
+    public bool HasUnqualifiedZeroCurrency { get; init; }
 }
 internal sealed record NumberTextAffixes(string Prefix, string Suffix);
 
@@ -50,6 +50,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
 {
     private const string FrenchEuroUnit = "\\ [$€-40C]";
     private const string SwedishKronaUnit = "\\ [$kr-41D]";
+    private const string SwissFrancUnit = "[$CHF-807]";
     internal const string FrenchSpacedPercentage = "0.00\" \"%";
     private const string RegionalSeparatorLoss = "Excel uses its configured decimal and grouping separators in this regional sign picture.";
     private const string JapaneseYenUnit = "[$￥-411]";
@@ -250,7 +251,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 (NumberFormatKind.Currency, OdsNumberStyleReader.SwedishLocale) => ("", SwedishKronaUnit),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.GermanLocale) => ("", "\\ [$€-407]"),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.JapaneseLocale) => (JapaneseYenUnit, ""),
-                (NumberFormatKind.Currency, OdsNumberStyleReader.SwissGermanLocale) => (@"[$CHF-807]\ ", ""),
+                (NumberFormatKind.Currency, OdsNumberStyleReader.SwissGermanLocale) => (SwissFrancUnit + @"\ ", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.BrazilianPortugueseLocale) => ($@"[$R$-416]\{sign.CurrencyPrefixSpace}", ""),
                 (NumberFormatKind.Currency, _) => ("[$$-409]", ""),
                 _ => ("", "")
@@ -300,7 +301,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     private void BindSections(NumberStyleDefinition definition, NumberSignStyle sign, NumberSectionMap sections)
     {
         // Report the partner and map losses in their normal fallback order.
-        if (sections.HasForeignZeroCurrency) { return; }
+        if (sections.HasUnqualifiedZeroCurrency) { return; }
         var named = sign.Part == "styles.xml";
         var sterlingAccounting = named && sign.LocaleId == OdsNumberStyleReader.BritishEnglishLocale
             && sign.ClosingParenthesisWidthDiagnostic is not null;
@@ -334,6 +335,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         var negativePicture = negative.Picture.StandardCode.AsSpan(prefix.Length);
         var french = sign.LocaleId == OdsNumberStyleReader.FrenchLocale;
         var swedish = sign.LocaleId == OdsNumberStyleReader.SwedishLocale;
+        var swissFranc = sign.LocaleId == OdsNumberStyleReader.SwissGermanLocale && positive.Kind == NumberFormatKind.Currency;
         var indicAccountingPrefix = OdsNumberStyleReader.IndicAccountingLocalePrefix(sign.LocaleId);
         var localeZeroDash = french || swedish || sign.LocaleId == OdsNumberStyleReader.JapaneseLocale;
         var korean = sign.LocaleId == OdsNumberStyleReader.KoreanLocale;
@@ -526,6 +528,21 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 Report(sign, "Spreadsheet editors can use their configured grouping separator in this Vietnamese đồng accounting picture.");
             }
         }
+        if (swissFranc)
+        {
+            var mask = positiveSign.Mask;
+            if (mask is not ("0.00" or "#,##0.00") || mask != negativeSign.Mask || sections.Zero is not null
+                || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red
+                || standalone != "\"CHF\"\" –\"") { return; }
+            var amount = SwissFrancUnit + @"\ " + mask;
+            prefix = "";
+            positivePicture = amount;
+            negativePicture = @"\(" + amount + @"\)";
+            zero = SwissFrancUnit + "\" –\"";
+            Report(sign, mask == "0.00"
+                ? "Spreadsheet editors can use their configured decimal separator in this Swiss franc accounting picture."
+                : "Spreadsheet editors can use their configured grouping and decimal separators in this Swiss franc accounting picture.");
+        }
         if (polish)
         {
             var mask = positiveSign.Mask;
@@ -591,7 +608,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         Admit(composite.Length);
         sign.Composite = composite;
         sign.WorksheetOnlyComposite = signedPercent || bengaliDecimal || thaiKilograms || indicAccountingPrefix is not null || localeZeroDash || korean
-            || sterlingAccounting || canadian || austrian || frenchCanadian || vietnamese || polish || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
+            || sterlingAccounting || canadian || austrian || frenchCanadian || vietnamese || polish || swissFranc || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
             || zeroColor.Length != 0 || percentageZero;
         sign.CompositeKind = positive.Kind;
         sign.LegacyKoreanWon = legacyKoreanWon;

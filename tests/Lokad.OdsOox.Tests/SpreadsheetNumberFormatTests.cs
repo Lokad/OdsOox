@@ -1418,6 +1418,30 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData(false, false, 2, "CHF", "CHF", true)]
+    [InlineData(true, true, 2, "CHF", "CHF", true)]
+    [InlineData(true, false, 2, "CHF", "CHF", false)]
+    [InlineData(false, false, 3, "CHF", "CHF", false)]
+    [InlineData(false, false, 2, "EUR", "CHF", false)]
+    [InlineData(false, false, 2, "CHF", "EUR", false)]
+    public Task NamedSwissFrancAccountingRequiresMatchingCentsAndExplicitZeroCurrency(bool positiveGrouped,
+        bool negativeGrouped, int precision, string negativeSymbol, string zeroSymbol, bool qualified)
+    {
+        static string Symbol(string currency) =>
+            $"""<number:currency-symbol number:language="de" number:country="CH">{currency}</number:currency-symbol>""";
+        static string Amount(bool grouped, int decimalPlaces, string currency) =>
+            $"""{Symbol(currency)}<number:text> </number:text><number:number number:decimal-places="{decimalPlaces}" number:grouping="{(grouped ? "true" : "false")}"/>""";
+        var mask = positiveGrouped ? "#,##0.00" : "0.00";
+        var amount = @"[$CHF-807]\ " + mask;
+        var expected = $"{amount};[RED]\\({amount}\\);[$CHF-807]\" –\"";
+        var loss = positiveGrouped
+            ? "Spreadsheet editors can use their configured grouping and decimal separators in this Swiss franc accounting picture."
+            : "Spreadsheet editors can use their configured decimal separator in this Swiss franc accounting picture.";
+        return AssertMappedZeroDash(("de", "CH", "CHF"), ("currency", Symbol(zeroSymbol) + "<number:text> –</number:text>"),
+            Amount(positiveGrouped, 2, "CHF"), Amount(negativeGrouped, precision, negativeSymbol), true, qualified ? expected : null, loss);
+    }
+
+    [Theory]
     [InlineData(true, true, 2, "ordinary", "number", "PLN", "[$-415]#,##0.00\" zł\";[RED][$-415]\\(#,##0.00\" zł\"\\);[$-415]#,##0.00\" zł\"")]
     [InlineData(true, true, 2, "ordinary", "dash", "PLN", "[$-415]#,##0.00\" zł\";[RED][$-415]\\(#,##0.00\" zł\"\\);[$-415]\"– zł\"")]
     [InlineData(false, false, 2, "ordinary", "number", "PLN", "[$-415]0.00\" zł\";[RED][$-415]\\(0.00\" zł\"\\);[$-415]0.00\" zł\"")]
