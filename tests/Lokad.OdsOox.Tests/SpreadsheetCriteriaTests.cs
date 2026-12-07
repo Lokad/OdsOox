@@ -370,7 +370,12 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         """_xlfn.MINIFS('Values'!G5:I7,'Right keys'!B9:D11,1,'Left keys'!D5:F7,">"&N('Order limits'!H2))""", "MATCH(1,--ISERROR(")]
     [InlineData("""COM.MICROSOFT.MAXIFS(['Values'.G5:.I7];['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];0)""",
         """_xlfn.MAXIFS('Values'!G5:I7,'Left keys'!D5:F7,">="&N('Order limits'!H2),'Right keys'!B9:D11,0)""", "MATCH(1,--ISERROR(")]
-    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.C11];1)""", null, null)]
+    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.C11];1)""",
+        """COUNTIFS('Left keys'!D5:F7,">="&N('Order limits'!H2),'Right keys'!B9:C11,1)""", "SUM(_xlfn.MAP(")]
+    [InlineData("""COUNTIFS(['Right keys'.B9:.D10];"1";['Left keys'.D5:.F7];">="&N(['Order limits'.H2]))""",
+        """COUNTIFS('Right keys'!B9:D10,"1",'Left keys'!D5:F7,">="&N('Order limits'!H2))""", "EXACT(")]
+    [InlineData("""SUMIFS(['Values'.G5:.H7];['Right keys'.B9:.D11];"-1";['Left keys'.D5:.F7];"<"&N(['Order limits'.H2]))""",
+        """SUMIFS('Values'!G5:H7,'Right keys'!B9:D11,"-1",'Left keys'!D5:F7,"<"&N('Order limits'!H2))""", "EXACT(")]
     [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];"1")""",
         """COUNTIFS('Left keys'!D5:F7,">="&N('Order limits'!H2),'Right keys'!B9:D11,"1")""", "EXACT(")]
     [InlineData("""SUMIFS(['Values'.G5:.I7];['Right keys'.B9:.D11];"-1";['Left keys'.D5:.F7];"<"&N(['Order limits'.H2]))""",

@@ -1091,9 +1091,9 @@ With one or two ordered thresholds, a quoted canonical integer of up to 15 digit
 matches numbers and logicals through numeric comparison and matches exact cell text.
 Whole-cell wildcard, regular-expression and literal modes preserve that behavior.
 Leading zeros, a plus sign, negative zero and non-integer spellings stay cached.
-With two ordered thresholds and one numeric or qualified quoted literal, individually
-bounded direct ranges may start unequal. The formula stays editable and reports a shape
-error until all ranges align.
+With one or two ordered thresholds and one numeric or qualified quoted literal,
+individually bounded direct multi-cell ranges may start unequal. The formula stays
+editable and reports a shape error until all ranges align.
 
 Live Calc value reductions skip blanks and text and count logicals as 1/0. A separate
 value area propagates the first selected error in column order even after shrinking to one row.
