@@ -2315,7 +2315,11 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData(2, "zero-based-scale", true)]
     [InlineData(2, "zero-based-scale-painted-right", true)]
     [InlineData(3, "zero-based-scale-translucent-bottom", true)]
-    [InlineData(2, "positive-floor-scale", false)]
+    [InlineData(2, "positive-floor-scale", true)]
+    [InlineData(2, "positive-floor-painted-right", true)]
+    [InlineData(3, "positive-floor-translucent-bottom", true)]
+    [InlineData(2, "positive-floor-automatic-major", false)]
+    [InlineData(2, "positive-floor-nonzero-crossing", false)]
     [InlineData(2, "zero-based-scale-automatic-major", true)]
     [InlineData(2, "zero-based-scale-automatic-major-painted-right", true)]
     [InlineData(3, "zero-based-scale-automatic-major-translucent-bottom", true)]
@@ -2325,17 +2329,21 @@ public sealed class SpreadsheetChartLocalDataTests
         var paintedLegend = profile is "painted-right-legend" or "translucent-bottom-legend" or "area-blank-painted-right-legend"
             or "translucent-outline-legend" or "fixed-axis-painted-right-legend"
             or "zero-based-scale-painted-right" or "zero-based-scale-translucent-bottom"
-            or "zero-based-scale-automatic-major-painted-right" or "zero-based-scale-automatic-major-translucent-bottom";
+            or "zero-based-scale-automatic-major-painted-right" or "zero-based-scale-automatic-major-translucent-bottom"
+            or "positive-floor-painted-right" or "positive-floor-translucent-bottom";
         var automaticLegend = paintedLegend || profile is "right-legend" or "wide-bottom-legend" or "area-blank-right-legend"
             or "high-bottom-legend" or "fixed-axis-right-legend";
         var areaBlank = profile is "area-blank" or "area-blank-right-legend" or "area-blank-painted-right-legend";
         var translucentBottomLegend = profile is "translucent-bottom-legend" or "zero-based-scale-translucent-bottom"
-            or "zero-based-scale-automatic-major-translucent-bottom";
+            or "zero-based-scale-automatic-major-translucent-bottom" or "positive-floor-translucent-bottom";
         var wideBottomLegend = translucentBottomLegend || profile == "wide-bottom-legend";
         var automaticMajor = profile is "zero-based-scale-automatic-major" or "zero-based-scale-automatic-major-painted-right"
-            or "zero-based-scale-automatic-major-translucent-bottom" or "zero-based-scale-automatic-major-with-minor";
-        var fixedBounds = automaticMajor || profile is "zero-based-scale" or "zero-based-scale-painted-right"
-            or "zero-based-scale-translucent-bottom" or "positive-floor-scale";
+            or "zero-based-scale-automatic-major-translucent-bottom" or "zero-based-scale-automatic-major-with-minor"
+            or "positive-floor-automatic-major";
+        var positiveFloor = profile is "positive-floor-scale" or "positive-floor-painted-right"
+            or "positive-floor-translucent-bottom" or "positive-floor-automatic-major" or "positive-floor-nonzero-crossing";
+        var fixedBounds = automaticMajor || positiveFloor || profile is "zero-based-scale" or "zero-based-scale-painted-right"
+            or "zero-based-scale-translucent-bottom";
         using var source = await LocalAreaAsync("relative");
         using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
         {
@@ -2380,8 +2388,16 @@ public sealed class SpreadsheetChartLocalDataTests
                 var axisStyle = SpreadsheetChartTests.StyleProperties(part, axis, "LocalStackedAreaLineAxis");
                 if (fixedBounds)
                 {
-                    axisStyle.SetAttributeValue(OdfChart + "minimum", profile == "positive-floor-scale" ? "5" : "0");
+                    axisStyle.SetAttributeValue(OdfChart + "minimum", positiveFloor ? "5" : "0");
                     axisStyle.SetAttributeValue(OdfChart + "maximum", "90");
+                }
+                if (positiveFloor)
+                {
+                    var categoryAxis = Assert.Single(plot.Elements(OdfChart + "axis"), node =>
+                        (string?)node.Attribute(OdfChart + "dimension") == "x");
+                    SpreadsheetChartTests.StyleProperties(part, categoryAxis, "LocalStackedAreaLineCategory")
+                        .SetAttributeValue(OdfChart + "axis-position", profile == "positive-floor-nonzero-crossing" ? "5" : "0");
+                    axisStyle.SetAttributeValue(OdfChart + "axis-position", "0");
                 }
                 if (profile == "zero-based-scale-automatic-major-with-minor")
                 {
@@ -2461,7 +2477,16 @@ public sealed class SpreadsheetChartLocalDataTests
             line.Elements(C + "axId").Select(a => (string?)a.Attribute("val")));
         var valueAxis = Assert.Single(targetPlot.Elements(C + "valAx"));
         var scale = Assert.Single(valueAxis.Elements(C + "scaling"));
-        Assert.Equal(fixedBounds ? "0" : null, (string?)scale.Element(C + "min")?.Attribute("val"));
+        Assert.Equal(fixedBounds ? positiveFloor ? "5" : "0" : null, (string?)scale.Element(C + "min")?.Attribute("val"));
+        if (positiveFloor)
+        {
+            var categoryAxis = Assert.Single(targetPlot.Elements(C + "catAx"));
+            Assert.All(new[] { categoryAxis, valueAxis }, axis =>
+            {
+                Assert.Equal("autoZero", (string?)axis.Element(C + "crosses")?.Attribute("val"));
+                Assert.Null(axis.Element(C + "crossesAt"));
+            });
+        }
         Assert.Equal(fixedBounds ? "90" : null, (string?)scale.Element(C + "max")?.Attribute("val"));
         Assert.Equal(fixedBounds && !automaticMajor ? "10" : null, (string?)valueAxis.Element(C + "majorUnit")?.Attribute("val"));
         Assert.Empty(valueAxis.Elements(C + "minorUnit"));

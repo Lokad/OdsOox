@@ -1432,6 +1432,14 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var categories = xAxis?.Categories;
         if (localData is not null) { localData.SeriesByRows = rowSeriesStyle is not null; }
         string? localLineAxisDisplayLoss = null;
+        var positiveFloorLocalAreaLine = localAreaLine && grouping == ChartGrouping.Stacked
+            && yAxis?.Style is
+            {
+                Scale: { Logarithmic: false, Minimum: > 0, Maximum: not null },
+                Ticks: { MajorInterval: > 0, MinorDivisor: null },
+                Visible: not false, ShowLabels: not false, Reversed: not true
+            }
+            && HasZeroAreaLineCrossing(xAxis?.Style) && HasZeroAreaLineCrossing(yAxis?.Style);
         var qualifiedLocalTable = chartLocal && HasQualifiedLocalTable();
         if (localLineWallDiagnostic is not null)
         {
@@ -1630,6 +1638,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             DateIntervals = dateCategoryFormat is not null ? dateIntervals : null
         };
         var primaryY = BuildAxis(yAxis, true, yFormat, false);
+        if (positiveFloorLocalAreaLine)
+        {
+            // Calc expresses its zero-crossing mode as ODF axis-position="0", even when zero is outside the visible range.
+            primaryX = primaryX with { Crossing = default };
+            primaryY = primaryY with { Crossing = default };
+        }
         SecondaryChartAxis? alternate = null;
         if (secondarySeriesStart is { } first && secondaryYAxis is { } secondaryValue)
         {
@@ -1677,7 +1691,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (grouping == ChartGrouping.Stacked ? HasStackedAreaLineSeries(firstLine) : firstLine == 1 && series.Count == 2)
             && (!legendSeen || transparentAreaLineLegend is not null || legendPaint is { Style.AutomaticLegend: { Transparent: false } })
             && secondaryYAxis is null && HasAreaLineBindings()
-            && (SupportsAutomaticZeroCrossingAreaLineScale(yAxis?.Style)
+            && (positiveFloorLocalAreaLine || SupportsAutomaticZeroCrossingAreaLineScale(yAxis?.Style)
                 || grouping == ChartGrouping.Stacked && HasZeroBasedAreaLineValueScale(yAxis?.Style)
                     && yAxis?.Style?.ShowLabels != false && HasZeroAreaLineCrossing(yAxis?.Style))
             && HasGeneralLocalAxis(yAxis)
@@ -1962,7 +1976,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (code == "0%" || (localLine || localBars) && code == "[$-409]0%");
 
         string LocalAreaDiagnostic() => lineSeriesStart.HasValue && grouping == ChartGrouping.Stacked
-            ? "A chart-local stacked area and line chart requires automatic layout, two or three cumulative areas followed by one straight line, typed column-oriented local categories, labels and values, zero display for blanks, and one shared value axis that is automatic or fixed from zero with automatic or explicit major spacing, without series annotations. The automatic right or wide bottom legend can have no fill or outline, or a solid fill with whole-percent translucency and an opaque solid outline. One typed interior blank across all series is supported. The chart is omitted."
+            ? "A chart-local stacked area and line chart requires automatic layout, two or three cumulative areas followed by one straight line, typed column-oriented local categories, labels and values, zero display for blanks, and one shared value axis that is automatic, fixed from zero with automatic or explicit major spacing, or fixed above zero with explicit major spacing and zero crossings, without series annotations. The automatic right or wide bottom legend can have no fill or outline, or a solid fill with whole-percent translucency and an opaque solid outline. One typed interior blank across all series is supported. The chart is omitted."
             : lineSeriesStart.HasValue
             ? "A chart-local area and line chart requires automatic layout, one overlapping area followed by one straight line, typed column-oriented local categories and labels, complete area values, at most one interior blank in the line, zero display for blanks, and one shared automatic value axis, without series annotations. The automatic right or wide bottom legend can have no fill or outline, or a solid fill with whole-percent translucency and an opaque solid outline. The chart is omitted."
             : rowSeriesStyle is not null && grouping == ChartGrouping.PercentStacked
