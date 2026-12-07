@@ -100,24 +100,11 @@ public sealed class DocumentKeepLinesTests
         var styles = Read(zip, "word/styles.xml");
         var document = Read(zip, "word/document.xml");
         var owner = Style(styles, "Owner");
-        var child = Style(styles, "Child");
-        var grand = Style(styles, "Grandchild");
         Assert.Equal("1", Value(owner, "keepNext"));
         Assert.Equal("1", Value(owner, "keepLines"));
-        Assert.Equal(Id(owner), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
-        Assert.Equal(Id(child), (string?)grand.Element(W + "basedOn")?.Attribute(W + "val"));
-        foreach (var binding in new[] { (owner, "owner"), (child, "child"), (grand, "grandchild") })
-        {
-            var paragraph = Paragraph(document, binding.Item2);
-            Assert.Equal(Id(binding.Item1), Value(paragraph, "pStyle"));
-            Assert.Null(Value(paragraph, "keepNext"));
-            Assert.Null(Value(paragraph, "keepLines"));
-        }
-        foreach (var style in new[] { child, grand })
-        {
-            Assert.Null(Value(style, "keepNext"));
-            Assert.Null(Value(style, "keepLines"));
-        }
+        AssertKeepPath(styles, Paragraph(document, "owner"), owner, []);
+        AssertKeepPath(styles, Paragraph(document, "child"), owner, ["Child"]);
+        AssertKeepPath(styles, Paragraph(document, "grandchild"), owner, ["Child", "Grandchild"]);
     }
 
     private const string DeepStyleChain = """
@@ -135,18 +122,7 @@ public sealed class DocumentKeepLinesTests
         var owner = Style(styles, "Owner");
         Assert.Equal("1", Value(owner, "keepNext"));
         Assert.Equal("1", Value(owner, "keepLines"));
-        var parent = owner;
-        foreach (var name in new[] { "Child", "Intermediate", "Deep" })
-        {
-            var child = Style(styles, name);
-            Assert.Equal(Id(parent), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
-            Assert.Null(Value(child, "keepNext"));
-            Assert.Null(Value(child, "keepLines"));
-            parent = child;
-        }
-        Assert.Equal(Id(parent), Value(paragraph, "pStyle"));
-        Assert.Null(Value(paragraph, "keepNext"));
-        Assert.Null(Value(paragraph, "keepLines"));
+        AssertKeepPath(styles, paragraph, owner, ["Child", "Intermediate", "Deep"]);
     }
 
     [Theory]

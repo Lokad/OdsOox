@@ -2093,34 +2093,30 @@ public sealed class DocumentDeletionTests
         const string secondText = "azureamber suffix";
         const string first = "prefix <text:span text:style-name='Red'>scarlet</text:span><text:span text:style-name='Green'>olive</text:span>";
         const string second = "<text:span text:style-name='Blue'>azure</text:span><text:span text:style-name='Amber'>amber</text:span> suffix";
-        var firstRange = Bookmark("First", first);
-        var secondRange = Bookmark("Second", second);
+        var firstRange = BookmarkRange("First", first);
+        var secondRange = BookmarkRange("Second", second);
         var elements = profile switch
         {
-            "leading" => Bookmark("First", "Cut " + first) + " between " + secondRange + " end.",
-            "three" => "Cut " + firstRange + " between " + secondRange + " also " + Bookmark("Third", "third") + " end.",
-            "nested" => "Cut " + Bookmark("First", first + " between " + secondRange) + " end.",
+            "leading" => BookmarkRange("First", "Cut " + first) + " between " + secondRange + " end.",
+            "three" => "Cut " + firstRange + " between " + secondRange + " also " + BookmarkRange("Third", "third") + " end.",
+            "nested" => "Cut " + BookmarkRange("First", first + " between " + secondRange) + " end.",
             "touching" => "Cut " + firstRange + secondRange + " end.",
-            "whole" => Bookmark("First", "Cut " + first) + " between " + Bookmark("Second", second + " end."),
+            "whole" => BookmarkRange("First", "Cut " + first) + " between " + BookmarkRange("Second", second + " end."),
             _ => "Cut " + firstRange + " between " + secondRange + " end."
         };
         var paragraph = XElement.Parse("<p xmlns:text='urn:oasis:names:tc:opendocument:xmlns:text:1.0'>" + elements + "</p>");
-        const string current = "<text:p>Before <text:change text:change-id='d'/> after</text:p>";
-        var body = "<text:p>Call" + TextDocumentNoteTests.Note(kind, citation, current, "") + " tail.</text:p>";
-        var content = Content(body, Deletion("<text:p>" + elements + "</text:p>"), null);
+        var historical = "<text:p>" + elements + "</text:p>";
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        using var source = Package(content, "", HistoricalBookmarkStyles);
+        using var source = StandaloneNoteBookmarkSource(kind, citation, SpacedDeletionAnchor, historical);
         await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(source,
             qualifies ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy, sink), path =>
         {
             using var zip = ZipFile.OpenRead(path);
             var note = Read(zip, "word/" + kind + "s.xml");
-            Assert.Equal(paragraph.Value, string.Concat(note.Descendants(W + "delText").Select(run => run.Value)));
+            AssertStandaloneNoteDeletionText(note, paragraph.Value);
             if (!qualifies)
             {
-                Assert.Empty(note.Descendants(W + "bookmarkStart"));
-                Assert.Empty(note.Descendants(W + "bookmarkEnd"));
-                Assert.Equal(4, sink.Diagnostics.Count);
+                AssertStandaloneNoteBookmarkOmission(note, sink, 4);
                 return;
             }
             Assert.Empty(sink.Diagnostics);
@@ -2141,9 +2137,6 @@ public sealed class DocumentDeletionTests
                     .TakeWhile(element => element != ends[index]).Select(element => element.Value)));
             }
         });
-
-        static string Bookmark(string name, string text)
-            => $"<text:bookmark-start text:name='{name}'/>{text}<text:bookmark-end text:name='{name}'/>";
     }
 
     [Theory]
@@ -2171,23 +2164,18 @@ public sealed class DocumentDeletionTests
             _ => outerStart + outsideInner + innerStart + insideInner + innerEnd + followingInner + outerEnd
         };
         var leading = profile == "outer-edge" ? "" : "Cut ";
-        const string current = "<text:p>Before <text:change text:change-id='d'/> after</text:p>";
-        var body = "<text:p>Call" + TextDocumentNoteTests.Note(kind, citation, current, "") + " tail.</text:p>";
-        var content = Content(body, Deletion("<text:p>" + leading + markup + " end.</text:p>"), null);
+        var historical = "<text:p>" + leading + markup + " end.</text:p>";
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        using var source = Package(content, "", HistoricalBookmarkStyles);
+        using var source = StandaloneNoteBookmarkSource(kind, citation, SpacedDeletionAnchor, historical);
         await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(source,
             qualifies ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy, sink), path =>
         {
             using var zip = ZipFile.OpenRead(path);
             var note = Read(zip, "word/" + kind + "s.xml");
-            Assert.Equal(leading + "prefix scarletolive middle azureamber suffix end.",
-                string.Concat(note.Descendants(W + "delText").Select(run => run.Value)));
+            AssertStandaloneNoteDeletionText(note, leading + "prefix scarletolive middle azureamber suffix end.");
             if (!qualifies)
             {
-                Assert.Empty(note.Descendants(W + "bookmarkStart"));
-                Assert.Empty(note.Descendants(W + "bookmarkEnd"));
-                Assert.Equal(4, sink.Diagnostics.Count);
+                AssertStandaloneNoteBookmarkOmission(note, sink, 4);
                 return;
             }
             Assert.Empty(sink.Diagnostics);
@@ -2221,26 +2209,19 @@ public sealed class DocumentDeletionTests
         const string azure = "<text:span text:style-name='Blue'>azure</text:span>";
         const string copper = "<text:span text:style-name='Red'>copper</text:span>";
         const string zinc = "<text:span text:style-name='Green'>zinc</text:span>";
-        var pair = Bookmark("Outer", "prefix " + scarlet + Bookmark("Inner", olive + " middle " + azure) + " suffix");
-        var sibling = Bookmark("Separate", copper + (profile == "two-pairs" ? Bookmark("OtherInner", zinc) : zinc) + " tail");
+        var pair = BookmarkRange("Outer", "prefix " + scarlet + BookmarkRange("Inner", olive + " middle " + azure) + " suffix");
+        var sibling = BookmarkRange("Separate", copper + (profile == "two-pairs" ? BookmarkRange("OtherInner", zinc) : zinc) + " tail");
         var groups = profile == "nested-last"
             ? sibling + " between " + pair
             : pair + (profile == "touching" ? "" : " between ") + sibling;
         var historical = "<text:p>Cut " + groups + (profile == "final-edge" ? "" : " end.") + "</text:p>";
-        const string current = "<text:p>Before <text:change text:change-id='d'/> after</text:p>";
-        var body = "<text:p>Call" + TextDocumentNoteTests.Note(kind, citation, current, "") + " tail.</text:p>";
-        var content = Content(body, Deletion(historical), null);
         if (!qualifies)
         {
-            using var strict = Package(content, "", HistoricalBookmarkStyles);
-            var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
-            var error = await Assert.ThrowsAsync<ConversionException>(() =>
-                DocumentInsertionBoundaryTests.Convert(strict, UnsupportedContentHandling.Strict, strictSink));
-            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
-            Assert.Contains("no qualified history binding", Assert.Single(strictSink.Diagnostics).Message, StringComparison.Ordinal);
+            using var strict = StandaloneNoteBookmarkSource(kind, citation, SpacedDeletionAnchor, historical);
+            await AssertStandaloneNoteBookmarkRefusal(strict);
         }
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        using var source = Package(content, "", HistoricalBookmarkStyles);
+        using var source = StandaloneNoteBookmarkSource(kind, citation, SpacedDeletionAnchor, historical);
         await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(source,
             qualifies ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy, sink), path =>
         {
@@ -2251,12 +2232,10 @@ public sealed class DocumentDeletionTests
             var expectedGroups = profile == "nested-last" ? separateText + " between " + outerText
                 : outerText + (profile == "touching" ? "" : " between ") + separateText;
             var expectedText = "Cut " + expectedGroups + (profile == "final-edge" ? "" : " end.");
-            Assert.Equal(expectedText, string.Concat(note.Descendants(W + "delText").Select(run => run.Value)));
+            AssertStandaloneNoteDeletionText(note, expectedText);
             if (!qualifies)
             {
-                Assert.Empty(note.Descendants(W + "bookmarkStart"));
-                Assert.Empty(note.Descendants(W + "bookmarkEnd"));
-                Assert.Equal(profile == "two-pairs" ? 8 : 6, sink.Diagnostics.Count);
+                AssertStandaloneNoteBookmarkOmission(note, sink, profile == "two-pairs" ? 8 : 6);
                 return;
             }
             Assert.Empty(sink.Diagnostics);
@@ -2282,9 +2261,6 @@ public sealed class DocumentDeletionTests
                     .TakeWhile(element => element != end).Select(element => element.Value)));
             }
         });
-
-        static string Bookmark(string name, string text)
-            => $"<text:bookmark-start text:name='{name}'/>{text}<text:bookmark-end text:name='{name}'/>";
     }
 
     private static async Task AssertStandaloneNoteBookmark(string kind, string citation, string before, string after,
@@ -2321,18 +2297,12 @@ public sealed class DocumentDeletionTests
         };
         var historical = "<text:p>" + before + start + marked + end + after + "</text:p>";
         const string paragraph = "<text:p>Before <text:change text:change-id='d'/>after</text:p>";
-        var content = Content("<text:p>Call" + TextDocumentNoteTests.Note(kind, citation, paragraph, "") + " tail.</text:p>",
-            Deletion(historical), null);
         if (!qualifies)
         {
-            using var strict = Package(content, "", HistoricalBookmarkStyles);
-            var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
-            var error = await Assert.ThrowsAsync<ConversionException>(() =>
-                DocumentInsertionBoundaryTests.Convert(strict, UnsupportedContentHandling.Strict, strictSink));
-            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
-            Assert.Contains("no qualified history binding", Assert.Single(strictSink.Diagnostics).Message, StringComparison.Ordinal);
+            using var strict = StandaloneNoteBookmarkSource(kind, citation, paragraph, historical);
+            await AssertStandaloneNoteBookmarkRefusal(strict);
         }
-        using var source = Package(content, "", HistoricalBookmarkStyles);
+        using var source = StandaloneNoteBookmarkSource(kind, citation, paragraph, historical);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var policy = qualifies ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy;
         await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(source, policy, sink), path =>
@@ -2341,10 +2311,8 @@ public sealed class DocumentDeletionTests
             var note = Read(zip, "word/" + kind + "s.xml");
             if (!qualifies)
             {
-                Assert.Empty(note.Descendants(W + "bookmarkStart"));
-                Assert.Empty(note.Descendants(W + "bookmarkEnd"));
-                Assert.Equal(before + covered + after, string.Concat(note.Descendants(W + "delText").Select(run => run.Value)));
-                Assert.Equal(2, sink.Diagnostics.Count);
+                AssertStandaloneNoteDeletionText(note, before + covered + after);
+                AssertStandaloneNoteBookmarkOmission(note, sink, 2);
                 return;
             }
             var deletion = Assert.Single(note.Descendants(W + "del"));
@@ -2391,6 +2359,37 @@ public sealed class DocumentDeletionTests
                 return styleId;
             }
         });
+    }
+
+    private const string SpacedDeletionAnchor = "<text:p>Before <text:change text:change-id='d'/> after</text:p>";
+
+    private static MemoryStream StandaloneNoteBookmarkSource(string kind, string citation, string current, string historical)
+    {
+        var body = "<text:p>Call" + TextDocumentNoteTests.Note(kind, citation, current, "") + " tail.</text:p>";
+        return Package(Content(body, Deletion(historical), null), "", HistoricalBookmarkStyles);
+    }
+
+    private static string BookmarkRange(string name, string text)
+        => $"<text:bookmark-start text:name='{name}'/>{text}<text:bookmark-end text:name='{name}'/>";
+
+    private static async Task AssertStandaloneNoteBookmarkRefusal(Stream source)
+    {
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("no qualified history binding", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    private static void AssertStandaloneNoteDeletionText(XDocument note, string expected)
+        => Assert.Equal(expected, string.Concat(note.Descendants(W + "delText").Select(run => run.Value)));
+
+    private static void AssertStandaloneNoteBookmarkOmission(
+        XDocument note, SpreadsheetConversionTests.DiagnosticSink sink, int diagnosticCount)
+    {
+        Assert.Empty(note.Descendants(W + "bookmarkStart"));
+        Assert.Empty(note.Descendants(W + "bookmarkEnd"));
+        Assert.Equal(diagnosticCount, sink.Diagnostics.Count);
     }
 
     [Fact]
