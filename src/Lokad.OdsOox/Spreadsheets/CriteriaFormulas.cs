@@ -1025,7 +1025,9 @@ internal sealed partial class OpenFormula
     private readonly record struct CriteriaLiteral(string Number, string? Quoted)
     {
         public string Source => Quoted ?? Number;
-        public string Description => Quoted is null ? "numeric literal" : "quoted canonical integer";
+        public string Description => Quoted is null ? "numeric literal"
+            : Number.AsSpan().SequenceEqual(Quoted.AsSpan(1, Quoted.Length - 2))
+                ? "quoted canonical integer" : "quoted integer with an explicit sign or padding";
     }
 
     private CriteriaLiteral? ReadOrderedCriteriaLiteral((int Start, int End) argument, bool allowQuoted)
@@ -1037,15 +1039,16 @@ internal sealed partial class OpenFormula
             || token[0] != '"' || token[^1] != '"')
         { return null; }
 
-        // Cap the invariant integer spelling at Excel's 15 decimal digits.
-        // Decimal separators, leading zeroes, signs on zero and other text remain opaque.
+        // Keep the text spelling for exact matching and the native criterion.
+        // Normalize only the numeric operand within Excel's 15 decimal digits.
         var number = token.AsSpan(1, token.Length - 2);
-        var negative = number[0] == '-';
-        var digits = negative ? number[1..] : number;
-        if (digits.Length is 0 or > 15 || digits.IndexOfAnyExceptInRange('0', '9') >= 0
-            || digits[0] == '0' && (digits.Length != 1 || negative))
+        var digits = number[0] is '+' or '-' ? number[1..] : number;
+        if (digits.Length is 0 or > 15 || digits.IndexOfAnyExceptInRange('0', '9') >= 0)
         { return null; }
-        return new(number.ToString(), token);
+        var magnitude = digits.TrimStart('0');
+        var numeric = magnitude.IsEmpty ? "0"
+            : number[0] == '-' ? string.Concat("-", magnitude) : magnitude.ToString();
+        return new(numeric, token);
     }
 
     private static string MatchQuotedNumericCriterion(string range, string quoted, string numericMatch)

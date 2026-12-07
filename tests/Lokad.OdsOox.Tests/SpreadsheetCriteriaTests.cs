@@ -380,7 +380,11 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         """COUNTIFS('Left keys'!D5:F7,">="&N('Order limits'!H2),'Right keys'!B9:D11,"1")""", "EXACT(")]
     [InlineData("""SUMIFS(['Values'.G5:.I7];['Right keys'.B9:.D11];"-1";['Left keys'.D5:.F7];"<"&N(['Order limits'.H2]))""",
         """SUMIFS('Values'!G5:I7,'Right keys'!B9:D11,"-1",'Left keys'!D5:F7,"<"&N('Order limits'!H2))""", "EXACT(")]
-    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];"01")""", null, null)]
+    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];"01")""",
+        """COUNTIFS('Left keys'!D5:F7,">="&N('Order limits'!H2),'Right keys'!B9:D11,"01")""", "--EXACT(")]
+    [InlineData("""SUMIFS(['Values'.G5:.I7];['Right keys'.B9:.C11];"+1";['Left keys'.D5:.F7];"<"&N(['Order limits'.H2]))""",
+        """SUMIFS('Values'!G5:I7,'Right keys'!B9:C11,"+1",'Left keys'!D5:F7,"<"&N('Order limits'!H2))""", "--EXACT(")]
+    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];"-")""", null, null)]
     [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];1;['Right keys'.B9:.D11];1)""", null, null)]
     public async Task CalcKeepsOrderedThresholdAndLiteralLiveAcrossAlignedAreas(string source, string? native, string? reducer)
     {
@@ -404,7 +408,12 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
             return;
         }
 
-        var expectedLiteral = reducer == "EXACT(" ? "quoted canonical integer" : "numeric literal";
+        var expectedLiteral = reducer switch
+        {
+            "EXACT(" => "quoted canonical integer",
+            "--EXACT(" => "quoted integer with an explicit sign or padding",
+            _ => "numeric literal"
+        };
         Assert.Contains($"retains one live ordered criterion and a {expectedLiteral}", message);
         var formula = Assert.IsType<XElement>(result.Element(S + "f"));
         Assert.Equal("array", (string?)formula.Attribute("t"));
@@ -454,7 +463,9 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("COUNTIFS", null, 1, "D11", "\"1\"", false, "SUM(_xlfn.MAP(")]
     [InlineData("AVERAGEIFS", "G5:.I7", 0, "C11", "\"-1\"", false, "_xlfn.REDUCE(")]
     [InlineData("COUNTIFS", null, 2, "D11", "\"9007199254740993\"", false, null)]
-    [InlineData("COUNTIFS", null, 2, "D11", "\"-0\"", false, null)]
+    [InlineData("COUNTIFS", null, 2, "D11", "\"-0\"", false, "SUM(_xlfn.MAP(")]
+    [InlineData("AVERAGEIFS", "G5:.I7", 1, "C11", "\"-001\"", false, "_xlfn.REDUCE(")]
+    [InlineData("COUNTIFS", null, 2, "D11", "\"0000000000000001\"", false, null)]
     [InlineData("AVERAGEIFS", "G5:.I7", 2, "D11", "1", true, null)]
     public async Task CalcKeepsTwoOrderedThresholdsAndOneNumericLiteralLiveAcrossAlignedAreas(
         string name, string? values, int literalIndex, string literalEnd, string literal, bool nested, string? reduction)
@@ -494,7 +505,9 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         }
 
         var quoted = literal[0] == '"';
-        var expectedLiteral = quoted ? "quoted canonical integer" : "numeric literal";
+        var expectedLiteral = literal is "\"-0\"" or "\"-001\""
+            ? "quoted integer with an explicit sign or padding"
+            : quoted ? "quoted canonical integer" : "numeric literal";
         Assert.Contains($"retains two live ordered criteria and a {expectedLiteral}", message);
         var formula = Assert.IsType<XElement>(result.Element(S + "f"));
         Assert.Equal("array", (string?)formula.Attribute("t"));
