@@ -2299,7 +2299,10 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData(3, "dense", true)]
     [InlineData(2, "area-blank", true)]
     [InlineData(2, "line-blank", true)]
-    [InlineData(2, "two-blanks", false)]
+    [InlineData(2, "two-blanks", true)]
+    [InlineData(2, "all-role-interior-blank", true)]
+    [InlineData(2, "edge-blank", false)]
+    [InlineData(2, "untyped-interior-blank", false)]
     [InlineData(2, "fixed-axis", false)]
     [InlineData(2, "legend", false)]
     [InlineData(2, "right-legend", true)]
@@ -2343,7 +2346,9 @@ public sealed class SpreadsheetChartLocalDataTests
             or "positive-floor-both-crossings-painted-right" or "positive-floor-category-crossing-auto-major-bottom";
         var automaticLegend = paintedLegend || profile is "right-legend" or "wide-bottom-legend" or "area-blank-right-legend"
             or "high-bottom-legend" or "fixed-axis-right-legend";
-        var areaBlank = profile is "area-blank" or "area-blank-right-legend" or "area-blank-painted-right-legend";
+        var areaBlank = profile is "area-blank" or "area-blank-right-legend" or "area-blank-painted-right-legend"
+            or "two-blanks" or "all-role-interior-blank";
+        var lineBlank = profile is "line-blank" or "two-blanks" or "all-role-interior-blank";
         var translucentBottomLegend = profile is "translucent-bottom-legend" or "zero-based-scale-translucent-bottom"
             or "zero-based-scale-automatic-major-translucent-bottom" or "positive-floor-translucent-bottom"
             or "positive-floor-automatic-major-translucent-bottom" or "positive-floor-category-crossing-auto-major-bottom";
@@ -2454,17 +2459,20 @@ public sealed class SpreadsheetChartLocalDataTests
                     new XElement(Text + "p", isLine ? "Separate target" : "Reserve")));
                 for (var point = 1; point < rows.Length; point++)
                 {
-                    var value = isLine && point == 2 && profile is "line-blank" or "two-blanks" ? "NaN"
+                    var value = isLine && point == 2 && lineBlank ? "NaN"
                         : (point, isLine) switch { (1, true) => "43", (2, true) => "-4", (3, true) => "61", (2, false) => "-7", _ => "19" };
                     rows[point].Add(new XElement(Table + "table-cell", new XAttribute(Office + "value-type", "float"),
                         new XAttribute(Office + "value", value), new XElement(Text + "p", value)));
                 }
             }
-            if (areaBlank || profile == "two-blanks")
+            if (areaBlank) { SetBlank(rows[2].Elements(Table + "table-cell").ElementAt(2)); }
+            if (profile == "all-role-interior-blank") { SetBlank(rows[2].Elements(Table + "table-cell").ElementAt(1)); }
+            if (profile == "edge-blank") { SetBlank(rows[1].Elements(Table + "table-cell").ElementAt(1)); }
+            if (profile == "untyped-interior-blank")
             {
-                var blank = rows[2].Elements(Table + "table-cell").ElementAt(2);
-                blank.SetAttributeValue(Office + "value", "NaN");
-                Assert.Single(blank.Elements(Text + "p")).Value = "NaN";
+                var blank = rows[2].Elements(Table + "table-cell").ElementAt(1);
+                blank.RemoveAttributes();
+                blank.RemoveNodes();
             }
             SpreadsheetChartTests.Write(zip, Part, part);
         }
@@ -2552,16 +2560,27 @@ public sealed class SpreadsheetChartLocalDataTests
             : new[] { "Planned", "Actual", "Reserve", "Separate target" },
             roles.Select(s => s.Element(C + "tx")?.Element(C + "v")?.Value));
         Assert.All(roles, s => Assert.Equal(new[] { "Q1", "Edited quarter", "Q3" }, Points(s, "strLit")));
-        Assert.Equal(new[] { "10", "72", "15" }, Points(bands[0], "numLit"));
-        Assert.Equal(areaBlank ? new[] { "8", "14" } : new[] { "8", "13", "14" }, Points(bands[1], "numLit"));
-        if (areaCount == 3) { Assert.Equal(new[] { "19", "-7", "19" }, Points(bands[2], "numLit")); }
-        Assert.Equal(profile == "line-blank" ? new[] { "43", "61" } : new[] { "43", "-4", "61" }, Points(lineSeries, "numLit"));
-        var blankOwner = areaBlank ? bands[1] : lineSeries;
-        var literals = Assert.Single(blankOwner.Descendants(C + "numLit"));
-        Assert.Equal("3", (string?)Assert.Single(literals.Elements(C + "ptCount")).Attribute("val"));
-        Assert.Equal(areaBlank || profile == "line-blank" ? new[] { "0", "2" } : new[] { "0", "1", "2" },
-            literals.Elements(C + "pt").Select(point => (string?)point.Attribute("idx")));
+        AssertValues(bands[0], "10", profile == "all-role-interior-blank" ? null : "72", "15");
+        AssertValues(bands[1], "8", areaBlank ? null : "13", "14");
+        if (areaCount == 3) { AssertValues(bands[2], "19", "-7", "19"); }
+        AssertValues(lineSeries, "43", lineBlank ? null : "-4", "61");
         Assert.Equal(0, budget.Current);
+
+        static void SetBlank(XElement cell)
+        {
+            cell.SetAttributeValue(Office + "value", "NaN");
+            Assert.Single(cell.Elements(Text + "p")).Value = "NaN";
+        }
+
+        static void AssertValues(XElement series, params string?[] values)
+        {
+            var literals = Assert.Single(series.Descendants(C + "numLit"));
+            Assert.Equal("3", (string?)Assert.Single(literals.Elements(C + "ptCount")).Attribute("val"));
+            var points = literals.Elements(C + "pt");
+            Assert.Equal(values.Select((value, index) => (value, index)).Where(p => p.value is not null).Select(p => p.index),
+                points.Select(p => (int)p.Attribute("idx")!));
+            Assert.Equal(values.OfType<string>(), points.Select(p => p.Element(C + "v")?.Value));
+        }
 
         static void AssertCrossing(XElement axis, string expected)
         {
