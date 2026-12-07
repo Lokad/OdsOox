@@ -226,14 +226,15 @@ internal sealed partial class SpreadsheetValidations
             && first.Row != second.Row
             && (first.Row < 0 && second.Row < 0 || first.Row > 0 && second.Row > 0);
 
-    public bool IsCalc1904SameSideDateInclusion(ValidationCondition condition)
+    public (OpenFormula.LocalValidationBase Origin, int FirstOffset, int SecondOffset)? Calc1904SameSideDateInclusion(ValidationCondition condition)
         => calcProducer && formulas.Date1904 && !formulas.UsesR1C1StringReferences
-            && condition is { Type: "date", Operator: "between", GroupedTemporalOrigin: not null,
+            && condition is { Type: "date", Operator: "between", GroupedTemporalOrigin: { } origin,
                 First: LocalValidationOperand first, Second: LocalValidationOperand second }
-            && IsSameSideRowTemporalPair(first.Offset, second.Offset);
+            && IsSameSideRowTemporalPair(first.Offset, second.Offset)
+                ? (origin, first.Offset.Column, second.Offset.Column) : null;
 
     public (string Lower, string Upper)? GroupedTemporalBounds(ValidationCondition condition, ValidationRange binding,
-        string sheet, string blankBound, IReadOnlyList<ValidationRange>? authoredBindings, out string? warning)
+        string sheet, string blankBound, out string? warning)
     {
         warning = null;
         if (condition is not { GroupedTemporalOrigin: { } origin, First: LocalValidationOperand first, Second: LocalValidationOperand second }
@@ -274,19 +275,6 @@ internal sealed partial class SpreadsheetValidations
             var secondColumn = second.Offset.Column;
             var singleColumnOpposed = condition.Operator == "notBetween" && binding.FirstRow < binding.LastRow
                 && AreOpposedSameRowBounds(first.Offset, second.Offset);
-            if (horizontalSameSideDate1904 && condition.Operator == "between" && authoredBindings is not null)
-            {
-                // A formatting split can leave other recipients of this authored rule outside the emitted group.
-                foreach (var other in authoredBindings)
-                {
-                    context.CancellationToken.ThrowIfCancellationRequested();
-                    if (other != binding && other.FirstRow <= binding.LastRow && other.LastRow >= binding.FirstRow
-                        && (OverlapsBound(other, firstColumn) || OverlapsBound(other, secondColumn))) { return null; }
-                }
-            }
-
-            bool OverlapsBound(ValidationRange other, int offset)
-                => other.FirstColumn <= binding.LastColumn + offset && other.LastColumn >= binding.FirstColumn + offset;
             // Each translated bound stays outside the group and the other bound band.
             if (width == 0 && !singleColumnOpposed || Math.Abs(firstColumn) <= width || Math.Abs(secondColumn) <= width
                 || secondColumn - firstColumn <= width) { return null; }

@@ -1839,6 +1839,43 @@ public sealed class TemporalValidationTests
         Assert.All(validations.SelectMany(v => v.Elements()), formula => Assert.Contains("INDEX(", formula.Value, StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Native1904DateInclusionChecksTheFullRowExtentOfSameSheetFragments(bool siblingReachesOrigin)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        const string sibling = """<table:table-cell table:content-validation-name="Interval"/>""";
+        const string origin = """
+            <table:table-cell table:number-columns-repeated="9"/>
+            <table:table-cell table:number-columns-repeated="2" table:content-validation-name="Interval"/>
+            """;
+        var rule = Rule("Interval", "date", "-is-between([.L6],[.P6])", "false", "Entry.J6");
+        var earlier = """<table:table-row table:number-rows-repeated="4"/><table:table-row><table:table-cell table:number-columns-repeated="11"/>"""
+            + sibling + "</table:table-row>";
+        var entry = SpreadsheetValidationTests.Table(earlier + "<table:table-row>" + origin
+            + (siblingReachesOrigin ? sibling : "") + "</table:table-row>");
+        var other = SpreadsheetValidationTests.Table("""<table:table-row table:number-rows-repeated="5"/><table:table-row>"""
+            + origin + sibling + "</table:table-row>").Replace("table:name=\"Entry\"", "table:name=\"Other\"", StringComparison.Ordinal);
+        using var source = SpreadsheetStyleTests.Package("", "", epoch + $"<table:content-validations>{rule}</table:content-validations>"
+            + entry + other);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(!siblingReachesOrigin, sink.Diagnostics.Any(d => d.Sheet == "Entry" && d.Cell == "J6"));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var entryBindings = SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation").ToArray();
+        Assert.Equal([siblingReachesOrigin ? "L5:L6" : "L5", "J6:K6"], entryBindings.Select(v => (string?)v.Attribute("sqref")));
+        Assert.All(entryBindings[1].Elements(), formula =>
+            Assert.Equal(!siblingReachesOrigin, formula.Value.Contains("_OdsOox.T", StringComparison.Ordinal)));
+        var otherBindings = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet2.xml").Descendants(ns + "dataValidation");
+        Assert.Equal(["J6:K6", "L6"], otherBindings.Select(v => (string?)v.Attribute("sqref")));
+        Assert.All(otherBindings.SelectMany(v => v.Elements()), formula => Assert.Contains("INDEX(", formula.Value, StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task Native1904WorkbookKeepsGroupedTimeBoundsOnTheirExistingTracker()
     {

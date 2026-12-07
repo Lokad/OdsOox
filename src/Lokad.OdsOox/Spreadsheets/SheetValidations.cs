@@ -29,7 +29,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         var key = (column, column + columns - 1, rule);
         var range = new ValidationRange(column, key.Item2, row, row + rows - 1, rule);
         if (!definitions.CanBind(condition, range)) { return; }
-        hasCalc1904DateInclusions = hasCalc1904DateInclusions || definitions.IsCalc1904SameSideDateInclusion(condition);
+        hasCalc1904DateInclusions = hasCalc1904DateInclusions || definitions.Calc1904SameSideDateInclusion(condition).HasValue;
         // The displayed-list deletion conflict is specific to bands following the caller's row.
         hasHiddenCallerRowBand = hasHiddenCallerRowBand || condition.First is ReferencedValidationOperand
             { Source: ReferencedValidationSource { HiddenCallerBand: not null, ListRange: { IsCallerRowBand: true } } };
@@ -50,34 +50,20 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
     public async Task WriteAsync(XmlWriter writer, string sheet, bool automaticCalculation)
     {
         if (ranges.Count == 0) { return; }
-        var dateBindingCount = 0;
+        var checkDateInclusions = automaticCalculation && hasCalc1904DateInclusions;
+        var dateOriginCount = 0;
         var shownCount = 0;
-        if (hasCalc1904DateInclusions || hasHiddenCallerRowBand)
+        if (checkDateInclusions || hasHiddenCallerRowBand)
         {
             foreach (var range in ranges)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                if (hasCalc1904DateInclusions && range.Rule.Condition is { } condition
-                    && definitions.IsCalc1904SameSideDateInclusion(condition)) { dateBindingCount++; }
+                if (checkDateInclusions && DateInclusionOrigin(range, sheet).HasValue) { dateOriginCount++; }
                 if (hasHiddenCallerRowBand && ShownCallerRowBand(range) is not null) { shownCount++; }
             }
         }
-        using var dateBindingScratch = dateBindingCount == 0 ? null : context.Reserve(budget, checked(128 + 192L * dateBindingCount));
-        Dictionary<ValidationRule, List<ValidationRange>>? dateBindings = null;
-        if (dateBindingCount != 0)
-        {
-            dateBindings = [];
-            foreach (var range in ranges)
-            {
-                context.CancellationToken.ThrowIfCancellationRequested();
-                if (range.Rule.Condition is not { } condition || !definitions.IsCalc1904SameSideDateInclusion(condition)) { continue; }
-                if (!dateBindings.TryGetValue(range.Rule, out var authored))
-                {
-                    dateBindings.Add(range.Rule, authored = []);
-                }
-                authored.Add(range);
-            }
-        }
+        using var dateBindingScratch = dateOriginCount == 0 ? null : context.Reserve(budget, checked(128 + 192L * dateOriginCount));
+        var dateOrigins = dateOriginCount == 0 ? null : PrepareDateInclusionOrigins(sheet, dateOriginCount);
         using var bandScratch = shownCount == 0 ? null : context.Reserve(budget, checked(128 + 128L * shownCount));
         HashSet<ValidationListRange>? shownBands = null;
         if (shownCount > 0)
@@ -92,7 +78,11 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         if (!hasProjectedLists)
         {
             await StartListAsync(writer, ranges.Count, false).ConfigureAwait(false);
-            foreach (var range in ranges) { await WriteRuleAsync(writer, new(range, null), sheet, automaticCalculation, shownBands, dateBindings?.GetValueOrDefault(range.Rule)).ConfigureAwait(false); }
+            foreach (var range in ranges)
+            {
+                await WriteRuleAsync(writer, new(range, null), sheet, automaticCalculation,
+                    shownBands, HasDateInclusionConflict(range)).ConfigureAwait(false);
+            }
         }
         else
         {
@@ -105,11 +95,54 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             await StartListAsync(writer, bindings.Count - extendedCount, false).ConfigureAwait(false);
             foreach (var binding in bindings)
             {
-                if (!binding.UsesExtendedList) { await WriteRuleAsync(writer, binding, sheet, automaticCalculation, shownBands, dateBindings?.GetValueOrDefault(binding.Range.Rule)).ConfigureAwait(false); }
+                if (!binding.UsesExtendedList)
+                {
+                    await WriteRuleAsync(writer, binding, sheet, automaticCalculation,
+                        shownBands, HasDateInclusionConflict(binding.Range)).ConfigureAwait(false);
+                }
             }
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         if (extendedCount == 0) { ReleasePrepared(); }
+
+        bool HasDateInclusionConflict(ValidationRange range)
+            => dateOrigins is not null && dateOrigins.TryGetValue(range.Rule, out var origin) && origin is null;
+    }
+
+    private DateInclusionBand? DateInclusionOrigin(ValidationRange range, string sheet)
+        => range.Rule.Condition is { } condition
+            && definitions.Calc1904SameSideDateInclusion(condition) is { } date
+            && date.Origin.Row == range.FirstRow && date.Origin.Column == range.FirstColumn
+            && date.Origin.Sheet.Equals(sheet, StringComparison.OrdinalIgnoreCase)
+                ? new(range, date.FirstOffset, date.SecondOffset) : null;
+
+    private Dictionary<ValidationRule, DateInclusionBand?> PrepareDateInclusionOrigins(string sheet, int count)
+    {
+        var origins = new Dictionary<ValidationRule, DateInclusionBand?>(count);
+        foreach (var range in ranges)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (DateInclusionOrigin(range, sheet) is { } origin) { origins.Add(range.Rule, origin); }
+        }
+        // A formatting split can leave other recipients of a rule outside its origin fragment.
+        // Compare each fragment with that origin once. A null value records a conflict.
+        foreach (var range in ranges)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (origins.TryGetValue(range.Rule, out var origin) && origin is { } band && band.Overlaps(range))
+            { origins[range.Rule] = null; }
+        }
+        return origins;
+    }
+
+    private readonly record struct DateInclusionBand(ValidationRange Origin, int FirstOffset, int SecondOffset)
+    {
+        public bool Overlaps(ValidationRange range)
+            => range != Origin && range.FirstRow <= Origin.LastRow && range.LastRow >= Origin.FirstRow
+                && (Overlaps(range, FirstOffset) || Overlaps(range, SecondOffset));
+
+        private bool Overlaps(ValidationRange range, int offset)
+            => range.FirstColumn <= Origin.LastColumn + offset && range.LastColumn >= Origin.FirstColumn + offset;
     }
 
     public async Task WriteExtendedAsync(XmlWriter writer, string sheet)
@@ -123,7 +156,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         await StartListAsync(writer, extendedCount, true).ConfigureAwait(false);
         foreach (var binding in bindings)
         {
-            if (binding.UsesExtendedList) { await WriteRuleAsync(writer, binding, sheet, false, null, null).ConfigureAwait(false); }
+            if (binding.UsesExtendedList) { await WriteRuleAsync(writer, binding, sheet, false, null, false).ConfigureAwait(false); }
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -202,7 +235,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             ? band : null;
 
     private async Task WriteRuleAsync(XmlWriter writer, BoundValidation binding, string sheet, bool automaticCalculation,
-        HashSet<ValidationListRange>? shownBands, IReadOnlyList<ValidationRange>? dateInclusionBindings)
+        HashSet<ValidationListRange>? shownBands, bool dateInclusionConflict)
     {
         var range = binding.Range;
         var extended = binding.UsesExtendedList;
@@ -302,8 +335,8 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         }
         string? groupedTemporalWarning = null;
         var groupedTemporal = directTime ?? fixedTimeInterval ?? recipientTemporal?.SortedBounds ?? mixedAxisTime
-            ?? (recipientTemporal is null && automaticCalculation && condition.GroupedTemporalOrigin is not null
-                ? definitions.GroupedTemporalBounds(condition, range, sheet, blankBound, dateInclusionBindings, out groupedTemporalWarning) : null);
+            ?? (recipientTemporal is null && automaticCalculation && !dateInclusionConflict && condition.GroupedTemporalOrigin is not null
+                ? definitions.GroupedTemporalBounds(condition, range, sheet, blankBound, out groupedTemporalWarning) : null);
         if (groupedTemporalWarning is not null)
         {
             var previous = context.Cell;
