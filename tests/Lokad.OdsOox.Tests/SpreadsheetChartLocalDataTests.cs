@@ -2108,7 +2108,11 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("line-last-blank", true)]
     [InlineData("line-two-blanks", true)]
     [InlineData("line-first-and-last-blank", true)]
-    [InlineData("line-empty", false)]
+    [InlineData("line-empty", true)]
+    [InlineData("area-empty", true)]
+    [InlineData("area-empty-sparse-line", true)]
+    [InlineData("both-empty", false)]
+    [InlineData("area-empty-untyped", false)]
     [InlineData("fixed-axis", false)]
     [InlineData("legend", false)]
     [InlineData("right-legend", true)]
@@ -2177,28 +2181,47 @@ public sealed class SpreadsheetChartLocalDataTests
                 legendStyle.Remove();
             }
             if (typedLineBlank || profile is "line-zero" or "line-blank" or "area-blank"
-                or "line-first-blank" or "line-last-blank" or "line-two-blanks" or "line-first-and-last-blank" or "line-empty")
+                or "line-first-blank" or "line-last-blank" or "line-two-blanks" or "line-first-and-last-blank"
+                or "line-empty" or "area-empty" or "area-empty-sparse-line" or "both-empty" or "area-empty-untyped")
             {
                 var table = Assert.Single(part.Descendants(Table + "table"));
                 var rows = table.Descendants(Table + "table-row").ToArray();
-                var point = profile switch { "line-first-blank" or "line-first-and-last-blank" => 1, "line-last-blank" => 3, _ => 2 };
-                var cell = rows[point].Elements(Table + "table-cell").ElementAt(profile == "area-blank" ? 1 : 2);
-                if (profile == "line-blank") { cell.ReplaceWith(new XElement(Table + "table-cell")); }
-                else { WriteNumeric(cell, profile == "line-zero" ? "0" : "NaN"); }
-                if (profile is "line-first-and-last-blank" or "line-empty")
+                if (profile is "area-empty" or "area-empty-sparse-line" or "both-empty" or "area-empty-untyped")
                 {
-                    WriteNumeric(rows[3].Elements(Table + "table-cell").ElementAt(2), "NaN");
-                    if (profile == "line-empty") { WriteNumeric(rows[1].Elements(Table + "table-cell").ElementAt(2), "NaN"); }
+                    foreach (var row in rows.Skip(1))
+                    {
+                        var area = row.Elements(Table + "table-cell").ElementAt(1);
+                        if (profile == "area-empty-untyped") { area.ReplaceWith(new XElement(Table + "table-cell")); }
+                        else { WriteNumeric(area, "NaN"); }
+                        if (profile == "both-empty") { WriteNumeric(row.Elements(Table + "table-cell").ElementAt(2), "NaN"); }
+                    }
+                    if (profile == "area-empty-sparse-line")
+                    {
+                        WriteNumeric(rows[1].Elements(Table + "table-cell").ElementAt(2), "NaN");
+                        WriteNumeric(rows[3].Elements(Table + "table-cell").ElementAt(2), "NaN");
+                    }
                 }
-                if (profile == "line-two-blanks")
+                else
                 {
-                    rows[^1].AddAfterSelf(new XElement(rows[^1]));
-                    Assert.Single(plot.Descendants(OdfChart + "categories"))
-                        .SetAttributeValue(Table + "cell-range-address", "local-table.A2:.A5");
-                    var series = plot.Elements(OdfChart + "series").ToArray();
-                    series[0].SetAttributeValue(OdfChart + "values-cell-range-address", "local-table.B2:.B5");
-                    series[1].SetAttributeValue(OdfChart + "values-cell-range-address", "local-table.C2:.C5");
-                    WriteNumeric(rows[3].Elements(Table + "table-cell").ElementAt(2), "NaN");
+                    var point = profile switch { "line-first-blank" or "line-first-and-last-blank" => 1, "line-last-blank" => 3, _ => 2 };
+                    var cell = rows[point].Elements(Table + "table-cell").ElementAt(profile == "area-blank" ? 1 : 2);
+                    if (profile == "line-blank") { cell.ReplaceWith(new XElement(Table + "table-cell")); }
+                    else { WriteNumeric(cell, profile == "line-zero" ? "0" : "NaN"); }
+                    if (profile is "line-first-and-last-blank" or "line-empty")
+                    {
+                        WriteNumeric(rows[3].Elements(Table + "table-cell").ElementAt(2), "NaN");
+                        if (profile == "line-empty") { WriteNumeric(rows[1].Elements(Table + "table-cell").ElementAt(2), "NaN"); }
+                    }
+                    if (profile == "line-two-blanks")
+                    {
+                        rows[^1].AddAfterSelf(new XElement(rows[^1]));
+                        Assert.Single(plot.Descendants(OdfChart + "categories"))
+                            .SetAttributeValue(Table + "cell-range-address", "local-table.A2:.A5");
+                        var series = plot.Elements(OdfChart + "series").ToArray();
+                        series[0].SetAttributeValue(OdfChart + "values-cell-range-address", "local-table.B2:.B5");
+                        series[1].SetAttributeValue(OdfChart + "values-cell-range-address", "local-table.C2:.C5");
+                        WriteNumeric(rows[3].Elements(Table + "table-cell").ElementAt(2), "NaN");
+                    }
                 }
             }
 
@@ -2271,13 +2294,23 @@ public sealed class SpreadsheetChartLocalDataTests
             string[] categories = fourPoints ? ["Q1", "Edited quarter", "Q3", "Q3"] : ["Q1", "Edited quarter", "Q3"];
             Assert.Equal(categories, Points(areaSeries, "strLit"));
             Assert.Equal(categories, Points(lineSeries, "strLit"));
-            Assert.Equal(fourPoints ? ["10", "72", "15", "15"] : new[] { "10", "72", "15" }, Points(areaSeries, "numLit"));
+            if (profile is "area-empty" or "area-empty-sparse-line")
+            {
+                var areaValues = Assert.Single(areaSeries.Descendants(C + "numLit"));
+                Assert.Equal("3", (string?)Assert.Single(areaValues.Elements(C + "ptCount")).Attribute("val"));
+                Assert.Empty(areaValues.Elements(C + "pt"));
+            }
+            else
+            {
+                Assert.Equal(fourPoints ? ["10", "72", "15", "15"] : new[] { "10", "72", "15" }, Points(areaSeries, "numLit"));
+            }
             var expected = profile switch
             {
                 "typed-line-blank" or "typed-line-blank-right-legend" or "line-two-blanks" => new[] { "8", "14" },
                 "line-first-blank" => new[] { "13", "14" },
                 "line-last-blank" => new[] { "8", "13" },
-                "line-first-and-last-blank" => new[] { "13" },
+                "line-first-and-last-blank" or "area-empty-sparse-line" => new[] { "13" },
+                "line-empty" => [],
                 "line-zero" => new[] { "8", "0", "14" },
                 _ => new[] { "8", "13", "14" }
             };
@@ -2289,7 +2322,8 @@ public sealed class SpreadsheetChartLocalDataTests
                 "line-first-blank" => new[] { "1", "2" },
                 "line-last-blank" => new[] { "0", "1" },
                 "line-two-blanks" => new[] { "0", "3" },
-                "line-first-and-last-blank" => new[] { "1" },
+                "line-first-and-last-blank" or "area-empty-sparse-line" => new[] { "1" },
+                "line-empty" => [],
                 _ => typedLineBlank ? new[] { "0", "2" } : new[] { "0", "1", "2" }
             };
             Assert.Equal(indices, literals.Elements(C + "pt").Select(point => (string?)point.Attribute("idx")));
