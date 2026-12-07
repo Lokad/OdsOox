@@ -1101,8 +1101,13 @@ blank or occupied test over bounded direct multi-cell areas. `""` and `"="` matc
 
 Single-cell matrices with these thresholds also accept case-sensitive regex substrings
 such as `(?-i:cat)` over `IF(ISTEXT(range);range;"")`, with identical references and
-bounded direct areas. A one-cell text range requires explicit endpoints with matching anchors,
-including fixed rows or columns. Unequal areas recover when row and column counts align. Regex bodies use
+bounded direct areas. One-cell text ranges require explicit endpoints with matching anchors.
+A bare text projection gives Calc's invalid-range error or Excel's `#VALUE!` when the cell is
+blank or nontext, unless a later ordered threshold supplies an error. If a later criteria
+range is deleted while the bare cell is nontext, Calc can report a reference error before
+reopening while Excel uses `#VALUE!`. Empty text from a formula counts as text. Bare
+companion references keep caches. Unequal areas recover when
+row and column counts align. Regex bodies use
 1–32 ASCII letters, digits, spaces, hyphens or underscores. Wildcard mode accepts literal
 substrings between stars, such as `*20~**`, with at least one ASCII digit and at most 32 characters after
 decoding `~*`, `~?` and `~~`. Spaces, hyphens and underscores are allowed. Other

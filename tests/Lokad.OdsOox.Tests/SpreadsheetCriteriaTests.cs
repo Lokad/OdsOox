@@ -649,16 +649,24 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("A2:.A2", "D2:.D2", "C3:.C3", false, "20*")]
     [InlineData("A2:.A2", "D2:.D2", "C3:.C3", true, "20*")]
     [InlineData("A2:.A2", "D2:.D3", "C3:.C4", false, "20*")]
-    [InlineData("A2", "D2:.D2", "C3:.C3", false, null)]
+    [InlineData("A2", "D2:.D2", "C3:.C3", false, "20*")]
+    [InlineData("A2", "D2:.D3", "C3:.C4", false, "20*")]
     [InlineData("A2:.A2", "D2", "C3:.C3", false, null)]
     [InlineData("$A$2:.$A$2", "D2:.D2", "C3:.C3", false, "20*")]
     [InlineData("$A2:.$A2", "D2:.D2", "C3:.C3", false, "20*")]
     [InlineData("$A$2:.$A$2", "$D$2:.$D$2", "$C$3:.$C$3", false, "20*")]
-    [InlineData("$A$2", "D2:.D2", "C3:.C3", false, null)]
+    [InlineData("$A$2", "D2:.D2", "C3:.C3", false, "20*")]
     [InlineData("$A$2:.A2", "D2:.D2", "C3:.C3", false, null)]
     public Task CalcTypedPartialTextDistinguishesExplicitSingletonFromBareCell(string textArea, string lower,
         string upper, bool parenthesized, string? literal)
         => AssertCalcTypedPartialTextWithTwoThresholds("COUNTIFS", null, 2, textArea, lower, upper, "*20~**", matrix: true, parenthesized, literal);
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public Task CalcBareTextProjectionReportsLaterDeletedRangeErrorDifference(int position)
+        => AssertCalcTypedPartialTextWithTwoThresholds("COUNTIFS", null, position, "A2", "D2:.D2", "C3:.C3",
+            "*20~**", matrix: true, parenthesized: false, "20*");
 
     private static async Task AssertCalcTypedPartialTextWithTwoThresholds(string function, string? values,
         int position, string textArea, string lower, string upper, string pattern, bool matrix, bool parenthesized, string? literal)
@@ -686,14 +694,31 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.NotNull(translated);
         var singletonTextRange = textArea switch
         {
-            "A2:.A2" => "A2",
-            "$A$2:.$A$2" => "$A$2",
+            "A2" or "A2:.A2" => "A2",
+            "$A$2" or "$A$2:.$A$2" => "$A$2",
             "$A2:.$A2" => "$A2",
             _ => null
         };
         var textRange = singletonTextRange ?? textArea.Replace(":.", ":", StringComparison.Ordinal);
         var marker = $"IF(ISNUMBER(FIND(\"{literal}\",T({textRange}))),\"x\",\"\")";
-        if (singletonTextRange is not null)
+        if (textArea is "A2" or "$A$2")
+        {
+            if (position == 2)
+            {
+                Assert.StartsWith($"IF(ISTEXT({textRange}),", translated.Value);
+                Assert.EndsWith($$""",COUNTIF(IF(ISTEXT({{textRange}}),_xlfn.HSTACK(0),0),0),VALUE("x")))""", translated.Value);
+                Assert.DoesNotContain(diagnostics, diagnostic =>
+                    diagnostic.Message.Contains("a deleted later criteria range", StringComparison.Ordinal));
+            }
+            else
+            {
+                Assert.Contains($"COUNTIFS(IF(ISTEXT({textRange}),_xlfn.HSTACK(0),0),0,", translated.Value);
+                Assert.Contains(diagnostics, diagnostic => diagnostic.Message.Contains(
+                    "Excel can show #VALUE! while Calc reports a reference error before reopening", StringComparison.Ordinal));
+            }
+            Assert.Contains($"IF(ISREF({textRange}),_xlfn.HSTACK({marker}),0),\"x\"", translated.Value);
+        }
+        else if (singletonTextRange is not null)
         {
             Assert.Contains($"IF(ISREF({textRange}),_xlfn.HSTACK({marker}),0),\"x\"", translated.Value);
             Assert.DoesNotContain($"{textRange}:{textRange}", translated.Value);

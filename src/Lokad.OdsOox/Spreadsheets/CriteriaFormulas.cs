@@ -503,7 +503,7 @@ internal sealed partial class OpenFormula
         var reduction = count && columns
             ? CompileMixedLiveNumericCount(exactRange, exact.Input, orderedRange, ordered)
             : CompileMixedLiveNumericReduction(call.Name, basis, exactRange, exact.Input, quoted: null, CriteriaPresence.None,
-                textNeedle: null, orderedRange, ordered, bounds, compactBindings, shortNames: false, initiallyUnequal: false);
+                textNeedle: null, orderedRange, ordered, bounds, compactBindings, shortNames: false, initiallyUnequal: false, singleTextCell: false);
         var size = $"ROWS({firstRange})=ROWS({secondRange})";
         if (!columns)
         {
@@ -556,7 +556,7 @@ internal sealed partial class OpenFormula
 
     private static string CompileMixedLiveNumericReduction(string function, string values, string exactRange, string equality,
         string? quoted, CriteriaPresence presence, string? textNeedle, string orderedRange, LiveOrderedCriterion ordered, FormulaArea? area,
-        bool compactBindings, bool shortNames, bool initiallyUnequal)
+        bool compactBindings, bool shortNames, bool initiallyUnequal, bool singleTextCell)
     {
         // Keep the equality operand numeric. Only the ordered criterion passes through Calc's decimal spelling.
         var binding = 0;
@@ -574,6 +574,10 @@ internal sealed partial class OpenFormula
         var data = shortNames ? AllocateBinding() : "_xlpm.val";
         if (area is { } bounds)
         {
+            if (singleTextCell)
+            {
+                return scope.Finish(CompileSingleCriteriaReduction(function, values, At("1"), scope), logical: false, out _);
+            }
             if (function == "COUNTIFS")
             {
                 var authoredBounds = initiallyUnequal || presence != CriteriaPresence.None || textNeedle is not null ? null : bounds;
@@ -613,6 +617,15 @@ internal sealed partial class OpenFormula
 
         string Match(string range, string numeric, string comparison)
             => $"IF({NumericCriteriaKey(range)},--({compareNumbers}(IFERROR({range}*1,0),{numeric}){comparison}0),0)";
+    }
+
+    // A qualified bare text operand fixes the matching area at one cell.
+    private static string CompileSingleCriteriaReduction(string function, string values, string match, LetScope scope)
+    {
+        if (function == "COUNTIFS") { return match; }
+        var selected = scope.Bind("selected", SelectedCriteriaValues(match, $"INDEX({values},1)"));
+        var empty = function == "AVERAGEIFS" ? "0/0" : "0";
+        return $"IF(ISERROR({selected}),{selected},{AggregateNumericValues(selected, empty)})";
     }
 
     private static string CompileSelectedCriteriaAreaReduction(string function, string data, bool compactVector)
@@ -840,7 +853,7 @@ internal sealed partial class OpenFormula
 
     private const string PartialTextMarker = "\"x\"";
 
-    private readonly record struct PartialTextCriterion(string Reference, FormulaArea Bounds, string Needle);
+    private readonly record struct PartialTextCriterion(string Reference, FormulaArea Bounds, string Needle, bool BareCell);
     private readonly record struct OrderedPartialTextCriterion(PartialTextCriterion Text,
         LiveOrderedCriterion Ordered, bool OrderedFirst, string? SingletonOrderedRange);
 
@@ -888,12 +901,16 @@ internal sealed partial class OpenFormula
         if (end != start + 9 || tokens[start].Text != "IF(" || tokens[start + 1].Text != "ISTEXT("
             || tokens[start + 3].Text != ")" || tokens[start + 4].Text != "," || tokens[start + 6].Text != ","
             || tokens[start + 7].Text != "\"\"" || tokens[start + 8].Text != ")"
-            || BoundedPartialTextArea((start + 2, start + 3)) is not { } range
-            || BoundedPartialTextArea((start + 5, start + 6)) is null
+            || PartialTextProjectionArea(start + 2) is not { } range
+            || PartialTextProjectionArea(start + 5) is null
+            || tokens[start + 2].ExplicitRange != tokens[start + 5].ExplicitRange
             || tokens[start + 2].Text != tokens[start + 5].Text
             || keyEnd != keyStart + 1)
         { return null; }
 
+        var bareCell = IsSingleCell(range) && !tokens[start + 2].ExplicitRange;
+        var sourceReference = tokens[start + 2].Text;
+        var reference = bareCell ? sourceReference : PartialTextRange(sourceReference, range);
         var pattern = tokens[keyStart].Text.AsSpan();
         var wildcard = MatchingSyntax == FormulaMatchSyntax.Wildcard;
         var prefix = wildcard ? "\"*" : "\"(?-i:";
@@ -922,7 +939,7 @@ internal sealed partial class OpenFormula
                 { return null; }
                 literal[length++] = character;
             }
-            return new(PartialTextRange(tokens[start + 2].Text, range), range, string.Concat("\"", literal[..length], "\""));
+            return new(reference, range, string.Concat("\"", literal[..length], "\""), bareCell);
         }
 
         if (body.Length is 0 or > 32) { return null; }
@@ -931,7 +948,7 @@ internal sealed partial class OpenFormula
             if (!char.IsAsciiLetterOrDigit(character) && character is not (' ' or '-' or '_'))
             { return null; }
         }
-        return new(PartialTextRange(tokens[start + 2].Text, range), range, string.Concat("\"", body, "\""));
+        return new(reference, range, string.Concat("\"", body, "\""), bareCell);
     }
 
     private string? TryCompileCombinedOrderedCriteria(MappedCall call, int first, string values,
@@ -1015,12 +1032,13 @@ internal sealed partial class OpenFormula
         var shortNames = (qualifiedAreas || firstThresholdQualified) && call.Name is ("SUMIFS" or "AVERAGEIFS");
         var excel = literalArea is { } bounds
             ? CompileMixedLiveNumericReduction(call.Name, values, other, criterionLiteral.Number, criterionLiteral.Quoted, presence,
-                typedText?.Needle, range, criterion, bounds, compactBindings: shortNames, shortNames, initiallyUnequal)
+                typedText?.Needle, range, criterion, bounds, compactBindings: shortNames, shortNames, initiallyUnequal,
+                singleTextCell: typedText is { BareCell: true })
             : CompileLiveOrderedCriteriaResult(call, range, values, criterion.Comparison, criterion.Input, CriteriaPredicate(literal, other, out _));
         // Match a marker in the Calc-compatible array. The XLSX may reopen with
         // different search settings, but the explicit FIND already made the decision.
         var nativeKeys = typedText is { } text
-            ? CalcPartialTextMarkerArea(other, CalcPartialTextMarkers(other, text.Needle), IsSingleCell(text.Bounds)) : other;
+            ? CalcPartialTextMarkerArea(text, CalcPartialTextMarkers(other, text.Needle)) : other;
         var nativeFirst = liveFirst ? firstRange : nativeKeys;
         var nativeSecond = liveFirst ? nativeKeys : secondRange;
         var native = NativeCall(NativeCriteriaName(call.Name), first == 0
@@ -1064,7 +1082,12 @@ internal sealed partial class OpenFormula
             var lostValues = $$"""IF(IFERROR({{criteriaSize}},TRUE()),{{ReferenceErrorFormula}},VALUE("range size"))""";
             result = $"IF(IFERROR(ISREF({values}),FALSE()),{result},{lostValues})";
         }
+        var bareText = typedText is { BareCell: true };
+        var projectionError = bareText
+            ? BareTextProjectionError(other, BareTextExcelError, liveFirst ? [] : [authoredRange, criterion.Text]) : "";
+        if (bareText && !liveFirst) { result = GuardBareTextProjection(other, result, projectionError); }
         var expression = GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF(ISERROR({input}),{input},{result})");
+        if (bareText && liveFirst) { expression = GuardBareTextProjection(other, expression, projectionError); }
         if (literalArea is not null)
         {
             var limit = qualifiedAreas || firstThresholdQualified ? MaxFormulaLength - CriteriaExcelSaveLengthAllowance : MaxFormulaLength;
@@ -1073,7 +1096,8 @@ internal sealed partial class OpenFormula
             var nativeName = NativeCriteriaName(call.Name);
             var name = call.Name is MinIfs or MaxIfs ? nativeName[6..] : nativeName;
             var description = typedText is null ? criterionLiteral.Description : "case-sensitive partial text criterion";
-            context.Unsupported($"The XLSX {name} retains one live ordered criterion and a {description}. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.");
+            var crossedDeletion = bareText && !liveFirst ? BareTextCrossedDeletionDiagnostic : "";
+            context.Unsupported($"The XLSX {name} retains one live ordered criterion and a {description}. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.{crossedDeletion}");
             return expression;
         }
         if (call.Name == "AVERAGEIFS") { return FinishLiveOrderedReduction(call.Name, expression, singlePair: false); }
@@ -1239,6 +1263,7 @@ internal sealed partial class OpenFormula
         LiveOrderedCriterion second, OrderedCriteriaLiteral literal, PartialTextCriterion? typedText)
     {
         var count = offset == 0;
+        var bareText = typedText is { BareCell: true };
         var valueArea = count ? null : ReadArea(call.Arguments[0]);
         FormulaArea? Bounds(int index) => typedText is { } text && literal.Index == index
             ? text.Bounds : ReadArea(call.Arguments[offset + index * 2]);
@@ -1283,7 +1308,8 @@ internal sealed partial class OpenFormula
         var data = count ? left : checkCriteriaBeforeValues ? Name() : outer.Bind("values", values);
         var rows = outer.Bind("rows", $"ROWS({left})");
         var columns = outer.Bind("columns", $"COLUMNS({left})");
-        var size = $"{SameShape(right)},{SameShape(exact)},{rows}*{columns}<={Dimension(SheetGeometry.MaxRows)}";
+        var textShape = bareText ? $"{rows}=1,{columns}=1" : SameShape(exact);
+        var size = $"{SameShape(right)},{textShape},{rows}*{columns}<={Dimension(SheetGeometry.MaxRows)}";
         if (!count && !checkCriteriaBeforeValues) { size += $",{SameShape(data)}"; }
 
         var calculation = new LetScope("_xlpm.", nested: false, Name);
@@ -1291,7 +1317,8 @@ internal sealed partial class OpenFormula
         var matcher = calculation.Bind("matcher", OrderedGroupMatcher(new LetScope("_xlpm.c.", nested: true, Name),
             Name(), Name(), Name(), Name(), Name(), includesLiteral: !hasPresence && typedText is null));
         string reduced;
-        if (count) { reduced = MapCriteriaAreaCount(left, criteriaAligned && !hasPresence && typedText is null ? firstArea : null, MatchAt); }
+        if (bareText) { reduced = CompileSingleCriteriaReduction(call.Name, data, MatchAt("1"), calculation); }
+        else if (count) { reduced = MapCriteriaAreaCount(left, criteriaAligned && !hasPresence && typedText is null ? firstArea : null, MatchAt); }
         else
         {
             var alignedDimensions = literal.Criterion.Quoted is not null || hasPresence || typedText is not null
@@ -1328,14 +1355,17 @@ internal sealed partial class OpenFormula
         }
         var sized = $$"""IF(AND({{size}}),{{result}},{{shapeError}})""";
         var valueGuard = checkCriteriaBeforeValues ? "" : valueReference;
-        var validAreas = $"AND(ISREF({firstRange}),ISREF({literal.Range}){valueGuard})";
+        // A bare text projection reaches this branch only while ISTEXT is true.
+        var textReference = bareText ? "" : $",ISREF({literal.Range})";
+        var validAreas = $"AND(ISREF({firstRange}){textReference}{valueGuard})";
         var excel = GuardReference(validAreas, outer.Finish(sized, logical: false, out _));
         excel = GuardThreshold(first, excel);
         if (literal.Index != 0)
         {
             // An extent difference between the last two criteria precedes the
             // first threshold. A missing literal range leaves threshold errors visible.
-            var laterSize = $"AND(ROWS({secondRange})=ROWS({literal.Range}),COLUMNS({secondRange})=COLUMNS({literal.Range}))";
+            var laterSize = bareText ? $"AND(ROWS({secondRange})=1,COLUMNS({secondRange})=1)"
+                : $"AND(ROWS({secondRange})=ROWS({literal.Range}),COLUMNS({secondRange})=COLUMNS({literal.Range}))";
             excel = $$"""IF(IFERROR({{laterSize}},TRUE()),{{excel}},{{shapeError}})""";
         }
         excel = GuardReference($"ISREF({secondRange})", excel);
@@ -1346,8 +1376,8 @@ internal sealed partial class OpenFormula
         // T keeps genuine text and turns other values into empty text. With
         // a nonempty needle, this avoids a second qualified reference.
         var nativeLiteral = typedText is { } textCriterion
-            ? CalcPartialTextMarkerArea(literal.Range,
-                $$"""IF(ISNUMBER(FIND({{textCriterion.Needle}},T({{literal.Range}}))),{{PartialTextMarker}},"")""", IsSingleCell(textCriterion.Bounds))
+            ? CalcPartialTextMarkerArea(textCriterion,
+                $$"""IF(ISNUMBER(FIND({{textCriterion.Needle}},T({{literal.Range}}))),{{PartialTextMarker}},"")""")
             : literal.Range;
         nativeArguments.InsertRange(offset + literal.Index * 2, [nativeLiteral, literal.Criterion.Source]);
         var nativeName = NativeCriteriaName(call.Name);
@@ -1360,13 +1390,28 @@ internal sealed partial class OpenFormula
         var calc = $"IFERROR(AND({CalcRegexAvailable},ISREF({first.Reference}){valueReference}),{guardFalse})";
         // When the literal is last, Calc's XLSX native call can give its
         // missing range priority over the last dynamic threshold's error.
-        var expression = GuardThreshold(second, $"IF({calc},{native},{excel})");
+        var combined = $"IF({calc},{native},{excel})";
+        // An invalid bare projection takes precedence over thresholds to its left.
+        var projectionError = bareText ? literal.Index switch
+        {
+            0 => BareTextProjectionError(literal.Range, GuardThreshold(first, BareTextExcelError),
+                [firstRange, first.Text, secondRange, second.Text]),
+            1 => BareTextProjectionError(literal.Range, BareTextExcelError, [secondRange, second.Text]),
+            _ => BareTextProjectionError(literal.Range, BareTextExcelError, [])
+        } : "";
+        if (bareText && literal.Index != 2)
+        {
+            combined = GuardBareTextProjection(literal.Range, combined, projectionError);
+        }
+        var expression = GuardThreshold(second, combined);
+        if (bareText && literal.Index == 2) { expression = GuardBareTextProjection(literal.Range, expression, projectionError); }
         if (expression.Length > MaxFormulaLength - CriteriaExcelSaveLengthAllowance || !FitsNesting(expression)) { return null; }
 
         arrayFormula = true;
         var name = call.Name is MinIfs or MaxIfs ? nativeName[6..] : nativeName;
         var description = typedText is null ? literal.Criterion.Description : "case-sensitive partial text criterion";
-        context.Unsupported($"The XLSX {name} retains two live ordered criteria and a {description}. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.");
+        var crossedDeletion = bareText && literal.Index != 2 ? BareTextCrossedDeletionDiagnostic : "";
+        context.Unsupported($"The XLSX {name} retains two live ordered criteria and a {description}. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.{crossedDeletion}");
         return expression;
 
         string Name() => CompactCriteriaBinding(binding++, extended: true);
@@ -1408,10 +1453,33 @@ internal sealed partial class OpenFormula
     private string PartialTextCompanionRange((int Start, int End) argument, FormulaArea area)
         => IsSingleCell(area) ? PartialTextRange(tokens[Unwrap(argument).Start].Text, area) : TokenText(argument);
 
-    private static string CalcPartialTextMarkerArea(string reference, string markers, bool singleton)
+    private const string BareTextExcelError = """VALUE("x")""";
+    private const string BareTextCrossedDeletionDiagnostic =
+        " With a nontext bare projection and a deleted later criteria range, Excel can show #VALUE! while Calc reports a reference error before reopening.";
+
+    private static string BareTextProjectionError(string reference, string excelError, string[] laterCriteria)
+    {
+        // The array-capable IF keeps this operand legal in Excel's parser.
+        // Calc evaluates later criteria to preserve deleted-range and threshold error precedence.
+        var projected = $"IF(ISTEXT({reference}),_xlfn.HSTACK(0),0)";
+        var native = NativeCall(laterCriteria.Length == 0 ? "COUNTIF" : "COUNTIFS", [projected, "0", .. laterCriteria]);
+        return $"IF({CalcRegexAvailable},{native},{excelError})";
+    }
+
+    private static string GuardBareTextProjection(string reference, string value, string error)
+        => $"IF(ISTEXT({reference}),{value},{error})";
+
+    private static string CalcPartialTextMarkerArea(PartialTextCriterion text, string markers)
+    {
         // Calc can save equal endpoints as a bare cell. Keep a matrix on
         // reopen and a non-range operand when the text reference was deleted.
-        => singleton ? $"IF(ISREF({reference}),_xlfn.HSTACK({markers}),0)" : markers;
+        return IsSingleCell(text.Bounds) ? $"IF(ISREF({text.Reference}),_xlfn.HSTACK({markers}),0)" : markers;
+    }
+
+    private FormulaArea? PartialTextProjectionArea(int index)
+        => BoundedPartialTextArea((index, index + 1))
+            ?? (!tokens[index].ExplicitRange && DirectCriteriaArea((index, index + 1)) is { } area
+                && IsSingleCell(area) ? area : null);
 
     private FormulaArea? BoundedPartialTextCompanionArea((int Start, int End) argument, PartialTextCriterion text)
         => IsSingleCell(text.Bounds) ? BoundedPartialTextArea(argument) : BoundedForwardCriteriaArea(argument);
