@@ -18,23 +18,26 @@ internal sealed partial class OpenFormula
         => CompensatedNumericReduction(reference, prefix, average, columnVector: false);
 
     private static string CompensatedNumericReduction(string reference, string prefix, bool average, bool columnVector)
+        => CompensatedNumericReduction(reference, prefix, average, columnVector, allocateName: null);
+
+    private static string CompensatedNumericReduction(string reference, string prefix, bool average, bool columnVector, Func<string>? allocateName)
     {
-        var extent = new LetScope(prefix, nested: false);
+        var extent = new LetScope(prefix, nested: false, allocateName);
         var rows = extent.Bind("rows", $"ROWS({reference})");
         var size = columnVector ? rows : extent.Bind("size", $"{rows}*COLUMNS({reference})");
-        var accumulator = prefix + "state";
-        var position = prefix + "i";
+        var accumulator = allocateName?.Invoke() ?? prefix + "state";
+        var position = allocateName?.Invoke() ?? prefix + "i";
 
-        var step = new LetScope(prefix, nested: false);
+        var step = new LetScope(prefix, nested: false, allocateName);
         var (total, error, last, count) = BindState(step, accumulator);
         var source = columnVector
             ? $"INDEX({reference},{position}+1,1)"
             : $"INDEX({reference},MOD({position},{rows})+1,INT({position}/{rows})+1)";
-        var numeric = new LetScope(prefix, nested: false);
+        var numeric = new LetScope(prefix, nested: false, allocateName);
         var item = numeric.Bind("item", source);
         var next = item + "*1";
         var incremented = count + "+1";
-        var (advance, merged, compensation) = AggregateAverageAddition(prefix, "step", total, error, last);
+        var (advance, merged, compensation) = AggregateAverageAddition(prefix, "step", total, error, last, allocateName);
         var advanceState = Finish(advance, State(merged, compensation, next, incremented));
         // A numeric zero counts as a sample but leaves the pending term in place.
         var typed = Finish(numeric, $"IF(ISNUMBER({item})+ISLOGICAL({item}),"
@@ -42,16 +45,16 @@ internal sealed partial class OpenFormula
             + $"IF({last}=0,{State(total, error, next, incremented)},{advanceState})),{accumulator})");
         // Read blankness on the live INDEX reference before binding it as a scalar.
         var update = Finish(step, $"IF(ISERROR({total}),{accumulator},IF(ISBLANK({source}),{accumulator},{typed}))");
-        var fold = new LetScope(prefix, nested: false);
+        var fold = new LetScope(prefix, nested: false, allocateName);
         var state = fold.Bind("state", FutureCall("REDUCE",
             [State("0", "0", "0", "0"), $"_xlfn.SEQUENCE({size},1,0)", FutureCall("LAMBDA", [accumulator, position, update])]));
 
-        var result = new LetScope(prefix, nested: false);
+        var result = new LetScope(prefix, nested: false, allocateName);
         (total, error, last, count) = BindState(result, state);
-        var snap = new LetScope(prefix, nested: false);
+        var snap = new LetScope(prefix, nested: false, allocateName);
         var corrected = snap.Bind("corrected", AverageAdd(total, error));
-        var close = $"IF(SIGN({corrected})*SIGN({last})<0,{AggregateAverageCloseOpposites(prefix, corrected, last)},FALSE())";
-        var (final, sum, residual) = AggregateAverageAddition(prefix, "final", total, error, last);
+        var close = $"IF(SIGN({corrected})*SIGN({last})<0,{AggregateAverageCloseOpposites(prefix, corrected, last, allocateName)},FALSE())";
+        var (final, sum, residual) = AggregateAverageAddition(prefix, "final", total, error, last, allocateName);
         var reduced = AverageAdd(sum, residual);
         if (average) { reduced += $"/{count}"; }
         var complete = Finish(snap, $"IF({close},0,{Finish(final, reduced)})");
@@ -67,9 +70,9 @@ internal sealed partial class OpenFormula
     }
 
     private static (LetScope Scope, string Sum, string Error) AggregateAverageAddition(
-        string prefix, string stem, string total, string error, string last)
+        string prefix, string stem, string total, string error, string last, Func<string>? allocateName)
     {
-        var scope = new LetScope(prefix, nested: false);
+        var scope = new LetScope(prefix, nested: false, allocateName);
         var merged = scope.Bind(stem + "sum", AverageAdd(total, last));
         var first = AverageAdd($"STANDARDIZE({total},{merged},1)", last);
         var second = AverageAdd($"STANDARDIZE({last},{merged},1)", total);
@@ -77,9 +80,9 @@ internal sealed partial class OpenFormula
         return (scope, merged, AverageAdd(error, correction));
     }
 
-    private static string AggregateAverageCloseOpposites(string prefix, string total, string last)
+    private static string AggregateAverageCloseOpposites(string prefix, string total, string last, Func<string>? allocateName)
     {
-        var scope = new LetScope(prefix, nested: false);
+        var scope = new LetScope(prefix, nested: false, allocateName);
         var left = scope.Bind("a", $"ABS({total})");
         var right = scope.Bind("b", $"ABS({last})");
         // The shared comparison scales only when both inputs are tiny. Scaling

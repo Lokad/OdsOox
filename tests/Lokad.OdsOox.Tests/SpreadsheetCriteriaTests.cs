@@ -1782,7 +1782,18 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         """_xlfn.MINIFS('Amounts & units'!G5:I7,'Left keys'!D5:F7,">="&N(J2),'Right''s keys'!B9:D11,"<"&N(J3))""")]
     [InlineData("""COM.MICROSOFT.MAXIFS([.G5:.I5];['Right''s keys'.B9:.D9];"<"&N([.J3]);['Left keys'.D5:.F5];">="&N([.J2]))""",
         """_xlfn.MAXIFS(G5:I5,'Right''s keys'!B9:D9,"<"&N(J3),'Left keys'!D5:F5,">="&N(J2))""")]
-    [InlineData("""COM.MICROSOFT.MINIFS(['Amounts & units'.G5:.I7];['Left keys'.D5:.F7];">="&N(['Left keys'.J2]);['Right''s keys'.B9:.D11];"<"&N([.J3]))""", null)]
+    [InlineData("""COM.MICROSOFT.MINIFS(['Amounts & units'.G5:.I7];['Left keys'.D5:.F7];">="&N(['Left keys'.J2]);['Right''s keys'.B9:.D11];"<"&N([.J3]))""",
+        """_xlfn.MINIFS('Amounts & units'!G5:I7,'Left keys'!D5:F7,">="&N('Left keys'!J2),'Right''s keys'!B9:D11,"<"&N(J3))""")]
+    [InlineData("""SUMIFS(['Amounts & units'.G5:.I7];['Left keys'.D5:.F7];">="&N(['Left keys'.H2]);['Right''s keys'.B9:.D11];"<"&N([.J3]))""",
+        """SUMIFS('Amounts & units'!G5:I7,'Left keys'!D5:F7,">="&N('Left keys'!H2),'Right''s keys'!B9:D11,"<"&N(J3))""")]
+    [InlineData("""AVERAGEIFS([.G5:.I7];['Right''s keys'.B9:.D11];"<"&N([.J3]);['Left keys'.D5:.F7];">="&N(['Left keys'.H2]))""",
+        """AVERAGEIFS(G5:I7,'Right''s keys'!B9:D11,"<"&N(J3),'Left keys'!D5:F7,">="&N('Left keys'!H2))""")]
+    [InlineData("""COM.MICROSOFT.MAXIFS([.G5:.I5];['Right''s keys'.B9:.D9];"<"&N(['Right''s keys'.I2]);['Left keys'.D5:.F5];">="&N(['Left keys'.H2]))""",
+        """_xlfn.MAXIFS(G5:I5,'Right''s keys'!B9:D9,"<"&N('Right''s keys'!I2),'Left keys'!D5:F5,">="&N('Left keys'!H2))""")]
+    [InlineData("""AVERAGEIFS(['Amounts & units'.G5:.I5];['Right''s keys'.B9:.D9];"<"&N(['Right''s keys'.I2]);['Left keys'.D5:.F5];">="&N(['Left keys'.H2]))""",
+        """AVERAGEIFS('Amounts & units'!G5:I5,'Right''s keys'!B9:D9,"<"&N('Right''s keys'!I2),'Left keys'!D5:F5,">="&N('Left keys'!H2))""")]
+    [InlineData("""SUMIFS(['Amounts & units'.G5:.I7];['Left keys'.D5:.F7];">="&N(['Left keys'.H2]);['Right''s keys'.B9:.C11];"<"&N([.J3]))""", null)]
+    [InlineData("""SUMIFS(['Amounts & units'.G5:.G5];['Left keys'.D5:.D5];">="&N(['Left keys'.H2]);['Right''s keys'.B9:.B9];"<"&N([.J3]))""", null)]
     public async Task CalcPairedOrderedValueReductionsKeepAlignedRangesOnDifferentSheets(string source, string? native)
     {
         var cell = SpreadsheetFormulaTests.Cell("of:=" + source, "float", "999");
@@ -1809,7 +1820,7 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         var formula = Assert.IsType<XElement>(result.Element(S + "f"));
         Assert.Equal("array", (string?)formula.Attribute("t"));
         Assert.Contains(native, formula.Value);
-        var right = native.StartsWith("_xlfn.MAXIFS(", StringComparison.Ordinal) ? "B9:D9" : "B9:D11";
+        var right = native.Contains("'Right''s keys'!B9:D9", StringComparison.Ordinal) ? "B9:D9" : "B9:D11";
         Assert.Contains($"ISREF('Right''s keys'!{right})", formula.Value);
         Assert.Contains($"COLUMNS('Right''s keys'!{right})", formula.Value);
         if (native.StartsWith("_xlfn.", StringComparison.Ordinal))
@@ -1818,7 +1829,15 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
             Assert.Contains("MOD(_xlpm.point,_xlpm.rows)+1,INT(_xlpm.point/_xlpm.rows)+1", formula.Value);
             Assert.True(formula.Value.Length <= 8096);
         }
-        else { Assert.Contains("_xlfn.REDUCE(", formula.Value); }
+        else
+        {
+            Assert.Contains("_xlfn.REDUCE(", formula.Value);
+            if (native.Contains("&N('", StringComparison.Ordinal))
+            {
+                Assert.Contains("_xlpm.zm,_xlfn.LAMBDA(", formula.Value);
+                Assert.True(formula.Value.Length <= 8096);
+            }
+        }
     }
 
     [Theory]

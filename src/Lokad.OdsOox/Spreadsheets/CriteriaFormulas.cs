@@ -591,9 +591,12 @@ internal sealed partial class OpenFormula
     }
 
     private static string CompileSelectedCriteriaAreaReduction(string function, string data, bool compactVector)
+        => CompileSelectedCriteriaAreaReduction(function, data, compactVector, allocateName: null);
+
+    private static string CompileSelectedCriteriaAreaReduction(string function, string data, bool compactVector, Func<string>? allocateName)
         => function is MinIfs or MaxIfs
             ? CompileSelectedExtremum(function, data, data, "_xlpm.firsterr")
-            : $"_xlfn.LET({CompileSelectedCriteriaSumOrAverage(function, data, data, columnVector: compactVector)})";
+            : $"_xlfn.LET({CompileSelectedCriteriaSumOrAverage(function, data, data, columnVector: compactVector, allocateName)})";
 
     private static void BindSelectedCriteriaArea(LetScope scope, string values, string data, Func<string, string> predicate,
         bool bindCoordinates)
@@ -814,13 +817,27 @@ internal sealed partial class OpenFormula
         var live = ReadLiveOrderedCriterion(call, first + 1);
         var liveFirst = live is not null;
         live ??= ReadLiveOrderedCriterion(call, first + 3);
-        if (live is not { } criterion || criterion.Reference.Contains('!')) { return null; }
+        if (live is not { } criterion) { return null; }
+        var firstThresholdQualified = criterion.Reference.Contains('!');
 
         var columns = IsLocalCriteriaVector(call.Arguments[first], out var height)
             && IsLocalCriteriaVector(call.Arguments[first + 2], out var secondHeight) && secondHeight == height
             && (first == 0 || IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height);
         if (calcProducer && liveFirst && ReadLiveOrderedCriterion(call, first + 3) is { } second)
         {
+            if (firstThresholdQualified || second.Reference.Contains('!'))
+            {
+                // Both thresholds use the bounded direct-area carrier. Existing
+                // singleton and ordered-plus-literal profiles retain their scope.
+                var qualifiedArea = first != 0 && IsCalcWorksheetFormula()
+                    ? AlignedOrderedCriteriaArea(call, first, allowQualified: true) : null;
+                // Compact the summing carrier to leave room for qualified addresses after edits.
+                return qualifiedArea is { } qualifiedBounds
+                    ? TryCompileLiveOrderedCriteriaGroup(call, first, values, criterion, second, null, qualifiedBounds,
+                        bindAreaCoordinates: call.Name is "SUMIFS" or "AVERAGEIFS")
+                    : null;
+            }
+
             // The column reduction already handles a live collapse to one row.
             var qualifiedSingleton = call.Name is "COUNTIFS" or MinIfs or MaxIfs;
             var singleton = !columns && IsCalcWorksheetFormula()
@@ -833,7 +850,7 @@ internal sealed partial class OpenFormula
                 return TryCompileLiveOrderedCriteriaGroup(call, first, values, criterion, second, null, area, bindAreaCoordinates: false);
             }
         }
-        if (!columns) { return null; }
+        if (firstThresholdQualified || !columns) { return null; }
 
         var literal = call.Arguments[liveFirst ? first + 3 : first + 1];
         if (!TryNumericLiteral(literal, out _)) { return null; }
@@ -912,7 +929,8 @@ internal sealed partial class OpenFormula
     private string? TryCompileLiveOrderedCriteriaGroup(MappedCall call, int offset, string values, LiveOrderedCriterion first,
         LiveOrderedCriterion second, (string Range, LiveOrderedCriterion Criterion)? third, FormulaArea? alignedArea, bool bindAreaCoordinates)
     {
-        if (second.Reference.Contains('!')) { return null; }
+        var qualifiedThreshold = first.Reference.Contains('!') || second.Reference.Contains('!');
+        if (third is not null && qualifiedThreshold) { return null; }
         var hasValues = offset != 0;
         var nativePriority = call.Name is "AVERAGEIFS" or MinIfs or MaxIfs;
         var authoredSingleton = alignedArea is null && (third is not null
@@ -1020,7 +1038,7 @@ internal sealed partial class OpenFormula
         var qualifiedExtremum = call.Name is (MinIfs or MaxIfs)
             && (values.Contains('!') || firstRange.Contains('!') || secondRange.Contains('!')
                 || third is { } pair && pair.Range.Contains('!'));
-        var lengthLimit = bindAreaCoordinates || qualifiedExtremum || authoredSingleton
+        var lengthLimit = bindAreaCoordinates || qualifiedExtremum || qualifiedThreshold || authoredSingleton
             ? MaxFormulaLength - CriteriaExcelSaveLengthAllowance : MaxFormulaLength;
         if (expression.Length > lengthLimit)
         {
@@ -1067,15 +1085,29 @@ internal sealed partial class OpenFormula
             else
             {
                 // Bind each mask once over its direct area, then flatten the matching values in Calc traversal order.
-                outer.BindName(selected, MatchGroup(null));
-                BindSelectedCriteriaArea(outer, values, samples, indices => $"INDEX({selected},{indices})", bindCoordinates: bindAreaCoordinates);
+                var sampleArea = values;
+                if (qualifiedThreshold)
+                {
+                    // The native branch retains its direct references. Bind the Excel
+                    // ranges once so renamed worksheet prefixes do not repeat in the map.
+                    var left = outer.Bind("left", firstRange);
+                    var right = outer.Bind("right", secondRange);
+                    sampleArea = outer.Bind("values", values);
+                    outer.BindName(selected, MatchRanges(null, left, right));
+                }
+                else { outer.BindName(selected, MatchGroup(null)); }
+                BindSelectedCriteriaArea(outer, sampleArea, samples, indices => $"INDEX({selected},{indices})", bindCoordinates: bindAreaCoordinates);
             }
-            return outer.Finish(CompileSelectedCriteriaAreaReduction(call.Name, samples, compactVector: !extremum), logical: false, out _);
+            var reductionNames = qualifiedThreshold ? allocateName : null;
+            return outer.Finish(CompileSelectedCriteriaAreaReduction(call.Name, samples, compactVector: !extremum, reductionNames),
+                logical: false, out _);
         }
 
-        string MatchGroup(string? indices)
+        string MatchGroup(string? indices) => MatchRanges(indices, firstRange, secondRange);
+
+        string MatchRanges(string? indices, string left, string right)
         {
-            var matched = $"{Match(firstRange, first)}*{Match(secondRange, second)}";
+            var matched = $"{Match(left, first)}*{Match(right, second)}";
             if (third is { } last) { matched += $"*{Match(last.Range, last.Criterion)}"; }
             return matched;
 
@@ -1101,14 +1133,14 @@ internal sealed partial class OpenFormula
             return $"{data},{sample},{CompileSelectedExtremum(function, values, data, "_xlpm.firsterr")}";
         }
 
-        return $"{data},{sample},{CompileSelectedCriteriaSumOrAverage(function, values, data, columnVector: false)}";
+        return $"{data},{sample},{CompileSelectedCriteriaSumOrAverage(function, values, data, columnVector: false, allocateName: null)}";
     }
 
-    private static string CompileSelectedCriteriaSumOrAverage(string function, string values, string data, bool columnVector)
+    private static string CompileSelectedCriteriaSumOrAverage(string function, string values, string data, bool columnVector, Func<string>? allocateName)
     {
         const string firstError = "_xlpm.err";
         var position = SelectedErrorPosition(data, values);
-        var reduction = CompensatedNumericReduction(data, "_xlpm.a", average: function is "AVERAGEIF" or "AVERAGEIFS", columnVector);
+        var reduction = CompensatedNumericReduction(data, "_xlpm.a", average: function is "AVERAGEIF" or "AVERAGEIFS", columnVector, allocateName);
         return $"{firstError},{position},IF(ISNA({firstError}),{reduction},INDEX({data},{firstError},1))";
     }
 
