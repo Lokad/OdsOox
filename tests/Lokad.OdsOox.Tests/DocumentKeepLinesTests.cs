@@ -300,7 +300,7 @@ public sealed class DocumentKeepLinesTests
     [InlineData("""fo:margin-right="0.15in" fo:text-indent="0in" style:auto-text-indent="true" """)]
     [InlineData("""fo:margin-right="-0.15in" fo:text-indent="0in" style:auto-text-indent="true" """)]
     [InlineData("""fo:margin-right="0.15in" fo:text-indent="0.05in" fo:margin-top="0.05in" """)]
-    [InlineData("""fo:margin-right="0.15in" fo:text-indent="0.05in" fo:margin-top="0.05in" fo:margin-bottom="0in" style:contextual-spacing="false" fo:line-height="120%" """)]
+    [InlineData("""fo:margin-right="0.15in" fo:text-indent="0.05in" fo:margin-top="0.05in" fo:margin-bottom="0in" style:contextual-spacing="false" fo:line-height="100%" """)]
     public async Task LaterAppliedNamedChildKeepsFallbackForAutomaticIndentOrCompetingSpacing(string properties)
     {
         var later = await LaterAppliedStyleProperties(properties);
@@ -350,6 +350,13 @@ public sealed class DocumentKeepLinesTests
     public Task LaterAppliedNamedChildKeepsLocalMinimumHeightAndInheritedPagination(
         string height, bool localGeometry, string nativeHeight)
         => AssertLaterAppliedLocalHeight("style:line-height-at-least", height, "atLeast", localGeometry, nativeHeight);
+
+    [Theory]
+    [InlineData("120%", false, "288")]
+    [InlineData("150%", true, "360")]
+    public Task LaterAppliedNamedChildKeepsLocalProportionalHeightAndInheritedPagination(
+        string height, bool localGeometry, string nativeHeight)
+        => AssertLaterAppliedLocalHeight("fo:line-height", height, "auto", localGeometry, nativeHeight);
 
     private static async Task AssertLaterAppliedLocalHeight(
         string sourceProperty, string height, string nativeRule, bool localGeometry, string nativeHeight)

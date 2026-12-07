@@ -206,7 +206,9 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                                 || parent.UsesNamedKeepPathIndents
                                     && local.AutomaticFirstLineIndent != true
                                     && (local.AutomaticFirstLineIndent is null || local.FirstLine is not null)
-                                    && local.LineSpacing is null or { Rule: WordLineSpacingRule.Exact or WordLineSpacingRule.AtLeast, Value: > 0, HasCompetingLeading: false }
+                                    && local.LineSpacing is null
+                                        or { Rule: WordLineSpacingRule.Exact or WordLineSpacingRule.AtLeast, Value: > 0, HasCompetingLeading: false }
+                                        or { Rule: WordLineSpacingRule.Auto, RoundedPercent: > 100, HasCompetingLeading: false }
                                     && (local.FirstLine is not null || local.Right is not null || hasLocalSpacing || local.LineSpacing is not null)
                                     && (hasLocalSpacing || local is { Before: null, After: null, ContextualSpacing: null })
                                     && definition.Patch == WordStyleFormat.Empty with
