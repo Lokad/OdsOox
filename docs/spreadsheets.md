@@ -1091,7 +1091,7 @@ Partial-cell Calc in all five functions accepts one/two live ordered
 thresholds and one physical blank or occupied test over bounded direct
 multi-cell areas. `""` and `"="` match physical blanks. `"<>"`, all-star
 wildcard patterns and `(?s).*` match occupied cells, including formula-empty
-text. Single-cell matrices with one ordered threshold also accept a
+text. Single-cell matrices with one or two ordered thresholds also accept a
 case-sensitive regex substring such as `(?-i:cat)` over
 `IF(ISTEXT(range);range;"")`, with identical range references and aligned
 areas. Its body has 1–32 ASCII letters, digits, spaces, hyphens or

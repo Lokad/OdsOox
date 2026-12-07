@@ -652,6 +652,68 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("case-sensitive partial text criterion", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("COUNTIFS", null, 0, "C3:.E5", "*20~**", true, "20*")]
+    [InlineData("SUMIFS", "G5:.I7", 1, "C3:.E5", "*20~**", true, "20*")]
+    [InlineData("AVERAGEIFS", "G5:.I7", 2, "C3:.E5", "*20~**", true, "20*")]
+    [InlineData("COM.MICROSOFT.MINIFS", "G5:.I7", 0, "C3:.E5", "(?-i:cat)", true, "cat")]
+    [InlineData("COM.MICROSOFT.MAXIFS", "G5:.I7", 2, "C3:.E5", "(?-i:cat)", true, "cat")]
+    [InlineData("COUNTIFS", null, 0, "C3:.E5", "*20~**", false, null)]
+    [InlineData("COUNTIFS", null, 1, "C3:.E5", "*20?*", true, null)]
+    [InlineData("COUNTIFS", null, 2, "C3:.D5", "*20~**", true, null)]
+    public async Task CalcTypedPartialTextWithTwoLiveOrderedThresholds(string function, string? values,
+        int position, string upper, string pattern, bool matrix, string? literal)
+    {
+        var wildcard = pattern.StartsWith('*');
+        var settings = $$"""
+            <table:calculation-settings table:search-criteria-must-apply-to-whole-cell="false"
+                table:use-regular-expressions="{{(wildcard ? "false" : "true")}}"
+                table:use-wildcards="{{(wildcard ? "true" : "false")}}"/>
+            """;
+        List<string> pairs = ["""[.D2:.F4];">="&N([.H2])""", $$"""[.{{upper}}];"<"&N([.H3])"""];
+        pairs.Insert(position, $"IF(ISTEXT([.A2:.C4]);[.A2:.C4];\"\");\"{pattern}\"");
+        if (values is not null) { pairs.Insert(0, $"[.{values}]"); }
+        XNamespace table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        var cell = new XElement(table + "table-cell",
+            new XAttribute(table + "formula", $"of:={function}({string.Join(';', pairs)})"),
+            new XAttribute(office + "value-type", "float"), new XAttribute(office + "value", "1"));
+        if (matrix)
+        {
+            cell.SetAttributeValue(table + "number-matrix-rows-spanned", 1);
+            cell.SetAttributeValue(table + "number-matrix-columns-spanned", 1);
+        }
+
+        using var input = SpreadsheetStyleTests.Package("", "",
+            settings + "<table:table table:name=\"Criteria\"><table:table-row>" + cell + "</table:table-row></table:table>");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var result = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("1", result.Element(S + "v")?.Value);
+        if (literal is null)
+        {
+            Assert.Null(result.Element(S + "f"));
+            Assert.DoesNotContain(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("partial text criterion", StringComparison.Ordinal));
+            return;
+        }
+
+        var translated = Assert.IsType<XElement>(result.Element(S + "f"));
+        Assert.Equal("array", (string?)translated.Attribute("t"));
+        Assert.Equal("A1", (string?)translated.Attribute("ref"));
+        Assert.Contains($"IF(ISNUMBER(FIND(\"{literal}\",T(A2:C4))),\"x\",\"\"),\"x\"", translated.Value);
+        Assert.Contains("\">=\"&N(H2)", translated.Value);
+        Assert.Contains("\"<\"&N(H3)", translated.Value);
+        Assert.Contains($"--ISNUMBER(FIND(\"{literal}\",T(INDEX(", translated.Value);
+        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains(
+            "two live ordered criteria and a case-sensitive partial text criterion", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task CalcSumIfsKeepsTheCompensatedSelectedSumForTwoLocalThresholds()
     {
