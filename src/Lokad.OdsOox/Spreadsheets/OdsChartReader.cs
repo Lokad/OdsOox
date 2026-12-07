@@ -882,12 +882,17 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if (!xml.Is(Office, "document-content") || reader.IsEmptyElement) { return null; }
 
             var possibleStyle = false;
+            var sawStyles = false;
+            ulong stackStyles = 0;
             while (await ReadChildAsync(xml, 0).ConfigureAwait(false))
             {
                 if (xml.Is(Office, "automatic-styles"))
                 {
-                    possibleStyle = await HasPossibleLegendStyleAsync(xml).ConfigureAwait(false);
+                    var styles = await ReadLegendStylesAsync(xml, !sawStyles).ConfigureAwait(false);
+                    possibleStyle = styles.PossibleLegend;
                     if (!possibleStyle) { return null; }
+                    if (!sawStyles) { stackStyles = styles.StackStyles; }
+                    sawStyles = true;
                     continue;
                 }
                 if (!xml.Is(Office, "body"))
@@ -901,7 +906,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var kind = Kind(reader, reader.GetAttribute("class", Chart));
                 var link = reader.GetAttribute("href", Xlink);
                 if (kind == SpreadsheetChartKind.Bar && link == "." || kind == SpreadsheetChartKind.Area && link is "." or "..")
-                { return await ReadCombinationAsync(xml, kind.Value, kind == SpreadsheetChartKind.Area && link == ".").ConfigureAwait(false); }
+                {
+                    var owner = await ReadCombinationAsync(xml, kind.Value, kind == SpreadsheetChartKind.Area && link == ".").ConfigureAwait(false);
+                    if (owner?.StackPlotStyle is not { } style) { return owner; }
+                    var bit = CalcStyleBit(style);
+                    if (bit == 0) { return owner; }
+                    return (stackStyles & bit) != 0 ? owner.Value with { StackPlotStyle = null } : null;
+                }
                 return null;
             }
             return null;
@@ -922,48 +933,81 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     if (reader.GetAttribute("family", Style) != "chart" || reader.GetAttribute("parent-style-name", Style) is not null
                         || !await EnterChildAsync(xml, Style, "chart-properties").ConfigureAwait(false))
                     { return false; }
-                    return reader.GetAttribute("stacked", Chart) is "true" or "1"
-                        && reader.GetAttribute("percentage", Chart) is null or "false" or "0"
-                        && reader.GetAttribute("treat-empty-cells", Chart) == "use-zero"
-                        && reader.GetAttribute("series-source", Chart) is null
-                        && reader.GetAttribute("three-dimensional", Chart) is null
-                        && reader.GetAttribute("vertical", Chart) is null or "false" or "0"
-                        && reader.GetAttribute("auto-position", Chart) is "true" or "1"
-                        && reader.GetAttribute("auto-size", Chart) is "true" or "1";
+                    return IsStackPlotStyle(reader);
                 }
                 await xml.SkipElementAsync().ConfigureAwait(false);
             }
             return false;
         }
 
-        static async Task<bool> HasPossibleLegendStyleAsync(XmlPart xml)
+        static bool IsStackPlotStyle(XmlReader reader) =>
+            reader.GetAttribute("stacked", Chart) is "true" or "1"
+            && reader.GetAttribute("percentage", Chart) is null or "false" or "0"
+            && reader.GetAttribute("treat-empty-cells", Chart) == "use-zero"
+            && reader.GetAttribute("series-source", Chart) is null
+            && reader.GetAttribute("three-dimensional", Chart) is null
+            && reader.GetAttribute("vertical", Chart) is null or "false" or "0"
+            && reader.GetAttribute("auto-position", Chart) is "true" or "1"
+            && reader.GetAttribute("auto-size", Chart) is "true" or "1";
+
+        // Calc gives its automatic chart styles short consecutive names. A bounded mask
+        // records first declarations without holding strings or adding a memory reservation.
+        // Names outside that range still use the exact style lookup.
+        static ulong CalcStyleBit(string? name)
+        {
+            if (name is null || name.Length is < 3 or > 4 || !name.StartsWith("ch", StringComparison.Ordinal)
+                || name[2] is < '1' or > '9'
+                || !int.TryParse(name.AsSpan(2), NumberStyles.None, CultureInfo.InvariantCulture, out var index)
+                || index > 64)
+            { return 0; }
+            return 1UL << (index - 1);
+        }
+
+        static async Task<(bool PossibleLegend, ulong StackStyles)> ReadLegendStylesAsync(XmlPart xml, bool collectStackStyles)
         {
             var reader = xml.Reader;
-            if (reader.IsEmptyElement) { return false; }
+            if (reader.IsEmptyElement) { return default; }
             var containers = reader.Depth;
+            var possibleLegend = false;
+            ulong declared = 0, stacks = 0;
             while (await ReadChildAsync(xml, containers).ConfigureAwait(false))
             {
-                if (!xml.Is(Style, "style") || reader.GetAttribute("family", Style) != "chart" || reader.IsEmptyElement)
+                var style = xml.Is(Style, "style");
+                var chartStyle = style && reader.GetAttribute("family", Style) == "chart";
+                var bit = style && collectStackStyles ? CalcStyleBit(reader.GetAttribute("name", Style)) : 0;
+                var inspectStack = (bit & ~declared) != 0 && chartStyle && reader.GetAttribute("parent-style-name", Style) is null;
+                declared |= bit;
+                if (reader.IsEmptyElement || !inspectStack && (!chartStyle || possibleLegend))
                 {
                     await xml.SkipElementAsync().ConfigureAwait(false);
                     continue;
                 }
+
                 var position = false;
                 var paint = false;
                 var font = false;
                 var depth = reader.Depth;
                 while (await ReadChildAsync(xml, depth).ConfigureAwait(false))
                 {
-                    position |= xml.Is(Style, "chart-properties") && reader.GetAttribute("auto-position", Chart) is "true" or "1";
-                    paint |= xml.Is(Style, "graphic-properties")
-                        && (reader.GetAttribute("fill", Draw) == "solid" && reader.GetAttribute("stroke-color", Svg) is not null
-                            || reader.GetAttribute("fill", Draw) == "none" && reader.GetAttribute("stroke", Draw) == "none");
-                    font |= xml.Is(Style, "text-properties") && ReadLegendFontSize(xml).HasValue;
+                    var properties = xml.Is(Style, "chart-properties");
+                    if (inspectStack && properties)
+                    {
+                        if (IsStackPlotStyle(reader)) { stacks |= bit; }
+                        inspectStack = false;
+                    }
+                    if (!possibleLegend)
+                    {
+                        position |= properties && reader.GetAttribute("auto-position", Chart) is "true" or "1";
+                        paint |= xml.Is(Style, "graphic-properties")
+                            && (reader.GetAttribute("fill", Draw) == "solid" && reader.GetAttribute("stroke-color", Svg) is not null
+                                || reader.GetAttribute("fill", Draw) == "none" && reader.GetAttribute("stroke", Draw) == "none");
+                        font |= xml.Is(Style, "text-properties") && ReadLegendFontSize(xml).HasValue;
+                        possibleLegend = position && paint && font;
+                    }
                     await xml.SkipElementAsync().ConfigureAwait(false);
-                    if (position && paint && font) { return true; }
                 }
             }
-            return false;
+            return (possibleLegend, stacks);
         }
 
         static async Task<AutomaticLegendOwner?> ReadCombinationAsync(XmlPart xml, SpreadsheetChartKind plotKind, bool localArea)
