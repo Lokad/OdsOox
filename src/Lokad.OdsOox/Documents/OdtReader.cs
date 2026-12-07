@@ -1308,7 +1308,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
 
     private async Task<bool> WriteInlineAsync(XmlPart xml, XmlWriter writer, WordParagraph paragraph, WordParagraphFormat format,
         int leadingIndent, ParagraphContinuation? continuation, bool shapeLabel, int depth, bool current, bool rubyFallback,
-        int? anchorDepth = null, bool checkedTabGrid = false)
+        int? anchorDepth = null, bool checkedTabGrid = false, bool historicalNoteBookmark = false)
     {
         using var nestedRubies = rubyFallback ? new RubyFallbackFrames(this, budget, context) : null;
         var firstChild = true;
@@ -1351,8 +1351,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 { await ReadChangeMarkerAsync(xml, writer, paragraph, continuation, leading, wrappedDeletion).ConfigureAwait(false); }
                 else if (xml.Is(OdfPackage.Text, "span"))
                 {
-                    var (run, id) = ReadInlineStyle(xml);
-                    paragraph.Enter(reader.Depth, run, id);
+                    var (run, id) = ReadInlineStyle(xml, historicalNoteBookmark, out var inheritNamedPaint);
+                    paragraph.Enter(reader.Depth, run, id, inheritNamedPaint);
                     if (reader.IsEmptyElement) { paragraph.Exit(reader.Depth); }
                 }
                 else if (xml.Is(OdfPackage.Text, "s"))
@@ -1515,9 +1515,14 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     }
 
     private (WordRunFormat Run, string? Style) ReadInlineStyle(XmlPart xml)
+        => ReadInlineStyle(xml, false, out _);
+
+    private (WordRunFormat Run, string? Style) ReadInlineStyle(XmlPart xml, bool historicalNoteBookmark, out bool inheritNamedPaint)
     {
         var style = styles.Find(false, xml.Reader.GetAttribute("style-name", OdfPackage.Text), stylesDocument);
         xml.CheckAttributes((OdfPackage.Text, "style-name"));
+        inheritNamedPaint = historicalNoteBookmark
+            && style is { Key.Scope: TextStyleScope.Named, Parent: null, Patch.Run.Color: not null };
         return (style is null ? WordStyleFormat.Empty.Run : styles.Format(style).Run, style?.Id);
     }
 
@@ -1832,7 +1837,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                             || standaloneGetters || bookmarks && (!needsGetters || getters))
                         { await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, crossingComments, standaloneGetters, allowsNotes: false, allowsLinkFields: false).ConfigureAwait(false); }
                     }
-                    await WriteParagraphContentAsync(xml, writer, history, properties.Format.Paragraph, leading, null, false).ConfigureAwait(false);
+                    await WriteInlineAsync(xml, writer, history, properties.Format.Paragraph, leading, null, false,
+                        xml.Reader.Depth, false, false, historicalNoteBookmark: noteBookmark).ConfigureAwait(false);
                     index++;
                     if (index != body.Count)
                     {

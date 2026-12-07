@@ -2112,20 +2112,73 @@ public sealed class DocumentDeletionTests
             var runs = bookmarkStart.ElementsAfterSelf().TakeWhile(item => item != bookmarkEnd).ToArray();
             Assert.Equal(covered, string.Concat(runs.Select(item => item.Value)));
             Assert.Equal(after, string.Concat(bookmarkEnd.ElementsAfterSelf().Select(item => item.Value)));
-            var styled = runs.Where(run => run.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val")?.Value == "B62A33");
+            var styles = Read(zip, "word/styles.xml");
+            var styled = runs.Where(run => run.Element(W + "rPr")?.Element(W + "rStyle") is not null).ToArray();
             if (profile == "plain") { Assert.Empty(styled); }
-            else { Assert.Equal("marked", Assert.Single(styled).Value); }
+            else
+            {
+                Assert.Equal("marked", styled[0].Value);
+                AssertNamedPaint(styled[0], "B62A33");
+            }
             if (profile is "distinct-spans" or "distinct-spans-tail-space")
             {
-                var second = Assert.Single(runs, run =>
-                    run.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val")?.Value == "1C6837");
-                Assert.Equal("second", second.Value);
-                Assert.Equal(" and ", second.ElementsBeforeSelf().Last().Value);
-                Assert.NotEqual(
-                    styled.Single().Element(W + "rPr")?.Element(W + "rStyle")?.Attribute(W + "val")?.Value,
-                    second.Element(W + "rPr")?.Element(W + "rStyle")?.Attribute(W + "val")?.Value);
+                Assert.Equal(2, styled.Length);
+                Assert.Equal("second", styled[1].Value);
+                Assert.Equal(" and ", styled[1].ElementsBeforeSelf().Last().Value);
+                AssertNamedPaint(styled[1], "1C6837");
+            }
+            else if (profile != "plain") { Assert.Single(styled); }
+
+            void AssertNamedPaint(XElement run, string expected)
+            {
+                var properties = run.Element(W + "rPr");
+                Assert.Null(properties?.Element(W + "color"));
+                var styleId = (string?)properties?.Element(W + "rStyle")?.Attribute(W + "val");
+                Assert.NotNull(styleId);
+                var style = Assert.Single(styles.Descendants(W + "style"), item => (string?)item.Attribute(W + "styleId") == styleId);
+                Assert.Equal(expected, (string?)style.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val"));
             }
         });
+    }
+
+    [Fact]
+    public async Task AQualifiedNoteBookmarkKeepsDirectColorSeparateFromNamedPaint()
+    {
+        const string automatic = """
+            <style:style style:name="Direct" style:family="text" style:parent-style-name="Red">
+                <style:text-properties fo:color="#4f172e"/>
+            </style:style>
+            """;
+        const string deleted = """
+            <text:p>prior <text:bookmark-start text:name="Saved Name"/><text:span text:style-name="Direct">local</text:span> and <text:span text:style-name="Green">named</text:span><text:bookmark-end text:name="Saved Name"/> after</text:p>
+            """;
+        const string current = """
+            <text:p>Before <text:change text:change-id="d"/><text:span text:style-name="Green">current</text:span> after</text:p>
+            """;
+        var body = "<text:p>Call" + TextDocumentNoteTests.Note("footnote", "1", current, "") + " tail.</text:p>";
+        using var source = Package(Content(body, Deletion(deleted), null), automatic, HistoricalBookmarkStyles);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(source,
+            UnsupportedContentHandling.Strict, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var note = Read(zip, "word/footnotes.xml");
+            var deletion = Assert.Single(note.Descendants(W + "del"));
+            Assert.Single(deletion.Elements(W + "bookmarkStart"));
+            Assert.Single(deletion.Elements(W + "bookmarkEnd"));
+            var direct = Properties(deletion, "delText", "local");
+            var named = Properties(deletion, "delText", "named");
+            var current = Properties(note, "t", "current");
+            Assert.Equal("4F172E", (string?)direct.Element(W + "color")?.Attribute(W + "val"));
+            Assert.Null(named.Element(W + "color"));
+            Assert.Equal("1C6837", (string?)current.Element(W + "color")?.Attribute(W + "val"));
+            Assert.Equal((string?)named.Element(W + "rStyle")?.Attribute(W + "val"),
+                (string?)current.Element(W + "rStyle")?.Attribute(W + "val"));
+        });
+
+        static XElement Properties(XContainer parent, string element, string value)
+            => Assert.IsType<XElement>(Assert.Single(parent.Descendants(W + element), text => text.Value == value)
+                .Parent?.Element(W + "rPr"));
     }
 
     [Fact]

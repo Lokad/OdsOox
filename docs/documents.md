@@ -940,8 +940,9 @@ around plain text or one named text-only span. The range can touch one deletion 
 if nonblank plain deleted text remains beyond the other edge. An edge range can
 include plain text around one named span. An interior or edge range can include two
 distinctly named text-only spans separated by nonblank plain text. Acceptance removes
-the range and rejection restores it. Saved direct color on restored spans overrides
-later style color edits.
+the range and rejection restores it. A qualified opaque color defined directly on
+a named character style remains editable after rejection. Direct run paint keeps
+precedence over style color edits.
 
 With loss permission, a once-used inline body deletion keeps footnotes and endnotes
 in plain text or direct named spans. One span can keep direct formatting around one
