@@ -236,6 +236,61 @@ public sealed class SpreadsheetStyleTests
         Assert.Equal(0, budget.Current);
     }
 
+    [Fact]
+    public async Task CalcExplicitNamedCellPostureMasksOnlyTheItalicColumnDefault()
+    {
+        const string named = """
+            <office:styles>
+              <style:style style:name="Default" style:family="table-cell"/>
+              <style:style style:name="ItalicColumn" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties fo:font-style="italic"/>
+              </style:style>
+              <style:style style:name="Heading" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties fo:font-weight="bold"/>
+              </style:style>
+            </office:styles>
+            """;
+        const string local = """
+            <office:automatic-styles>
+              <style:style style:name="LocalDefault" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties fo:font-family="Loma"/>
+              </style:style>
+              <style:style style:name="LocalHeading" style:family="table-cell" style:parent-style-name="Heading">
+                <style:text-properties fo:font-family="Loma"/>
+              </style:style>
+              <style:style style:name="DirectItalic" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties fo:font-family="Loma" fo:font-style="italic"/>
+              </style:style>
+            </office:automatic-styles>
+            """;
+        using var source = Package(named, local, """
+            <table:table table:name="Weights">
+              <table:table-column table:default-cell-style-name="ItalicColumn" table:number-columns-repeated="5"/>
+              <table:table-row>
+                <table:table-cell office:value-type="float" office:value="101"/>
+                <table:table-cell office:value-type="float" office:value="102" table:style-name="LocalDefault"/>
+                <table:table-cell office:value-type="float" office:value="103" table:style-name="LocalHeading"/>
+                <table:table-cell office:value-type="float" office:value="104" table:style-name="Default"/>
+                <table:table-cell office:value-type="float" office:value="105" table:style-name="DirectItalic"/>
+              </table:table-row>
+            </table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = Read(zip, "xl/styles.xml");
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        Assert.Equal(new[] { "101", "102", "103", "104", "105" }, cells.Select(c => c.Element(Main + "v")?.Value));
+        var fonts = cells.Select(c => Indexed(styles, "fonts", "font", Format(styles, c), "fontId")).ToArray();
+        Assert.Equal(new[] { "1", "0", "0", "0", "1" }, fonts.Select(f => f.Element(Main + "i")?.Attribute("val")?.Value));
+        Assert.Equal(new[] { "0", "0", "1", "0", "0" }, fonts.Select(f => f.Element(Main + "b")?.Attribute("val")?.Value));
+        Assert.All(fonts[1..3], f => Assert.Equal("Loma", f.Element(Main + "name")?.Attribute("val")?.Value));
+        Assert.Equal(0, budget.Current);
+    }
+
     [Theory]
     [InlineData("calc-default.ods", false)]
     [InlineData("calc-odf13.ods", true)]

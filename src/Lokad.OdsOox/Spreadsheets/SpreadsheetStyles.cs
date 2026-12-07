@@ -498,10 +498,22 @@ internal sealed class SpreadsheetStyles : IDisposable
         var patch = Default(StyleFamily.Cell);
         foreach (var reference in new[] { column, row, cell })
         { if (reference is { } value) { patch = patch.Overlay(bindings.Values[value.Id].Declared); } }
-        // Calc's explicit named cell style supplies its own weight instead of a bold column default.
-        if (calcProducer && row is null && cell is { } own && patch.Font.Latin.Bold == true
-            && NamedBase(own) is not null && !CellFonts(OwnFormat(own)).Latin.Bold)
-        { patch = patch with { Font = patch.Font with { Latin = patch.Font.Latin with { Bold = false } } }; }
+        // Calc's explicit named cell style supplies its own weight and posture over a column default.
+        var latin = patch.Font.Latin;
+        if (calcProducer && row is null && cell is { } own && NamedBase(own) is not null
+            && (latin.Bold == true || latin.Italic == true))
+        {
+            var owner = CellFonts(OwnFormat(own)).Latin;
+            if ((latin.Bold == true && !owner.Bold) || (latin.Italic == true && !owner.Italic))
+            {
+                latin = latin with
+                {
+                    Bold = latin.Bold == true ? owner.Bold : latin.Bold,
+                    Italic = latin.Italic == true ? owner.Italic : latin.Italic,
+                };
+                patch = patch with { Font = patch.Font with { Latin = latin } };
+            }
+        }
         var basis = NamedBase(cell) ?? NamedBase(row) ?? NamedBase(column) ?? 0;
         var result = InternFormat(patch, basis, false); cascades.Add(key, result); return result;
 
