@@ -888,24 +888,28 @@ internal sealed partial class OpenFormula
     {
         if (call.Name is not ("COUNTIFS" or "SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs) || call.Arguments.Count != offset + 6
             || !IsCalcWorksheetFormula()
-            || ReadLiveOrderedCriterion(call, offset + 1) is not { } first || first.Reference.Contains('!')
+            || ReadLiveOrderedCriterion(call, offset + 1) is not { } first
             || ReadLiveOrderedCriterion(call, offset + 3) is not { } second
-            || ReadLiveOrderedCriterion(call, offset + 5) is not { } third || third.Reference.Contains('!'))
+            || ReadLiveOrderedCriterion(call, offset + 5) is not { } third)
         { return null; }
 
         var firstArea = call.Arguments[offset];
         var secondArea = call.Arguments[offset + 2];
         var thirdArea = call.Arguments[offset + 4];
-        var columns = IsLocalCriteriaVector(firstArea, out var height)
+        // The aligned-area carrier handles qualified thresholds. Keep the
+        // earlier legacy columns and relative singletons on their local path.
+        var qualifiedThreshold = first.Reference.Contains('!') || second.Reference.Contains('!') || third.Reference.Contains('!');
+        // The compensated sum/average carrier needs room for worksheet renames.
+        if (qualifiedThreshold && call.Name is ("SUMIFS" or "AVERAGEIFS")) { return null; }
+        var columns = !qualifiedThreshold && IsLocalCriteriaVector(firstArea, out var height)
             && IsLocalCriteriaVector(secondArea, out var secondHeight) && secondHeight == height
             && IsLocalCriteriaVector(thirdArea, out var thirdHeight) && thirdHeight == height
             && (offset == 0 || IsLocalCriteriaVector(call.Arguments[0], out var valueHeight) && valueHeight == height);
-        var singleton = !columns && IsExplicitLocalRelativeSingleton(firstArea)
+        var singleton = !qualifiedThreshold && !columns && IsExplicitLocalRelativeSingleton(firstArea)
             && IsExplicitLocalRelativeSingleton(secondArea) && IsExplicitLocalRelativeSingleton(thirdArea)
             && (offset == 0 || IsExplicitLocalRelativeSingleton(call.Arguments[0]));
-        var allowQualified = call.Name is MinIfs or MaxIfs;
-        var area = !columns && !singleton && AlignedCriteriaArea(firstArea, thirdArea, allowQualified) is not null
-            ? AlignedOrderedCriteriaArea(call, offset, allowQualified) : null;
+        var area = !columns && !singleton && AlignedCriteriaArea(firstArea, thirdArea, allowQualified: true) is not null
+            ? AlignedOrderedCriteriaArea(call, offset, allowQualified: true) : null;
         if (!columns && !singleton && area is null) { return null; }
 
         return TryCompileLiveOrderedCriteriaGroup(call, offset, values, first, second, (TokenText(thirdArea), third), area, bindAreaCoordinates: false);
@@ -929,8 +933,8 @@ internal sealed partial class OpenFormula
     private string? TryCompileLiveOrderedCriteriaGroup(MappedCall call, int offset, string values, LiveOrderedCriterion first,
         LiveOrderedCriterion second, (string Range, LiveOrderedCriterion Criterion)? third, FormulaArea? alignedArea, bool bindAreaCoordinates)
     {
-        var qualifiedThreshold = first.Reference.Contains('!') || second.Reference.Contains('!');
-        if (third is not null && qualifiedThreshold) { return null; }
+        var qualifiedThreshold = first.Reference.Contains('!') || second.Reference.Contains('!')
+            || third is { } thirdThreshold && thirdThreshold.Criterion.Reference.Contains('!');
         var hasValues = offset != 0;
         var nativePriority = call.Name is "AVERAGEIFS" or MinIfs or MaxIfs;
         var authoredSingleton = alignedArea is null && (third is not null
@@ -939,6 +943,11 @@ internal sealed partial class OpenFormula
                 && IsExplicitRelativeSingleton(call.Arguments[offset], allowQualified: true));
         var firstRange = TokenText(call.Arguments[offset]);
         var secondRange = TokenText(call.Arguments[offset + 2]);
+        var compactArea = alignedArea is not null && call.Name is ("SUMIFS" or "AVERAGEIFS");
+        var compactQualifiedArea = compactArea && (qualifiedThreshold
+            || third is { } qualifiedPair && (values.Contains('!') || firstRange.Contains('!')
+                || secondRange.Contains('!') || qualifiedPair.Range.Contains('!')));
+        bindAreaCoordinates |= compactQualifiedArea;
         var valid = bindAreaCoordinates ? "_xlpm.zv" : "_xlpm.keyvalid";
         var key = bindAreaCoordinates ? "_xlpm.zk" : "_xlpm.keynum";
         var rawParameter = bindAreaCoordinates ? "_xlpm.zr" : "_xlpm.rawnum";
@@ -949,7 +958,6 @@ internal sealed partial class OpenFormula
         // A standalone third comparator lives in one private LAMBDA. Its bindings
         // need no invocation index, leaving room for longer worksheet addresses.
         var prefix = third is null ? CalendarPrefix(call, "_xlpm.c.", nested: true) : "_xlpm.c.";
-        var compactArea = alignedArea is not null && call.Name is ("SUMIFS" or "AVERAGEIFS");
         var binding = 0;
         Func<string>? allocateName = compactArea ? AllocateAreaBinding : null;
         var scope = new LetScope(prefix, nested: true, allocateName);
@@ -1086,29 +1094,30 @@ internal sealed partial class OpenFormula
             {
                 // Bind each mask once over its direct area, then flatten the matching values in Calc traversal order.
                 var sampleArea = values;
-                if (qualifiedThreshold)
+                if (compactQualifiedArea)
                 {
                     // The native branch retains its direct references. Bind the Excel
                     // ranges once so renamed worksheet prefixes do not repeat in the map.
                     var left = outer.Bind("left", firstRange);
                     var right = outer.Bind("right", secondRange);
                     sampleArea = outer.Bind("values", values);
-                    outer.BindName(selected, MatchRanges(null, left, right));
+                    var thirdKeys = third is { } last ? outer.Bind("third", last.Range) : null;
+                    outer.BindName(selected, MatchRanges(null, left, right, thirdKeys));
                 }
                 else { outer.BindName(selected, MatchGroup(null)); }
                 BindSelectedCriteriaArea(outer, sampleArea, samples, indices => $"INDEX({selected},{indices})", bindCoordinates: bindAreaCoordinates);
             }
-            var reductionNames = qualifiedThreshold ? allocateName : null;
+            var reductionNames = compactQualifiedArea ? allocateName : null;
             return outer.Finish(CompileSelectedCriteriaAreaReduction(call.Name, samples, compactVector: !extremum, reductionNames),
                 logical: false, out _);
         }
 
-        string MatchGroup(string? indices) => MatchRanges(indices, firstRange, secondRange);
+        string MatchGroup(string? indices) => MatchRanges(indices, firstRange, secondRange, third?.Range);
 
-        string MatchRanges(string? indices, string left, string right)
+        string MatchRanges(string? indices, string left, string right, string? thirdKeys)
         {
             var matched = $"{Match(left, first)}*{Match(right, second)}";
-            if (third is { } last) { matched += $"*{Match(last.Range, last.Criterion)}"; }
+            if (third is { } last) { matched += $"*{Match(thirdKeys ?? last.Range, last.Criterion)}"; }
             return matched;
 
             string Match(string range, LiveOrderedCriterion criterion)

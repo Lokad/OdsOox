@@ -1580,7 +1580,6 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("""COM.MICROSOFT.MINIFS(['Output values'.G5:.I7];['First keys'.D5:.F7];">="&N([.J2]);['Second keys'.B9:.D11];"<"&N([.J3]);['Third''s keys'.L3:.N5];">="&N([.J4]))""", true)]
     [InlineData("""COM.MICROSOFT.MAXIFS([.G5:.I7];[.D5:.F7];">="&N([.J2]);[.B9:.D11];"<"&N([.J3]);['Third''s keys'.L3:.N5];">="&N([.J4]))""", true)]
     [InlineData("""COM.MICROSOFT.MINIFS(['Output values'.G5:.I7];['First keys'.D5:.F7];">="&N([.J2]);['Second keys'.B9:.D11];"<"&N([.J3]);['Third''s keys'.L3:.M5];">="&N([.J4]))""", false)]
-    [InlineData("""COM.MICROSOFT.MAXIFS(['Output values'.G5:.I7];['First keys'.D5:.F7];">="&N([.J2]);['Second keys'.B9:.D11];"<"&N([.J3]);['Third''s keys'.L3:.N5];">="&N(['Third''s keys'.J4]))""", false)]
     public async Task CalcThreeOrderedExtremaKeepQualifiedAlignedAreasLive(string source, bool live)
     {
         var cell = SpreadsheetFormulaTests.Cell("of:=" + source, "float", "999");
@@ -1608,6 +1607,59 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Contains("=COLUMNS('Third''s keys'!L3:N5)", formula.Value);
         Assert.Contains("MATCH(1,--ISERROR(_xlpm.val),0)", formula.Value);
         Assert.Contains("ISREF(J4)", formula.Value);
+        Assert.True(formula.Value.Length <= 8096);
+    }
+
+    [Theory]
+    [InlineData("""COUNTIFS(['First keys'.D5:.F7];">="&N([.J2]);['Second keys'.B9:.D11];"<"&N([.J3]);['Third''s keys'.L3:.N5];">="&N([.J4]))""",
+        "COUNTIFS(", "J4", "_xlfn.MAP(")]
+    [InlineData("""SUMIFS(['Output values'.G5:.I7];['First keys'.D5:.F7];">="&N([.J2]);['Second keys'.B9:.D11];"<"&N([.J3]);['Third''s keys'.L3:.N5];">="&N([.J4]))""",
+        "SUMIFS(", "J4", "_xlfn.REDUCE(")]
+    [InlineData("""AVERAGEIFS(['Output values'.G5:.I7];['First keys'.D5:.F7];">="&N([.J2]);['Second keys'.B9:.D11];"<"&N([.J3]);['Third''s keys'.L3:.N5];">="&N([.J4]))""",
+        "AVERAGEIFS(", "J4", "_xlfn.REDUCE(")]
+    [InlineData("""AVERAGEIFS(['Output values'.G5:.I7];['First keys'.D5:.F7];">="&N(['First keys'.J2]);['Second keys'.B9:.D11];"<"&N([.J3]);['Third''s keys'.L3:.N5];">="&N(['Third''s keys'.J4]))""",
+        null, null, null)]
+    [InlineData("""COM.MICROSOFT.MINIFS(['Output values'.G5:.I7];['First keys'.D5:.F7];">="&N([.J2]);['Second keys'.B9:.D11];"<"&N(['Second keys'.J3]);['Third''s keys'.L3:.N5];">="&N([.J4]))""",
+        "_xlfn.MINIFS(", "'Second keys'!J3", "MATCH(1,--ISERROR(")]
+    [InlineData("""COM.MICROSOFT.MAXIFS(['Output values'.G5:.I7];['First keys'.D5:.F7];">="&N([.J2]);['Second keys'.B9:.D11];"<"&N([.J3]);['Third''s keys'.L3:.N5];">="&N(['Third''s keys'.J4]))""",
+        "_xlfn.MAXIFS(", "'Third''s keys'!J4", "MATCH(1,--ISERROR(")]
+    [InlineData("""COUNTIFS(['First keys'.D5:.F7];">="&N([.J2]);['Second keys'.B9:.D11];"<"&N([.J3]);['Third''s keys'.L3:.M5];">="&N(['Third''s keys'.J4]))""",
+        null, null, null)]
+    [InlineData("""COUNTIFS([.D5:.D5];">="&N([.J2]);[.B9:.B9];"<"&N([.J3]);[.L3:.L3];">="&N(['Third''s keys'.J4]))""",
+        null, null, null)]
+    public async Task CalcKeepsThreeOrderedCriteriaLiveAcrossAlignedWorkbookAreas(string source, string? native, string? threshold, string? reducer)
+    {
+        var cell = SpreadsheetFormulaTests.Cell("of:=" + source, "float", "999");
+        using var input = SpreadsheetFormulaTests.Input(cell, "", "First keys", "Second keys", "Third's keys", "Output values");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var result = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", result.Element(S + "v")?.Value);
+        if (native is null)
+        {
+            Assert.Null(result.Element(S + "f"));
+            Assert.Contains("dynamic criteria are omitted", Assert.Single(sink.Diagnostics).Message);
+            return;
+        }
+
+        Assert.Contains("retains three live ordered criteria", Assert.Single(sink.Diagnostics).Message);
+        var formula = Assert.IsType<XElement>(result.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains(native, formula.Value);
+        Assert.Contains($"ISREF({threshold})", formula.Value);
+        Assert.Contains($"N({threshold})", formula.Value);
+        Assert.Contains(Assert.IsType<string>(reducer), formula.Value);
+        Assert.Contains("=COLUMNS('Third''s keys'!L3:N5)", formula.Value);
+        if (reducer == "_xlfn.REDUCE(")
+        {
+            Assert.Contains("_xlpm.zm,_xlfn.LAMBDA(", formula.Value);
+        }
         Assert.True(formula.Value.Length <= 8096);
     }
 
