@@ -2738,6 +2738,91 @@ public sealed class SpreadsheetChartLocalDataTests
         }
     }
 
+    [Theory]
+    [InlineData("dense", true)]
+    [InlineData("sparse", true)]
+    [InlineData("gap", false)]
+    [InlineData("signed", false)]
+    [InlineData("empty", false)]
+    [InlineData("fixed-axis", false)]
+    [InlineData("legend", false)]
+    public async Task ChartLocalStackedAreasByColumnsKeepEditableValues(string profile, bool supported)
+    {
+        using var source = await LocalAreaAsync("relative");
+        using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
+        {
+            var part = SpreadsheetConversionTests.ReadXml(zip, Part);
+            var plot = Assert.Single(part.Descendants(OdfChart + "plot-area"));
+            var properties = SpreadsheetChartTests.StyleProperties(part, plot, "ColumnAreaStack");
+            properties.SetAttributeValue(OdfChart + "stacked", "true");
+            properties.SetAttributeValue(OdfChart + "treat-empty-cells", profile == "gap" ? "leave-gap" : "use-zero");
+            if (profile != "legend")
+            {
+                var legend = Assert.Single(part.Descendants(OdfChart + "legend"));
+                var name = (string?)legend.Attribute(OdfChart + "style-name");
+                legend.Remove();
+                Assert.Single(part.Descendants(Style + "style"), x => (string?)x.Attribute(Style + "name") == name).Remove();
+            }
+            if (profile == "fixed-axis")
+            {
+                var y = Assert.Single(plot.Elements(OdfChart + "axis"), x => (string?)x.Attribute(OdfChart + "dimension") == "y");
+                SpreadsheetChartTests.StyleProperties(part, y, "FixedStackAxis").SetAttributeValue(OdfChart + "maximum", "100");
+            }
+            var rows = part.Descendants(Table + "table-row").Skip(1).ToArray();
+            if (profile == "sparse")
+            {
+                SetNumber(rows[0], 1, "NaN");
+                SetNumber(rows[1], 2, "NaN");
+            }
+            else if (profile == "signed") { SetNumber(rows[0], 1, "-10"); }
+            else if (profile == "empty")
+            {
+                foreach (var row in rows)
+                {
+                    SetNumber(row, 1, "NaN");
+                    SetNumber(row, 2, "NaN");
+                }
+            }
+            SpreadsheetChartTests.Write(zip, Part, part);
+        }
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (!supported)
+        {
+            var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+                SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+            Assert.Equal(Part, Assert.Single(sink.Diagnostics).Part);
+            Assert.Equal(0, budget.Current);
+            return;
+        }
+        await SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var target = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(target, "xl/charts/chart1.xml");
+        var area = Assert.Single(chart.Descendants(C + "areaChart"));
+        Assert.Equal("stacked", (string?)area.Element(C + "grouping")?.Attribute("val"));
+        Assert.Equal("zero", (string?)Assert.Single(chart.Descendants(C + "dispBlanksAs")).Attribute("val"));
+        Assert.Empty(chart.Descendants(C + "f"));
+        Assert.Empty(chart.Descendants(C + "lineChart"));
+        var series = area.Elements(C + "ser").ToArray();
+        Assert.Equal(2, series.Length);
+        Assert.All(series, s => Assert.Equal("3", (string?)s.Descendants(C + "numLit").Single().Element(C + "ptCount")?.Attribute("val")));
+        Assert.Equal(profile == "sparse" ? ["72", "15"] : new[] { "10", "72", "15" }, Points(series[0], "numLit"));
+        Assert.Equal(profile == "sparse" ? ["8", "14"] : new[] { "8", "13", "14" }, Points(series[1], "numLit"));
+        Assert.Equal(0, budget.Current);
+
+        static void SetNumber(XElement row, int column, string value)
+        {
+            var cell = row.Elements(Table + "table-cell").ElementAt(column);
+            cell.SetAttributeValue(Office + "value", value);
+            Assert.Single(cell.Elements(Text + "p")).Value = value;
+        }
+    }
+
     [Fact]
     public Task LocalAreaByRowsKeepsAuthoredSeriesCoordinatesAndPaint()
         => AssertLocalAreaByRowsAsync("row-bindings", "standard");

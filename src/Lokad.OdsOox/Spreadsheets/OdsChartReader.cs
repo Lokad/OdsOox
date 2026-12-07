@@ -1456,6 +1456,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (positiveTicks.MinorDivisor is null || positiveTicks is { MajorInterval: > 0, MinorDivisor: > 1 }
                 && positiveTicks.MajorInterval / positiveTicks.MinorDivisor > 0
                 && HasZeroAreaLineCrossing(xAxis?.Style) && HasZeroAreaLineCrossing(yAxis?.Style));
+        var stackedLocalAreaByColumns = localAreaLine && grouping == ChartGrouping.Stacked && lineSeriesStart is null
+            && series.Count is 2 or 3 && !legendSeen && secondaryYAxis is null && HasAreaLineBindings()
+            && SupportsAutomaticZeroCrossingAreaLineScale(yAxis?.Style) && HasZeroAreaLineCrossing(xAxis?.Style)
+            && HasGeneralLocalAxis(yAxis) && xAxis?.Style?.Reversed != true;
         var qualifiedLocalTable = chartLocal && HasQualifiedLocalTable();
         if (localLineWallDiagnostic is not null)
         {
@@ -1858,12 +1862,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         bool HasQualifiedLocalTable() =>
             localData is not null && plot && valid
             && (grouping == ChartGrouping.Standard || localAreaLine && lineSeriesStart.HasValue
-                || stackedLocalAreaByRows || qualifiedLocalLinePlot || qualifiedLocalBarPlot)
+                || stackedLocalAreaByRows || stackedLocalAreaByColumns || qualifiedLocalLinePlot || qualifiedLocalBarPlot)
             && (!localBars || qualifiedLocalBarPlot)
             && (!circular || clockwiseCircularSlices && (series.Count == 1 || doughnut && series.Count == 2
                 && xAxis?.Reversed == true && rowSeriesStyle is null && manualLayout is null && legend is null))
             && (rowSeriesStyle is null or { UsedBy: StyleUse.Plot })
-            && (!localArea || qualifiedLocalAreaPlot)
+            && (!localArea || qualifiedLocalAreaPlot || stackedLocalAreaByColumns)
             && (!localRadar || qualifiedLocalRadarPlot
                 && HasSupportedLocalNumericAxisFormat(yAxis?.Style, allowOptionalAndRegionalPictures: false, allowGroupedDecimals: true, out _)
                 && series.TrueForAll(HasQualifiedLocalRadarSeries))
@@ -1884,8 +1888,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (grouping != ChartGrouping.PercentStacked || HasQualifiedLocalPercentAxis())
             && (localScatter ? MatchesLocalScatterData(localData, categories, series, localScatterBlankMode)
                 : localBubble ? (xAxis?.CategoriesSeen != true || categories is not null) && MatchesLocalBubbleData(localData, categories, series)
-                : MatchesLocalData(localData, categories, series, nonnegativeValues: grouping == ChartGrouping.PercentStacked,
-                    LocalGaps(localData)));
+                : MatchesLocalData(localData, categories, series,
+                    nonnegativeValues: grouping == ChartGrouping.PercentStacked || stackedLocalAreaByColumns, LocalGaps(localData)));
 
         LocalGapPolicy LocalGaps(ChartLocalData data)
         {
@@ -1893,7 +1897,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 || yAxis is not null && explicitLocalRadarBlankMode is (ChartBlankMode.Gap or ChartBlankMode.Zero)
                     && HasQualifiedSparseLocalRadar(data))
             { return LocalGapPolicy.Anywhere; }
-            if (localAreaLine && lineSeriesStart.HasValue)
+            if (localAreaLine && lineSeriesStart.HasValue || stackedLocalAreaByColumns)
             {
                 return LocalGapPolicy.AnywhereWhenPopulated;
             }
@@ -2027,6 +2031,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             ? "A chart-local area chart requires an automatic percentage-stacked plot with explicit zero handling, a fixed 20% value-axis interval and 0% format, and complete nonnegative typed row-oriented data. The chart is omitted."
             : rowSeriesStyle is not null && grouping == ChartGrouping.Stacked
             ? "A chart-local area chart requires an automatic stacked plot with explicit zero handling and complete typed row-oriented local categories, series labels and values. The chart is omitted."
+            : localAreaLine && grouping == ChartGrouping.Stacked
+            ? "A chart-local area chart requires an automatic stack of two or three column-oriented areas with an automatic value axis, zero display for blanks, and no legend or series annotations. Typed numeric blanks are supported with at least one nonnegative number. The chart is omitted."
             : "A chart-local area chart requires an automatic unstacked plot and complete typed local categories, series labels and values. The chart is omitted.";
 
         bool AutomaticLegendLayout(ChartStyle style) => AutomaticLegendDock()
