@@ -61,8 +61,8 @@ pwsh -File tools/qualify-benchmark-reference.ps1 -Soffice $soffice -Distribution
 pwsh -File tools/measure-conversions.ps1 -Soffice $soffice -Distribution $distribution -InputDirectory $workloads -NativeVerificationDirectory $native -ReferenceQualification "$reference/receipt.json" -OutputDirectory artifacts/benchmarks/observations
 ```
 
-Use fresh profiles, check SDK validity and verify live bindings for each repeat.
-Keep identities, fonts, settings, logs, warmups, raw outputs and differences.
+Follow the [reference policy](conversion-baseline.md). Check SDK validity and live
+bindings for each repeat. Keep warmup records.
 
 Cold timing includes startup, JIT, conversion, reporting and shutdown with OS
 caches intact. Resident timing starts after startup, profile and timeout setup,
@@ -77,4 +77,4 @@ Run lifecycle controls with Python 3.13 and `python -m unittest discover -s tool
 
 Report reference import, layout, recalculation and IPC alongside native cache
 preservation. Repeat with equivalent inputs, options and sinks on a quiet
-machine. Follow the [fidelity policy](conversion-baseline.md).
+machine.

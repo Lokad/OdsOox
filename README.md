@@ -17,8 +17,8 @@ Both retain [supported properties and theme colors](docs/properties.md).
 
 ### Install from a local checkout
 
-Build and pack the library using the [commands below](#build-and-verify). Then run
-this command in the project that will use it, substituting your checkout path.
+[Build and pack the library](#build-and-verify), then install from the checkout path
+in your consuming project.
 
 ```powershell
 dotnet add package Lokad.OdsOox --version 0.1.0-dev --source "<checkout>/artifacts/nuget"
@@ -63,9 +63,8 @@ Some formulas need Microsoft 365 functions to recalculate in Excel.
 
 ## Build and verify
 
-Install the prerelease .NET 11 SDK **`11.0.100-rc.3.26522.148`** pinned in `global.json` and the
-.NET 10 SDK for verification. .NET 11 is the primary performance target.
-Run these commands from the checkout root.
+Install the prerelease .NET 11 SDK **`11.0.100-rc.3.26522.148`** pinned in `global.json`
+and the .NET 10 SDK. Run from the checkout root. .NET 11 is the primary performance target.
 
 ```powershell
 dotnet restore Lokad.OdsOox.slnx --locked-mode
@@ -75,9 +74,9 @@ dotnet pack src/Lokad.OdsOox/Lokad.OdsOox.csproj -c Release --no-build --no-rest
 pwsh -File tools/verify-package.ps1
 ```
 
-The package and symbols go to `artifacts/nuget/`. Verification checks the packaged
-guides, links and matching symbols, then exercises both converters on both frameworks
-from an isolated installation.
+Packages and symbols go to `artifacts/nuget/`. Verification checks packaged guides,
+links and matching symbols, then runs both converters on both frameworks from an
+isolated installation.
 
 See [delivery checks](docs/qualification.md), [reference and fidelity policy](docs/conversion-baseline.md),
 [benchmarks](docs/benchmarks.md) and [C# conventions](docs/csharp.md).

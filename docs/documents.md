@@ -52,7 +52,8 @@ are accepted. Code, bindings and unknown registry content need loss permission.
 | `PrintDrawings`, `PrintGraphics`, `PrintAnnotationMode` | Later drawing alias wins. False needs loss permission and keeps objects editable. Annotation modes 0–3 are inactive without comments. Other values or comments need permission and use Word markup preferences. |
 | `PrintHiddenText`, `PrintEmptyPages` | False hidden printing and true blank-page printing use native defaults. Hidden printing with relevant styles/fields or suppressing parity/restart blanks needs loss permission. |
 | `PrintBlackFonts`, `PrintControls`, `PrintTextPlaceholder` | Native defaults are false, true, false. Forced black, form controls and placeholders need loss permission. Opposite control or placeholder flags need permission when that content occurs. |
-| `ContinuousEndnotes`, `FieldAutoUpdate` | Continuous flow is native. False with endnotes needs loss permission. See [field refresh](#fields-properties-and-indexes). |
+| `ContinuousEndnotes` | See [endnote flow](#footnotes-and-endnotes). |
+| `FieldAutoUpdate` | See [field refresh](#fields). |
 | `ChartAutoUpdate`, `LinkUpdateMode` | Chart refresh applies to charts. Link modes 0–3 are accepted. Writer uses its profile link policy. Charts or linked sections need loss permission and keep supported previews or caches. |
 
 ### Drawing layout
@@ -268,11 +269,11 @@ Body inheritance generally needs a master-style group, named owner/child and no 
 | Justify or physical left reset | Unindented LTR, plain children. Resets require a qualified right ancestor. |
 | Logical start/end | Unindented LTR/RTL named chains. A terminal automatic style keeps explicit direction with paired margins and contextual spacing off. |
 | Pagination flags | One plain intermediate can connect a child to `fo:keep-with-next` or `fo:keep-together`. The latter needs fixed line height and widow control off. Descendant overrides block inheritance. Both flags can follow plain chains from one or two adjacent owners, including a positive-left-only intermediate and later plain child application. |
+| Indents | Named body/cell styles, top-margin-only automatic children and plain descendants. Automatic paired margins can follow indirect chains. Explicit zero and parent-equal remain local. |
 
 In plain Writer body flow, a directly applied immediate child with its own keep-lines can keep
 widow control and Western size editable on an exact-height named parent. Qualified descendants
 can keep separate paragraph geometry. Local size and widow overrides retain their own settings.
-| Indents | Named body/cell styles, top-margin-only automatic children and plain descendants. Automatic paired margins can follow indirect chains. Explicit zero and parent-equal remain local. |
 
 With both pagination flags and a positive ancestor left indent, a named child can own signed
 side or fixed first-line/hanging indents, nonnegative paired margins, and contextual spacing.
@@ -309,9 +310,10 @@ are unsupported.
 
 Explicit `fo:line-height` overrides inherited minima and extra leading. Word can drop
 parent-equal alignment, Keep With Next or heights on save. Proportions round to 1/240 line,
-lengths to twips. Nonpositive/unrepresentable heights fail with `FormatLimit`. Standalone zero
-`style:line-spacing` resets to normal. Other extra leading, pixels, font-independent spacing,
-and minimum plus leading need permission. Writer can clamp below 50%.
+lengths to twips. Heights outside positive native units fail with `UnsupportedInput` and
+diagnostic `FormatLimit`. Standalone zero `style:line-spacing` resets to normal. Other extra
+leading, pixels, font-independent spacing, and minimum plus leading need permission. Writer can
+clamp below 50%.
 
 Word measures blank paragraphs and final empty lines by the mark. Different default fonts or
 break/whitespace formats and joins across incompatible properties/sections need permission.
@@ -587,6 +589,9 @@ Repeats have distinct IDs/bodies, and custom marks leave counters unchanged. Con
 Roman/decimal settings without active endnotes need permission. Writer can drop them on save
 before first insertion.
 
+Word uses continuous endnote flow. `ContinuousEndnotes=false` needs loss permission when
+endnotes are present.
+
 `text:citation-body-style-name` formats references and `text:citation-style-name` formats marks.
 A qualified `text:default-style-name` creates paragraphs via Footnote Text or Endnote Text while
 existing Writer note styles stay distinct. Name conflicts or incompatible parents use native insertion.
@@ -693,7 +698,7 @@ permission. Character formatting can create separate run and mark revisions.
 | Moves | One plain body paragraph crosses a neighbor. Source point and complete destination share identity, text and attribution. Both use Default or Writer Standard and at most 512 printable ASCII characters with single spaces and an empty same-style join. An upward move can keep a separate insertion after surviving text. Other moves need permission. |
 | Rows | Unmerged, unrepeated nonheader body rows, shared attribution and `loext:text-changes-only=false`. Deletion needs one plain deleted paragraph per cell. Insertion needs terminal U+200D in the first cell and at most one plain insertion per other cell. Other cases retain supported text history with permission. |
 | Numbered items | Plain middle top-level decimal item with period, same-style item and empty join, change at next plain item. Rejection restores contiguous plain same-style counters until restart/end, optionally through one explicit backward continuation to a matching root list. Qualified historical restarts keep separate review. Other restarts keep surrounding counters. Nested lists, overlaps, unresolved continuations and incompatible changes need permission. |
-| Page stories | Ordinary visible default, first and even headers/footers retain local changes/marks. Word records document-wide. Conflicts need permission. |
+| Page stories | Ordinary visible default, first and even headers/footers retain local changes and marks. See [recording policy](#recording-and-fallback). |
 
 ### Anchors in deletions
 
@@ -734,9 +739,12 @@ order. Word can retain the cache after a variable edit and rejection. Writer can
 leaves tracking unlocked. A nonempty key retains unlocked recording with permission.
 [`ShowRedlineChanges`](#editing-view-and-saved-state)
 
-Balance ranges within a story. Undeclared marks are ignored. Crossing repeats, overlaps, empty
-or unattached changes, unqualified formatting or histories, and secondary-story tracking need
-permission. [Supported comment profiles](#comments)
+Word records changes document-wide. Conflicting page-story settings and unsupported secondary-story
+declarations need permission. A recording conflict preserves mapped history.
+
+Balance ranges within a story. Undeclared marks are ignored. Crossing repeats, overlapping,
+empty or unattached changes, and unqualified formatting or histories need permission.
+[Supported comment profiles](#comments)
 
 ## Fields, properties and indexes
 

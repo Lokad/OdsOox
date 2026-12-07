@@ -1,7 +1,5 @@
 # Delivery checks and coverage
 
-See the [spreadsheet](spreadsheets.md) and [document](documents.md) support profiles.
-
 ## Delivery checks
 
 Run the [delivery commands](../README.md#build-and-verify) on Windows and Linux for
@@ -17,16 +15,15 @@ Outputs with matching sizes and hashes share schema and semantic checks.
 Successful runs retain inputs, outputs and receipts in `artifacts/package-consumers/`
 and remove temporary builds and caches. Failed runs keep scratch.
 
-Run each replay manifest on both frameworks.
+Run each replay manifest on both frameworks and compare proposals and refusal hashes.
+Pair strict and lossy outputs as `name.docx` and `name-lossy.docx`, or use `.xlsx`.
 
 ```powershell
 dotnet run --project tools/FixtureTool -c Release -f net11.0 -- replay-proposal proof-net11/cases.json proof-net11/outputs proof-net11
 ```
 
-For each strict output, add `-lossy` before the extension of its lossy counterpart.
-The command writes `proposed-replay-entry.json` and any `strict-output-sizes-proposal.json`
-beside the outputs. Paths are relative to the evidence root and JSON uses LF.
-Mirror the layout for `net10.0` and compare proposals and refusal hashes.
+The output directory includes `proposed-replay-entry.json` and, for refusals,
+`strict-output-sizes-proposal.json`. JSON uses LF and paths relative to the evidence root.
 
 ## Tests with distinct responsibilities
 
@@ -47,6 +44,6 @@ tests allowed and forbidden examples on both frameworks and writes CI diagnostic
 
 ## Interpreting a pass
 
-Use the support profiles for editing limits and the
-[reference policy](conversion-baseline.md) to interpret converter, editor and
-rendering evidence. See [benchmark measurement scope](benchmarks.md) for timing.
+Use the [spreadsheet](spreadsheets.md) and [document](documents.md) profiles for editing limits.
+Use the [reference policy](conversion-baseline.md) for converter, editor and rendering evidence,
+and [benchmark measurement scope](benchmarks.md) for timing.
