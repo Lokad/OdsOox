@@ -2079,6 +2079,73 @@ public sealed class DocumentDeletionTests
         string kind, string citation, string before, string after, string profile, bool qualifies)
         => AssertStandaloneNoteBookmark(kind, citation, before, after, profile, qualifies);
 
+    [Theory]
+    [InlineData("footnote", "1", "interior", true)]
+    [InlineData("endnote", "i", "leading", true)]
+    [InlineData("footnote", "1", "three", true)]
+    [InlineData("footnote", "1", "nested", false)]
+    [InlineData("footnote", "1", "touching", false)]
+    [InlineData("footnote", "1", "whole", false)]
+    public async Task StandaloneDeletionInASurvivingNoteRetainsDisjointBookmarkRanges(
+        string kind, string citation, string profile, bool qualifies)
+    {
+        const string firstText = "prefix scarletolive";
+        const string secondText = "azureamber suffix";
+        const string first = "prefix <text:span text:style-name='Red'>scarlet</text:span><text:span text:style-name='Green'>olive</text:span>";
+        const string second = "<text:span text:style-name='Blue'>azure</text:span><text:span text:style-name='Amber'>amber</text:span> suffix";
+        var firstRange = Bookmark("First", first);
+        var secondRange = Bookmark("Second", second);
+        var elements = profile switch
+        {
+            "leading" => Bookmark("First", "Cut " + first) + " between " + secondRange + " end.",
+            "three" => "Cut " + firstRange + " between " + secondRange + " also " + Bookmark("Third", "third") + " end.",
+            "nested" => "Cut " + Bookmark("First", first + " between " + secondRange) + " end.",
+            "touching" => "Cut " + firstRange + secondRange + " end.",
+            "whole" => Bookmark("First", "Cut " + first) + " between " + Bookmark("Second", second + " end."),
+            _ => "Cut " + firstRange + " between " + secondRange + " end."
+        };
+        var paragraph = XElement.Parse("<p xmlns:text='urn:oasis:names:tc:opendocument:xmlns:text:1.0'>" + elements + "</p>");
+        const string current = "<text:p>Before <text:change text:change-id='d'/> after</text:p>";
+        var body = "<text:p>Call" + TextDocumentNoteTests.Note(kind, citation, current, "") + " tail.</text:p>";
+        var content = Content(body, Deletion("<text:p>" + elements + "</text:p>"), null);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var source = Package(content, "", HistoricalBookmarkStyles);
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(source,
+            qualifies ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var note = Read(zip, "word/" + kind + "s.xml");
+            Assert.Equal(paragraph.Value, string.Concat(note.Descendants(W + "delText").Select(run => run.Value)));
+            if (!qualifies)
+            {
+                Assert.Empty(note.Descendants(W + "bookmarkStart"));
+                Assert.Empty(note.Descendants(W + "bookmarkEnd"));
+                Assert.Equal(4, sink.Diagnostics.Count);
+                return;
+            }
+            Assert.Empty(sink.Diagnostics);
+            var deletion = Assert.Single(note.Descendants(W + "del"));
+            var begins = deletion.Elements(W + "bookmarkStart").ToArray();
+            var ends = deletion.Elements(W + "bookmarkEnd").ToArray();
+            var expected = new List<string> { profile == "leading" ? "Cut " + firstText : firstText, secondText };
+            if (profile == "three") { expected.Add("third"); }
+            Assert.Equal(expected.Count, begins.Length);
+            Assert.Equal(expected.Count, ends.Length);
+            Assert.Equal(new[] { "First", "Second", "Third" }.Take(expected.Count),
+                begins.Select(element => (string?)element.Attribute(W + "name")));
+            Assert.Equal(expected.Count, begins.Select(element => (string?)element.Attribute(W + "id")).Distinct().Count());
+            for (var index = 0; index < begins.Length; index++)
+            {
+                Assert.Equal((string?)begins[index].Attribute(W + "id"), (string?)ends[index].Attribute(W + "id"));
+                Assert.Equal(expected[index], string.Concat(begins[index].ElementsAfterSelf()
+                    .TakeWhile(element => element != ends[index]).Select(element => element.Value)));
+            }
+        });
+
+        static string Bookmark(string name, string text)
+            => $"<text:bookmark-start text:name='{name}'/>{text}<text:bookmark-end text:name='{name}'/>";
+    }
+
     private static async Task AssertStandaloneNoteBookmark(string kind, string citation, string before, string after,
         string profile, bool qualifies)
     {

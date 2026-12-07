@@ -1178,7 +1178,9 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         if (reader.IsEmptyElement) { return false; }
         var depth = reader.Depth;
         DocumentBookmark? range = null;
-        var closed = false;
+        var hasClosedRange = false;
+        var hasMultipleRanges = false;
+        var requiresOneEdge = false;
         var text = false;
         var leadingText = false;
         var hasSpan = false;
@@ -1190,14 +1192,12 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         {
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
             {
-                if (!hasMultipleSpans && blankAfterSpan) { return false; }
-                var requiresOneEdge = !hasMultipleSpans && (plainBeforeSpan || plainAfterSpan);
-                return closed && (requiresOneEdge ? leadingText != text : leadingText || text);
+                return hasClosedRange && range is null && (requiresOneEdge ? leadingText != text : leadingText || text);
             }
             if (reader.Depth != depth + 1) { return false; }
             if (IsHistoryText(reader.NodeType))
             {
-                if (hasSpan && !closed)
+                if (range is not null && hasSpan)
                 {
                     // The single-span range retains its existing plain-text and edge requirements.
                     if (!hasMultipleSpans && !plainAfterSpan && !blankAfterSpan)
@@ -1215,13 +1215,28 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                     && !DocumentComments.IsWriterHelperName(bookmark.Name))
                 {
                     if (range is null && xml.Is(OdfPackage.Text, "bookmark-start"))
-                    { range = bookmark; leadingText = text; }
-                    else if (text && range == bookmark && !closed && xml.Is(OdfPackage.Text, "bookmark-end"))
-                    { closed = true; }
+                    {
+                        if (hasClosedRange)
+                        {
+                            if (!text || requiresOneEdge) { return false; }
+                            hasMultipleRanges = true;
+                        }
+                        else { leadingText = text; }
+                        range = bookmark;
+                        hasSpan = hasMultipleSpans = plainBeforeSpan = plainAfterSpan = blankAfterSpan = false;
+                    }
+                    else if (text && range == bookmark && xml.Is(OdfPackage.Text, "bookmark-end"))
+                    {
+                        if (!hasMultipleSpans && blankAfterSpan) { return false; }
+                        requiresOneEdge = !hasMultipleSpans && (plainBeforeSpan || plainAfterSpan);
+                        if (hasMultipleRanges && requiresOneEdge) { return false; }
+                        range = null;
+                        hasClosedRange = true;
+                    }
                     else { return false; }
                     text = false;
                 }
-                else if (range is not null && !closed && IsNamedTextSpan(xml))
+                else if (range is not null && IsNamedTextSpan(xml))
                 {
                     if (hasSpan) { hasMultipleSpans = true; }
                     else { plainBeforeSpan = text; }

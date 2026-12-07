@@ -696,10 +696,12 @@ Once-used deletions keep contained bookmark points/ranges, including overlaps an
 Word can show empty pending ranges or retain boundary points after acceptance. Dangling references,
 crossings and other variable bindings need permission.
 
-One inline deletion bookmark in an ordinary surviving footnote or endnote can span plain text and
-adjacent or separated named text-only spans. Repeated styles follow the same edits. A boundary range
-can include plain text around one named span if nonblank plain deleted text remains beyond the
-opposite edge. Acceptance removes the range. Rejection restores it.
+Inline deletion bookmarks in ordinary surviving footnotes and endnotes can span plain text and
+adjacent or separated named text-only spans. Repeated styles follow the same edits. Disjoint ranges
+can share one deletion if nonblank plain text separates them and remains outside the outer ranges.
+A sole boundary range can include plain text around one named span if nonblank plain deleted text
+remains beyond the opposite edge.
+Acceptance removes the ranges. Rejection restores them.
 
 Restored text can follow named color/opacity, including fully transparent or unspecified opacity.
 Plain named descendants can inherit paragraph paint. A selected style and named parent can own
