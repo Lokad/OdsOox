@@ -697,9 +697,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         else if (thaiNumeric)
         {
             var simpleDecimal = thaiDecimalIndex == 0 && (tokens.Count == 1 || tokens.Count == 2 && tokens[1].Code.StartsWith('"'));
+            var plainInteger = !chart && tokens is [{ Code: "0" }];
             var display = kind switch
             {
-                NumberFormatKind.Number => simpleDecimal || thaiMixedFraction && tokens.Count == 1,
+                NumberFormatKind.Number => plainInteger || simpleDecimal || thaiMixedFraction && tokens.Count == 1,
                 NumberFormatKind.Percentage => thaiDecimalIndex == 0 && tokens.Count == 2 && tokens[1].Code == "%",
                 NumberFormatKind.Currency => thaiBahtPrefix && thaiDecimalIndex == 1 && tokens.Count == 2,
                 _ => false

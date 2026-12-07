@@ -628,7 +628,11 @@ internal sealed class SpreadsheetStyles : IDisposable
             // Nonliteral pictures also display native numeric/text fields. Only a
             // fixed literal picture can choose a different single font for the cell.
             FontSpec? selected = picture.Kind == NumberFormatKind.Literal && kind != CellKind.String ? null : set.Latin;
-            var mixed = false;
+            const string thaiWholeNumber = "[$-" + OdsNumberStyleReader.ThaiNumeralLocale + "]0";
+            var complex = set.Select(TextScript.Complex);
+            var western = set.Latin;
+            var mixed = kind == CellKind.Number && picture.Kind == NumberFormatKind.Number && code == thaiWholeNumber
+                && (complex.Name, complex.Size, complex.Bold, complex.Italic) != (western.Name, western.Size, western.Bold, western.Italic);
             while (start < text.Length)
             {
                 var segment = OdfTextScript.Next(text.AsSpan(start), previous, context); var font = set.Select(segment.Script);
