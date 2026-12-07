@@ -1415,6 +1415,44 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData(true, true, "he", "IL", "\u200e₪", "0", true, " -", null, false, false, true)]
+    [InlineData(false, false, "he", "IL", "\u200e₪", "0", true, " -", null, true, true, true)]
+    [InlineData(true, true, "he", "IL", "\u200e₪", "2", true, " -", null, false, false, true)]
+    [InlineData(false, false, "he", "IL", "\u200e₪", "2", true, " -", null, true, true, true)]
+    [InlineData(true, true, "he", "IL", "\u200e₪", "0", false, " -", null, false, false, true)]
+    [InlineData(false, false, "he", "IL", "\u200e₪", "0", false, " -", null, true, true, true)]
+    [InlineData(true, true, "he", "IL", "\u200e₪", "2", false, " -", null, false, false, true)]
+    [InlineData(false, false, "he", "IL", "\u200e₪", "2", false, " -", null, true, true, true)]
+    [InlineData(false, false, "he", "IL", "₪", "2", true, " -", null, true, true, false)]
+    [InlineData(false, false, "en", "US", "\u200e₪", "2", true, " -", null, true, true, false)]
+    [InlineData(true, false, "he", "IL", "\u200e₪", "2", true, " -", null, true, true, false)]
+    [InlineData(false, false, "he", "IL", "\u200e₪", "2", true, " ", "-", true, true, false)]
+    [InlineData(false, false, "he", "IL", "\u200e₪", "2", true, "- ", null, true, true, false)]
+    [InlineData(false, false, "he", "IL", "\u200e₪", "3", true, " -", null, true, true, false)]
+    [InlineData(true, true, "he", "IL", "\u200e₪", "0", true, " -", null, true, false, false)]
+    public Task IsraeliShekelsKeepDirectionMarkAndMinusAfterSymbol(bool positiveGrouped, bool negativeGrouped,
+        string negativeLanguage, string negativeCountry, string negativeSymbol, string precision, bool red,
+        string negativeSpace, string? negativePrefix, bool positiveNamed, bool negativeNamed, bool qualified)
+    {
+        const string symbol = "\u200e₪";
+        const string unit = "[$" + symbol + "-40D]";
+        string Mask(bool grouped) => (grouped ? "#,##0" : "0") + (precision == "2" ? ".00" : "");
+        var separator = qualified ? (positiveGrouped, precision) switch
+        {
+            (true, "0") => "grouping separator",
+            (false, "2") => "decimal separator",
+            (true, "2") => "grouping and decimal separators",
+            _ => null
+        } : null;
+        return AssertCurrencySignPair("he", "IL", "ILS", precision, positiveGrouped, negativeGrouped, "IL", symbol,
+            negativeLanguage, negativeCountry, negativeSymbol, red,
+            qualified ? $"{unit}\\ {Mask(positiveGrouped)};{(red ? "[RED]" : "")}{unit}\" -\"{Mask(negativeGrouped)}" : null,
+            (" ", negativeSpace, null), false,
+            separator is null ? null : $"Spreadsheet editors can use their configured {separator} in this Israeli shekel sign picture.",
+            (positiveNamed, negativeNamed), (negativePrefix, null));
+    }
+
+    [Theory]
     [InlineData(" ", 0, "fr", "FR", "€", true)]
     [InlineData("\u00a0", 0, "fr", "FR", "€", false)]
     [InlineData("", 0, "fr", "FR", "€", false)]

@@ -23,7 +23,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     internal const string SwedishLocale = "41D";
     internal const string PolishLocale = "415";
     internal const string NetherlandsDutchLocale = "413";
-    private const string HebrewLocale = "40D";
+    internal const string HebrewLocale = "40D";
     private const string HindiIndiaLocale = "439";
     private const string BengaliIndiaLocale = "445";
     internal const string BengaliBangladeshLocale = "845";
@@ -146,7 +146,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage);
         var regionalCurrencySymbol = kind == NumberFormatKind.Currency
             && (scope == StyleScope.Named || locale is (IndonesianLocale or ChileanSpanishLocale or TurkishLocale or RussianLocale
-                or JapaneseLocale or MalayLocale or AustralianEnglishLocale)
+                or JapaneseLocale or MalayLocale or AustralianEnglishLocale or HebrewLocale)
                 && scope == StyleScope.ContentAutomatic)
             ? locale switch
             {
@@ -155,6 +155,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 FrenchLocale or GermanLocale or AustrianGermanLocale or IrishEnglishLocale or NetherlandsDutchLocale => "€",
                 JapaneseLocale => "￥",
                 KoreanLocale => "￦",
+                HebrewLocale => SpreadsheetNumberFormats.IsraeliShekelSymbol,
                 VietnameseLocale => "₫",
                 SwissGermanLocale => "CHF",
                 DanishLocale => "kr.",
@@ -1277,6 +1278,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         => $"\"{regionalCurrencySymbol}\"{signMask}",
                     (TurkishLocale or MalayLocale or AustralianEnglishLocale, "0" or "#,##0" or "0.00" or "#,##0.00")
                         when fill is null && parenthesisWidthDiagnostic is null => $"\"{regionalCurrencySymbol}\"{signMask}",
+                    (HebrewLocale, "0" or "#,##0" or "0.00" or "#,##0.00")
+                        when fill is null && parenthesisWidthDiagnostic is null => $"\"{regionalCurrencySymbol}\"\" \"{signMask}",
                     (RussianLocale, "0" or "#,##0" or "0.00" or "#,##0.00") when fill is null && parenthesisWidthDiagnostic is null
                         => signMask + "\" \"\"₽\"",
                     (CanadianEnglishLocale, "0" or "#,##0") when signMaps == 0 && fill is null => "\"$\"" + signMask,
@@ -1311,7 +1314,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var japaneseLeadingMinus = (kind, locale) is (NumberFormatKind.Currency, JapaneseLocale)
                 && signMaps == 1 && mainCode == "\"-\"" + body;
             var permitsUnpaintedNegative = sectionColor == NumberSectionColor.None
-                && (locale is RussianLocale or IndonesianLocale or MalayLocale or AustralianEnglishLocale or NetherlandsDutchLocale
+                && (locale is RussianLocale or IndonesianLocale or MalayLocale or AustralianEnglishLocale or NetherlandsDutchLocale or HebrewLocale
                     || japaneseLeadingMinus);
             if (body is null || regionalCurrencySymbol is not null && (signMaps == 0 ? volatileDiagnostic is null
                 : sectionColor != NumberSectionColor.Red && !permitsUnpaintedNegative))
@@ -1411,6 +1414,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 {
                     (NumberFormatKind.Currency, ChileanSpanishLocale) => mainCode == "\"$\"\" -\"" + signMask,
                     (NumberFormatKind.Currency, TurkishLocale or RussianLocale or MalayLocale or AustralianEnglishLocale) => mainCode == "\"-\"" + body,
+                    (NumberFormatKind.Currency, HebrewLocale) => mainCode == $"\"{regionalCurrencySymbol}\"\" -\"{signMask}",
                     (NumberFormatKind.Currency, NetherlandsDutchLocale) => mainCode == body + "\"-\"",
                     (NumberFormatKind.Currency, JapaneseLocale) => japaneseLeadingMinus
                         || scope == StyleScope.Named && mainCode == "\"(\"" + body + "\")\"",
