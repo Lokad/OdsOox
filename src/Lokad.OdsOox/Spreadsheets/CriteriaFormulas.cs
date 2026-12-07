@@ -1419,8 +1419,19 @@ internal sealed partial class OpenFormula
     // Calc evaluates an explicit one-cell range as an array here. The
     // equivalent bare cell can produce Err:504 on nontext or error edits.
     private FormulaArea? BoundedPartialTextArea((int Start, int End) argument)
-        => BoundedForwardCriteriaArea(argument)
-            ?? (IsExplicitRelativeSingleton(argument, allowQualified: true) ? DirectCriteriaArea(argument) : null);
+    {
+        if (BoundedForwardCriteriaArea(argument) is { } forward) { return forward; }
+        var (start, end) = Unwrap(argument);
+        if (end != start + 1 || !tokens[start].ExplicitRange
+            || DirectCriteriaArea(argument) is not { } area || !IsSingleCell(area))
+        { return null; }
+
+        // A copied one-cell range with different endpoint anchors can expand.
+        var first = area.First;
+        var last = area.Last;
+        return first.FixedColumn == last.FixedColumn && first.FixedRow == last.FixedRow
+            && (first.FixedSheet == last.FixedSheet || !first.FixedColumn && !first.FixedRow) ? area : null;
+    }
 
     private FormulaArea? BoundedForwardCriteriaArea((int Start, int End) argument)
         => DirectCriteriaArea(argument) is { } area && IsForwardCriteriaArea(area)

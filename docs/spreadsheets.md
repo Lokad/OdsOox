@@ -1092,8 +1092,8 @@ blank or occupied test over bounded direct multi-cell areas. `""` and `"="` matc
 
 Single-cell matrices with these thresholds also accept case-sensitive regex substrings
 such as `(?-i:cat)` over `IF(ISTEXT(range);range;"")`, with identical references and
-bounded direct areas. Text projection accepts a one-cell range with explicit identical
-relative endpoints. Unequal areas recover when row and column counts align. Regex bodies use
+bounded direct areas. A one-cell text range requires explicit endpoints with matching anchors,
+including fixed rows or columns. Unequal areas recover when row and column counts align. Regex bodies use
 1–32 ASCII letters, digits, spaces, hyphens or underscores. Wildcard mode accepts literal
 substrings between stars, such as `*20~**`, with at least one ASCII digit and at most 32 characters after
 decoding `~*`, `~?` and `~~`. Spaces, hyphens and underscores are allowed. Other

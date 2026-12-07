@@ -651,7 +651,11 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("A2:.A2", "D2:.D3", "C3:.C4", false, "20*")]
     [InlineData("A2", "D2:.D2", "C3:.C3", false, null)]
     [InlineData("A2:.A2", "D2", "C3:.C3", false, null)]
-    [InlineData("$A$2:.$A$2", "D2:.D2", "C3:.C3", false, null)]
+    [InlineData("$A$2:.$A$2", "D2:.D2", "C3:.C3", false, "20*")]
+    [InlineData("$A2:.$A2", "D2:.D2", "C3:.C3", false, "20*")]
+    [InlineData("$A$2:.$A$2", "$D$2:.$D$2", "$C$3:.$C$3", false, "20*")]
+    [InlineData("$A$2", "D2:.D2", "C3:.C3", false, null)]
+    [InlineData("$A$2:.A2", "D2:.D2", "C3:.C3", false, null)]
     public Task CalcTypedPartialTextDistinguishesExplicitSingletonFromBareCell(string textArea, string lower,
         string upper, bool parenthesized, string? literal)
         => AssertCalcTypedPartialTextWithTwoThresholds("COUNTIFS", null, 2, textArea, lower, upper, "*20~**", matrix: true, parenthesized, literal);
@@ -680,18 +684,27 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         }
 
         Assert.NotNull(translated);
-        var singleton = textArea == "A2:.A2";
-        var textRange = singleton ? "A2" : textArea.Replace(":.", ":", StringComparison.Ordinal);
+        var singletonTextRange = textArea switch
+        {
+            "A2:.A2" => "A2",
+            "$A$2:.$A$2" => "$A$2",
+            "$A2:.$A2" => "$A2",
+            _ => null
+        };
+        var textRange = singletonTextRange ?? textArea.Replace(":.", ":", StringComparison.Ordinal);
         var marker = $"IF(ISNUMBER(FIND(\"{literal}\",T({textRange}))),\"x\",\"\")";
-        if (singleton)
+        if (singletonTextRange is not null)
         {
             Assert.Contains($"IF(ISREF({textRange}),_xlfn.HSTACK({marker}),0),\"x\"", translated.Value);
-            Assert.DoesNotContain("A2:A2", translated.Value);
+            Assert.DoesNotContain($"{textRange}:{textRange}", translated.Value);
         }
         else { Assert.Contains($"{marker},\"x\"", translated.Value); }
         Assert.Contains("\">=\"&N(H2)", translated.Value);
         Assert.Contains("\"<\"&N(H3)", translated.Value);
-        Assert.Contains(singleton && upper == "C3:.C3" ? "C3" : upper.Replace(":.", ":", StringComparison.Ordinal), translated.Value);
+        var translatedUpperRange = singletonTextRange is not null
+            ? upper switch { "C3:.C3" => "C3", "$C$3:.$C$3" => "$C$3", _ => upper.Replace(":.", ":", StringComparison.Ordinal) }
+            : upper.Replace(":.", ":", StringComparison.Ordinal);
+        Assert.Contains(translatedUpperRange, translated.Value);
         Assert.Contains("ROWS(", translated.Value);
         Assert.Contains("COLUMNS(", translated.Value);
         Assert.Contains($"--ISNUMBER(FIND(\"{literal}\",T(INDEX(", translated.Value);
