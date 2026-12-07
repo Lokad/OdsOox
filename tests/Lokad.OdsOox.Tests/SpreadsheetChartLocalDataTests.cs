@@ -2103,7 +2103,9 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("line-blank", false)]
     [InlineData("typed-line-blank", true)]
     [InlineData("line-zero", true)]
-    [InlineData("area-blank", false)]
+    [InlineData("area-blank", true)]
+    [InlineData("area-shared-blank-line-zero", true)]
+    [InlineData("area-edge-blanks-empty-line", true)]
     [InlineData("line-first-blank", true)]
     [InlineData("line-last-blank", true)]
     [InlineData("line-two-blanks", true)]
@@ -2182,7 +2184,8 @@ public sealed class SpreadsheetChartLocalDataTests
             }
             if (typedLineBlank || profile is "line-zero" or "line-blank" or "area-blank"
                 or "line-first-blank" or "line-last-blank" or "line-two-blanks" or "line-first-and-last-blank"
-                or "line-empty" or "area-empty" or "area-empty-sparse-line" or "both-empty" or "area-empty-untyped")
+                or "line-empty" or "area-empty" or "area-empty-sparse-line" or "both-empty" or "area-empty-untyped"
+                or "area-shared-blank-line-zero" or "area-edge-blanks-empty-line")
             {
                 var table = Assert.Single(part.Descendants(Table + "table"));
                 var rows = table.Descendants(Table + "table-row").ToArray();
@@ -2199,6 +2202,21 @@ public sealed class SpreadsheetChartLocalDataTests
                     {
                         WriteNumeric(rows[1].Elements(Table + "table-cell").ElementAt(2), "NaN");
                         WriteNumeric(rows[3].Elements(Table + "table-cell").ElementAt(2), "NaN");
+                    }
+                }
+                else if (profile == "area-shared-blank-line-zero")
+                {
+                    WriteNumeric(rows[2].Elements(Table + "table-cell").ElementAt(1), "NaN");
+                    WriteNumeric(rows[2].Elements(Table + "table-cell").ElementAt(2), "NaN");
+                    WriteNumeric(rows[3].Elements(Table + "table-cell").ElementAt(2), "0");
+                }
+                else if (profile == "area-edge-blanks-empty-line")
+                {
+                    WriteNumeric(rows[1].Elements(Table + "table-cell").ElementAt(1), "NaN");
+                    WriteNumeric(rows[3].Elements(Table + "table-cell").ElementAt(1), "NaN");
+                    foreach (var row in rows.Skip(1))
+                    {
+                        WriteNumeric(row.Elements(Table + "table-cell").ElementAt(2), "NaN");
                     }
                 }
                 else
@@ -2300,6 +2318,14 @@ public sealed class SpreadsheetChartLocalDataTests
                 Assert.Equal("3", (string?)Assert.Single(areaValues.Elements(C + "ptCount")).Attribute("val"));
                 Assert.Empty(areaValues.Elements(C + "pt"));
             }
+            else if (profile is "area-blank" or "area-shared-blank-line-zero" or "area-edge-blanks-empty-line")
+            {
+                var areaValues = Assert.Single(areaSeries.Descendants(C + "numLit"));
+                Assert.Equal("3", (string?)Assert.Single(areaValues.Elements(C + "ptCount")).Attribute("val"));
+                Assert.Equal(profile == "area-edge-blanks-empty-line" ? ["1"] : new[] { "0", "2" },
+                    areaValues.Elements(C + "pt").Select(point => (string?)point.Attribute("idx")));
+                Assert.Equal(profile == "area-edge-blanks-empty-line" ? ["72"] : new[] { "10", "15" }, Points(areaSeries, "numLit"));
+            }
             else
             {
                 Assert.Equal(fourPoints ? ["10", "72", "15", "15"] : new[] { "10", "72", "15" }, Points(areaSeries, "numLit"));
@@ -2310,7 +2336,8 @@ public sealed class SpreadsheetChartLocalDataTests
                 "line-first-blank" => new[] { "13", "14" },
                 "line-last-blank" => new[] { "8", "13" },
                 "line-first-and-last-blank" or "area-empty-sparse-line" => new[] { "13" },
-                "line-empty" => [],
+                "line-empty" or "area-edge-blanks-empty-line" => [],
+                "area-shared-blank-line-zero" => new[] { "8", "0" },
                 "line-zero" => new[] { "8", "0", "14" },
                 _ => new[] { "8", "13", "14" }
             };
@@ -2323,7 +2350,8 @@ public sealed class SpreadsheetChartLocalDataTests
                 "line-last-blank" => new[] { "0", "1" },
                 "line-two-blanks" => new[] { "0", "3" },
                 "line-first-and-last-blank" or "area-empty-sparse-line" => new[] { "1" },
-                "line-empty" => [],
+                "line-empty" or "area-edge-blanks-empty-line" => [],
+                "area-shared-blank-line-zero" => new[] { "0", "2" },
                 _ => typedLineBlank ? new[] { "0", "2" } : new[] { "0", "1", "2" }
             };
             Assert.Equal(indices, literals.Elements(C + "pt").Select(point => (string?)point.Attribute("idx")));

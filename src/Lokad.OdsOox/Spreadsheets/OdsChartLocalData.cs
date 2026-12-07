@@ -175,7 +175,7 @@ internal sealed partial class OdsChartReader
     private enum LocalGapPolicy { None, SingleInterior, AnywhereWhenPopulated, Anywhere }
 
     private bool MatchesLocalData(ChartLocalData data, ChartRange? categories, IReadOnlyList<ChartSeries> series,
-        bool nonnegativeValues, LocalGapPolicy gaps, int? sparseLineSeries)
+        bool nonnegativeValues, LocalGapPolicy gaps)
     {
         var lastPoint = data.PointCount + 1;
         if (series.Count != data.SeriesCount || data.SeriesCell(1, 1) != default || categories is not { } range
@@ -202,8 +202,6 @@ internal sealed partial class OdsChartReader
                 context.CancellationToken.ThrowIfCancellationRequested();
                 if (point.DataLabel.HasCaptionSettings) { return false; }
             }
-            var hasSeriesNumber = false;
-            var hasSeriesBlank = false;
             for (var point = 2; point <= lastPoint; point++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -212,15 +210,12 @@ internal sealed partial class OdsChartReader
                 if (cell.Text is not null)
                 {
                     hasNumericValue = true;
-                    hasSeriesNumber = true;
                     continue;
                 }
-                hasSeriesBlank = true;
                 if (gaps is LocalGapPolicy.Anywhere or LocalGapPolicy.AnywhereWhenPopulated) { continue; }
                 if (gaps == LocalGapPolicy.None || interiorGapSeen || point == 2 || point == lastPoint) { return false; }
                 interiorGapSeen = true;
             }
-            if (sparseLineSeries is { } line && line != i && hasSeriesNumber && hasSeriesBlank) { return false; }
         }
         return gaps != LocalGapPolicy.AnywhereWhenPopulated || hasNumericValue;
     }

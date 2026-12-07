@@ -1400,7 +1400,7 @@ independent straight line. They use these scales, legends and blank rules.
 | --- | --- | --- |
 | Linked text categories, one overlapping area | Shared automatic linear or separate right line axis. Independent scales can be automatic or fixed zero-to-positive with explicit major spacing. Explicit zero. | Plain right/wide bottom on shared automatic axes. Independent axes also take paint. |
 | Linked categories, two or three stacked areas | Shared automatic linear range and ticks chosen by editor. Explicit zero. | Automatic right or explicit wide bottom. |
-| Local columns, one overlapping area | Shared automatic. Explicit zero, including editable numeric blanks at line endpoints. Entire area can be blank if one series contains a number. | Automatic right or wide bottom. |
+| Local columns, one overlapping area | Shared automatic. Editable typed numeric blanks plot at zero, including endpoints and categories blank in both series. At least one series needs a numeric value. | Automatic right or wide bottom. |
 | Local columns, two or three stacked areas | Shared automatic or fixed nonnegative bounds with automatic or explicit major spacing. Positive floors accept zero or in-range value crossings and interior whole-category crossings. Fixed major and zero crossings keep initial minor spacing with loss permission. Later major edits can change the ratio. Editable blanks, including all-blank series or endpoints, plot at zero. At least one number required. | Automatic right or wide bottom. |
 
 Right legends on stacks reverse area band order before the line. Wide
