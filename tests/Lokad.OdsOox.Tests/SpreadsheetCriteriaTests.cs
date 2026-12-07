@@ -521,6 +521,56 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.DoesNotContain($"IF(ISBLANK({blank}),0,", translated.Value);
     }
 
+    [Theory]
+    [InlineData("COUNTIFS", 0, "\"\"", "D11", "=")]
+    [InlineData("COUNTIFS", 1, "\"<>\"", "C11", "<>")]
+    [InlineData("AVERAGEIFS", 2, "\"(?s).*\"", "D11", "<>")]
+    [InlineData("COUNTIFS", 0, "\".*\"", "D11", null)]
+    [InlineData("COUNTIFS", 1, "\"cat\"", "D11", null)]
+    [InlineData("COUNTIFS", 2, "1", "D11", null)]
+    [InlineData("COUNTIFS", 2, "\">=\"&N([.J2])", "D11", null)]
+    public async Task CalcPartialPresenceKeepsTwoOrderedCriteria(string function, int index, string criterion,
+        string last, string? nativeOperand)
+    {
+        const string settings = """
+            <table:calculation-settings table:search-criteria-must-apply-to-whole-cell="false"
+                table:use-regular-expressions="true"/>
+            """;
+        var criteria = new List<string> { """[.D5:.F7];">="&N([.H2])""", """[.K9:.M11];"<"&N([.I2])""" };
+        criteria.Insert(index, $"[.B9:.{last}];{criterion}");
+        if (function != "COUNTIFS") { criteria.Insert(0, "[.G5:.I7]"); }
+        XNamespace table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        var cell = new XElement(table + "table-cell",
+            new XAttribute(table + "formula", $"of:={function}({string.Join(';', criteria)})"),
+            new XAttribute(office + "value-type", "float"), new XAttribute(office + "value", "1"));
+        using var input = SpreadsheetStyleTests.Package("", "",
+            settings + "<table:table table:name=\"Criteria\"><table:table-row>" + cell + "</table:table-row></table:table>");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var result = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("1", result.Element(S + "v")?.Value);
+        Assert.Equal(2, sink.Diagnostics.Count);
+        if (nativeOperand is null)
+        {
+            Assert.Null(result.Element(S + "f"));
+            Assert.Contains("omitted", sink.Diagnostics[1].Message);
+            return;
+        }
+        var translated = Assert.IsType<XElement>(result.Element(S + "f"));
+        Assert.Equal("array", (string?)translated.Attribute("t"));
+        Assert.Contains($"B9:{last},\"{nativeOperand}\"", translated.Value);
+        Assert.Contains(nativeOperand == "=" ? "*--ISBLANK(" : "*--NOT(ISBLANK(", translated.Value);
+        Assert.Contains("retains two live ordered criteria", sink.Diagnostics[1].Message);
+        Assert.InRange(translated.Value.Length, 1, 8096);
+    }
+
     [Fact]
     public async Task CalcSumIfsKeepsTheCompensatedSelectedSumForTwoLocalThresholds()
     {

@@ -598,12 +598,7 @@ internal sealed partial class OpenFormula
         {
             var exactCell = $"INDEX({exactRange},{indices})";
             var orderedCell = $"INDEX({orderedRange},{indices})";
-            var exactMatch = presence switch
-            {
-                CriteriaPresence.Blank => $"--ISBLANK({exactCell})",
-                CriteriaPresence.Occupied => $"--NOT(ISBLANK({exactCell}))",
-                _ => Match(exactCell, equality, "=")
-            };
+            var exactMatch = MatchCriteriaPresence(exactCell, presence) ?? Match(exactCell, equality, "=");
             if (quoted is not null) { exactMatch = MatchQuotedNumericCriterion(exactCell, quoted, exactMatch); }
             var pair = $"{exactMatch}*{Match(orderedCell, threshold, ordered.Comparison)}";
             if (function == "COUNTIFS")
@@ -1004,6 +999,7 @@ internal sealed partial class OpenFormula
                 TokenText(call.Arguments[offset + literalIndex * 2]), criterionLiteral);
             return TryCompileOrderedLiteralCriteriaGroup(call, offset, values, firstLive, secondLive, literal);
         }
+        if (PartialCellMatching) { return null; }
 
         var firstArea = call.Arguments[offset];
         var secondArea = call.Arguments[offset + 2];
@@ -1104,6 +1100,13 @@ internal sealed partial class OpenFormula
         return null;
     }
 
+    private static string? MatchCriteriaPresence(string reference, CriteriaPresence presence) => presence switch
+    {
+        CriteriaPresence.Blank => $"--ISBLANK({reference})",
+        CriteriaPresence.Occupied => $"--NOT(ISBLANK({reference}))",
+        _ => null
+    };
+
     private static string MatchQuotedNumericCriterion(string range, string quoted, string numericMatch)
         => $"IF(ISTEXT({range}),--EXACT({range},{quoted}),{numericMatch})";
 
@@ -1118,9 +1121,11 @@ internal sealed partial class OpenFormula
             || !count && valueArea is null)
         { return null; }
 
+        var presence = literal.Criterion.Presence;
+        var hasPresence = presence != CriteriaPresence.None;
         var criteriaAligned = SameCriteriaAreaExtents(firstArea, secondArea) && SameCriteriaAreaExtents(firstArea, thirdArea);
         var checkCriteriaBeforeValues = valueArea is { } valueBounds
-            && (literal.Criterion.Quoted is not null || !criteriaAligned || !SameCriteriaAreaExtents(firstArea, valueBounds));
+            && (literal.Criterion.Quoted is not null || hasPresence || !criteriaAligned || !SameCriteriaAreaExtents(firstArea, valueBounds));
         var firstRange = TokenText(call.Arguments[offset + (literal.Index == 0 ? 2 : 0)]);
         var secondRange = TokenText(call.Arguments[offset + (literal.Index == 2 ? 2 : 4)]);
         var binding = 0;
@@ -1141,12 +1146,12 @@ internal sealed partial class OpenFormula
         var calculation = new LetScope("_xlpm.", nested: false, Name);
         if (checkCriteriaBeforeValues) { calculation.BindName(data, values); }
         var matcher = calculation.Bind("matcher", OrderedGroupMatcher(new LetScope("_xlpm.c.", nested: true, Name),
-            Name(), Name(), Name(), Name(), Name(), includesLiteral: true));
+            Name(), Name(), Name(), Name(), Name(), includesLiteral: !hasPresence));
         string reduced;
-        if (count) { reduced = MapCriteriaAreaCount(left, criteriaAligned ? firstArea : null, MatchAt); }
+        if (count) { reduced = MapCriteriaAreaCount(left, criteriaAligned && !hasPresence ? firstArea : null, MatchAt); }
         else
         {
-            var alignedDimensions = literal.Criterion.Quoted is not null ? (rows, columns) : ((string, string)?)null;
+            var alignedDimensions = literal.Criterion.Quoted is not null || hasPresence ? (rows, columns) : ((string, string)?)null;
             var samples = Name();
             var compactVector = call.Name is "SUMIFS" or "AVERAGEIFS";
             if (compactVector)
@@ -1192,6 +1197,11 @@ internal sealed partial class OpenFormula
         nativeArguments.InsertRange(offset + literal.Index * 2, [literal.Range, literal.Criterion.Source]);
         var nativeName = NativeCriteriaName(call.Name);
         var native = NativeCall(nativeName, nativeArguments);
+        if (hasPresence)
+        {
+            var overLimit = $"IFERROR(ROWS({firstRange})*COLUMNS({firstRange})>{Dimension(SheetGeometry.MaxRows)},FALSE())";
+            native = $$"""IF({{overLimit}},VALUE("range size"),{{native}})""";
+        }
         var calc = $"IFERROR(AND({CalcRegexAvailable},ISREF({first.Reference}){valueReference}),FALSE())";
         // When the literal is last, Calc's XLSX native call can give its
         // missing range priority over the last dynamic threshold's error.
@@ -1209,8 +1219,10 @@ internal sealed partial class OpenFormula
 
         string MatchAt(string? indices)
         {
-            return $"{MatchOrdered(left, first, firstInput)}*{MatchOrdered(right, second, secondInput)}*"
-                + OrderedGroupMatch(matcher, exact, indices, literal.Criterion.Number, "0", "0", literal.Criterion.Quoted);
+            var presenceReference = indices is null ? exact : $"INDEX({exact},{indices})";
+            var exactMatch = MatchCriteriaPresence(presenceReference, presence)
+                ?? OrderedGroupMatch(matcher, exact, indices, literal.Criterion.Number, "0", "0", literal.Criterion.Quoted);
+            return $"{MatchOrdered(left, first, firstInput)}*{MatchOrdered(right, second, secondInput)}*{exactMatch}";
 
             string MatchOrdered(string range, LiveOrderedCriterion criterion, string input)
                 => OrderedGroupMatch(matcher, range, indices, input, criterion.Comparison[0] == '>' ? "1" : "-1",
@@ -1540,7 +1552,8 @@ internal sealed partial class OpenFormula
         if (basis is null) { return null; }
         if (PartialCellMatching)
         {
-            return (wholeCell ? TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text) : null)
+            return (wholeCell ? TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text)
+                ?? TryCompileThreeCriteriaWithOrderedThresholds(call, first, basis.Value.Text) : null)
                 ?? UnsupportedReference("Matching formulas require supported calculation settings; the formula is omitted.");
         }
         if (wholeCell)
