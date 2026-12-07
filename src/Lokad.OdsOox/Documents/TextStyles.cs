@@ -471,8 +471,10 @@ internal sealed class TextStyles : IDisposable
     private TextStyleDefinition? writerBodyText;
     private TextStyleDefinition? writerPreformatted;
     private const string WriterHeaderName = "Header";
+    private const string WriterFooterName = "Footer";
     private const string WriterHeaderFooterName = "Header_20_and_20_Footer";
     private bool writerHeaderHasChildren;
+    private bool writerFooterHasChildren;
     private TextStyleDefinition? writerStandard;
     private TextStyleDefinition? writerHyperlink;
     private bool writerHyperlinkNameChecked;
@@ -574,6 +576,7 @@ internal sealed class TextStyles : IDisposable
         hasNamedParagraphDisplayAliases |= !isDefault && key.Paragraph && key.Scope == TextStyleScope.Named
             && displayName is not null && displayName != key.Name;
         writerHeaderHasChildren |= key.Paragraph && parent == WriterHeaderName;
+        writerFooterHasChildren |= key.Paragraph && parent == WriterFooterName;
         HasListReferences |= patch.ListStyle is { Name.Length: > 0 };
         HasLayoutControls |= patch.ControlsLayout;
         AutomaticHyphenation |= patch.Paragraph.Hyphenation.Enabled == true;
@@ -891,18 +894,21 @@ internal sealed class TextStyles : IDisposable
         ? definition.Patch.Paragraph.BreakBefore switch { "page" => true, "auto" => false, _ => null }
         : null;
 
-    public bool UsesWriterHeaderTabs(TextStyleDefinition? definition, WordStyleFormat format, int storyWidth)
+    public bool UsesWriterStoryTabs(TextStyleDefinition? definition, WordStyleFormat format, int storyWidth, bool footer)
+    {
+        var owner = footer ? WriterFooterName : WriterHeaderName;
         // Word clears inherited stops by position. Exclude competing child declarations
         // whose replacement set could acquire the owner's new positions after an edit.
-        => !writerHeaderHasChildren
-            && definition is { Key: { Scope: TextStyleScope.Named, Paragraph: true, Name: WriterHeaderName },
-                StylesDocument: true, DisplayName: WriterHeaderName, Parent: WriterHeaderFooterName }
-            && WordName(definition) == WriterHeaderName
+        return !(footer ? writerFooterHasChildren : writerHeaderHasChildren)
+            && definition is { Key: { Scope: TextStyleScope.Named, Paragraph: true },
+                StylesDocument: true, Parent: WriterHeaderFooterName }
+            && definition.Key.Name == owner && definition.DisplayName == owner && WordName(definition) == owner
             && SupportsNamedTabGeometry(format)
             && format.Paragraph is { Left: null or 0, Right: null or 0, FirstLine: null or 0,
                 Tabs: [{ Alignment: "center", Leader: "none", Position: > 0 } center, { Alignment: "right", Leader: "none" } right] }
             && center.Position < right.Position && right.Position < storyWidth
             && ReferenceEquals(format.Paragraph.Tabs, definition.Patch.Paragraph.Tabs);
+    }
 
     public bool UseNamedTabs(TextStyleDefinition? definition, WordStyleFormat format)
         => UseNamedTabs(definition, format, allowLocalFormatting: false, NamedTabChildIndent.None);

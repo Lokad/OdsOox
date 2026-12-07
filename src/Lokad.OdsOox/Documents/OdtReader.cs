@@ -39,7 +39,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private bool checkDrawingLayoutForJustification;
     private int? pageStoryWidth;
     private int? namedMinimumStoryDepth;
-    private bool namedHeaderTabs;
+    private bool pageStoryIsFooter;
     private int textBoxBlockCount;
     private bool textBoxHasTable;
     private bool textBoxHasLineBreak;
@@ -558,7 +558,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             namedMinimumStoryDepth = story is { Kind: "header" or "footer", Referenced: true }
                 && page.LinePitch is null && storyLayout is { Exact: false, Gap: 0 }
                 ? xml.Reader.Depth + 1 : null;
-            namedHeaderTabs = story.Kind == "header" && namedMinimumStoryDepth is not null;
+            pageStoryIsFooter = story.Footer;
             pageStoryWidth = WordHeaderFooterWriter.StoryWidth(page, story.Footer);
             var gap = await WordHeaderFooterWriter.StartBoxAsync(writer, page, story.Footer, context).ConfigureAwait(false);
             await WriteTextAsync(xml, writer).ConfigureAwait(false);
@@ -582,7 +582,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             readingReferencedPageStory = false;
             finalPageStoryParagraph = null;
             namedMinimumStoryDepth = null;
-            namedHeaderTabs = false;
+            pageStoryIsFooter = false;
             pageStoryWidth = null;
             frameBindings = previousFrameBindings;
             cellDepth = previousCellDepth;
@@ -934,9 +934,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var usesLocalNoteLine = false;
         var usesNamedTabs = !pages.HasUnmappedPageWritingMode
             && (ordinaryBody && format.Paragraph.Tabs is { Count: > 0 } && styles.UseNamedTabs(definition, format)
-                || ordinaryPageStory && namedHeaderTabs && HasWriterBuiltInStyleProfile
-                    && markFont is null && pageStoryWidth is { } headerWidth && definition == nativeDefinition
-                    && ReferenceEquals(format.Paragraph.Tabs, nativeBase.Tabs) && styles.UsesWriterHeaderTabs(definition, format, headerWidth)
+                || ordinaryPageStory && HasWriterBuiltInStyleProfile
+                    && markFont is null && pageStoryWidth is { } storyWidth && definition == nativeDefinition
+                    && ReferenceEquals(format.Paragraph.Tabs, nativeBase.Tabs)
+                    && styles.UsesWriterStoryTabs(definition, format, storyWidth, pageStoryIsFooter)
                 || (ordinaryNoteContinuation || fitsNamedCellTabs)
                     && styles.UseNamedBridgedTabs(definition, format,
                         ordinaryNoteContinuation ? NamedBridgedTabUse.ExistingNote : NamedBridgedTabUse.Cell,

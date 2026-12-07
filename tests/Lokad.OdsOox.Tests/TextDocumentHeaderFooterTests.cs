@@ -360,16 +360,25 @@ public sealed class TextDocumentHeaderFooterTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task WriterHeaderTabsStayOnTheNamedOwnerWithoutACompetingChild(bool childOfHeader)
+    public Task WriterHeaderTabsStayOnTheNamedOwnerWithoutACompetingChild(bool childOfHeader) =>
+        AssertWriterStoryTabOwnershipAsync("header", "Header", "bottom", childOfHeader);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task WriterFooterTabsStayOnTheNamedOwnerWithoutACompetingChild(bool childOfFooter) =>
+        AssertWriterStoryTabOwnershipAsync("footer", "Footer", "top", childOfFooter);
+
+    private static async Task AssertWriterStoryTabOwnershipAsync(string story, string owner, string gapSide, bool competingChild)
     {
-        var directParent = childOfHeader ? "Header" : "Standard";
+        var directParent = competingChild ? owner : "Standard";
         using var source = Package("<text:p>body</text:p>", "",
             $$"""
             <office:styles>
               <style:style style:name="Standard" style:family="paragraph"/>
               <style:style style:name="Header_20_and_20_Footer" style:display-name="Header and Footer"
                            style:family="paragraph" style:parent-style-name="Standard"/>
-              <style:style style:name="Header" style:family="paragraph" style:parent-style-name="Header_20_and_20_Footer">
+              <style:style style:name="{{owner}}" style:family="paragraph" style:parent-style-name="Header_20_and_20_Footer">
                 <style:paragraph-properties><style:tab-stops>
                   <style:tab-stop style:position="2in" style:type="center"/>
                   <style:tab-stop style:position="4in" style:type="right"/>
@@ -379,9 +388,9 @@ public sealed class TextDocumentHeaderFooterTests
             <office:automatic-styles>
               <style:page-layout style:name="Page">
                 <style:page-layout-properties fo:page-width="8in" fo:page-height="10in" fo:margin="1in"/>
-                <style:header-style>
-                  <style:header-footer-properties fo:min-height="0.2in" fo:margin-bottom="0in"/>
-                </style:header-style>
+                <style:{{story}}-style>
+                  <style:header-footer-properties fo:min-height="0.2in" fo:margin-{{gapSide}}="0in"/>
+                </style:{{story}}-style>
               </style:page-layout>
               <style:style style:name="P1" style:family="paragraph" style:parent-style-name="{{directParent}}">
                 <style:paragraph-properties><style:tab-stops>
@@ -392,24 +401,24 @@ public sealed class TextDocumentHeaderFooterTests
             </office:automatic-styles>
             <office:master-styles>
               <style:master-page style:name="Standard" style:page-layout-name="Page">
-                <style:header>
-                  <text:p text:style-name="Header">owner<text:tab/>center<text:tab/>right</text:p>
+                <style:{{story}}>
+                  <text:p text:style-name="{{owner}}">owner<text:tab/>center<text:tab/>right</text:p>
                   <text:p text:style-name="P1">local<text:tab/>center<text:tab/>right</text:p>
-                </style:header>
+                </style:{{story}}>
               </style:master-page>
             </office:master-styles>
             """);
         MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
         using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
-        var header = Read(zip, "word/header1.xml");
-        var named = Assert.Single(header.Descendants(W + "p"), p => Text(p).StartsWith("owner", StringComparison.Ordinal));
-        var direct = Assert.Single(header.Descendants(W + "p"), p => Text(p).StartsWith("local", StringComparison.Ordinal));
+        var converted = Read(zip, $"word/{story}1.xml");
+        var named = Assert.Single(converted.Descendants(W + "p"), p => Text(p).StartsWith("owner", StringComparison.Ordinal));
+        var direct = Assert.Single(converted.Descendants(W + "p"), p => Text(p).StartsWith("local", StringComparison.Ordinal));
         var namedProperties = Assert.IsType<XElement>(named.Element(W + "pPr"));
         var styleId = (string?)namedProperties.Element(W + "pStyle")?.Attribute(W + "val");
         var styles = Read(zip, "word/styles.xml");
         var style = Assert.Single(styles.Descendants(W + "style"), p => (string?)p.Attribute(W + "styleId") == styleId);
         Assert.Equal(["center", "right"], Tabs(style));
-        Assert.Equal(childOfHeader ? ["center", "right"] : [], Tabs(named));
+        Assert.Equal(competingChild ? ["center", "right"] : [], Tabs(named));
         Assert.Equal(["center", "right"], Tabs(direct));
 
         static string[] Tabs(XElement p) => p.Element(W + "pPr")?.Element(W + "tabs")?.Elements(W + "tab")
