@@ -1189,8 +1189,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         {
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
             {
-                var mixed = plainBeforeSpan || plainAfterSpan;
-                return closed && (mixed ? leadingText != text : leadingText || text);
+                var requiresOneEdge = !secondSpan && (plainBeforeSpan || plainAfterSpan);
+                return closed && (requiresOneEdge ? leadingText != text : leadingText || text);
             }
             if (reader.Depth != depth + 1) { return false; }
             if (IsHistoryText(reader.NodeType))

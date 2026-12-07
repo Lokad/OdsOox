@@ -2039,10 +2039,18 @@ public sealed class DocumentDeletionTests
     [Theory]
     [InlineData("endnote", "i", "", " ends. ", "distinct-spans", true)]
     [InlineData("footnote", "1", "Cut ", "", "distinct-spans-tail-space", true)]
-    [InlineData("endnote", "i", "Cut ", " ends. ", "distinct-spans", false)]
     [InlineData("endnote", "i", "", " ends. ", "adjacent-spans", false)]
     [InlineData("endnote", "i", "", " ends. ", "three-spans", false)]
     public Task StandaloneDeletionInASurvivingNoteKeepsTwoDistinctNamedSpansSeparatedByPlainTextAtOneEdge(
+        string kind, string citation, string before, string after, string profile, bool qualifies)
+        => AssertStandaloneNoteBookmark(kind, citation, before, after, profile, qualifies);
+
+    [Theory]
+    [InlineData("endnote", "i", "Cut ", " ends. ", "distinct-spans", true)]
+    [InlineData("footnote", "1", "Cut ", " ends. ", "distinct-spans", true)]
+    [InlineData("footnote", "1", "Cut ", " ends. ", "mixed-two-spans", false)]
+    [InlineData("endnote", "i", "", "", "distinct-spans", false)]
+    public Task StandaloneDeletionInASurvivingNoteKeepsTwoDistinctNamedSpansSeparatedByPlainTextInAnInteriorRange(
         string kind, string citation, string before, string after, string profile, bool qualifies)
         => AssertStandaloneNoteBookmark(kind, citation, before, after, profile, qualifies);
 
