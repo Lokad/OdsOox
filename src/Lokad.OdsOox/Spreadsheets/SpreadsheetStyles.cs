@@ -485,12 +485,12 @@ internal sealed class SpreadsheetStyles : IDisposable
                 && !Conditions.HasMaps(new(StyleFamily.Cell, StyleScope.Named, definition.Parent!)))
             {
                 var local = definition.Patch;
-                if (HasLocalNumberAppearance(local, !owner.Font.HasScriptProfiles))
+                if (HasLocalNumberAppearance(local, Empty, !owner.Font.HasScriptProfiles))
                 { namedNumberFont = NamedNumberFont.LocalAppearance; }
                 else if (!owner.Font.HasScriptProfiles && local.DataStyle is { } picture)
                 {
                     var pictureOnly = Empty with { DataStyle = picture };
-                    if (local == pictureOnly || HasLocalFillAndAlignment(local, pictureOnly))
+                    if (local == pictureOnly || HasLocalNumberAppearance(local, pictureOnly, combineBorderAndAppearance: true))
                     { namedNumberFont = NamedNumberFont.LocalPicture; }
                 }
             }
@@ -576,10 +576,9 @@ internal sealed class SpreadsheetStyles : IDisposable
             { StandardCode: us + "0.00" or us + "#,##0.00", ExtendedCode: null };
     }
 
-    private static bool HasLocalNumberAppearance(StylePatch local, bool combineBorderAndAppearance)
+    private static bool HasLocalNumberAppearance(StylePatch local, StylePatch allowed, bool combineBorderAndAppearance)
     {
         var hasPaintOrAlignment = local.Fill is not null || local.Horizontal is not null;
-        var allowed = Empty;
         if (local.Top is { Style: "thin", Color: not null } && local.Left == InitialBorder.Left
             && local.Right == InitialBorder.Right && local.Bottom == InitialBorder.Bottom)
         {

@@ -949,8 +949,30 @@ public sealed class SpreadsheetStyleTests
                 <style:paragraph-properties fo:text-align="right"/>
               </style:style>
               <style:style style:name="PictureBorder" style:family="table-cell" style:parent-style-name="Western" style:data-style-name="Fixed">
+                <style:table-cell-properties fo:border-top="0.74pt solid #337399"
+                  fo:border-bottom="none" fo:border-left="none" fo:border-right="none"/>
+              </style:style>
+              <style:style style:name="PictureBorderFill" style:family="table-cell" style:parent-style-name="Western" style:data-style-name="Fixed">
                 <style:table-cell-properties fo:background-color="#e9a598" fo:border-top="0.74pt solid #337399"
                   fo:border-bottom="none" fo:border-left="none" fo:border-right="none"/>
+              </style:style>
+              <style:style style:name="PictureBorderCenter" style:family="table-cell" style:parent-style-name="Western" style:data-style-name="Grouped">
+                <style:table-cell-properties style:text-align-source="fix" fo:border-top="0.74pt solid #337399"
+                  fo:border-bottom="none" fo:border-left="none" fo:border-right="none"/>
+                <style:paragraph-properties fo:text-align="center"/>
+              </style:style>
+              <style:style style:name="PictureBorderFillCenter" style:family="table-cell" style:parent-style-name="Western" style:data-style-name="Grouped">
+                <style:table-cell-properties fo:background-color="#e9a598" style:text-align-source="fix"
+                  fo:border-top="0.74pt solid #337399" fo:border-bottom="none" fo:border-left="none" fo:border-right="none"/>
+                <style:paragraph-properties fo:text-align="center"/>
+              </style:style>
+              <style:style style:name="PictureBorderThick" style:family="table-cell" style:parent-style-name="Western" style:data-style-name="Fixed">
+                <style:table-cell-properties fo:border-top="2.25pt solid #337399"
+                  fo:border-bottom="none" fo:border-left="none" fo:border-right="none"/>
+              </style:style>
+              <style:style style:name="PictureBorderTwoEdges" style:family="table-cell" style:parent-style-name="Western" style:data-style-name="Fixed">
+                <style:table-cell-properties fo:border-top="0.74pt solid #337399" fo:border-left="0.74pt solid #337399"
+                  fo:border-bottom="none" fo:border-right="none"/>
               </style:style>
             </office:automatic-styles>
             """, """
@@ -967,6 +989,11 @@ public sealed class SpreadsheetStyleTests
                 <table:table-cell office:value-type="float" office:value="2909.5" table:style-name="PictureFillCenter"/>
                 <table:table-cell office:value-type="float" office:value="2910.5" table:style-name="PictureRight"/>
                 <table:table-cell office:value-type="float" office:value="2911.5" table:style-name="PictureBorder"/>
+                <table:table-cell office:value-type="float" office:value="2912.5" table:style-name="PictureBorderFill"/>
+                <table:table-cell office:value-type="float" office:value="2913.5" table:style-name="PictureBorderCenter"/>
+                <table:table-cell office:value-type="float" office:value="2914.5" table:style-name="PictureBorderFillCenter"/>
+                <table:table-cell office:value-type="float" office:value="2915.5" table:style-name="PictureBorderThick"/>
+                <table:table-cell office:value-type="float" office:value="2916.5" table:style-name="PictureBorderTwoEdges"/>
               </table:table-row>
             </table:table>
             """);
@@ -980,9 +1007,9 @@ public sealed class SpreadsheetStyleTests
         var styles = Read(zip, "xl/styles.xml");
         var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
         var formats = cells.Select(cell => Format(styles, cell)).ToArray();
-        Assert.Equal(new[] { "0", "0", "1", "1", "1", "1", "0", "0", "0", "1", "1" }, formats.Select(f => (string?)f.Attribute("applyFont")));
+        Assert.Equal(new[] { "0", "0", "1", "1", "1", "1", "0", "0", "0", "1", "0", "0", "0", "0", "1", "1" }, formats.Select(f => (string?)f.Attribute("applyFont")));
         var pictures = styles.Descendants(Main + "numFmt").ToDictionary(n => (string)n.Attribute("numFmtId")!);
-        foreach (var (index, grouped) in new[] { (0, false), (1, true), (6, false), (7, true), (8, true) })
+        foreach (var (index, grouped) in new[] { (0, false), (1, true), (6, false), (7, true), (8, true), (10, false), (11, false), (12, true), (13, true) })
         {
             var format = formats[index];
             var owner = Indexed(styles, "cellStyleXfs", "xf", format, "xfId");
@@ -992,13 +1019,24 @@ public sealed class SpreadsheetStyleTests
             var picture = (string)format.Attribute("numFmtId")!;
             Assert.Equal(grouped ? "[$-409]#,##0.00" : "[$-409]0.00", (string?)pictures[picture].Attribute("formatCode"));
         }
-        foreach (var index in new[] { 6, 8 })
+        foreach (var index in new[] { 6, 8, 11, 13 })
         {
             var fill = Indexed(styles, "fills", "fill", formats[index], "fillId");
             Assert.Equal("FFE9A598", (string?)fill.Descendants(Main + "fgColor").Single().Attribute("rgb"));
         }
-        foreach (var index in new[] { 7, 8 })
+        foreach (var index in new[] { 7, 8, 12, 13 })
         { Assert.Equal("center", (string?)formats[index].Element(Main + "alignment")?.Attribute("horizontal")); }
+        foreach (var index in new[] { 10, 11, 12, 13 })
+        {
+            var format = formats[index];
+            Assert.Equal("1", (string?)format.Attribute("applyBorder"));
+            var border = Indexed(styles, "borders", "border", format, "borderId");
+            var top = border.Element(Main + "top");
+            Assert.Equal("thin", (string?)top?.Attribute("style"));
+            Assert.Equal("FF337399", (string?)top?.Element(Main + "color")?.Attribute("rgb"));
+            foreach (var edge in new[] { "left", "right", "bottom" })
+            { Assert.Null(border.Element(Main + edge)?.Attribute("style")); }
+        }
         Assert.Equal("2909.5", cells[8].Element(Main + "v")?.Value);
         Assert.Equal("2902.5", cells[0].Element(Main + "v")?.Value);
         Assert.Equal("A1/10", cells[5].Element(Main + "f")?.Value);
