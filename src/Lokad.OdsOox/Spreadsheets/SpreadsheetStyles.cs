@@ -478,10 +478,11 @@ internal sealed class SpreadsheetStyles : IDisposable
             && conditional is null && HasPartialNamedNumberFont(definition.Patch))
         { namedNumberFont = NamedNumberFont.Partial; }
         else if (calcDefaultFontOwner is not null && key.Scope == StyleScope.ContentAutomatic && conditional is null
-            && parent is { NamedId: > 0, Parent: "Default" } && HasLocalNumberAppearance(definition.Patch))
+            && parent is { NamedId: > 0, Parent: "Default" })
         {
             var owner = parent.Patch;
             if (owner == (Empty with { Font = owner.Font }) && CompleteNamedNumberFont(owner.Font)
+                && HasLocalNumberAppearance(definition.Patch, !owner.Font.HasScriptProfiles)
                 && !Conditions.HasMaps(new(StyleFamily.Cell, StyleScope.Named, definition.Parent!)))
             { namedNumberFont = NamedNumberFont.LocalAppearance; }
         }
@@ -557,16 +558,19 @@ internal sealed class SpreadsheetStyles : IDisposable
         return inherited;
     }
 
-    private static bool HasLocalNumberAppearance(StylePatch local)
+    private static bool HasLocalNumberAppearance(StylePatch local, bool combineBorderAndAppearance)
     {
+        var hasPaintOrAlignment = local.Fill is not null || local.Horizontal is not null;
+        var allowed = Empty;
         if (local.Top is { Style: "thin", Color: not null } && local.Left == InitialBorder.Left
             && local.Right == InitialBorder.Right && local.Bottom == InitialBorder.Bottom)
         {
-            return local == (Empty with { Top = local.Top, Left = local.Left, Right = local.Right, Bottom = local.Bottom });
+            allowed = allowed with { Top = local.Top, Left = local.Left, Right = local.Right, Bottom = local.Bottom };
+            if (!hasPaintOrAlignment || !combineBorderAndAppearance) { return local == allowed; }
         }
-        return local.Fill != "none" && (local.Fill is not null || local.Horizontal is not null)
+        return local.Fill != "none" && hasPaintOrAlignment
             && local is { Horizontal: null, ValueTypeAlignment: null } or { Horizontal: "center", ValueTypeAlignment: false }
-            && local == (Empty with { Fill = local.Fill, Horizontal = local.Horizontal, ValueTypeAlignment = local.ValueTypeAlignment });
+            && local == (allowed with { Fill = local.Fill, Horizontal = local.Horizontal, ValueTypeAlignment = local.ValueTypeAlignment });
     }
 
     private static bool HasPartialNamedNumberFont(StylePatch owner)

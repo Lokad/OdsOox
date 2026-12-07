@@ -245,7 +245,8 @@ weight can stay editable on General numbers while XLSX retains a snapshot of the
 posture inherited from Calc's empty named Default.
 A General number's style can also derive directly from either eligible font-only owner and
 have local opaque fill, fixed centered alignment, both, or a colored thin top border whose
-other edges are explicitly cleared. The local appearance stays separately editable.
+other edges are explicitly cleared. With a complete Western-only owner, the border can
+combine with either or both local settings. The local appearance stays separately editable.
 
 Roman, swiss, modern, script and decorative hints share matching face names within scope. Direct
 hints need a face on the same element. A face change clears its classification. Loss permission

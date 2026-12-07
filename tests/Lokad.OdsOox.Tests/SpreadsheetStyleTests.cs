@@ -701,6 +701,94 @@ public sealed class SpreadsheetStyleTests
     }
 
     [Fact]
+    public async Task CalcGeneralNumbersKeepNamedWesternFontWithCombinedLocalBorderAndAppearance()
+    {
+        const string western = """
+            fo:font-family="FreeSerif" fo:font-size="17pt" fo:font-weight="bold" fo:font-style="italic"
+            """;
+        const string border = """
+            fo:border-top="0.74pt solid #337399" fo:border-bottom="none" fo:border-left="none" fo:border-right="none"
+            """;
+        using var source = Package($$"""
+            <office:styles>
+              <style:style style:name="Default" style:family="table-cell"/>
+              <style:style style:name="Western" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties {{western}}/>
+              </style:style>
+              <style:style style:name="Split" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties {{western}}
+                  style:font-family-asian="IPAGothic" style:font-size-asian="13pt" style:font-weight-asian="normal" style:font-style-asian="normal"
+                  style:font-family-complex="Loma" style:font-size-complex="19pt" style:font-weight-complex="normal" style:font-style-complex="normal"/>
+              </style:style>
+            </office:styles>
+            """, $$"""
+            <office:automatic-styles>
+              <style:style style:name="BorderFill" style:family="table-cell" style:parent-style-name="Western">
+                <style:table-cell-properties {{border}} fo:background-color="#e9a598"/>
+              </style:style>
+              <style:style style:name="BorderCenter" style:family="table-cell" style:parent-style-name="Western">
+                <style:table-cell-properties {{border}} style:text-align-source="fix"/>
+                <style:paragraph-properties fo:text-align="center"/>
+              </style:style>
+              <style:style style:name="Combined" style:family="table-cell" style:parent-style-name="Western">
+                <style:table-cell-properties {{border}} fo:background-color="#e9a598" style:text-align-source="fix"/>
+                <style:paragraph-properties fo:text-align="center"/>
+              </style:style>
+              <style:style style:name="DirectSize" style:family="table-cell" style:parent-style-name="Western">
+                <style:table-cell-properties {{border}} fo:background-color="#e9a598"/>
+                <style:text-properties fo:font-size="17pt"/>
+              </style:style>
+              <style:style style:name="Transparent" style:family="table-cell" style:parent-style-name="Western">
+                <style:table-cell-properties {{border}} fo:background-color="transparent"/>
+              </style:style>
+              <style:style style:name="SplitCombination" style:family="table-cell" style:parent-style-name="Split">
+                <style:table-cell-properties {{border}} fo:background-color="#e9a598"/>
+              </style:style>
+            </office:automatic-styles>
+            """, """
+            <table:table table:name="LocalAppearance">
+              <table:table-row>
+                <table:table-cell office:value-type="float" office:value="2917.5" table:style-name="BorderFill"/>
+                <table:table-cell office:value-type="float" office:value="2918.5" table:style-name="BorderCenter"/>
+                <table:table-cell office:value-type="float" office:value="2919.5" table:style-name="Combined"/>
+                <table:table-cell office:value-type="float" office:value="2920.5" table:style-name="DirectSize"/>
+                <table:table-cell office:value-type="float" office:value="2921.5" table:style-name="Transparent"/>
+                <table:table-cell office:value-type="float" office:value="2922.5" table:style-name="SplitCombination"/>
+              </table:table-row>
+            </table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = Read(zip, "xl/styles.xml");
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        var formats = cells.Select(cell => Format(styles, cell)).ToArray();
+        Assert.Equal(new[] { "0", "0", "0", "1", "1", "1" }, formats.Select(f => (string?)f.Attribute("applyFont")));
+        foreach (var format in formats.Take(3))
+        {
+            var owner = Indexed(styles, "cellStyleXfs", "xf", format, "xfId");
+            Assert.Equal((string?)owner.Attribute("fontId"), (string?)format.Attribute("fontId"));
+            var outline = Indexed(styles, "borders", "border", format, "borderId");
+            Assert.Equal("thin", (string?)outline.Element(Main + "top")?.Attribute("style"));
+            Assert.Equal("FF337399", (string?)outline.Element(Main + "top")?.Element(Main + "color")?.Attribute("rgb"));
+        }
+        foreach (var format in new[] { formats[0], formats[2] })
+        {
+            var fill = Indexed(styles, "fills", "fill", format, "fillId");
+            Assert.Equal("FFE9A598", (string?)fill.Descendants(Main + "fgColor").Single().Attribute("rgb"));
+        }
+        Assert.Equal("center", (string?)formats[1].Element(Main + "alignment")?.Attribute("horizontal"));
+        Assert.Equal("center", (string?)formats[2].Element(Main + "alignment")?.Attribute("horizontal"));
+        Assert.Equal("2919.5", cells[2].Element(Main + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
+
+    [Fact]
     public async Task CalcGeneralNumbersKeepNamedWesternFontWithIndependentLocalAppearance()
     {
         const string named = """
