@@ -60,6 +60,30 @@ public sealed class DocumentAutomaticIndentTests
     }
 
     [Fact]
+    public async Task NamedAutomaticIndentSizeFollowsAPlainIntermediate()
+    {
+        const string pointSize = """fo:font-size="12pt" """;
+        var named = Styles(Style("Owner", "", Enabled, pointSize) + Style("Bridge", "Owner", "", "")
+            + Style("Grandchild", "Bridge", "", "") + Style("Explicit", "Owner", "", pointSize)
+            + Style("Blocked", "Explicit", "", "") + Style("Third", "Grandchild", "", ""));
+        using var source = Source(Para("Grandchild", "Inherited") + Para("Blocked", "FixedSize")
+            + Para("Third", "LongerPath"), "", named, "true");
+        using var result = Open(await ConvertBytes(source));
+        var styles = Read(result, "word/styles.xml");
+        string? Size(XElement? node) => (string?)node?.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val");
+        XElement Named(string name) => Assert.Single(styles.Descendants(W + "style"),
+            style => style.Element(W + "name")?.Attribute(W + "val")?.Value == name);
+        Assert.Equal("24", Size(Named("Owner")));
+        Assert.Null(Size(Named("Bridge")));
+        Assert.Null(Size(Named("Grandchild")));
+        Assert.Equal("24", Size(Named("Explicit")));
+        Assert.Equal("24", Size(Named("Blocked")));
+        Assert.Equal("24", Size(Named("Third")));
+        var paragraphs = Read(result, "word/document.xml").Descendants(W + "p");
+        Assert.Equal(new string?[] { null, "24", "24" }, paragraphs.Select(p => Size(p.Element(W + "r"))));
+    }
+
+    [Fact]
     public async Task NamedAutomaticIndentKeepsAnExplicitEqualRunSize()
     {
         const string pointSize = """fo:font-size="12pt" """;

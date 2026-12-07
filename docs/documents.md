@@ -378,11 +378,12 @@ Normal. Ordinary paragraphs using the contextual Writer default, including face-
 spans, inherit its size. Direct sizes remain local.
 
 For font-relative automatic first-line geometry, an ordinary Latin paragraph can
-follow an explicit Western size on a qualifying root style or through one plain named
-child. The DOCX stores the indent in character units. Explicit font sizes and fixed
-indent resets keep their own formatting. Word and Writer can calculate different first-line
-positions when a paragraph has a local run size. Writer reopens the character-unit indent
-with its automatic-indent switch off.
+follow an explicit Western size on a qualifying root style or through up to two plain
+named descendants. The DOCX stores the indent in character units. Explicit font sizes
+and fixed indent resets keep their own formatting. Applying a named style to existing
+DOCX text leaves any direct run size in place. Word and Writer can calculate different
+first-line positions when a paragraph has a local run size. Writer reopens the
+character-unit indent with its automatic-indent switch off.
 
 Cell indents need top-level fixed-width body tables matching their columns, with
 nonnegative left and zero right insets. Single columns allow left or center. Multiple

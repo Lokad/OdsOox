@@ -752,8 +752,9 @@ internal sealed class TextStyles : IDisposable
     public bool UseNamedAutomaticIndentLatinSize(TextStyleDefinition definition, WordRunFormat format)
     {
         if (definition.Key.Scope != TextStyleScope.Named || format.Position is not null) { return false; }
-        var owner = definition.PlainNamedLineChild && definition.Patch == WordStyleFormat.Empty
-            ? FindNamed(true, definition.Parent) : definition;
+        var parent = IsPlainChild(definition) ? FindNamed(true, definition.Parent) : null;
+        var intermediate = IsPlainChild(parent) ? parent : null;
+        var owner = intermediate is not null ? FindNamed(true, intermediate.Parent) : parent ?? definition;
         if (owner is not { Parent: null, Patch: { Run.Size: { Relative: false } size,
             Paragraph: { AutomaticFirstLineIndent: true, FirstLine: null or 0 } paragraph } }
             || format.Size != size
@@ -764,7 +765,11 @@ internal sealed class TextStyles : IDisposable
             })
         { return false; }
         if (definition != owner) { definition.UsesInheritedNamedLatinSize = true; }
+        if (intermediate is not null) { intermediate.UsesInheritedNamedLatinSize = true; }
         return true;
+
+        static bool IsPlainChild(TextStyleDefinition? style)
+            => style is { PlainNamedLineChild: true } && style.Patch == WordStyleFormat.Empty;
     }
 
     public bool UseNamedPaginationLatinSize(TextStyleDefinition definition, WordRunFormat format)
