@@ -363,8 +363,9 @@ They ordinarily use a named owner and immediate named child.
 | Both pagination flags | One qualifying owner or two adjacent owners pass both flags through a plain named chain. With adjacent owners, each supplies one flag. A named intermediate that adds only a positive left indent keeps it editable alongside the flags. A plain named child keeps those links when applied later. |
 | Side and first-line indents | Eligible named body styles, top-margin-only automatic children and plain named descendants in master-style groups, including eligible cells. Automatic children with both vertical margins can follow indirect named chains. Local values can be zero or parent-equal. |
 
-With both flags and a positive left indent, a named child can own a fixed first-line or
-hanging indent, a signed right indent, or both. Explicit zero values remain local.
+With both flags and a positive left indent on the ancestor path, a named child can own
+signed side indents and a fixed first-line or hanging indent. Explicit zero and
+parent-equal values remain local.
 The child can also own both nonnegative paragraph margins and explicit contextual
 spacing, with or without local indents. Authored proportional heights from 50% through
 100%, proportions that round above 100%, and positive exact or minimum line heights

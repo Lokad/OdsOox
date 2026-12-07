@@ -210,13 +210,14 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                                             or { Rule: WordLineSpacingRule.Exact or WordLineSpacingRule.AtLeast, Value: > 0, HasCompetingLeading: false }
                                         || local.LineSpacing is { Rule: WordLineSpacingRule.Auto, HasCompetingLeading: false } proportional
                                             && (proportional.RoundedPercent > 100 || definition.AuthorsHalfToSingleLineHeight))
-                                    && (local.FirstLine is not null || local.Right is not null || hasLocalSpacing || local.LineSpacing is not null)
+                                    && (local.Left is not null || local.Right is not null || local.FirstLine is not null
+                                        || hasLocalSpacing || local.LineSpacing is not null)
                                     && (hasLocalSpacing || local is { Before: null, After: null, ContextualSpacing: null })
                                     && definition.Patch == WordStyleFormat.Empty with
                                     {
                                         Paragraph = new()
                                         {
-                                            Right = local.Right, FirstLine = local.FirstLine,
+                                            Left = local.Left, Right = local.Right, FirstLine = local.FirstLine,
                                             AutomaticFirstLineIndent = local.AutomaticFirstLineIndent,
                                             Before = local.Before, After = local.After, ContextualSpacing = local.ContextualSpacing,
                                             LineSpacing = local.LineSpacing

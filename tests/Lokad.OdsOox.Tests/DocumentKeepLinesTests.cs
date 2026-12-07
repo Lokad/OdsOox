@@ -297,6 +297,37 @@ public sealed class DocumentKeepLinesTests
     }
 
     [Theory]
+    [InlineData("0in", "0", false)]
+    [InlineData("0.2in", "288", true)]
+    [InlineData("-0.15in", "-216", false)]
+    [InlineData("0.3in", "432", true)]
+    public async Task LaterAppliedNamedChildKeepsExplicitLocalLeftAndInheritedPagination(
+        string left, string nativeLeft, bool localRightAndHanging)
+    {
+        var otherIndents = localRightAndHanging ? """ fo:margin-right="-0.25in" fo:text-indent="-0.05in" """ : "";
+        var later = await LaterAppliedStyleProperties($"""fo:margin-left="{left}"{otherIndents}""");
+        Assert.Null(Value(later, "keepNext"));
+        Assert.Null(Value(later, "keepLines"));
+        var ind = later.Element(W + "pPr")?.Element(W + "ind");
+        Assert.NotNull(ind);
+        Assert.Equal(nativeLeft, (string?)ind.Attribute(W + "left"));
+        Assert.Equal(localRightAndHanging ? "-360" : null, (string?)ind.Attribute(W + "right"));
+        Assert.Equal(localRightAndHanging ? "72" : null, (string?)ind.Attribute(W + "hanging"));
+    }
+
+    [Fact]
+    public async Task LaterAppliedNamedChildKeepsAutomaticIndentFallbackWithLocalLeft()
+    {
+        var later = await LaterAppliedStyleProperties("""fo:margin-left="0in" style:auto-text-indent="true" """);
+        Assert.Equal("1", Value(later, "keepNext"));
+        Assert.Equal("1", Value(later, "keepLines"));
+        var ind = later.Element(W + "pPr")?.Element(W + "ind");
+        Assert.NotNull(ind);
+        Assert.Equal("0", (string?)ind.Attribute(W + "left"));
+        Assert.Equal("200", (string?)ind.Attribute(W + "firstLineChars"));
+    }
+
+    [Theory]
     [InlineData("""fo:margin-right="0.15in" fo:text-indent="0in" style:auto-text-indent="true" """)]
     [InlineData("""fo:margin-right="-0.15in" fo:text-indent="0in" style:auto-text-indent="true" """)]
     [InlineData("""fo:margin-right="0.15in" fo:text-indent="0.05in" fo:margin-top="0.05in" """)]
