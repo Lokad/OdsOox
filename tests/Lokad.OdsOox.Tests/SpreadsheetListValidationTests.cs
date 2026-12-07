@@ -303,7 +303,9 @@ public sealed class SpreadsheetListValidationTests
 
     [Theory]
     [InlineData("no", "true", "stop", "Lookup", 48, true, true, true)]
-    [InlineData("no", "true", "stop", "Lookup", 49, true, true, false)]
+    [InlineData("no", "true", "stop", "Lookup", 49, true, true, true)]
+    [InlineData("no", "true", "stop", "Lookup", 96, true, true, true)]
+    [InlineData("no", "true", "stop", "Lookup", 97, true, true, false)]
     [InlineData("none", "true", "stop", "Lookup", 3, true, true, false)]
     [InlineData("no", "false", "stop", "Lookup", 3, true, true, false)]
     [InlineData("no", "true", "warning", "Lookup", 3, true, true, false)]
@@ -359,7 +361,7 @@ public sealed class SpreadsheetListValidationTests
             Assert.Equal(2, book.Descendants(S + "sheet").Count());
             Assert.Empty(sheet.Descendants(extended + "dataValidation"));
             Assert.Equal("list", (string?)SpreadsheetValidationTests.Single(zip).Attribute("type"));
-            Assert.DoesNotContain(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("reserves 48", StringComparison.Ordinal));
+            Assert.DoesNotContain(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("rejects nonempty entries", StringComparison.Ordinal));
             return;
         }
 
@@ -376,18 +378,84 @@ public sealed class SpreadsheetListValidationTests
         Assert.Null(validation.Attribute("showDropDown"));
         Assert.Equal("A1:B3", validation.Element(excel + "sqref")?.Value);
         var formula = Assert.Single(validation.Descendants(excel + "f")).Value;
+        var reserve = count <= 48 ? 48 : 96;
+        var guard = reserve + 1;
         Assert.StartsWith("IF(ISBLANK(INDEX($1:$1048576,ROW(),COLUMN())),TRUE(),", formula, StringComparison.Ordinal);
-        Assert.Contains($"INDEX('{helperName}'!$G$1:$G$48,0,1)", formula);
-        Assert.Contains($"INDEX('{helperName}'!$H$1:$H$48,0,1)", formula);
-        Assert.Contains($"NOT(ISERROR('{helperName}'!$G$49))", formula);
-        Assert.Contains($"IF('{helperName}'!$G$49,FALSE()", formula);
+        Assert.Contains($"INDEX('{helperName}'!$G$1:$G${reserve},0,1)", formula);
+        Assert.Contains($"INDEX('{helperName}'!$H$1:$H${reserve},0,1)", formula);
+        Assert.Contains($"NOT(ISERROR('{helperName}'!$G${guard}))", formula);
+        Assert.Contains($"IF('{helperName}'!$G${guard},FALSE()", formula);
         Assert.Empty(book.Descendants(S + "definedName"));
         var tracked = Read(zip, "xl/worksheets/sheet3.xml").Descendants(S + "c").ToDictionary(c => (string)c.Attribute("r")!);
-        Assert.Equal(97, tracked.Count);
-        Assert.Contains("ISTEXT(INDEX('Lookup'!$A$2:$A$49,48,1))", tracked["G48"].Element(S + "f")?.Value ?? "");
-        Assert.Contains("ISLOGICAL(INDEX('Lookup'!$A$2:$A$49,48,1))", tracked["H48"].Element(S + "f")?.Value ?? "");
-        Assert.Equal("ROWS('Lookup'!$A$2:$A$49)>48", tracked["G49"].Element(S + "f")?.Value);
-        Assert.Single(sink.Diagnostics, d => d.Message.Contains("rejects nonempty entries", StringComparison.Ordinal));
+        Assert.Equal(2 * reserve + 1, tracked.Count);
+        Assert.Contains($"ISTEXT(INDEX('Lookup'!$A$2:$A${count + 1},{reserve},1))", tracked[$"G{reserve}"].Element(S + "f")?.Value ?? "");
+        Assert.Contains($"ISLOGICAL(INDEX('Lookup'!$A$2:$A${count + 1},{reserve},1))", tracked[$"H{reserve}"].Element(S + "f")?.Value ?? "");
+        Assert.Equal($"ROWS('Lookup'!$A$2:$A${count + 1})>{reserve}", tracked[$"G{guard}"].Element(S + "f")?.Value);
+        Assert.Contains($"reserves {reserve} live entries", Assert.Single(sink.Diagnostics,
+            d => d.Message.Contains("rejects nonempty entries", StringComparison.Ordinal)).Message);
+    }
+
+    [Fact]
+    public async Task CalcHiddenForeignColumnsKeepIndependentReservesOnOneHelperSheet()
+    {
+        const string definitions = """
+            <table:content-validations>
+              <table:content-validation table:name="Small" table:condition="of:cell-content-is-in-list([$Lookup.$A$2:.$A$49])"
+                  table:display-list="no" table:base-cell-address="Entry.A1" table:allow-empty-cell="true">
+                <table:error-message table:display="true" table:message-type="stop"/>
+              </table:content-validation>
+              <table:content-validation table:name="Wide" table:condition="of:cell-content-is-in-list([$Lookup.$A$2:.$A$50])"
+                  table:display-list="no" table:base-cell-address="Entry.B1" table:allow-empty-cell="true">
+                <table:error-message table:display="true" table:message-type="stop"/>
+              </table:content-validation>
+            </table:content-validations>
+            """;
+        const string bindings = """
+            <table:table-row>
+              <table:table-cell table:content-validation-name="Small"/>
+              <table:table-cell table:content-validation-name="Wide"/>
+            </table:table-row>
+            """;
+        const string lookup = """
+            <table:table table:name="Lookup">
+              <table:table-row><table:table-cell office:value-type="float" office:value="1"/></table:table-row>
+            </table:table>
+            """;
+        using var input = SpreadsheetStyleTests.Package("", "", definitions + SpreadsheetValidationTests.Table(bindings) + lookup);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var workbook = Read(zip, "xl/workbook.xml");
+        Assert.Single(workbook.Descendants(S + "sheet"), el => (string?)el.Attribute("state") == "veryHidden");
+        XNamespace extended = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
+        XNamespace excel = "http://schemas.microsoft.com/office/excel/2006/main";
+        var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(extended + "dataValidation")
+            .ToDictionary(rule => rule.Element(excel + "sqref")?.Value ?? "", rule => Assert.Single(rule.Descendants(excel + "f")).Value);
+        Assert.Equal(2, rules.Count);
+        Assert.Contains("!$G$1:$G$48", rules["A1"]);
+        Assert.Contains("!$G$49", rules["A1"]);
+        Assert.Contains("!$I$1:$I$96", rules["B1"]);
+        Assert.Contains("!$I$97", rules["B1"]);
+
+        var cells = Read(zip, "xl/worksheets/sheet3.xml").Descendants(S + "c")
+            .ToDictionary(cell => (string?)cell.Attribute("r") ?? "", cell => cell.Element(S + "f")?.Value);
+        Assert.Equal(290, cells.Count);
+        Assert.Equal("ROWS('Lookup'!$A$2:$A$49)>48", cells["G49"]);
+        Assert.DoesNotContain("H49", cells.Keys);
+        Assert.DoesNotContain("G50", cells.Keys);
+        Assert.Contains("INDEX('Lookup'!$A$2:$A$50,49,1)", cells["I49"]);
+        Assert.Contains("ISLOGICAL(INDEX('Lookup'!$A$2:$A$50,96,1))", cells["J96"]);
+        Assert.Equal("ROWS('Lookup'!$A$2:$A$50)>96", cells["I97"]);
+        Assert.DoesNotContain("J97", cells.Keys);
+        Assert.Collection(sink.Diagnostics,
+            d => Assert.Contains("reserves 48 live entries", d.Message),
+            d => Assert.Contains("reserves 96 live entries", d.Message));
     }
 
     [Theory]
