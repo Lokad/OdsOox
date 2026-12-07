@@ -18,6 +18,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
     private int extendedCount;
     private bool hasProjectedLists;
     private bool hasHiddenCallerRowBand;
+    private bool hasCalc1904DateInclusions;
 
     public void Add(string? name, int column, int columns, int row, int rows)
     {
@@ -28,6 +29,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         var key = (column, column + columns - 1, rule);
         var range = new ValidationRange(column, key.Item2, row, row + rows - 1, rule);
         if (!definitions.CanBind(condition, range)) { return; }
+        hasCalc1904DateInclusions = hasCalc1904DateInclusions || definitions.IsCalc1904SameSideDateInclusion(condition);
         // The displayed-list deletion conflict is specific to bands following the caller's row.
         hasHiddenCallerRowBand = hasHiddenCallerRowBand || condition.First is ReferencedValidationOperand
             { Source: ReferencedValidationSource { HiddenCallerBand: not null, ListRange: { IsCallerRowBand: true } } };
@@ -48,13 +50,32 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
     public async Task WriteAsync(XmlWriter writer, string sheet, bool automaticCalculation)
     {
         if (ranges.Count == 0) { return; }
+        var dateBindingCount = 0;
         var shownCount = 0;
-        if (hasHiddenCallerRowBand)
+        if (hasCalc1904DateInclusions || hasHiddenCallerRowBand)
         {
             foreach (var range in ranges)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                if (ShownCallerRowBand(range) is not null) { shownCount++; }
+                if (hasCalc1904DateInclusions && range.Rule.Condition is { } condition
+                    && definitions.IsCalc1904SameSideDateInclusion(condition)) { dateBindingCount++; }
+                if (hasHiddenCallerRowBand && ShownCallerRowBand(range) is not null) { shownCount++; }
+            }
+        }
+        using var dateBindingScratch = dateBindingCount == 0 ? null : context.Reserve(budget, checked(128 + 192L * dateBindingCount));
+        Dictionary<ValidationRule, List<ValidationRange>>? dateBindings = null;
+        if (dateBindingCount != 0)
+        {
+            dateBindings = [];
+            foreach (var range in ranges)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (range.Rule.Condition is not { } condition || !definitions.IsCalc1904SameSideDateInclusion(condition)) { continue; }
+                if (!dateBindings.TryGetValue(range.Rule, out var authored))
+                {
+                    dateBindings.Add(range.Rule, authored = []);
+                }
+                authored.Add(range);
             }
         }
         using var bandScratch = shownCount == 0 ? null : context.Reserve(budget, checked(128 + 128L * shownCount));
@@ -71,7 +92,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         if (!hasProjectedLists)
         {
             await StartListAsync(writer, ranges.Count, false).ConfigureAwait(false);
-            foreach (var range in ranges) { await WriteRuleAsync(writer, new(range, null), sheet, automaticCalculation, shownBands).ConfigureAwait(false); }
+            foreach (var range in ranges) { await WriteRuleAsync(writer, new(range, null), sheet, automaticCalculation, shownBands, dateBindings?.GetValueOrDefault(range.Rule)).ConfigureAwait(false); }
         }
         else
         {
@@ -84,7 +105,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             await StartListAsync(writer, bindings.Count - extendedCount, false).ConfigureAwait(false);
             foreach (var binding in bindings)
             {
-                if (!binding.UsesExtendedList) { await WriteRuleAsync(writer, binding, sheet, automaticCalculation, shownBands).ConfigureAwait(false); }
+                if (!binding.UsesExtendedList) { await WriteRuleAsync(writer, binding, sheet, automaticCalculation, shownBands, dateBindings?.GetValueOrDefault(binding.Range.Rule)).ConfigureAwait(false); }
             }
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -102,7 +123,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         await StartListAsync(writer, extendedCount, true).ConfigureAwait(false);
         foreach (var binding in bindings)
         {
-            if (binding.UsesExtendedList) { await WriteRuleAsync(writer, binding, sheet, false, null).ConfigureAwait(false); }
+            if (binding.UsesExtendedList) { await WriteRuleAsync(writer, binding, sheet, false, null, null).ConfigureAwait(false); }
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -181,7 +202,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             ? band : null;
 
     private async Task WriteRuleAsync(XmlWriter writer, BoundValidation binding, string sheet, bool automaticCalculation,
-        HashSet<ValidationListRange>? shownBands)
+        HashSet<ValidationListRange>? shownBands, IReadOnlyList<ValidationRange>? dateInclusionBindings)
     {
         var range = binding.Range;
         var extended = binding.UsesExtendedList;
@@ -282,7 +303,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         string? groupedTemporalWarning = null;
         var groupedTemporal = directTime ?? fixedTimeInterval ?? recipientTemporal?.SortedBounds ?? mixedAxisTime
             ?? (recipientTemporal is null && automaticCalculation && condition.GroupedTemporalOrigin is not null
-                ? definitions.GroupedTemporalBounds(condition, range, sheet, blankBound, out groupedTemporalWarning) : null);
+                ? definitions.GroupedTemporalBounds(condition, range, sheet, blankBound, dateInclusionBindings, out groupedTemporalWarning) : null);
         if (groupedTemporalWarning is not null)
         {
             var previous = context.Cell;
