@@ -924,6 +924,69 @@ public sealed class SpreadsheetNumberFormatTests
             "en", country, symbol, red, expected, (null, null, reserve), false, null);
     }
 
+    [Theory]
+    [InlineData(true, ")1", true)]
+    [InlineData(false, ")1", false)]
+    [InlineData(true, "W1", false)]
+    public async Task NamedSterlingAccountingKeepsBareReservedZeroDash(bool negativeGrouped, string zeroReserve, bool qualified)
+    {
+        var named = $$"""
+            <office:styles xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0">
+              <number:currency-style style:name="Positive" style:volatile="true" number:language="en" number:country="GB">
+                <number:currency-symbol number:language="en" number:country="GB">£</number:currency-symbol>
+                <number:number number:decimal-places="2" number:grouping="true"/>
+                <number:text loext:blank-width-char=")"> </number:text>
+              </number:currency-style>
+              <number:currency-style style:name="Negative" style:volatile="true" number:language="en" number:country="GB">
+                <style:text-properties fo:color="#ff0000"/><number:text>(</number:text>
+                <number:currency-symbol number:language="en" number:country="GB">£</number:currency-symbol>
+                <number:number number:decimal-places="2" number:grouping="{{(negativeGrouped ? "true" : "false")}}"/>
+                <number:text>)</number:text>
+              </number:currency-style>
+              <number:number-style style:name="Sterling" number:language="en" number:country="GB">
+                <number:text loext:blank-width-char="{{zeroReserve}}">– </number:text>
+                <style:map style:condition="value()&gt;0" style:apply-style-name="Positive"/>
+                <style:map style:condition="value()&lt;0" style:apply-style-name="Negative"/>
+              </number:number-style>
+            </office:styles>
+            """;
+        const string automatic = """
+            <office:automatic-styles>
+              <style:style style:name="Cell" style:family="table-cell" style:data-style-name="Sterling"/>
+            </office:automatic-styles>
+            """;
+        using var source = SpreadsheetStyleTests.Package(named, automatic, Table("""
+            <table:table-cell table:style-name="Cell" office:value-type="currency" office:currency="GBP" office:value="1234.125"/>
+            <table:table-cell table:style-name="Cell" office:value-type="currency" office:currency="GBP" office:value="-0.125"
+                table:formula="of:=1/8-1/4"/>
+            <table:table-cell table:style-name="Cell" office:value-type="currency" office:currency="GBP" office:value="0"/>
+            """));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        if (qualified)
+        {
+            await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.Strict), budget, diagnostics, CancellationToken.None);
+            Assert.Empty(diagnostics.Diagnostics);
+        }
+        else
+        {
+            var refusal = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+                source, output, new(UnsupportedContentHandling.Strict), budget, diagnostics, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, refusal.Failure);
+            Assert.Equal(0, output.Length);
+            source.Position = 0;
+            await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget,
+                new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
+        }
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        Assert.Equal(new[] { "1234.125", "-0.125", "0" }, cells.Select(cell => (string?)cell.Element(Main + "v")));
+        Assert.Equal("1/8-1/4", (string?)cells[1].Element(Main + "f"));
+        var expected = qualified ? """[$£-809]#,##0.00_);[RED]\([$£-809]#,##0.00\);\–_)""" : "[$-809]\"– \"";
+        Assert.All(cells, cell => Assert.Equal(expected, Code(zip, cell)));
+    }
+
     private static async Task AssertNamedCurrencySignPair(string language, string country, string unit, string precision, bool positiveGrouped,
         bool negativeGrouped, string positiveCountry, string positiveSymbol, string negativeLanguage, string negativeCountry, string negativeSymbol, bool red,
         string? expected, (string? Positive, string? Negative, string? PositiveTail) spacing, bool trailingCurrency, string? displayLoss)

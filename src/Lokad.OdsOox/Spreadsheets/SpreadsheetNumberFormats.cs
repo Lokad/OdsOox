@@ -295,7 +295,11 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         // Report the partner and map losses in their normal fallback order.
         if (sections.HasForeignZeroCurrency) { return; }
         var named = sign.Part == "styles.xml";
-        if (FindDefinition(new(named, sections.Positive)) is not { Sign: { Section: NumberSignSection.Positive } positiveSign } positive
+        var sterlingAccounting = named && sign.LocaleId == OdsNumberStyleReader.BritishEnglishLocale
+            && sign.ClosingParenthesisWidthDiagnostic is not null;
+        if (FindDefinition(new(named, sections.Positive)) is not { Sign: { } positiveSign } positive
+            || (positiveSign.Section != NumberSignSection.Positive
+                && !(sterlingAccounting && positiveSign is { Section: NumberSignSection.None, ClosingParenthesisWidthDiagnostic: not null }))
             || FindDefinition(new(named, sections.Negative)) is not { Sign: { Section: NumberSignSection.Negative } negativeSign } negative
             || positive.Kind != negative.Kind || positiveSign.LocaleId != sign.LocaleId || negativeSign.LocaleId != sign.LocaleId)
         { return; }
@@ -451,6 +455,18 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             positivePicture = amount;
             negativePicture = "\\(" + amount + "\\)";
         }
+        if (sterlingAccounting)
+        {
+            if (definition.Kind != NumberFormatKind.Number || positive.Kind != NumberFormatKind.Currency
+                || positiveSign.Mask != "#,##0.00" || negativeSign.Mask != positiveSign.Mask || sections.Zero is not null
+                || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red
+                || positiveSign.ClosingParenthesisWidthDiagnostic is null || standalone != "\"– \"") { return; }
+            const string amount = "[$£-809]#,##0.00";
+            prefix = "";
+            positivePicture = amount + "_)";
+            negativePicture = @"\(" + amount + @"\)";
+            zero = @"\–_)";
+        }
         if (canadian)
         {
             var mask = positiveSign.Mask;
@@ -562,7 +578,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         Admit(composite.Length);
         sign.Composite = composite;
         sign.WorksheetOnlyComposite = signedPercent || bengaliDecimal || thaiKilograms || indicAccountingPrefix is not null || localeZeroDash || korean
-            || canadian || austrian || frenchCanadian || vietnamese || polish || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
+            || sterlingAccounting || canadian || austrian || frenchCanadian || vietnamese || polish || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
             || zeroColor.Length != 0 || percentageZero;
         sign.CompositeKind = positive.Kind;
         sign.LegacyKoreanWon = legacyKoreanWon;

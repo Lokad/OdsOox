@@ -188,6 +188,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         if (IsTentativeNumeralPicture() && xml.FirstUnsupportedAttribute(styleAttributes) is not null) { RejectTentativeNumeralPicture(); }
         xml.CheckAttributes(styleAttributes);
         var accountingWidthProfile = signProfile && englishSignLocale && kind == NumberFormatKind.Currency && scope == StyleScope.Named;
+        var sterlingAccounting = !chart && scope == StyleScope.Named && locale == BritishEnglishLocale
+            && selection.Name is null && digits == DigitSystem.Western;
         string? parenthesisWidthDiagnostic = null;
         string? signMask = null;
         var fractionDisplayLoss = false;
@@ -1042,6 +1044,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         {
             var cents = signMask is "0.00" or "#,##0.00";
             if (accountingWidthProfile && volatileDiagnostic is not null && width == ")" && cents && tokens.Count == 2) { return " "; }
+            if (sterlingAccounting && kind == NumberFormatKind.Number && width == ")1"
+                && volatileDiagnostic is null && tokens.Count == 0) { return "– "; }
             if (!namedCanadianDollar || !signProfile || regionalCurrencySymbols != 1 || fill is not null
                 || signMaps != 0 || tokens.Count == 0 || tokens[0].Code != "\"$\"")
             { return null; }
@@ -1086,6 +1090,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             && ((locale is FrenchLocale or CanadianFrenchLocale or JapaneseLocale || indicAccountingLocale && digits == DigitSystem.Western)
                 && kind == NumberFormatKind.Number && tokens.Count == 1
                 && (tokens[0].Code == "\"–\"" || locale == FrenchLocale && tokens[0].Code == "\"-\"")
+                || sterlingAccounting && kind == NumberFormatKind.Number && tokens.Count == 1
+                    && tokens[0].Code == "\"– \"" && parenthesisWidthDiagnostic is not null
                 || (namedSwedishKrona || namedTrailingCurrencyCents) && digits == DigitSystem.Western && regionalCurrencySymbols == 1
                 && tokens.Count == 2 && tokens[0].Code == "\"– \"" && tokens[1].Code == $"\"{regionalCurrencySymbol}\""
                 || (namedFrenchCanadianDollar || namedVietnameseDong) && digits == DigitSystem.Western && regionalCurrencySymbols == 1
@@ -1271,6 +1277,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     : null;
             }
             var currencyZeroPartner = namedTrailingCurrencyCents || namedFrenchCanadianDollar || namedVietnameseDong || canadianWholePartner || namedCanadianDollar && signMask is ("0.00" or "#,##0.00")
+                || sterlingAccounting && regionalCurrencySymbol is not null && sectionColor == NumberSectionColor.Red && signMask == "#,##0.00"
                 || regionalCurrencySymbol is not null && locale is (FrenchLocale or JapaneseLocale or SwedishLocale or KoreanLocale);
             if (signedEnglishPercent && signMask == "0.00" && signMaps == 0 && fill is null && volatileDiagnostic is not null)
             {

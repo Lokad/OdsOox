@@ -120,7 +120,9 @@ currency codes. Omitted decimal precision uses native General and can display di
 
 Named currency pairs with red parenthesized negatives require the same explicit symbol
 in both branches. For those en-US and en-GB pairs, matching two-decimal masks can reserve the
-closing parenthesis width in the nonnegative section.
+closing parenthesis width in the nonnegative section. Named en-GB grouped cents can use
+an exact-zero en dash without a pound sign and reserve the closing parenthesis width in
+both the positive and zero sections.
 
 | Currency profile | Number pictures and sign sections |
 | --- | --- |
