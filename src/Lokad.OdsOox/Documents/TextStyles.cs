@@ -1121,10 +1121,9 @@ internal sealed class TextStyles : IDisposable
         if (definition.Patch.Run is { Color: not null } ownPaint) { return (ownPaint, false); }
 
         var local = definition.Patch.Paragraph;
-        var ownsIndent = canUseStyleIndents && local is
-            { Left: > 0, Right: null, FirstLine: null, AutomaticFirstLineIndent: null }
-            or { Left: null, Right: > 0, FirstLine: null, AutomaticFirstLineIndent: null }
-            or { Left: null, Right: null, FirstLine: not null, AutomaticFirstLineIndent: not true }
+        var ownsIndent = canUseStyleIndents
+            && (local.FirstLine is null ? local.AutomaticFirstLineIndent is null : local.AutomaticFirstLineIndent != true)
+            && local is { Left: > 0, Right: null } or { Left: null, Right: > 0 } or { Left: null, Right: null, FirstLine: not null }
             && definition.Patch == WordStyleFormat.Empty with
             {
                 Paragraph = new()

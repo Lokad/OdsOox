@@ -2279,6 +2279,13 @@ public sealed class DocumentDeletionTests
         int inheritedLevels, string indent)
         => AssertQualifiedNoteParagraphPaint(sourceOpacity, ooXmlAlpha, inheritedLevels, indent);
 
+    [Theory]
+    [InlineData(null, null, 1, "right-zero")]
+    [InlineData("55%", "45000", 2, "left-hanging")]
+    public Task QualifiedNoteHistoryUsesCombinedNamedIndentsAndAncestorPaint(string? sourceOpacity, string? ooXmlAlpha,
+        int inheritedLevels, string indent)
+        => AssertQualifiedNoteParagraphPaint(sourceOpacity, ooXmlAlpha, inheritedLevels, indent);
+
     private static async Task AssertQualifiedNoteParagraphPaint(string? sourceOpacity, string? ooXmlAlpha,
         int inheritedLevels, string? indent)
     {
@@ -2291,6 +2298,8 @@ public sealed class DocumentDeletionTests
             "firstLine-zero" => ("""fo:text-indent="0cm" style:auto-text-indent="false" """, "firstLine", "0"),
             "firstLine-positive" => ("""fo:text-indent="0.2cm" style:auto-text-indent="false" """, "firstLine", "113"),
             "hanging" => ("""fo:text-indent="-0.2cm" style:auto-text-indent="false" """, "hanging", "113"),
+            "right-zero" => ("""fo:margin-right="0.2cm" fo:text-indent="0cm" style:auto-text-indent="false" """, "right", "113"),
+            "left-hanging" => ("""fo:margin-left="0.2cm" fo:text-indent="-0.2cm" style:auto-text-indent="false" """, "left", "113"),
             null => null,
             string side => ($"""fo:margin-{side}="0.2cm" """, side, "113")
         };
@@ -2329,7 +2338,7 @@ public sealed class DocumentDeletionTests
             """;
         var body = "<text:p>Call" + TextDocumentNoteTests.Note("footnote", "1", current, "") + " tail.</text:p>";
         using var source = Package(Content(body, Deletion(deleted), null), direct, paragraphStyle);
-        if (indent == "hanging")
+        if (indent is "hanging" or "left-hanging")
         {
             DocumentSettingsTests.AddSettings(source, DocumentSettingsTests.Group("configuration-settings",
                 DocumentSettingsTests.Item("NoGapAfterNoteNumber", "boolean", "true")));
@@ -2349,7 +2358,10 @@ public sealed class DocumentDeletionTests
             var owner = FindStyle(paragraphStyleId);
             if (indentProfile is { } layout)
             {
-                Assert.Equal(layout.NativeValue, (string?)owner.Element(W + "pPr")?.Element(W + "ind")?.Attribute(W + layout.NativeAttribute));
+                var namedIndents = owner.Element(W + "pPr")?.Element(W + "ind");
+                Assert.Equal(layout.NativeValue, (string?)namedIndents?.Attribute(W + layout.NativeAttribute));
+                if (indent == "left-hanging") { Assert.Equal("113", (string?)namedIndents?.Attribute(W + "hanging")); }
+                if (indent == "right-zero") { Assert.Equal("0", (string?)namedIndents?.Attribute(W + "firstLine")); }
                 Assert.Null(deletion.Parent?.Element(W + "pPr")?.Element(W + "ind"));
             }
             for (var level = 0; level < inheritedLevels; level++)
