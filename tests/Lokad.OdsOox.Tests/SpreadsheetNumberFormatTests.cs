@@ -82,6 +82,7 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData("currency-style", "<number:currency-symbol number:language=\"th\" number:country=\"TH\">฿</number:currency-symbol><number:number number:decimal-places=\"2\"/>", "[$฿-41E]0.00")]
     [InlineData("number-style", "<number:fraction number:min-integer-digits=\"0\" number:min-numerator-digits=\"2\" number:min-denominator-digits=\"2\" number:max-denominator-value=\"99\"/>", "# ??/??")]
     [InlineData("number-style", """<number:number number:decimal-places="0" number:min-decimal-places="0" number:min-integer-digits="1"/>""", "0")]
+    [InlineData("number-style", """<number:number number:decimal-places="0" number:min-decimal-places="0" number:min-integer-digits="1" number:grouping="true"/>""", "#,##0")]
     public async Task ThaiNumericPicturesRetainDigitsAndTypedValues(string family, string fields, string expected)
     {
         await WithOutput("", ThaiNumberStyles(family, fields, "th-TH", "๑"), Table(ThaiNumericCell), zip =>
@@ -101,6 +102,7 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData("number-style", "<number:fraction number:min-integer-digits=\"0\" number:min-numerator-digits=\"2\" number:min-denominator-digits=\"2\" number:max-denominator-value=\"99\" number:grouping=\"true\"/>", "th-TH", "๑", "[$-41E]#,### ??/??")]
     [InlineData("currency-style", "<number:currency-symbol number:language=\"en\" number:country=\"US\">$</number:currency-symbol><number:number number:decimal-places=\"2\"/>", "th-TH", "๑", "[$-41E]\"$\"0.00")]
     [InlineData("number-style", "<number:number number:decimal-places=\"0\"/><number:text> kg</number:text>", "th-TH", "๑", "[$-41E]0\" kg\"")]
+    [InlineData("number-style", """<number:number number:decimal-places="0" number:min-integer-digits="5" number:grouping="true"/>""", "th-TH", "๑", "[$-41E]#,00,000")]
     public async Task ThaiNumericPicturesKeepDiagnosticsOutsideTheQualifiedProfile(string family, string fields,
         string language, string digit, string expected)
     {
@@ -523,9 +525,16 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Fact]
-    public async Task ThaiWholeNumberDigitsKeepTheSplitFontLossDiagnostic()
+    public Task ThaiWholeNumberDigitsKeepTheSplitFontLossDiagnostic() => AssertThaiWholeNumberSplitFontAsync(false, "0");
+
+    [Fact]
+    public Task ThaiGroupedWholeNumberDigitsKeepTheSplitFontLossDiagnostic() => AssertThaiWholeNumberSplitFontAsync(true, "#,##0");
+
+    private static async Task AssertThaiWholeNumberSplitFontAsync(bool grouped, string mask)
     {
-        const string fields = """<number:number number:decimal-places="0" number:min-decimal-places="0" number:min-integer-digits="1"/>""";
+        var fields = $"""
+            <number:number number:decimal-places="0" number:min-decimal-places="0" number:min-integer-digits="1" number:grouping="{(grouped ? "true" : "false")}"/>
+            """;
         const string message = "Different script fonts within a native number/text picture require one cell font; Latin formatting is retained.";
         var styles = ThaiNumberStyles("number-style", fields, "th-TH", "๑").Replace(
             """style:data-style-name="N"/>""", """
@@ -549,7 +558,7 @@ public sealed class SpreadsheetNumberFormatTests
         var cell = Cell(zip);
         Assert.Equal("n", cell.Attribute("t")?.Value);
         Assert.Equal("-1234.125", cell.Element(Main + "v")?.Value);
-        Assert.Equal("[$-D00041E]0", Code(zip, cell));
+        Assert.Equal("[$-D00041E]" + mask, Code(zip, cell));
         Assert.Equal(0, budget.Current);
     }
 
