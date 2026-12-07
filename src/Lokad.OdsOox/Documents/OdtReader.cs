@@ -315,6 +315,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && !contentNeeds.NonBodyParagraphs && !contentNeeds.Lists && !contentNeeds.Regions && !contentNeeds.HasTableOrDrawing
             && !pages.Stories.Any && !Notes.HasBodies(false) && !Notes.HasBodies(true)
             && pages.LineNumbering?.Enabled != true;
+        styles.PrepareWidowContextualGroups();
         if (settings.FootnotesAtPageEnd && Notes.HasBodies(false) && layouts.HasLocalColumns)
         {
             if (layouts.HasMultiColumnPages)
@@ -429,9 +430,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         void Observe(XmlPart source, bool bodyStory, bool groupMember)
         {
             (document ? storyNeeds : contentNeeds).Observe(source, bodyStory);
-            if (!document && HasWriterBuiltInStyleProfile && source.Reader is { Depth: 3, IsEmptyElement: false }
-                && source.Is(OdfPackage.Text, "p"))
-            { styles.ObserveDirectWidowControlChild(source.Reader.GetAttribute("style-name", OdfPackage.Text)); }
+            if (!document && HasWriterBuiltInStyleProfile && source.Reader.Depth == 3 && source.Is(OdfPackage.Text, "p"))
+            { styles.ObserveDirectWidowControlChild(source.Reader.GetAttribute("style-name", OdfPackage.Text), !source.Reader.IsEmptyElement); }
             drawingPolicies?.Observe(source, document, bodyStory, groupMember);
             if (context.AllowsLossy && !document)
             {
@@ -857,7 +857,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         // for enabled paragraphs preserve that conjunction without a paragraph prepass.
         var contextual = format.Paragraph.ContextualSpacing == true;
         var nativeDefinition = contextual ? styles.CommonParagraphStyle(definition) : definition;
-        var nativeStyle = contextual ? DocxWriter.ContextualStyleId(nativeDefinition?.Id) : nativeDefinition?.Id;
+        // A named style that owns its contextual flag can carry the paragraph directly
+        // when no other paragraph or next-style binding needs the shared contextual alias.
+        var useContextualAlias = contextual && !styles.UsesAuthoredWidowContextualSpacing(definition);
+        var nativeStyle = useContextualAlias ? DocxWriter.ContextualStyleId(nativeDefinition?.Id) : nativeDefinition?.Id;
         var nativeFormat = nativeDefinition is null ? styles.Default : styles.ParagraphFormat(nativeDefinition);
         var nativeBase = nativeFormat.Paragraph;
         var automaticIndent = styles.AutomaticIndentCharacters(format);
@@ -961,7 +964,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && layouts.Final?.Page.LinePitch is not null && !pages.HasUnqualifiedLineGrid
             && !pages.HasUnmappedPageWritingMode && styles.UseNamedGridSnap(definition, format, out inheritsNamedGridMargins);
         // Contextual spacing has its own native alias, based on the same named style.
-        var (widowOwner, widowPathIndents) = nativeDefinition == definition && definition is not null
+        var (widowOwner, widowPathIndents, _) = nativeDefinition == definition && definition is not null
             && plannedLayout && xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "p")
             && inherited == WordStyleFormat.Empty && markFont is null && !format.ControlsLayout
             && end is null && !columnBreak && !pageBreak && list is null && deletionBody is null

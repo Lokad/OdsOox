@@ -273,8 +273,10 @@ Body inheritance generally needs a master-style group, named owner/child and no 
 
 In plain Writer body flow, a directly applied immediate child with its own keep-lines can keep
 Western size and widow control editable on an exact-height named parent with matching widow and
-orphan counts of zero or two. The immediate child can own a nonzero signed trailing indent.
-Qualified descendants can keep separate leading and hanging indents, size and widow overrides.
+orphan counts of zero or two. The child can own a nonzero signed trailing indent and a fixed
+hanging offset within a positive leading indent. Qualified descendants retain local geometry,
+size and widow overrides. With contextual spacing, the hanging-indent path uses the authored
+styles directly on affected paragraphs.
 
 With both pagination flags and a positive ancestor left indent, a named child can own signed
 side or fixed first-line/hanging indents, nonnegative paired margins, and contextual spacing.

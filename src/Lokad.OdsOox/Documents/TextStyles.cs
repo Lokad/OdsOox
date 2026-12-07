@@ -323,6 +323,9 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool NamedKeepPathHasLeftIndent { get; set; }
     public bool UsesNamedKeepPathIndents { get; set; }
     public bool HasDirectWidowControlChildUse { get; set; }
+    public bool RequiresContextualParagraphAlias { get; set; }
+    public bool IsUsedByBodyParagraph { get; set; }
+    public bool HasIncompatibleWidowContextualGroup { get; set; }
     public bool UsesInheritedNamedLatinSize { get; set; }
     public bool UsesInheritedNoteParagraphPaint { get; set; }
     public bool UsesInheritedNoteParagraphIndents { get; set; }
@@ -671,7 +674,10 @@ internal sealed class TextStyles : IDisposable
             {
                 var part = context.Part; context.Part = value.Part;
                 if (FindNamed(true, value.Next) is { } next && ParagraphFormat(next).Paragraph.ContextualSpacing == true)
-                { UseContextualSpacing(); }
+                {
+                    next.RequiresContextualParagraphAlias = true;
+                    UseContextualSpacing();
+                }
                 context.Part = part;
             }
         }
@@ -799,13 +805,21 @@ internal sealed class TextStyles : IDisposable
     }
 
     private bool hasDirectWidowControlChildUse;
+    private bool hasDirectHangingWidowControlChildUse;
     public bool PreserveNamedWidowControl { get; set; }
 
-    public void ObserveDirectWidowControlChild(string? name)
+    public void ObserveDirectWidowControlChild(string? name, bool nonemptyElement)
     {
-        if (name is null || LookupParagraph(name, false) is not { Key.Scope: TextStyleScope.Named } child
-            || child.Patch.Paragraph.Right == 0
-            || child.Patch != WordStyleFormat.Empty with { Paragraph = new() { KeepLines = true, Right = child.Patch.Paragraph.Right } }
+        if (name is null || LookupParagraph(name, false) is not { } child) { return; }
+        child.IsUsedByBodyParagraph = true;
+        if (child.Key.Scope != TextStyleScope.Named)
+        {
+            if (child.Patch.Paragraph.ContextualSpacing != false && child.Parent is { } parentName
+                && LookupNamed(true, parentName) is { Patch.Paragraph.ContextualSpacing: true } namedParent)
+            { namedParent.RequiresContextualParagraphAlias = true; }
+            return;
+        }
+        if (!nonemptyElement || !UsesQualifiedChildIndents(child.Patch)
             || child.Parent is not { } parent || LookupNamed(true, parent) is not
             {
                 Parent: { } root,
@@ -828,9 +842,57 @@ internal sealed class TextStyles : IDisposable
         { return; }
         child.HasDirectWidowControlChildUse = true;
         hasDirectWidowControlChildUse = true;
+        hasDirectHangingWidowControlChildUse |= child.Patch.Paragraph.FirstLine is < 0;
+
+        static bool UsesQualifiedChildIndents(WordStyleFormat patch)
+        {
+            var local = patch.Paragraph;
+            var ownsHangingIndent = local is
+                { Right: not (null or 0), Left: > 0 and { } left, FirstLine: < 0 and { } first, AutomaticFirstLineIndent: false }
+                && first >= -left;
+            return local.Right != 0 && patch == WordStyleFormat.Empty with
+            {
+                Paragraph = new()
+                {
+                    KeepLines = true, Right = local.Right, Left = ownsHangingIndent ? local.Left : null,
+                    FirstLine = ownsHangingIndent ? local.FirstLine : null,
+                    AutomaticFirstLineIndent = ownsHangingIndent ? false : null
+                }
+            };
+        }
     }
 
-    public (TextStyleDefinition? Owner, bool UseStyleIndents) DirectChildWidowControlOwner(TextStyleDefinition? definition)
+    public void PrepareWidowContextualGroups()
+    {
+        if (!PreserveNamedWidowControl || !hasDirectHangingWidowControlChildUse || !HasContextualSpacing) { return; }
+
+        foreach (var use in definitions.Values)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (!use.IsUsedByBodyParagraph || ParagraphFormat(use).Paragraph.ContextualSpacing != true
+                || UsesAuthoredWidowContextualSpacing(use)) { continue; }
+
+            // An attached contextual alias can disrupt the inherited values of the deeper
+            // branch in Word. Keep the existing mapping for this owner if any use needs one.
+            for (var item = CommonParagraphStyle(use); item is not null; item = FindNamed(true, item.Parent))
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (item.HasDirectWidowControlChildUse && item.Patch.Paragraph.FirstLine is < 0
+                    && FindNamed(true, item.Parent) is { } owner)
+                {
+                    owner.HasIncompatibleWidowContextualGroup = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    public bool UsesAuthoredWidowContextualSpacing(TextStyleDefinition? definition)
+        => definition is { Key.Scope: TextStyleScope.Named, Patch.Paragraph.ContextualSpacing: true,
+            Next: null, RequiresContextualParagraphAlias: false }
+            && DirectChildWidowControlOwner(definition).ChildOwnsHangingIndent;
+
+    public (TextStyleDefinition? Owner, bool UseStyleIndents, bool ChildOwnsHangingIndent) DirectChildWidowControlOwner(TextStyleDefinition? definition)
     {
         if (!PreserveNamedWidowControl || !hasDirectWidowControlChildUse) { return default; }
 
@@ -843,7 +905,10 @@ internal sealed class TextStyles : IDisposable
                 if (ownsTrailingIndent && SourceDefault.Paragraph is not
                     { Left: null, Right: null, FirstLine: null, Borders: null, Tabs: null, AutomaticFirstLineIndent: not true })
                 { return default; }
-                return (FindNamed(true, item.Parent), ownsTrailingIndent);
+                var owner = FindNamed(true, item.Parent);
+                var ownsHangingIndent = item.Patch.Paragraph.FirstLine is < 0;
+                if (ownsHangingIndent && owner is { HasIncompatibleWidowContextualGroup: true }) { return default; }
+                return (owner, ownsTrailingIndent, ownsHangingIndent);
             }
 
             // Keep each authored size and widow limit at its original owner. The named path may

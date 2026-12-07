@@ -180,7 +180,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Value(writer, "name", name).ConfigureAwait(false);
                 var format = definition.Key.Paragraph ? styles.ParagraphFormat(definition) : styles.Format(definition);
                 var next = definition.Key.Paragraph ? styles.NextParagraphStyle(definition) : null;
-                var (widowOwner, widowPathIndents) = definition.Key.Paragraph
+                var (widowOwner, widowPathIndents, _) = definition.Key.Paragraph
                     ? styles.DirectChildWidowControlOwner(definition) : default;
                 var inheritsNamedWidowControl = widowOwner is not null;
                 var inheritsNamedLatinSize = definition.UsesInheritedNamedLatinSize || inheritsNamedWidowControl;
