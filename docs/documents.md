@@ -549,55 +549,57 @@ are outside the profile.
 
 ### Shapes and text frames
 
-Word 2010 and later can edit rectangles with square or circular rounded corners,
-full circles and ellipses, straight lines, and enhanced rectangles with full rectangular
-paths and text areas and standard connection sites. Enhanced rectangles include
-Writer's literal view box and imported width and height guides. Shapes use the
-[anchors and wrapping for pictures](#pictures). Nested groups keep order, geometry,
-names, alternative text and embedded pictures. Labels keep paragraphs, supported
-styles, spans, links, spaces, tabs and line breaks. Shapes keep solid fills and
-strokes, opacity, line width, supported shadows and text insets. The `lr-tb`
-graphic default uses native orientation. Other writing modes, drawing overrides,
-empty or collapsed groups, independent child anchors, group effects, transforms
-and other contours need loss permission.
+Word 2010 and later edits rectangles with square or circular rounded corners,
+full circles and ellipses, straight lines and enhanced rectangles. Enhanced rectangles
+need full rectangular paths and text areas with standard connection sites. Writer
+literal view boxes and imported width and height guides qualify.
+[Shape anchoring and wrapping](#pictures)
 
-Grouped connectors keep straight routes, up to five orthogonal segments, or one to
-four open cubic segments matching a DrawingML preset within 0.02 mm per control-point
-axis. Ends attach at ordinary sibling rectangles' side midpoints. Explicit sides
-allow two twips per axis of Writer rounding. Inferred sides need a unique match within
-0.01 mm per axis. Word reroutes after edits. Writer import can lose attachments.
+| Feature | Preserved properties |
+| --- | --- |
+| Groups | Nested order, geometry, names, alternative text and embedded pictures. |
+| Labels | Paragraphs, supported styles, spans, links, spaces, tabs and line breaks. |
+| Appearance | Solid fills and strokes, opacity, widths, supported shadows and text insets. The `lr-tb` graphic default uses native orientation. |
 
-With loss permission, unqualified routing distances or ends keep saved routes and
-qualified sites. Standalone connectors become editable straight lines. Qualified single
-open paths become freeforms, including cubics outside presets. Both forms lose routing
-and attachments. Writer inline paths can use the saved baseline for missing starts when
-end displacement agrees. Two standard rectangle sites in one paragraph can establish
-a shared translation for free-floating paths with fixed paragraph offsets. Square-wrapped
-paths can overhang horizontally on fixed-margin single-column pages. Unsupported routes
-are omitted with a diagnostic.
+Other writing modes, drawing overrides, empty or collapsed groups, independent
+child anchors, group effects, transforms and unlisted contours need loss permission.
+
+Grouped connectors keep straight routes, up to five orthogonal segments or one to four
+open cubic segments matching a DrawingML preset within 0.02 mm per control-point axis.
+Ends attach at ordinary sibling rectangle side midpoints. Explicit sides allow two twips per axis
+of Writer rounding. Inferred sides need a unique match within 0.01 mm per axis.
+Word reroutes on edit. Writer import can lose attachments.
+
+With loss permission, unqualified distances or ends keep saved routes and qualified
+sites. Standalone connectors become editable straight lines. Qualified single open
+paths become freeforms, including cubics outside presets. Both lose routing and attachments.
+Writer inline paths can use the saved baseline for missing starts if end displacement
+agrees. Two standard rectangle sites in one paragraph can establish a shared translation
+for free-floating paths with fixed paragraph offsets. Square-wrapped paths can overhang
+horizontally on fixed-margin single-column pages. Unsupported routes are omitted with a diagnostic.
 
 Text frames keep fixed width, fixed or content-sized height, inline or floating placement,
-solid backgrounds, uniform borders and padding. Fixed frames can join groups. Stories keep
-supported paragraphs, lists, tables, links and inline pictures. With loss permission,
-pictures directly attached to a fixed run-through frame keep edge, content-area or
-horizontal-margin offsets when insets are known. A visible uniform border supplies its
-width when it replaces a drawing stroke. Pictures on the frame's side of body text share
-an editable, resizable group with native stacking. Explicit paragraph offsets keep
-separate layers anchored when the frame moves. With loss permission, other floating
-pictures become inline, in separate paragraphs when standalone.
+solid backgrounds and uniform borders and padding. Fixed frames can join groups. Stories
+keep supported paragraphs, lists, tables, links and inline pictures.
 
-In a single-column body, Word sizes unbounded nonwrapping frames using available width
-and font metrics. Lossy sizing keeps content editable. Fixed-width frames wrap nonwrapping
-text. Variable width bounds, tables or manual breaks in automatic-width frames, and
-`FrameAutowidthWithMorePara` warn. That rule gives multi-paragraph frames the container
-width. Equal positive bounds can fix width or height. Auto-height needs a positive extent
-for text and padding. With loss permission, it drops caps and uses positive minima as
-initial heights.
+With loss permission, pictures attached directly to a fixed run-through frame keep edge,
+content-area or horizontal-margin offsets when insets are known. A visible uniform border
+supplies width in place of a drawing stroke. Pictures on the frame's side of body text share
+an editable, resizable group with native stacking. Explicit paragraph offsets keep separate layers
+anchored when the frame moves. Other floating pictures become inline, in separate paragraphs
+when standalone.
 
-Named fixed-size floating frames form editable chains within the body or one header or
-footer. Continuations may use an empty paragraph. With loss permission, unmapped chains
-keep separate stories and repeated links bind only the first expanded copy. Nested text
-boxes require loss permission.
+Word sizes unbounded nonwrapping frames in a single-column body from available
+width and font metrics. Lossy sizing keeps editable content. Fixed-width frames wrap nonwrapping text.
+Variable width bounds, tables or manual breaks in automatic-width frames, and
+`FrameAutowidthWithMorePara` warn. The latter gives multi-paragraph frames the container
+width. Equal positive bounds can fix width or height. Auto-height needs positive room
+for text and padding. With loss permission, caps drop and positive minima set initial heights.
+
+Named fixed-size floating frames form editable chains within the body or a single header
+or footer. A continuation can use an empty paragraph. With loss permission, unmapped chains
+keep separate stories and repeated links bind the first expanded copy. Nested text boxes also
+need loss permission.
 
 ### Equations
 
