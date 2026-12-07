@@ -2245,23 +2245,32 @@ public sealed class DocumentDeletionTests
     }
 
     [Fact]
-    public async Task QualifiedNoteHistoryUsesNamedParagraphPaintWithoutLiftingIdenticalDirectPaint()
+    public Task QualifiedNoteHistoryUsesNamedParagraphPaintWithoutLiftingIdenticalDirectPaint()
+        => AssertQualifiedNoteParagraphPaint("55%", "45000");
+
+    [Theory]
+    [InlineData("100%", "0")]
+    [InlineData("0%", "100000")]
+    public Task QualifiedNoteHistoryKeepsNamedParagraphOpacityEndpoints(string sourceOpacity, string ooXmlAlpha)
+        => AssertQualifiedNoteParagraphPaint(sourceOpacity, ooXmlAlpha);
+
+    private static async Task AssertQualifiedNoteParagraphPaint(string sourceOpacity, string ooXmlAlpha)
     {
         const string extension = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
         XNamespace wordPaint = "http://schemas.microsoft.com/office/word/2010/wordml";
-        const string paragraphStyle = $"""
+        var paragraphStyle = $"""
             <office:styles xmlns:loext="{extension}">
                 <style:style style:name="TintedNote" style:family="paragraph">
-                    <style:text-properties fo:color="#9e184d" loext:opacity="55%"/>
+                    <style:text-properties fo:color="#9e184d" loext:opacity="{sourceOpacity}"/>
                 </style:style>
                 <style:style style:name="Emphasis" style:family="text">
                     <style:text-properties fo:font-style="italic"/>
                 </style:style>
             </office:styles>
             """;
-        const string direct = $"""
+        var direct = $"""
             <style:style style:name="DirectPaint" style:family="text" xmlns:loext="{extension}">
-                <style:text-properties fo:color="#9e184d" loext:opacity="55%"/>
+                <style:text-properties fo:color="#9e184d" loext:opacity="{sourceOpacity}"/>
             </style:style>
             """;
         const string deleted = """
@@ -2303,7 +2312,7 @@ public sealed class DocumentDeletionTests
         void AssertPaint(XElement properties)
         {
             Assert.Equal("9E184D", (string?)properties.Element(W + "color")?.Attribute(W + "val"));
-            Assert.Equal("45000", (string?)Assert.Single(properties.Descendants(wordPaint + "alpha")).Attribute(wordPaint + "val"));
+            Assert.Equal(ooXmlAlpha, (string?)Assert.Single(properties.Descendants(wordPaint + "alpha")).Attribute(wordPaint + "val"));
         }
 
         static XElement RunProperties(XContainer parent, string element, string value)

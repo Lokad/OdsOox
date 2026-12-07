@@ -1076,7 +1076,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && deletionBody is null && cellDepth == 1 && xml.Reader.Depth + 1 == noteChangeMarkerDepth
             && !continuation.Heading && list is null && markFont is null && revision is null && !format.ControlsLayout
             && inherited == WordStyleFormat.Empty && !contextual && nativeDefinition == definition
-            && definition is { Key.Scope: TextStyleScope.Named, Patch.Run: { Color: not null, Opacity: > 0 and < 100000 } paint }
+            && definition is { Key.Scope: TextStyleScope.Named, Patch.Run: { Color: not null, Opacity: not null } paint }
             && CurrentRevisions.HasStandaloneNoteBookmark(continuation.Position))
         { paragraph.UseNamedNoteParagraphPaint(paint); }
         await WriteParagraphContentAsync(xml, writer, paragraph, format.Paragraph, format.Paragraph.LeadingIndent(list, true, context),
