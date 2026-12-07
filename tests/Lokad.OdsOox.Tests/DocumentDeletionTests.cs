@@ -2270,6 +2270,75 @@ public sealed class DocumentDeletionTests
         });
     }
 
+    [Theory]
+    [InlineData("footnote", "1", "separated", true)]
+    [InlineData("endnote", "i", "separated", true)]
+    [InlineData("footnote", "1", "touching", false)]
+    [InlineData("footnote", "1", "blank-gap", false)]
+    [InlineData("footnote", "1", "styled-gap", false)]
+    [InlineData("endnote", "i", "styled-leading", false)]
+    [InlineData("endnote", "i", "styled-trailing", false)]
+    [InlineData("footnote", "1", "third-sibling", false)]
+    [InlineData("endnote", "i", "preceding-range", false)]
+    public async Task StandaloneDeletionInASurvivingNoteRetainsTwoSeparatedInnerBookmarks(
+        string kind, string citation, string profile, bool qualifies)
+    {
+        const string firstText = "scarlet middle olive";
+        const string secondText = "azure around copper zinc";
+        var first = BookmarkRange("First", Span("Red", "scarlet") + " middle " + Span("Green", "olive"));
+        var second = BookmarkRange("Second", Span("Blue", "azure") + " around " + Span("Red", "copper") + " " + Span("Green", "zinc"));
+        const string leading = "prefix ";
+        const string trailing = " suffix";
+        var gap = profile switch { "touching" => "", "blank-gap" => " ", _ => " connects " };
+        var firstMargin = profile == "styled-leading" ? Span("Red", leading) : leading;
+        var separator = profile == "styled-gap" ? Span("Green", gap) : gap;
+        var finalMargin = profile == "styled-trailing" ? Span("Blue", trailing) : trailing;
+        var third = profile == "third-sibling" ? " beyond " + BookmarkRange("Third", "third") : "";
+        var preceding = profile == "preceding-range" ? BookmarkRange("Separate", "separate") + " outside " : "";
+        var outer = BookmarkRange("Outer", firstMargin + first + separator + second + third + finalMargin);
+        var historical = "<text:p>Cut " + preceding + outer + " end.</text:p>";
+        if (!qualifies)
+        {
+            using var strict = StandaloneNoteBookmarkSource(kind, citation, SpacedDeletionAnchor, historical);
+            await AssertStandaloneNoteBookmarkRefusal(strict);
+        }
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var source = StandaloneNoteBookmarkSource(kind, citation, SpacedDeletionAnchor, historical);
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(source,
+            qualifies ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var note = Read(zip, "word/" + kind + "s.xml");
+            var outerText = leading + firstText + gap + secondText + (profile == "third-sibling" ? " beyond third" : "") + trailing;
+            var expectedText = "Cut " + (profile == "preceding-range" ? "separate outside " : "") + outerText + " end.";
+            AssertStandaloneNoteDeletionText(note, expectedText);
+            if (!qualifies)
+            {
+                AssertStandaloneNoteBookmarkOmission(note, sink, profile is "third-sibling" or "preceding-range" ? 8 : 6);
+                return;
+            }
+            Assert.Empty(sink.Diagnostics);
+            var deletion = Assert.Single(note.Descendants(W + "del"));
+            var marks = deletion.Elements().Where(x => x.Name == W + "bookmarkStart" || x.Name == W + "bookmarkEnd").ToArray();
+            Assert.Collection(marks,
+                x => Assert.Equal("Outer", (string?)x.Attribute(W + "name")),
+                x => Assert.Equal("First", (string?)x.Attribute(W + "name")),
+                x => Assert.Equal(Id(marks[1]), Id(x)),
+                x => Assert.Equal("Second", (string?)x.Attribute(W + "name")),
+                x => Assert.Equal(Id(marks[3]), Id(x)),
+                x => Assert.Equal(Id(marks[0]), Id(x)));
+            Assert.Equal(3, marks.Where(x => x.Name == W + "bookmarkStart").Select(Id).Distinct().Count());
+            Assert.Equal(outerText, TextBetween(marks[0], marks[5]));
+            Assert.Equal(firstText, TextBetween(marks[1], marks[2]));
+            Assert.Equal(secondText, TextBetween(marks[3], marks[4]));
+        });
+
+        static string Span(string owner, string text) => $"<text:span text:style-name='{owner}'>{text}</text:span>";
+        static string Id(XElement element) => Assert.IsType<XAttribute>(element.Attribute(W + "id")).Value;
+        static string TextBetween(XElement start, XElement end)
+            => string.Concat(start.ElementsAfterSelf().TakeWhile(element => element != end).Select(element => element.Value));
+    }
+
     private static async Task AssertStandaloneNoteBookmark(string kind, string citation, string before, string after,
         string profile, bool qualifies)
     {

@@ -1181,6 +1181,9 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         DocumentBookmark? nestedRange = null;
         var hasNestedRange = false;
         var currentRangeHasNestedRange = false;
+        var hasNestedSiblings = false;
+        var plainBeforeFirstInner = false;
+        var hasSpanSinceBookmark = false;
         var hasClosedRange = false;
         var hasMultipleRanges = false;
         var requiresOneEdge = false;
@@ -1227,8 +1230,15 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                     {
                         if (range is not null)
                         {
-                            // Each outer range can have one strictly contained range.
-                            if (!leadingText || !text || currentRangeHasNestedRange) { return false; }
+                            if (!leadingText || !text || nestedRange is not null) { return false; }
+                            if (currentRangeHasNestedRange)
+                            {
+                                // A single outer range can keep two siblings with plain margins and a plain gap.
+                                if (hasClosedRange || hasNestedSiblings || !plainBeforeFirstInner || hasSpanSinceBookmark)
+                                { return false; }
+                                hasNestedSiblings = true;
+                            }
+                            else { plainBeforeFirstInner = !hasSpanSinceBookmark; }
                             nestedRange = bookmark;
                             hasNestedRange = currentRangeHasNestedRange = true;
                         }
@@ -1236,7 +1246,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         {
                             if (hasClosedRange)
                             {
-                                if (!text || requiresOneEdge) { return false; }
+                                if (!text || requiresOneEdge || hasNestedSiblings) { return false; }
                                 hasMultipleRanges = true;
                             }
                             else { leadingText = text; }
@@ -1253,7 +1263,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         }
                         else
                         {
-                            if (range != bookmark || !hasMultipleSpans && blankAfterSpan) { return false; }
+                            if (range != bookmark || !hasMultipleSpans && blankAfterSpan || hasNestedSiblings && hasSpanSinceBookmark)
+                            { return false; }
                             requiresOneEdge = !hasMultipleSpans && (plainBeforeSpan || plainAfterSpan);
                             if ((hasMultipleRanges || hasNestedRange) && requiresOneEdge) { return false; }
                             range = null;
@@ -1262,14 +1273,14 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         }
                     }
                     else { return false; }
-                    text = false;
+                    text = hasSpanSinceBookmark = false;
                 }
                 else if (range is not null && IsNamedTextSpan(xml))
                 {
                     if (hasSpan) { hasMultipleSpans = true; }
                     else { plainBeforeSpan = text; }
                     if (!await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false)) { return false; }
-                    hasSpan = true;
+                    hasSpan = hasSpanSinceBookmark = true;
                     text = true;
                 }
                 else { return false; }
