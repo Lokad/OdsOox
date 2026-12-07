@@ -4,6 +4,7 @@ namespace Lokad.OdsOox;
 
 internal enum StyleFamily { Cell, Text, Row, Column, Table, Paragraph, Graphic }
 internal enum StyleScope { Named, ContentAutomatic, StylesAutomatic }
+internal enum NoteStrokeOpacity { Transparent, Other, Opaque }
 internal readonly record struct StyleKey(StyleFamily Family, StyleScope Scope, string Name);
 internal sealed record BorderSide(string Style, string? Color);
 internal sealed record BorderSpec(BorderSide Left, BorderSide Right, BorderSide Top, BorderSide Bottom,
@@ -62,8 +63,9 @@ internal sealed record StylePatch
     public OdfImageCrop? ImageCrop { get; init; }
     public string? GradientName { get; init; }
     public DrawingShapeFormat Shape { get; init; } = DrawingShapeFormat.Empty;
-    public bool? FullyTransparentStroke { get; init; }
+    public NoteStrokeOpacity? StrokeOpacity { get; init; }
     public string? NoteOutlineDash { get; init; }
+    public string? LocalNoteOutlineJoin { get; init; }
     public bool ClearsNoteStartMarker { get; init; }
     public bool HasNoteEndMarker { get; init; }
     public bool? TextOpaque { get; init; }
@@ -96,8 +98,9 @@ internal sealed record StylePatch
         PictureFlipHorizontal = child.PictureFlipHorizontal ?? PictureFlipHorizontal, PictureFlipVertical = child.PictureFlipVertical ?? PictureFlipVertical,
         PictureOpacity = child.PictureOpacity ?? PictureOpacity, ImageCrop = child.ImageCrop ?? ImageCrop, Shape = Shape.Overlay(child.Shape),
         GradientName = child.GradientName ?? GradientName,
-        FullyTransparentStroke = child.FullyTransparentStroke ?? FullyTransparentStroke,
+        StrokeOpacity = child.StrokeOpacity ?? StrokeOpacity,
         NoteOutlineDash = child.NoteOutlineDash ?? NoteOutlineDash,
+        LocalNoteOutlineJoin = child.LocalNoteOutlineJoin ?? LocalNoteOutlineJoin,
         ClearsNoteStartMarker = child.ClearsNoteStartMarker || ClearsNoteStartMarker,
         HasNoteEndMarker = child.HasNoteEndMarker || HasNoteEndMarker,
         TextOpaque = child.TextOpaque ?? TextOpaque,
@@ -252,7 +255,7 @@ internal sealed class SpreadsheetStyles : IDisposable
 
     public bool UsesLongNoteOutline(string? graphicName, StylePatch graphic)
         => noteOutlineDash is not null && graphicName is not null
-            && graphic is { FullyTransparentStroke: null, HasNoteEndMarker: false,
+            && graphic is { StrokeOpacity: null, HasNoteEndMarker: false,
                 PictureFlipHorizontal: not true, PictureFlipVertical: not true,
                 Shape: { Stroke: "dash", StrokeWidth: > 0, StrokeColor: "FF000000", StrokeCap: null or "butt", StrokeJoin: null or "round" } }
             && definitions.TryGetValue(new(StyleFamily.Graphic, StyleScope.ContentAutomatic, graphicName), out var child)
@@ -261,6 +264,16 @@ internal sealed class SpreadsheetStyles : IDisposable
             && definitions.TryGetValue(new(StyleFamily.Graphic, StyleScope.Named, "Note"), out var owner)
             && owner.Parent == "Default"
             && owner.Patch.NoteOutlineDash == noteOutlineDash;
+
+    public string? LocalCalcNoteOutlineJoin(string? graphicName, StylePatch graphic)
+        => calcProducer && graphicName is not null
+            && graphic is { HasNoteEndMarker: false, PictureFlipHorizontal: not true, PictureFlipVertical: not true,
+                Shape: { StrokeCap: null or "butt", Shadow.Visible: not true } }
+            && definitions.TryGetValue(new(StyleFamily.Graphic, StyleScope.ContentAutomatic, graphicName), out var child)
+            && child is { Parent: "Note", Patch: { LocalNoteOutlineJoin: { } join, StrokeOpacity: NoteStrokeOpacity.Opaque,
+                Shape: { Stroke: "solid", StrokeColor: "FF000000", StrokeWidth: > 0 } } }
+            && definitions.TryGetValue(new(StyleFamily.Graphic, StyleScope.Named, "Note"), out var owner)
+            && owner.Parent == "Default" ? join : null;
 
     public FontPatch? CalcNoteContinuationFont(string? graphicName, FontPatch prefix, bool opaqueText)
     {

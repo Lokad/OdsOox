@@ -70,6 +70,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         var x = Length("x", true); var y = Length("y", true);
         var width = Length("width", false) ?? 144; var height = Length("height", false) ?? 79;
         var graphicName = r.GetAttribute("style-name", Draw);
+        var hasCornerRadius = r.GetAttribute("corner-radius", Draw) is not null;
         var graphic = styles.Layout(StyleFamily.Graphic, graphicName);
         if (graphic.PictureFlipHorizontal == true || graphic.PictureFlipVertical == true)
         { context.Unsupported("Annotation mirroring has no Excel note mapping and is omitted."); }
@@ -135,7 +136,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
             }
         }
         var paint = graphic.Shape;
-        var solidOutline = graphic.FullyTransparentStroke != true && paint.Stroke is null or "solid";
+        var solidOutline = graphic.StrokeOpacity != NoteStrokeOpacity.Transparent && paint.Stroke is null or "solid";
         var nativeOutlineColor = paint.StrokeColor is null or "FF000000";
         var longOutlineDash = styles.UsesLongNoteOutline(graphicName, graphic);
         // Bound notes inherit the graphic default RGB, but use their style chain for fill kind and opacity.
@@ -163,6 +164,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
             StrokeDisabled = paint.Stroke == "none",
             StrokeWidth = solidOutline && nativeOutlineColor || longOutlineDash ? paint.StrokeWidth : null,
             LongOutlineDash = longOutlineDash,
+            StrokeJoin = hasCornerRadius ? null : styles.LocalCalcNoteOutlineJoin(graphicName, graphic),
             StartMarker = solidOutline && nativeOutlineColor
                 && graphic.PictureFlipHorizontal != true && graphic.PictureFlipVertical != true
                 ? styles.NoteMarkers.Get(graphicName, paint.StrokeWidth) : null,

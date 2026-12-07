@@ -1599,6 +1599,11 @@ require loss permission. With multiple notes on a cell, only the first survives.
 
 - **Outlines and shadows.** Solid black outlines keep positive widths. Other solid
   colors use Excel's default with loss permission, including inherited colors.
+  With loss permission, an existing Calc note keeps a locally set round, bevel or
+  miter join under its named `Note` graphic style. The note needs an unmirrored
+  solid black outline, positive local width, explicit 100% opacity, flat or implicit
+  caps, a local start-marker reset, and no end marker, visible source shadow or box
+  corner radius. Pinned Calc can edit the join after reopening the XLSX.
   Stroke opacity has its own diagnostic. Disabled outlines leave visibility and
   shadows independent. VML shadows use Cartesian points. Excel rounds shadow
   opacity to a 16-bit fraction. Calc can ignore shadows.

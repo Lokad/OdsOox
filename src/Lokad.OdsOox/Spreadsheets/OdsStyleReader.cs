@@ -181,11 +181,14 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                         }
                         else if (scope == StyleScope.ContentAutomatic && parent == "Note")
                         {
+                            var clearsStartMarker = reader.GetAttribute("marker-start", Draw) == ""
+                                && reader.GetAttribute("stroke-dash", Draw) is null && !markerEnd;
+                            var markerWidth = reader.GetAttribute("marker-start-width", Draw);
                             next = next with
                             {
-                                ClearsNoteStartMarker = reader.GetAttribute("marker-start", Draw) == ""
-                                    && reader.GetAttribute("marker-start-width", Draw) == "0in"
-                                    && reader.GetAttribute("stroke-dash", Draw) is null && !markerEnd
+                                ClearsNoteStartMarker = clearsStartMarker && markerWidth == "0in",
+                                LocalNoteOutlineJoin = clearsStartMarker && markerWidth is null or "0in"
+                                    && next.Shape.StrokeJoin is "round" or "bevel" or "miter" ? next.Shape.StrokeJoin : null
                             };
                         }
                     }
@@ -349,7 +352,12 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                     else if (ns == Svg && name == "stroke-opacity")
                     {
                         UnsupportedProperty();
-                        patch = patch with { FullyTransparentStroke = IsZeroStrokeOpacity(value, context.CancellationToken) };
+                        patch = patch with { StrokeOpacity = value.AsSpan().Trim(" \t\r\n") switch
+                        {
+                            "100%" => NoteStrokeOpacity.Opaque,
+                            _ => IsZeroStrokeOpacity(value, context.CancellationToken)
+                                ? NoteStrokeOpacity.Transparent : NoteStrokeOpacity.Other
+                        } };
                     }
                     else if (ns == Draw && name == "opacity") { patch = patch with { Shape = patch.Shape with { FillOpacity = OdfOpacity.Read(value, context) } }; }
                     else if (ns == Draw && patch.Shape.Shadow.TryRead(name, value, context, out var shadow))

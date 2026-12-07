@@ -94,6 +94,7 @@ internal sealed class XlsxCommentWriter(SpreadsheetStyles styles, ConversionCont
                 await writer.WriteStartElementAsync("v", "stroke", Vml).ConfigureAwait(false);
                 if (note.StrokeWidth is { } width && width > 0)
                 { await Attribute("weight", width.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false); }
+                if (note.StrokeJoin is { } join) { await Attribute("joinstyle", join).ConfigureAwait(false); }
                 if (note.LongOutlineDash) { await Attribute("dashstyle", "longdash").ConfigureAwait(false); }
                 if (note.StartMarker is { } marker)
                 {

@@ -737,6 +737,70 @@ public sealed class SpreadsheetCommentTests
         Assert.Equal("Note", Assert.Single(Notes(zip).Descendants(S + "t")).Value);
     }
 
+    [Fact]
+    public async Task CalcNoteKeepsOnlyLocalOpaqueRectangleOutlineJoins()
+    {
+        const string draw = "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
+        var styles = $$"""
+            <office:styles {{draw}}>
+              <style:style style:name="Default" style:family="graphic"/>
+              <style:style style:name="Note" style:family="graphic" style:parent-style-name="Default">
+                <style:graphic-properties draw:stroke-linejoin="bevel"/>
+              </style:style>
+            </office:styles>
+            """;
+        const string outline = """svg:stroke-width="1.6mm" svg:stroke-color="#000000" draw:marker-start="" """;
+        var cases = new (string Name, string Stroke, string Opacity, string Properties, string Attributes, string? Join)[]
+        {
+            ("Round", "solid", "100%", """draw:stroke-linejoin="round" """, "", "round"),
+            ("Bevel", "solid", "100%", """draw:stroke-linejoin="bevel" """, "", "bevel"),
+            ("Miter", "solid", "100%", """draw:stroke-linejoin="miter" """, "", "miter"),
+            ("Partial", "solid", "75%", """draw:stroke-linejoin="bevel" """, "", null),
+            ("Shadow", "solid", "100%", """draw:stroke-linejoin="bevel" draw:shadow="visible" draw:shadow-color="#663344" draw:shadow-offset-x="1mm" draw:shadow-offset-y="1mm" """, "", null),
+            ("Disabled", "none", "100%", """draw:stroke-linejoin="bevel" """, "", null),
+            ("Inherited", "solid", "100%", "", "", null),
+            ("Radius", "solid", "100%", """draw:stroke-linejoin="round" """, """draw:corner-radius="3mm" """, null)
+        };
+        var local = string.Concat(cases.Select(item => $"""
+            <style:style style:name="{item.Name}" style:family="graphic" style:parent-style-name="Note">
+              <style:graphic-properties svg:stroke-opacity="{item.Opacity}" draw:stroke="{item.Stroke}" {outline} {item.Properties}/>
+            </style:style>
+            """));
+        var notes = string.Concat(cases.Select(item => "<table:table-cell>" +
+            Note($"<text:p>{item.Name}</text:p>", $"""{draw} draw:style-name="{item.Name}" {item.Attributes}""") +
+            "</table:table-cell>"));
+        using var source = SpreadsheetStyleTests.Package(styles, $"<office:automatic-styles {draw}>" + local + "</office:automatic-styles>",
+            $"""
+            <table:table table:name="Notes"><table:table-column table:number-columns-repeated="{cases.Length}"/>
+              <table:table-row>{notes}</table:table-row>
+            </table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var target = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, target, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(cases.Length, sink.Diagnostics.Count(diagnostic => diagnostic.Message.Contains("stroke-opacity", StringComparison.Ordinal)));
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(target);
+        using var zip = new ZipArchive(target, ZipArchiveMode.Read, true);
+        var shapes = Shapes(zip).Descendants(V + "shape").ToArray();
+        Assert.Equal(cases.Length, shapes.Length);
+        Assert.Equal(cases.Select(item => item.Join),
+            shapes.Select(shape => (string?)shape.Element(V + "stroke")?.Attribute("joinstyle")));
+        Assert.Equal("f", (string?)shapes[5].Attribute("stroked"));
+        Assert.Equal("#663344", (string?)shapes[4].Element(V + "shadow")?.Attribute("color"));
+        Assert.Equal(cases.Select(item => item.Name), Notes(zip).Descendants(S + "t").Select(node => node.Value));
+
+        source.Position = 0;
+        using var refused = new MemoryStream();
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, refused, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("stroke-opacity", Assert.Single(strict.Diagnostics).Message);
+        Assert.Equal(0, budget.Current);
+    }
+
     [Theory]
     [InlineData("direct", true)]
     [InlineData("parent", true)]
