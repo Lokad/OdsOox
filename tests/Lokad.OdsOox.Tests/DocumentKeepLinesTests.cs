@@ -437,11 +437,14 @@ public sealed class DocumentKeepLinesTests
     private static async Task AssertWriterDefaultLatinSize(bool contextualSibling, bool hasAuthoredNormal)
     {
         const string body = """
+            <text:p text:style-name="Standard">EarlyDefaultPeer <text:span text:style-name="Explicit">EarlyExplicitSize</text:span>
+              <text:span text:style-name="Face">EarlyFaceOnly</text:span></text:p>
             <text:p text:style-name="Deep">Plain <text:span text:style-name="Explicit">ExplicitSize</text:span></text:p>
             <text:p text:style-name="Standard">DefaultPeer</text:p>
             """;
         const string automatic = """
             <style:style style:name="Explicit" style:family="text"><style:text-properties fo:font-size="12pt"/></style:style>
+            <style:style style:name="Face" style:family="text"><style:text-properties fo:font-family="Liberation Mono"/></style:style>
             """;
         const string standard = """
             <style:default-style style:family="paragraph"><style:text-properties fo:font-size="12pt"/></style:default-style>
@@ -496,7 +499,12 @@ public sealed class DocumentKeepLinesTests
         Assert.Equal(hasAuthoredNormal ? "24" : null, Size(Run("Plain")));
         if (hasAuthoredNormal) { Assert.Equal("38", Size(Style(styles, "Normal"))); }
         Assert.Equal("24", Size(Run("ExplicitSize")));
-        Assert.Equal("24", Size(Run("DefaultPeer")));
+        var peerSize = contextualSibling && !hasAuthoredNormal ? null : "24";
+        Assert.Equal(peerSize, Size(Run("EarlyDefaultPeer")));
+        Assert.Equal(peerSize, Size(Run("EarlyFaceOnly")));
+        Assert.Equal("Liberation Mono", (string?)Run("EarlyFaceOnly").Element(W + "rPr")?.Element(W + "rFonts")?.Attribute(W + "ascii"));
+        Assert.Equal("24", Size(Run("EarlyExplicitSize")));
+        Assert.Equal(peerSize, Size(Run("DefaultPeer")));
     }
 
     private static async Task<XElement> LaterAppliedStyleProperties(string properties)

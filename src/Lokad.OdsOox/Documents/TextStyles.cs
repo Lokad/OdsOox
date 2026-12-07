@@ -768,31 +768,40 @@ internal sealed class TextStyles : IDisposable
             if (item is not { Patch.Run: { Size: null, AsianSize: null, ComplexSize: null } })
             { return false; }
         }
-        if (owner == writerContextualStandard && !writerContextualStandardOwnsSize)
-        {
-            // Bind the sole plain Writer root to native Normal. Keep this identity
-            // separate from the broader built-in style and spacing resolutions.
-            if (!HasContextualSpacing || SourceDefault.Paragraph is not
-                { Left: null, Right: null, FirstLine: null, AutomaticFirstLineIndent: null,
-                    Before: null, After: null, LineSpacing: null, Borders: null,
-                    SnapToGrid: not true, ContextualSpacing: not true })
-            { return false; }
-            foreach (var style in Definitions)
-            {
-                context.CancellationToken.ThrowIfCancellationRequested();
-                if (style != owner && (string.Equals(style.Key.Name, WriterBodyTextStyle.NormalName, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(WordName(style), WriterBodyTextStyle.NormalName, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(WordName(style), WriterBodyTextStyle.StandardName, StringComparison.OrdinalIgnoreCase)))
-                {
-                    writerContextualStandard = null;
-                    return false;
-                }
-            }
-            writerContextualStandardOwnsSize = true;
-        }
+        if (owner == writerContextualStandard && !BindContextualWriterStandardSize(owner)) { return false; }
         for (var item = definition; item != owner && item is not null && !item.UsesInheritedPaginationLatinSize;
             item = FindNamed(true, item.Parent))
         { item.UsesInheritedPaginationLatinSize = true; }
+        return true;
+    }
+
+    public bool UseWriterContextualDefaultLatinSize(TextStyleDefinition definition, WordRunFormat format)
+        => definition == writerContextualStandard && format.Position is null
+            && SourceDefault.Run.Size is { Relative: false } size && format.Size == size
+            && BindContextualWriterStandardSize(definition);
+
+    private bool BindContextualWriterStandardSize(TextStyleDefinition owner)
+    {
+        if (writerContextualStandardOwnsSize) { return true; }
+        // Bind the sole plain Writer root to native Normal. Keep this identity
+        // separate from the broader built-in style and spacing resolutions.
+        if (!HasContextualSpacing || SourceDefault.Paragraph is not
+            { Left: null, Right: null, FirstLine: null, AutomaticFirstLineIndent: null,
+                Before: null, After: null, LineSpacing: null, Borders: null,
+                SnapToGrid: not true, ContextualSpacing: not true })
+        { return false; }
+        foreach (var style in Definitions)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (style != owner && (string.Equals(style.Key.Name, WriterBodyTextStyle.NormalName, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(WordName(style), WriterBodyTextStyle.NormalName, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(WordName(style), WriterBodyTextStyle.StandardName, StringComparison.OrdinalIgnoreCase)))
+            {
+                writerContextualStandard = null;
+                return false;
+            }
+        }
+        writerContextualStandardOwnsSize = true;
         return true;
     }
 

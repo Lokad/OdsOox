@@ -1049,8 +1049,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             else if (styles.InheritsWriterBodyFace(definition, format) || styles.InheritsWriterPreformattedFace(definition, format)
                 || styles.InheritsWriterListFace(definition, format))
             { paragraph.UseNamedBodyFace(); }
-            else if (usesStyleIndents && namedKeeps is (true, true) && definition is not null
-                && nativeDefinition == definition && styles.UseNamedPaginationLatinSize(definition, paragraphFont))
+            else if (definition is not null && nativeDefinition == definition
+                && (styles.UseWriterContextualDefaultLatinSize(definition, paragraphFont)
+                    || usesStyleIndents && namedKeeps is (true, true) && styles.UseNamedPaginationLatinSize(definition, paragraphFont)))
             { paragraph.UseNamedPaginationLatinSize(); }
         }
         else if (ordinaryBlock && plannedLayout && noteBody is null && xml.Reader.Depth == 5 && xml.Is(OdfPackage.Text, "p")
