@@ -489,6 +489,39 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Fact]
+    public async Task CalcPartialCountIfsTestsPhysicalBlankWhileGuardingTheOrderedGate()
+    {
+        const string settings = """
+            <table:calculation-settings table:search-criteria-must-apply-to-whole-cell="false"
+                table:use-regular-expressions="false"/>
+            """;
+        XNamespace table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        var cell = new XElement(table + "table-cell",
+            new XAttribute(table + "formula", """of:=COUNTIFS([.D5:.F7];">="&N([.H2]);[.B9:.D11];"")"""),
+            new XAttribute(office + "value-type", "float"), new XAttribute(office + "value", "1"));
+        using var input = SpreadsheetStyleTests.Package("", "",
+            settings + "<table:table table:name=\"Criteria\"><table:table-row>" + cell + "</table:table-row></table:table>");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var result = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("1", result.Element(S + "v")?.Value);
+        var translated = Assert.IsType<XElement>(result.Element(S + "f"));
+        Assert.Equal("array", (string?)translated.Attribute("t"));
+        const string indices = "_xlpm.numeric.row,_xlpm.numeric.column";
+        var gate = $"INDEX(D5:F7,{indices})";
+        var blank = $"INDEX(B9:D11,{indices})";
+        Assert.Contains($"IF(ISBLANK({gate}),0,--ISBLANK({blank})*", translated.Value);
+        Assert.DoesNotContain($"IF(ISBLANK({blank}),0,", translated.Value);
+    }
+
+    [Fact]
     public async Task CalcSumIfsKeepsTheCompensatedSelectedSumForTwoLocalThresholds()
     {
         using var input = Input("""SUMIFS([.C2:.C9];[.A2:.A9];">="&N([.F2]);[.B2:.B9];"<="&N([.F3]))""");

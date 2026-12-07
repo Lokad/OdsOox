@@ -606,7 +606,11 @@ internal sealed partial class OpenFormula
             };
             if (quoted is not null) { exactMatch = MatchQuotedNumericCriterion(exactCell, quoted, exactMatch); }
             var pair = $"{exactMatch}*{Match(orderedCell, threshold, ordered.Comparison)}";
-            if (function == "COUNTIFS") { return SkipBlankCriteriaCell(exactCell, SkipBlankCriteriaCell(orderedCell, pair)); }
+            if (function == "COUNTIFS")
+            {
+                var guardedPair = SkipBlankCriteriaCell(orderedCell, pair);
+                return presence == CriteriaPresence.Blank ? guardedPair : SkipBlankCriteriaCell(exactCell, guardedPair);
+            }
             return quoted is not null ? SkipBlankCriteriaCell(exactCell, pair) : pair;
         }
 
