@@ -2001,23 +2001,38 @@ public sealed class DocumentDeletionTests
     [InlineData("footnote", "1", "plain")]
     [InlineData("endnote", "i", "styled")]
     public Task StandaloneDeletionInASurvivingNoteRetainsOnlyAnInteriorBookmark(string kind, string citation, string profile)
-        => AssertStandaloneNoteBookmark(kind, citation, "Cut ", " ends. ", profile == "styled", true);
+        => AssertStandaloneNoteBookmark(kind, citation, "Cut ", " ends. ", profile, true);
 
     [Theory]
     [InlineData("footnote", "1", "", " ends. ", false, true)]
     [InlineData("endnote", "i", "Cut ", "", false, true)]
     [InlineData("footnote", "1", "", "", false, false)]
-    [InlineData("endnote", "i", "", " ends. ", true, false)]
+    [InlineData("endnote", "i", "", "", true, false)]
     public Task StandaloneDeletionInASurvivingNoteCanKeepAPlainBookmarkAtOneEdge(
         string kind, string citation, string before, string after, bool styled, bool qualifies)
-        => AssertStandaloneNoteBookmark(kind, citation, before, after, styled, qualifies);
+        => AssertStandaloneNoteBookmark(kind, citation, before, after, styled ? "styled" : "plain", qualifies);
+
+    [Theory]
+    [InlineData("endnote", "i", "", " ends. ", "styled", true)]
+    [InlineData("footnote", "1", "Cut ", "", "styled", true)]
+    [InlineData("endnote", "i", "", " ends. ", "mixed", false)]
+    public Task StandaloneDeletionInASurvivingNoteCanKeepANamedSpanBookmarkAtOneEdge(
+        string kind, string citation, string before, string after, string profile, bool qualifies)
+        => AssertStandaloneNoteBookmark(kind, citation, before, after, profile, qualifies);
 
     private static async Task AssertStandaloneNoteBookmark(string kind, string citation, string before, string after,
-        bool styled, bool qualifies)
+        string profile, bool qualifies)
     {
         const string start = "<text:bookmark-start text:name='Saved Name'/>";
         const string end = "<text:bookmark-end text:name='Saved Name'/>";
-        var marked = styled ? "<text:span text:style-name='Red'>marked</text:span>" : "marked";
+        const string namedSpan = "<text:span text:style-name='Red'>marked</text:span>";
+        var marked = profile switch
+        {
+            "styled" => namedSpan,
+            "mixed" => "prefix " + namedSpan,
+            _ => "marked",
+        };
+        var covered = profile == "mixed" ? "prefix marked" : "marked";
         var historical = "<text:p>" + before + start + marked + end + after + "</text:p>";
         const string paragraph = "<text:p>Before <text:change text:change-id='d'/>after</text:p>";
         var content = Content("<text:p>Call" + TextDocumentNoteTests.Note(kind, citation, paragraph, "") + " tail.</text:p>",
@@ -2042,7 +2057,7 @@ public sealed class DocumentDeletionTests
             {
                 Assert.Empty(note.Descendants(W + "bookmarkStart"));
                 Assert.Empty(note.Descendants(W + "bookmarkEnd"));
-                Assert.Equal(before + "marked" + after, string.Concat(note.Descendants(W + "delText").Select(run => run.Value)));
+                Assert.Equal(before + covered + after, string.Concat(note.Descendants(W + "delText").Select(run => run.Value)));
                 Assert.Equal(2, sink.Diagnostics.Count);
                 return;
             }
@@ -2054,9 +2069,9 @@ public sealed class DocumentDeletionTests
             Assert.Equal((string?)bookmarkStart.Attribute(W + "id"), (string?)bookmarkEnd.Attribute(W + "id"));
             Assert.Equal(before, string.Concat(bookmarkStart.ElementsBeforeSelf().Select(item => item.Value)));
             var run = Assert.Single(bookmarkStart.ElementsAfterSelf().TakeWhile(item => item != bookmarkEnd));
-            Assert.Equal("marked", run.Value);
+            Assert.Equal(covered, run.Value);
             Assert.Equal(after, string.Concat(bookmarkEnd.ElementsAfterSelf().Select(item => item.Value)));
-            if (styled)
+            if (profile == "styled")
             { Assert.Equal("B62A33", (string?)run.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val")); }
         });
     }

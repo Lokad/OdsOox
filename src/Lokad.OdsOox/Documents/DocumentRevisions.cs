@@ -1185,7 +1185,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
-            { return closed && (namedSpan ? leadingText && text : leadingText || text); }
+            { return closed && (leadingText || text); }
             if (reader.Depth != depth + 1) { return false; }
             if (IsHistoryText(reader.NodeType))
             {
