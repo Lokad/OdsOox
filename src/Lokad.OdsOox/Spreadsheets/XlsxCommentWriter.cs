@@ -38,7 +38,9 @@ internal sealed class XlsxCommentWriter(SpreadsheetStyles styles, ConversionCont
                 foreach (var run in note.Runs)
                 {
                     context.CancellationToken.ThrowIfCancellationRequested();
-                    var font = run.Start == 0 ? run.Font : note.ContinuationFont ?? run.Font;
+                    var font = run.Font;
+                    if (run.Start != 0 && note.ContinuationFont is { } continuation)
+                    { font = font == FontPatch.Empty ? continuation : continuation.Overlay(font); }
                     previous = await XlsxRichText.WriteAsync(writer, note.Text, run.Start, run.Length,
                         styles.HeaderFonts(FontSet.Initial, font), previous, styles.HasScriptFonts, context).ConfigureAwait(false);
                 }

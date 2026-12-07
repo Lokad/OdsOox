@@ -293,7 +293,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, bool mayUseConten
                         var opacity = OdfOpacity.Read(value, context);
                         // Calc saves zero with its automatic-color selector.
                         var opaque = opacity == 100000 || opacity == 0 && font.AutomaticColor == true;
-                        if (family == StyleFamily.Graphic) { patch = patch with { GraphicTextOpaque = opaque }; }
+                        if (family is StyleFamily.Graphic or StyleFamily.Text) { patch = patch with { TextOpaque = opaque }; }
                         if (!opaque) { UnsupportedProperty(); }
                     }
                     else if (ns == Style && name == "text-underline-style")

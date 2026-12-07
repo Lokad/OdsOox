@@ -318,20 +318,80 @@ public sealed class SpreadsheetCommentTests
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         Assert.Collection(Notes(zip).Descendants(S + "r"),
-            lead => ReadRun(lead, "First ", "Liberation Sans", "10", false, false, null),
-            suffix => ReadRun(suffix, "suffix", resets ? "DejaVu Sans" : "Arial", resets ? "14" : "10",
+            lead => ReadNoteRun(lead, "First ", "Liberation Sans", "10", false, false, null),
+            suffix => ReadNoteRun(suffix, "suffix", resets ? "DejaVu Sans" : "Arial", resets ? "14" : "10",
                 resets && bold, resets && italic, painted ? "FF2050A0" : null));
+    }
 
-        static void ReadRun(XElement run, string text, string name, string size, bool bold, bool italic, string? color)
+    [Theory]
+    [InlineData("100%", false)]
+    [InlineData("50%", false)]
+    [InlineData("100%", true)]
+    public async Task CalcNoteMiddleColorAndWeightOverrideKeepsOtherContinuationFormatting(string opacity, bool resetItalic)
+    {
+        const string draw = "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"";
+        const string loext = "xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\"";
+        var localItalic = resetItalic ? " fo:font-style=\"normal\"" : "";
+        using var source = SpreadsheetStyleTests.Package("""
+            <office:styles>
+              <style:style style:name="Default" style:family="graphic"/>
+              <style:style style:name="Note" style:family="graphic" style:parent-style-name="Default">
+                <style:text-properties fo:font-family="'DejaVu Sans'" fo:font-size="14pt"
+                  fo:font-weight="bold" fo:font-style="italic" fo:color="#2050a0"/>
+              </style:style>
+            </office:styles>
+            """, $$"""
+            <office:automatic-styles>
+              <style:style style:name="Caption" style:family="graphic" style:parent-style-name="Note"/>
+              <style:style style:name="Prefix" style:family="text">
+                <style:text-properties fo:font-family="'Liberation Sans'" fo:font-size="10pt"
+                  fo:font-weight="normal" fo:font-style="normal" style:use-window-font-color="true"/>
+              </style:style>
+              <style:style style:name="Local" style:family="text">
+                <style:text-properties {{loext}} fo:color="#994020" loext:opacity="{{opacity}}" fo:font-weight="normal"{{localItalic}}/>
+              </style:style>
+            </office:automatic-styles>
+            """, $$"""
+            <table:table table:name="Notes"><table:table-row>
+              <table:table-cell>{{Note("""<text:p><text:span text:style-name="Prefix">Native </text:span>o<text:span text:style-name="Local">wn</text:span>er note</text:p>""",
+                  draw + " draw:style-name=\"Caption\"")}}</table:table-cell>
+            </table:table-row></table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        var qualified = opacity == "100%" && !resetItalic;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        if (qualified)
         {
-            Assert.Equal(text, (string?)run.Element(S + "t"));
-            var font = Assert.IsType<XElement>(run.Element(S + "rPr"));
-            Assert.Equal(name, (string?)font.Element(S + "rFont")?.Attribute("val"));
-            Assert.Equal(size, (string?)font.Element(S + "sz")?.Attribute("val"));
-            Assert.Equal(bold ? "1" : "0", (string?)font.Element(S + "b")?.Attribute("val"));
-            Assert.Equal(italic ? "1" : "0", (string?)font.Element(S + "i")?.Attribute("val"));
-            Assert.Equal(color, (string?)font.Element(S + "color")?.Attribute("rgb"));
+            Assert.Equal("The inherited Western face, size, emphasis and color are retained on the note continuation. Later edits to the named graphic style do not update this XLSX note.",
+                Assert.Single(sink.Diagnostics).Message);
         }
+        else if (opacity == "50%") { Assert.Contains("opacity", Assert.Single(sink.Diagnostics).Message); }
+        else { Assert.Empty(sink.Diagnostics); }
+        output.Position = 0;
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var face = qualified ? "DejaVu Sans" : "Arial";
+        var size = qualified ? "14" : "10";
+        var ownerColor = qualified ? "FF2050A0" : null;
+        Assert.Collection(Notes(zip).Descendants(S + "r"),
+            lead => ReadNoteRun(lead, "Native ", "Liberation Sans", "10", false, false, null),
+            before => ReadNoteRun(before, "o", face, size, qualified, qualified, ownerColor),
+            local => ReadNoteRun(local, "wn", face, size, false, qualified, "FF994020"),
+            after => ReadNoteRun(after, "er note", face, size, qualified, qualified, ownerColor));
+    }
+
+    private static void ReadNoteRun(XElement run, string text, string name, string size, bool bold, bool italic, string? color)
+    {
+        Assert.Equal(text, (string?)run.Element(S + "t"));
+        var font = Assert.IsType<XElement>(run.Element(S + "rPr"));
+        Assert.Equal(name, (string?)font.Element(S + "rFont")?.Attribute("val"));
+        Assert.Equal(size, (string?)font.Element(S + "sz")?.Attribute("val"));
+        Assert.Equal(bold ? "1" : "0", (string?)font.Element(S + "b")?.Attribute("val"));
+        Assert.Equal(italic ? "1" : "0", (string?)font.Element(S + "i")?.Attribute("val"));
+        Assert.Equal(color, (string?)font.Element(S + "color")?.Attribute("rgb"));
     }
 
     [Fact]

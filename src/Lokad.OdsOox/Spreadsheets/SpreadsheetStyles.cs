@@ -66,7 +66,7 @@ internal sealed record StylePatch
     public string? NoteOutlineDash { get; init; }
     public bool ClearsNoteStartMarker { get; init; }
     public bool HasNoteEndMarker { get; init; }
-    public bool? GraphicTextOpaque { get; init; }
+    public bool? TextOpaque { get; init; }
     public bool? Decorative { get; init; }
     public bool HasUnsupportedTextBoxSizing { get; init; }
     public double? FixedRowHeight => Optimal == true ? null : Height;
@@ -100,7 +100,7 @@ internal sealed record StylePatch
         NoteOutlineDash = child.NoteOutlineDash ?? NoteOutlineDash,
         ClearsNoteStartMarker = child.ClearsNoteStartMarker || ClearsNoteStartMarker,
         HasNoteEndMarker = child.HasNoteEndMarker || HasNoteEndMarker,
-        GraphicTextOpaque = child.GraphicTextOpaque ?? GraphicTextOpaque,
+        TextOpaque = child.TextOpaque ?? TextOpaque,
         Decorative = child.Decorative ?? Decorative,
         HasUnsupportedTextBoxSizing = HasUnsupportedTextBoxSizing || child.HasUnsupportedTextBoxSizing
     };

@@ -50,6 +50,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         text.Enter(-1, baseFont.WithoutShapeTypography(context, Story));
         string? author = null; string? alignment = null; var paragraphs = 0;
         var plainBody = false;
+        var directOpaqueSpans = true;
         var depth = r.Depth;
         if (!r.IsEmptyElement)
         {
@@ -99,10 +100,16 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         var runs = text.RetainRuns();
         // Calc reimports the first XLSX run at its caption default. An authored
         // prefix already at that face and size leaves the second run independently editable.
+        var localReset = directOpaqueSpans
+            && runs is [_, { Font: var before }, { Font: { Color: not null } local }, { Font: var after }]
+            && before == FontPatch.Empty && after == FontPatch.Empty
+            && local == (FontPatch.Empty with { Latin = FontProfile.Empty with { Bold = false }, Color = local.Color });
         var continuationFont = plainBody && textStyle is null
-            && runs is [var prefix, { Font: var continuation }] && continuation == FontPatch.Empty
+            && (localReset || runs is [_, { Font: var continuation }] && continuation == FontPatch.Empty)
             && body.AsSpan().IndexOfAnyExceptInRange(' ', '~') < 0
-            ? styles.CalcNoteContinuationFont(graphicName, prefix.Font, graphic.GraphicTextOpaque is not false) : null;
+            ? styles.CalcNoteContinuationFont(graphicName, runs[0].Font, graphic.TextOpaque is not false) : null;
+        if (localReset && continuationFont is not { Color: not null, Latin: { Bold: true, Italic: true } })
+        { continuationFont = null; }
         var retained = comments.Add(new(author ?? "", body, runs, visible, x, y, width, height, alignment ?? "Left")
         {
             ContinuationFont = continuationFont,
@@ -240,6 +247,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
                 else if (xml.Is(Text, "span"))
                 {
                     var spanName = r.GetAttribute("style-name", Text); xml.CheckAttributes((Text, "style-name"));
+                    directOpaqueSpans &= r.Depth == paragraphDepth + 1 && spanName is not null;
                     if (!r.IsEmptyElement) { text.Enter(r.Depth, NoteFont(spanName)); }
                 }
                 else if (xml.Is(Text, "s"))
@@ -256,16 +264,27 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
                 { text.Append(xml.Is(Text, "tab") ? "\t" : "\n"); xml.CheckAttributes(); await EmptyAsync().ConfigureAwait(false); }
                 else if (xml.Is(Text, "a"))
                 {
+                    directOpaqueSpans = false;
                     context.Unsupported("Hyperlinks in Excel note text have no clickable mapping; their display text is retained.");
                     var linkName = r.GetAttribute("style-name", Text);
                     if (!r.IsEmptyElement) { text.Enter(r.Depth, NoteFont(linkName)); }
                 }
                 else if (r.NodeType == XmlNodeType.Element)
-                { context.Unsupported("This annotation text feature is omitted from the note."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                {
+                    directOpaqueSpans = false;
+                    context.Unsupported("This annotation text feature is omitted from the note.");
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                }
             }
         }
 
-        FontPatch NoteFont(string? name) => name is null ? FontPatch.Empty : styles.TextPatch(name).WithoutShapeTypography(context, Story);
+        FontPatch NoteFont(string? name)
+        {
+            if (name is null) { return FontPatch.Empty; }
+            var patch = styles.Layout(StyleFamily.Text, name);
+            directOpaqueSpans &= patch.TextOpaque is not false;
+            return patch.Font.WithoutShapeTypography(context, Story);
+        }
         async Task EmptyAsync()
         {
             if (r.IsEmptyElement) { return; } var elementDepth = r.Depth;
