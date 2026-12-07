@@ -578,6 +578,65 @@ public sealed class SpreadsheetStyleTests
     }
 
     [Fact]
+    public async Task CalcGeneralNumbersWithLocalFillFollowCompleteWesternOnlyOwnerInStrictMode()
+    {
+        const string western = """
+            fo:font-family="FreeSerif" fo:font-size="17pt" fo:font-weight="bold" fo:font-style="italic"
+            """;
+        using var source = Package($$"""
+            <office:styles>
+              <style:style style:name="Default" style:family="table-cell"/>
+              <style:style style:name="Western" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties {{western}}/>
+              </style:style>
+              <style:style style:name="Partial" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties {{western}} style:font-size-asian="13pt"/>
+              </style:style>
+            </office:styles>
+            """, """
+            <office:automatic-styles>
+              <style:style style:name="Fill" style:family="table-cell" style:parent-style-name="Western">
+                <style:table-cell-properties fo:background-color="#f5d981"/>
+              </style:style>
+              <style:style style:name="LocalFont" style:family="table-cell" style:parent-style-name="Western">
+                <style:table-cell-properties fo:background-color="#f5d981"/>
+                <style:text-properties fo:font-size="17pt"/>
+              </style:style>
+              <style:style style:name="PartialFill" style:family="table-cell" style:parent-style-name="Partial">
+                <style:table-cell-properties fo:background-color="#f5d981"/>
+              </style:style>
+            </office:automatic-styles>
+            """, """
+            <table:table table:name="LocalFill">
+              <table:table-row>
+                <table:table-cell office:value-type="float" office:value="2902.5" table:style-name="Fill"/>
+                <table:table-cell office:value-type="float" office:value="2903.5" table:style-name="LocalFont"/>
+                <table:table-cell office:value-type="float" office:value="2904.5" table:style-name="PartialFill"/>
+              </table:table-row>
+            </table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = Read(zip, "xl/styles.xml");
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        var live = Format(styles, cells[0]);
+        Assert.Equal("2902.5", cells[0].Element(Main + "v")?.Value);
+        Assert.Equal("0", (string?)live.Attribute("applyFont"));
+        Assert.Equal("0", (string?)live.Attribute("numFmtId"));
+        var owner = Indexed(styles, "cellStyleXfs", "xf", live, "xfId");
+        Assert.Equal((string?)owner.Attribute("fontId"), (string?)live.Attribute("fontId"));
+        var fill = Indexed(styles, "fills", "fill", live, "fillId");
+        Assert.Equal("FFF5D981", (string?)fill.Descendants(Main + "fgColor").Single().Attribute("rgb"));
+        Assert.Equal("1", (string?)Format(styles, cells[1]).Attribute("applyFont"));
+        Assert.Equal("1", (string?)Format(styles, cells[2]).Attribute("applyFont"));
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
     public async Task CalcGeneralNumbersKeepNamedWesternFontWithIndependentLocalAppearance()
     {
         const string named = """

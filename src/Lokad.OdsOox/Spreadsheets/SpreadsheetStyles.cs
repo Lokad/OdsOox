@@ -470,17 +470,14 @@ internal sealed class SpreadsheetStyles : IDisposable
         var format = InternFormat(patch, basis ?? 0, definition == calcDefaultFontOwner);
         var conditional = Conditions.HasMaps(key) ? key : (StyleKey?)null;
         var namedNumberFont = NamedNumberFont.None;
-        var authored = definition.Patch.Font;
         if (calcDefaultFontOwner is not null && definition.NamedId is > 0
-            && definition.Parent == "Default" && CompleteFont(authored.Latin)
-            && (!authored.HasScriptProfiles || CompleteFont(authored.Asian) && CompleteFont(authored.Complex)))
+            && definition.Parent == "Default" && CompleteNamedNumberFont(definition.Patch.Font))
         { namedNumberFont = NamedNumberFont.Direct; }
         else if (calcDefaultFontOwner is not null && key.Scope == StyleScope.ContentAutomatic && conditional is null
             && parent is { NamedId: > 0, Parent: "Default" } && HasLocalNumberAppearance(definition.Patch))
         {
             var owner = parent.Patch;
-            if (owner == (Empty with { Font = owner.Font })
-                && CompleteFont(owner.Font.Latin) && CompleteFont(owner.Font.Asian) && CompleteFont(owner.Font.Complex)
+            if (owner == (Empty with { Font = owner.Font }) && CompleteNamedNumberFont(owner.Font)
                 && !Conditions.HasMaps(new(StyleFamily.Cell, StyleScope.Named, definition.Parent!)))
             { namedNumberFont = NamedNumberFont.LocalAppearance; }
         }
@@ -558,6 +555,9 @@ internal sealed class SpreadsheetStyles : IDisposable
             && local is { Horizontal: null, ValueTypeAlignment: null } or { Horizontal: "center", ValueTypeAlignment: false }
             && local == (Empty with { Fill = local.Fill, Horizontal = local.Horizontal, ValueTypeAlignment = local.ValueTypeAlignment });
     }
+
+    private static bool CompleteNamedNumberFont(FontPatch font) => CompleteFont(font.Latin)
+        && (!font.HasScriptProfiles || CompleteFont(font.Asian) && CompleteFont(font.Complex));
 
     private static bool CompleteFont(FontProfile font) => (font.Name is not null || font.Alias is not null)
         && font.Size is not null && font.Bold is not null && font.Italic is not null;
