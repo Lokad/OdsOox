@@ -492,6 +492,40 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData(524288, true)]
+    [InlineData(524289, false)]
+    public async Task CalcCountIfsBoundsTwoOrderedThresholdsAndOneNumericLiteralByAreaSize(int lastRow, bool live)
+    {
+        // Two columns put these ranges exactly at the area limit and one row over it.
+        using var input = Input($$"""COUNTIFS([.B1:.C{{lastRow}}];">="&N([.J2]);[.D1:.E{{lastRow}}];"<"&N([.J3]);[.F1:.G{{lastRow}}];1)""");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        var message = Assert.Single(sink.Diagnostics).Message;
+        if (live)
+        {
+            var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+            Assert.Equal("array", (string?)formula.Attribute("t"));
+            Assert.Contains($$"""COUNTIFS(B1:C{{lastRow}},">="&N(J2),D1:E{{lastRow}},"<"&N(J3),F1:G{{lastRow}},1)""", formula.Value);
+            Assert.Contains("<=1048576", formula.Value);
+            Assert.Contains("retains two live ordered criteria and a numeric literal", message);
+        }
+        else
+        {
+            Assert.Null(cell.Element(S + "f"));
+            Assert.Equal("Criteria expressions require a literal number, logical value or string; dynamic criteria are omitted.", message);
+        }
+    }
+
+    [Theory]
     [InlineData("""SUMIFS([.$XFC$1048569:.$XFC$1048576];[.$XFA$1048569:.$XFA$1048576];">="&N([.$XFD$1048575]);[.$XFB$1048569:.$XFB$1048576];"<="&N([.$XFD$1048576]))""")]
     public async Task CalcSumIfsOutsidePairedOrderedProfileKeepsTheOriginalDiagnosticAndCache(string source)
     {

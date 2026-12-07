@@ -923,7 +923,7 @@ internal sealed partial class OpenFormula
         return expression;
     }
 
-    private string? TryCompileThreeLiveOrderedCriteria(MappedCall call, int offset, string values)
+    private string? TryCompileThreeCriteriaWithOrderedThresholds(MappedCall call, int offset, string values)
     {
         if (call.Name is not ("COUNTIFS" or "SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs) || call.Arguments.Count != offset + 6
             || !IsCalcWorksheetFormula())
@@ -1398,7 +1398,7 @@ internal sealed partial class OpenFormula
             if (TryCompilePairedBareNumericCriteria(call, first, basis.Value.Text) is { } equality) { return equality; }
             if (TryCompileMixedLiveNumericCriteria(call, first, basis.Value.Text) is { } mixed) { return mixed; }
             if (TryCompileSingleOrderedCriteria(call, basis.Value.Text) is { } singlePair) { return singlePair; }
-            if (TryCompileThreeLiveOrderedCriteria(call, first, basis.Value.Text) is { } three) { return three; }
+            if (TryCompileThreeCriteriaWithOrderedThresholds(call, first, basis.Value.Text) is { } threeCriteria) { return threeCriteria; }
             if (TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text) is { } ordered) { return ordered; }
         }
         var bounds = CriteriaBounds(basis.Value.Area);

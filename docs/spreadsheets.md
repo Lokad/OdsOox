@@ -1080,9 +1080,9 @@ same shape.
 
 | Multiple criteria | Supported inputs |
 | --- | --- |
-| One or two ordered thresholds and one numeric literal | All five functions accept aligned direct multi-cell areas in any criterion order. The areas and thresholds may be on any workbook sheet. |
-| Two or three ordered thresholds | All five functions accept aligned direct local multi-cell areas and matching values where needed. `SUMIFS`, `AVERAGEIFS`, `MINIFS` and `MAXIFS` also accept one ordered threshold over equal-height direct local columns. |
-| Foreign ranges or ordered thresholds | With two ordered thresholds, standalone value reductions accept aligned direct multi-cell areas and thresholds on any workbook sheet. `COUNTIFS` accepts aligned direct multi-cell areas on any sheet when at least one threshold is foreign. With three ordered thresholds, all five functions accept aligned direct multi-cell areas and threshold cells on any sheet in the workbook. |
+| One ordered threshold | `SUMIFS`, `AVERAGEIFS`, `MINIFS` and `MAXIFS` accept equal-height direct local columns. |
+| Two ordered thresholds | All five functions accept aligned direct local multi-cell criteria and value areas. Standalone value reductions also accept such areas and thresholds on any sheet. `COUNTIFS` accepts foreign areas when at least one threshold is foreign. |
+| Three ordered thresholds or one or two with a numeric literal | All five functions accept aligned direct multi-cell areas and thresholds on any workbook sheet. The literal can appear in any criterion position. |
 | Ordered singletons | All five functions accept two or three ordered thresholds over local one-cell ranges with explicit identical relative endpoints. With two ordered thresholds, `COUNTIFS`, `MINIFS` and `MAXIFS` also accept those direct ranges on any sheet in the workbook. |
 | Two bare thresholds or one bare and one ordered | All five standalone Calc functions accept aligned direct local multi-cell areas. Bare `N(cell)` and mixed thresholds may name direct cells on any workbook sheet. Mixed criteria work in either order with aligned direct multi-cell ranges on any workbook sheet. With two bare thresholds, `COUNTIFS` accepts foreign criteria areas, and `SUMIFS` and `AVERAGEIFS` accept a foreign value area with local criteria areas. |
 
