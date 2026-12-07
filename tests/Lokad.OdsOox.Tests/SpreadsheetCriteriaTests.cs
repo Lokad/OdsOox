@@ -359,6 +359,52 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.True(formula.Value.Length <= 8096);
     }
 
+    [Theory]
+    [InlineData("""COUNTIFS([.D5:.F5];">="&N([.J2]);[.B9:.D9];0)""",
+        """COUNTIFS(D5:F5,">="&N(J2),B9:D9,0)""", "_xlfn.MAP(")]
+    [InlineData("""SUMIFS(['Values'.G5:.I7];['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];1)""",
+        """SUMIFS('Values'!G5:I7,'Left keys'!D5:F7,">="&N('Order limits'!H2),'Right keys'!B9:D11,1)""", "_xlfn.REDUCE(")]
+    [InlineData("""AVERAGEIFS(['Values'.G5:.G7];['Right keys'.B9:.B11];-0.5;['Left keys'.D5:.D7];"<"&N(['Order limits'.H2]))""",
+        """AVERAGEIFS('Values'!G5:G7,'Right keys'!B9:B11,-0.5,'Left keys'!D5:D7,"<"&N('Order limits'!H2))""", "_xlfn.REDUCE(")]
+    [InlineData("""COM.MICROSOFT.MINIFS(['Values'.G5:.I7];['Right keys'.B9:.D11];1;['Left keys'.D5:.F7];">"&N(['Order limits'.H2]))""",
+        """_xlfn.MINIFS('Values'!G5:I7,'Right keys'!B9:D11,1,'Left keys'!D5:F7,">"&N('Order limits'!H2))""", "MATCH(1,--ISERROR(")]
+    [InlineData("""COM.MICROSOFT.MAXIFS(['Values'.G5:.I7];['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];0)""",
+        """_xlfn.MAXIFS('Values'!G5:I7,'Left keys'!D5:F7,">="&N('Order limits'!H2),'Right keys'!B9:D11,0)""", "MATCH(1,--ISERROR(")]
+    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.C11];1)""", null, null)]
+    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];"1")""", null, null)]
+    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];1;['Right keys'.B9:.D11];1)""", null, null)]
+    public async Task CalcKeepsOrderedThresholdAndLiteralLiveAcrossAlignedAreas(string source, string? native, string? reducer)
+    {
+        var inputCell = SpreadsheetFormulaTests.Cell("of:=" + source, "float", "999");
+        using var input = SpreadsheetFormulaTests.Input(inputCell, "", "Left keys", "Right keys", "Values", "Order limits");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var result = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", result.Element(S + "v")?.Value);
+        var message = Assert.Single(sink.Diagnostics).Message;
+        if (native is null)
+        {
+            Assert.Null(result.Element(S + "f"));
+            Assert.Contains("omitted", message);
+            return;
+        }
+
+        Assert.Contains("retains one live ordered criterion and a numeric literal", message);
+        var formula = Assert.IsType<XElement>(result.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.Contains(native, formula.Value);
+        Assert.Contains(Assert.IsType<string>(reducer), formula.Value);
+        Assert.Contains("COLUMNS(", formula.Value);
+        Assert.True(formula.Value.Length <= 8096);
+    }
+
     [Fact]
     public async Task CalcSumIfsKeepsTheCompensatedSelectedSumForTwoLocalThresholds()
     {

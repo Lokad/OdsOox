@@ -495,7 +495,7 @@ internal sealed partial class OpenFormula
         var compactBindings = qualifiedValueReduction && call.Name is "SUMIFS" or "AVERAGEIFS";
         var reduction = count && columns
             ? CompileMixedLiveNumericCount(exactRange, exact.Input, orderedRange, ordered)
-            : CompileMixedLiveNumericReduction(call.Name, basis, exactRange, exact.Input, orderedRange, ordered, bounds, compactBindings);
+            : CompileMixedLiveNumericReduction(call.Name, basis, exactRange, exact.Input, orderedRange, ordered, bounds, compactBindings, shortNames: false);
         var size = $"ROWS({firstRange})=ROWS({secondRange})";
         if (!columns)
         {
@@ -547,22 +547,22 @@ internal sealed partial class OpenFormula
     }
 
     private static string CompileMixedLiveNumericReduction(string function, string values, string exactRange, string equality,
-        string orderedRange, LiveOrderedCriterion ordered, FormulaArea? area, bool compactBindings)
+        string orderedRange, LiveOrderedCriterion ordered, FormulaArea? area, bool compactBindings, bool shortNames)
     {
         // Keep the equality operand numeric. Only the ordered criterion passes through Calc's decimal spelling.
         var binding = 0;
-        Func<string>? allocateName = compactBindings ? () => "_xlpm.g" + Dimension(++binding) : null;
+        Func<string>? allocateName = compactBindings ? AllocateBinding : null;
         var scope = new LetScope("_xlpm.", nested: false, allocateName);
         var raw = scope.Bind("raw", ordered.Input);
         var rendered = scope.Bind("t.text", BindCalcNumberText(scope, "t.", raw, pointwise: false, out var integral));
         var threshold = scope.Bind("threshold", BindOrderedCriteriaThreshold(scope, raw, rendered, integral));
-        const string key = "_xlpm.key";
-        const string bound = "_xlpm.bound";
+        var key = shortNames ? AllocateBinding() : "_xlpm.key";
+        var bound = shortNames ? AllocateBinding() : "_xlpm.bound";
         var compare = new LetScope(scope.Prefix, nested: false, allocateName);
         var (available, difference) = BindComparisonDifference(compare, key, bound, unscaledComparison: false, out var sign);
         var signed = compare.Finish($"IF({available},{difference},{sign}-SIGN({bound}))", logical: false, out _);
         var compareNumbers = scope.Bind("match", FutureCall("LAMBDA", [key, bound, signed]));
-        const string data = "_xlpm.val";
+        var data = shortNames ? AllocateBinding() : "_xlpm.val";
         if (area is { } bounds)
         {
             if (function == "COUNTIFS")
@@ -571,12 +571,17 @@ internal sealed partial class OpenFormula
             }
 
             var compactVector = function is "SUMIFS" or "AVERAGEIFS";
-            BindSelectedCriteriaArea(scope, values, data, At, bindCoordinates: compactVector);
-            return scope.Finish(CompileSelectedCriteriaAreaReduction(function, data, compactVector), logical: false, out _);
+            BindSelectedCriteriaArea(scope, values, data, At, compactVector, allocateCoordinateName: shortNames ? allocateName : null);
+            var firstError = shortNames ? AllocateBinding() : "_xlpm.err";
+            return scope.Finish(CompileSelectedCriteriaAreaReduction(function, data, compactVector,
+                shortNames ? allocateName : null, firstError), logical: false, out _);
         }
         var mask = scope.Bind("sel", $"{Match(exactRange, equality, "=")}*{Match(orderedRange, threshold, ordered.Comparison)}");
         var result = CompileCriteriaGroupReduction(function, mask, values, data);
         return scope.Finish("_xlfn.LET(" + result + ")", logical: false, out _);
+
+        string AllocateBinding()
+            => shortNames ? CompactCriteriaBinding(binding++, extended: true) : "_xlpm.g" + Dimension(++binding);
 
         string At(string indices)
         {
@@ -855,17 +860,27 @@ internal sealed partial class OpenFormula
                 return TryCompileLiveOrderedCriteriaGroup(call, first, values, criterion, second, null, area, bindAreaCoordinates: false);
             }
         }
-        if (firstThresholdQualified || !columns) { return null; }
-
         var literal = call.Arguments[liveFirst ? first + 3 : first + 1];
         if (!TryNumericLiteral(literal, out _)) { return null; }
+
+        FormulaArea? literalArea = null;
+        if (!columns || firstThresholdQualified)
+        {
+            if (!IsCalcWorksheetFormula()) { return null; }
+            literalArea = AlignedOrderedCriteriaArea(call, first, allowQualified: true);
+            if (literalArea is null) { return null; }
+        }
 
         var firstRange = TokenText(call.Arguments[first]);
         var secondRange = TokenText(call.Arguments[first + 2]);
         var (range, other) = liveFirst ? (firstRange, secondRange) : (secondRange, firstRange);
-        var fixedPredicate = CriteriaPredicate(literal, other, out _);
-        var excel = CompileLiveOrderedCriteriaResult(call, range, values, criterion.Comparison, criterion.Input, fixedPredicate);
         var literalText = TokenText(literal);
+        var qualifiedAreas = firstRange.Contains('!') || secondRange.Contains('!') || first != 0 && values.Contains('!');
+        var shortNames = (qualifiedAreas || firstThresholdQualified) && call.Name is ("SUMIFS" or "AVERAGEIFS");
+        var excel = literalArea is { } bounds
+            ? CompileMixedLiveNumericReduction(call.Name, values, other, literalText, range, criterion, bounds,
+                compactBindings: shortNames, shortNames)
+            : CompileLiveOrderedCriteriaResult(call, range, values, criterion.Comparison, criterion.Input, CriteriaPredicate(literal, other, out _));
         var native = NativeCall(NativeCriteriaName(call.Name), first == 0
             ? [firstRange, liveFirst ? criterion.Text : literalText, secondRange, liveFirst ? literalText : criterion.Text]
             : [values, firstRange, liveFirst ? criterion.Text : literalText, secondRange, liveFirst ? literalText : criterion.Text]);
@@ -875,12 +890,31 @@ internal sealed partial class OpenFormula
         if (first == 1) { native = GuardCriteriaReference($"ISREF({values})", native); }
         var valueReference = first == 1 ? $"ISREF({values})," : "";
         var valueSize = first == 1 ? $",ROWS({values})=ROWS({range})" : "";
-        excel = $"IF(AND(ROWS({other})=ROWS({range}){valueSize}),{excel},VALUE(\"range size\"))";
+        var size = $"ROWS({other})=ROWS({range}){valueSize}";
+        if (literalArea is not null)
+        {
+            size += $",COLUMNS({other})=COLUMNS({range})";
+            if (first == 1)
+            {
+                size += $",COLUMNS({values})=COLUMNS({range}),ROWS({values})*COLUMNS({values})<={Dimension(SheetGeometry.MaxRows)}";
+            }
+        }
+        excel = $"IF(AND({size}),{excel},VALUE(\"range size\"))";
         excel = GuardCriteriaReference($"AND({valueReference}ISREF({other}),ISREF({range}))", excel);
         // Calc gives a live threshold error priority over failed vectors in either order.
         var input = criterion.Input;
         var expression = GuardCriteriaReference($"ISREF({criterion.Reference})",
             $"IF(ISERROR({input}),{input},IF({CalcRegexAvailable},{native},{excel}))");
+        if (literalArea is not null)
+        {
+            var limit = qualifiedAreas || firstThresholdQualified ? MaxFormulaLength - CriteriaExcelSaveLengthAllowance : MaxFormulaLength;
+            if (expression.Length > limit || !FitsNesting(expression)) { return null; }
+            arrayFormula = true;
+            var nativeName = NativeCriteriaName(call.Name);
+            var name = call.Name is MinIfs or MaxIfs ? nativeName[6..] : nativeName;
+            context.Unsupported($"The XLSX {name} retains one live ordered criterion and a numeric literal. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.");
+            return expression;
+        }
         if (call.Name == "AVERAGEIFS") { return FinishLiveOrderedReduction(call.Name, expression, singlePair: false); }
         CheckNesting(expression, call.Name);
         context.Unsupported(call.Name is MinIfs or MaxIfs
@@ -1074,22 +1108,7 @@ internal sealed partial class OpenFormula
             => shortNames ? AllocateAreaBinding() : "_xlpm." + (bindAreaCoordinates ? compact : ordinary);
 
         string AllocateAreaBinding()
-        {
-            if (!bindAreaCoordinates) { return "_xlpm.g" + Dimension(++binding); }
-            // This branch takes a whole-cell call with direct references and numeric
-            // thresholds, so there are no authored name expressions in its scope.
-            // Single letters other than R and C are neither A1 nor R1C1 references.
-            // Underscore starters avoid the compensated fold's generated names.
-            const string ascii = "ABDEFGHIJKLMNOPQSTUVWXYZ";
-            // Additional letters stay in the same identifier grammar and avoid
-            // lengthening frequently used names in the three-threshold formula.
-            const string additional = "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯЁ甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥";
-            var alphabet = shortNames ? ascii + additional : ascii;
-            var index = binding++;
-            return "_xlpm." + (index < alphabet.Length
-                ? alphabet[index].ToString()
-                : "_" + XlsxWriter.ColumnName(index - alphabet.Length + 1));
-        }
+            => bindAreaCoordinates ? CompactCriteriaBinding(binding++, shortNames) : "_xlpm.g" + Dimension(++binding);
 
         string CompileAreaReduction()
         {
@@ -1145,6 +1164,18 @@ internal sealed partial class OpenFormula
 
         static string PreserveError(LiveOrderedCriterion criterion, string other)
             => GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF(ISERROR({criterion.Input}),{criterion.Input},{other})");
+    }
+
+    private static string CompactCriteriaBinding(int index, bool extended)
+    {
+        // C and R are reserved names. The additional single letters keep
+        // repeated bindings short without introducing A1 or R1C1 references.
+        const string ascii = "ABDEFGHIJKLMNOPQSTUVWXYZ";
+        const string additional = "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯЁ甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥";
+        var alphabet = extended ? ascii + additional : ascii;
+        return "_xlpm." + (index < alphabet.Length
+            ? alphabet[index].ToString()
+            : "_" + XlsxWriter.ColumnName(index - alphabet.Length + 1));
     }
 
     private static string CompileCriteriaGroupReduction(string function, string mask, string values, string data)
