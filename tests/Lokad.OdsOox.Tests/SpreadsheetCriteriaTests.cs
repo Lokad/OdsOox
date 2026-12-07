@@ -390,6 +390,12 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         """COUNTIFS('Left keys'!D5:F7,">="&N('Order limits'!H2),'Right keys'!B9:D10,"+050%")""", "--EXACT(")]
     [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];"50.0%")""", null, null)]
     [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];"+%")""", null, null)]
+    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D10];NUMBERVALUE("1,5";",";"."))""",
+        """COUNTIFS('Left keys'!D5:F7,">="&N('Order limits'!H2),'Right keys'!B9:D10,_xlfn.NUMBERVALUE("1,5",",","."))""", "COLUMNS(")]
+    [InlineData("""SUMIFS(['Values'.G5:.I7];['Right keys'.B9:.D11];NUMBERVALUE("-01.50";".";",");['Left keys'.D5:.F7];"<"&N(['Order limits'.H2]))""",
+        """SUMIFS('Values'!G5:I7,'Right keys'!B9:D11,_xlfn.NUMBERVALUE("-01.50",".",","),'Left keys'!D5:F7,"<"&N('Order limits'!H2))""", "_xlfn.REDUCE(")]
+    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE("1.234,5";",";"."))""", null, null)]
+    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE([.A8];",";"."))""", null, null)]
     public async Task CalcKeepsOrderedThresholdAndLiteralLiveAcrossAlignedAreas(string source, string? native, string? reducer)
     {
         var inputCell = SpreadsheetFormulaTests.Cell("of:=" + source, "float", "999");
@@ -412,8 +418,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
             return;
         }
 
-        var expectedLiteral = native.Contains("%\"", StringComparison.Ordinal) ? "quoted integer percentage"
-            : reducer switch
+        var expectedLiteral = native.Contains("_xlfn.NUMBERVALUE(", StringComparison.Ordinal) ? "numeric criterion with explicit decimal separators"
+            : native.Contains("%\"", StringComparison.Ordinal) ? "quoted integer percentage" : reducer switch
         {
             "EXACT(" => "quoted canonical integer",
             "--EXACT(" => "quoted integer with an explicit sign or padding",
@@ -475,6 +481,9 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("AVERAGEIFS", "G5:.I7", 1, "C11", "\"-33%\"", false, "_xlfn.REDUCE(")]
     [InlineData("COUNTIFS", null, 2, "D11", "\"100%\"", false, "SUM(_xlfn.MAP(")]
     [InlineData("COUNTIFS", null, 2, "D11", "\"0000000000000033%\"", false, null)]
+    [InlineData("AVERAGEIFS", "G5:.I7", 1, "D11", "NUMBERVALUE(\"0,125\";\",\";\".\")", false, "_xlfn.REDUCE(")]
+    [InlineData("COUNTIFS", null, 2, "D11", "NUMBERVALUE(\"1,5\";\",\";\",\")", false, null)]
+    [InlineData("COUNTIFS", null, 2, "D11", "NUMBERVALUE(\"123456789012345,6\";\",\";\".\")", false, null)]
     public async Task CalcKeepsTwoOrderedThresholdsAndOneNumericLiteralLiveAcrossAlignedAreas(
         string name, string? values, int literalIndex, string literalEnd, string literal, bool nested, string? reduction)
     {
@@ -513,7 +522,9 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         }
 
         var quoted = literal[0] == '"';
-        var expectedLiteral = literal.EndsWith("%\"", StringComparison.Ordinal) ? "quoted integer percentage"
+        var explicitDecimal = literal.StartsWith("NUMBERVALUE(", StringComparison.Ordinal);
+        var expectedLiteral = explicitDecimal ? "numeric criterion with explicit decimal separators"
+            : literal.EndsWith("%\"", StringComparison.Ordinal) ? "quoted integer percentage"
             : literal is "\"-0\"" or "\"-001\""
             ? "quoted integer with an explicit sign or padding"
             : quoted ? "quoted canonical integer" : "numeric literal";
@@ -527,7 +538,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
             """'Left keys'!D5:F7,">="&N('First limit'!H2)""",
             """'Right keys'!B9:D11,"<"&N('Other limit'!I2)"""
         };
-        rendered.Insert(literalIndex, $"'Exact keys'!B9:{literalEnd},{literal}");
+        var nativeLiteral = explicitDecimal ? "_xlfn." + literal.Replace(';', ',') : literal;
+        rendered.Insert(literalIndex, $"'Exact keys'!B9:{literalEnd},{nativeLiteral}");
         if (values is not null) { rendered.Insert(0, "'Values'!" + values.Replace(":.", ":", StringComparison.Ordinal)); }
         Assert.Contains($"{native}({string.Join(',', rendered)})", formula.Value);
         Assert.Contains(reduction, formula.Value);

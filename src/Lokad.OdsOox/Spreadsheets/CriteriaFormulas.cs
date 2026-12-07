@@ -872,11 +872,11 @@ internal sealed partial class OpenFormula
             }
         }
         var literal = call.Arguments[liveFirst ? first + 3 : first + 1];
-        if (ReadOrderedCriteriaLiteral(literal, allowQuoted: IsCalcWorksheetFormula()) is not { } criterionLiteral) { return null; }
+        if (ReadOrderedCriteriaLiteral(call, literal, allowQuoted: IsCalcWorksheetFormula()) is not { } criterionLiteral) { return null; }
 
         FormulaArea? literalArea = null;
         var initiallyUnequal = false;
-        if (!columns || firstThresholdQualified || criterionLiteral.Quoted is not null)
+        if (!columns || firstThresholdQualified || criterionLiteral.Quoted is not null || criterionLiteral.ExplicitDecimal)
         {
             if (!IsCalcWorksheetFormula()) { return null; }
             literalArea = AlignedOrderedCriteriaArea(call, first, allowQualified: true);
@@ -977,7 +977,7 @@ internal sealed partial class OpenFormula
                 _ => (initial, middle)
             };
             if (left is not { } firstLive || right is not { } secondLive
-                || ReadOrderedCriteriaLiteral(literalArgument, allowQuoted: true) is not { } criterionLiteral)
+                || ReadOrderedCriteriaLiteral(call, literalArgument, allowQuoted: true) is not { } criterionLiteral)
             { return null; }
 
             var literal = new OrderedCriteriaLiteral(literalIndex,
@@ -1022,20 +1022,23 @@ internal sealed partial class OpenFormula
 
     private readonly record struct OrderedCriteriaLiteral(int Index, string Range, CriteriaLiteral Criterion);
 
-    private readonly record struct CriteriaLiteral(string Number, string? Quoted)
+    private readonly record struct CriteriaLiteral(string Number, string? Quoted, bool ExplicitDecimal)
     {
         public string Source => Quoted ?? Number;
-        public string Description => Quoted is null ? "numeric literal"
+        public string Description => ExplicitDecimal ? "numeric criterion with explicit decimal separators"
+            : Quoted is null ? "numeric literal"
             : Quoted[^2] == '%' ? "quoted integer percentage"
             : Number.AsSpan().SequenceEqual(Quoted.AsSpan(1, Quoted.Length - 2))
                 ? "quoted canonical integer" : "quoted integer with an explicit sign or padding";
     }
 
-    private CriteriaLiteral? ReadOrderedCriteriaLiteral((int Start, int End) argument, bool allowQuoted)
+    private CriteriaLiteral? ReadOrderedCriteriaLiteral(MappedCall call, (int Start, int End) argument, bool allowQuoted)
     {
-        if (TryNumericLiteral(argument, out _)) { return new(TokenText(argument), null); }
+        if (TryNumericLiteral(argument, out _)) { return new(TokenText(argument), null, false); }
         if (!allowQuoted) { return null; }
         var (start, end) = Unwrap(argument);
+        if (end == start + 1 && call.ExplicitDecimalCriterionOpening == start)
+        { return new(tokens[start].Text, null, true); }
         if (end != start + 1 || tokens[start].Text is not { Length: >= 3 } token
             || token[0] != '"' || token[^1] != '"')
         { return null; }
@@ -1052,12 +1055,12 @@ internal sealed partial class OpenFormula
         {
             var value = decimal.Parse(digits, NumberStyles.None, CultureInfo.InvariantCulture);
             var scaled = (number[0] == '-' ? -value : value) / 100m;
-            return new(scaled.ToString("0.##", CultureInfo.InvariantCulture), token);
+            return new(scaled.ToString("0.##", CultureInfo.InvariantCulture), token, false);
         }
         var magnitude = digits.TrimStart('0');
         var numeric = magnitude.IsEmpty ? "0"
             : number[0] == '-' ? string.Concat("-", magnitude) : magnitude.ToString();
-        return new(numeric, token);
+        return new(numeric, token, false);
     }
 
     private static string MatchQuotedNumericCriterion(string range, string quoted, string numericMatch)

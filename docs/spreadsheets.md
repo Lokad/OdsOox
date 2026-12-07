@@ -1099,7 +1099,10 @@ up to 15 ASCII digits may have a sign and leading zeros. Percentages end in `%`.
 These criteria compare numbers and logicals numerically and match cell text with
 the original spelling. Whole-cell wildcard, regular-expression and literal modes
 preserve that behavior. Decimal separators, scientific notation, and other quoted
-numeric spellings stay cached.
+numeric spellings stay cached. One or two ordered thresholds also accept a direct
+`NUMBERVALUE` criterion with both decimal and group separators explicitly supplied
+as different `.` and `,` literals. The signed decimal text can use up to 15 ASCII
+digits with no grouping. This criterion matches by numeric value.
 With one or two ordered thresholds and one numeric or qualified quoted literal,
 individually bounded direct multi-cell ranges may start unequal. The formula stays
 editable and reports a shape error until all ranges align. Excel reopened the tested wildcard cases after sheet

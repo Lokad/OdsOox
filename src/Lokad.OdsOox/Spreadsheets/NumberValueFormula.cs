@@ -10,6 +10,7 @@ internal sealed partial class OpenFormula
         var arity = call.Arguments.Count;
         if (arity is < 1 or > 3 || arity == 1 && call.Arguments[0] is var first && first.Start == first.End) { Invalid(); }
         if (!ScalarArguments(call)) { return null; }
+        if (TryCompileExplicitDecimalCriterion(call) is { } criterion) { return criterion; }
 
         // Each call can participate in a shared LET scope with a sibling expression.
         var scope = new LetScope(CalendarPrefix(call, NumberValueBindingPrefix, nested: true), nested: true);
@@ -60,6 +61,39 @@ internal sealed partial class OpenFormula
             => $"IF(ISBLANK({value}),\"\",IF(ISLOGICAL({value}),IF({value},\"1\",\"0\"),{value}&\"\"))";
         static string EscapeQuote(string value) => $"SUBSTITUTE({value},\"\\E\",\"\\E\\\\E\\Q\")";
         static string Native(string value) => $"_xlfn.NUMBERVALUE({value},\".\",\",\")";
+    }
+
+    private string? TryCompileExplicitDecimalCriterion(MappedCall call)
+    {
+        if (!IsCalcWorksheetFormula() || InnermostMappedCall() is not
+            { Name: "COUNTIFS" or "SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs } consumer
+            || !IsOrderedCriterionPosition(consumer) || call.Arguments is not [var input, var point, var group])
+        { return null; }
+
+        var separator = LiteralToken(point);
+        var grouping = LiteralToken(group);
+        var text = LiteralToken(input);
+        if (separator is not ("\".\"" or "\",\"") || grouping is not ("\".\"" or "\",\"")
+            || separator == grouping || text is not { Length: >= 5 })
+        { return null; }
+
+        var content = text.AsSpan(1, text.Length - 2);
+        if (content[0] is '+' or '-') { content = content[1..]; }
+        var split = content.IndexOf(separator[1]);
+        if (content.Length > 16 || split <= 0 || split == content.Length - 1
+            || content[..split].IndexOfAnyExceptInRange('0', '9') >= 0
+            || content[(split + 1)..].IndexOfAnyExceptInRange('0', '9') >= 0)
+        { return null; }
+
+        consumer.ExplicitDecimalCriterionOpening = call.Opening;
+        return FutureCall(call.Name, [text, separator, grouping]);
+
+        string? LiteralToken((int Start, int End) argument)
+        {
+            var (start, end) = Unwrap(argument);
+            return end == start + 1 && tokens[start].Text is { Length: >= 2 } token
+                && token[0] == '"' && token[^1] == '"' ? token : null;
+        }
     }
 
     private static string BindUpperNumberValue(LetScope scope, string canonical)
