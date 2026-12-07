@@ -1570,28 +1570,50 @@ public sealed class SpreadsheetValidationSourceTests
     [InlineData("chain-shadowed-target")]
     [InlineData("chain-same-sheet")]
     [InlineData("three-hop")]
+    [InlineData("three-hop-column")]
+    [InlineData("three-hop-shadowed-terminal")]
+    [InlineData("three-hop-shadowed-bridge")]
+    [InlineData("three-hop-same-sheet")]
+    [InlineData("three-hop-cycle")]
+    [InlineData("three-hop-orphan")]
+    [InlineData("three-hop-standard-none")]
+    [InlineData("four-hop")]
     [InlineData("chain-cycle")]
     [InlineData("chain-orphan")]
     public async Task HiddenCalcBlankAllowedVectorKeepsForeignWorkbookAliases(string form)
     {
-        var row = form is not ("column" or "chain-column");
+        var row = form is not ("column" or "chain-column" or "three-hop-column");
         var address = row ? "$B$2:.$G$2" : "$B$2:.$B$7";
-        var chain = form.StartsWith("chain", StringComparison.Ordinal) || form == "three-hop";
+        var threeHop = form.StartsWith("three-hop", StringComparison.Ordinal);
+        var extraBridge = threeHop || form == "four-hop";
+        var chain = form.StartsWith("chain", StringComparison.Ordinal) || extraBridge;
+        var display = form == "three-hop-standard-none" ? "none" : "no";
         var target = chain ? "Middle" : "Vector";
         var middleTarget = form switch
         {
-            "three-hop" => "Extra",
+            _ when extraBridge => "Extra",
             "chain-cycle" => "Choices",
             "chain-orphan" => "Missing",
             _ => "Vector"
         };
         var middle = chain ? $"""<table:named-expression table:name="Middle" table:expression="{middleTarget}"/>""" : "";
-        var extra = form == "three-hop" ? """<table:named-expression table:name="Extra" table:expression="Vector"/>""" : "";
-        var terminalSheet = form == "chain-same-sheet" ? "$Entry" : "$Other";
+        var extraTarget = form switch
+        {
+            "three-hop-cycle" => "Choices",
+            "three-hop-orphan" => "Missing",
+            "four-hop" => "Further",
+            _ => "Vector"
+        };
+        var extra = extraBridge
+            ? $"""<table:named-expression table:name="Extra" table:expression="{extraTarget}"/>"""
+            : "";
+        var further = form == "four-hop" ? """<table:named-expression table:name="Further" table:expression="Vector"/>""" : "";
+        var terminalSheet = form.EndsWith("-same-sheet", StringComparison.Ordinal) ? "$Entry" : "$Other";
         var shadowName = form switch
         {
             "shadowed-alias" => "Choices",
-            "shadowed-target" or "chain-shadowed-target" => "Vector",
+            "shadowed-target" or "chain-shadowed-target" or "three-hop-shadowed-terminal" => "Vector",
+            "three-hop-shadowed-bridge" => "Extra",
             "chain-shadowed-middle" => "Middle",
             _ => null
         };
@@ -1600,7 +1622,7 @@ public sealed class SpreadsheetValidationSourceTests
             : "";
         using var input = SpreadsheetStyleTests.Package("", "", $$"""
             <table:content-validations>
-              <table:content-validation table:name="Rule" table:display-list="no" table:allow-empty-cell="true"
+              <table:content-validation table:name="Rule" table:display-list="{{display}}" table:allow-empty-cell="true"
                 table:base-cell-address="$Entry.$A$1" table:condition="of:cell-content-is-in-list(Choices)"/>
             </table:content-validations>
             <table:table table:name="Entry"><table:table-row>
@@ -1610,12 +1632,23 @@ public sealed class SpreadsheetValidationSourceTests
             <table:table table:name="Other"><table:table-row><table:table-cell/></table:table-row>{{shadow}}</table:table>
             <table:named-expressions>
               <table:named-expression table:name="Choices" table:base-cell-address="$Entry.$A$1" table:expression="{{target}}"/>
-              {{middle}}{{extra}}
+              {{middle}}{{extra}}{{further}}
               <table:named-range table:name="Vector" table:cell-range-address="{{terminalSheet}}.{{address}}"/>
             </table:named-expressions>
             """);
         MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
-        if (form is not ("row" or "column" or "chain" or "chain-column"))
+        if (display == "none")
+        {
+            using var standard = await SpreadsheetFormulaTests.Convert(input);
+            await SpreadsheetFormulaTests.Validate(standard);
+            using var standardZip = new ZipArchive(standard, ZipArchiveMode.Read, true);
+            var standardRule = SpreadsheetValidationTests.Single(standardZip);
+            Assert.Equal("'Entry'!_OdsOox.ValidationRange1", standardRule.Element(S + "formula1")?.Value);
+            Assert.Empty(SpreadsheetPrintTests.Sheet(standardZip).Descendants(X14 + "dataValidation"));
+            return;
+        }
+
+        if (form is not ("row" or "column" or "chain" or "chain-column" or "three-hop" or "three-hop-column"))
         {
             await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput);
             return;
@@ -1633,7 +1666,8 @@ public sealed class SpreadsheetValidationSourceTests
         var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName")
             .ToDictionary(n => (string)n.Attribute("name")!, n => n.Value);
         Assert.Equal(target, names["Choices"]);
-        if (chain) { Assert.Equal("Vector", names["Middle"]); }
+        if (chain) { Assert.Equal(middleTarget, names["Middle"]); }
+        if (threeHop) { Assert.Equal("Vector", names["Extra"]); }
         Assert.Equal(row ? "'Other'!$B$2:$G$2" : "'Other'!$B$2:$B$7", names["Vector"]);
         Assert.Equal("Choices", names["_OdsOox.ValidationFixed1.Box"]);
         var sheet = SpreadsheetPrintTests.Sheet(zip);

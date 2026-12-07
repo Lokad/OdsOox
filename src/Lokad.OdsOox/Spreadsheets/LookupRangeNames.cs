@@ -261,7 +261,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         {
             return binding.Range.Bounds is ({ Rows: 1 } or { Columns: 1 }) && ContainsWorksheet(sheet);
         }
-        return caller is not null && ForeignFixedValidationVector(binding, caller, allowChainedWorkbookAlias: false).HasValue;
+        return caller is not null && ForeignFixedValidationVector(binding, caller, workbookAliasDepth: 1).HasValue;
     }
 
     public NamedValidationRange? FixedValidationVector(string name, string? caller)
@@ -271,11 +271,11 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
             && worksheet.Names?.TryGetValue(name, out var scoped) == true)
         {
             return scoped.FixedRangeSheet is not null
-                && ForeignFixedValidationVector(scoped, caller, allowChainedWorkbookAlias: false) is { } scopedVector
+                && ForeignFixedValidationVector(scoped, caller, workbookAliasDepth: 1) is { } scopedVector
                 ? ValidationVector(scoped.Name, scopedVector, worksheet.Name) : null;
         }
         if (!global.TryGetValue(name, out var binding) || HasLocalName(name)
-            || ForeignFixedValidationVector(binding, caller, allowChainedWorkbookAlias: true) is not { } vector) { return null; }
+            || ForeignFixedValidationVector(binding, caller, workbookAliasDepth: 3) is not { } vector) { return null; }
         return ValidationVector(binding.Name, vector, null);
 
         static NamedValidationRange ValidationVector(string name, (string Sheet, LookupRangeBounds Bounds) vector, string? scope)
@@ -284,16 +284,17 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
     }
 
     private (string Sheet, LookupRangeBounds Bounds)? ForeignFixedValidationVector(NameEntry binding, string caller,
-        bool allowChainedWorkbookAlias)
+        int workbookAliasDepth)
     {
         var source = binding;
         string? aliasTarget = null;
         string? aliasTerminal = null;
+        string? deepest = null;
         if (binding.FixedRangeSheet is null)
         {
-            if (ResolveWorkbookValidationAliases(binding, allowChainedWorkbookAlias ? 2 : 1) is not { Target: not null } aliases)
+            if (ResolveWorkbookValidationAliases(binding, workbookAliasDepth) is not { Target: not null } aliases)
             { return null; }
-            (source, aliasTarget, aliasTerminal, _) = aliases;
+            (source, aliasTarget, aliasTerminal, deepest) = aliases;
         }
         if (source.FixedRangeSheet is not { } sheet
             || string.Equals(sheet, caller, StringComparison.OrdinalIgnoreCase)
@@ -301,7 +302,8 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
             || bounds is not ({ Rows: 1, Columns: > 1 } or { Rows: > 1, Columns: 1 })
             || !ContainsWorksheet(sheet)
             || aliasTarget is not null && HasLocalName(aliasTarget)
-            || aliasTerminal is not null && HasLocalName(aliasTerminal)) { return null; }
+            || aliasTerminal is not null && HasLocalName(aliasTerminal)
+            || deepest is not null && HasLocalName(deepest)) { return null; }
         return (sheet, bounds);
     }
 
