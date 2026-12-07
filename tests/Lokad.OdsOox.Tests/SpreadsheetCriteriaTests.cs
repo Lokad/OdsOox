@@ -578,13 +578,35 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData(true, "B2:.D4", "(?-i:cat)", false)]
     [InlineData(true, "A2:.C4", "(?-i:c.t)", false)]
     [InlineData(true, "A2:.C4", "cat", false)]
-    public async Task CalcPartialSearchRequiresAOneCellTypedTextMatrix(bool matrix, string projected,
-        string pattern, bool editable)
+    public Task CalcPartialSearchRequiresAOneCellTypedTextMatrix(bool matrix, string projected,
+        string pattern, bool editable) =>
+        AssertCalcTypedPartialTextMatrix(matrix, projected, pattern, editable ? pattern[5..^1] : null, wildcard: false);
+
+    [Theory]
+    [InlineData(true, "A2:.C4", "*20-*", "20-")]
+    [InlineData(true, "A2:.C4", "*20- _*", "20- _")]
+    [InlineData(false, "A2:.C4", "*20-*", null)]
+    [InlineData(true, "B2:.D4", "*20-*", null)]
+    [InlineData(true, "A2:.C4", "*2*0-*", null)]
+    [InlineData(true, "A2:.C4", "*20-?*", null)]
+    [InlineData(true, "A2:.C4", "*A20-*", null)]
+    [InlineData(true, "A2:.C4", "20-", null)]
+    [InlineData(true, "A2:.C4", "*-*", null)]
+    public Task CalcTypedPartialTextOnlyAcceptsABoundedWildcardLiteral(bool matrix, string projected,
+        string pattern, string? literal) => AssertCalcTypedPartialTextMatrix(matrix, projected, pattern, literal, wildcard: true);
+
+    private static async Task AssertCalcTypedPartialTextMatrix(bool matrix, string projected,
+        string pattern, string? literal, bool wildcard)
     {
-        const string settings = """
-            <table:calculation-settings table:search-criteria-must-apply-to-whole-cell="false"
-                table:use-regular-expressions="true"/>
-            """;
+        var settings = wildcard
+            ? """
+                <table:calculation-settings table:search-criteria-must-apply-to-whole-cell="false"
+                    table:use-regular-expressions="false" table:use-wildcards="true"/>
+                """
+            : """
+                <table:calculation-settings table:search-criteria-must-apply-to-whole-cell="false"
+                    table:use-regular-expressions="true"/>
+                """;
         XNamespace table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
         XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
         var formula = $$"""of:=COUNTIFS(IF(ISTEXT([.A2:.C4]);[.{{projected}}];"");"{{pattern}}";[.D2:.F4];">="&N([.H2]))""";
@@ -607,7 +629,7 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var result = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
         Assert.Equal("1", result.Element(S + "v")?.Value);
-        if (!editable)
+        if (literal is null)
         {
             Assert.Null(result.Element(S + "f"));
             return;
@@ -616,7 +638,6 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         var translated = Assert.IsType<XElement>(result.Element(S + "f"));
         Assert.Equal("array", (string?)translated.Attribute("t"));
         Assert.Equal("A1", (string?)translated.Attribute("ref"));
-        var literal = pattern[5..^1];
         Assert.Contains($"""COUNTIFS(IF(ISTEXT(A2:C4),IF(ISNUMBER(FIND("{literal}",A2:C4)),"x",""),""),"x",D2:F4""", translated.Value);
         Assert.Contains($"""ISNUMBER(FIND("{literal}",INDEX(A2:C4""", translated.Value);
         Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("case-sensitive partial text criterion", StringComparison.Ordinal));

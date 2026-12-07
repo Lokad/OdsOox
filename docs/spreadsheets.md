@@ -1106,8 +1106,11 @@ mode, a single-cell Calc matrix formula also accepts one ordered threshold and a
 case-sensitive substring such as `(?-i:cat)` over `IF(ISTEXT(range);range;"")`.
 The two range references in the projection must be identical. The projected
 criteria and other input areas start aligned. The substring can contain up to
-32 ASCII letters, digits, spaces, hyphens or underscores. Other partial-cell
-criteria stay cached because they can depend on the displayed value.
+32 ASCII letters, digits, spaces, hyphens or underscores. In wildcard mode,
+the same matrix profile accepts a literal body between two stars, such as
+`*20-*`. Its body must contain an ASCII digit and can also contain spaces,
+hyphens or underscores, up to 32 characters. Other partial-cell criteria
+stay cached because they can depend on the displayed value.
 
 | Single criterion | Supported inputs |
 | --- | --- |

@@ -843,7 +843,8 @@ internal sealed partial class OpenFormula
     private string? TryCompilePartialTextCriteria(MappedCall call, int offset)
     {
         if (!calcProducer || namedDefinition || validationScalar || validationRange
-            || authoredMatrix is not { Rows: 1, Columns: 1 } || MatchingSyntax != FormulaMatchSyntax.RegularExpression
+            || authoredMatrix is not { Rows: 1, Columns: 1 }
+            || MatchingSyntax is not (FormulaMatchSyntax.RegularExpression or FormulaMatchSyntax.Wildcard)
             || call.Arguments.Count != offset + 4)
         { return null; }
 
@@ -875,13 +876,21 @@ internal sealed partial class OpenFormula
         { return null; }
 
         var pattern = tokens[keyStart].Text.AsSpan();
-        if (!pattern.StartsWith("\"(?-i:", StringComparison.Ordinal) || !pattern.EndsWith(")\"", StringComparison.Ordinal))
+        var wildcard = MatchingSyntax == FormulaMatchSyntax.Wildcard;
+        var prefix = wildcard ? "\"*" : "\"(?-i:";
+        var suffix = wildcard ? "*\"" : ")\"";
+        if (!pattern.StartsWith(prefix, StringComparison.Ordinal) || !pattern.EndsWith(suffix, StringComparison.Ordinal)
+            || pattern.Length < prefix.Length + suffix.Length)
         { return null; }
-        var body = pattern[6..^2];
-        if (body.Length is 0 or > 32) { return null; }
+
+        var body = pattern[prefix.Length..^suffix.Length];
+        // Excel FIND has no wildcard interpretation. A single literal body between
+        // stars is equivalent to substring search when its characters have no case.
+        if (body.Length is 0 or > 32 || (wildcard && !body.ContainsAnyInRange('0', '9'))) { return null; }
         foreach (var character in body)
         {
-            if (!char.IsAsciiLetterOrDigit(character) && character is not (' ' or '-' or '_')) { return null; }
+            if (!char.IsAsciiDigit(character) && character is not (' ' or '-' or '_')
+                && (wildcard || !char.IsAsciiLetter(character))) { return null; }
         }
         return new(tokens[start + 2].Text, range, string.Concat("\"", body, "\""));
     }
