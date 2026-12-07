@@ -498,6 +498,103 @@ public sealed class SpreadsheetStyleTests
         Assert.Equal(0, budget.Current);
     }
 
+    [Fact]
+    public async Task CalcNamedFixedDecimalCellsKeepEditableWesternFont()
+    {
+        const string font = """
+            <style:text-properties fo:font-family="FreeSerif" fo:font-size="17pt"
+                                   fo:font-weight="bold" fo:font-style="italic"/>
+            """;
+        var named = $$"""
+            <office:styles>
+              <style:style style:name="Default" style:family="table-cell"/>
+              <number:number-style style:name="Fixed" number:language="en" number:country="US">
+                <number:number number:decimal-places="2" number:min-integer-digits="1"/>
+              </number:number-style>
+              <number:number-style style:name="Grouped" number:language="en" number:country="US">
+                <number:number number:decimal-places="2" number:min-integer-digits="1" number:grouping="true"/>
+              </number:number-style>
+              <number:number-style style:name="Three" number:language="en" number:country="US">
+                <number:number number:decimal-places="3" number:min-integer-digits="1"/>
+              </number:number-style>
+              <number:number-style style:name="German" number:language="de" number:country="DE">
+                <number:number number:decimal-places="2" number:min-integer-digits="1"/>
+              </number:number-style>
+              <style:style style:name="PlainOwner" style:family="table-cell"
+                           style:parent-style-name="Default" style:data-style-name="Fixed">{{font}}</style:style>
+              <style:style style:name="GroupOwner" style:family="table-cell"
+                           style:parent-style-name="Default" style:data-style-name="Grouped">{{font}}</style:style>
+              <style:style style:name="ThreeOwner" style:family="table-cell"
+                           style:parent-style-name="Default" style:data-style-name="Three">{{font}}</style:style>
+              <style:style style:name="GermanOwner" style:family="table-cell"
+                           style:parent-style-name="Default" style:data-style-name="German">{{font}}</style:style>
+              <style:style style:name="AsianOwner" style:family="table-cell"
+                           style:parent-style-name="Default" style:data-style-name="Fixed">
+                <style:text-properties fo:font-family="FreeSerif" fo:font-size="17pt" fo:font-weight="bold"
+                                       fo:font-style="italic" style:font-size-asian="12pt"/>
+              </style:style>
+            </office:styles>
+            """;
+        const string local = """
+            <office:automatic-styles>
+              <style:style style:name="Equal" style:family="table-cell" style:parent-style-name="GroupOwner">
+                <style:text-properties fo:font-size="17pt"/>
+              </style:style>
+            </office:automatic-styles>
+            """;
+        using var source = Package(named, local, """
+            <table:table table:name="Amounts">
+              <table:table-row>
+                <table:table-cell office:value-type="float" office:value="1335.75" table:style-name="GroupOwner"/>
+                <table:table-cell office:value-type="float" office:value="-321.5" table:style-name="Equal"/>
+                <table:table-cell office:value-type="float" office:value="1458.25" table:style-name="PlainOwner"/>
+                <table:table-cell office:value-type="float" office:value="7.125" table:style-name="ThreeOwner"/>
+                <table:table-cell office:value-type="float" office:value="11.25" table:style-name="GermanOwner"/>
+                <table:table-cell office:value-type="float" office:value="1.25" table:style-name="AsianOwner"/>
+                <table:table-cell office:value-type="float" office:value="133.575"
+                                  table:style-name="GroupOwner" table:formula="of:=[.A1]/10"/>
+                <table:table-cell office:value-type="string" table:style-name="PlainOwner"><text:p>Text</text:p></table:table-cell>
+              </table:table-row>
+              <table:table-row table:default-cell-style-name="PlainOwner">
+                <table:table-cell office:value-type="float" office:value="17.25" table:style-name="GroupOwner"/>
+              </table:table-row>
+            </table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        var warning = Assert.Single(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("later edits to the named cell style's number picture", StringComparison.Ordinal));
+        Assert.Equal("A1", warning.Cell);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = Read(zip, "xl/styles.xml");
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToDictionary(c => (string)c.Attribute("r")!);
+        foreach (var (address, value, picture) in new[] { ("A1", "1335.75", "[$-409]#,##0.00"), ("C1", "1458.25", "[$-409]0.00") })
+        {
+            var format = Format(styles, cells[address]);
+            Assert.Equal("0", (string?)format.Attribute("applyFont"));
+            Assert.Equal("1", (string?)format.Attribute("applyNumberFormat"));
+            var owner = Indexed(styles, "cellStyleXfs", "xf", format, "xfId");
+            Assert.Equal((string?)owner.Attribute("fontId"), (string?)format.Attribute("fontId"));
+            Assert.Equal((string?)owner.Attribute("numFmtId"), (string?)format.Attribute("numFmtId"));
+            Assert.Contains(styles.Descendants(Main + "numFmt"), f => (string?)f.Attribute("numFmtId") == (string?)format.Attribute("numFmtId")
+                && (string?)f.Attribute("formatCode") == picture);
+            Assert.Equal(value, cells[address].Element(Main + "v")?.Value);
+        }
+        foreach (var address in new[] { "B1", "D1", "E1", "F1", "G1", "H1", "A2" })
+        { Assert.Equal("1", (string?)Format(styles, cells[address]).Attribute("applyFont")); }
+
+        source.Position = 0;
+        using var strict = new MemoryStream();
+        var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(source, strict,
+            new(UnsupportedContentHandling.Strict), budget, strictSink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(warning.Message, Assert.Single(strictSink.Diagnostics).Message);
+        Assert.Equal(0, budget.Current);
+    }
+
     [Theory]
     [InlineData("calc-default.ods", false)]
     [InlineData("calc-odf13.ods", true)]

@@ -260,6 +260,9 @@ A Calc number in General format can follow native edits to a directly
 applied named style that derives from Calc's empty named Default and directly sets Western
 face, size, weight and posture. This requires the cell's whole font to match the named style,
 with no competing row default or directly authored Asian or complex-script font properties.
+With loss permission, the same font binding works for plain numbers carrying their style's
+explicit en-US `0.00` or `#,##0.00` picture. The displayed format survives, and later edits to
+the named number picture leave it unchanged.
 
 Roman, swiss, modern, script and decorative hints share matching face names within scope. Direct
 hints need a face on the same element. A face change clears its classification. Loss permission

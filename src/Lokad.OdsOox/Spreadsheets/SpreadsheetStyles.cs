@@ -124,6 +124,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private bool reportedLinearGradientBorder;
     private bool reportedLinearEllipseGradient;
     private bool reportedNamedCellWeightInheritance;
+    private bool reportedNamedNumberPictureInheritance;
     private readonly IMemoryReservation reservation;
     private readonly Dictionary<StyleKey, Definition> definitions = [];
     private bool defaultHasActiveRasterColor;
@@ -498,8 +499,25 @@ internal sealed class SpreadsheetStyles : IDisposable
     public int ExplicitNamedNumberFont(CellStyleReference style, int format)
     {
         var binding = bindings.Values[style.Id];
-        return binding is { NamedNumberFont: true, NamedBase: { } basis } && formats.Values[format].NumberFormat is null
-            ? UseNamedFont(basis, format) : format;
+        if (binding is not { NamedNumberFont: true, NamedBase: { } basis }) { return format; }
+        var number = formats.Values[format].NumberFormat;
+        if (number is null) { return UseNamedFont(basis, format); }
+        var owner = formats.Values[namedStyles[basis].Format];
+        if (binding.Declared.DataStyle is null || number != owner.NumberFormat
+            || number is not { Id: >= 164, Kind: NumberFormatKind.Number, TextAffixes: null })
+        { return format; }
+        const string us = "[$-" + OdsNumberStyleReader.UsEnglishLocale + "]";
+        if (Numbers.Pictures[number.Value.Id - 164] is not
+            { StandardCode: us + "0.00" or us + "#,##0.00", ExtendedCode: null })
+        { return format; }
+
+        var inherited = UseNamedFont(basis, format);
+        if (inherited != format && !reportedNamedNumberPictureInheritance)
+        {
+            context.Unsupported("The fixed decimal display and live Western font are preserved, but later edits to the named cell style's number picture do not update this XLSX cell.");
+            reportedNamedNumberPictureInheritance = true;
+        }
+        return inherited;
     }
 
     private static bool CompleteWesternFont(FontProfile font) => (font.Name is not null || font.Alias is not null)
