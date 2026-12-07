@@ -2306,7 +2306,10 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData(2, "all-role-edge-blanks", true)]
     [InlineData(2, "whole-area-blank", true)]
     [InlineData(2, "whole-line-blank", true)]
-    [InlineData(2, "whole-two-series-blank", false)]
+    [InlineData(2, "whole-two-series-blank", true)]
+    [InlineData(2, "whole-two-areas-blank", true)]
+    [InlineData(2, "whole-all-roles-blank", false)]
+    [InlineData(3, "whole-three-roles-blank", false)]
     [InlineData(2, "untyped-interior-blank", false)]
     [InlineData(2, "fixed-axis", false)]
     [InlineData(2, "legend", false)]
@@ -2344,8 +2347,10 @@ public sealed class SpreadsheetChartLocalDataTests
     public async Task ChartLocalStackedAreasAndLineKeepSeparateEditableData(int areaCount, string profile, bool supported)
     {
         var allRoleEdgeBlanks = profile == "all-role-edge-blanks";
-        var wholeAreaBlank = profile is "whole-area-blank" or "whole-two-series-blank";
-        var wholeLineBlank = profile is "whole-line-blank" or "whole-two-series-blank";
+        var wholeAreaBlank = profile is "whole-area-blank" or "whole-two-series-blank" or "whole-two-areas-blank"
+            or "whole-three-roles-blank" or "whole-all-roles-blank";
+        var wholeSecondAreaBlank = profile is "whole-two-areas-blank" or "whole-three-roles-blank" or "whole-all-roles-blank";
+        var wholeLineBlank = profile is "whole-line-blank" or "whole-two-series-blank" or "whole-three-roles-blank" or "whole-all-roles-blank";
         var paintedLegend = profile is "painted-right-legend" or "translucent-bottom-legend" or "area-blank-painted-right-legend"
             or "translucent-outline-legend" or "fixed-axis-painted-right-legend"
             or "zero-based-scale-painted-right" or "zero-based-scale-translucent-bottom"
@@ -2486,12 +2491,13 @@ public sealed class SpreadsheetChartLocalDataTests
                     foreach (var cell in row.Elements(Table + "table-cell").Skip(1)) { SetBlank(cell); }
                 }
             }
-            if (wholeAreaBlank || wholeLineBlank)
+            if (wholeAreaBlank || wholeSecondAreaBlank || wholeLineBlank)
             {
                 foreach (var row in rows.Skip(1))
                 {
                     var cells = row.Elements(Table + "table-cell");
                     if (wholeAreaBlank) { SetBlank(cells.ElementAt(1)); }
+                    if (wholeSecondAreaBlank) { SetBlank(cells.ElementAt(2)); }
                     if (wholeLineBlank) { SetBlank(cells.Last()); }
                 }
             }
@@ -2606,7 +2612,8 @@ public sealed class SpreadsheetChartLocalDataTests
         AssertValues(bands[0], wholeAreaBlank || allRoleEdgeBlanks || profile == "edge-blank" ? null : "10",
             wholeAreaBlank || profile == "all-role-interior-blank" ? null : "72",
             wholeAreaBlank || allRoleEdgeBlanks ? null : "15");
-        AssertValues(bands[1], allRoleEdgeBlanks ? null : "8", areaBlank ? null : "13", allRoleEdgeBlanks ? null : "14");
+        AssertValues(bands[1], wholeSecondAreaBlank || allRoleEdgeBlanks ? null : "8",
+            wholeSecondAreaBlank || areaBlank ? null : "13", wholeSecondAreaBlank || allRoleEdgeBlanks ? null : "14");
         if (areaCount == 3) { AssertValues(bands[2], "19", "-7", "19"); }
         AssertValues(lineSeries, wholeLineBlank || allRoleEdgeBlanks ? null : "43",
             wholeLineBlank || lineBlank ? null : "-4",

@@ -1874,7 +1874,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             { return LocalGapPolicy.Anywhere; }
             if (localAreaLine && lineSeriesStart.HasValue)
             {
-                return grouping == ChartGrouping.Stacked ? LocalGapPolicy.AnywhereWithAtMostOneEmptySeries : LocalGapPolicy.SingleInterior;
+                return grouping == ChartGrouping.Stacked ? LocalGapPolicy.AnywhereWithAtMostTwoEmptySeries : LocalGapPolicy.SingleInterior;
             }
             return yAxis is null && explicitLocalRadarBlankMode == ChartBlankMode.Gap && HasQualifiedSparseLocalRadar(data)
                 ? LocalGapPolicy.SingleInterior : LocalGapPolicy.None;
@@ -1999,7 +1999,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (code == "0%" || (localLine || localBars) && code == "[$-409]0%");
 
         string LocalAreaDiagnostic() => lineSeriesStart.HasValue && grouping == ChartGrouping.Stacked
-            ? "A chart-local stacked area and line chart requires automatic layout, two or three cumulative areas followed by one straight line, typed column-oriented local categories, labels and values, zero display for blanks, and one shared value axis that is automatic, fixed with a nonnegative minimum and automatic or explicit major spacing, with zero crossings or interior crossings on the value scale and whole category slots for a positive minimum, without series annotations. The automatic right or wide bottom legend can have no fill or outline, or a solid fill with whole-percent translucency and an opaque solid outline. Typed blanks can occur independently across the areas and line. At most one series may be entirely blank. The chart is omitted."
+            ? "A chart-local stacked area and line chart requires automatic layout, two or three cumulative areas followed by one straight line, typed column-oriented local categories, labels and values, zero display for blanks, and one shared value axis that is automatic, fixed with a nonnegative minimum and automatic or explicit major spacing, with zero crossings or interior crossings on the value scale and whole category slots for a positive minimum, without series annotations. The automatic right or wide bottom legend can have no fill or outline, or a solid fill with whole-percent translucency and an opaque solid outline. Typed blanks can occur independently across the areas and line. At most two series may be entirely blank, and at least one series needs a numeric value. The chart is omitted."
             : lineSeriesStart.HasValue
             ? "A chart-local area and line chart requires automatic layout, one overlapping area followed by one straight line, typed column-oriented local categories and labels, complete area values, at most one interior blank in the line, zero display for blanks, and one shared automatic value axis, without series annotations. The automatic right or wide bottom legend can have no fill or outline, or a solid fill with whole-percent translucency and an opaque solid outline. The chart is omitted."
             : rowSeriesStyle is not null && grouping == ChartGrouping.PercentStacked
