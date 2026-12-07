@@ -1180,6 +1180,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         DocumentBookmark? range = null;
         DocumentBookmark? nestedRange = null;
         var hasNestedRange = false;
+        var currentRangeHasNestedRange = false;
         var hasClosedRange = false;
         var hasMultipleRanges = false;
         var requiresOneEdge = false;
@@ -1201,7 +1202,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             if (reader.Depth != depth + 1) { return false; }
             if (IsHistoryText(reader.NodeType))
             {
-                if (hasNestedRange)
+                if (currentRangeHasNestedRange)
                 {
                     if (!text) { text = await ReadNonWhitespaceAsync(xml).ConfigureAwait(false); }
                 }
@@ -1226,16 +1227,16 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                     {
                         if (range is not null)
                         {
-                            // A single contained range must start strictly inside the first range.
-                            if (!leadingText || !text || hasClosedRange || hasNestedRange) { return false; }
+                            // A contained range must start strictly inside its enclosing range.
+                            if (!leadingText || !text || hasNestedRange) { return false; }
                             nestedRange = bookmark;
-                            hasNestedRange = true;
+                            hasNestedRange = currentRangeHasNestedRange = true;
                         }
                         else
                         {
                             if (hasClosedRange)
                             {
-                                if (!text || requiresOneEdge || hasNestedRange) { return false; }
+                                if (!text || requiresOneEdge) { return false; }
                                 hasMultipleRanges = true;
                             }
                             else { leadingText = text; }
@@ -1256,6 +1257,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                             requiresOneEdge = !hasMultipleSpans && (plainBeforeSpan || plainAfterSpan);
                             if ((hasMultipleRanges || hasNestedRange) && requiresOneEdge) { return false; }
                             range = null;
+                            currentRangeHasNestedRange = false;
                             hasClosedRange = true;
                         }
                     }

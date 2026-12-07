@@ -2207,6 +2207,86 @@ public sealed class DocumentDeletionTests
             => string.Concat(start.ElementsAfterSelf().TakeWhile(element => element != end).Select(element => element.Value));
     }
 
+    [Theory]
+    [InlineData("footnote", "1", "nested-first", true)]
+    [InlineData("endnote", "i", "nested-last", true)]
+    [InlineData("footnote", "1", "touching", false)]
+    [InlineData("footnote", "1", "two-pairs", false)]
+    [InlineData("endnote", "i", "final-edge", false)]
+    public async Task StandaloneDeletionInASurvivingNoteRetainsANestedPairAndADisjointRange(
+        string kind, string citation, string profile, bool qualifies)
+    {
+        const string scarlet = "<text:span text:style-name='Red'>scarlet</text:span>";
+        const string olive = "<text:span text:style-name='Green'>olive</text:span>";
+        const string azure = "<text:span text:style-name='Blue'>azure</text:span>";
+        const string copper = "<text:span text:style-name='Red'>copper</text:span>";
+        const string zinc = "<text:span text:style-name='Green'>zinc</text:span>";
+        var pair = Bookmark("Outer", "prefix " + scarlet + Bookmark("Inner", olive + " middle " + azure) + " suffix");
+        var sibling = Bookmark("Separate", copper + (profile == "two-pairs" ? Bookmark("OtherInner", zinc) : zinc) + " tail");
+        var groups = profile == "nested-last"
+            ? sibling + " between " + pair
+            : pair + (profile == "touching" ? "" : " between ") + sibling;
+        var historical = "<text:p>Cut " + groups + (profile == "final-edge" ? "" : " end.") + "</text:p>";
+        const string current = "<text:p>Before <text:change text:change-id='d'/> after</text:p>";
+        var body = "<text:p>Call" + TextDocumentNoteTests.Note(kind, citation, current, "") + " tail.</text:p>";
+        var content = Content(body, Deletion(historical), null);
+        if (!qualifies)
+        {
+            using var strict = Package(content, "", HistoricalBookmarkStyles);
+            var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+            var error = await Assert.ThrowsAsync<ConversionException>(() =>
+                DocumentInsertionBoundaryTests.Convert(strict, UnsupportedContentHandling.Strict, strictSink));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            Assert.Contains("no qualified history binding", Assert.Single(strictSink.Diagnostics).Message, StringComparison.Ordinal);
+        }
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var source = Package(content, "", HistoricalBookmarkStyles);
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(source,
+            qualifies ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            const string outerText = "prefix scarletolive middle azure suffix";
+            const string separateText = "copperzinc tail";
+            var note = Read(zip, "word/" + kind + "s.xml");
+            var expectedGroups = profile == "nested-last" ? separateText + " between " + outerText
+                : outerText + (profile == "touching" ? "" : " between ") + separateText;
+            var expectedText = "Cut " + expectedGroups + (profile == "final-edge" ? "" : " end.");
+            Assert.Equal(expectedText, string.Concat(note.Descendants(W + "delText").Select(run => run.Value)));
+            if (!qualifies)
+            {
+                Assert.Empty(note.Descendants(W + "bookmarkStart"));
+                Assert.Empty(note.Descendants(W + "bookmarkEnd"));
+                Assert.Equal(profile == "two-pairs" ? 8 : 6, sink.Diagnostics.Count);
+                return;
+            }
+            Assert.Empty(sink.Diagnostics);
+            var deletion = Assert.Single(note.Descendants(W + "del"));
+            var starts = deletion.Elements(W + "bookmarkStart").ToArray();
+            var ends = deletion.Elements(W + "bookmarkEnd").ToArray();
+            string[] names = profile == "nested-last" ? ["Separate", "Outer", "Inner"] : ["Outer", "Inner", "Separate"];
+            Assert.Equal(names, starts.Select(start => (string?)start.Attribute(W + "name")));
+            Assert.Equal(3, ends.Length);
+            Assert.Equal(3, starts.Select(start => (string?)start.Attribute(W + "id")).Distinct().Count());
+            var ranges = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["Outer"] = outerText,
+                ["Inner"] = "olive middle azure",
+                ["Separate"] = separateText
+            };
+            foreach (var start in starts)
+            {
+                var end = Assert.Single(ends, end => (string?)end.Attribute(W + "id") == (string?)start.Attribute(W + "id"));
+                var name = (string?)start.Attribute(W + "name") ?? throw new InvalidOperationException();
+                Assert.Contains(end, start.ElementsAfterSelf());
+                Assert.Equal(ranges[name], string.Concat(start.ElementsAfterSelf()
+                    .TakeWhile(element => element != end).Select(element => element.Value)));
+            }
+        });
+
+        static string Bookmark(string name, string text)
+            => $"<text:bookmark-start text:name='{name}'/>{text}<text:bookmark-end text:name='{name}'/>";
+    }
+
     private static async Task AssertStandaloneNoteBookmark(string kind, string citation, string before, string after,
         string profile, bool qualifies)
     {
