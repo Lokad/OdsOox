@@ -204,7 +204,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                             && parent is { UsesInheritedNamedKeep: true, UsesInheritedNamedKeepLines: true }
                             && (definition.Patch == WordStyleFormat.Empty
                                 || parent.UsesNamedKeepPathIndents
-                                    && local is { Right: null or >= 0, AutomaticFirstLineIndent: not true }
+                                    && local.AutomaticFirstLineIndent != true
                                     && (local.AutomaticFirstLineIndent is null || local.FirstLine is not null)
                                     && local.LineSpacing is null or { Rule: WordLineSpacingRule.Exact or WordLineSpacingRule.AtLeast, Value: > 0, HasCompetingLeading: false }
                                     && (local.FirstLine is not null || local.Right is not null || hasLocalSpacing || local.LineSpacing is not null)

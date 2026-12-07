@@ -364,7 +364,7 @@ They ordinarily use a named owner and immediate named child.
 | Side and first-line indents | Eligible named body styles, top-margin-only automatic children and plain named descendants in master-style groups, including eligible cells. Automatic children with both vertical margins can follow indirect named chains. Local values can be zero or parent-equal. |
 
 With both flags and a positive left indent, a named child can own a fixed first-line or
-hanging indent, a nonnegative right indent, or both. Explicit zero values remain local.
+hanging indent, a signed right indent, or both. Explicit zero values remain local.
 The child can also own both nonnegative paragraph margins and explicit contextual
 spacing, with or without local indents. Positive exact or minimum line height stays
 editable without competing leading.

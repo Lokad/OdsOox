@@ -274,6 +274,8 @@ public sealed class DocumentKeepLinesTests
     [InlineData(null, "0.1in", null, "144", null)]
     [InlineData(null, "-0.05in", null, null, "72")]
     [InlineData("0.25in", "-0.05in", "360", null, "72")]
+    [InlineData("-0.15in", null, "-216", null, null)]
+    [InlineData("-0.25in", "-0.05in", "-360", null, "72")]
     [InlineData("0.25in", "0in", "360", "0", null)]
     [InlineData("0in", null, "0", null, null)]
     [InlineData("0in", "0in", "0", "0", null)]
@@ -296,6 +298,7 @@ public sealed class DocumentKeepLinesTests
 
     [Theory]
     [InlineData("""fo:margin-right="0.15in" fo:text-indent="0in" style:auto-text-indent="true" """)]
+    [InlineData("""fo:margin-right="-0.15in" fo:text-indent="0in" style:auto-text-indent="true" """)]
     [InlineData("""fo:margin-right="0.15in" fo:text-indent="0.05in" fo:margin-top="0.05in" """)]
     [InlineData("""fo:margin-right="0.15in" fo:text-indent="0.05in" fo:margin-top="0.05in" fo:margin-bottom="0in" style:contextual-spacing="false" fo:line-height="120%" """)]
     public async Task LaterAppliedNamedChildKeepsFallbackForAutomaticIndentOrCompetingSpacing(string properties)
@@ -305,7 +308,8 @@ public sealed class DocumentKeepLinesTests
         Assert.Equal("1", Value(later, "keepLines"));
         var ind = later.Element(W + "pPr")?.Element(W + "ind");
         Assert.Equal("288", (string?)ind?.Attribute(W + "left"));
-        Assert.Equal("216", (string?)ind?.Attribute(W + "right"));
+        var expectedRight = properties.Contains("margin-right=\"-", StringComparison.Ordinal) ? "-216" : "216";
+        Assert.Equal(expectedRight, (string?)ind?.Attribute(W + "right"));
     }
 
     [Theory]
