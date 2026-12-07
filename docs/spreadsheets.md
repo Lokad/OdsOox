@@ -234,7 +234,8 @@ sets Western face, size, weight and posture. The whole cell font must match, wit
 row default or directly authored Asian or complex-script properties. With loss permission,
 this also works with the style's en-US `0.00` or `#,##0.00` picture, which stays fixed through
 named picture edits. An automatic child of a complete Western-only owner can instead hold
-either picture as its sole override, keeping local picture edits independent of font edits.
+either picture with optional opaque fill, fixed centered alignment or both. Local picture, fill and
+alignment edits stay independent of the named font.
 
 With loss permission, a directly applied named style declaring face, size, weight and posture in
 all three scripts keeps Western font edits live on General numbers. Asian and complex edits do

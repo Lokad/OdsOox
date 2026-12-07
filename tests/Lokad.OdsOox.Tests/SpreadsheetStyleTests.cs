@@ -933,6 +933,25 @@ public sealed class SpreadsheetStyleTests
               </style:style>
               <style:style style:name="ThreePlaces" style:family="table-cell" style:parent-style-name="Western" style:data-style-name="Three"/>
               <style:style style:name="SplitPicture" style:family="table-cell" style:parent-style-name="Split" style:data-style-name="Fixed"/>
+              <style:style style:name="PictureFill" style:family="table-cell" style:parent-style-name="Western" style:data-style-name="Fixed">
+                <style:table-cell-properties fo:background-color="#e9a598"/>
+              </style:style>
+              <style:style style:name="PictureCenter" style:family="table-cell" style:parent-style-name="Western" style:data-style-name="Grouped">
+                <style:table-cell-properties style:text-align-source="fix"/>
+                <style:paragraph-properties fo:text-align="center"/>
+              </style:style>
+              <style:style style:name="PictureFillCenter" style:family="table-cell" style:parent-style-name="Western" style:data-style-name="Grouped">
+                <style:table-cell-properties fo:background-color="#e9a598" style:text-align-source="fix"/>
+                <style:paragraph-properties fo:text-align="center"/>
+              </style:style>
+              <style:style style:name="PictureRight" style:family="table-cell" style:parent-style-name="Western" style:data-style-name="Grouped">
+                <style:table-cell-properties style:text-align-source="fix"/>
+                <style:paragraph-properties fo:text-align="right"/>
+              </style:style>
+              <style:style style:name="PictureBorder" style:family="table-cell" style:parent-style-name="Western" style:data-style-name="Fixed">
+                <style:table-cell-properties fo:background-color="#e9a598" fo:border-top="0.74pt solid #337399"
+                  fo:border-bottom="none" fo:border-left="none" fo:border-right="none"/>
+              </style:style>
             </office:automatic-styles>
             """, """
             <table:table table:name="LocalPictures">
@@ -943,6 +962,11 @@ public sealed class SpreadsheetStyleTests
                 <table:table-cell office:value-type="float" office:value="2905.5" table:style-name="ThreePlaces"/>
                 <table:table-cell office:value-type="float" office:value="2906.5" table:style-name="SplitPicture"/>
                 <table:table-cell office:value-type="float" office:value="290.25" table:style-name="Plain" table:formula="of:=[.A1]/10"/>
+                <table:table-cell office:value-type="float" office:value="2907.5" table:style-name="PictureFill"/>
+                <table:table-cell office:value-type="float" office:value="2908.5" table:style-name="PictureCenter"/>
+                <table:table-cell office:value-type="float" office:value="2909.5" table:style-name="PictureFillCenter"/>
+                <table:table-cell office:value-type="float" office:value="2910.5" table:style-name="PictureRight"/>
+                <table:table-cell office:value-type="float" office:value="2911.5" table:style-name="PictureBorder"/>
               </table:table-row>
             </table:table>
             """);
@@ -956,9 +980,9 @@ public sealed class SpreadsheetStyleTests
         var styles = Read(zip, "xl/styles.xml");
         var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
         var formats = cells.Select(cell => Format(styles, cell)).ToArray();
-        Assert.Equal(new[] { "0", "0", "1", "1", "1", "1" }, formats.Select(f => (string?)f.Attribute("applyFont")));
+        Assert.Equal(new[] { "0", "0", "1", "1", "1", "1", "0", "0", "0", "1", "1" }, formats.Select(f => (string?)f.Attribute("applyFont")));
         var pictures = styles.Descendants(Main + "numFmt").ToDictionary(n => (string)n.Attribute("numFmtId")!);
-        for (var index = 0; index < 2; index++)
+        foreach (var (index, grouped) in new[] { (0, false), (1, true), (6, false), (7, true), (8, true) })
         {
             var format = formats[index];
             var owner = Indexed(styles, "cellStyleXfs", "xf", format, "xfId");
@@ -966,8 +990,16 @@ public sealed class SpreadsheetStyleTests
             Assert.Equal("1", (string?)format.Attribute("applyNumberFormat"));
             Assert.Equal("0", (string?)owner.Attribute("numFmtId"));
             var picture = (string)format.Attribute("numFmtId")!;
-            Assert.Equal(index == 0 ? "[$-409]0.00" : "[$-409]#,##0.00", (string?)pictures[picture].Attribute("formatCode"));
+            Assert.Equal(grouped ? "[$-409]#,##0.00" : "[$-409]0.00", (string?)pictures[picture].Attribute("formatCode"));
         }
+        foreach (var index in new[] { 6, 8 })
+        {
+            var fill = Indexed(styles, "fills", "fill", formats[index], "fillId");
+            Assert.Equal("FFE9A598", (string?)fill.Descendants(Main + "fgColor").Single().Attribute("rgb"));
+        }
+        foreach (var index in new[] { 7, 8 })
+        { Assert.Equal("center", (string?)formats[index].Element(Main + "alignment")?.Attribute("horizontal")); }
+        Assert.Equal("2909.5", cells[8].Element(Main + "v")?.Value);
         Assert.Equal("2902.5", cells[0].Element(Main + "v")?.Value);
         Assert.Equal("A1/10", cells[5].Element(Main + "f")?.Value);
         Assert.Equal(0, budget.Current);

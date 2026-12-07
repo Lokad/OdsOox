@@ -487,9 +487,12 @@ internal sealed class SpreadsheetStyles : IDisposable
                 var local = definition.Patch;
                 if (HasLocalNumberAppearance(local, !owner.Font.HasScriptProfiles))
                 { namedNumberFont = NamedNumberFont.LocalAppearance; }
-                else if (!owner.Font.HasScriptProfiles && local.DataStyle is not null
-                    && local == (Empty with { DataStyle = local.DataStyle }))
-                { namedNumberFont = NamedNumberFont.LocalPicture; }
+                else if (!owner.Font.HasScriptProfiles && local.DataStyle is { } picture)
+                {
+                    var pictureOnly = Empty with { DataStyle = picture };
+                    if (local == pictureOnly || HasLocalFillAndAlignment(local, pictureOnly))
+                    { namedNumberFont = NamedNumberFont.LocalPicture; }
+                }
             }
         }
         id = new(bindings.Intern(new(declared, format, basis, conditional, namedNumberFont)));
@@ -583,10 +586,13 @@ internal sealed class SpreadsheetStyles : IDisposable
             allowed = allowed with { Top = local.Top, Left = local.Left, Right = local.Right, Bottom = local.Bottom };
             if (!hasPaintOrAlignment || !combineBorderAndAppearance) { return local == allowed; }
         }
-        return local.Fill != "none" && hasPaintOrAlignment
-            && local is { Horizontal: null, ValueTypeAlignment: null } or { Horizontal: "center", ValueTypeAlignment: false }
-            && local == (allowed with { Fill = local.Fill, Horizontal = local.Horizontal, ValueTypeAlignment = local.ValueTypeAlignment });
+        return HasLocalFillAndAlignment(local, allowed);
     }
+
+    private static bool HasLocalFillAndAlignment(StylePatch local, StylePatch allowed) =>
+        local.Fill != "none" && (local.Fill is not null || local.Horizontal is not null)
+        && local is { Horizontal: null, ValueTypeAlignment: null } or { Horizontal: "center", ValueTypeAlignment: false }
+        && local == (allowed with { Fill = local.Fill, Horizontal = local.Horizontal, ValueTypeAlignment = local.ValueTypeAlignment });
 
     private static bool HasPartialNamedNumberFont(StylePatch owner)
     {
