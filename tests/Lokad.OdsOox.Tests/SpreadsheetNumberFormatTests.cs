@@ -1279,6 +1279,28 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData(false, false, "ja", "JP", "￥", "0", true, true, true, true)]
+    [InlineData(true, true, "ja", "JP", "￥", "0", true, false, false, true)]
+    [InlineData(false, false, "ja", "JP", "￥", "0", false, true, true, true)]
+    [InlineData(true, true, "ja", "JP", "￥", "0", false, false, false, true)]
+    [InlineData(true, false, "ja", "JP", "￥", "0", true, true, true, false)]
+    [InlineData(false, false, "zh", "CN", "￥", "0", true, true, true, false)]
+    [InlineData(false, false, "ja", "JP", "¥", "0", true, true, true, false)]
+    [InlineData(false, false, "ja", "JP", "￥", "2", true, false, false, false)]
+    [InlineData(true, true, "ja", "JP", "￥", "0", true, true, false, false)]
+    public Task WholeYenLeadingMinusRequiresMatchingExplicitJapanesePair(bool positiveGrouped,
+        bool negativeGrouped, string negativeLanguage, string negativeCountry, string negativeSymbol, string precision,
+        bool red, bool positiveNamed, bool negativeNamed, bool qualified)
+    {
+        const string groupingLoss = "Spreadsheet editors can use their configured grouping separator in this Japanese yen sign picture.";
+        const string unit = "[$￥-411]";
+        var amount = unit + (positiveGrouped ? "#,##0" : "0");
+        return AssertCurrencySignPair("ja", "JP", "JPY", precision, positiveGrouped, negativeGrouped, "JP", "￥",
+            negativeLanguage, negativeCountry, negativeSymbol, red, qualified ? $"{amount};{(red ? "[RED]" : "")}\\-{amount}" : null,
+            (null, null, null), false, qualified && positiveGrouped ? groupingLoss : null, (positiveNamed, negativeNamed), ("-", null));
+    }
+
+    [Theory]
     [InlineData(" ", 0, "fr", "FR", "€", true)]
     [InlineData("\u00a0", 0, "fr", "FR", "€", false)]
     [InlineData("", 0, "fr", "FR", "€", false)]

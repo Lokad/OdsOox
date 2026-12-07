@@ -28,6 +28,7 @@ internal sealed record NumberSignStyle(string Mask, string LocaleId, string? Non
     public bool DirectFallbackReported { get; set; }
     public bool WorksheetOnlyComposite { get; set; }
     public bool ThresholdAtOne { get; init; }
+    public bool JapaneseLeadingMinus { get; init; }
     public bool RejectedPair { get; init; }
     public char CurrencyPrefixSpace { get; init; }
     public string? ClosingParenthesisWidthDiagnostic { get; set; }
@@ -188,7 +189,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             if (sign.NonnegativeStyle is not { } target) { continue; }
             var reference = new NumberStyleReference(sign.Part == "styles.xml", target);
             var russianRuble = (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.RussianLocale);
-            var sameScopeCurrency = russianRuble || (definition.Kind, sign.LocaleId)
+            var sameScopeCurrency = russianRuble || sign.JapaneseLeadingMinus || (definition.Kind, sign.LocaleId)
                 is (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale or OdsNumberStyleReader.ChileanSpanishLocale or OdsNumberStyleReader.TurkishLocale);
             var nonnegativeDefinition = sameScopeCurrency ? definitions.GetValueOrDefault(new(key.Scope, target)) : FindDefinition(reference);
             if (nonnegativeDefinition is not { Sign: { NonnegativeStyle: null, Section: NumberSignSection.None or NumberSignSection.Positive, Sections: null } nonnegative } partner
@@ -214,6 +215,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                     "Spreadsheet editors can use their configured grouping separator in this Indonesian rupiah sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.ChileanSpanishLocale, "#,##0") =>
                     "Spreadsheet editors can use their configured grouping separator in this Chilean peso sign picture.",
+                (NumberFormatKind.Currency, OdsNumberStyleReader.JapaneseLocale, "#,##0") when sign.JapaneseLeadingMinus =>
+                    "Spreadsheet editors can use their configured grouping separator in this Japanese yen sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.TurkishLocale or OdsNumberStyleReader.RussianLocale,
                     "#,##0" or "0.00" or "#,##0.00") => $"Spreadsheet editors can use their configured {sign.Mask switch
                     {
@@ -237,7 +240,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 { displayLoss = RegionalSeparatorLoss; }
             }
             if (displayLoss is not null && (differentMasks && !swedishMixedGrouping
-                || sign.Color != NumberSectionColor.Red && !(russianRuble && sign.Color == NumberSectionColor.None)
+                || sign.Color != NumberSectionColor.Red && !((russianRuble || sign.JapaneseLeadingMinus) && sign.Color == NumberSectionColor.None)
                 || nonnegative is not { Color: NumberSectionColor.None, VolatileDiagnostic: not null })) { continue; }
             if (sign.ThresholdAtOne && (differentMasks
                 || nonnegative is not { Color: NumberSectionColor.None, VolatileDiagnostic: not null }
@@ -288,7 +291,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             var composite = (definition.Kind, sign.LocaleId) switch
             {
                 (NumberFormatKind.Currency, OdsNumberStyleReader.ChileanSpanishLocale) => $"{locale}{positiveBody};{negativeColor}{locale}\" -\"{body}",
-                (NumberFormatKind.Currency, OdsNumberStyleReader.TurkishLocale or OdsNumberStyleReader.RussianLocale)
+                (NumberFormatKind.Currency, var currencyLocale) when sign.JapaneseLeadingMinus
+                    || currencyLocale is OdsNumberStyleReader.TurkishLocale or OdsNumberStyleReader.RussianLocale
                     => $"{locale}{positiveBody};{negativeColor}\\-{locale}{body}",
                 (_, SaudiArabicIndicFractionLocale) => $"{locale}{positiveBody};{negativeColor}{locale}\\({body}\\)",
                 _ when sign.ThresholdAtOne => $"[>=1]{locale}{positiveBody};{negativeColor}[<0]\\({body}\\);{negativeColor}\\({body}\\)",
