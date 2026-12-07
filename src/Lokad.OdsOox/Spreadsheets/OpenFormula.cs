@@ -809,6 +809,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         or "COUNTIFS" or "SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs
                         or "MULTINOMIAL" or "GCD" or "LCM" or "IRR" or "MIRR" or "FVSCHEDULE"
                         or ToCol or ToRow or WrapCols or WrapRows or TextBefore or TextAfter or TextSplit
+                    || scalarCell && PartialCellMatching && authoredMatrix is { Rows: 1, Columns: 1 }
+                        && frames.Count > 0 && frames[^1] is { Function: true } projection
+                        && tokens[projection.Opening].Text is ("IF(" or "ISTEXT(")
+                        && frames.Exists(static frame => frame.Mapped is { } parent && IsMultipleCriteria(parent.Name))
                     || referenceConsumer is not null && (IsVarianceTest(referenceConsumer) || IsChiSquareTest(referenceConsumer) || IsZTest(referenceConsumer))))
                 { tokens[^1] = tokens[^1] with { ExplicitRange = true }; }
                 operand = false; continue;

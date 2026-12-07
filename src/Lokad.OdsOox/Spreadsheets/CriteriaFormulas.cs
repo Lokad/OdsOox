@@ -857,11 +857,15 @@ internal sealed partial class OpenFormula
         var orderedFirst = ReadLiveOrderedCriterion(call, offset + 1) is not null;
         var index = orderedFirst ? offset + 2 : offset;
         if (ReadPartialTextProjection(call.Arguments[index], call.Arguments[index + 1]) is not { } text
-            || BoundedForwardCriteriaArea(call.Arguments[orderedFirst ? offset : offset + 2]) is null
-            || offset != 0 && BoundedForwardCriteriaArea(call.Arguments[0]) is null)
+            || BoundedPartialTextCompanionArea(call.Arguments[orderedFirst ? offset : offset + 2], text) is null)
         { return null; }
 
-        var values = offset == 0 ? "" : TokenText(call.Arguments[0]);
+        var values = "";
+        if (offset != 0)
+        {
+            if (BoundedPartialTextCompanionArea(call.Arguments[0], text) is not { } valueArea) { return null; }
+            values = PartialTextCompanionRange(call.Arguments[0], valueArea);
+        }
         return TryCompileCombinedOrderedCriteria(call, offset, values, text);
     }
 
@@ -872,8 +876,8 @@ internal sealed partial class OpenFormula
         if (end != start + 9 || tokens[start].Text != "IF(" || tokens[start + 1].Text != "ISTEXT("
             || tokens[start + 3].Text != ")" || tokens[start + 4].Text != "," || tokens[start + 6].Text != ","
             || tokens[start + 7].Text != "\"\"" || tokens[start + 8].Text != ")"
-            || BoundedForwardCriteriaArea((start + 2, start + 3)) is not { } range
-            || BoundedForwardCriteriaArea((start + 5, start + 6)) is null
+            || BoundedPartialTextArea((start + 2, start + 3)) is not { } range
+            || BoundedPartialTextArea((start + 5, start + 6)) is null
             || tokens[start + 2].Text != tokens[start + 5].Text
             || keyEnd != keyStart + 1)
         { return null; }
@@ -906,7 +910,7 @@ internal sealed partial class OpenFormula
                 { return null; }
                 literal[length++] = character;
             }
-            return new(tokens[start + 2].Text, range, string.Concat("\"", literal[..length], "\""));
+            return new(PartialTextRange(tokens[start + 2].Text, range), range, string.Concat("\"", literal[..length], "\""));
         }
 
         if (body.Length is 0 or > 32) { return null; }
@@ -915,7 +919,7 @@ internal sealed partial class OpenFormula
             if (!char.IsAsciiLetterOrDigit(character) && character is not (' ' or '-' or '_'))
             { return null; }
         }
-        return new(tokens[start + 2].Text, range, string.Concat("\"", body, "\""));
+        return new(PartialTextRange(tokens[start + 2].Text, range), range, string.Concat("\"", body, "\""));
     }
 
     private string? TryCompileCombinedOrderedCriteria(MappedCall call, int first, string values, PartialTextCriterion? typedText)
@@ -991,6 +995,9 @@ internal sealed partial class OpenFormula
         var firstRange = !liveFirst && typedText is { } firstText ? firstText.Reference : TokenText(call.Arguments[first]);
         var secondRange = liveFirst && typedText is { } secondText ? secondText.Reference : TokenText(call.Arguments[first + 2]);
         var (range, other) = liveFirst ? (firstRange, secondRange) : (secondRange, firstRange);
+        if (typedText is { } projection && IsSingleCell(projection.Bounds)
+            && BoundedPartialTextArea(call.Arguments[liveFirst ? first : first + 2]) is { } orderedArea)
+        { range = PartialTextCompanionRange(call.Arguments[liveFirst ? first : first + 2], orderedArea); }
         var literalText = criterionLiteral.Source;
         var qualifiedAreas = firstRange.Contains('!') || secondRange.Contains('!') || first != 0 && values.Contains('!');
         var shortNames = (qualifiedAreas || firstThresholdQualified) && call.Name is ("SUMIFS" or "AVERAGEIFS");
@@ -1000,7 +1007,8 @@ internal sealed partial class OpenFormula
             : CompileLiveOrderedCriteriaResult(call, range, values, criterion.Comparison, criterion.Input, CriteriaPredicate(literal, other, out _));
         // Match a marker in the Calc-compatible array. The XLSX may reopen with
         // different search settings, but the explicit FIND already made the decision.
-        var nativeKeys = typedText is { } text ? CalcPartialTextMarkers(other, text.Needle) : other;
+        var nativeKeys = typedText is { } text
+            ? CalcPartialTextMarkerArea(other, CalcPartialTextMarkers(other, text.Needle), IsSingleCell(text.Bounds)) : other;
         var nativeFirst = liveFirst ? firstRange : nativeKeys;
         var nativeSecond = liveFirst ? nativeKeys : secondRange;
         var native = NativeCall(NativeCriteriaName(call.Name), first == 0
@@ -1219,9 +1227,11 @@ internal sealed partial class OpenFormula
         LiveOrderedCriterion second, OrderedCriteriaLiteral literal, PartialTextCriterion? typedText)
     {
         var count = offset == 0;
-        var valueArea = count ? null : BoundedForwardCriteriaArea(call.Arguments[0]);
+        var valueArea = count ? null : ReadArea(call.Arguments[0]);
         FormulaArea? Bounds(int index) => typedText is { } text && literal.Index == index
-            ? text.Bounds : BoundedForwardCriteriaArea(call.Arguments[offset + index * 2]);
+            ? text.Bounds : ReadArea(call.Arguments[offset + index * 2]);
+        FormulaArea? ReadArea((int Start, int End) argument) => typedText is { } text
+            ? BoundedPartialTextCompanionArea(argument, text) : BoundedForwardCriteriaArea(argument);
         if (Bounds(0) is not { } firstArea || Bounds(1) is not { } secondArea || Bounds(2) is not { } thirdArea
             || !count && valueArea is null)
         { return null; }
@@ -1239,8 +1249,16 @@ internal sealed partial class OpenFormula
         var checkCriteriaBeforeValues = valueArea is { } valueBounds
             && (literal.Criterion.Quoted is not null || hasPresence || typedText is not null
                 || !criteriaAligned || !SameCriteriaAreaExtents(firstArea, valueBounds));
-        var firstRange = TokenText(call.Arguments[offset + (literal.Index == 0 ? 2 : 0)]);
-        var secondRange = TokenText(call.Arguments[offset + (literal.Index == 2 ? 2 : 4)]);
+        var firstArgument = call.Arguments[offset + (literal.Index == 0 ? 2 : 0)];
+        var secondArgument = call.Arguments[offset + (literal.Index == 2 ? 2 : 4)];
+        var firstRange = TokenText(firstArgument);
+        var secondRange = TokenText(secondArgument);
+        if (typedText is { } projection && IsSingleCell(projection.Bounds))
+        {
+            firstRange = PartialTextCompanionRange(firstArgument, literal.Index == 0 ? secondArea : firstArea);
+            secondRange = PartialTextCompanionRange(secondArgument, literal.Index == 2 ? secondArea : thirdArea);
+            if (valueArea is { } selectedValues) { values = PartialTextCompanionRange(call.Arguments[0], selectedValues); }
+        }
         var binding = 0;
         var firstInput = Name();
         var secondInput = Name();
@@ -1316,7 +1334,8 @@ internal sealed partial class OpenFormula
         // T keeps genuine text and turns other values into empty text. With
         // a nonempty needle, this avoids a second qualified reference.
         var nativeLiteral = typedText is { } textCriterion
-            ? $$"""IF(ISNUMBER(FIND({{textCriterion.Needle}},T({{literal.Range}}))),"x","")"""
+            ? CalcPartialTextMarkerArea(literal.Range,
+                $$"""IF(ISNUMBER(FIND({{textCriterion.Needle}},T({{literal.Range}}))),"x","")""", IsSingleCell(textCriterion.Bounds))
             : literal.Range;
         nativeArguments.InsertRange(offset + literal.Index * 2, [nativeLiteral, literal.Criterion.Source]);
         var nativeName = NativeCriteriaName(call.Name);
@@ -1368,6 +1387,28 @@ internal sealed partial class OpenFormula
         string GuardReference(string test, string value)
             => compactTextNumeric ? $"IF(IFERROR({test},0),{value},{ReferenceErrorFormula})" : GuardCriteriaReference(test, value);
     }
+
+    // The marker is already materialized for explicit singleton text projections.
+    // Use one address for corresponding singleton operands to bound saved formula growth.
+    private static string PartialTextRange(string reference, FormulaArea area)
+        => IsSingleCell(area) ? reference[..^(area.Last.Address.Length + 1)] : reference;
+
+    private string PartialTextCompanionRange((int Start, int End) argument, FormulaArea area)
+        => IsSingleCell(area) ? PartialTextRange(tokens[Unwrap(argument).Start].Text, area) : TokenText(argument);
+
+    private static string CalcPartialTextMarkerArea(string reference, string markers, bool singleton)
+        // Calc can save equal endpoints as a bare cell. Keep a matrix on
+        // reopen and a non-range operand when the text reference was deleted.
+        => singleton ? $"IF(ISREF({reference}),_xlfn.HSTACK({markers}),0)" : markers;
+
+    private FormulaArea? BoundedPartialTextCompanionArea((int Start, int End) argument, PartialTextCriterion text)
+        => IsSingleCell(text.Bounds) ? BoundedPartialTextArea(argument) : BoundedForwardCriteriaArea(argument);
+
+    // Calc evaluates an explicit one-cell range as an array here. The
+    // equivalent bare cell can produce Err:504 on nontext or error edits.
+    private FormulaArea? BoundedPartialTextArea((int Start, int End) argument)
+        => BoundedForwardCriteriaArea(argument)
+            ?? (IsExplicitRelativeSingleton(argument, allowQualified: true) ? DirectCriteriaArea(argument) : null);
 
     private FormulaArea? BoundedForwardCriteriaArea((int Start, int End) argument)
         => DirectCriteriaArea(argument) is { } area && IsForwardCriteriaArea(area)

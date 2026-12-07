@@ -663,8 +663,23 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("COUNTIFS", null, 2, "C3:.D5", "*20~**", true, "20*")]
     [InlineData("SUMIFS", "G5:.I6", 1, "C3:.E5", "*20~**", true, "20*")]
     [InlineData("AVERAGEIFS", "G5:.I7", 0, "C3:.E3", "(?-i:cat)", true, "cat")]
-    public async Task CalcTypedPartialTextWithTwoLiveOrderedThresholds(string function, string? values,
+    public Task CalcTypedPartialTextWithTwoLiveOrderedThresholds(string function, string? values,
         int position, string upper, string pattern, bool matrix, string? literal)
+        => AssertCalcTypedPartialTextWithTwoThresholds(function, values, position, "A2:.C4", "D2:.F4", upper, pattern, matrix, parenthesized: false, literal);
+
+    [Theory]
+    [InlineData("A2:.A2", "D2:.D2", "C3:.C3", false, "20*")]
+    [InlineData("A2:.A2", "D2:.D2", "C3:.C3", true, "20*")]
+    [InlineData("A2:.A2", "D2:.D3", "C3:.C4", false, "20*")]
+    [InlineData("A2", "D2:.D2", "C3:.C3", false, null)]
+    [InlineData("A2:.A2", "D2", "C3:.C3", false, null)]
+    [InlineData("$A$2:.$A$2", "D2:.D2", "C3:.C3", false, null)]
+    public Task CalcTypedPartialTextDistinguishesExplicitSingletonFromBareCell(string textArea, string lower,
+        string upper, bool parenthesized, string? literal)
+        => AssertCalcTypedPartialTextWithTwoThresholds("COUNTIFS", null, 2, textArea, lower, upper, "*20~**", matrix: true, parenthesized, literal);
+
+    private static async Task AssertCalcTypedPartialTextWithTwoThresholds(string function, string? values,
+        int position, string textArea, string lower, string upper, string pattern, bool matrix, bool parenthesized, string? literal)
     {
         var wildcard = pattern.StartsWith('*');
         var settings = $$"""
@@ -672,8 +687,10 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
                 table:use-regular-expressions="{{(wildcard ? "false" : "true")}}"
                 table:use-wildcards="{{(wildcard ? "true" : "false")}}"/>
             """;
-        List<string> pairs = ["""[.D2:.F4];">="&N([.H2])""", $$"""[.{{upper}}];"<"&N([.H3])"""];
-        pairs.Insert(position, $"IF(ISTEXT([.A2:.C4]);[.A2:.C4];\"\");\"{pattern}\"");
+        var lowerRange = parenthesized ? $"([.{lower}])" : $"[.{lower}]";
+        var upperRange = parenthesized ? $"([.{upper}])" : $"[.{upper}]";
+        List<string> pairs = [$$"""{{lowerRange}};">="&N([.H2])""", $$"""{{upperRange}};"<"&N([.H3])"""];
+        pairs.Insert(position, $"IF(ISTEXT([.{textArea}]);[.{textArea}];\"\");\"{pattern}\"");
         if (values is not null) { pairs.Insert(0, $"[.{values}]"); }
         XNamespace table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
         XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
@@ -708,10 +725,18 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         var translated = Assert.IsType<XElement>(result.Element(S + "f"));
         Assert.Equal("array", (string?)translated.Attribute("t"));
         Assert.Equal("A1", (string?)translated.Attribute("ref"));
-        Assert.Contains($"IF(ISNUMBER(FIND(\"{literal}\",T(A2:C4))),\"x\",\"\"),\"x\"", translated.Value);
+        var singleton = textArea == "A2:.A2";
+        var textRange = singleton ? "A2" : textArea.Replace(":.", ":", StringComparison.Ordinal);
+        var marker = $"IF(ISNUMBER(FIND(\"{literal}\",T({textRange}))),\"x\",\"\")";
+        if (singleton)
+        {
+            Assert.Contains($"IF(ISREF({textRange}),_xlfn.HSTACK({marker}),0),\"x\"", translated.Value);
+            Assert.DoesNotContain("A2:A2", translated.Value);
+        }
+        else { Assert.Contains($"{marker},\"x\"", translated.Value); }
         Assert.Contains("\">=\"&N(H2)", translated.Value);
         Assert.Contains("\"<\"&N(H3)", translated.Value);
-        Assert.Contains(upper.Replace(":.", ":", StringComparison.Ordinal), translated.Value);
+        Assert.Contains(singleton && upper == "C3:.C3" ? "C3" : upper.Replace(":.", ":", StringComparison.Ordinal), translated.Value);
         Assert.Contains("ROWS(", translated.Value);
         Assert.Contains("COLUMNS(", translated.Value);
         Assert.Contains($"--ISNUMBER(FIND(\"{literal}\",T(INDEX(", translated.Value);
