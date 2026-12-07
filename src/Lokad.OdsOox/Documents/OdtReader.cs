@@ -1004,6 +1004,18 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             { context.Unsupported("Historical formatting at this terminal deletion has no qualified native mapping; current paragraph properties are retained."); }
             continuation = current;
         }
+        var noteStyle = noteBody is not null && !commentBody && !textBoxStory && !stylesDocument && !suppressIdentities
+            && deletionBody is null && cellDepth == 1 && xml.Reader.Depth + 1 == noteChangeMarkerDepth
+            && !continuation.Heading && list is null && markFont is null && revision is null && !format.ControlsLayout
+            && inherited == WordStyleFormat.Empty && !contextual && nativeDefinition == definition
+            && definition is { Key.Scope: TextStyleScope.Named }
+            && CurrentRevisions.HasStandaloneNoteBookmark(continuation.Position)
+            ? styles.UseNamedNoteParagraphPaint(definition, paragraphFont,
+                firstLineCharacters is null && format.Paragraph is { Borders: null, Direction: not ParagraphDirection.RightToLeft }
+                && nativeBase.Borders is null && (format.Paragraph.Left, format.Paragraph.Right, format.Paragraph.FirstLine)
+                    == (nativeBase.Left, nativeBase.Right, nativeBase.FirstLine))
+            : default;
+        if (noteStyle.UseStyleIndents) { continuation = continuation with { UseStyleIndents = true }; }
         if (deletionBody is null) { ObserveHiddenMarkJoin(continuation); }
         ObserveParagraphShading(continuation.Format.Paragraph);
         ObserveFirstTableParagraph(continuation.Format.Paragraph);
@@ -1075,14 +1087,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         }
         if (indexStart is not null) { await paragraph.BeginIndexAsync(indexStart).ConfigureAwait(false); }
         if (automaticIndent is not null) { paragraph.TrackAutomaticIndent(); }
-        if (noteBody is not null && !commentBody && !textBoxStory && !stylesDocument && !suppressIdentities
-            && deletionBody is null && cellDepth == 1 && xml.Reader.Depth + 1 == noteChangeMarkerDepth
-            && !continuation.Heading && list is null && markFont is null && revision is null && !format.ControlsLayout
-            && inherited == WordStyleFormat.Empty && !contextual && nativeDefinition == definition
-            && definition is { Key.Scope: TextStyleScope.Named }
-            && CurrentRevisions.HasStandaloneNoteBookmark(continuation.Position)
-            && styles.UseNamedNoteParagraphPaint(definition, paragraphFont) is { } paint)
-        { paragraph.UseNamedNoteParagraphPaint(paint); }
+        if (noteStyle.Paint is { } paint) { paragraph.UseNamedNoteParagraphPaint(paint); }
         await WriteParagraphContentAsync(xml, writer, paragraph, format.Paragraph, format.Paragraph.LeadingIndent(list, true, context),
             continuation with { MoveFrom = moveFrom }, false).ConfigureAwait(false);
         await paragraph.FinishAsync().ConfigureAwait(false);

@@ -2246,39 +2246,49 @@ public sealed class DocumentDeletionTests
 
     [Fact]
     public Task QualifiedNoteHistoryUsesNamedParagraphPaintWithoutLiftingIdenticalDirectPaint()
-        => AssertQualifiedNoteParagraphPaint("55%", "45000", 0);
+        => AssertQualifiedNoteParagraphPaint("55%", "45000", 0, null);
 
     [Theory]
     [InlineData("100%", "0")]
     [InlineData("0%", "100000")]
     public Task QualifiedNoteHistoryKeepsNamedParagraphOpacityEndpoints(string sourceOpacity, string ooXmlAlpha)
-        => AssertQualifiedNoteParagraphPaint(sourceOpacity, ooXmlAlpha, 0);
+        => AssertQualifiedNoteParagraphPaint(sourceOpacity, ooXmlAlpha, 0, null);
 
     [Fact]
     public Task QualifiedNoteHistoryKeepsNamedParagraphColorWithUnspecifiedOpacity()
-        => AssertQualifiedNoteParagraphPaint(null, null, 0);
+        => AssertQualifiedNoteParagraphPaint(null, null, 0, null);
 
     [Theory]
     [InlineData(null, null, 1)]
     [InlineData("55%", "45000", 2)]
     public Task QualifiedNoteHistoryKeepsPaintOnTheNamedParagraphAncestor(string? sourceOpacity, string? ooXmlAlpha, int inheritedLevels)
-        => AssertQualifiedNoteParagraphPaint(sourceOpacity, ooXmlAlpha, inheritedLevels);
+        => AssertQualifiedNoteParagraphPaint(sourceOpacity, ooXmlAlpha, inheritedLevels, null);
 
-    private static async Task AssertQualifiedNoteParagraphPaint(string? sourceOpacity, string? ooXmlAlpha, int inheritedLevels)
+    [Theory]
+    [InlineData(null, null, 1, "right")]
+    [InlineData("55%", "45000", 2, "left")]
+    public Task QualifiedNoteHistoryUsesTheNamedChildIndentAndAncestorPaint(string? sourceOpacity, string? ooXmlAlpha,
+        int inheritedLevels, string side)
+        => AssertQualifiedNoteParagraphPaint(sourceOpacity, ooXmlAlpha, inheritedLevels, side);
+
+    private static async Task AssertQualifiedNoteParagraphPaint(string? sourceOpacity, string? ooXmlAlpha,
+        int inheritedLevels, string? side)
     {
         const string extension = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
         XNamespace wordPaint = "http://schemas.microsoft.com/office/word/2010/wordml";
         var opacityAttribute = sourceOpacity is null ? "" : $" loext:opacity=\"{sourceOpacity}\"";
         var paintOwner = inheritedLevels == 0 ? "TintedNote" : "PaintOwner";
-        var descendants = inheritedLevels switch
+        var descendants = inheritedLevels == 2
+            ? """<style:style style:name="PaintBridge" style:family="paragraph" style:parent-style-name="PaintOwner"/>"""
+            : "";
+        if (inheritedLevels > 0)
         {
-            1 => """<style:style style:name="TintedNote" style:family="paragraph" style:parent-style-name="PaintOwner"/>""",
-            2 => """
-                <style:style style:name="PaintBridge" style:family="paragraph" style:parent-style-name="PaintOwner"/>
-                <style:style style:name="TintedNote" style:family="paragraph" style:parent-style-name="PaintBridge"/>
-                """,
-            _ => ""
-        };
+            var parent = inheritedLevels == 2 ? "PaintBridge" : "PaintOwner";
+            var indent = side is null ? "" : $"""<style:paragraph-properties fo:margin-{side}="0.2cm"/>""";
+            descendants += $"""
+                <style:style style:name="TintedNote" style:family="paragraph" style:parent-style-name="{parent}">{indent}</style:style>
+                """;
+        }
         var paragraphStyle = $"""
             <office:styles xmlns:loext="{extension}">
                 <style:style style:name="{paintOwner}" style:family="paragraph">
@@ -2316,6 +2326,11 @@ public sealed class DocumentDeletionTests
             Assert.NotNull(paragraphStyleId);
             var definitions = Read(zip, "word/styles.xml").Descendants(W + "style").ToArray();
             var owner = FindStyle(paragraphStyleId);
+            if (side is not null)
+            {
+                Assert.Equal("113", (string?)owner.Element(W + "pPr")?.Element(W + "ind")?.Attribute(W + side));
+                Assert.Null(deletion.Parent?.Element(W + "pPr")?.Element(W + "ind"));
+            }
             for (var level = 0; level < inheritedLevels; level++)
             {
                 var properties = owner.Element(W + "rPr");

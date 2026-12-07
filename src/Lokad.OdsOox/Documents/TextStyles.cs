@@ -1106,12 +1106,17 @@ internal sealed class TextStyles : IDisposable
         }
     }
 
-    public WordRunFormat? UseNamedNoteParagraphPaint(TextStyleDefinition definition, WordRunFormat sourceFont)
+    public (WordRunFormat? Paint, bool UseStyleIndents) UseNamedNoteParagraphPaint(TextStyleDefinition definition,
+        WordRunFormat sourceFont, bool canUseStyleIndents)
     {
-        if (definition.Patch.Run is { Color: not null } ownPaint) { return ownPaint; }
+        if (definition.Patch.Run is { Color: not null } ownPaint) { return (ownPaint, false); }
 
+        var local = definition.Patch.Paragraph;
+        var ownsSideIndent = canUseStyleIndents && local is { Left: > 0, Right: null } or { Left: null, Right: > 0 }
+            && definition.Patch == WordStyleFormat.Empty with { Paragraph = new() { Left = local.Left, Right = local.Right } };
         var owner = definition;
-        while (owner.Patch == WordStyleFormat.Empty && !owner.FontAliases.Any && FindNamed(true, owner.Parent) is { } parent)
+        while ((owner.Patch == WordStyleFormat.Empty || owner == definition && ownsSideIndent)
+            && !owner.FontAliases.Any && FindNamed(true, owner.Parent) is { } parent)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             owner = parent;
@@ -1121,13 +1126,13 @@ internal sealed class TextStyles : IDisposable
             || owner.Patch != WordStyleFormat.Empty with { Run = new() { Color = paint.Color, Opacity = paint.Opacity } }
             || (sourceFont.Color, sourceFont.Opacity) != (paint.Color, paint.Opacity)
             || sourceFont is not { AutomaticColor: not true, Outline: not true, Relief: null or WordFontRelief.None, Shadow: null })
-        { return null; }
+        { return default; }
 
         // Every native basedOn link must leave paint at the same authored owner.
         for (var item = definition; item != owner && item is not null && !item.UsesInheritedNoteParagraphPaint;
             item = FindNamed(true, item.Parent))
         { item.UsesInheritedNoteParagraphPaint = true; }
-        return paint;
+        return (paint, ownsSideIndent);
     }
 
     public bool UseNamedNoteEmphasis(TextStyleDefinition? definition, WordRunFormat format)
