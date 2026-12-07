@@ -2322,7 +2322,12 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData(2, "positive-floor-automatic-major-painted-right", true)]
     [InlineData(3, "positive-floor-automatic-major-translucent-bottom", true)]
     [InlineData(2, "positive-floor-automatic-major-with-minor", false)]
-    [InlineData(2, "positive-floor-nonzero-crossing", false)]
+    [InlineData(2, "positive-floor-crossing-at-lower-bound", false)]
+    [InlineData(2, "positive-floor-category-axis-crossing", true)]
+    [InlineData(2, "positive-floor-value-axis-crossing", true)]
+    [InlineData(2, "positive-floor-both-crossings-painted-right", true)]
+    [InlineData(3, "positive-floor-category-crossing-auto-major-bottom", true)]
+    [InlineData(2, "positive-floor-fractional-category-crossing", false)]
     [InlineData(2, "zero-based-scale-automatic-major", true)]
     [InlineData(2, "zero-based-scale-automatic-major-painted-right", true)]
     [InlineData(3, "zero-based-scale-automatic-major-translucent-bottom", true)]
@@ -2334,20 +2339,35 @@ public sealed class SpreadsheetChartLocalDataTests
             or "zero-based-scale-painted-right" or "zero-based-scale-translucent-bottom"
             or "zero-based-scale-automatic-major-painted-right" or "zero-based-scale-automatic-major-translucent-bottom"
             or "positive-floor-painted-right" or "positive-floor-translucent-bottom"
-            or "positive-floor-automatic-major-painted-right" or "positive-floor-automatic-major-translucent-bottom";
+            or "positive-floor-automatic-major-painted-right" or "positive-floor-automatic-major-translucent-bottom"
+            or "positive-floor-both-crossings-painted-right" or "positive-floor-category-crossing-auto-major-bottom";
         var automaticLegend = paintedLegend || profile is "right-legend" or "wide-bottom-legend" or "area-blank-right-legend"
             or "high-bottom-legend" or "fixed-axis-right-legend";
         var areaBlank = profile is "area-blank" or "area-blank-right-legend" or "area-blank-painted-right-legend";
         var translucentBottomLegend = profile is "translucent-bottom-legend" or "zero-based-scale-translucent-bottom"
             or "zero-based-scale-automatic-major-translucent-bottom" or "positive-floor-translucent-bottom"
-            or "positive-floor-automatic-major-translucent-bottom";
+            or "positive-floor-automatic-major-translucent-bottom" or "positive-floor-category-crossing-auto-major-bottom";
         var wideBottomLegend = translucentBottomLegend || profile == "wide-bottom-legend";
         var automaticMajor = profile is "zero-based-scale-automatic-major" or "zero-based-scale-automatic-major-painted-right"
             or "zero-based-scale-automatic-major-translucent-bottom" or "zero-based-scale-automatic-major-with-minor"
             or "positive-floor-automatic-major" or "positive-floor-automatic-major-painted-right"
-            or "positive-floor-automatic-major-translucent-bottom" or "positive-floor-automatic-major-with-minor";
-        var positiveFloor = profile is "positive-floor-scale" or "positive-floor-painted-right"
-            or "positive-floor-translucent-bottom" or "positive-floor-automatic-major" or "positive-floor-nonzero-crossing"
+            or "positive-floor-automatic-major-translucent-bottom" or "positive-floor-automatic-major-with-minor"
+            or "positive-floor-category-crossing-auto-major-bottom";
+        var categoryAxisCrossing = profile switch
+        {
+            "positive-floor-category-axis-crossing" or "positive-floor-both-crossings-painted-right"
+                or "positive-floor-category-crossing-auto-major-bottom" => "35",
+            "positive-floor-crossing-at-lower-bound" => "5",
+            _ => "0"
+        };
+        var valueAxisCrossing = profile switch
+        {
+            "positive-floor-value-axis-crossing" or "positive-floor-both-crossings-painted-right" => "2",
+            "positive-floor-fractional-category-crossing" => "1.5",
+            _ => "0"
+        };
+        var positiveFloor = categoryAxisCrossing != "0" || valueAxisCrossing != "0" || profile is "positive-floor-scale" or "positive-floor-painted-right"
+            or "positive-floor-translucent-bottom" or "positive-floor-automatic-major" or "positive-floor-crossing-at-lower-bound"
             or "positive-floor-automatic-major-painted-right" or "positive-floor-automatic-major-translucent-bottom"
             or "positive-floor-automatic-major-with-minor";
         var fixedBounds = automaticMajor || positiveFloor || profile is "zero-based-scale" or "zero-based-scale-painted-right"
@@ -2404,8 +2424,8 @@ public sealed class SpreadsheetChartLocalDataTests
                     var categoryAxis = Assert.Single(plot.Elements(OdfChart + "axis"), node =>
                         (string?)node.Attribute(OdfChart + "dimension") == "x");
                     SpreadsheetChartTests.StyleProperties(part, categoryAxis, "LocalStackedAreaLineCategory")
-                        .SetAttributeValue(OdfChart + "axis-position", profile == "positive-floor-nonzero-crossing" ? "5" : "0");
-                    axisStyle.SetAttributeValue(OdfChart + "axis-position", "0");
+                        .SetAttributeValue(OdfChart + "axis-position", categoryAxisCrossing);
+                    axisStyle.SetAttributeValue(OdfChart + "axis-position", valueAxisCrossing);
                 }
                 if (profile is "zero-based-scale-automatic-major-with-minor" or "positive-floor-automatic-major-with-minor")
                 {
@@ -2489,11 +2509,8 @@ public sealed class SpreadsheetChartLocalDataTests
         if (positiveFloor)
         {
             var categoryAxis = Assert.Single(targetPlot.Elements(C + "catAx"));
-            Assert.All(new[] { categoryAxis, valueAxis }, axis =>
-            {
-                Assert.Equal("autoZero", (string?)axis.Element(C + "crosses")?.Attribute("val"));
-                Assert.Null(axis.Element(C + "crossesAt"));
-            });
+            AssertCrossing(categoryAxis, categoryAxisCrossing);
+            AssertCrossing(valueAxis, valueAxisCrossing);
         }
         Assert.Equal(fixedBounds ? "90" : null, (string?)scale.Element(C + "max")?.Attribute("val"));
         Assert.Equal(fixedBounds && !automaticMajor ? "10" : null, (string?)valueAxis.Element(C + "majorUnit")?.Attribute("val"));
@@ -2545,6 +2562,12 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.Equal(areaBlank || profile == "line-blank" ? new[] { "0", "2" } : new[] { "0", "1", "2" },
             literals.Elements(C + "pt").Select(point => (string?)point.Attribute("idx")));
         Assert.Equal(0, budget.Current);
+
+        static void AssertCrossing(XElement axis, string expected)
+        {
+            Assert.Equal(expected == "0" ? "autoZero" : null, (string?)axis.Element(C + "crosses")?.Attribute("val"));
+            Assert.Equal(expected == "0" ? null : expected, (string?)axis.Element(C + "crossesAt")?.Attribute("val"));
+        }
     }
 
     [Fact]
