@@ -376,7 +376,7 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
         const string westernDate = """[$-439]yyyy"-"mm"-"dd""";
         const string westernClock = "\" \"hh\":\"mm\":\"ss.000";
         var expected = selector is null ? westernDate + (timestamp ? westernClock : "") : $@"[$-{selector}]yyyy\-mm\-dd";
-        return AssertIndicGregorianDatePicture(language, country, digit, transliterationCountry, fields, expected, selector is not null, null, false);
+        return AssertNativeDigitGregorianDatePicture(language, country, digit, transliterationCountry, fields, expected, selector is not null, null, false);
     }
 
     [Theory]
@@ -398,7 +398,7 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
             <number:month {monthAttribute} {Width(paddedMonth)}/><number:text>{separator}</number:text>
             <number:year number:calendar="gregorian" number:style="long"/>
             """;
-        return AssertIndicGregorianDatePicture(language, country, digit, country, fields, expected, qualified, null, false);
+        return AssertNativeDigitGregorianDatePicture(language, country, digit, country, fields, expected, qualified, null, false);
     }
 
     [Theory]
@@ -440,10 +440,10 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
             <number:month {calendar} {Width(longMonth)} number:textual="true"/><number:text> </number:text>
             <number:year number:calendar="gregorian" number:style="long"/>
             """;
-        return AssertIndicGregorianDatePicture(language, "IN", digit, "IN", fields, expected, qualified, qualified ? monthNameLoss : null, named);
+        return AssertNativeDigitGregorianDatePicture(language, "IN", digit, "IN", fields, expected, qualified, qualified ? monthNameLoss : null, named);
     }
 
-    private static async Task AssertIndicGregorianDatePicture(string language, string country, string digit,
+    private static async Task AssertNativeDigitGregorianDatePicture(string language, string country, string digit,
         string transliterationCountry, string fields, string expected, bool qualified, string? displayLoss, bool named)
     {
         const string sheet = """
@@ -596,6 +596,28 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
         if (qualified) { Assert.Empty(sink.Diagnostics); }
         else { Assert.Contains("Western digits", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal); }
         Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData(true, true, "gregorian", "TW", true, """[$-23000404]yyyy\年mm\月dd\日""", true)]
+    [InlineData(false, false, "gregorian", "TW", true, """[$-23000404]yyyy\年m\月d\日""", true)]
+    [InlineData(true, true, "gregorian", "TW", false, """[$-23000404]yyyy\年mm\月dd\日""", true)]
+    [InlineData(true, true, "ROC", "TW", true, "[$-404]yyyy\"年\"mm\"月\"dd\"日\"", false)]
+    [InlineData(true, true, null, "TW", true, "[$-404]yyyy\"年\"mm\"月\"dd\"日\"", false)]
+    [InlineData(true, true, "gregorian", "CN", true, "[$-404]yyyy\"年\"mm\"月\"dd\"日\"", false)]
+    [InlineData(true, false, "gregorian", "TW", false, "[$-404]yyyy\"年\"mm\"月\"d\"日\"", false)]
+    public Task TaiwaneseFullwidthGregorianDateLiteralsKeepTypedDates(bool paddedMonth, bool paddedDay,
+        string? monthCalendar, string transliterationCountry, bool named, string expected, bool qualified)
+    {
+        static string Width(bool padded) => padded ? "number:style=\"long\"" : "";
+        var calendar = monthCalendar is null ? "" : $"number:calendar=\"{monthCalendar}\"";
+        var fields = $"""
+            <number:year number:calendar="gregorian" number:style="long"/><number:text>年</number:text>
+            <number:month {calendar} {Width(paddedMonth)}/><number:text>月</number:text>
+            <number:day number:calendar="gregorian" {Width(paddedDay)}/><number:text>日</number:text>
+            """;
+        return AssertNativeDigitGregorianDatePicture("zh", "TW", "１", transliterationCountry, fields, expected,
+            qualified, null, named);
     }
 
     [Theory]

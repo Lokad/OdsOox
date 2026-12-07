@@ -912,17 +912,21 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var japaneseWeekdayPicture = !chart && locale == JapaneseLocale && kind == NumberFormatKind.Date && mainCode is
                 ("yyyy\"年\"m\"月\"d\"日（\"ddd\"）\"" or "yyyy\"年\"mm\"月\"dd\"日（\"dddd\"）\""
                     or "yyyy\"-\"mm\"-\"dd\" \"ddd" or "ggge\"年\"mm\"月\"dd\"日（\"ddd\"）\"" or "ggge\"年\"mm\"月\"dd\"日（\"dddd\"）\"");
+            const string paddedEastAsianDate = "yyyy\"年\"mm\"月\"dd\"日\"";
+            const string unpaddedEastAsianDate = "yyyy\"年\"m\"月\"d\"日\"";
             const string taiwaneseElapsedClock = """[hh]":"mm":"ss""";
             var fullwidthLocale = (locale, kind, mainCode) switch
             {
                 (JapaneseLocale, NumberFormatKind.Time, "hh\":\"mm\":\"ss" or "hh\":\"mm\":\"ss.000") => "1D000411",
-                (JapaneseLocale, NumberFormatKind.Date, "yyyy\"-\"mm\"-\"dd" or "yyyy\"年\"mm\"月\"dd\"日\"" or "yyyy\"年\"m\"月\"d\"日\"")
+                (JapaneseLocale, NumberFormatKind.Date, "yyyy\"-\"mm\"-\"dd" or paddedEastAsianDate or unpaddedEastAsianDate)
                     when japaneseGregorianOnly => "1D000411",
                 (JapaneseLocale, NumberFormatKind.Date, "ggge\"/\"mm\"/\"dd" or "ggge\"年\"mm\"月\"dd\"日\"")
                     when japaneseGengouOnly => "1D030411",
                 (JapaneseLocale, NumberFormatKind.Date, _) when japaneseWeekdayPicture && japaneseGregorianOnly => "1D000411",
                 (JapaneseLocale, NumberFormatKind.Date, _) when japaneseWeekdayPicture && japaneseGengouOnly => "1D030411",
                 (TaiwaneseLocale, NumberFormatKind.Date, "yyyy\"-\"mm\"-\"dd") when explicitGregorianOnly => "23000404",
+                (TaiwaneseLocale, NumberFormatKind.Date, paddedEastAsianDate or unpaddedEastAsianDate)
+                    when !chart && explicitGregorianOnly && fill is null => "23000404",
                 (TaiwaneseLocale, NumberFormatKind.Time, taiwaneseElapsedClock) when fill is null => "23000404",
                 (TaiwaneseLocale, NumberFormatKind.Time, "hh\":\"mm\":\"ss" or "hh\":\"mm\":\"ss.000"
                     or "AM/PM\" \"hh\":\"mm\":\"ss" or "AM/PM\" \"hh\":\"mm\":\"ss.000") => "23000404",
@@ -930,12 +934,15 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             };
             if (fullwidthLocale is not null && !omittedFields && context.WarningsReported == initialWarnings)
             {
-                if (locale == TaiwaneseLocale)
+                if ((locale, kind, mainCode) is (TaiwaneseLocale, NumberFormatKind.Date, "yyyy\"-\"mm\"-\"dd"))
                 {
-                    if (kind == NumberFormatKind.Time && mainCode == taiwaneseElapsedClock)
+                    mainCode = @"yyyy\-mm\-dd";
+                }
+                else if (locale == TaiwaneseLocale && kind == NumberFormatKind.Time)
+                {
+                    if (mainCode == taiwaneseElapsedClock)
                     { context.Unsupported("Excel can display elapsed hours with Chinese numeral-unit characters in this Taiwanese fullwidth time picture."); }
-                    mainCode = kind == NumberFormatKind.Date ? @"yyyy\-mm\-dd"
-                        : mainCode.Replace("\":\"", @"\:", StringComparison.Ordinal).Replace("\" \"", @"\ ", StringComparison.Ordinal);
+                    mainCode = mainCode.Replace("\":\"", @"\:", StringComparison.Ordinal).Replace("\" \"", @"\ ", StringComparison.Ordinal);
                 }
                 else if ((locale, kind, mainCode) is (JapaneseLocale, NumberFormatKind.Time, "hh\":\"mm\":\"ss.000"))
                 {
@@ -947,7 +954,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         .Replace("\"月\"", @"\月", StringComparison.Ordinal).Replace("\"）\"", @"\）", StringComparison.Ordinal)
                         .Replace("\"-\"", @"\-", StringComparison.Ordinal).Replace("\" \"", @"\ ", StringComparison.Ordinal);
                 }
-                else if (locale == JapaneseLocale && kind == NumberFormatKind.Date && mainCode.EndsWith("\"日\"", StringComparison.Ordinal))
+                else if (kind == NumberFormatKind.Date && mainCode.EndsWith("\"日\"", StringComparison.Ordinal))
                 {
                     mainCode = mainCode.Replace("\"年\"", @"\年", StringComparison.Ordinal)
                         .Replace("\"月\"", @"\月", StringComparison.Ordinal).Replace("\"日\"", @"\日", StringComparison.Ordinal);
