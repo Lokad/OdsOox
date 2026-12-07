@@ -17,6 +17,7 @@ internal sealed record CellFormat(int Font, int Fill, int Border, AlignmentSpec 
     public FontSet? ScriptFonts { get; init; }
     public bool ValueTypeAlignment { get; init; }
     public bool InheritNormalFont { get; init; }
+    public bool InheritNamedRowFont { get; init; }
 }
 internal readonly record struct CellStyleReference(int Id);
 internal readonly record struct NamedCellStyle(string Name, int Format);
@@ -481,8 +482,24 @@ internal sealed class SpreadsheetStyles : IDisposable
     {
         if (style is not { } value) { return null; }
         var binding = bindings.Values[value.Id];
-        return binding.NamedBase is null && binding.Declared == Empty ? null : binding.Format;
+        return binding.NamedBase is null && binding.Declared == Empty ? null : UseNamedRowFont(value, binding.Format);
     }
+
+    private int UseNamedRowFont(CellStyleReference row, int format)
+    {
+        var binding = bindings.Values[row.Id];
+        if (!calcProducer || binding.NamedBase is not { } basis || basis == 0) { return format; }
+        var western = binding.Declared.Font.Latin;
+        if ((western.Name is null && western.Alias is null) || western.Size is null
+            || western.Bold is null || western.Italic is null) { return format; }
+        var owner = formats.Values[namedStyles[basis].Format];
+        var current = formats.Values[format];
+        // Excel and Calc can inherit the whole font from the named row owner when no local font supersedes it.
+        return current.BaseStyle == basis && !owner.InheritNormalFont && current.Font == owner.Font
+            && current.ScriptFonts == owner.ScriptFonts
+            ? InternFormat(current with { InheritNamedRowFont = true }) : format;
+    }
+
     public StyleKey? ConditionalStyle(CellStyleReference? style) => style is { } value ? bindings.Values[value.Id].Conditional : null;
 
     // Family defaults are the last fallback, after all three source style chains.
@@ -491,33 +508,30 @@ internal sealed class SpreadsheetStyles : IDisposable
         cell = Contributor(cell); row = Contributor(row); column = Contributor(column);
         if (cell is null && row is null) { return OwnFormat(column); }
         if (row is null && column is null) { return OwnFormat(cell); }
-        if (cell is null && column is null) { return OwnFormat(row); }
+        if (cell is null && column is null && row is { } onlyRow) { return UseNamedRowFont(onlyRow, OwnFormat(onlyRow)); }
         var key = (cell, row, column);
         if (cascades.TryGetValue(key, out var existing)) { return existing; }
         Retain(0);
         var patch = Default(StyleFamily.Cell);
+        var namedCell = NamedBase(cell) is not null;
+        var namedCalcRow = calcProducer && NamedBase(row) is not null;
+        // A named Calc row owns its Western font over the column. An explicit named cell can take that ownership.
         if (column is { } fromColumn)
         {
             var columnPatch = bindings.Values[fromColumn.Id].Declared;
-            var western = columnPatch.Font.Latin;
-            var hasFace = western.Name is not null || western.Alias is not null;
-            if (calcProducer && row is null && NamedBase(cell) is not null && (hasFace || western.Size is not null))
-            {
-                // Calc takes an explicit cell's face and size from its own style and the family default.
-                // A local style based on the column's named style retains that face and size through its own binding.
-                western = western with
-                {
-                    Name = null, Alias = null, StylesDocument = false, Family = hasFace ? null : western.Family, Size = null,
-                };
-                columnPatch = columnPatch with { Font = columnPatch.Font with { Latin = western } };
-            }
+            if (namedCalcRow || (calcProducer && row is null && namedCell))
+            { columnPatch = WithoutWesternCellFont(columnPatch, namedCalcRow); }
             patch = patch.Overlay(columnPatch);
         }
-        foreach (var reference in new[] { row, cell })
-        { if (reference is { } value) { patch = patch.Overlay(bindings.Values[value.Id].Declared); } }
+        if (row is { } fromRow)
+        {
+            var rowPatch = bindings.Values[fromRow.Id].Declared;
+            patch = patch.Overlay(namedCalcRow && namedCell ? WithoutWesternCellFont(rowPatch, true) : rowPatch);
+        }
+        if (cell is { } explicitCell) { patch = patch.Overlay(bindings.Values[explicitCell.Id].Declared); }
         // Calc's explicit named cell style supplies its own weight and posture over a column default.
         var latin = patch.Font.Latin;
-        if (calcProducer && row is null && cell is { } own && NamedBase(own) is not null
+        if (calcProducer && row is null && cell is { } own && namedCell
             && (latin.Bold == true || latin.Italic == true))
         {
             var owner = CellFonts(OwnFormat(own)).Latin;
@@ -532,8 +546,23 @@ internal sealed class SpreadsheetStyles : IDisposable
             }
         }
         var basis = NamedBase(cell) ?? NamedBase(row) ?? NamedBase(column) ?? 0;
-        var result = InternFormat(patch, basis, false); cascades.Add(key, result); return result;
+        var result = InternFormat(patch, basis, false);
+        if (cell is null && row is { } fromNamedRow) { result = UseNamedRowFont(fromNamedRow, result); }
+        cascades.Add(key, result); return result;
 
+        static StylePatch WithoutWesternCellFont(StylePatch style, bool clearEmphasis)
+        {
+            var western = style.Font.Latin;
+            var hasFace = western.Name is not null || western.Alias is not null;
+            if (!hasFace && western.Size is null && (!clearEmphasis || (western.Bold is null && western.Italic is null)))
+            { return style; }
+            var masked = western with
+            {
+                Name = null, Alias = null, StylesDocument = false, Family = hasFace ? null : western.Family, Size = null,
+                Bold = clearEmphasis ? null : western.Bold, Italic = clearEmphasis ? null : western.Italic,
+            };
+            return style with { Font = style.Font with { Latin = masked } };
+        }
         int? NamedBase(CellStyleReference? reference) => reference is { } value ? bindings.Values[value.Id].NamedBase : null;
         CellStyleReference? Contributor(CellStyleReference? reference)
         {

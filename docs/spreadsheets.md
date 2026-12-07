@@ -248,8 +248,12 @@ named style inheriting Western weight from another nondefault named style needs 
 Its current weight survives, and ancestor edits stop propagating. An explicit Calc cell style
 with a named owner takes its Western face and size from that style or the cell-family default.
 It keeps its own Western weight and posture when the column default supplies bold or italic.
-A cell based on the column's named style can inherit through that owner. An active row default
-retains the ordinary lookup.
+A cell based on the column's named style can inherit through that owner. For Calc's named
+row defaults, the row supplies Western face, size, weight and posture in place of the column.
+An explicit cell with a named owner takes those properties from its own style and the
+cell-family default. Unstyled cells continue to follow edits to a named row owner with a
+complete Western font when they use its whole native font. Partial row fonts and direct cell
+font overrides retain the resolved formatting.
 
 Roman, swiss, modern, script and decorative hints share matching face names within scope. Direct
 hints need a face on the same element. A face change clears its classification. Loss permission

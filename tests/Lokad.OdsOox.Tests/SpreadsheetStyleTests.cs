@@ -346,6 +346,84 @@ public sealed class SpreadsheetStyleTests
         Assert.Equal(0, budget.Current);
     }
 
+    [Fact]
+    public async Task CalcNamedRowAndExplicitCellOwnWesternFormattingIndependently()
+    {
+        const string named = """
+            <office:styles>
+              <style:default-style style:family="table-cell">
+                <style:text-properties fo:font-family="Arial" fo:font-size="10pt"/>
+              </style:default-style>
+              <style:style style:name="Default" style:family="table-cell"/>
+              <style:style style:name="ColumnFont" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties fo:font-family="Liberation Serif" fo:font-size="19pt"
+                                       fo:font-weight="bold" fo:font-style="italic"/>
+              </style:style>
+              <style:style style:name="RowFont" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties fo:font-family="FreeSerif"/>
+              </style:style>
+              <style:style style:name="LiveRowFont" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties fo:font-family="FreeSerif" fo:font-size="17pt"
+                                       fo:font-weight="bold" fo:font-style="italic"/>
+              </style:style>
+            </office:styles>
+            """;
+        const string local = """
+            <office:automatic-styles>
+              <style:style style:name="LocalSize" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties fo:font-size="12pt"/>
+              </style:style>
+              <style:style style:name="FromRow" style:family="table-cell" style:parent-style-name="RowFont">
+                <style:text-properties fo:font-family="Loma"/>
+              </style:style>
+              <style:style style:name="LocalEmphasis" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties fo:font-weight="bold" fo:font-style="italic"/>
+              </style:style>
+            </office:automatic-styles>
+            """;
+        using var source = Package(named, local, """
+            <table:table table:name="Fonts">
+              <table:table-column table:default-cell-style-name="ColumnFont" table:number-columns-repeated="6"/>
+              <table:table-row table:default-cell-style-name="RowFont">
+                <table:table-cell office:value-type="float" office:value="101"/>
+                <table:table-cell office:value-type="float" office:value="102" table:style-name="Default"/>
+                <table:table-cell office:value-type="float" office:value="103" table:style-name="LocalSize"/>
+                <table:table-cell office:value-type="float" office:value="104" table:style-name="FromRow"/>
+                <table:table-cell office:value-type="float" office:value="105" table:style-name="ColumnFont"/>
+                <table:table-cell office:value-type="float" office:value="106" table:style-name="LocalEmphasis"/>
+              </table:table-row>
+              <table:table-row table:default-cell-style-name="LiveRowFont">
+                <table:table-cell office:value-type="float" office:value="107"/>
+                <table:table-cell office:value-type="float" office:value="108" table:style-name="Default"/>
+              </table:table-row>
+              <table:table-row><table:table-cell office:value-type="float" office:value="109"/></table:table-row>
+            </table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = Read(zip, "xl/styles.xml");
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").Where(c => c.Element(Main + "v") is not null).ToArray();
+        Assert.Equal(new[] { "101", "102", "103", "104", "105", "106", "107", "108", "109" },
+            cells.Select(c => c.Element(Main + "v")?.Value));
+        var formats = cells.Select(c => Format(styles, c)).ToArray();
+        Assert.Equal(new[] { "1", "1", "1", "1", "1", "1", "0", "1", "1" },
+            formats.Select(f => f.Attribute("applyFont")?.Value));
+        var fonts = formats.Select(f => Indexed(styles, "fonts", "font", f, "fontId")).ToArray();
+        Assert.Equal(new[] { "FreeSerif", "Arial", "Arial", "Loma", "Liberation Serif", "Arial", "FreeSerif", "Arial", "Liberation Serif" },
+            fonts.Select(f => f.Element(Main + "name")?.Attribute("val")?.Value));
+        Assert.Equal(new[] { "10", "10", "12", "10", "19", "10", "17", "10", "19" },
+            fonts.Select(f => f.Element(Main + "sz")?.Attribute("val")?.Value));
+        Assert.Equal(new[] { "0", "0", "0", "0", "1", "1", "1", "0", "1" },
+            fonts.Select(f => f.Element(Main + "b")?.Attribute("val")?.Value));
+        Assert.Equal(new[] { "0", "0", "0", "0", "1", "1", "1", "0", "1" },
+            fonts.Select(f => f.Element(Main + "i")?.Attribute("val")?.Value));
+        Assert.Equal(0, budget.Current);
+    }
+
     [Theory]
     [InlineData("calc-default.ods", false)]
     [InlineData("calc-odf13.ods", true)]
