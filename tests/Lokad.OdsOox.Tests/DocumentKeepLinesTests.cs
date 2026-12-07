@@ -150,24 +150,35 @@ public sealed class DocumentKeepLinesTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ThreeIntermediatesOrAnInterveningLocalFormatKeepBothPaginationFlagsDirect(bool threeIntermediates)
+    [InlineData(3, false)]
+    [InlineData(12, false)]
+    [InlineData(2, true)]
+    [InlineData(12, true)]
+    public async Task SharedNamedOwnerPreservesBothPaginationFlagsThroughPlainPaths(int intermediates, bool localMargin)
     {
-        const string deeper = """<style:style style:name="Deeper" style:family="paragraph" style:parent-style-name="Deep"/>""";
-        var body = threeIntermediates ? """<text:p text:style-name="Deeper">deep</text:p>""" : """<text:p text:style-name="Deep">deep</text:p>""";
-        var chain = threeIntermediates ? DeepStyleChain + deeper : DeepStyleChain.Replace(
-            """style:name="Intermediate" style:family="paragraph" style:parent-style-name="Child"/>""",
-            """
-            style:name="Intermediate" style:family="paragraph" style:parent-style-name="Child">
-                <style:paragraph-properties fo:margin-left="0.2in"/>
-            </style:style>
-            """, StringComparison.Ordinal);
-        using var source = Package(body, "", Styles(WithBothKeeps(Named) + chain));
+        var (chain, path) = PlainKeepPath(intermediates - 1);
+        if (localMargin)
+        {
+            chain = chain.Replace(
+                """style:name="Intermediate" style:family="paragraph" style:parent-style-name="Child"/>""",
+                """
+                style:name="Intermediate" style:family="paragraph" style:parent-style-name="Child">
+                    <style:paragraph-properties fo:margin-left="0.2in"/>
+                </style:style>
+                """, StringComparison.Ordinal);
+        }
+        using var source = Package("""<text:p text:style-name="Deep">deep</text:p>""", "", Styles(WithBothKeeps(Named) + chain));
         using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
         var paragraph = Paragraph(Read(zip, "word/document.xml"), "deep");
-        Assert.Equal("1", Value(paragraph, "keepNext"));
-        Assert.Equal("1", Value(paragraph, "keepLines"));
+        if (localMargin)
+        {
+            Assert.Equal("1", Value(paragraph, "keepNext"));
+            Assert.Equal("1", Value(paragraph, "keepLines"));
+            return;
+        }
+
+        var styles = Read(zip, "word/styles.xml");
+        AssertKeepPath(styles, paragraph, Style(styles, "Owner"), new[] { "Child" }.Concat(path));
     }
 
     [Theory]
@@ -177,9 +188,29 @@ public sealed class DocumentKeepLinesTests
     [InlineData(false, 2)]
     [InlineData(true, 3)]
     [InlineData(false, 3)]
+    [InlineData(true, 12)]
+    [InlineData(false, 12)]
     public async Task AdjacentNamedOwnersPreserveIndependentPaginationOnQualifiedPlainPaths(bool nextFar, int intermediates)
     {
         const string body = """<text:p text:style-name="Deep">deep</text:p>""";
+        var (chain, path) = PlainKeepPath(intermediates);
+        using var source = Package(body, "", Styles(SplitKeeps(nextFar) + chain));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var paragraph = Paragraph(Read(zip, "word/document.xml"), "deep");
+        var far = Style(styles, "Owner");
+        var near = Style(styles, "Child");
+        Assert.Equal("1", Value(far, nextFar ? "keepNext" : "keepLines"));
+        Assert.Null(Value(far, nextFar ? "keepLines" : "keepNext"));
+        Assert.Equal("1", Value(near, nextFar ? "keepLines" : "keepNext"));
+        Assert.Null(Value(near, nextFar ? "keepNext" : "keepLines"));
+        Assert.Equal(Id(far), (string?)near.Element(W + "basedOn")?.Attribute(W + "val"));
+        AssertKeepPath(styles, paragraph, near, path);
+        Assert.Equal("0", Value(paragraph, "widowControl"));
+    }
+
+    private static (string Styles, List<string> Path) PlainKeepPath(int intermediates)
+    {
         var chain = DeepStyleChain;
         var path = new List<string> { "Intermediate" };
         for (var index = 2; index <= intermediates; index++)
@@ -192,24 +223,11 @@ public sealed class DocumentKeepLinesTests
             path.Add(name);
         }
         path.Add("Deep");
-        using var source = Package(body, "", Styles(SplitKeeps(nextFar) + chain));
-        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
-        var styles = Read(zip, "word/styles.xml");
-        var paragraph = Paragraph(Read(zip, "word/document.xml"), "deep");
-        if (intermediates == 3)
-        {
-            Assert.Equal("1", Value(paragraph, "keepNext"));
-            Assert.Equal("1", Value(paragraph, "keepLines"));
-            return;
-        }
-        var far = Style(styles, "Owner");
-        var near = Style(styles, "Child");
-        Assert.Equal("1", Value(far, nextFar ? "keepNext" : "keepLines"));
-        Assert.Null(Value(far, nextFar ? "keepLines" : "keepNext"));
-        Assert.Equal("1", Value(near, nextFar ? "keepLines" : "keepNext"));
-        Assert.Null(Value(near, nextFar ? "keepNext" : "keepLines"));
-        Assert.Equal(Id(far), (string?)near.Element(W + "basedOn")?.Attribute(W + "val"));
-        var parent = near;
+        return (chain, path);
+    }
+
+    private static void AssertKeepPath(XDocument styles, XElement paragraph, XElement parent, IEnumerable<string> path)
+    {
         foreach (var name in path)
         {
             var child = Style(styles, name);
@@ -221,7 +239,6 @@ public sealed class DocumentKeepLinesTests
         Assert.Equal(Id(parent), Value(paragraph, "pStyle"));
         Assert.Null(Value(paragraph, "keepNext"));
         Assert.Null(Value(paragraph, "keepLines"));
-        Assert.Equal("0", Value(paragraph, "widowControl"));
     }
 
     [Theory]

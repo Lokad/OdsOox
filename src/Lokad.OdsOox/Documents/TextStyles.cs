@@ -315,6 +315,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool HasNamedKeepLinesOverride { get; set; }
     public bool HasPlainNamedKeepLinesChild { get; set; }
     public bool UsesInheritedNamedKeepLines { get; set; }
+    public TextStyleDefinition? PlainKeepAncestor { get; set; }
     public bool UsesInheritedNamedGridSnap { get; set; }
     public TextStyleDefinition? NamedAlignmentOwner { get; set; }
     public bool HasPlainNamedRightAlignmentChain { get; set; }
@@ -760,18 +761,27 @@ internal sealed class TextStyles : IDisposable
         if (ReferenceEquals(definition, owner)) { return true; }
         if (definition.Parent != owner.Key.Name)
         {
-            if (definition.Patch != WordStyleFormat.Empty
-                || FindNamed(true, definition.Parent) is not { Patch: var patch } intermediate || patch != WordStyleFormat.Empty)
-            { return false; }
-            if (intermediate.Parent != owner.Key.Name)
+            if (keepNext && keepLines)
             {
-                if (!keepNext || !keepLines
-                    || FindNamed(true, intermediate.Parent) is not { Patch: var upperPatch } upper
-                    || upperPatch != WordStyleFormat.Empty || upper.Parent != owner.Key.Name)
-                { return false; }
-                Inherit(upper);
+                if (definition.PlainKeepAncestor != owner) { return false; }
+                // The resolved path has already been checked. An ancestor marked for both
+                // properties also has its complete plain path marked.
+                for (var style = FindNamed(true, definition.Parent); style is not null && style != owner
+                    && (!style.UsesInheritedNamedKeep || !style.UsesInheritedNamedKeepLines);
+                    style = FindNamed(true, style.Parent))
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    Inherit(style);
+                }
             }
-            Inherit(intermediate);
+            else
+            {
+                if (definition.Patch != WordStyleFormat.Empty
+                    || FindNamed(true, definition.Parent) is not { Patch: var patch } intermediate
+                    || patch != WordStyleFormat.Empty || intermediate.Parent != owner.Key.Name)
+                { return false; }
+                Inherit(intermediate);
+            }
         }
         Inherit(definition);
         return true;
@@ -1477,6 +1487,13 @@ internal sealed class TextStyles : IDisposable
                 { namedKeepLinesOwner.HasPlainNamedKeepLinesChild = true; }
             }
             item.NamedKeepLinesOwner = namedKeepLinesOwner;
+            if (namedKeepOwner is not null && namedKeepLinesOwner is not null
+                && item.Key is { Paragraph: true, Scope: TextStyleScope.Named }
+                && item.Patch == WordStyleFormat.Empty && FindNamed(true, item.Parent) is { } keepParent)
+            {
+                item.PlainKeepAncestor = keepParent.Patch == WordStyleFormat.Empty
+                    ? keepParent.PlainKeepAncestor : keepParent;
+            }
             if (useNamedAlignmentGraph && item.Key.Paragraph)
             {
                 if (patch.Paragraph.Alignment is { } alignment)
