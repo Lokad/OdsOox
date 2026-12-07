@@ -1080,7 +1080,7 @@ same shape.
 
 | Multiple criteria | Supported inputs |
 | --- | --- |
-| Ordered threshold and numeric literal | All five functions accept aligned direct multi-cell areas in either criterion order. The areas and ordered threshold may be on any workbook sheet. |
+| One or two ordered thresholds and one numeric literal | All five functions accept aligned direct multi-cell areas in any criterion order. The areas and thresholds may be on any workbook sheet. |
 | Two or three ordered thresholds | All five functions accept aligned direct local multi-cell areas and matching values where needed. `SUMIFS`, `AVERAGEIFS`, `MINIFS` and `MAXIFS` also accept one ordered threshold over equal-height direct local columns. |
 | Foreign ranges or ordered thresholds | With two ordered thresholds, standalone value reductions accept aligned direct multi-cell areas and thresholds on any workbook sheet. `COUNTIFS` accepts aligned direct multi-cell areas on any sheet when at least one threshold is foreign. With three ordered thresholds, all five functions accept aligned direct multi-cell areas and threshold cells on any sheet in the workbook. |
 | Ordered singletons | All five functions accept two or three ordered thresholds over local one-cell ranges with explicit identical relative endpoints. With two ordered thresholds, `COUNTIFS`, `MINIFS` and `MAXIFS` also accept those direct ranges on any sheet in the workbook. |

@@ -433,6 +433,65 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("COUNTIFS", null, 2, "D11", "-0.5", false, "SUM(_xlfn.MAP(")]
+    [InlineData("SUMIFS", "G5:.I7", 0, "D11", "1", false, "_xlfn.REDUCE(")]
+    [InlineData("AVERAGEIFS", "G5:.I7", 1, "D11", "-0.5", false, "_xlfn.REDUCE(")]
+    [InlineData("COM.MICROSOFT.MINIFS", "G5:.I7", 2, "D11", "1", false, "MATCH(1,--ISERROR(")]
+    [InlineData("COM.MICROSOFT.MAXIFS", "G5:.I7", 1, "D11", "0", false, "MATCH(1,--ISERROR(")]
+    [InlineData("COUNTIFS", null, 2, "C11", "1", false, null)]
+    [InlineData("COUNTIFS", null, 1, "D11", "\"1\"", false, null)]
+    [InlineData("AVERAGEIFS", "G5:.I7", 2, "D11", "1", true, null)]
+    public async Task CalcKeepsTwoOrderedThresholdsAndOneNumericLiteralLiveAcrossAlignedAreas(
+        string name, string? values, int literalIndex, string literalEnd, string literal, bool nested, string? reduction)
+    {
+        var pairs = new List<string>
+        {
+            """['Left keys'.D5:.F7];">="&N(['First limit'.H2])""",
+            """['Right keys'.B9:.D11];"<"&N(['Other limit'.I2])"""
+        };
+        pairs.Insert(literalIndex, $"['Exact keys'.B9:.{literalEnd}];{literal}");
+        if (values is not null) { pairs.Insert(0, $"['Values'.{values}]"); }
+        var source = $"{name}({string.Join(';', pairs)})";
+        if (nested) { source = $"1+{source}"; }
+        var inputCell = SpreadsheetFormulaTests.Cell("of:=" + source, "float", "999");
+        using var input = SpreadsheetFormulaTests.Input(inputCell, "",
+            "Left keys", "Right keys", "Exact keys", "Values", "First limit", "Other limit");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var result = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", result.Element(S + "v")?.Value);
+        var message = Assert.Single(sink.Diagnostics).Message;
+        if (reduction is null)
+        {
+            Assert.Null(result.Element(S + "f"));
+            Assert.Contains("omitted", message);
+            return;
+        }
+
+        Assert.Contains("retains two live ordered criteria and a numeric literal", message);
+        var formula = Assert.IsType<XElement>(result.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        var native = name.Replace("COM.MICROSOFT.", "_xlfn.", StringComparison.Ordinal);
+        var rendered = new List<string>
+        {
+            """'Left keys'!D5:F7,">="&N('First limit'!H2)""",
+            """'Right keys'!B9:D11,"<"&N('Other limit'!I2)"""
+        };
+        rendered.Insert(literalIndex, $"'Exact keys'!B9:{literalEnd},{literal}");
+        if (values is not null) { rendered.Insert(0, "'Values'!" + values.Replace(":.", ":", StringComparison.Ordinal)); }
+        Assert.Contains($"{native}({string.Join(',', rendered)})", formula.Value);
+        Assert.Contains(reduction, formula.Value);
+        Assert.InRange(formula.Value.Length, 1, 8096);
+    }
+
+    [Theory]
     [InlineData("""SUMIFS([.$XFC$1048569:.$XFC$1048576];[.$XFA$1048569:.$XFA$1048576];">="&N([.$XFD$1048575]);[.$XFB$1048569:.$XFB$1048576];"<="&N([.$XFD$1048576]))""")]
     public async Task CalcSumIfsOutsidePairedOrderedProfileKeepsTheOriginalDiagnosticAndCache(string source)
     {
