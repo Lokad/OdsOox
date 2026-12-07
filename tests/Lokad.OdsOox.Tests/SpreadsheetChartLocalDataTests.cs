@@ -2751,11 +2751,21 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("translucent-wide-bottom", true)]
     [InlineData("painted-high-bottom", false)]
     [InlineData("painted-fixed-axis", false)]
+    [InlineData("painted-zero-scale-fixed-major", true)]
+    [InlineData("translucent-zero-scale-auto-major", true)]
+    [InlineData("zero-scale-auto-major", true)]
+    [InlineData("painted-positive-floor", false)]
+    [InlineData("painted-zero-scale-minor-divisor", false)]
+    [InlineData("painted-zero-scale-implicit-labels", false)]
     public async Task ChartLocalStackedAreasByColumnsKeepEditableValues(string profile, bool supported)
     {
-        var automaticLegend = profile is "plain-right" or "painted-right" or "translucent-wide-bottom"
-            or "painted-high-bottom" or "painted-fixed-axis";
-        var bottomLegend = profile is "translucent-wide-bottom" or "painted-high-bottom";
+        var fixedMajor = profile == "painted-zero-scale-fixed-major";
+        var fullBounds = fixedMajor || profile is "translucent-zero-scale-auto-major" or "zero-scale-auto-major"
+            or "painted-positive-floor" or "painted-zero-scale-minor-divisor" or "painted-zero-scale-implicit-labels";
+        var translucent = profile is "translucent-wide-bottom" or "translucent-zero-scale-auto-major";
+        var automaticLegend = translucent || fixedMajor || profile is "plain-right" or "painted-right"
+            or "painted-high-bottom" or "painted-fixed-axis" or "painted-positive-floor" or "painted-zero-scale-minor-divisor" or "painted-zero-scale-implicit-labels";
+        var bottomLegend = translucent || profile == "painted-high-bottom";
         var painted = automaticLegend && profile != "plain-right";
         using var source = await LocalAreaAsync("relative");
         using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
@@ -2779,7 +2789,7 @@ public sealed class SpreadsheetChartLocalDataTests
                     graphic.SetAttributeValue(Draw + "fill-color", "#efc14a");
                     graphic.SetAttributeValue(Svg + "stroke-color", "#6c21aa");
                     graphic.SetAttributeValue(Svg + "stroke-width", "0.055cm");
-                    if (profile == "translucent-wide-bottom") { graphic.SetAttributeValue(Draw + "opacity", "37%"); }
+                    if (translucent) { graphic.SetAttributeValue(Draw + "opacity", "37%"); }
                 }
                 else { graphic.SetAttributeValue(Draw + "stroke", "none"); }
                 legendStyle.ReplaceNodes(
@@ -2788,17 +2798,22 @@ public sealed class SpreadsheetChartLocalDataTests
                     new XElement(Style + "text-properties", new XAttribute(fo + "font-size", "10pt"),
                         new XAttribute(Style + "font-size-asian", "10pt"), new XAttribute(Style + "font-size-complex", "10pt")));
                 legend.SetAttributeValue(OdfChart + "legend-position", bottomLegend ? "bottom" : "end");
-                legend.SetAttributeValue(Style + "legend-expansion", profile == "translucent-wide-bottom" ? "wide" : "high");
+                legend.SetAttributeValue(Style + "legend-expansion", translucent ? "wide" : "high");
             }
             else if (profile != "legend")
             {
                 legend.Remove();
                 legendStyle.Remove();
             }
-            if (profile is "fixed-axis" or "painted-fixed-axis")
+            if (fullBounds || profile is "fixed-axis" or "painted-fixed-axis")
             {
                 var y = Assert.Single(plot.Elements(OdfChart + "axis"), x => (string?)x.Attribute(OdfChart + "dimension") == "y");
-                SpreadsheetChartTests.StyleProperties(part, y, "FixedStackAxis").SetAttributeValue(OdfChart + "maximum", "100");
+                var axis = SpreadsheetChartTests.StyleProperties(part, y, "FixedStackAxis");
+                axis.SetAttributeValue(OdfChart + "maximum", "100");
+                if (fullBounds && profile != "painted-zero-scale-implicit-labels") { axis.SetAttributeValue(OdfChart + "display-label", "true"); }
+                if (fullBounds) { axis.SetAttributeValue(OdfChart + "minimum", profile == "painted-positive-floor" ? "10" : "0"); }
+                if (fixedMajor || profile == "painted-positive-floor") { axis.SetAttributeValue(OdfChart + "interval-major", "20"); }
+                if (profile == "painted-zero-scale-minor-divisor") { axis.SetAttributeValue(OdfChart + "interval-minor-divisor", "3"); }
             }
             var rows = part.Descendants(Table + "table-row").Skip(1).ToArray();
             if (profile == "sparse")
@@ -2840,6 +2855,12 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.Equal("zero", (string?)Assert.Single(chart.Descendants(C + "dispBlanksAs")).Attribute("val"));
         Assert.Empty(chart.Descendants(C + "f"));
         Assert.Empty(chart.Descendants(C + "lineChart"));
+        var valueAxis = Assert.Single(chart.Descendants(C + "valAx"));
+        var scaling = Assert.IsType<XElement>(valueAxis.Element(C + "scaling"));
+        Assert.Equal(fullBounds ? "0" : null, (string?)scaling.Element(C + "min")?.Attribute("val"));
+        Assert.Equal(fullBounds ? "100" : null, (string?)scaling.Element(C + "max")?.Attribute("val"));
+        Assert.Equal(fixedMajor ? "20" : null, (string?)valueAxis.Element(C + "majorUnit")?.Attribute("val"));
+        Assert.Null(valueAxis.Element(C + "minorUnit"));
         if (automaticLegend)
         {
             var legend = Assert.Single(chart.Descendants(C + "legend"));

@@ -1540,8 +1540,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 && HasZeroAreaLineCrossing(xAxis?.Style) && HasZeroAreaLineCrossing(yAxis?.Style));
         var stackedLocalAreaByColumns = localAreaLine && grouping == ChartGrouping.Stacked && lineSeriesStart is null
             && series.Count is 2 or 3 && HasQualifiedLocalAreaLegend() && secondaryYAxis is null && HasAreaLineBindings()
-            && SupportsAutomaticZeroCrossingAreaLineScale(yAxis?.Style) && HasZeroAreaLineCrossing(xAxis?.Style)
-            && HasGeneralLocalAxis(yAxis) && xAxis?.Style?.Reversed != true;
+            && (SupportsAutomaticZeroCrossingAreaLineScale(yAxis?.Style) || yAxis?.Style?.ShowLabels == true && HasFixedZeroCrossingAreaLineValueScale(yAxis.Style))
+            && HasZeroAreaLineCrossing(xAxis?.Style) && HasGeneralLocalAxis(yAxis) && xAxis?.Style?.Reversed != true;
         var qualifiedLocalTable = chartLocal && HasQualifiedLocalTable();
         if (localLineWallDiagnostic is not null)
         {
@@ -1815,8 +1815,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && HasQualifiedLocalAreaLegend()
             && secondaryYAxis is null && HasAreaLineBindings()
             && (positiveFloorLocalAreaLine || SupportsAutomaticZeroCrossingAreaLineScale(yAxis?.Style)
-                || grouping == ChartGrouping.Stacked && HasZeroBasedAreaLineValueScale(yAxis?.Style)
-                    && yAxis?.Style?.ShowLabels != false && HasZeroAreaLineCrossing(yAxis?.Style))
+                || grouping == ChartGrouping.Stacked && HasFixedZeroCrossingAreaLineValueScale(yAxis?.Style))
             && HasGeneralLocalAxis(yAxis)
             && xAxis?.Style?.Reversed != true;
 
@@ -1835,6 +1834,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             Scale: { Logarithmic: false, Minimum: null, Maximum: null },
             Ticks: { MajorInterval: null, MinorDivisor: null }
         };
+
+        static bool HasFixedZeroCrossingAreaLineValueScale(ChartStyle? style) =>
+            HasZeroBasedAreaLineValueScale(style) && style?.ShowLabels != false && HasZeroAreaLineCrossing(style);
 
         static bool HasFixedAreaLineValueScale(ChartStyle? style) => style?.Ticks.MajorInterval is > 0
             && HasZeroBasedAreaLineValueScale(style);
@@ -2118,7 +2120,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             : rowSeriesStyle is not null && grouping == ChartGrouping.Stacked
             ? "A chart-local area chart requires an automatic stacked plot with explicit zero handling and complete typed row-oriented local categories, series labels and values. The chart is omitted."
             : localAreaLine && grouping == ChartGrouping.Stacked
-            ? "A chart-local area chart requires an automatic stack of two or three column-oriented areas with an automatic value axis, zero display for blanks, and no series annotations. A legend requires automatic right or wide bottom docking and qualified paint and font. Typed numeric blanks are supported with at least one nonnegative number. The chart is omitted."
+            ? "A chart-local area chart requires an automatic stack of two or three column-oriented areas with an automatic value axis or fixed zero-based bounds with explicitly enabled labels, zero crossings, zero display for blanks, and no series annotations. A legend requires automatic right or wide bottom docking and qualified paint and font. Typed numeric blanks are supported with at least one nonnegative number. The chart is omitted."
             : "A chart-local area chart requires an automatic unstacked plot and complete typed local categories, series labels and values. The chart is omitted.";
 
         bool AutomaticLegendLayout(ChartStyle style) => AutomaticLegendDock()
