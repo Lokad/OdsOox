@@ -804,7 +804,8 @@ internal sealed class TextStyles : IDisposable
     public void ObserveDirectWidowControlChild(string? name)
     {
         if (name is null || LookupParagraph(name, false) is not { Key.Scope: TextStyleScope.Named } child
-            || child.Patch != WordStyleFormat.Empty with { Paragraph = new() { KeepLines = true } }
+            || child.Patch.Paragraph.Right == 0
+            || child.Patch != WordStyleFormat.Empty with { Paragraph = new() { KeepLines = true, Right = child.Patch.Paragraph.Right } }
             || child.Parent is not { } parent || LookupNamed(true, parent) is not
             {
                 Parent: { } root,
@@ -829,14 +830,21 @@ internal sealed class TextStyles : IDisposable
         hasDirectWidowControlChildUse = true;
     }
 
-    public TextStyleDefinition? DirectChildWidowControlOwner(TextStyleDefinition? definition)
+    public (TextStyleDefinition? Owner, bool UseStyleIndents) DirectChildWidowControlOwner(TextStyleDefinition? definition)
     {
-        if (!PreserveNamedWidowControl || !hasDirectWidowControlChildUse) { return null; }
+        if (!PreserveNamedWidowControl || !hasDirectWidowControlChildUse) { return default; }
 
         for (var item = definition; item is { Key.Scope: TextStyleScope.Named }; item = FindNamed(true, item.Parent))
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (item.HasDirectWidowControlChildUse) { return FindNamed(true, item.Parent); }
+            if (item.HasDirectWidowControlChildUse)
+            {
+                var ownsTrailingIndent = item.Patch.Paragraph.Right is not null;
+                if (ownsTrailingIndent && SourceDefault.Paragraph is not
+                    { Left: null, Right: null, FirstLine: null, Borders: null, Tabs: null, AutomaticFirstLineIndent: not true })
+                { return default; }
+                return (FindNamed(true, item.Parent), ownsTrailingIndent);
+            }
 
             // Keep each authored size and widow limit at its original owner. The named path may
             // independently own indents, spacing and line height.
@@ -851,9 +859,9 @@ internal sealed class TextStyles : IDisposable
                         LineSpacing = p.LineSpacing is { HasCompetingLeading: false } ? p.LineSpacing : null
                     }
                 })
-            { return null; }
+            { return default; }
         }
-        return null;
+        return default;
     }
 
     public bool UseNamedPaginationLatinSize(TextStyleDefinition definition, WordRunFormat format)

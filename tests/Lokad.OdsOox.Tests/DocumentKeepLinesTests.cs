@@ -582,17 +582,27 @@ public sealed class DocumentKeepLinesTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     public Task DirectNamedChildKeepsLiveWidowAndWesternSizeOwnership(bool attachChild, bool writerProfile)
-        => AssertDirectNamedWidowOwnership(attachChild, writerProfile, ownerCount: 0);
+        => AssertDirectNamedWidowOwnership(attachChild, writerProfile, ownerCount: 0, trailing: null);
 
     [Theory]
     [InlineData(true, 2)]
     [InlineData(false, 2)]
     [InlineData(true, 1)]
     public Task DirectNamedChildKeepsQualifiedPairedWidowCountsEditable(bool attachChild, int ownerCount)
-        => AssertDirectNamedWidowOwnership(attachChild, writerProfile: true, ownerCount);
+        => AssertDirectNamedWidowOwnership(attachChild, writerProfile: true, ownerCount, trailing: null);
 
-    private static async Task AssertDirectNamedWidowOwnership(bool attachChild, bool writerProfile, int ownerCount)
+    [Theory]
+    [InlineData(true, -120)]
+    [InlineData(true, 160)]
+    [InlineData(false, -120)]
+    [InlineData(true, 0)]
+    public Task DirectNamedWidowChildKeepsTheEntireIndentGroupWithNamedOwners(bool attachChild, int trailing)
+        => AssertDirectNamedWidowOwnership(attachChild, writerProfile: true, ownerCount: 2, trailing);
+
+    private static async Task AssertDirectNamedWidowOwnership(bool attachChild, bool writerProfile, int ownerCount, int? trailing)
     {
+        var right = trailing is { } twips
+            ? FormattableString.Invariant($" fo:margin-right=\"{twips / 20}pt\"") : "";
         var styles = $"""
             <style:style style:name="Base" style:family="paragraph"/>
             <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="Base">
@@ -600,10 +610,13 @@ public sealed class DocumentKeepLinesTests
               <style:text-properties fo:font-size="19pt"/>
             </style:style>
             <style:style style:name="Used" style:family="paragraph" style:parent-style-name="Owner">
-              <style:paragraph-properties fo:keep-together="always"/>
+              <style:paragraph-properties fo:keep-together="always"{right}/>
             </style:style>
             <style:style style:name="Deep" style:family="paragraph" style:parent-style-name="Used">
               <style:paragraph-properties fo:margin-left="0.2in" fo:line-height="80%"/>
+            </style:style>
+            <style:style style:name="LocalIndent" style:family="paragraph" style:parent-style-name="Deep">
+              <style:paragraph-properties fo:margin-right="-18pt" fo:text-indent="-3.6pt" style:auto-text-indent="false"/>
             </style:style>
             <style:style style:name="Peer" style:family="paragraph" style:parent-style-name="Base">
               <style:paragraph-properties fo:orphans="0" fo:widows="0"/>
@@ -623,6 +636,7 @@ public sealed class DocumentKeepLinesTests
         using var source = Package($"""
             <text:p text:style-name="{first}">first</text:p>
             <text:p text:style-name="Deep">inherits<text:line-break/><text:span text:style-name="Equal">explicit</text:span></text:p>
+            <text:p text:style-name="LocalIndent">local geometry</text:p>
             <text:p text:style-name="Local">local</text:p>
             <text:p text:style-name="Peer">peer</text:p>
             """, automatic, Styles(styles));
@@ -634,7 +648,7 @@ public sealed class DocumentKeepLinesTests
         var child = Style(definitions, "Used");
         var deep = Style(definitions, "Deep");
         var recipient = Paragraph(document, "inherits");
-        var live = attachChild && writerProfile && ownerCount is 0 or 2;
+        var live = attachChild && writerProfile && ownerCount is 0 or 2 && trailing != 0;
         var ownerWidow = ownerCount == 2 ? "1" : "0";
         Assert.Equal(live ? null : ownerWidow, Value(child, "widowControl"));
         Assert.Equal(live ? null : ownerWidow, Value(deep, "widowControl"));
@@ -643,6 +657,18 @@ public sealed class DocumentKeepLinesTests
         Assert.Equal(Id(deep), Value(recipient, "pStyle"));
         Assert.Equal("192", (string?)deep.Descendants(W + "spacing").Single().Attribute(W + "line"));
         Assert.Equal("288", (string?)deep.Descendants(W + "ind").Single().Attribute(W + "left"));
+        if (trailing is { } indent)
+        {
+            Assert.Equal(indent, (int?)Indent(child)?.Attribute(W + "right"));
+            Assert.Equal(live ? null : indent, (int?)Indent(deep)?.Attribute(W + "right"));
+            Assert.Equal(live ? null : indent, (int?)Indent(recipient)?.Attribute(W + "right"));
+            Assert.Equal(live ? null : 288, (int?)Indent(recipient)?.Attribute(W + "left"));
+            Assert.Equal(live || !attachChild ? null : indent, (int?)Indent(Paragraph(document, "first"))?.Attribute(W + "right"));
+            var localGeometry = Style(definitions, "LocalIndent");
+            Assert.Equal(-360, (int?)Indent(localGeometry)?.Attribute(W + "right"));
+            Assert.Equal(72, (int?)Indent(localGeometry)?.Attribute(W + "hanging"));
+            Assert.Equal(live ? null : -360, (int?)Indent(Paragraph(document, "local geometry"))?.Attribute(W + "right"));
+        }
 
         var runs = recipient.Elements(W + "r").ToArray();
         Assert.Equal(3, runs.Length);
@@ -655,6 +681,7 @@ public sealed class DocumentKeepLinesTests
         Assert.Equal("0", Value(Paragraph(document, "peer"), "widowControl"));
         Assert.Equal("24", Size(Paragraph(document, "peer").Elements(W + "r").Single()));
 
+        static XElement? Indent(XElement node) => node.Element(W + "pPr")?.Element(W + "ind");
         static string? Size(XElement node) => (string?)node.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val");
     }
 

@@ -180,7 +180,9 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Value(writer, "name", name).ConfigureAwait(false);
                 var format = definition.Key.Paragraph ? styles.ParagraphFormat(definition) : styles.Format(definition);
                 var next = definition.Key.Paragraph ? styles.NextParagraphStyle(definition) : null;
-                var inheritsNamedWidowControl = definition.Key.Paragraph && styles.DirectChildWidowControlOwner(definition) is not null;
+                var (widowOwner, widowPathIndents) = definition.Key.Paragraph
+                    ? styles.DirectChildWidowControlOwner(definition) : default;
+                var inheritsNamedWidowControl = widowOwner is not null;
                 var inheritsNamedLatinSize = definition.UsesInheritedNamedLatinSize || inheritsNamedWidowControl;
                 if (definition.Key.Paragraph)
                 {
@@ -226,7 +228,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                                     });
                         inheritsNamedLatinSize |= inheritsParentKeeps && parent.UsesInheritedNamedLatinSize;
                         var alignment = styles.StyleNamedAlignment(definition, format);
-                        var useStyleIndents = definition.UseStyleIndents || definition.UsesNamedKeepPathIndents
+                        var useStyleIndents = widowPathIndents || definition.UseStyleIndents || definition.UsesNamedKeepPathIndents
                             || definition.UsesInheritedNoteParagraphIndents
                             || inheritsParentKeeps && parent.UsesNamedKeepPathIndents
                             || alignment is NamedAlignmentUse.AlignmentAndIndents or NamedAlignmentUse.AlignmentIndentsAndDirection

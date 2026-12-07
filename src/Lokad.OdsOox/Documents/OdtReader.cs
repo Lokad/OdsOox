@@ -961,15 +961,20 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && layouts.Final?.Page.LinePitch is not null && !pages.HasUnqualifiedLineGrid
             && !pages.HasUnmappedPageWritingMode && styles.UseNamedGridSnap(definition, format, out inheritsNamedGridMargins);
         // Contextual spacing has its own native alias, based on the same named style.
-        var inheritsNamedWidowControl = nativeDefinition == definition && definition is not null
+        var (widowOwner, widowPathIndents) = nativeDefinition == definition && definition is not null
             && plannedLayout && xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "p")
             && inherited == WordStyleFormat.Empty && markFont is null && !format.ControlsLayout
             && end is null && !columnBreak && !pageBreak && list is null && deletionBody is null
-            && styles.DirectChildWidowControlOwner(definition) is { } widowOwner
-            && paragraphFont.Size == widowOwner.Patch.Run.Size;
+                ? styles.DirectChildWidowControlOwner(definition) : default;
+        var inheritsNamedWidowControl = widowOwner is not null && paragraphFont.Size == widowOwner.Patch.Run.Size;
+        // A direct left or first-line value can make Writer materialize the whole indent group,
+        // including the right side. Keep the complete group with its named owners.
+        var inheritsWidowPathIndents = inheritsNamedWidowControl && widowPathIndents
+            && (format.Paragraph.Left, format.Paragraph.Right, format.Paragraph.FirstLine)
+                == (nativeBase.Left, nativeBase.Right, nativeBase.FirstLine);
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,
             markFont, pageBreak && !styles.FollowsNamedPageBreak(definition), inheritsNamedLine || usesLocalNoteLine,
-            usesStyleIndents || inheritsAlignmentIndents || inheritsTabIndents,
+            usesStyleIndents || inheritsAlignmentIndents || inheritsTabIndents || inheritsWidowPathIndents,
             end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, false, context),
             xml.Is(OdfPackage.Text, "h"))
         {
