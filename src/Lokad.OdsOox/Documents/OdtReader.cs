@@ -909,9 +909,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     && (ordinaryBody || definition.AuthorsPairedMarginsWithContextualReset)
                 || ordinaryBody && namedLine is { Value: 240, Rule: WordLineSpacingRule.Auto }
                     && styles.InheritsWriterStandardSingleSpacing(definition) && nativeBase.LineSpacing == namedLine);
-        var usesStyleIndents = definition is { UseStyleIndents: true }
-            && (ordinaryBody || ordinaryCell
-                && (definition.IndentOwnership == StyleIndentOwnership.NamedChild || definition.HasIsolatedVerticalMargins))
+        var namedKeeps = ordinaryBody ? styles.UseNamedKeeps(definition, format, nativeBase.KeepNext == true,
+            !pages.HasUnmappedPageWritingMode && nativeBase.KeepLines == true) : default;
+        var usesStyleIndents = (definition is { UsesNamedKeepPathIndents: true } && namedKeeps is (true, true)
+            || definition is { UseStyleIndents: true }
+                && (ordinaryBody || ordinaryCell
+                    && (definition.IndentOwnership == StyleIndentOwnership.NamedChild || definition.HasIsolatedVerticalMargins)))
             && (format.Paragraph.Left, format.Paragraph.Right, format.Paragraph.FirstLine)
                 == (nativeBase.Left, nativeBase.Right, nativeBase.FirstLine);
         var namedAlignment = ordinaryBody && !pages.HasUnmappedPageWritingMode
@@ -943,8 +946,6 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var usesNamedGridSnap = ordinaryBody && layouts.SingleSection && !layouts.MultipleColumns
             && layouts.Final?.Page.LinePitch is not null && !pages.HasUnqualifiedLineGrid
             && !pages.HasUnmappedPageWritingMode && styles.UseNamedGridSnap(definition, format, out inheritsNamedGridMargins);
-        var namedKeeps = ordinaryBody ? styles.UseNamedKeeps(definition, format, nativeBase.KeepNext == true,
-            !pages.HasUnmappedPageWritingMode && nativeBase.KeepLines == true) : default;
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,
             markFont, pageBreak && !styles.FollowsNamedPageBreak(definition), inheritsNamedLine || usesLocalNoteLine,
             usesStyleIndents || inheritsAlignmentIndents || inheritsTabIndents,

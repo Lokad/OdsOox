@@ -315,7 +315,12 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool HasNamedKeepLinesOverride { get; set; }
     public bool HasPlainNamedKeepLinesChild { get; set; }
     public bool UsesInheritedNamedKeepLines { get; set; }
-    public TextStyleDefinition? PlainKeepAncestor { get; set; }
+    public bool FollowsNamedPagination => Patch == WordStyleFormat.Empty
+        || Patch.Paragraph.Left is > 0 and { } left
+            && Patch == WordStyleFormat.Empty with { Paragraph = new() { Left = left } };
+    public TextStyleDefinition? NamedKeepPathAncestor { get; set; }
+    public bool NamedKeepPathHasLeftIndent { get; set; }
+    public bool UsesNamedKeepPathIndents { get; set; }
     public bool UsesInheritedNamedGridSnap { get; set; }
     public TextStyleDefinition? NamedAlignmentOwner { get; set; }
     public bool HasPlainNamedRightAlignmentChain { get; set; }
@@ -738,7 +743,7 @@ internal sealed class TextStyles : IDisposable
     private bool UseSplitNamedKeeps(TextStyleDefinition definition, WordStyleFormat format,
         TextStyleDefinition nextOwner, TextStyleDefinition linesOwner)
     {
-        if (!SupportsNamedKeepLineGeometry(format) || definition.Patch != WordStyleFormat.Empty)
+        if (!SupportsNamedKeepLineGeometry(format) || !definition.FollowsNamedPagination)
         { return false; }
 
         var nextFar = IsSplitKeepLinesOwner(linesOwner, nextOwner);
@@ -759,15 +764,16 @@ internal sealed class TextStyles : IDisposable
     private bool UseNamedKeepPath(TextStyleDefinition definition, TextStyleDefinition owner, bool keepNext, bool keepLines)
     {
         if (ReferenceEquals(definition, owner)) { return true; }
+        var keepPathIndents = keepNext && keepLines && definition.NamedKeepPathHasLeftIndent;
         if (definition.Parent != owner.Key.Name)
         {
             if (keepNext && keepLines)
             {
-                if (definition.PlainKeepAncestor != owner) { return false; }
-                // The resolved path has already been checked. An ancestor marked for both
-                // properties also has its complete plain path marked.
+                if (definition.NamedKeepPathAncestor != owner) { return false; }
+                // An ancestor already marked for this path also has its eligible ancestors marked.
                 for (var style = FindNamed(true, definition.Parent); style is not null && style != owner
-                    && (!style.UsesInheritedNamedKeep || !style.UsesInheritedNamedKeepLines);
+                    && (!style.UsesInheritedNamedKeep || !style.UsesInheritedNamedKeepLines
+                        || keepPathIndents && style.NamedKeepPathHasLeftIndent && !style.UsesNamedKeepPathIndents);
                     style = FindNamed(true, style.Parent))
                 {
                     context.CancellationToken.ThrowIfCancellationRequested();
@@ -790,6 +796,7 @@ internal sealed class TextStyles : IDisposable
         {
             style.UsesInheritedNamedKeep |= keepNext;
             style.UsesInheritedNamedKeepLines |= keepLines;
+            style.UsesNamedKeepPathIndents |= keepPathIndents && style.NamedKeepPathHasLeftIndent;
         }
     }
 
@@ -1489,10 +1496,14 @@ internal sealed class TextStyles : IDisposable
             item.NamedKeepLinesOwner = namedKeepLinesOwner;
             if (namedKeepOwner is not null && namedKeepLinesOwner is not null
                 && item.Key is { Paragraph: true, Scope: TextStyleScope.Named }
-                && item.Patch == WordStyleFormat.Empty && FindNamed(true, item.Parent) is { } keepParent)
+                && item.FollowsNamedPagination
+                && (item.Patch.Paragraph.Left is null || result.Paragraph is { Right: null or 0, FirstLine: null or 0 })
+                && FindNamed(true, item.Parent) is { } keepParent)
             {
-                item.PlainKeepAncestor = keepParent.Patch == WordStyleFormat.Empty
-                    ? keepParent.PlainKeepAncestor : keepParent;
+                var followsParent = keepParent.FollowsNamedPagination;
+                item.NamedKeepPathAncestor = followsParent ? keepParent.NamedKeepPathAncestor : keepParent;
+                item.NamedKeepPathHasLeftIndent = result.Paragraph is { Right: null or 0, FirstLine: null or 0 }
+                    && (item.Patch.Paragraph.Left is > 0 || followsParent && keepParent.NamedKeepPathHasLeftIndent);
             }
             if (useNamedAlignmentGraph && item.Key.Paragraph)
             {

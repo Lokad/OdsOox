@@ -198,7 +198,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     {
                         var local = definition.Patch.Paragraph;
                         var alignment = styles.StyleNamedAlignment(definition, format);
-                        var useStyleIndents = definition.UseStyleIndents
+                        var useStyleIndents = definition.UseStyleIndents || definition.UsesNamedKeepPathIndents
                             || alignment is NamedAlignmentUse.AlignmentAndIndents or NamedAlignmentUse.AlignmentIndentsAndDirection
                             || styles.StyleUsesNamedTabIndents(definition, paragraph);
                         paragraph = paragraph with

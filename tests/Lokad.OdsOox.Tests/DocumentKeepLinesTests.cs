@@ -159,25 +159,13 @@ public sealed class DocumentKeepLinesTests
         var (chain, path) = PlainKeepPath(intermediates - 1);
         if (localMargin)
         {
-            chain = chain.Replace(
-                """style:name="Intermediate" style:family="paragraph" style:parent-style-name="Child"/>""",
-                """
-                style:name="Intermediate" style:family="paragraph" style:parent-style-name="Child">
-                    <style:paragraph-properties fo:margin-left="0.2in"/>
-                </style:style>
-                """, StringComparison.Ordinal);
+            chain = WithIntermediateProperties(chain, "fo:margin-left=\"0.2in\"");
         }
         using var source = Package("""<text:p text:style-name="Deep">deep</text:p>""", "", Styles(WithBothKeeps(Named) + chain));
         using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
         var paragraph = Paragraph(Read(zip, "word/document.xml"), "deep");
-        if (localMargin)
-        {
-            Assert.Equal("1", Value(paragraph, "keepNext"));
-            Assert.Equal("1", Value(paragraph, "keepLines"));
-            return;
-        }
-
         var styles = Read(zip, "word/styles.xml");
+        if (localMargin) { AssertOnlyIntermediateOwnsLeftIndent(styles, paragraph, path); }
         AssertKeepPath(styles, paragraph, Style(styles, "Owner"), new[] { "Child" }.Concat(path));
     }
 
@@ -242,27 +230,56 @@ public sealed class DocumentKeepLinesTests
     }
 
     [Theory]
-    [InlineData(true, "fo:margin-left=\"0.2in\"", "1", "1")]
-    [InlineData(false, "fo:margin-left=\"0.2in\"", "1", "1")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SplitPaginationAndAnIntermediateLeftIndentStayIndependent(bool nextFar)
+    {
+        const string body = """<text:p text:style-name="Deep">deep</text:p>""";
+        var (chain, path) = PlainKeepPath(3);
+        chain = WithIntermediateProperties(chain, "fo:margin-left=\"0.2in\"");
+        using var source = Package(body, "", Styles(SplitKeeps(nextFar) + chain));
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var styles = Read(zip, "word/styles.xml");
+        var paragraph = Paragraph(Read(zip, "word/document.xml"), "deep");
+        AssertKeepPath(styles, paragraph, Style(styles, "Child"), path);
+        AssertOnlyIntermediateOwnsLeftIndent(styles, paragraph, path);
+    }
+
+    private static void AssertOnlyIntermediateOwnsLeftIndent(XDocument styles, XElement paragraph, IEnumerable<string> path)
+    {
+        foreach (var name in path)
+        {
+            var indent = Style(styles, name).Element(W + "pPr")?.Element(W + "ind");
+            Assert.Equal(name == "Intermediate" ? "288" : null, (string?)indent?.Attribute(W + "left"));
+        }
+        Assert.Null(paragraph.Element(W + "pPr")?.Element(W + "ind"));
+    }
+
+    [Theory]
+    [InlineData(true, "fo:margin-right=\"0.2in\"", "1", "1")]
+    [InlineData(false, "fo:margin-right=\"0.2in\"", "1", "1")]
     [InlineData(true, "fo:keep-with-next=\"auto\"", "0", "1")]
     [InlineData(false, "fo:keep-together=\"auto\"", "1", "0")]
     public async Task ALocallyFormattedSplitOwnerPathRetainsDirectPagination(
         bool nextFar, string local, string nextValue, string linesValue)
     {
         const string body = """<text:p text:style-name="Deep">deep</text:p>""";
-        var chain = DeepStyleChain.Replace(
-            """style:name="Intermediate" style:family="paragraph" style:parent-style-name="Child"/>""",
-            $"""
-            style:name="Intermediate" style:family="paragraph" style:parent-style-name="Child">
-                <style:paragraph-properties {local}/>
-            </style:style>
-            """, StringComparison.Ordinal);
+        var chain = WithIntermediateProperties(DeepStyleChain, local);
         using var source = Package(body, "", Styles(SplitKeeps(nextFar) + chain));
         using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
         var paragraph = Paragraph(Read(zip, "word/document.xml"), "deep");
         Assert.Equal(nextValue, Value(paragraph, "keepNext"));
         Assert.Equal(linesValue, Value(paragraph, "keepLines"));
     }
+
+    private static string WithIntermediateProperties(string chain, string properties) =>
+        chain.Replace(
+            """style:name="Intermediate" style:family="paragraph" style:parent-style-name="Child"/>""",
+            $"""
+            style:name="Intermediate" style:family="paragraph" style:parent-style-name="Child">
+                <style:paragraph-properties {properties}/>
+            </style:style>
+            """, StringComparison.Ordinal);
 
     private static string SplitKeeps(bool nextFar)
     {
