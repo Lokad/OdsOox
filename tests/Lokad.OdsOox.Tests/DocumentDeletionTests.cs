@@ -2054,6 +2054,16 @@ public sealed class DocumentDeletionTests
         string kind, string citation, string before, string after, string profile, bool qualifies)
         => AssertStandaloneNoteBookmark(kind, citation, before, after, profile, qualifies);
 
+    [Theory]
+    [InlineData("endnote", "i", "", " ends. ", "three-distinct", true)]
+    [InlineData("footnote", "1", "Cut ", " ends. ", "three-distinct", true)]
+    [InlineData("footnote", "1", "Cut ", " ends. ", "three-blank-second-gap", false)]
+    [InlineData("footnote", "1", "Cut ", " ends. ", "four-distinct", false)]
+    [InlineData("footnote", "1", "", "", "three-distinct", false)]
+    public Task StandaloneDeletionInASurvivingNoteKeepsThreeDistinctNamedSpansSeparatedByPlainText(
+        string kind, string citation, string before, string after, string profile, bool qualifies)
+        => AssertStandaloneNoteBookmark(kind, citation, before, after, profile, qualifies);
+
     private static async Task AssertStandaloneNoteBookmark(string kind, string citation, string before, string after,
         string profile, bool qualifies)
     {
@@ -2061,6 +2071,8 @@ public sealed class DocumentDeletionTests
         const string end = "<text:bookmark-end text:name='Saved Name'/>";
         const string namedSpan = "<text:span text:style-name='Red'>marked</text:span>";
         const string secondSpan = "<text:span text:style-name='Green'>second</text:span>";
+        const string thirdSpan = "<text:span text:style-name='Blue'>third</text:span>";
+        const string fourthSpan = "<text:span text:style-name='Amber'>fourth</text:span>";
         var (marked, covered) = profile switch
         {
             "styled" => (namedSpan, "marked"),
@@ -2072,6 +2084,10 @@ public sealed class DocumentDeletionTests
             "distinct-spans-tail-space" => (namedSpan + " and " + secondSpan + " ", "marked and second "),
             "adjacent-spans" => (namedSpan + " " + secondSpan, "marked second"),
             "three-spans" => (namedSpan + " and " + secondSpan + " then " + secondSpan, "marked and second then second"),
+            "three-distinct" => (namedSpan + " and " + secondSpan + " then " + thirdSpan, "marked and second then third"),
+            "three-blank-second-gap" => (namedSpan + " and " + secondSpan + " " + thirdSpan, "marked and second third"),
+            "four-distinct" => (namedSpan + " and " + secondSpan + " then " + thirdSpan + " and " + fourthSpan,
+                "marked and second then third and fourth"),
             _ => ("marked", "marked"),
         };
         var historical = "<text:p>" + before + start + marked + end + after + "</text:p>";
@@ -2120,12 +2136,18 @@ public sealed class DocumentDeletionTests
                 Assert.Equal("marked", styled[0].Value);
                 AssertNamedPaint(styled[0], "B62A33");
             }
-            if (profile is "distinct-spans" or "distinct-spans-tail-space")
+            if (profile is "distinct-spans" or "distinct-spans-tail-space" or "three-distinct")
             {
-                Assert.Equal(2, styled.Length);
+                Assert.Equal(profile == "three-distinct" ? 3 : 2, styled.Length);
                 Assert.Equal("second", styled[1].Value);
                 Assert.Equal(" and ", styled[1].ElementsBeforeSelf().Last().Value);
                 AssertNamedPaint(styled[1], "1C6837");
+                if (profile == "three-distinct")
+                {
+                    Assert.Equal("third", styled[2].Value);
+                    Assert.Equal(" then ", styled[2].ElementsBeforeSelf().Last().Value);
+                    AssertNamedPaint(styled[2], "2545A1");
+                }
             }
             else if (profile != "plain") { Assert.Single(styled); }
 
@@ -2458,6 +2480,8 @@ public sealed class DocumentDeletionTests
         <office:styles>
           <style:style style:name="Red" style:family="text"><style:text-properties fo:color="#b62a33"/></style:style>
           <style:style style:name="Green" style:family="text"><style:text-properties fo:color="#1c6837"/></style:style>
+          <style:style style:name="Blue" style:family="text"><style:text-properties fo:color="#2545a1"/></style:style>
+          <style:style style:name="Amber" style:family="text"><style:text-properties fo:color="#9e5801"/></style:style>
         </office:styles>
         """;
 

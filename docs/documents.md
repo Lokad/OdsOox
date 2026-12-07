@@ -950,8 +950,8 @@ pending range or keep a boundary point on acceptance. Dangling references, cross
 markers and other variable bindings need loss permission.
 
 An ordinary surviving footnote or endnote can keep one inline deletion bookmark.
-The range can enclose plain text, one named text-only span, or two distinctly named
-text-only spans separated by nonblank plain text. At one deletion edge it can also
+The range can enclose plain text or up to three distinctly named text-only spans
+separated by nonblank plain text. At one deletion edge it can also
 include plain text around one named span. An edge range requires nonblank plain deleted
 text beyond the opposite edge. Acceptance removes the range. Rejection restores it.
 
