@@ -1885,7 +1885,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (localScatter ? MatchesLocalScatterData(localData, categories, series, localScatterBlankMode)
                 : localBubble ? (xAxis?.CategoriesSeen != true || categories is not null) && MatchesLocalBubbleData(localData, categories, series)
                 : MatchesLocalData(localData, categories, series, nonnegativeValues: grouping == ChartGrouping.PercentStacked,
-                    LocalGaps(localData), onlyInteriorGapSeries: localAreaLine && grouping == ChartGrouping.Standard ? lineSeriesStart : null));
+                    LocalGaps(localData), sparsePopulatedSeries: localAreaLine && grouping == ChartGrouping.Standard ? lineSeriesStart : null));
 
         LocalGapPolicy LocalGaps(ChartLocalData data)
         {
@@ -1895,7 +1895,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             { return LocalGapPolicy.Anywhere; }
             if (localAreaLine && lineSeriesStart.HasValue)
             {
-                return grouping == ChartGrouping.Stacked ? LocalGapPolicy.AnywhereWhenPopulated : LocalGapPolicy.SingleInterior;
+                return grouping == ChartGrouping.Stacked ? LocalGapPolicy.AnywhereWhenPopulated : LocalGapPolicy.Anywhere;
             }
             return yAxis is null && explicitLocalRadarBlankMode == ChartBlankMode.Gap && HasQualifiedSparseLocalRadar(data)
                 ? LocalGapPolicy.SingleInterior : LocalGapPolicy.None;
@@ -2022,7 +2022,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         string LocalAreaDiagnostic() => lineSeriesStart.HasValue && grouping == ChartGrouping.Stacked
             ? "A chart-local stacked area and line chart requires automatic layout, two or three cumulative areas followed by one straight line, typed column-oriented local categories, labels and values, zero display for blanks, and one shared value axis that is automatic, fixed with a nonnegative minimum and automatic or explicit major spacing, with zero crossings or interior crossings on the value scale and whole category slots for a positive minimum, without series annotations. The automatic right or wide bottom legend can have no fill or outline, or a solid fill with whole-percent translucency and an opaque solid outline. Typed blanks can occur independently across the areas and line. At least one series needs a numeric value. The chart is omitted."
             : lineSeriesStart.HasValue
-            ? "A chart-local area and line chart requires automatic layout, one overlapping area followed by one straight line, typed column-oriented local categories and labels, complete area values, at most one interior blank in the line, zero display for blanks, and one shared automatic value axis, without series annotations. The automatic right or wide bottom legend can have no fill or outline, or a solid fill with whole-percent translucency and an opaque solid outline. The chart is omitted."
+            ? "A chart-local area and line chart requires automatic layout, one overlapping area followed by one straight line, typed column-oriented local categories and labels, complete area values, at least one numeric line value, typed numeric blanks in the line, zero display for blanks, and one shared automatic value axis, without series annotations. The automatic right or wide bottom legend can have no fill or outline, or a solid fill with whole-percent translucency and an opaque solid outline. The chart is omitted."
             : rowSeriesStyle is not null && grouping == ChartGrouping.PercentStacked
             ? "A chart-local area chart requires an automatic percentage-stacked plot with explicit zero handling, a fixed 20% value-axis interval and 0% format, and complete nonnegative typed row-oriented data. The chart is omitted."
             : rowSeriesStyle is not null && grouping == ChartGrouping.Stacked

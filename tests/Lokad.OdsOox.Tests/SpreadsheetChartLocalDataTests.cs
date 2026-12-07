@@ -2104,9 +2104,11 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("typed-line-blank", true)]
     [InlineData("line-zero", true)]
     [InlineData("area-blank", false)]
-    [InlineData("line-first-blank", false)]
-    [InlineData("line-last-blank", false)]
-    [InlineData("line-two-blanks", false)]
+    [InlineData("line-first-blank", true)]
+    [InlineData("line-last-blank", true)]
+    [InlineData("line-two-blanks", true)]
+    [InlineData("line-first-and-last-blank", true)]
+    [InlineData("line-empty", false)]
     [InlineData("fixed-axis", false)]
     [InlineData("legend", false)]
     [InlineData("right-legend", true)]
@@ -2175,14 +2177,19 @@ public sealed class SpreadsheetChartLocalDataTests
                 legendStyle.Remove();
             }
             if (typedLineBlank || profile is "line-zero" or "line-blank" or "area-blank"
-                or "line-first-blank" or "line-last-blank" or "line-two-blanks")
+                or "line-first-blank" or "line-last-blank" or "line-two-blanks" or "line-first-and-last-blank" or "line-empty")
             {
                 var table = Assert.Single(part.Descendants(Table + "table"));
                 var rows = table.Descendants(Table + "table-row").ToArray();
-                var point = profile switch { "line-first-blank" => 1, "line-last-blank" => 3, _ => 2 };
+                var point = profile switch { "line-first-blank" or "line-first-and-last-blank" => 1, "line-last-blank" => 3, _ => 2 };
                 var cell = rows[point].Elements(Table + "table-cell").ElementAt(profile == "area-blank" ? 1 : 2);
                 if (profile == "line-blank") { cell.ReplaceWith(new XElement(Table + "table-cell")); }
                 else { WriteNumeric(cell, profile == "line-zero" ? "0" : "NaN"); }
+                if (profile is "line-first-and-last-blank" or "line-empty")
+                {
+                    WriteNumeric(rows[3].Elements(Table + "table-cell").ElementAt(2), "NaN");
+                    if (profile == "line-empty") { WriteNumeric(rows[1].Elements(Table + "table-cell").ElementAt(2), "NaN"); }
+                }
                 if (profile == "line-two-blanks")
                 {
                     rows[^1].AddAfterSelf(new XElement(rows[^1]));
@@ -2260,20 +2267,32 @@ public sealed class SpreadsheetChartLocalDataTests
             }
             else { Assert.Empty(chart.Descendants(C + "legend")); }
             Assert.Equal("zero", (string?)Assert.Single(chart.Descendants(C + "dispBlanksAs")).Attribute("val"));
-            Assert.Equal(new[] { "Q1", "Edited quarter", "Q3" }, Points(areaSeries, "strLit"));
-            Assert.Equal(new[] { "Q1", "Edited quarter", "Q3" }, Points(lineSeries, "strLit"));
-            Assert.Equal(new[] { "10", "72", "15" }, Points(areaSeries, "numLit"));
+            var fourPoints = profile == "line-two-blanks";
+            string[] categories = fourPoints ? ["Q1", "Edited quarter", "Q3", "Q3"] : ["Q1", "Edited quarter", "Q3"];
+            Assert.Equal(categories, Points(areaSeries, "strLit"));
+            Assert.Equal(categories, Points(lineSeries, "strLit"));
+            Assert.Equal(fourPoints ? ["10", "72", "15", "15"] : new[] { "10", "72", "15" }, Points(areaSeries, "numLit"));
             var expected = profile switch
             {
-                "typed-line-blank" or "typed-line-blank-right-legend" => new[] { "8", "14" },
+                "typed-line-blank" or "typed-line-blank-right-legend" or "line-two-blanks" => new[] { "8", "14" },
+                "line-first-blank" => new[] { "13", "14" },
+                "line-last-blank" => new[] { "8", "13" },
+                "line-first-and-last-blank" => new[] { "13" },
                 "line-zero" => new[] { "8", "0", "14" },
                 _ => new[] { "8", "13", "14" }
             };
             Assert.Equal(expected, Points(lineSeries, "numLit"));
             var literals = Assert.Single(lineSeries.Descendants(C + "numLit"));
-            Assert.Equal("3", (string?)Assert.Single(literals.Elements(C + "ptCount")).Attribute("val"));
-            Assert.Equal(typedLineBlank ? new[] { "0", "2" } : new[] { "0", "1", "2" },
-                literals.Elements(C + "pt").Select(point => (string?)point.Attribute("idx")));
+            Assert.Equal(fourPoints ? "4" : "3", (string?)Assert.Single(literals.Elements(C + "ptCount")).Attribute("val"));
+            var indices = profile switch
+            {
+                "line-first-blank" => new[] { "1", "2" },
+                "line-last-blank" => new[] { "0", "1" },
+                "line-two-blanks" => new[] { "0", "3" },
+                "line-first-and-last-blank" => new[] { "1" },
+                _ => typedLineBlank ? new[] { "0", "2" } : new[] { "0", "1", "2" }
+            };
+            Assert.Equal(indices, literals.Elements(C + "pt").Select(point => (string?)point.Attribute("idx")));
         }
         else
         {
