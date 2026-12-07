@@ -2246,28 +2246,45 @@ public sealed class DocumentDeletionTests
 
     [Fact]
     public Task QualifiedNoteHistoryUsesNamedParagraphPaintWithoutLiftingIdenticalDirectPaint()
-        => AssertQualifiedNoteParagraphPaint("55%", "45000");
+        => AssertQualifiedNoteParagraphPaint("55%", "45000", 0);
 
     [Theory]
     [InlineData("100%", "0")]
     [InlineData("0%", "100000")]
     public Task QualifiedNoteHistoryKeepsNamedParagraphOpacityEndpoints(string sourceOpacity, string ooXmlAlpha)
-        => AssertQualifiedNoteParagraphPaint(sourceOpacity, ooXmlAlpha);
+        => AssertQualifiedNoteParagraphPaint(sourceOpacity, ooXmlAlpha, 0);
 
     [Fact]
     public Task QualifiedNoteHistoryKeepsNamedParagraphColorWithUnspecifiedOpacity()
-        => AssertQualifiedNoteParagraphPaint(null, null);
+        => AssertQualifiedNoteParagraphPaint(null, null, 0);
 
-    private static async Task AssertQualifiedNoteParagraphPaint(string? sourceOpacity, string? ooXmlAlpha)
+    [Theory]
+    [InlineData(null, null, 1)]
+    [InlineData("55%", "45000", 2)]
+    public Task QualifiedNoteHistoryKeepsPaintOnTheNamedParagraphAncestor(string? sourceOpacity, string? ooXmlAlpha, int inheritedLevels)
+        => AssertQualifiedNoteParagraphPaint(sourceOpacity, ooXmlAlpha, inheritedLevels);
+
+    private static async Task AssertQualifiedNoteParagraphPaint(string? sourceOpacity, string? ooXmlAlpha, int inheritedLevels)
     {
         const string extension = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
         XNamespace wordPaint = "http://schemas.microsoft.com/office/word/2010/wordml";
         var opacityAttribute = sourceOpacity is null ? "" : $" loext:opacity=\"{sourceOpacity}\"";
+        var paintOwner = inheritedLevels == 0 ? "TintedNote" : "PaintOwner";
+        var descendants = inheritedLevels switch
+        {
+            1 => """<style:style style:name="TintedNote" style:family="paragraph" style:parent-style-name="PaintOwner"/>""",
+            2 => """
+                <style:style style:name="PaintBridge" style:family="paragraph" style:parent-style-name="PaintOwner"/>
+                <style:style style:name="TintedNote" style:family="paragraph" style:parent-style-name="PaintBridge"/>
+                """,
+            _ => ""
+        };
         var paragraphStyle = $"""
             <office:styles xmlns:loext="{extension}">
-                <style:style style:name="TintedNote" style:family="paragraph">
+                <style:style style:name="{paintOwner}" style:family="paragraph">
                     <style:text-properties fo:color="#9e184d"{opacityAttribute}/>
                 </style:style>
+                {descendants}
                 <style:style style:name="Emphasis" style:family="text">
                     <style:text-properties fo:font-style="italic"/>
                 </style:style>
@@ -2297,8 +2314,16 @@ public sealed class DocumentDeletionTests
             Assert.Single(deletion.Elements(W + "bookmarkEnd"));
             var paragraphStyleId = (string?)deletion.Parent?.Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val");
             Assert.NotNull(paragraphStyleId);
-            var owner = Assert.Single(Read(zip, "word/styles.xml").Descendants(W + "style"),
-                style => (string?)style.Attribute(W + "styleId") == paragraphStyleId);
+            var definitions = Read(zip, "word/styles.xml").Descendants(W + "style").ToArray();
+            var owner = FindStyle(paragraphStyleId);
+            for (var level = 0; level < inheritedLevels; level++)
+            {
+                var properties = owner.Element(W + "rPr");
+                Assert.Null(properties?.Element(W + "color"));
+                Assert.Null(properties?.Element(wordPaint + "textFill"));
+                owner = FindStyle((string?)owner.Element(W + "basedOn")?.Attribute(W + "val"));
+            }
+            Assert.Equal(paintOwner, (string?)owner.Element(W + "name")?.Attribute(W + "val"));
             AssertPaint(Assert.IsType<XElement>(owner.Element(W + "rPr")));
             AssertPaint(RunProperties(note, "t", "Same paint"));
             foreach (var properties in new[]
@@ -2312,6 +2337,12 @@ public sealed class DocumentDeletionTests
                 Assert.Null(properties.Element(wordPaint + "textFill"));
             }
             Assert.NotNull(RunProperties(deletion, "delText", "italic").Element(W + "rStyle"));
+
+            XElement FindStyle(string? id)
+            {
+                Assert.NotNull(id);
+                return Assert.Single(definitions, style => (string?)style.Attribute(W + "styleId") == id);
+            }
         });
 
         void AssertPaint(XElement properties)

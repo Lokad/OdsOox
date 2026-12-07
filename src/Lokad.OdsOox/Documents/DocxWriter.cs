@@ -271,6 +271,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     }
                     if (inheritsPaginationLatinSize && lineNumbers?.UsesDormantBase(definition) != true)
                     { styleRun = styleRun with { Size = null }; }
+                    if (definition.UsesInheritedNoteParagraphPaint)
+                    { styleRun = styleRun with { Color = null, AutomaticColor = null, Opacity = null }; }
                     await WriteStyleRunPropertiesAsync(writer, styleRun).ConfigureAwait(false);
                 }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);

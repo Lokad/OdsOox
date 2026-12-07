@@ -322,6 +322,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool NamedKeepPathHasLeftIndent { get; set; }
     public bool UsesNamedKeepPathIndents { get; set; }
     public bool UsesInheritedPaginationLatinSize { get; set; }
+    public bool UsesInheritedNoteParagraphPaint { get; set; }
     public bool UsesInheritedNamedGridSnap { get; set; }
     public TextStyleDefinition? NamedAlignmentOwner { get; set; }
     public bool HasPlainNamedRightAlignmentChain { get; set; }
@@ -1080,6 +1081,30 @@ internal sealed class TextStyles : IDisposable
             }
             return false;
         }
+    }
+
+    public WordRunFormat? UseNamedNoteParagraphPaint(TextStyleDefinition definition, WordRunFormat sourceFont)
+    {
+        if (definition.Patch.Run is { Color: not null } ownPaint) { return ownPaint; }
+
+        var owner = definition;
+        while (owner.Patch == WordStyleFormat.Empty && !owner.FontAliases.Any && FindNamed(true, owner.Parent) is { } parent)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            owner = parent;
+        }
+        var paint = owner.Patch.Run;
+        if (owner == definition || paint.Color is null || owner.FontAliases.Any
+            || owner.Patch != WordStyleFormat.Empty with { Run = new() { Color = paint.Color, Opacity = paint.Opacity } }
+            || (sourceFont.Color, sourceFont.Opacity) != (paint.Color, paint.Opacity)
+            || sourceFont is not { AutomaticColor: not true, Outline: not true, Relief: null or WordFontRelief.None, Shadow: null })
+        { return null; }
+
+        // Every native basedOn link must leave paint at the same authored owner.
+        for (var item = definition; item != owner && item is not null && !item.UsesInheritedNoteParagraphPaint;
+            item = FindNamed(true, item.Parent))
+        { item.UsesInheritedNoteParagraphPaint = true; }
+        return paint;
     }
 
     public bool UseNamedNoteEmphasis(TextStyleDefinition? definition, WordRunFormat format)
