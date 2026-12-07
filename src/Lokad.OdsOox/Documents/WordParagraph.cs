@@ -13,7 +13,7 @@ internal sealed partial class WordParagraph : IDisposable
     private readonly TextCombinationIds combinationIds;
     private readonly IMemoryReservation reservation;
     private readonly StringBuilder buffer;
-    private readonly List<(int Depth, WordRunFormat Font, string? Style, WordHyperlink? Link, bool InheritNamedPaint)> frames = [];
+    private readonly List<(int Depth, WordRunFormat Font, string? Style, WordHyperlink? Link, int? NamedPaintOpacity)> frames = [];
     private readonly List<(DocumentBookmark? Bookmark, bool End, WordHyperlink? Link, WordDrawingFrame? Drawing, (int Id, bool Range)? Comment, RevisionSource? Revision, Func<RawSpaceState, Task>? History)> markers = [];
     private readonly IMemoryBudget budget;
     private readonly DocumentRevisions? revisions;
@@ -29,7 +29,7 @@ internal sealed partial class WordParagraph : IDisposable
     private string? style;
     private WordRunFormat? bufferedFont;
     private bool useNamedEmphasis;
-    private bool inheritNamedPaint;
+    private int? namedPaintOpacity;
     private bool useNamedBodyFace;
     private bool useNamedParagraphFace;
     private bool useNamedParagraphLatinSize;
@@ -78,9 +78,9 @@ internal sealed partial class WordParagraph : IDisposable
     }
 
     public void Enter(int depth, WordRunFormat patch, string? id)
-        => Enter(depth, patch, id, false);
+        => Enter(depth, patch, id, null);
 
-    public void Enter(int depth, WordRunFormat patch, string? id, bool inheritsPaint)
+    public void Enter(int depth, WordRunFormat patch, string? id, int? paintOpacity)
     {
         if (frames.Count == frames.Capacity)
         {
@@ -88,8 +88,8 @@ internal sealed partial class WordParagraph : IDisposable
             Admit(capacity, markers.Capacity);
             frames.Capacity = capacity;
         }
-        frames.Add((depth, font, style, link, inheritNamedPaint));
-        inheritNamedPaint = inheritsPaint;
+        frames.Add((depth, font, style, link, namedPaintOpacity));
+        namedPaintOpacity = paintOpacity;
         if (patch.Combination.Mode == TextCombinationMode.Letters)
         { patch = patch with { Combination = patch.Combination with { LetterScope = ++nextLetterScope } }; }
         font = font.Overlay(patch);
@@ -102,7 +102,7 @@ internal sealed partial class WordParagraph : IDisposable
         font = frames[^1].Font;
         style = frames[^1].Style;
         link = frames[^1].Link;
-        inheritNamedPaint = frames[^1].InheritNamedPaint;
+        namedPaintOpacity = frames[^1].NamedPaintOpacity;
         frames.RemoveAt(frames.Count - 1);
     }
 
@@ -1175,8 +1175,9 @@ internal sealed partial class WordParagraph : IDisposable
         get
         {
             var effective = (style is null ? paragraphDefault : textDefault).Overlay(font);
-            return bindStyles && inheritNamedPaint && effective is
-                { AutomaticColor: not true, Opacity: null or 100000, Outline: not true, Relief: null or WordFontRelief.None, Shadow: null }
+            // Paragraph opacity still applies when the named color has no matching opacity.
+            return bindStyles && namedPaintOpacity is > 0 && namedPaintOpacity == (effective.Opacity ?? 100000)
+                && effective is { AutomaticColor: not true, Outline: not true, Relief: null or WordFontRelief.None, Shadow: null }
                 ? effective with { Color = null, AutomaticColor = null, Opacity = null }
                 : effective;
         }

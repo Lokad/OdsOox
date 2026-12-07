@@ -1351,8 +1351,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 { await ReadChangeMarkerAsync(xml, writer, paragraph, continuation, leading, wrappedDeletion).ConfigureAwait(false); }
                 else if (xml.Is(OdfPackage.Text, "span"))
                 {
-                    var (run, id) = ReadInlineStyle(xml, historicalNoteBookmark, out var inheritNamedPaint);
-                    paragraph.Enter(reader.Depth, run, id, inheritNamedPaint);
+                    var (run, id) = ReadInlineStyle(xml, historicalNoteBookmark, out var namedPaintOpacity);
+                    paragraph.Enter(reader.Depth, run, id, namedPaintOpacity);
                     if (reader.IsEmptyElement) { paragraph.Exit(reader.Depth); }
                 }
                 else if (xml.Is(OdfPackage.Text, "s"))
@@ -1517,12 +1517,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     private (WordRunFormat Run, string? Style) ReadInlineStyle(XmlPart xml)
         => ReadInlineStyle(xml, false, out _);
 
-    private (WordRunFormat Run, string? Style) ReadInlineStyle(XmlPart xml, bool historicalNoteBookmark, out bool inheritNamedPaint)
+    private (WordRunFormat Run, string? Style) ReadInlineStyle(XmlPart xml, bool historicalNoteBookmark, out int? namedPaintOpacity)
     {
         var style = styles.Find(false, xml.Reader.GetAttribute("style-name", OdfPackage.Text), stylesDocument);
         xml.CheckAttributes((OdfPackage.Text, "style-name"));
-        inheritNamedPaint = historicalNoteBookmark
-            && style is { Key.Scope: TextStyleScope.Named, Parent: null, Patch.Run.Color: not null };
+        namedPaintOpacity = historicalNoteBookmark
+            && style is { Key.Scope: TextStyleScope.Named, Parent: null, Patch.Run.Color: not null }
+            ? style.Patch.Run.Opacity ?? 100000 : null;
         return (style is null ? WordStyleFormat.Empty.Run : styles.Format(style).Run, style?.Id);
     }
 

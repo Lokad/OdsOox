@@ -2181,6 +2181,61 @@ public sealed class DocumentDeletionTests
                 .Parent?.Element(W + "rPr"));
     }
 
+    [Theory]
+    [InlineData("55%", null)]
+    [InlineData(null, "18000")]
+    [InlineData("0%", "100000")]
+    public async Task QualifiedDeletedNotePaintFollowsItsNamedOpacityOnlyWhenItOwnsTheEffectivePaint(
+        string? namedOpacity, string? directTransparency)
+    {
+        const string extension = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
+        XNamespace wordPaint = "http://schemas.microsoft.com/office/word/2010/wordml";
+        var opacity = namedOpacity is null ? "" : $" loext:opacity='{namedOpacity}'";
+        var styles = $"""
+            <office:styles xmlns:loext="{extension}">
+                <style:style style:name="TintedNote" style:family="paragraph">
+                    <style:text-properties fo:color="#3d2631" loext:opacity="82%"/>
+                </style:style>
+                <style:style style:name="Paint" style:family="text">
+                    <style:text-properties fo:color="#9e184d"{opacity}/>
+                </style:style>
+            </office:styles>
+            """;
+        const string deleted = """
+            <text:p text:style-name="TintedNote">prior <text:bookmark-start text:name="Saved Name"/><text:span text:style-name="Paint">marked</text:span><text:bookmark-end text:name="Saved Name"/> after</text:p>
+            """;
+        const string current = """
+            <text:p text:style-name="TintedNote">Before <text:change text:change-id="d"/> after</text:p>
+            """;
+        var body = "<text:p>Call" + TextDocumentNoteTests.Note("footnote", "1", current, "") + " tail.</text:p>";
+        using var source = Package(Content(body, Deletion(deleted), null), "", styles);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(source,
+            UnsupportedContentHandling.Strict, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var note = Read(zip, "word/footnotes.xml");
+            var deletion = Assert.Single(note.Descendants(W + "del"));
+            Assert.Single(deletion.Elements(W + "bookmarkStart"));
+            Assert.Single(deletion.Elements(W + "bookmarkEnd"));
+            var run = Assert.Single(deletion.Descendants(W + "delText"), item => item.Value == "marked").Parent;
+            var properties = Assert.IsType<XElement>(run?.Element(W + "rPr"));
+            var styleId = (string?)properties.Element(W + "rStyle")?.Attribute(W + "val");
+            var definitions = Read(zip, "word/styles.xml");
+            var style = Assert.Single(definitions.Descendants(W + "style"), item => (string?)item.Attribute(W + "styleId") == styleId);
+            var owner = Assert.IsType<XElement>(style.Element(W + "rPr"));
+            Assert.Equal("9E184D", (string?)owner.Element(W + "color")?.Attribute(W + "val"));
+            var alpha = properties.Descendants(wordPaint + "alpha").SingleOrDefault();
+            Assert.Equal(directTransparency, (string?)alpha?.Attribute(wordPaint + "val"));
+            Assert.Equal(directTransparency is null ? null : "9E184D", (string?)properties.Element(W + "color")?.Attribute(W + "val"));
+            if (namedOpacity == "55%")
+            {
+                Assert.Null(properties.Element(wordPaint + "textFill"));
+                Assert.Equal("45000", (string?)Assert.Single(owner.Descendants(wordPaint + "alpha")).Attribute(wordPaint + "val"));
+            }
+        });
+    }
+
     [Fact]
     public async Task BookmarkInAnUnqualifiedNestedDeletionKeepsTheDiagnosedFallback()
     {
