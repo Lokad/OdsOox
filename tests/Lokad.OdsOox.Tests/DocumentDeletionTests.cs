@@ -2343,23 +2343,84 @@ public sealed class DocumentDeletionTests
             var marks = deletion.Elements().Where(x => x.Name == W + "bookmarkStart" || x.Name == W + "bookmarkEnd").ToArray();
             var rangeCount = thirdText.Length == 0 ? 3 : 4;
             Assert.Equal(2 * rangeCount, marks.Length);
-            Assert.Equal(rangeCount, marks.Where(x => x.Name == W + "bookmarkStart").Select(Id).Distinct().Count());
-            AssertRange(marks[0], marks[^1], "Outer", outerText);
-            AssertRange(marks[1], marks[2], "First", firstText);
-            AssertRange(marks[3], marks[4], "Second", secondText);
-            if (rangeCount == 4) { AssertRange(marks[5], marks[6], "Third", thirdText); }
+            Assert.Equal(rangeCount, marks.Where(x => x.Name == W + "bookmarkStart").Select(NoteDeletionBookmarkId).Distinct().Count());
+            AssertNoteDeletionBookmarkRange(marks[0], marks[^1], "Outer", outerText);
+            AssertNoteDeletionBookmarkRange(marks[1], marks[2], "First", firstText);
+            AssertNoteDeletionBookmarkRange(marks[3], marks[4], "Second", secondText);
+            if (rangeCount == 4) { AssertNoteDeletionBookmarkRange(marks[5], marks[6], "Third", thirdText); }
         });
 
         static string Span(string owner, string text) => $"<text:span text:style-name='{owner}'>{text}</text:span>";
-        static string Id(XElement element) => Assert.IsType<XAttribute>(element.Attribute(W + "id")).Value;
-        static void AssertRange(XElement start, XElement end, string name, string text)
+    }
+
+    [Theory]
+    [InlineData("footnote", "1", "separated", true)]
+    [InlineData("endnote", "i", "reversed", true)]
+    [InlineData("footnote", "1", "touching", false)]
+    [InlineData("endnote", "i", "styled-outer-margin", false)]
+    [InlineData("footnote", "1", "styled-middle-margin", false)]
+    [InlineData("endnote", "i", "missing-middle-margin", false)]
+    [InlineData("footnote", "1", "third-grandchild", false)]
+    public async Task StandaloneNoteDeletionRetainsTwoSeparatedGrandchildBookmarks(
+        string kind, string citation, string profile, bool qualifies)
+    {
+        const string firstText = "scarlet middle olive";
+        const string secondText = "azure around amber";
+        var first = BookmarkRange("First", "<text:span text:style-name='Red'>scarlet</text:span> middle olive");
+        var second = BookmarkRange("Second", "<text:span text:style-name='Blue'>azure</text:span> around amber");
+        if (profile == "reversed") { (first, second) = (second, first); }
+        var gap = profile == "touching" ? "" : " connects ";
+        var deepExtra = profile == "third-grandchild" ? " beyond " + BookmarkRange("Extra", "extra") : "";
+        var middleEnd = profile == "missing-middle-margin" ? "" : " close";
+        var middleMarkup = profile == "styled-middle-margin"
+            ? "<text:span text:style-name='Green'>inside </text:span>" : "inside ";
+        var outerMarkup = profile == "styled-outer-margin"
+            ? "<text:span text:style-name='Green'>prefix </text:span>" : "prefix ";
+        var middle = BookmarkRange("Middle", middleMarkup + first + gap + second + deepExtra + middleEnd);
+        var historical = "<text:p>Cut " + BookmarkRange("Outer", outerMarkup + middle + " suffix") + " end.</text:p>";
+        if (!qualifies)
         {
-            Assert.Equal(W + "bookmarkStart", start.Name);
-            Assert.Equal(W + "bookmarkEnd", end.Name);
-            Assert.Equal(name, (string?)start.Attribute(W + "name"));
-            Assert.Equal(Id(start), Id(end));
-            Assert.Equal(text, string.Concat(start.ElementsAfterSelf().TakeWhile(element => element != end).Select(element => element.Value)));
+            using var strict = StandaloneNoteBookmarkSource(kind, citation, SpacedDeletionAnchor, historical);
+            await AssertStandaloneNoteBookmarkRefusal(strict);
         }
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var source = StandaloneNoteBookmarkSource(kind, citation, SpacedDeletionAnchor, historical);
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(source,
+            qualifies ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var note = Read(zip, "word/" + kind + "s.xml");
+            var reversed = profile == "reversed";
+            var middleText = "inside " + (reversed ? secondText : firstText) + gap + (reversed ? firstText : secondText)
+                + (deepExtra.Length == 0 ? "" : " beyond extra") + middleEnd;
+            var outerText = "prefix " + middleText + " suffix";
+            AssertStandaloneNoteDeletionText(note, "Cut " + outerText + " end.");
+            if (!qualifies)
+            {
+                AssertStandaloneNoteBookmarkOmission(note, sink, deepExtra.Length == 0 ? 8 : 10);
+                return;
+            }
+            Assert.Empty(sink.Diagnostics);
+            var deletion = Assert.Single(note.Descendants(W + "del"));
+            var marks = deletion.Elements().Where(x => x.Name == W + "bookmarkStart" || x.Name == W + "bookmarkEnd").ToArray();
+            Assert.Equal(8, marks.Length);
+            Assert.Equal(4, marks.Where(x => x.Name == W + "bookmarkStart").Select(NoteDeletionBookmarkId).Distinct().Count());
+            AssertNoteDeletionBookmarkRange(marks[0], marks[7], "Outer", outerText);
+            AssertNoteDeletionBookmarkRange(marks[1], marks[6], "Middle", middleText);
+            AssertNoteDeletionBookmarkRange(marks[2], marks[3], reversed ? "Second" : "First", reversed ? secondText : firstText);
+            AssertNoteDeletionBookmarkRange(marks[4], marks[5], reversed ? "First" : "Second", reversed ? firstText : secondText);
+        });
+    }
+
+    private static string NoteDeletionBookmarkId(XElement element) => Assert.IsType<XAttribute>(element.Attribute(W + "id")).Value;
+
+    private static void AssertNoteDeletionBookmarkRange(XElement start, XElement end, string name, string text)
+    {
+        Assert.Equal(W + "bookmarkStart", start.Name);
+        Assert.Equal(W + "bookmarkEnd", end.Name);
+        Assert.Equal(name, (string?)start.Attribute(W + "name"));
+        Assert.Equal(NoteDeletionBookmarkId(start), NoteDeletionBookmarkId(end));
+        Assert.Equal(text, string.Concat(start.ElementsAfterSelf().TakeWhile(element => element != end).Select(element => element.Value)));
     }
 
     private static async Task AssertStandaloneNoteBookmark(string kind, string citation, string before, string after,

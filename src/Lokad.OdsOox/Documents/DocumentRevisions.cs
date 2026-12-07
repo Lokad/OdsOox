@@ -1179,9 +1179,12 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         var depth = reader.Depth;
         DocumentBookmark? range = null;
         DocumentBookmark? nestedRange = null;
+        DocumentBookmark? grandchild = null;
         const int maximumInnerRanges = 3;
+        const int requiredGrandchildren = 2;
         var hasNestedRange = false;
         var innerRanges = 0;
+        var grandchildren = 0;
         var plainBeforeFirstInner = false;
         var hasSpanSinceBookmark = false;
         var hasClosedRange = false;
@@ -1228,9 +1231,18 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                 {
                     if (xml.Is(OdfPackage.Text, "bookmark-start"))
                     {
-                        if (range is not null)
+                        if (nestedRange is not null)
                         {
-                            if (!leadingText || !text || nestedRange is not null) { return false; }
+                            // A deeper branch needs a single outer and middle range with plain margins and a plain gap.
+                            if (hasClosedRange || innerRanges != 1 || !plainBeforeFirstInner || !text || hasSpanSinceBookmark
+                                || grandchild is not null || grandchildren == requiredGrandchildren)
+                            { return false; }
+                            grandchild = bookmark;
+                            grandchildren++;
+                        }
+                        else if (range is not null)
+                        {
+                            if (!leadingText || !text || grandchildren != 0) { return false; }
                             if (innerRanges != 0)
                             {
                                 // Siblings need a single outer range and plain margins and separators.
@@ -1246,7 +1258,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         {
                             if (hasClosedRange)
                             {
-                                if (!text || requiresOneEdge || innerRanges > 1) { return false; }
+                                if (!text || requiresOneEdge || innerRanges > 1 || grandchildren != 0) { return false; }
                                 hasMultipleRanges = true;
                             }
                             else { leadingText = text; }
@@ -1257,14 +1269,22 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                     }
                     else if (text && xml.Is(OdfPackage.Text, "bookmark-end"))
                     {
-                        if (nestedRange is not null)
+                        if (grandchild is not null)
                         {
-                            if (nestedRange != bookmark) { return false; }
+                            if (grandchild != bookmark) { return false; }
+                            grandchild = null;
+                        }
+                        else if (nestedRange is not null)
+                        {
+                            if (nestedRange != bookmark
+                                || grandchildren != 0 && (grandchildren != requiredGrandchildren || hasSpanSinceBookmark))
+                            { return false; }
                             nestedRange = null;
                         }
                         else
                         {
-                            if (range != bookmark || !hasMultipleSpans && blankAfterSpan || innerRanges > 1 && hasSpanSinceBookmark)
+                            if (range != bookmark || !hasMultipleSpans && blankAfterSpan
+                                || (innerRanges > 1 || grandchildren != 0) && hasSpanSinceBookmark)
                             { return false; }
                             requiresOneEdge = !hasMultipleSpans && (plainBeforeSpan || plainAfterSpan);
                             if ((hasMultipleRanges || hasNestedRange) && requiresOneEdge) { return false; }
