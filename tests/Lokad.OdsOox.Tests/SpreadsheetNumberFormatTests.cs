@@ -1080,12 +1080,12 @@ public sealed class SpreadsheetNumberFormatTests
         string? expected, (string? Positive, string? Negative, string? PositiveTail) spacing, bool trailingCurrency, string? displayLoss)
         => AssertCurrencySignPair(language, country, unit, precision, positiveGrouped, negativeGrouped,
             positiveCountry, positiveSymbol, negativeLanguage, negativeCountry, negativeSymbol, red,
-            expected, spacing, trailingCurrency, displayLoss, (true, true), parenthesizedNegative: true);
+            expected, spacing, trailingCurrency, displayLoss, (true, true), ("(", ")"));
 
     private static async Task AssertCurrencySignPair(string language, string country, string unit, string precision, bool positiveGrouped,
         bool negativeGrouped, string positiveCountry, string positiveSymbol, string negativeLanguage, string negativeCountry, string negativeSymbol, bool red,
         string? expected, (string? Positive, string? Negative, string? PositiveTail) spacing, bool trailingCurrency, string? displayLoss,
-        (bool PositiveNamed, bool NegativeNamed) scopes, bool parenthesizedNegative)
+        (bool PositiveNamed, bool NegativeNamed) scopes, (string? Prefix, string? Suffix) negativeAffixes)
     {
         const string unsupported = "Conditional, colored or extended number-format properties are not implemented.";
         string Number(bool grouped) => $"""<number:number number:decimal-places="{precision}" number:grouping="{(grouped ? "true" : "false")}"/>""";
@@ -1102,13 +1102,12 @@ public sealed class SpreadsheetNumberFormatTests
               {Amount(positiveGrouped, language, positiveCountry, positiveSymbol, spacing.Positive)}{spacing.PositiveTail}
             </number:currency-style>
             """;
-        var open = parenthesizedNegative ? "<number:text>(</number:text>" : "";
-        var close = parenthesizedNegative ? "<number:text>)</number:text>" : "";
+        static string Affix(string? text) => text is null ? "" : $"<number:text>{text}</number:text>";
         var negative = $"""
             <number:currency-style style:name="Negative" number:language="{language}" number:country="{country}">
-              {paint}{open}
+              {paint}{Affix(negativeAffixes.Prefix)}
               {Amount(negativeGrouped, negativeLanguage, negativeCountry, negativeSymbol, spacing.Negative)}
-              {close}
+              {Affix(negativeAffixes.Suffix)}
               <style:map style:condition="value()&gt;=0" style:apply-style-name="Nonnegative"/>
             </number:currency-style>
             """;
@@ -1190,7 +1189,7 @@ public sealed class SpreadsheetNumberFormatTests
         var amount = "[$Rp-421]" + (grouped ? "#,##0" : "0");
         var expected = $"{amount};[RED]\\({amount}\\)";
         return AssertCurrencySignPair("id", "ID", "IDR", "0", grouped, grouped, "ID", "Rp", "id", "ID", "Rp", true,
-            sameScope ? expected : null, (null, null, null), false, sameScope && grouped ? RupiahGroupingLoss : null, (!sameScope, false), parenthesizedNegative: true);
+            sameScope ? expected : null, (null, null, null), false, sameScope && grouped ? RupiahGroupingLoss : null, (!sameScope, false), ("(", ")"));
     }
 
     [Theory]
@@ -1212,7 +1211,37 @@ public sealed class SpreadsheetNumberFormatTests
         return AssertCurrencySignPair("es", "CL", "CLP", precision, positiveGrouped, negativeGrouped, "CL", "$",
             negativeLanguage, negativeCountry, "$", red, qualified ? $"{unit}{mask};[RED]{unit}\" -\"{mask}" : null,
             (null, negativeText, null), false, qualified && positiveGrouped ? groupingLoss : null,
-            (positiveNamed, negativeNamed), parenthesizedNegative: false);
+            (positiveNamed, negativeNamed), (null, null));
+    }
+
+    [Theory]
+    [InlineData(false, false, "tr", "TR", "0", true, "-", true, true, true)]
+    [InlineData(true, true, "tr", "TR", "0", true, "-", false, false, true)]
+    [InlineData(false, false, "tr", "TR", "2", true, "-", true, true, true)]
+    [InlineData(true, true, "tr", "TR", "2", true, "-", false, false, true)]
+    [InlineData(true, false, "tr", "TR", "2", true, "-", true, true, false)]
+    [InlineData(false, false, "en", "US", "0", true, "-", true, true, false)]
+    [InlineData(false, false, "tr", "TR", "3", true, "-", true, true, false)]
+    [InlineData(true, true, "tr", "TR", "2", false, "-", false, false, false)]
+    [InlineData(false, false, "tr", "TR", "0", true, " - ", true, true, false)]
+    [InlineData(true, true, "tr", "TR", "0", true, "-", true, false, false)]
+    public Task TurkishLiraKeepsMatchedSignsAndDiagnosesEditorSeparators(bool positiveGrouped,
+        bool negativeGrouped, string negativeLanguage, string negativeCountry, string precision,
+        bool red, string negativePrefix, bool positiveNamed, bool negativeNamed, bool qualified)
+    {
+        const string unit = "[$₺-41F]";
+        var mask = (positiveGrouped ? "#,##0" : "0") + (precision == "2" ? ".00" : "");
+        var separator = qualified ? (positiveGrouped, precision) switch
+        {
+            (true, "0") => "grouping separator",
+            (false, "2") => "decimal separator",
+            (true, "2") => "grouping and decimal separators",
+            _ => null
+        } : null;
+        return AssertCurrencySignPair("tr", "TR", "TRY", precision, positiveGrouped, negativeGrouped, "TR", "₺",
+            negativeLanguage, negativeCountry, "₺", red, qualified ? $"{unit}{mask};[RED]\\-{unit}{mask}" : null,
+            (null, null, null), false, separator is null ? null : $"Spreadsheet editors can use their configured {separator} in this Turkish lira sign picture.",
+            (positiveNamed, negativeNamed), (negativePrefix, null));
     }
 
     [Theory]

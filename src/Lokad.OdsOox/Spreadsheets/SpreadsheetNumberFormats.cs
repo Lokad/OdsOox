@@ -188,7 +188,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             if (sign.NonnegativeStyle is not { } target) { continue; }
             var reference = new NumberStyleReference(sign.Part == "styles.xml", target);
             var sameScopeCurrency = (definition.Kind, sign.LocaleId)
-                is (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale or OdsNumberStyleReader.ChileanSpanishLocale);
+                is (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale or OdsNumberStyleReader.ChileanSpanishLocale or OdsNumberStyleReader.TurkishLocale);
             var nonnegativeDefinition = sameScopeCurrency ? definitions.GetValueOrDefault(new(key.Scope, target)) : FindDefinition(reference);
             if (nonnegativeDefinition is not { Sign: { NonnegativeStyle: null, Section: NumberSignSection.None or NumberSignSection.Positive, Sections: null } nonnegative } partner
                 || nonnegative.ExplicitPercentSign || partner.Kind != definition.Kind || nonnegative.LocaleId != sign.LocaleId
@@ -213,6 +213,12 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                     "Spreadsheet editors can use their configured grouping separator in this Indonesian rupiah sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.ChileanSpanishLocale, "#,##0") =>
                     "Spreadsheet editors can use their configured grouping separator in this Chilean peso sign picture.",
+                (NumberFormatKind.Currency, OdsNumberStyleReader.TurkishLocale, "#,##0") =>
+                    "Spreadsheet editors can use their configured grouping separator in this Turkish lira sign picture.",
+                (NumberFormatKind.Currency, OdsNumberStyleReader.TurkishLocale, "0.00") =>
+                    "Spreadsheet editors can use their configured decimal separator in this Turkish lira sign picture.",
+                (NumberFormatKind.Currency, OdsNumberStyleReader.TurkishLocale, "#,##0.00") =>
+                    "Spreadsheet editors can use their configured grouping and decimal separators in this Turkish lira sign picture.",
                 _ => FractionSignDisplayLoss(sign.LocaleId, sign.Mask)
             };
             if ((definition.Kind, sign.LocaleId, sign.Mask) is (NumberFormatKind.Currency, OdsNumberStyleReader.SwissGermanLocale, "#,##0.00"))
@@ -259,6 +265,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 (NumberFormatKind.Currency, OdsNumberStyleReader.IrishEnglishLocale) => ("[$€-1809]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale) => ("[$Rp-421]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.ChileanSpanishLocale) => ("[$$-340A]", ""),
+                (NumberFormatKind.Currency, OdsNumberStyleReader.TurkishLocale) => ("[$₺-41F]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.FrenchLocale) => ("", FrenchEuroUnit),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.SwedishLocale) => ("", SwedishKronaUnit),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.GermanLocale) => ("", "\\ [$€-407]"),
@@ -273,14 +280,16 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             var positiveBody = differentMasks ? nonnegative.Mask + trailingUnit : hasParenthesisReserve ? body + "_)" : body;
             var positiveColor = nonnegative.Color.Token();
             var negativeColor = sign.Color.Token();
-            // The explicit negative section suppresses Excel's automatic minus before the red parentheses.
-            var composite = sign.LocaleId == SaudiArabicIndicFractionLocale
-                ? $"{locale}{positiveBody};{negativeColor}{locale}\\({body}\\)"
-                : (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.ChileanSpanishLocale)
-                    ? $"{locale}{positiveBody};{negativeColor}{locale}\" -\"{body}"
-                : sign.ThresholdAtOne ? $"[>=1]{locale}{positiveBody};{negativeColor}[<0]\\({body}\\);{negativeColor}\\({body}\\)"
-                : sign.NegativeBody is { } negativeBody ? $"{positiveColor}{locale}{positiveBody};{negativeColor}\\({unit}{negativeBody}"
-                : $"{positiveColor}{locale}{positiveBody};{negativeColor}\\({unit}{body}\\)";
+            // The explicit negative section suppresses Excel's automatic minus.
+            var composite = (definition.Kind, sign.LocaleId) switch
+            {
+                (NumberFormatKind.Currency, OdsNumberStyleReader.ChileanSpanishLocale) => $"{locale}{positiveBody};{negativeColor}{locale}\" -\"{body}",
+                (NumberFormatKind.Currency, OdsNumberStyleReader.TurkishLocale) => $"{locale}{positiveBody};{negativeColor}\\-{locale}{body}",
+                (_, SaudiArabicIndicFractionLocale) => $"{locale}{positiveBody};{negativeColor}{locale}\\({body}\\)",
+                _ when sign.ThresholdAtOne => $"[>=1]{locale}{positiveBody};{negativeColor}[<0]\\({body}\\);{negativeColor}\\({body}\\)",
+                _ when sign.NegativeBody is { } negativeBody => $"{positiveColor}{locale}{positiveBody};{negativeColor}\\({unit}{negativeBody}",
+                _ => $"{positiveColor}{locale}{positiveBody};{negativeColor}\\({unit}{body}\\)"
+            };
             if (composite.Length > 255) { continue; }
             if (displayLoss is not null) { Report(sign, displayLoss); }
             Admit(composite.Length);
