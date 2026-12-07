@@ -438,7 +438,9 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("AVERAGEIFS", "G5:.I7", 1, "D11", "-0.5", false, "_xlfn.REDUCE(")]
     [InlineData("COM.MICROSOFT.MINIFS", "G5:.I7", 2, "D11", "1", false, "MATCH(1,--ISERROR(")]
     [InlineData("COM.MICROSOFT.MAXIFS", "G5:.I7", 1, "D11", "0", false, "MATCH(1,--ISERROR(")]
-    [InlineData("COUNTIFS", null, 2, "C11", "1", false, null)]
+    [InlineData("COUNTIFS", null, 2, "C11", "1", false, "SUM(_xlfn.MAP(")]
+    [InlineData("SUMIFS", "G5:.I6", 0, "D11", "1", false, "_xlfn.REDUCE(")]
+    [InlineData("SUMIFS", "G5", 0, "D11", "1", false, null)]
     [InlineData("COUNTIFS", null, 1, "D11", "\"1\"", false, null)]
     [InlineData("AVERAGEIFS", "G5:.I7", 2, "D11", "1", true, null)]
     public async Task CalcKeepsTwoOrderedThresholdsAndOneNumericLiteralLiveAcrossAlignedAreas(
@@ -470,7 +472,11 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         if (reduction is null)
         {
             Assert.Null(result.Element(S + "f"));
-            Assert.Contains("omitted", message);
+            if (values is not null && !values.Contains(':'))
+            {
+                Assert.Equal("Multiple-criteria ranges must have identical row and column counts.", message);
+            }
+            else { Assert.Contains("omitted", message); }
             return;
         }
 

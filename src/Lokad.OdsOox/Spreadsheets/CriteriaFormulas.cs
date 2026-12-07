@@ -237,12 +237,13 @@ internal sealed partial class OpenFormula
         => area.First.Row <= area.Last.Row && area.First.Column <= area.Last.Column
             && (area.First.Row != area.Last.Row || area.First.Column != area.Last.Column);
 
-    private static string MapCriteriaAreaCount(string range, FormulaArea bounds, Func<string, string> match)
+    private static string MapCriteriaAreaCount(string range, FormulaArea? authoredBounds, Func<string, string> match)
     {
         const string row = "_xlpm.numeric.row";
         const string column = "_xlpm.numeric.column";
-        var horizontal = bounds.First.Row == bounds.Last.Row;
-        var rectangle = !horizontal && bounds.First.Column != bounds.Last.Column;
+        // An initially unequal shape can be repaired on either axis.
+        var horizontal = authoredBounds is { } bounds && bounds.First.Row == bounds.Last.Row;
+        var rectangle = !horizontal && (authoredBounds is not { } area || area.First.Column != area.Last.Column);
         var indices = horizontal ? $"1,{row}" : $"{row},{(rectangle ? column : "1")}";
         var mapped = Count(row, horizontal ? "COLUMNS" : "ROWS", match(indices));
         // Each column produces a scalar count. Neither MAP needs a vector as long as the area.
@@ -454,17 +455,22 @@ internal sealed partial class OpenFormula
     private FormulaArea? AlignedCriteriaArea((int Start, int End) first, (int Start, int End) second, bool allowQualified)
     {
         if (ForwardArea(first) is not { } left || ForwardArea(second) is not { } right) { return null; }
-        return left.Last.Row - left.First.Row == right.Last.Row - right.First.Row
-            && left.Last.Column - left.First.Column == right.Last.Column - right.First.Column ? left : null;
+        return SameCriteriaAreaExtents(left, right) ? left : null;
 
         FormulaArea? ForwardArea((int Start, int End) argument)
             => DirectCriteriaArea(argument) is { } area && IsForwardCriteriaArea(area)
                 && (allowQualified ? SameWorksheet(area) : area is { First.Sheet: null, Last.Sheet: null }) ? area : null;
     }
 
+    private static bool SameCriteriaAreaExtents(FormulaArea left, FormulaArea right)
+        => left.Last.Row - left.First.Row == right.Last.Row - right.First.Row
+            && left.Last.Column - left.First.Column == right.Last.Column - right.First.Column;
+
+    private static bool IsWithinCriteriaAreaLimit(FormulaArea area)
+        => (long)(area.Last.Row - area.First.Row + 1) * (area.Last.Column - area.First.Column + 1) <= SheetGeometry.MaxRows;
+
     private bool IsBoundedAlignedCriteriaArea((int Start, int End) first, (int Start, int End) second, bool allowQualified)
-        => AlignedCriteriaArea(first, second, allowQualified) is { } area
-            && (long)(area.Last.Row - area.First.Row + 1) * (area.Last.Column - area.First.Column + 1) <= SheetGeometry.MaxRows;
+        => AlignedCriteriaArea(first, second, allowQualified) is { } area && IsWithinCriteriaAreaLimit(area);
 
     private string? TryCompileMixedLiveNumericCriteria(MappedCall call, int offset, string basis)
     {
@@ -942,14 +948,12 @@ internal sealed partial class OpenFormula
                 1 => (initial, final),
                 _ => (initial, middle)
             };
-            if (left is not { } firstLive || right is not { } secondLive || !TryNumericLiteral(literalArgument, out _)
-                || AlignedOrderedCriteriaArea(call, offset, allowQualified: true) is not { } bounds
-                || !IsBoundedAlignedCriteriaArea(call.Arguments[offset], call.Arguments[offset + 4], allowQualified: true))
+            if (left is not { } firstLive || right is not { } secondLive || !TryNumericLiteral(literalArgument, out _))
             { return null; }
 
             var literal = new OrderedCriteriaLiteral(literalIndex,
                 TokenText(call.Arguments[offset + literalIndex * 2]), TokenText(literalArgument));
-            return TryCompileOrderedLiteralCriteriaGroup(call, offset, values, firstLive, secondLive, bounds, literal);
+            return TryCompileOrderedLiteralCriteriaGroup(call, offset, values, firstLive, secondLive, literal);
         }
 
         var firstArea = call.Arguments[offset];
@@ -990,9 +994,19 @@ internal sealed partial class OpenFormula
     private readonly record struct OrderedCriteriaLiteral(int Index, string Range, string Number);
 
     private string? TryCompileOrderedLiteralCriteriaGroup(MappedCall call, int offset, string values, LiveOrderedCriterion first,
-        LiveOrderedCriterion second, FormulaArea bounds, OrderedCriteriaLiteral literal)
+        LiveOrderedCriterion second, OrderedCriteriaLiteral literal)
     {
         var count = offset == 0;
+        var valueArea = count ? null : BoundedForwardArea(0);
+        if (BoundedForwardArea(offset) is not { } firstArea
+            || BoundedForwardArea(offset + 2) is not { } secondArea
+            || BoundedForwardArea(offset + 4) is not { } thirdArea
+            || !count && valueArea is null)
+        { return null; }
+
+        var criteriaAligned = SameCriteriaAreaExtents(firstArea, secondArea) && SameCriteriaAreaExtents(firstArea, thirdArea);
+        var checkCriteriaBeforeValues = valueArea is { } valueBounds
+            && (!criteriaAligned || !SameCriteriaAreaExtents(firstArea, valueBounds));
         var firstRange = TokenText(call.Arguments[offset + (literal.Index == 0 ? 2 : 0)]);
         var secondRange = TokenText(call.Arguments[offset + (literal.Index == 2 ? 2 : 4)]);
         var binding = 0;
@@ -1004,17 +1018,18 @@ internal sealed partial class OpenFormula
         var left = outer.Bind("left", firstRange);
         var right = outer.Bind("right", secondRange);
         var exact = outer.Bind("literal", literal.Range);
-        var data = count ? left : outer.Bind("values", values);
+        var data = count ? left : checkCriteriaBeforeValues ? Name() : outer.Bind("values", values);
         var rows = outer.Bind("rows", $"ROWS({left})");
         var columns = outer.Bind("columns", $"COLUMNS({left})");
         var size = $"{SameShape(right)},{SameShape(exact)},{rows}*{columns}<={Dimension(SheetGeometry.MaxRows)}";
-        if (!count) { size += $",{SameShape(data)}"; }
+        if (!count && !checkCriteriaBeforeValues) { size += $",{SameShape(data)}"; }
 
         var calculation = new LetScope("_xlpm.", nested: false, Name);
+        if (checkCriteriaBeforeValues) { calculation.BindName(data, values); }
         var matcher = calculation.Bind("matcher", OrderedGroupMatcher(new LetScope("_xlpm.c.", nested: true, Name),
             Name(), Name(), Name(), Name(), Name(), includesLiteral: true));
         string reduced;
-        if (count) { reduced = MapCriteriaAreaCount(left, bounds, MatchAt); }
+        if (count) { reduced = MapCriteriaAreaCount(left, criteriaAligned ? firstArea : null, MatchAt); }
         else
         {
             var samples = Name();
@@ -1031,10 +1046,20 @@ internal sealed partial class OpenFormula
             }
             reduced = CompileSelectedCriteriaAreaReduction(call.Name, samples, compactVector, Name, Name());
         }
-        var result = calculation.Finish(reduced, logical: false, out _);
-        var sized = $$"""IF(AND({{size}}),{{result}},VALUE("range size"))""";
         var valueReference = count ? "" : $",ISREF({values})";
-        var validAreas = $"AND(ISREF({firstRange}),ISREF({literal.Range}){valueReference})";
+        if (checkCriteriaBeforeValues)
+        {
+            reduced = $$"""IF(AND({{SameShape(data)}}),{{reduced}},VALUE("range size"))""";
+        }
+        var result = calculation.Finish(reduced, logical: false, out _);
+        if (checkCriteriaBeforeValues)
+        {
+            // With unequal live criteria, Calc can report their size before a lost value area.
+            result = GuardCriteriaReference($"ISREF({values})", result);
+        }
+        var sized = $$"""IF(AND({{size}}),{{result}},VALUE("range size"))""";
+        var valueGuard = checkCriteriaBeforeValues ? "" : valueReference;
+        var validAreas = $"AND(ISREF({firstRange}),ISREF({literal.Range}){valueGuard})";
         var excel = GuardCriteriaReference(validAreas, outer.Finish(sized, logical: false, out _));
         excel = GuardThreshold(first, excel);
         if (literal.Index != 0)
@@ -1062,6 +1087,10 @@ internal sealed partial class OpenFormula
         var name = call.Name is MinIfs or MaxIfs ? nativeName[6..] : nativeName;
         context.Unsupported($"The XLSX {name} retains two live ordered criteria and a numeric literal. Deleted criteria can retain #REF! where Calc reopens with Err:504. Excel uses #VALUE! for unequal ranges where Calc reports Err:502.");
         return expression;
+
+        FormulaArea? BoundedForwardArea(int index)
+            => DirectCriteriaArea(call.Arguments[index]) is { } area && IsForwardCriteriaArea(area)
+                && SameWorksheet(area) && IsWithinCriteriaAreaLimit(area) ? area : null;
 
         string Name() => CompactCriteriaBinding(binding++, extended: true);
 

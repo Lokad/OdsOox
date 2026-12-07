@@ -1087,6 +1087,10 @@ same shape.
 | Ordered singletons | All five functions accept two or three ordered thresholds over local one-cell ranges with explicit identical relative endpoints. With two ordered thresholds, `COUNTIFS`, `MINIFS` and `MAXIFS` also accept those direct ranges on any sheet in the workbook. |
 | Two bare thresholds or one bare and one ordered | All five standalone Calc functions accept aligned direct local multi-cell areas. Bare `N(cell)` and mixed thresholds may name direct cells on any workbook sheet. Mixed criteria work in either order with aligned direct multi-cell ranges on any workbook sheet. With two bare thresholds, `COUNTIFS` accepts foreign criteria areas, and `SUMIFS` and `AVERAGEIFS` accept a foreign value area with local criteria areas. |
 
+With two ordered thresholds and one numeric literal, individually bounded direct
+ranges may start unequal. The formula stays editable and reports a shape error
+until all ranges align.
+
 Live Calc value reductions skip blanks and text and count logicals as 1/0. A separate
 value area propagates the first selected error in column order even after shrinking to one row.
 Sums and averages use compensated accumulation. Without selected numbers or logicals, sums
