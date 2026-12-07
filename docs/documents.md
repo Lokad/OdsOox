@@ -942,8 +942,8 @@ include plain text around one named span. An interior or edge range can include 
 distinctly named text-only spans separated by nonblank plain text. Acceptance removes
 the range and rejection restores it. Qualified named color and opacity remain
 editable after rejection, including for fully transparent text. A surviving note
-and restored text can also follow paint with explicit opacity on the named
-paragraph style, including fully opaque and fully transparent text. Direct run paint keeps precedence over style edits.
+and restored text can also follow color and opacity on the named paragraph
+style, including when opacity is unspecified. Direct run paint keeps precedence over style edits.
 
 With loss permission, a once-used inline body deletion keeps footnotes and endnotes
 in plain text or direct named spans. One span can keep direct formatting around one
