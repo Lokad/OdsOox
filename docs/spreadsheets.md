@@ -238,7 +238,9 @@ this also works with the style's en-US `0.00` or `#,##0.00` picture, which stays
 named picture edits. An automatic child of a complete Western-only owner can instead hold
 either picture with optional opaque fill, fixed centered alignment and a colored thin top border
 with the other edges cleared. Local picture, fill, alignment and border edits stay independent of
-the named font.
+the named font. The same local properties can accompany an eligible three-script owner with loss
+permission. Western font edits stay live. The Asian and complex-script fonts cannot follow
+independent named edits in XLSX.
 
 With loss permission, a directly applied named style declaring face, size, weight and posture in
 all three scripts keeps Western font edits live on General numbers. Asian and complex edits do

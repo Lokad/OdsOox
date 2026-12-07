@@ -932,7 +932,9 @@ public sealed class SpreadsheetStyleTests
                 <style:text-properties fo:font-size="17pt"/>
               </style:style>
               <style:style style:name="ThreePlaces" style:family="table-cell" style:parent-style-name="Western" style:data-style-name="Three"/>
-              <style:style style:name="SplitPicture" style:family="table-cell" style:parent-style-name="Split" style:data-style-name="Fixed"/>
+              <style:style style:name="SplitPicture" style:family="table-cell" style:parent-style-name="Split" style:data-style-name="Fixed">
+                <style:text-properties style:font-size-asian="13pt"/>
+              </style:style>
               <style:style style:name="PictureFill" style:family="table-cell" style:parent-style-name="Western" style:data-style-name="Fixed">
                 <style:table-cell-properties fo:background-color="#e9a598"/>
               </style:style>
@@ -1040,6 +1042,82 @@ public sealed class SpreadsheetStyleTests
         Assert.Equal("2909.5", cells[8].Element(Main + "v")?.Value);
         Assert.Equal("2902.5", cells[0].Element(Main + "v")?.Value);
         Assert.Equal("A1/10", cells[5].Element(Main + "f")?.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
+    public async Task CalcSplitScriptOwnerWithLocalFixedDecimalsKeepsWesternEditsWithLossPermission()
+    {
+        using var source = Package("""
+            <office:styles>
+              <style:style style:name="Default" style:family="table-cell"/>
+              <number:number-style style:name="Fixed" number:language="en" number:country="US">
+                <number:number number:decimal-places="2" number:min-integer-digits="1"/>
+              </number:number-style>
+              <style:style style:name="Split" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties fo:font-family="FreeSerif" fo:font-size="17pt" fo:font-weight="bold" fo:font-style="italic"
+                  style:font-family-asian="IPAGothic" style:font-size-asian="13pt" style:font-weight-asian="normal" style:font-style-asian="normal"
+                  style:font-family-complex="Loma" style:font-size-complex="19pt" style:font-weight-complex="bold" style:font-style-complex="italic"/>
+              </style:style>
+            </office:styles>
+            """, """
+            <office:automatic-styles>
+              <style:style style:name="LocalPicture" style:family="table-cell" style:parent-style-name="Split" style:data-style-name="Fixed"/>
+              <style:style style:name="LocalAppearance" style:family="table-cell" style:parent-style-name="Split" style:data-style-name="Fixed">
+                <style:table-cell-properties fo:background-color="#e9a598" style:text-align-source="fix"
+                  fo:border-top="0.74pt solid #337399" fo:border-bottom="none" fo:border-left="none" fo:border-right="none"/>
+                <style:paragraph-properties fo:text-align="center"/>
+              </style:style>
+              <style:style style:name="LocalScript" style:family="table-cell" style:parent-style-name="Split" style:data-style-name="Fixed">
+                <style:text-properties style:font-size-asian="11pt"/>
+              </style:style>
+            </office:automatic-styles>
+            """, """
+            <table:table table:name="LocalPictures">
+              <table:table-row>
+                <table:table-cell office:value-type="float" office:value="2901.5" table:style-name="LocalPicture"/>
+                <table:table-cell office:value-type="float" office:value="2902.5" table:style-name="LocalAppearance"/>
+                <table:table-cell office:value-type="float" office:value="2903.5" table:style-name="LocalScript"/>
+                <table:table-cell office:value-type="float" office:value="290.15" table:style-name="LocalAppearance" table:formula="of:=[.A1]/10"/>
+                <table:table-cell office:value-type="string" table:style-name="LocalAppearance"><text:p>日本語ทดสอบ</text:p></table:table-cell>
+              </table:table-row>
+            </table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        var warning = Assert.Single(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("fixed-decimal number keeps", StringComparison.Ordinal));
+        Assert.Equal("A1", warning.Cell);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = Read(zip, "xl/styles.xml");
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        var formats = cells.Select(cell => Format(styles, cell)).ToArray();
+        Assert.Equal(new[] { "0", "0", "1", "1", "1" }, formats.Select(f => (string?)f.Attribute("applyFont")));
+        foreach (var format in formats.Take(2))
+        {
+            var owner = Indexed(styles, "cellStyleXfs", "xf", format, "xfId");
+            Assert.Equal((string?)owner.Attribute("fontId"), (string?)format.Attribute("fontId"));
+            Assert.Equal("0", (string?)owner.Attribute("numFmtId"));
+            Assert.Equal("1", (string?)format.Attribute("applyNumberFormat"));
+        }
+        Assert.Equal("1", (string?)formats[1].Attribute("applyBorder"));
+        Assert.Equal("1", (string?)formats[1].Attribute("applyFill"));
+        Assert.Equal("center", (string?)formats[1].Element(Main + "alignment")?.Attribute("horizontal"));
+        Assert.Equal("2902.5", cells[1].Element(Main + "v")?.Value);
+        Assert.Equal("A1/10", cells[3].Element(Main + "f")?.Value);
+        Assert.Equal(new[] { "IPAGothic", "Loma" }, cells[4].Descendants(Main + "rFont").Select(x => (string?)x.Attribute("val")));
+
+        source.Position = 0;
+        using var strict = new MemoryStream();
+        var errors = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(source, strict,
+            new(UnsupportedContentHandling.Strict), budget, errors, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        var strictWarning = Assert.Single(errors.Diagnostics);
+        Assert.Equal(warning.Message, strictWarning.Message);
+        Assert.Equal(warning.Cell, strictWarning.Cell);
         Assert.Equal(0, budget.Current);
     }
 

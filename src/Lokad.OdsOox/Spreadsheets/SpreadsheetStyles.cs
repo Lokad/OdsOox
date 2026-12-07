@@ -487,7 +487,7 @@ internal sealed class SpreadsheetStyles : IDisposable
                 var local = definition.Patch;
                 if (HasLocalNumberAppearance(local, Empty, !owner.Font.HasScriptProfiles))
                 { namedNumberFont = NamedNumberFont.LocalAppearance; }
-                else if (!owner.Font.HasScriptProfiles && local.DataStyle is { } picture)
+                else if (local.DataStyle is { } picture)
                 {
                     var pictureOnly = Empty with { DataStyle = picture };
                     if (local == pictureOnly || HasLocalNumberAppearance(local, pictureOnly, combineBorderAndAppearance: true))
@@ -527,16 +527,16 @@ internal sealed class SpreadsheetStyles : IDisposable
         var binding = bindings.Values[style.Id];
         if (binding is not { NamedNumberFont: not NamedNumberFont.None, NamedBase: { } basis }) { return format; }
         var number = formats.Values[format].NumberFormat;
+        var declared = binding.Declared.Font;
         if (binding.NamedNumberFont == NamedNumberFont.LocalPicture)
         {
             // The child owns the picture. Only the complete Western font follows the named style.
             return number == formats.Values[binding.Format].NumberFormat && IsQualifiedFixedDecimal(number)
-                ? UseNamedFont(basis, format) : format;
+                ? UseNamedNumericFont(basis, format, declared.HasScriptProfiles, "fixed-decimal") : format;
         }
-        var declared = binding.Declared.Font;
         if (number is null)
         {
-            var generalFont = UseNamedFont(basis, format);
+            var generalFont = UseNamedNumericFont(basis, format, declared.HasScriptProfiles, "General");
             if (binding.NamedNumberFont == NamedNumberFont.Partial)
             {
                 if (generalFont != format && !reportedPartialNamedNumberFont)
@@ -544,13 +544,6 @@ internal sealed class SpreadsheetStyles : IDisposable
                     context.Unsupported("The editable named cell font snapshots the Western size and posture inherited from the Calc default font.");
                     reportedPartialNamedNumberFont = true;
                 }
-                return generalFont;
-            }
-            if (!declared.HasScriptProfiles) { return generalFont; }
-            if (generalFont != format && !reportedNamedNumberScriptFonts)
-            {
-                context.Unsupported("The General number keeps its editable Western font, but the Asian and complex fonts of the named cell style cannot remain independently editable in XLSX.");
-                reportedNamedNumberScriptFonts = true;
             }
             return generalFont;
         }
@@ -566,6 +559,17 @@ internal sealed class SpreadsheetStyles : IDisposable
             reportedNamedNumberPictureInheritance = true;
         }
         return inherited;
+    }
+
+    private int UseNamedNumericFont(int basis, int format, bool hasScriptProfiles, string displayKind)
+    {
+        var named = UseNamedFont(basis, format);
+        if (named != format && hasScriptProfiles && !reportedNamedNumberScriptFonts)
+        {
+            context.Unsupported($"The {displayKind} number keeps its editable Western font, but the Asian and complex fonts of the named cell style cannot remain independently editable in XLSX.");
+            reportedNamedNumberScriptFonts = true;
+        }
+        return named;
     }
 
     private bool IsQualifiedFixedDecimal(NumberFormatSpec? number)
