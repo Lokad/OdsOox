@@ -360,8 +360,20 @@ They ordinarily use a named owner and immediate named child.
 | Logical start or end | Unindented plain named styles inherit alignment and explicit LTR/RTL direction. A terminal automatic style keeps explicit direction with both vertical margins set and contextual spacing off. |
 | `fo:keep-with-next` | Enabled on the owner. Plain named children can inherit through one plain named intermediate when the owner has no descendant override. |
 | `fo:keep-together` | Enabled on the owner with fixed line height and widow control disabled. Plain named children can inherit through one plain named intermediate. Descendant overrides block inheritance of the qualified properties. |
-| Both pagination flags | A qualified shared owner or two adjacent owners can pass both flags through a plain named chain. With separate owners, each sets one flag and the nearer owner supplies only that flag. A named intermediate with only a positive left indent keeps that indent editable alongside both flags in ordinary body paragraphs. A plain named child of a style already qualified for ordinary body inheritance retains the same links when applied later. When that path has a positive left indent, a child can independently own a fixed first-line or hanging indent, a nonnegative right indent, or both. Explicit zero values remain local. The child can also own both nonnegative paragraph margins and an explicit contextual spacing setting, with or without those fixed indents. A positive local exact or minimum line height without competing leading can remain editable on the same path. Plain body text and face-only spans inherit Western size through a qualifying Writer path with an explicit size owner or a plain Writer default mapped to native Normal. Contextual spacing on a sibling can coexist with that default path when no authored style claims the Normal name. Ordinary paragraphs using that contextual Writer default, including their face-only spans, follow the same Western size. Direct sizes remain local. |
+| Both pagination flags | One qualifying owner or two adjacent owners pass both flags through a plain named chain. With adjacent owners, each supplies one flag. A named intermediate that adds only a positive left indent keeps it editable alongside the flags. A plain named child keeps those links when applied later. |
 | Side and first-line indents | Eligible named body styles, top-margin-only automatic children and plain named descendants in master-style groups, including eligible cells. Automatic children with both vertical margins can follow indirect named chains. Local values can be zero or parent-equal. |
+
+With both flags and a positive left indent, a named child can own a fixed first-line or
+hanging indent, a nonnegative right indent, or both. Explicit zero values remain local.
+The child can also own both nonnegative paragraph margins and explicit contextual
+spacing, with or without local indents. Positive exact or minimum line height stays
+editable without competing leading.
+
+On the qualifying Writer path, plain body text and face-only spans inherit Western size
+from an explicit size owner or a plain Writer default mapped to native Normal. A sibling
+can use contextual spacing under this default mapping when no authored style claims
+Normal. Ordinary paragraphs using the contextual Writer default, including face-only
+spans, inherit its size. Direct sizes remain local.
 
 Cell indents need top-level fixed-width body tables matching their columns, with
 nonnegative left and zero right insets. Single columns allow left or center. Multiple
@@ -787,10 +799,10 @@ named style that adds only that height. A plain named unnumbered continuation
 can inherit either height through one plain named intermediate. A child can keep
 a positive top margin and zero bottom margin with contextual spacing off directly
 or, for minimum height, through that intermediate. The first, numbered paragraph
-keeps its direct spacing. New note continuations can inherit the minimum
-height into an ordinary repeating style under the same rules. Such a successor can keep
-those local margins with one inherited unled absolute left tab and fully inherited
-positive leading, trailing and first-line indents.
+keeps its direct spacing. An ordinary repeating successor in a new note can inherit
+minimum height under the same rules. With one inherited unled absolute left stop and
+three inherited positive indents, it can also keep the local margins. See [Tabs](#tabs)
+for tab and indent inheritance.
 
 - `NoGapAfterNoteNumber=true` keeps native spacing. Lossy conversion can drop the automatic
   gap and preserve the note, indent and authored whitespace. `FootnoteInColumnToPageEnd` uses
@@ -935,17 +947,17 @@ across both forms, including nested and overlapping ranges. Word can expose an e
 pending range or keep a boundary point on acceptance. Dangling references, crossing
 markers and other variable bindings need loss permission.
 
-An ordinary surviving footnote or endnote can keep one inline deletion bookmark
-around plain text or one named text-only span. The range can touch one deletion edge
-if nonblank plain deleted text remains beyond the other edge. An edge range can
-include plain text around one named span. An interior or edge range can include two
-distinctly named text-only spans separated by nonblank plain text. Acceptance removes
-the range and rejection restores it. Qualified named color and opacity remain
-editable after rejection, including for fully transparent text. A surviving note
-and restored text can follow color and opacity on the named paragraph style or
-through plain named descendants of a paint-owning style. The applied descendant can
-own a left or right indent independently. Opacity can be unspecified. Direct run
-paint keeps precedence over style edits.
+An ordinary surviving footnote or endnote can keep one inline deletion bookmark.
+The range can enclose plain text, one named text-only span, or two distinctly named
+text-only spans separated by nonblank plain text. At one deletion edge it can also
+include plain text around one named span. An edge range requires nonblank plain deleted
+text beyond the opposite edge. Acceptance removes the range. Rejection restores it.
+
+After rejection, the note and restored text can follow qualified named color and
+opacity, including fully transparent or unspecified opacity. Paragraph paint can
+come from the applied style or through plain named descendants of a paint owner.
+The applied descendant can own its left or right indent independently. Direct run
+paint takes precedence.
 
 With loss permission, a once-used inline body deletion keeps footnotes and endnotes
 in plain text or direct named spans. One span can keep direct formatting around one

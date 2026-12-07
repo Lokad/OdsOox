@@ -1492,12 +1492,13 @@ and the line remains independent of the stack.
 | Chart-local columns, one overlapping area and one line | Shared automatic scale. | Explicit zero. Area values must be complete. One interior Calc numeric blank in the line stays editable and plots at zero. |
 | Chart-local columns, two or three stacked areas and one line | Shared automatic scale, or fixed nonnegative bounds with automatic or explicit major spacing. With positive floors, crossings can stay at zero or move within the value range and to interior whole-category positions. With a fixed major interval and zero crossings, loss permission keeps the initial minor spacing. Later major edits can change the ratio. | Typed blanks stay editable and plot at zero, including endpoint categories blank in every series. Entire series may be blank if the chart contains at least one number. |
 
-In stacked combinations, right legends list the areas in reverse band order and then the line.
-Wide bottom legends follow series order. Both local combinations support an automatic right or wide bottom legend with a shared font
-size, absent fill and outline, or a solid fill (opaque or 1–99% whole-percent opacity) and opaque
-solid outline. Individual data edits keep both plots. Replacing the Calc data table can duplicate an
-overlapping plot's line as an area. Lossy conversion omits plots with unsupported legends, axes or
-series annotations.
+In stacked combinations, right legends list areas in reverse band order, then the line.
+Wide bottom legends follow series order. Both local combinations support automatic right or
+wide bottom legends with one explicit point size across scripts. They accept absent fill and
+outline, or solid fill with an opaque solid outline. Fill may be opaque or have 1–99%
+whole-percent opacity. Conflicting expansion direction needs loss permission. Replacing
+Calc's data table can duplicate an overlapping plot's line as an area. Lossy conversion omits
+plots with unsupported legends, axes or series annotations.
 
 Cartesian strokes keep solid RGB, width, opacity and no stroke. Defaults use hairline
 strokes and blue connecting lines. Bars and columns also keep solid fill, opacity and
@@ -1574,10 +1575,6 @@ absent paint to `none`.
 | Worksheet-linked filled radar, unmarked radar lines or marker-only radar | Both | Automatic with gaps and no point overrides |
 | Chart-local clustered columns, unstacked or row-oriented stacked areas, single-series clockwise pie or doughnut, or clustered columns followed by unmarked lines | Both | Automatic |
 
-Automatic Calc legends on local combinations keep one explicit point size shared
-across scripts. Conflicting expansion direction needs loss permission. Pinned Calc
-can reverse the radar category axis when reopening its XLSX save.
-
 #### Labels, trendlines and error bars
 
 - **Data labels** use native placement for linked values, categories, series names,
@@ -1615,22 +1612,18 @@ require loss permission. With multiple notes on a cell, only the first survives.
 
 - **Outlines and shadows.** Solid black outlines keep positive widths. Other solid
   colors use Excel's default with loss permission, including inherited colors.
-  With loss permission, an existing Calc note keeps a locally set round, bevel or
-  miter join under its named `Note` graphic style. The note needs an unmirrored
-  solid black outline, positive local width, explicit 100% opacity, flat or implicit
-  caps, a local start-marker reset, and no end marker, visible source shadow or box
-  corner radius. Pinned Calc can edit the join after reopening the XLSX. For the
-  same outline, an inherited bevel or miter becomes a per-note join with a loss
-  diagnostic. Editing the named graphic style in the reopened XLSX leaves the
-  stored joins intact.
   Stroke opacity has its own diagnostic. Disabled outlines leave visibility and
-  shadows independent. VML shadows use Cartesian points. Excel rounds shadow
-  opacity to a 16-bit fraction. Calc can ignore shadows.
-  With loss permission, an existing note can retain an inherited 8:3 dash on a
-  positive-width black outline under Calc's named `Note` graphic style with a local
-  start-marker reset. The outline stays editable per note. Changes to the named style
-  no longer propagate. Excel saves the dash as `longDash`, which pinned Calc reopens
-  as solid.
+  shadows independent. VML shadows use Cartesian points. Excel rounds shadow opacity
+  to a 16-bit fraction. Calc can ignore shadows.
+- **Outline joins and dashes.** With loss permission, an existing note under Calc's
+  named `Note` graphic style can keep an editable local round, bevel or miter join,
+  or an inherited bevel or miter. Joins need an unmirrored solid black outline,
+  positive local width, explicit 100% opacity, flat or implicit caps, a local
+  start-marker reset, and no end marker, visible shadow or corner radius. An
+  inherited 8:3 dash needs a positive-width black outline and local start-marker
+  reset. Inherited joins and dashes become editable per-note settings with a loss
+  diagnostic. Later named-style edits leave them unchanged. Excel saves the dash
+  as `longDash`, which Calc reopens as solid.
 - **Markers.** Styles exclusive to existing notes keep solid black stroke and start marker
   pairs. A zero-width stroke supports a 2.10 mm block or 3.50 mm diamond. A 0.35 mm
   stroke supports a 2.10 mm block. A 0.80 mm stroke supports a 2.40 mm block or
@@ -1798,25 +1791,23 @@ displacement and multi-sheet areas need loss permission.
 | Hidden caller-row or caller-column vector | With Calc `no` and blanks denied, the caller follows an implicit local span with fixed columns or rows. Fixed-band edits and deletion follow the original sheet. If a shown rule shares a caller-row vector's original column band, both keep direct ranges with loss permission. |
 | Inline `TRANSPOSE` with Calc `no` | One direct absolute vector of at least two cells. An absolute rectangle on an explicit sheet uses a lossy projection with an explicit base and blanks denied. Showing the list can change item order and captions. |
 | Rectangles | With automatic calculation, `TOCOL` flattens rows into a hidden column. Numbers display in General. Direct caller-sheet copies need destination coverage. Explicit sources stay fixed, and computed lists can keep the original sheet. |
-| Fixed rectangles with loss permission | Fully absolute rectangles with up to 256 initial cells track insertions. Sources include direct ranges on explicit sheets, unshadowed workbook names and aliases, and sheet-local names and one-hop aliases to direct rectangles within scope. Identical direct sources share a projection. Copied names follow range edits or alias rebinding. Other recognized fixed bindings warn and are omitted. |
+| Fixed rectangles with loss permission | Fully absolute rectangles track insertions within 256 initial cells. Direct ranges on explicit sheets, unshadowed workbook names and aliases, and worksheet-local names and one-hop aliases qualify. Identical direct sources share a projection. Copied names follow edits or rebinding. Other recognized fixed bindings warn and are omitted. |
 | Workbook-named vector with fixed sheet and column | Two relative row endpoints follow the validated row on the source or another binding sheet, including copies within that sheet. Name edits and sheet renames stay live. |
 | Workbook-named vector with fixed source row | Two relative column endpoints follow copies. A single-sheet workbook or one other sheet using the direct name tracks source-row edits. Receiving sheets can share across distinct rules and disjoint bases if each caller column is a range endpoint. Direct worksheet `SUM` and scalar `INDEX` stay live. Retargeting must keep relative column offsets. Other shared consumers and aliases use ordinary mapping. |
 
-Hidden fixed Calc rectangles use an explicit A1 base on another sheet. Direct ranges,
-worksheet-local names and one-hop aliases within that scope qualify. Workbook chains need
-unshadowed names and support up to 64 aliases with Calc `no` and blanks allowed. The other
-fixed rectangle profiles keep their two-link projection limit. True blanks qualify. Formula-empty
-text needs an empty source slot.
+Hidden fixed Calc rectangles need an explicit A1 base on another sheet. Unshadowed workbook
+chains can reach 64 aliases with Calc `no` and blanks allowed, or two within the other fixed
+rectangle profiles. True blanks qualify. Formula-empty text needs an empty source slot.
 
-Calc copies of named hidden sources retain scope. A save can drop a copied worksheet qualifier.
-With blanks allowed, retargeting stays live within the reserve of 256 rectangle cells or
-16,384 vector entries. Above it, Calc rejects nonempty entries and keeps the blank policy.
-With Calc `no` and blanks denied, larger rectangular retargets may need a save and reopen.
+Calc copies of named hidden sources retain scope, though a save can drop a copied worksheet
+qualifier. With blanks allowed, retargeting stays live up to 256 rectangle cells or 16,384 vector
+entries. Above the reserve, Calc rejects nonempty entries and keeps the blank policy. With
+Calc `no` and blanks denied, larger rectangular retargets may need a save and reopen.
 Insertions can affect other projections.
 
 Excel resizes rectangle spills to the worksheet row limit. It can accept denied blanks and
-can disagree with Calc on Booleans, zero, one and errors, including with one-hop vectors.
-Excel edits and copies of local-name rules and chains beyond three links remain unverified.
+disagree with Calc on Booleans, zero, one and errors. Excel readback covers one-hop vectors
+and a two-hop rectangle. Deeper chains and local-name edits or copies remain unverified in Excel.
 
 `OFFSET` needs one dimension fixed at one. `INDEX`, `IF` and `CHOOSE` return cells, vectors
 or caller-relative rectangles. Names follow rule scope. Relative inputs and `INDEX` positions
