@@ -699,8 +699,9 @@ crossings and other variable bindings need permission.
 Inline deletion bookmarks in ordinary surviving footnotes and endnotes can span plain text and
 adjacent or separated named text-only spans. Repeated styles follow the same edits. Disjoint ranges
 can share one deletion if nonblank plain text separates them and remains outside the outer ranges.
-A sole boundary range can include plain text around one named span if nonblank plain deleted text
-remains beyond the opposite edge.
+A pair can also nest strictly if nonblank plain deleted text remains on both sides of the outer
+range. A sole edge range can include plain text around one named span if nonblank plain deleted
+text remains beyond the opposite edge.
 Acceptance removes the ranges. Rejection restores them.
 
 Restored text can follow named color/opacity, including fully transparent or unspecified opacity.

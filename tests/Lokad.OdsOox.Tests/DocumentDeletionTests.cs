@@ -2146,6 +2146,67 @@ public sealed class DocumentDeletionTests
             => $"<text:bookmark-start text:name='{name}'/>{text}<text:bookmark-end text:name='{name}'/>";
     }
 
+    [Theory]
+    [InlineData("footnote", "1", "contained", true)]
+    [InlineData("endnote", "i", "contained", true)]
+    [InlineData("footnote", "1", "crossing", false)]
+    [InlineData("footnote", "1", "same-start", false)]
+    [InlineData("endnote", "i", "same-end", false)]
+    [InlineData("endnote", "i", "outer-edge", false)]
+    public async Task StandaloneDeletionInASurvivingNoteRetainsOneStrictlyContainedBookmark(
+        string kind, string citation, string profile, bool qualifies)
+    {
+        const string outerStart = "<text:bookmark-start text:name='Outer'/>";
+        const string outerEnd = "<text:bookmark-end text:name='Outer'/>";
+        const string innerStart = "<text:bookmark-start text:name='Inner'/>";
+        const string innerEnd = "<text:bookmark-end text:name='Inner'/>";
+        const string outsideInner = "prefix <text:span text:style-name='Red'>scarlet</text:span>";
+        const string insideInner = "<text:span text:style-name='Green'>olive</text:span> middle <text:span text:style-name='Blue'>azure</text:span>";
+        const string followingInner = "<text:span text:style-name='Amber'>amber</text:span> suffix";
+        var markup = profile switch
+        {
+            "crossing" => outerStart + outsideInner + innerStart + insideInner + outerEnd + followingInner + innerEnd,
+            "same-start" => outerStart + innerStart + outsideInner + insideInner + innerEnd + followingInner + outerEnd,
+            "same-end" => outerStart + outsideInner + innerStart + insideInner + followingInner + innerEnd + outerEnd,
+            _ => outerStart + outsideInner + innerStart + insideInner + innerEnd + followingInner + outerEnd
+        };
+        var leading = profile == "outer-edge" ? "" : "Cut ";
+        const string current = "<text:p>Before <text:change text:change-id='d'/> after</text:p>";
+        var body = "<text:p>Call" + TextDocumentNoteTests.Note(kind, citation, current, "") + " tail.</text:p>";
+        var content = Content(body, Deletion("<text:p>" + leading + markup + " end.</text:p>"), null);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var source = Package(content, "", HistoricalBookmarkStyles);
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(source,
+            qualifies ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var note = Read(zip, "word/" + kind + "s.xml");
+            Assert.Equal(leading + "prefix scarletolive middle azureamber suffix end.",
+                string.Concat(note.Descendants(W + "delText").Select(run => run.Value)));
+            if (!qualifies)
+            {
+                Assert.Empty(note.Descendants(W + "bookmarkStart"));
+                Assert.Empty(note.Descendants(W + "bookmarkEnd"));
+                Assert.Equal(4, sink.Diagnostics.Count);
+                return;
+            }
+            Assert.Empty(sink.Diagnostics);
+            var deletion = Assert.Single(note.Descendants(W + "del"));
+            var marks = deletion.Elements().Where(x => x.Name == W + "bookmarkStart" || x.Name == W + "bookmarkEnd").ToArray();
+            Assert.Collection(marks,
+                x => Assert.Equal("Outer", (string?)x.Attribute(W + "name")),
+                x => Assert.Equal("Inner", (string?)x.Attribute(W + "name")),
+                x => Assert.Equal((string?)marks[1].Attribute(W + "id"), (string?)x.Attribute(W + "id")),
+                x => Assert.Equal((string?)marks[0].Attribute(W + "id"), (string?)x.Attribute(W + "id")));
+            Assert.NotEqual((string?)marks[0].Attribute(W + "id"), (string?)marks[1].Attribute(W + "id"));
+            Assert.Equal("prefix scarletolive middle azureamber suffix", TextBetween(marks[0], marks[3]));
+            Assert.Equal("olive middle azure", TextBetween(marks[1], marks[2]));
+        });
+
+        static string TextBetween(XElement start, XElement end)
+            => string.Concat(start.ElementsAfterSelf().TakeWhile(element => element != end).Select(element => element.Value));
+    }
+
     private static async Task AssertStandaloneNoteBookmark(string kind, string citation, string before, string after,
         string profile, bool qualifies)
     {

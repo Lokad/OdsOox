@@ -1178,6 +1178,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         if (reader.IsEmptyElement) { return false; }
         var depth = reader.Depth;
         DocumentBookmark? range = null;
+        DocumentBookmark? nestedRange = null;
+        var hasNestedRange = false;
         var hasClosedRange = false;
         var hasMultipleRanges = false;
         var requiresOneEdge = false;
@@ -1192,12 +1194,18 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         {
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
             {
-                return hasClosedRange && range is null && (requiresOneEdge ? leadingText != text : leadingText || text);
+                if (!hasClosedRange || range is not null) { return false; }
+                if (hasNestedRange) { return leadingText && text; }
+                return requiresOneEdge ? leadingText != text : leadingText || text;
             }
             if (reader.Depth != depth + 1) { return false; }
             if (IsHistoryText(reader.NodeType))
             {
-                if (range is not null && hasSpan)
+                if (hasNestedRange)
+                {
+                    if (!text) { text = await ReadNonWhitespaceAsync(xml).ConfigureAwait(false); }
+                }
+                else if (range is not null && hasSpan)
                 {
                     // The single-span range retains its existing plain-text and edge requirements.
                     if (!hasMultipleSpans && !plainAfterSpan && !blankAfterSpan)
@@ -1214,24 +1222,42 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                     && links.DeletedBookmark(xml) is { Range: true } bookmark
                     && !DocumentComments.IsWriterHelperName(bookmark.Name))
                 {
-                    if (range is null && xml.Is(OdfPackage.Text, "bookmark-start"))
+                    if (xml.Is(OdfPackage.Text, "bookmark-start"))
                     {
-                        if (hasClosedRange)
+                        if (range is not null)
                         {
-                            if (!text || requiresOneEdge) { return false; }
-                            hasMultipleRanges = true;
+                            // A single contained range must start strictly inside the first range.
+                            if (!leadingText || !text || hasClosedRange || hasNestedRange) { return false; }
+                            nestedRange = bookmark;
+                            hasNestedRange = true;
                         }
-                        else { leadingText = text; }
-                        range = bookmark;
-                        hasSpan = hasMultipleSpans = plainBeforeSpan = plainAfterSpan = blankAfterSpan = false;
+                        else
+                        {
+                            if (hasClosedRange)
+                            {
+                                if (!text || requiresOneEdge || hasNestedRange) { return false; }
+                                hasMultipleRanges = true;
+                            }
+                            else { leadingText = text; }
+                            range = bookmark;
+                            hasSpan = hasMultipleSpans = plainBeforeSpan = plainAfterSpan = blankAfterSpan = false;
+                        }
                     }
-                    else if (text && range == bookmark && xml.Is(OdfPackage.Text, "bookmark-end"))
+                    else if (text && xml.Is(OdfPackage.Text, "bookmark-end"))
                     {
-                        if (!hasMultipleSpans && blankAfterSpan) { return false; }
-                        requiresOneEdge = !hasMultipleSpans && (plainBeforeSpan || plainAfterSpan);
-                        if (hasMultipleRanges && requiresOneEdge) { return false; }
-                        range = null;
-                        hasClosedRange = true;
+                        if (nestedRange is not null)
+                        {
+                            if (nestedRange != bookmark) { return false; }
+                            nestedRange = null;
+                        }
+                        else
+                        {
+                            if (range != bookmark || !hasMultipleSpans && blankAfterSpan) { return false; }
+                            requiresOneEdge = !hasMultipleSpans && (plainBeforeSpan || plainAfterSpan);
+                            if ((hasMultipleRanges || hasNestedRange) && requiresOneEdge) { return false; }
+                            range = null;
+                            hasClosedRange = true;
+                        }
                     }
                     else { return false; }
                     text = false;
