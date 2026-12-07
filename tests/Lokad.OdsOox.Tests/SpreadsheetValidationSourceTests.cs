@@ -1648,7 +1648,7 @@ public sealed class SpreadsheetValidationSourceTests
             return;
         }
 
-        if (form is not ("row" or "column" or "chain" or "chain-column" or "three-hop" or "three-hop-column"))
+        if (form is not ("row" or "column" or "chain" or "chain-column" or "three-hop" or "three-hop-column" or "four-hop"))
         {
             await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput);
             return;
@@ -1667,7 +1667,8 @@ public sealed class SpreadsheetValidationSourceTests
             .ToDictionary(n => (string)n.Attribute("name")!, n => n.Value);
         Assert.Equal(target, names["Choices"]);
         if (chain) { Assert.Equal(middleTarget, names["Middle"]); }
-        if (threeHop) { Assert.Equal("Vector", names["Extra"]); }
+        if (extraBridge) { Assert.Equal(extraTarget, names["Extra"]); }
+        if (form == "four-hop") { Assert.Equal("Vector", names["Further"]); }
         Assert.Equal(row ? "'Other'!$B$2:$G$2" : "'Other'!$B$2:$B$7", names["Vector"]);
         Assert.Equal("Choices", names["_OdsOox.ValidationFixed1.Box"]);
         var sheet = SpreadsheetPrintTests.Sheet(zip);
@@ -1680,6 +1681,69 @@ public sealed class SpreadsheetValidationSourceTests
         var helper = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet3.xml").Descendants(S + "f").ToArray();
         Assert.Equal(2, helper.Count(f => f.Value.StartsWith("_xlfn.EXPAND(_xlfn.TOCOL(", StringComparison.Ordinal)
             && ((string?)f.Attribute("ref"))?.EndsWith("16384", StringComparison.Ordinal) == true));
+    }
+
+    [Theory]
+    [InlineData("$K$2:.$P$2", 64, false, true)]
+    [InlineData("$K$2:.$K$7", 64, false, true)]
+    [InlineData("$K$2:.$M$3", 64, false, true)]
+    [InlineData("$K$2:.$M$3", 65, false, false)]
+    [InlineData("$K$2:.$M$3", 64, true, false)]
+    public async Task HiddenCalcBlankAllowedListsKeepDeepFixedWorkbookNames(
+        string address, int hops, bool hasShadow, bool projected)
+    {
+        const string leaf = "Items";
+        var aliases = Enumerable.Range(1, hops).Select(hop =>
+        {
+            var target = hop == hops ? leaf : $"Choice_{hop + 1:D3}";
+            return $"""<table:named-expression table:name="Choice_{hop:D3}" table:expression="{target}"/>""";
+        });
+        var shadow = hasShadow ? """
+            <table:named-expressions>
+              <table:named-range table:name="Choice_063" table:cell-range-address="$Data.$B$10:.$D$11"/>
+            </table:named-expressions>
+            """ : "";
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:content-validations>
+              <table:content-validation table:name="Rule" table:display-list="no" table:allow-empty-cell="true"
+                table:base-cell-address="$Entry.$A$1" table:condition="of:cell-content-is-in-list(Choice_001)"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row>
+              <table:table-cell table:content-validation-name="Rule"/>
+              <table:table-cell table:formula="of:=INDEX(Choice_001;1;1)" office:value-type="float" office:value="2"/>
+            </table:table-row></table:table>
+            <table:table table:name="Data"><table:table-row><table:table-cell/></table:table-row>{{shadow}}</table:table>
+            <table:named-expressions>
+              {{string.Concat(aliases)}}
+              <table:named-range table:name="{{leaf}}" table:cell-range-address="$Data.{{address}}"/>
+            </table:named-expressions>
+            """);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        await SpreadsheetPrintTests.Reject(input, projected ? ConversionFailure.UnsupportedContent : ConversionFailure.InvalidInput);
+        if (!projected) { return; }
+
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Contains("'Choice_001'", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName")
+            .ToDictionary(n => (string)n.Attribute("name")!, n => n.Value);
+        for (var hop = 1; hop <= hops; hop++)
+        {
+            Assert.Equal(hop == hops ? leaf : $"Choice_{hop + 1:D3}", names[$"Choice_{hop:D3}"]);
+        }
+        Assert.Equal("Choice_001", names["_OdsOox.ValidationFixed1.Box"]);
+        var sheet = SpreadsheetPrintTests.Sheet(zip);
+        Assert.Equal("INDEX(Choice_001,1,1)", Assert.Single(sheet.Descendants(S + "f")).Value);
+        var rule = Assert.Single(sheet.Descendants(X14 + "dataValidation"));
+        Assert.Equal("1", (string?)rule.Attribute("allowBlank"));
+        Assert.Equal("1", (string?)rule.Attribute("showDropDown"));
+        Assert.StartsWith("OFFSET(_OdsOox.ValidationFixed1.Slots,", rule.Element(X14 + "formula1")?.Element(Xm + "f")?.Value,
+            StringComparison.Ordinal);
     }
 
     [Theory]

@@ -162,7 +162,7 @@ internal sealed partial class SpreadsheetValidations
             var allowBlankChain = allowEmpty && !formulas.UsesR1C1StringReferences && basis is not null
                 && OpenFormula.ReadNameAliasBasis(basis) is not null;
             // Standard ODF can already retain a deeper chain as an ordinary list.
-            var workbookAliasDepth = calcHidden && allowBlankChain ? 3
+            var workbookAliasDepth = calcHidden && allowBlankChain ? LookupRangeNames.MaximumHiddenValidationAliasHops
                 : calcHidden && !allowEmpty || standardHiddenChain && allowBlankChain ? 2 : 1;
             var namedRange = formulas.FixedValidationRectangle(identifier, reference.Basis, workbookAliasDepth);
             if (namedRange is null && calcHidden && allowBlankChain)

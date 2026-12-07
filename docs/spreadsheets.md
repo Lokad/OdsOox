@@ -1794,7 +1794,7 @@ displacement and multi-sheet areas need loss permission.
 | List source | Binding and copy behavior |
 | --- | --- |
 | Hidden absolute cells and vectors | Direct absolute vectors accept ODF `none` or Calc `no`. With Calc `no` and blanks denied, unshadowed workbook names can bind absolute cells or vectors, including a one-hop alias to a fixed foreign vector. |
-| Hidden named foreign vectors, blanks allowed | With loss permission, Calc `no` and an A1-compatible base declared on another sheet, use a direct worksheet-local name or a workbook name with up to three unshadowed workbook aliases to a fixed foreign row or column. Calc copies retain local names. Excel decisions after editing or copying local-name rules remain unverified. Calc edits and retargeting work within 16,384 entries. Growth past the reserve invalidates nonempty entries. Calc can drop a copied rule's sheet qualifier on save. One-hop Excel checks can reject eligible Booleans, zero, one and entered errors. |
+| Hidden named foreign vectors, blanks allowed | Calc `no` with an explicit A1 base and loss permission. A direct worksheet-local name or up to 64 unshadowed workbook aliases can bind a fixed row or column on another sheet. The editable projection reserves 16,384 entries. |
 | Hidden caller-row or caller-column vector | With Calc `no` and blanks denied, the caller follows an implicit local span with fixed columns or rows. Fixed-band edits and deletion follow the original sheet. If a shown rule shares a caller-row vector's original column band, both keep direct ranges with loss permission. |
 | Inline `TRANSPOSE` with Calc `no` | One direct absolute vector of at least two cells. An absolute rectangle on an explicit sheet uses a lossy projection with an explicit base and blanks denied. Showing the list can change item order and captions. |
 | Rectangles | With automatic calculation, `TOCOL` flattens rows into a hidden column. Numbers display in General. Direct caller-sheet copies need destination coverage. Explicit sources stay fixed, and computed lists can keep the original sheet. |
@@ -1802,17 +1802,21 @@ displacement and multi-sheet areas need loss permission.
 | Workbook-named vector with fixed sheet and column | Two relative row endpoints follow the validated row on the source or another binding sheet, including copies within that sheet. Name edits and sheet renames stay live. |
 | Workbook-named vector with fixed source row | Two relative column endpoints follow copies. A single-sheet workbook or one other sheet using the direct name tracks source-row edits. Receiving sheets can share across distinct rules and disjoint bases if each caller column is a range endpoint. Direct worksheet `SUM` and scalar `INDEX` stay live. Retargeting must keep relative column offsets. Other shared consumers and aliases use ordinary mapping. |
 
-Hidden fixed Calc rectangles allow blanks with A1-compatible references and a base on another
-sheet. Direct ranges, sheet-local names and in-scope one-hop aliases qualify. Workbook chains
-need unshadowed names and support up to two aliases, or three with `table:display-list="no"`
-and blanks allowed. Copies retain scope. True blanks qualify, and formula-empty text needs an
-empty source slot.
+Hidden fixed Calc rectangles use an explicit A1 base on another sheet. Direct ranges,
+worksheet-local names and one-hop aliases within that scope qualify. Workbook chains need
+unshadowed names and support up to 64 aliases with Calc `no` and blanks allowed. The other
+fixed rectangle profiles keep their two-link projection limit. True blanks qualify. Formula-empty
+text needs an empty source slot.
 
-Blank denial uses `table:display-list="no"`. A larger retarget can require a Calc save and
-reopen for new entries. With blanks allowed, retargeting stays live within the 256-cell reserve.
-Above it, Calc rejects nonempty entries and keeps the blank policy. Insertions can affect other
-projections. Excel resizes spills to the worksheet row limit, can accept denied blanks and can
-differ from Calc on Booleans, zero, one and errors under either policy.
+Calc copies of named hidden sources retain scope. A save can drop a copied worksheet qualifier.
+With blanks allowed, retargeting stays live within the reserve of 256 rectangle cells or
+16,384 vector entries. Above it, Calc rejects nonempty entries and keeps the blank policy.
+With Calc `no` and blanks denied, larger rectangular retargets may need a save and reopen.
+Insertions can affect other projections.
+
+Excel resizes rectangle spills to the worksheet row limit. It can accept denied blanks and
+can disagree with Calc on Booleans, zero, one and errors, including with one-hop vectors.
+Excel edits and copies of local-name rules and chains beyond three links remain unverified.
 
 `OFFSET` needs one dimension fixed at one. `INDEX`, `IF` and `CHOOSE` return cells, vectors
 or caller-relative rectangles. Names follow rule scope. Relative inputs and `INDEX` positions

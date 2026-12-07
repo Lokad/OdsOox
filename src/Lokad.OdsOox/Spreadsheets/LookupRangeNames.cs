@@ -20,6 +20,7 @@ internal readonly record struct WorkbookRangeAlias(string Worksheet, string Name
 internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private const string Table = OdfPackage.Table;
+    public const int MaximumHiddenValidationAliasHops = 64;
     private sealed class NameScope(int index, string name)
     {
         public int Index { get; } = index;
@@ -275,7 +276,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
                 ? ValidationVector(scoped.Name, scopedVector, worksheet.Name) : null;
         }
         if (!global.TryGetValue(name, out var binding) || HasLocalName(name)
-            || ForeignFixedValidationVector(binding, caller, workbookAliasDepth: 3) is not { } vector) { return null; }
+            || ForeignFixedValidationVector(binding, caller, MaximumHiddenValidationAliasHops) is not { } vector) { return null; }
         return ValidationVector(binding.Name, vector, null);
 
         static NamedValidationRange ValidationVector(string name, (string Sheet, LookupRangeBounds Bounds) vector, string? scope)
@@ -287,23 +288,19 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         int workbookAliasDepth)
     {
         var source = binding;
-        string? aliasTarget = null;
-        string? aliasTerminal = null;
-        string? deepest = null;
+        var hops = 0;
         if (binding.FixedRangeSheet is null)
         {
-            if (ResolveWorkbookValidationAliases(binding, workbookAliasDepth) is not { Target: not null } aliases)
+            if (ResolveWorkbookValidationAliases(binding, workbookAliasDepth) is not { Hops: > 0 } aliases)
             { return null; }
-            (source, aliasTarget, aliasTerminal, deepest) = aliases;
+            (source, hops) = aliases;
         }
         if (source.FixedRangeSheet is not { } sheet
             || string.Equals(sheet, caller, StringComparison.OrdinalIgnoreCase)
             || source.Range.Bounds is not { } bounds
             || bounds is not ({ Rows: 1, Columns: > 1 } or { Rows: > 1, Columns: 1 })
             || !ContainsWorksheet(sheet)
-            || aliasTarget is not null && HasLocalName(aliasTarget)
-            || aliasTerminal is not null && HasLocalName(aliasTerminal)
-            || deepest is not null && HasLocalName(deepest)) { return null; }
+            || HasShadowedWorkbookValidationAlias(binding, hops, firstHop: 1)) { return null; }
         return (sheet, bounds);
     }
 
@@ -327,38 +324,49 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         if (!global.TryGetValue(name, out var binding)) { return null; }
 
         if (ResolveWorkbookValidationAliases(binding, workbookAliasDepth) is not { } aliases) { return null; }
-        var (source, target, terminal, deepest) = aliases;
-        if (target is not null)
+        var (source, hops) = aliases;
+        if (hops > 0)
         {
-            if (terminal is not null && (source.FixedRangeSheet is not { } foreign
+            if (hops > 1 && (source.FixedRangeSheet is not { } foreign
                 || string.Equals(foreign, scope.Name, StringComparison.OrdinalIgnoreCase)
-                || HasLocalName(binding.Name) || HasLocalName(terminal)
-                || deepest is not null && HasLocalName(deepest))) { return null; }
+                || HasLocalName(binding.Name)
+                || HasShadowedWorkbookValidationAlias(binding, hops, firstHop: 2))) { return null; }
             if (source.FixedRangeSheet is null || source.Range.Bounds is not { Rows: > 1, Columns: > 1 }
-                || HasLocalName(target)) { return null; }
+                || HasLocalName(UnqualifiedAliasTarget(binding)!)) { return null; }
         }
         return ValidationRectangle(binding, source, null) is { } rectangle
-            ? rectangle with { ChainedWorkbookAlias = terminal is not null }
+            ? rectangle with { ChainedWorkbookAlias = hops > 1 }
             : null;
     }
 
-    private (NameEntry Source, string? Target, string? Terminal, string? Deepest)?
-        ResolveWorkbookValidationAliases(NameEntry binding, int maximumHops)
+    private (NameEntry Source, int Hops)? ResolveWorkbookValidationAliases(NameEntry binding, int maximumHops)
     {
-        var target = UnqualifiedAliasTarget(binding);
-        if (target is null) { return (binding, null, null, null); }
-        if (!global.TryGetValue(target, out var source)) { return null; }
-        if (maximumHops < 2 || source.FixedRangeSheet is not null) { return (source, target, null, null); }
-        var terminal = UnqualifiedAliasTarget(source);
-        if (terminal is null) { return (source, target, null, null); }
-        if (!global.TryGetValue(terminal, out source)) { return null; }
-        if (maximumHops < 3 || source.FixedRangeSheet is not null) { return (source, target, terminal, null); }
-        var deepest = UnqualifiedAliasTarget(source);
-        return deepest is null || global.TryGetValue(deepest, out source) ? (source, target, terminal, deepest) : null;
-
-        static string? UnqualifiedAliasTarget(NameEntry entry)
-            => entry.Dependency is { Selector: false, Targets: [{ Sheet: null } alias] } ? alias.Name : null;
+        var source = binding;
+        var hops = 0;
+        while ((hops == 0 || source.FixedRangeSheet is null) && UnqualifiedAliasTarget(source) is { } target)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (hops == maximumHops || !global.TryGetValue(target, out source)) { return null; }
+            hops++;
+        }
+        return (source, hops);
     }
+
+    private bool HasShadowedWorkbookValidationAlias(NameEntry entry, int hops, int firstHop)
+    {
+        if (!hasLocalNames) { return false; }
+        for (var hop = 1; hop <= hops; hop++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var target = UnqualifiedAliasTarget(entry)!;
+            if (hop >= firstHop && HasLocalName(target)) { return true; }
+            entry = global[target];
+        }
+        return false;
+    }
+
+    private static string? UnqualifiedAliasTarget(NameEntry entry)
+        => entry.Dependency is { Selector: false, Targets: [{ Sheet: null } alias] } ? alias.Name : null;
 
     public void UseFixedValidationAlias(NamedValidationRange rectangle)
     {
