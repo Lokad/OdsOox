@@ -315,6 +315,50 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Contains("IFERROR(B2:B9*1,0),N(F3),-1,0)", formula.Value);
     }
 
+    [Theory]
+    [InlineData("""COUNTIFS([.A2:.A9];">="&N([.F2]);[.B2:.B9];"<="&N([$Other.$F$3]))""",
+        """COUNTIFS(A2:A9,">="&N(F2),B2:B9,"<="&N('Other'!$F$3))""")]
+    [InlineData("""COUNTIFS(['First keys'.D5:.F7];">="&N(['First keys'.H2]);['Second keys'.B9:.D11];"<"&N([.J3]))""",
+        """COUNTIFS('First keys'!D5:F7,">="&N('First keys'!H2),'Second keys'!B9:D11,"<"&N(J3))""")]
+    [InlineData("""COUNTIFS(['Second keys'.B9:.D9];"<"&N(['Other'.I2]);['First keys'.D5:.F5];">="&N(['First keys'.H2]))""",
+        """COUNTIFS('Second keys'!B9:D9,"<"&N('Other'!I2),'First keys'!D5:F5,">="&N('First keys'!H2))""")]
+    [InlineData("""COUNTIFS(['First keys'.D5:.F7];">="&N(['First keys'.H2]);['Second keys'.B9:.C11];"<"&N([.J3]))""", null)]
+    [InlineData("""COUNTIFS(['First keys'.D5];">="&N(['First keys'.H2]);['Second keys'.B9];"<"&N([.J3]))""", null)]
+    [InlineData("""COUNTIFS([.B13:.D15];">="&N(['Param''s window'.B2]);[.F13:.H15];"<="&N(['Second inputs'.C3]))""",
+        """COUNTIFS(B13:D15,">="&N('Param''s window'!B2),F13:H15,"<="&N('Second inputs'!C3))""")]
+    [InlineData("""IFERROR(COUNTIFS(['First keys'.D5:.F7];">="&N(['First keys'.H2]);['Second keys'.B9:.D11];"<"&N([.J3]));42)""", null)]
+    public async Task CalcCountIfsKeepsAlignedAreasLiveWithQualifiedOrderedThresholds(string source, string? native)
+    {
+        var inputCell = SpreadsheetFormulaTests.Cell("of:=" + source, "float", "999");
+        using var input = SpreadsheetFormulaTests.Input(inputCell, "", "First keys", "Second keys", "Other", "Param's window", "Second inputs");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+        var message = Assert.Single(sink.Diagnostics).Message;
+        if (native is null)
+        {
+            Assert.Null(cell.Element(S + "f"));
+            Assert.Contains("dynamic criteria are omitted", message);
+            return;
+        }
+
+        Assert.Contains("retains both live criteria", message);
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.Contains(native, formula.Value);
+        Assert.Contains("SUM(_xlfn.MAP(", formula.Value);
+        Assert.Contains("IF(ISBLANK(INDEX(", formula.Value);
+        Assert.True(formula.Value.Length <= 8096);
+    }
+
     [Fact]
     public async Task CalcSumIfsKeepsTheCompensatedSelectedSumForTwoLocalThresholds()
     {
@@ -1126,7 +1170,6 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("""AVERAGEIFS([.B10:.D10];[.B9:.D9];"<="&N([.H3]);[.B8:.D8];N(['Param''s window'.B2]))""", "H3", "'Param''s window'!B2", null)]
     [InlineData("""COM.MICROSOFT.MINIFS([.K13:.M15];[.B13:.D15];N(['Param''s window'.B2]);[.F13:.H15];"<="&N(['Second inputs'.C3]))""", "'Param''s window'!B2", "'Second inputs'!C3", null)]
     [InlineData("""COM.MICROSOFT.MAXIFS([.K13:.M15];[.F13:.H15];"<="&N([.H3]);[.B13:.D15];N(['Param''s window'.B2]))""", "H3", "'Param''s window'!B2", null)]
-    [InlineData("""COUNTIFS([.B13:.D15];">="&N(['Param''s window'.B2]);[.F13:.H15];"<="&N(['Second inputs'.C3]))""", null, null, "dynamic criteria are omitted")]
     [InlineData("""SUMIFS([.K13:.L15];[.B13:.D15];N(['Param''s window'.B2]);[.F13:.H15];"<="&N(['Second inputs'.C3]))""", null, null, "Multiple-criteria ranges must have identical")]
     [InlineData("""IFERROR(SUMIFS([.K13:.M15];[.B13:.D15];N(['Param''s window'.B2]);[.F13:.H15];"<="&N(['Second inputs'.C3]));42)""", null, null, "dynamic criteria are omitted")]
     [InlineData("""COM.MICROSOFT.MINIFS(['Value ledger'.K13:.M15];[.B13:.D15];N(['Param''s window'.B2]);[.F13:.H15];"<="&N(['Second inputs'.C3]))""", "'Param''s window'!B2", "'Second inputs'!C3", null)]

@@ -829,7 +829,7 @@ internal sealed partial class OpenFormula
             {
                 // Both thresholds use the bounded direct-area carrier. Existing
                 // singleton and ordered-plus-literal profiles retain their scope.
-                var qualifiedArea = first != 0 && IsCalcWorksheetFormula()
+                var qualifiedArea = IsCalcWorksheetFormula()
                     ? AlignedOrderedCriteriaArea(call, first, allowQualified: true) : null;
                 // Compact the summing carrier to leave room for qualified addresses after edits.
                 return qualifiedArea is { } qualifiedBounds
