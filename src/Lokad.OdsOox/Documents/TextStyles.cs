@@ -322,6 +322,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public TextStyleDefinition? NamedKeepPathAncestor { get; set; }
     public bool NamedKeepPathHasLeftIndent { get; set; }
     public bool UsesNamedKeepPathIndents { get; set; }
+    public bool HasDirectWidowControlChildUse { get; set; }
     public bool UsesInheritedNamedLatinSize { get; set; }
     public bool UsesInheritedNoteParagraphPaint { get; set; }
     public bool UsesInheritedNoteParagraphIndents { get; set; }
@@ -795,6 +796,63 @@ internal sealed class TextStyles : IDisposable
         static bool IsTrailingIndentChild(TextStyleDefinition? style)
             => style is { Parent: not null, Patch.Paragraph.Right: { } right }
                 && style.Patch == WordStyleFormat.Empty with { Paragraph = new() { Right = right } };
+    }
+
+    private bool hasDirectWidowControlChildUse;
+    public bool PreserveNamedWidowControl { get; set; }
+
+    public void ObserveDirectWidowControlChild(string? name)
+    {
+        if (name is null || LookupParagraph(name, false) is not { Key.Scope: TextStyleScope.Named } child
+            || child.Patch != WordStyleFormat.Empty with { Paragraph = new() { KeepLines = true } }
+            || child.Parent is not { } parent || LookupNamed(true, parent) is not
+            {
+                Parent: { } root,
+                Patch: { Run.Size: { Relative: false } size,
+                    Paragraph: { KeepNext: true, Orphans: 0, Widows: 0, Before: null or 0, After: null or 0,
+                        ContextualSpacing: not true, LineSpacing: { Rule: WordLineSpacingRule.Exact, Value: > 0,
+                            HasCompetingLeading: false } line } layout } patch
+            }
+            || LookupNamed(true, root) is not { Parent: null, Patch: var basis } || basis != WordStyleFormat.Empty
+            || patch != WordStyleFormat.Empty with
+            {
+                Paragraph = new()
+                {
+                    KeepNext = true, Orphans = 0, Widows = 0, LineSpacing = line,
+                    Before = layout.Before, After = layout.After, ContextualSpacing = layout.ContextualSpacing
+                },
+                Run = WordStyleFormat.Empty.Run with { Font = patch.Run.Font, Size = size }
+            })
+        { return; }
+        child.HasDirectWidowControlChildUse = true;
+        hasDirectWidowControlChildUse = true;
+    }
+
+    public TextStyleDefinition? DirectChildWidowControlOwner(TextStyleDefinition? definition)
+    {
+        if (!PreserveNamedWidowControl || !hasDirectWidowControlChildUse) { return null; }
+
+        for (var item = definition; item is { Key.Scope: TextStyleScope.Named }; item = FindNamed(true, item.Parent))
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (item.HasDirectWidowControlChildUse) { return FindNamed(true, item.Parent); }
+
+            // Keep each authored size and widow limit at its original owner. The named path may
+            // independently own indents, spacing and line height.
+            var p = item.Patch.Paragraph;
+            if (item.Patch != WordStyleFormat.Empty with
+                {
+                    Paragraph = new()
+                    {
+                        Left = p.Left, Right = p.Right, FirstLine = p.FirstLine,
+                        AutomaticFirstLineIndent = p.AutomaticFirstLineIndent is false ? false : null,
+                        Before = p.Before, After = p.After, ContextualSpacing = p.ContextualSpacing,
+                        LineSpacing = p.LineSpacing is { HasCompetingLeading: false } ? p.LineSpacing : null
+                    }
+                })
+            { return null; }
+        }
+        return null;
     }
 
     public bool UseNamedPaginationLatinSize(TextStyleDefinition definition, WordRunFormat format)

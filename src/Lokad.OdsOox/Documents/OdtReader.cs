@@ -309,6 +309,12 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && !layouts.MultipleColumns && !layouts.HasProtectedSections && !contentNeeds.Regions && !contentNeeds.PageSequence
             && !contentNeeds.NonBodyParagraphs && !contentNeeds.HasTableOrDrawing && !contentNeeds.Lists && !pages.Stories.Any,
             HasWriterBuiltInStyleProfile, context);
+        styles.PreserveNamedWidowControl = HasWriterBuiltInStyleProfile && hasMasterStyles
+            && layouts.SingleSection && !layouts.HasProtectedSections && layouts.Final?.Page.LinePitch is null
+            && !pages.HasUnmappedPageWritingMode && !Revisions.HasDeclarations
+            && !contentNeeds.NonBodyParagraphs && !contentNeeds.Lists && !contentNeeds.Regions && !contentNeeds.HasTableOrDrawing
+            && !pages.Stories.Any && !Notes.HasBodies(false) && !Notes.HasBodies(true)
+            && pages.LineNumbering?.Enabled != true;
         if (settings.FootnotesAtPageEnd && Notes.HasBodies(false) && layouts.HasLocalColumns)
         {
             if (layouts.HasMultiColumnPages)
@@ -423,6 +429,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         void Observe(XmlPart source, bool bodyStory, bool groupMember)
         {
             (document ? storyNeeds : contentNeeds).Observe(source, bodyStory);
+            if (!document && HasWriterBuiltInStyleProfile && source.Reader is { Depth: 3, IsEmptyElement: false }
+                && source.Is(OdfPackage.Text, "p"))
+            { styles.ObserveDirectWidowControlChild(source.Reader.GetAttribute("style-name", OdfPackage.Text)); }
             drawingPolicies?.Observe(source, document, bodyStory, groupMember);
             if (context.AllowsLossy && !document)
             {
@@ -951,6 +960,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var usesNamedGridSnap = ordinaryBody && layouts.SingleSection && !layouts.MultipleColumns
             && layouts.Final?.Page.LinePitch is not null && !pages.HasUnqualifiedLineGrid
             && !pages.HasUnmappedPageWritingMode && styles.UseNamedGridSnap(definition, format, out inheritsNamedGridMargins);
+        // Contextual spacing has its own native alias, based on the same named style.
+        var inheritsNamedWidowControl = nativeDefinition == definition && definition is not null
+            && plannedLayout && xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "p")
+            && inherited == WordStyleFormat.Empty && markFont is null && !format.ControlsLayout
+            && end is null && !columnBreak && !pageBreak && list is null && deletionBody is null
+            && styles.DirectChildWidowControlOwner(definition) is { } widowOwner
+            && paragraphFont.Size == widowOwner.Patch.Run.Size;
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,
             markFont, pageBreak && !styles.FollowsNamedPageBreak(definition), inheritsNamedLine || usesLocalNoteLine,
             usesStyleIndents || inheritsAlignmentIndents || inheritsTabIndents,
@@ -960,6 +976,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             OrdinaryBody = ordinaryBody,
             UsesNamedKeepNext = namedKeeps.KeepNext,
             UsesNamedKeepLines = namedKeeps.KeepLines,
+            InheritsNamedWidowControl = inheritsNamedWidowControl,
             NamedAlignment = namedAlignment,
             UsesNamedGridSnap = usesNamedGridSnap,
             UsesNamedTabs = usesNamedTabs || ordinaryBody && !pages.HasUnmappedPageWritingMode && HasWriterBuiltInStyleProfile
@@ -1040,7 +1057,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         using var paragraph = new WordParagraph(writer, paragraphFont, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, ParagraphRevisions, deletionBody, links, combinationIds, budget, context);
         if (ordinaryNoteContinuation && usesNamedTabs && markFont is null && styles.UseNamedNoteEmphasis(definition, format.Run))
         { paragraph.UseNamedEmphasis(); }
-        if (usesNamedAutomaticIndentSize) { paragraph.UseNamedLatinSize(); }
+        if (usesNamedAutomaticIndentSize || inheritsNamedWidowControl)
+        { paragraph.UseNamedLatinSize(inheritLineBreakSize: inheritsNamedWidowControl); }
         else if (ordinaryBody && markFont is null && HasWriterBuiltInStyleProfile)
         {
             if (styles.UseWriterStandardFace(definition, format, out var usesStandardAsianFace,
@@ -1058,7 +1076,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             else if (definition is not null && nativeDefinition == definition
                 && (styles.UseWriterContextualDefaultLatinSize(definition, paragraphFont)
                     || usesStyleIndents && namedKeeps is (true, true) && styles.UseNamedPaginationLatinSize(definition, paragraphFont)))
-            { paragraph.UseNamedLatinSize(); }
+            { paragraph.UseNamedLatinSize(inheritLineBreakSize: false); }
         }
         else if (ordinaryBlock && plannedLayout && noteBody is null && xml.Reader.Depth == 5 && xml.Is(OdfPackage.Text, "p")
             && list is { VisibleLabel: true, Level: 0, Layout: { LegacyPositioning: false, Suffix: "tab" } }
@@ -1898,6 +1916,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         public bool OrdinaryBody { get; init; }
         public bool UsesNamedKeepNext { get; init; }
         public bool UsesNamedKeepLines { get; init; }
+        public bool InheritsNamedWidowControl { get; init; }
         public bool UsesNamedGridSnap { get; init; }
         public NamedAlignmentUse NamedAlignment { get; init; }
         public bool UsesNamedTabs { get; init; }
@@ -1917,6 +1936,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             if (UseStyleIndents) { paragraph = paragraph with { Left = null, Right = null, FirstLine = null }; }
             if (UsesNamedKeepNext) { paragraph = paragraph with { KeepNext = null }; }
             if (UsesNamedKeepLines) { paragraph = paragraph with { KeepLines = null }; }
+            if (InheritsNamedWidowControl) { paragraph = paragraph with { Widows = null, Orphans = null }; }
             if (UsesNamedGridSnap) { paragraph = paragraph with { SnapToGrid = null }; }
             if (NamedAlignment != NamedAlignmentUse.None)
             {

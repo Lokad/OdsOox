@@ -180,7 +180,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Value(writer, "name", name).ConfigureAwait(false);
                 var format = definition.Key.Paragraph ? styles.ParagraphFormat(definition) : styles.Format(definition);
                 var next = definition.Key.Paragraph ? styles.NextParagraphStyle(definition) : null;
-                var inheritsNamedLatinSize = definition.UsesInheritedNamedLatinSize;
+                var inheritsNamedWidowControl = definition.Key.Paragraph && styles.DirectChildWidowControlOwner(definition) is not null;
+                var inheritsNamedLatinSize = definition.UsesInheritedNamedLatinSize || inheritsNamedWidowControl;
                 if (definition.Key.Paragraph)
                 {
                     format.ValidateTabDelimiters(context);
@@ -237,6 +238,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                             GlyphAlignment = local.GlyphAlignment,
                             KeepNext = definition.UsesInheritedNamedKeep || inheritsParentKeeps ? null : paragraph.KeepNext,
                             KeepLines = definition.UsesInheritedNamedKeepLines || inheritsParentKeeps ? null : paragraph.KeepLines,
+                            Widows = inheritsNamedWidowControl ? null : paragraph.Widows,
+                            Orphans = inheritsNamedWidowControl ? null : paragraph.Orphans,
                             SnapToGrid = definition.UsesInheritedNamedGridSnap ? null : paragraph.SnapToGrid,
                             Tabs = styles.StyleInheritsNamedTabs(definition) ? null : paragraph.Tabs,
                             Alignment = alignment != NamedAlignmentUse.None ? null : paragraph.Alignment,

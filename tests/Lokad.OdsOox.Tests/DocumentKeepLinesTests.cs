@@ -577,6 +577,76 @@ public sealed class DocumentKeepLinesTests
             </style:style>
             """, StringComparison.Ordinal);
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task DirectNamedChildKeepsLiveWidowAndWesternSizeOwnership(bool attachChild, bool writerProfile)
+    {
+        const string styles = """
+            <style:style style:name="Base" style:family="paragraph"/>
+            <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="Base">
+              <style:paragraph-properties fo:keep-with-next="always" fo:orphans="0" fo:widows="0" fo:line-height="18pt"/>
+              <style:text-properties fo:font-size="19pt"/>
+            </style:style>
+            <style:style style:name="Used" style:family="paragraph" style:parent-style-name="Owner">
+              <style:paragraph-properties fo:keep-together="always"/>
+            </style:style>
+            <style:style style:name="Deep" style:family="paragraph" style:parent-style-name="Used">
+              <style:paragraph-properties fo:margin-left="0.2in" fo:line-height="80%"/>
+            </style:style>
+            <style:style style:name="Peer" style:family="paragraph" style:parent-style-name="Base">
+              <style:paragraph-properties fo:orphans="0" fo:widows="0"/>
+              <style:text-properties fo:font-size="12pt"/>
+            </style:style>
+            <style:style style:name="Local" style:family="paragraph" style:parent-style-name="Deep">
+              <style:paragraph-properties fo:orphans="2" fo:widows="2"/>
+              <style:text-properties fo:font-size="19pt"/>
+            </style:style>
+            """;
+        const string automatic = """
+            <style:style style:name="Equal" style:family="text">
+              <style:text-properties fo:font-size="19pt"/>
+            </style:style>
+            """;
+        var first = attachChild ? "Used" : "Owner";
+        using var source = Package($"""
+            <text:p text:style-name="{first}">first</text:p>
+            <text:p text:style-name="Deep">inherits<text:line-break/><text:span text:style-name="Equal">explicit</text:span></text:p>
+            <text:p text:style-name="Local">local</text:p>
+            <text:p text:style-name="Peer">peer</text:p>
+            """, automatic, Styles(styles));
+        if (writerProfile) { MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>"); }
+
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var definitions = Read(zip, "word/styles.xml");
+        var document = Read(zip, "word/document.xml");
+        var child = Style(definitions, "Used");
+        var deep = Style(definitions, "Deep");
+        var recipient = Paragraph(document, "inherits");
+        var live = attachChild && writerProfile;
+        Assert.Equal(live ? null : "0", Value(child, "widowControl"));
+        Assert.Equal(live ? null : "0", Value(deep, "widowControl"));
+        Assert.Equal(live ? null : "0", Value(recipient, "widowControl"));
+        Assert.Equal("0", Value(Style(definitions, "Owner"), "widowControl"));
+        Assert.Equal(Id(deep), Value(recipient, "pStyle"));
+        Assert.Equal("192", (string?)deep.Descendants(W + "spacing").Single().Attribute(W + "line"));
+        Assert.Equal("288", (string?)deep.Descendants(W + "ind").Single().Attribute(W + "left"));
+
+        var runs = recipient.Elements(W + "r").ToArray();
+        Assert.Equal(3, runs.Length);
+        Assert.Equal(live ? null : "38", Size(runs[0]));
+        Assert.NotNull(runs[1].Element(W + "br"));
+        Assert.Equal(live ? null : "38", Size(runs[1]));
+        Assert.Equal("38", Size(runs[2]));
+        Assert.Equal("38", Size(Paragraph(document, "local").Elements(W + "r").Single()));
+        Assert.Equal("1", Value(Paragraph(document, "local"), "widowControl"));
+        Assert.Equal("0", Value(Paragraph(document, "peer"), "widowControl"));
+        Assert.Equal("24", Size(Paragraph(document, "peer").Elements(W + "r").Single()));
+
+        static string? Size(XElement node) => (string?)node.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val");
+    }
+
     private static string SplitKeeps(bool nextFar)
     {
         var far = nextFar ? "fo:keep-with-next" : "fo:keep-together";

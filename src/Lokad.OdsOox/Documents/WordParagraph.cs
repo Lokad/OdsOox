@@ -34,6 +34,7 @@ internal sealed partial class WordParagraph : IDisposable
     private bool overridesParagraphPaint;
     private bool useNamedBodyFace;
     private bool useNamedLatinSize;
+    private bool useNamedLatinBreakSize;
     private int? localRunSizeBarrier;
     private bool useNamedParagraphFace;
     private bool useNamedParagraphLatinSize;
@@ -466,8 +467,11 @@ internal sealed partial class WordParagraph : IDisposable
         if (token == "br") { pendingNoteNumberGap = false; }
         await StartRunAsync().ConfigureAwait(false);
         var history = authored ? PriorRun(PreviousRunFont(), false) : null;
-        await WritePropertiesAsync(token == "tab" && useNamedEmphasis && UseNamedRunFormattingHere ? InheritEmphasis(effective) : effective,
-            style, 0, false, null, false, history).ConfigureAwait(false);
+        var emitted = token == "tab" && useNamedEmphasis && UseNamedRunFormattingHere ? InheritEmphasis(effective) : effective;
+        if (token == "br" && authored && useNamedLatinBreakSize && UseNamedRunFormattingHere
+            && textScript == TextScript.Latin && link is null && history is null && emitted.Position is null)
+        { emitted = emitted with { Size = null }; }
+        await WritePropertiesAsync(emitted, style, 0, false, null, false, history).ConfigureAwait(false);
         await DocxWriter.Start(writer, token).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await EndRunAsync().ConfigureAwait(false);
@@ -1174,7 +1178,11 @@ internal sealed partial class WordParagraph : IDisposable
 
     public void UseNamedEmphasis() => useNamedEmphasis = true;
     public void UseNamedBodyFace() => useNamedBodyFace = true;
-    public void UseNamedLatinSize() => useNamedLatinSize = true;
+    public void UseNamedLatinSize(bool inheritLineBreakSize)
+    {
+        useNamedLatinSize = true;
+        useNamedLatinBreakSize = inheritLineBreakSize;
+    }
     public void UseNamedNoteParagraphPaint(WordRunFormat paint) => namedNoteParagraphPaint = paint;
 
     public void UseNamedParagraphFace(bool inheritAsianFace, bool inheritComplexSize, bool inheritKerning, bool inheritLatinSize)

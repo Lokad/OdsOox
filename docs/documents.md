@@ -268,6 +268,10 @@ Body inheritance generally needs a master-style group, named owner/child and no 
 | Justify or physical left reset | Unindented LTR, plain children. Resets require a qualified right ancestor. |
 | Logical start/end | Unindented LTR/RTL named chains. A terminal automatic style keeps explicit direction with paired margins and contextual spacing off. |
 | Pagination flags | One plain intermediate can connect a child to `fo:keep-with-next` or `fo:keep-together`. The latter needs fixed line height and widow control off. Descendant overrides block inheritance. Both flags can follow plain chains from one or two adjacent owners, including a positive-left-only intermediate and later plain child application. |
+
+In plain Writer body flow, a directly applied immediate child with its own keep-lines can keep
+widow control and Western size editable on an exact-height named parent. Qualified descendants
+can keep separate paragraph geometry. Local size and widow overrides retain their own settings.
 | Indents | Named body/cell styles, top-margin-only automatic children and plain descendants. Automatic paired margins can follow indirect chains. Explicit zero and parent-equal remain local. |
 
 With both pagination flags and a positive ancestor left indent, a named child can own signed
