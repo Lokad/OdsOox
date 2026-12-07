@@ -1420,7 +1420,8 @@ public sealed class SpreadsheetNumberFormatTests
     [Theory]
     [InlineData(false, false, 2, "CHF", "CHF", true)]
     [InlineData(true, true, 2, "CHF", "CHF", true)]
-    [InlineData(true, false, 2, "CHF", "CHF", false)]
+    [InlineData(true, false, 2, "CHF", "CHF", true)]
+    [InlineData(false, true, 2, "CHF", "CHF", true)]
     [InlineData(false, false, 3, "CHF", "CHF", false)]
     [InlineData(false, false, 2, "EUR", "CHF", false)]
     [InlineData(false, false, 2, "CHF", "EUR", false)]
@@ -1431,10 +1432,9 @@ public sealed class SpreadsheetNumberFormatTests
             $"""<number:currency-symbol number:language="de" number:country="CH">{currency}</number:currency-symbol>""";
         static string Amount(bool grouped, int decimalPlaces, string currency) =>
             $"""{Symbol(currency)}<number:text> </number:text><number:number number:decimal-places="{decimalPlaces}" number:grouping="{(grouped ? "true" : "false")}"/>""";
-        var mask = positiveGrouped ? "#,##0.00" : "0.00";
-        var amount = @"[$CHF-807]\ " + mask;
-        var expected = $"{amount};[RED]\\({amount}\\);[$CHF-807]\" –\"";
-        var loss = positiveGrouped
+        static string Picture(bool grouped) => @"[$CHF-807]\ " + (grouped ? "#,##0.00" : "0.00");
+        var expected = $"{Picture(positiveGrouped)};[RED]\\({Picture(negativeGrouped)}\\);[$CHF-807]\" –\"";
+        var loss = positiveGrouped || negativeGrouped
             ? "Spreadsheet editors can use their configured grouping and decimal separators in this Swiss franc accounting picture."
             : "Spreadsheet editors can use their configured decimal separator in this Swiss franc accounting picture.";
         return AssertMappedZeroDash(("de", "CH", "CHF"), ("currency", Symbol(zeroSymbol) + "<number:text> –</number:text>"),

@@ -530,16 +530,17 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         }
         if (swissFranc)
         {
-            var mask = positiveSign.Mask;
-            if (mask is not ("0.00" or "#,##0.00") || mask != negativeSign.Mask || sections.Zero is not null
+            var positiveMask = positiveSign.Mask;
+            var negativeMask = negativeSign.Mask;
+            if ((positiveMask, negativeMask) is not ("0.00" or "#,##0.00", "0.00" or "#,##0.00") || sections.Zero is not null
                 || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red
                 || standalone != "\"CHF\"\" –\"") { return; }
-            var amount = SwissFrancUnit + @"\ " + mask;
+            const string amountPrefix = SwissFrancUnit + @"\ ";
             prefix = "";
-            positivePicture = amount;
-            negativePicture = @"\(" + amount + @"\)";
+            positivePicture = amountPrefix + positiveMask;
+            negativePicture = @"\(" + amountPrefix + negativeMask + @"\)";
             zero = SwissFrancUnit + "\" –\"";
-            Report(sign, mask == "0.00"
+            Report(sign, (positiveMask, negativeMask) == ("0.00", "0.00")
                 ? "Spreadsheet editors can use their configured decimal separator in this Swiss franc accounting picture."
                 : "Spreadsheet editors can use their configured grouping and decimal separators in this Swiss franc accounting picture.");
         }
