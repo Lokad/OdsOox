@@ -8,7 +8,8 @@ internal sealed partial class SpreadsheetValidations
 {
     private const string ListCondition = "cell-content-is-in-list(";
     private const int SmallTypedVectorReserve = 48;
-    private const int LargeTypedVectorReserve = 96;
+    private const int MediumTypedVectorReserve = 96;
+    private const int LargeTypedVectorReserve = 256;
     // A:F are used by the shared validation tracker and generated sheet indices.
     private const int TypedVectorFirstColumn = 7;
     private readonly Dictionary<(string Owner, int Column, int First, int Last), TypedVectorProjection> typedVectorProjections = [];
@@ -55,7 +56,12 @@ internal sealed partial class SpreadsheetValidations
                 context.Unsupported("The typed foreign list cannot fit on the validation helper sheet. The original list reference is retained.");
                 return null;
             }
-            var reserve = vector.Last - vector.First < SmallTypedVectorReserve ? SmallTypedVectorReserve : LargeTypedVectorReserve;
+            var reserve = (vector.Last - vector.First) switch
+            {
+                < SmallTypedVectorReserve => SmallTypedVectorReserve,
+                < MediumTypedVectorReserve => MediumTypedVectorReserve,
+                _ => LargeTypedVectorReserve
+            };
             context.Unsupported($"This hidden foreign list reserves {reserve} live entries. If its source grows beyond the reserve, the rule rejects nonempty entries.");
             var column = XlsxWriter.ColumnName(vector.Column);
             var box = $"{OpenFormula.QuoteSheet(vector.Owner)}!${column}${Invariant(vector.First)}:${column}${Invariant(vector.Last)}";
