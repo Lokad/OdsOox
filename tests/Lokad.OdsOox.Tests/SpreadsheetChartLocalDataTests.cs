@@ -2754,17 +2754,24 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("painted-zero-scale-fixed-major", true)]
     [InlineData("translucent-zero-scale-auto-major", true)]
     [InlineData("zero-scale-auto-major", true)]
-    [InlineData("painted-positive-floor", false)]
+    [InlineData("painted-positive-floor", true)]
+    [InlineData("translucent-positive-floor-auto-major", true)]
+    [InlineData("painted-positive-floor-minor-divisor", false)]
+    [InlineData("painted-positive-floor-hidden-labels", false)]
+    [InlineData("painted-positive-floor-signed", false)]
     [InlineData("painted-zero-scale-minor-divisor", false)]
     [InlineData("painted-zero-scale-implicit-labels", false)]
     public async Task ChartLocalStackedAreasByColumnsKeepEditableValues(string profile, bool supported)
     {
-        var fixedMajor = profile == "painted-zero-scale-fixed-major";
-        var fullBounds = fixedMajor || profile is "translucent-zero-scale-auto-major" or "zero-scale-auto-major"
-            or "painted-positive-floor" or "painted-zero-scale-minor-divisor" or "painted-zero-scale-implicit-labels";
-        var translucent = profile is "translucent-wide-bottom" or "translucent-zero-scale-auto-major";
-        var automaticLegend = translucent || fixedMajor || profile is "plain-right" or "painted-right"
-            or "painted-high-bottom" or "painted-fixed-axis" or "painted-positive-floor" or "painted-zero-scale-minor-divisor" or "painted-zero-scale-implicit-labels";
+        var positiveFloor = profile is "painted-positive-floor" or "translucent-positive-floor-auto-major"
+            or "painted-positive-floor-minor-divisor" or "painted-positive-floor-hidden-labels" or "painted-positive-floor-signed";
+        var fixedMajor = profile is "painted-zero-scale-fixed-major" or "painted-positive-floor"
+            or "painted-positive-floor-hidden-labels" or "painted-positive-floor-signed";
+        var fullBounds = positiveFloor || fixedMajor || profile is "translucent-zero-scale-auto-major" or "zero-scale-auto-major"
+            or "painted-zero-scale-minor-divisor" or "painted-zero-scale-implicit-labels";
+        var translucent = profile is "translucent-wide-bottom" or "translucent-zero-scale-auto-major" or "translucent-positive-floor-auto-major";
+        var automaticLegend = translucent || positiveFloor || fixedMajor || profile is "plain-right" or "painted-right"
+            or "painted-high-bottom" or "painted-fixed-axis" or "painted-zero-scale-minor-divisor" or "painted-zero-scale-implicit-labels";
         var bottomLegend = translucent || profile == "painted-high-bottom";
         var painted = automaticLegend && profile != "plain-right";
         using var source = await LocalAreaAsync("relative");
@@ -2810,10 +2817,10 @@ public sealed class SpreadsheetChartLocalDataTests
                 var y = Assert.Single(plot.Elements(OdfChart + "axis"), x => (string?)x.Attribute(OdfChart + "dimension") == "y");
                 var axis = SpreadsheetChartTests.StyleProperties(part, y, "FixedStackAxis");
                 axis.SetAttributeValue(OdfChart + "maximum", "100");
-                if (fullBounds && profile != "painted-zero-scale-implicit-labels") { axis.SetAttributeValue(OdfChart + "display-label", "true"); }
-                if (fullBounds) { axis.SetAttributeValue(OdfChart + "minimum", profile == "painted-positive-floor" ? "10" : "0"); }
-                if (fixedMajor || profile == "painted-positive-floor") { axis.SetAttributeValue(OdfChart + "interval-major", "20"); }
-                if (profile == "painted-zero-scale-minor-divisor") { axis.SetAttributeValue(OdfChart + "interval-minor-divisor", "3"); }
+                if (fullBounds && profile != "painted-zero-scale-implicit-labels") { axis.SetAttributeValue(OdfChart + "display-label", profile == "painted-positive-floor-hidden-labels" ? "false" : "true"); }
+                if (fullBounds) { axis.SetAttributeValue(OdfChart + "minimum", positiveFloor ? "10" : "0"); }
+                if (fixedMajor) { axis.SetAttributeValue(OdfChart + "interval-major", "20"); }
+                if (profile is "painted-zero-scale-minor-divisor" or "painted-positive-floor-minor-divisor") { axis.SetAttributeValue(OdfChart + "interval-minor-divisor", "3"); }
             }
             var rows = part.Descendants(Table + "table-row").Skip(1).ToArray();
             if (profile == "sparse")
@@ -2821,7 +2828,7 @@ public sealed class SpreadsheetChartLocalDataTests
                 SetNumber(rows[0], 1, "NaN");
                 SetNumber(rows[1], 2, "NaN");
             }
-            else if (profile == "signed") { SetNumber(rows[0], 1, "-10"); }
+            else if (profile is "signed" or "painted-positive-floor-signed") { SetNumber(rows[0], 1, "-10"); }
             else if (profile == "empty")
             {
                 foreach (var row in rows)
@@ -2857,7 +2864,8 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.Empty(chart.Descendants(C + "lineChart"));
         var valueAxis = Assert.Single(chart.Descendants(C + "valAx"));
         var scaling = Assert.IsType<XElement>(valueAxis.Element(C + "scaling"));
-        Assert.Equal(fullBounds ? "0" : null, (string?)scaling.Element(C + "min")?.Attribute("val"));
+        var expectedMinimum = positiveFloor ? "10" : fullBounds ? "0" : null;
+        Assert.Equal(expectedMinimum, (string?)scaling.Element(C + "min")?.Attribute("val"));
         Assert.Equal(fullBounds ? "100" : null, (string?)scaling.Element(C + "max")?.Attribute("val"));
         Assert.Equal(fixedMajor ? "20" : null, (string?)valueAxis.Element(C + "majorUnit")?.Attribute("val"));
         Assert.Null(valueAxis.Element(C + "minorUnit"));

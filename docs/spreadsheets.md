@@ -1393,9 +1393,10 @@ content require loss permission.
 | Pies and doughnuts | Optional categories and gaps. One value range per pie/ring, including `chart:circle` in `chart:ring`. Automatic holes are 10–90%, default one band rounded to whole percent. Smaller defaults require loss permission. Clockwise slices and ring direction choose the outside series. Degrees, gradians and radians accepted. Counterclockwise and fractional degrees require loss permission. Angles round to degrees, clockwise at a tie. |
 
 Standalone local column stacks keep two or three editable nonnegative areas, with typed blanks
-plotted at zero and at least one number. The shared scale can be automatic or fixed from zero to
-a positive maximum. Fixed scales need explicitly enabled labels, zero crossings, and automatic
-or positive explicit major spacing. A minor divisor requires loss permission.
+plotted at zero and at least one number. The shared scale can be automatic or have a fixed
+nonnegative minimum and a greater maximum. Fixed scales need explicitly enabled labels, zero
+crossings, and automatic or positive explicit major spacing. A minor divisor requires loss
+permission.
 
 Automatic area and line combinations keep live names and values and an independent straight line.
 
