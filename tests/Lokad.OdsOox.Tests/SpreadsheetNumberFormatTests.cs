@@ -1075,9 +1075,17 @@ public sealed class SpreadsheetNumberFormatTests
             "sv", "SE", "kr", true, code, (" ", " ", null), true, displayLoss);
     }
 
-    private static async Task AssertNamedCurrencySignPair(string language, string country, string unit, string precision, bool positiveGrouped,
+    private static Task AssertNamedCurrencySignPair(string language, string country, string unit, string precision, bool positiveGrouped,
         bool negativeGrouped, string positiveCountry, string positiveSymbol, string negativeLanguage, string negativeCountry, string negativeSymbol, bool red,
         string? expected, (string? Positive, string? Negative, string? PositiveTail) spacing, bool trailingCurrency, string? displayLoss)
+        => AssertCurrencySignPair(language, country, unit, precision, positiveGrouped, negativeGrouped,
+            positiveCountry, positiveSymbol, negativeLanguage, negativeCountry, negativeSymbol, red,
+            expected, spacing, trailingCurrency, displayLoss, (true, true));
+
+    private static async Task AssertCurrencySignPair(string language, string country, string unit, string precision, bool positiveGrouped,
+        bool negativeGrouped, string positiveCountry, string positiveSymbol, string negativeLanguage, string negativeCountry, string negativeSymbol, bool red,
+        string? expected, (string? Positive, string? Negative, string? PositiveTail) spacing, bool trailingCurrency, string? displayLoss,
+        (bool PositiveNamed, bool NegativeNamed) scopes)
     {
         const string unsupported = "Conditional, colored or extended number-format properties are not implemented.";
         string Number(bool grouped) => $"""<number:number number:decimal-places="{precision}" number:grouping="{(grouped ? "true" : "false")}"/>""";
@@ -1089,21 +1097,26 @@ public sealed class SpreadsheetNumberFormatTests
             return trailingCurrency ? number + space + symbol : symbol + space + number;
         }
         var paint = red ? """<style:text-properties fo:color="#ff0000"/>""" : "";
-        var named = $"""
-            <office:styles>
-              <number:currency-style style:name="Nonnegative" style:volatile="true" number:language="{language}" number:country="{country}">
-                {Amount(positiveGrouped, language, positiveCountry, positiveSymbol, spacing.Positive)}{spacing.PositiveTail}
-              </number:currency-style>
-              <number:currency-style style:name="Negative" number:language="{language}" number:country="{country}">
-                {paint}<number:text>(</number:text>
-                {Amount(negativeGrouped, negativeLanguage, negativeCountry, negativeSymbol, spacing.Negative)}
-                <number:text>)</number:text>
-                <style:map style:condition="value()&gt;=0" style:apply-style-name="Nonnegative"/>
-              </number:currency-style>
-            </office:styles>
+        var positive = $"""
+            <number:currency-style style:name="Nonnegative" style:volatile="true" number:language="{language}" number:country="{country}">
+              {Amount(positiveGrouped, language, positiveCountry, positiveSymbol, spacing.Positive)}{spacing.PositiveTail}
+            </number:currency-style>
             """;
-        const string automatic = """
+        var negative = $"""
+            <number:currency-style style:name="Negative" number:language="{language}" number:country="{country}">
+              {paint}<number:text>(</number:text>
+              {Amount(negativeGrouped, negativeLanguage, negativeCountry, negativeSymbol, spacing.Negative)}
+              <number:text>)</number:text>
+              <style:map style:condition="value()&gt;=0" style:apply-style-name="Nonnegative"/>
+            </number:currency-style>
+            """;
+        var named = $"""
+            <office:styles>{(scopes.PositiveNamed ? positive : "")}{(scopes.NegativeNamed ? negative : "")}</office:styles>
+            """;
+        var automatic = $"""
             <office:automatic-styles>
+              {(scopes.PositiveNamed ? "" : positive)}
+              {(scopes.NegativeNamed ? "" : negative)}
               <style:style style:name="Money" style:family="table-cell" style:data-style-name="Negative"/>
             </office:automatic-styles>
             """;
@@ -1146,6 +1159,36 @@ public sealed class SpreadsheetNumberFormatTests
         }
         else if (displayLoss is null) { Assert.Empty(sink.Diagnostics); }
         else { Assert.Equal(displayLoss, Assert.Single(sink.Diagnostics).Message); }
+    }
+
+    private const string RupiahGroupingLoss = "Spreadsheet editors can use their configured grouping separator in this Indonesian rupiah sign picture.";
+
+    [Theory]
+    [InlineData(false, false, "id", "ID", "0", true)]
+    [InlineData(true, true, "id", "ID", "0", true)]
+    [InlineData(true, false, "id", "ID", "0", false)]
+    [InlineData(false, false, "ms", "MY", "0", false)]
+    [InlineData(true, true, "id", "ID", "2", false)]
+    public Task NamedWholeRupiahSignsRequireMatchingGroupingAndExplicitIdr(bool positiveGrouped,
+        bool negativeGrouped, string negativeLanguage, string negativeCountry, string precision, bool qualified)
+    {
+        var amount = "[$Rp-421]" + (positiveGrouped ? "#,##0" : "0");
+        var expected = $"{amount};[RED]\\({amount}\\)";
+        return AssertNamedCurrencySignPair("id", "ID", "IDR", precision, positiveGrouped, negativeGrouped, "ID", "Rp",
+            negativeLanguage, negativeCountry, "Rp", true, qualified ? expected : null, (null, null, null),
+            false, qualified && positiveGrouped ? RupiahGroupingLoss : null);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public Task CalcAutomaticRupiahSignsRequireBothOwnersInTheSameScope(bool grouped, bool sameScope)
+    {
+        var amount = "[$Rp-421]" + (grouped ? "#,##0" : "0");
+        var expected = $"{amount};[RED]\\({amount}\\)";
+        return AssertCurrencySignPair("id", "ID", "IDR", "0", grouped, grouped, "ID", "Rp", "id", "ID", "Rp", true,
+            sameScope ? expected : null, (null, null, null), false, sameScope && grouped ? RupiahGroupingLoss : null, (!sameScope, false));
     }
 
     [Theory]
