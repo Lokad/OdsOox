@@ -578,6 +578,115 @@ public sealed class SpreadsheetStyleTests
     }
 
     [Fact]
+    public async Task CalcGeneralNumbersKeepNamedWesternFontWithIndependentLocalAppearance()
+    {
+        const string named = """
+            <office:styles>
+              <style:style style:name="Default" style:family="table-cell"/>
+              <style:style style:name="Split" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties fo:font-family="FreeSerif" fo:font-size="17pt" fo:font-weight="bold" fo:font-style="italic"
+                  style:font-family-asian="IPAGothic" style:font-size-asian="13pt" style:font-weight-asian="normal" style:font-style-asian="normal"
+                  style:font-family-complex="Loma" style:font-size-complex="19pt" style:font-weight-complex="normal" style:font-style-complex="normal"/>
+              </style:style>
+            </office:styles>
+            """;
+        const string local = """
+            <office:automatic-styles>
+              <style:style style:name="Fill" style:family="table-cell" style:parent-style-name="Split">
+                <style:table-cell-properties fo:background-color="#f5d981"/>
+              </style:style>
+              <style:style style:name="Center" style:family="table-cell" style:parent-style-name="Split">
+                <style:table-cell-properties style:text-align-source="fix"/>
+                <style:paragraph-properties fo:text-align="center"/>
+              </style:style>
+              <style:style style:name="FillCenter" style:family="table-cell" style:parent-style-name="Split">
+                <style:table-cell-properties fo:background-color="#85bde5" style:text-align-source="fix"/>
+                <style:paragraph-properties fo:text-align="center"/>
+              </style:style>
+              <style:style style:name="ThinTop" style:family="table-cell" style:parent-style-name="Split">
+                <style:table-cell-properties fo:border-top="0.74pt solid #337399" fo:border-bottom="none"
+                  fo:border-left="none" fo:border-right="none"/>
+              </style:style>
+              <style:style style:name="EqualFont" style:family="table-cell" style:parent-style-name="Split">
+                <style:table-cell-properties fo:background-color="#f5d981"/>
+                <style:text-properties fo:font-size="17pt"/>
+              </style:style>
+              <style:style style:name="ScriptSize" style:family="table-cell" style:parent-style-name="Split">
+                <style:table-cell-properties fo:background-color="#f5d981"/>
+                <style:text-properties style:font-size-asian="10pt"/>
+              </style:style>
+              <style:style style:name="Clear" style:family="table-cell" style:parent-style-name="Split">
+                <style:table-cell-properties fo:background-color="transparent"/>
+              </style:style>
+              <style:style style:name="MediumTop" style:family="table-cell" style:parent-style-name="Split">
+                <style:table-cell-properties fo:border-top="1.5pt solid #337399" fo:border-bottom="none"
+                  fo:border-left="none" fo:border-right="none"/>
+              </style:style>
+            </office:automatic-styles>
+            """;
+        using var source = Package(named, local, """
+            <table:table table:name="LocalAppearance">
+              <table:table-row>
+                <table:table-cell office:value-type="float" office:value="2902.5" table:style-name="Fill"/>
+                <table:table-cell office:value-type="float" office:value="2903.5" table:style-name="Center"/>
+                <table:table-cell office:value-type="float" office:value="2914.5" table:style-name="FillCenter"/>
+                <table:table-cell office:value-type="float" office:value="2911.5" table:style-name="ThinTop"/>
+                <table:table-cell office:value-type="float" office:value="2905.5" table:style-name="EqualFont"/>
+                <table:table-cell office:value-type="float" office:value="2906.5" table:style-name="ScriptSize"/>
+                <table:table-cell office:value-type="string" table:style-name="Fill"><text:p>日本語ทดสอบ</text:p></table:table-cell>
+                <table:table-cell office:value-type="float" office:value="290.25" table:style-name="Fill" table:formula="of:=[.A1]/10"/>
+                <table:table-cell office:value-type="float" office:value="2909.5" table:style-name="Clear"/>
+                <table:table-cell office:value-type="float" office:value="2910.5" table:style-name="MediumTop"/>
+              </table:table-row>
+              <table:table-row table:default-cell-style-name="Split">
+                <table:table-cell office:value-type="float" office:value="2912.5" table:style-name="Fill"/>
+              </table:table-row>
+            </table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        var warning = Assert.Single(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("cannot remain independently editable", StringComparison.Ordinal));
+        Assert.Equal("A1", warning.Cell);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = Read(zip, "xl/styles.xml");
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToDictionary(c => (string)c.Attribute("r")!);
+        foreach (var address in new[] { "A1", "B1", "C1", "D1" })
+        {
+            var format = Format(styles, cells[address]);
+            var owner = Indexed(styles, "cellStyleXfs", "xf", format, "xfId");
+            Assert.Equal("0", (string?)format.Attribute("applyFont"));
+            Assert.Equal("0", (string?)format.Attribute("numFmtId"));
+            Assert.Equal((string?)owner.Attribute("fontId"), (string?)format.Attribute("fontId"));
+        }
+        foreach (var address in new[] { "E1", "F1", "G1", "H1", "I1", "J1", "A2" })
+        { Assert.Equal("1", (string?)Format(styles, cells[address]).Attribute("applyFont")); }
+
+        Assert.Equal("2902.5", cells["A1"].Element(Main + "v")?.Value);
+        Assert.Equal("A1/10", cells["H1"].Element(Main + "f")?.Value);
+        var fill = Indexed(styles, "fills", "fill", Format(styles, cells["A1"]), "fillId");
+        Assert.Equal("FFF5D981", (string?)fill.Descendants(Main + "fgColor").Single().Attribute("rgb"));
+        Assert.Equal("center", (string?)Format(styles, cells["B1"]).Element(Main + "alignment")?.Attribute("horizontal"));
+        Assert.Equal("center", (string?)Format(styles, cells["C1"]).Element(Main + "alignment")?.Attribute("horizontal"));
+        var border = Indexed(styles, "borders", "border", Format(styles, cells["D1"]), "borderId");
+        Assert.Equal("thin", (string?)border.Element(Main + "top")?.Attribute("style"));
+        Assert.Equal("FF337399", (string?)border.Element(Main + "top")?.Element(Main + "color")?.Attribute("rgb"));
+        Assert.Equal(new[] { "IPAGothic", "Loma" }, cells["G1"].Descendants(Main + "rFont").Select(x => (string?)x.Attribute("val")));
+
+        source.Position = 0;
+        using var strict = new MemoryStream();
+        var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(source, strict,
+            new(UnsupportedContentHandling.Strict), budget, strictSink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        var strictWarning = Assert.Single(strictSink.Diagnostics);
+        Assert.Equal(warning.Message, strictWarning.Message);
+        Assert.Equal(warning.Cell, strictWarning.Cell);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
     public async Task CalcNamedFixedDecimalCellsKeepEditableWesternFont()
     {
         const string font = """

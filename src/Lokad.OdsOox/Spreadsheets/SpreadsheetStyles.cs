@@ -461,17 +461,30 @@ internal sealed class SpreadsheetStyles : IDisposable
     private CellStyleReference CellStyle(StyleKey key, Definition definition)
     {
         if (cellIds.TryGetValue(key, out var id)) { return id; }
-        var basis = definition.NamedId ?? (definition.Parent is { } parent
-            ? definitions[new(StyleFamily.Cell, StyleScope.Named, parent)].NamedId : null);
+        var parent = definition.Parent is { } parentName
+            ? definitions[new(StyleFamily.Cell, StyleScope.Named, parentName)] : null;
+        var basis = definition.NamedId ?? parent?.NamedId;
         var patch = definition.Resolved ?? throw new InvalidOperationException("Resolve styles before use.");
         var declared = definition.Declared ?? throw new InvalidOperationException("Resolve declared style properties before use.");
         declared = declared with { Font = declared.Font.ForBinding() };
         var format = InternFormat(patch, basis ?? 0, definition == calcDefaultFontOwner);
+        var conditional = Conditions.HasMaps(key) ? key : (StyleKey?)null;
+        var namedNumberFont = NamedNumberFont.None;
         var authored = definition.Patch.Font;
-        var namedNumberFont = calcDefaultFontOwner is not null && definition.NamedId is > 0
+        if (calcDefaultFontOwner is not null && definition.NamedId is > 0
             && definition.Parent == "Default" && CompleteFont(authored.Latin)
-            && (!authored.HasScriptProfiles || CompleteFont(authored.Asian) && CompleteFont(authored.Complex));
-        id = new(bindings.Intern(new(declared, format, basis, Conditions.HasMaps(key) ? key : null, namedNumberFont)));
+            && (!authored.HasScriptProfiles || CompleteFont(authored.Asian) && CompleteFont(authored.Complex)))
+        { namedNumberFont = NamedNumberFont.Direct; }
+        else if (calcDefaultFontOwner is not null && key.Scope == StyleScope.ContentAutomatic && conditional is null
+            && parent is { NamedId: > 0, Parent: "Default" } && HasLocalNumberAppearance(definition.Patch))
+        {
+            var owner = parent.Patch;
+            if (owner == (Empty with { Font = owner.Font })
+                && CompleteFont(owner.Font.Latin) && CompleteFont(owner.Font.Asian) && CompleteFont(owner.Font.Complex)
+                && !Conditions.HasMaps(new(StyleFamily.Cell, StyleScope.Named, definition.Parent!)))
+            { namedNumberFont = NamedNumberFont.LocalAppearance; }
+        }
+        id = new(bindings.Intern(new(declared, format, basis, conditional, namedNumberFont)));
         Retain(0);
         cellIds.Add(key, id);
         return id;
@@ -501,7 +514,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     public int ExplicitNamedNumberFont(CellStyleReference style, int format)
     {
         var binding = bindings.Values[style.Id];
-        if (binding is not { NamedNumberFont: true, NamedBase: { } basis }) { return format; }
+        if (binding is not { NamedNumberFont: not NamedNumberFont.None, NamedBase: { } basis }) { return format; }
         var number = formats.Values[format].NumberFormat;
         var declared = binding.Declared.Font;
         if (number is null)
@@ -515,7 +528,7 @@ internal sealed class SpreadsheetStyles : IDisposable
             }
             return generalFont;
         }
-        if (declared.HasScriptProfiles) { return format; }
+        if (binding.NamedNumberFont != NamedNumberFont.Direct || declared.HasScriptProfiles) { return format; }
         var owner = formats.Values[namedStyles[basis].Format];
         if (binding.Declared.DataStyle is null || number != owner.NumberFormat
             || number is not { Id: >= 164, Kind: NumberFormatKind.Number, TextAffixes: null })
@@ -532,6 +545,18 @@ internal sealed class SpreadsheetStyles : IDisposable
             reportedNamedNumberPictureInheritance = true;
         }
         return inherited;
+    }
+
+    private static bool HasLocalNumberAppearance(StylePatch local)
+    {
+        if (local.Top is { Style: "thin", Color: not null } && local.Left == InitialBorder.Left
+            && local.Right == InitialBorder.Right && local.Bottom == InitialBorder.Bottom)
+        {
+            return local == (Empty with { Top = local.Top, Left = local.Left, Right = local.Right, Bottom = local.Bottom });
+        }
+        return local.Fill != "none" && (local.Fill is not null || local.Horizontal is not null)
+            && local is { Horizontal: null, ValueTypeAlignment: null } or { Horizontal: "center", ValueTypeAlignment: false }
+            && local == (Empty with { Fill = local.Fill, Horizontal = local.Horizontal, ValueTypeAlignment = local.ValueTypeAlignment });
     }
 
     private static bool CompleteFont(FontProfile font) => (font.Name is not null || font.Alias is not null)
@@ -1029,7 +1054,9 @@ internal sealed class SpreadsheetStyles : IDisposable
         public bool Visiting { get; set; }
     }
 
-    private sealed record CellBinding(StylePatch Declared, int Format, int? NamedBase, StyleKey? Conditional, bool NamedNumberFont);
+    private enum NamedNumberFont { None, Direct, LocalAppearance }
+
+    private sealed record CellBinding(StylePatch Declared, int Format, int? NamedBase, StyleKey? Conditional, NamedNumberFont NamedNumberFont);
 
     private sealed class StyleTable<T>(SpreadsheetStyles owner) where T : notnull
     {

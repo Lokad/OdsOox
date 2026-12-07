@@ -267,7 +267,10 @@ explicit en-US `0.00` or `#,##0.00` picture. The displayed format survives, and 
 the named number picture leave it unchanged.
 With loss permission, General numbers can also follow Western font edits to a directly
 applied named Calc style that sets face, size, weight and posture in all three script profiles.
-The Asian and complex fonts cannot remain independently editable through the named style.
+The same binding applies to a cell style directly derived from that font-only owner with
+local opaque fill, fixed centered alignment, both, or a colored thin top border whose
+other edges are explicitly cleared. The local appearance stays separately editable.
+Asian and complex fonts cannot remain independently editable through the named style.
 
 Roman, swiss, modern, script and decorative hints share matching face names within scope. Direct
 hints need a face on the same element. A face change clears its classification. Loss permission
