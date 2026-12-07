@@ -94,14 +94,45 @@ public sealed class SpreadsheetShapeTabTests
         Assert.Equal(["Later", "A\tB\tC"], drawing.Descendants(A + "t").Select(t => t.Value));
     }
 
+    [Fact]
+    public async Task TwoExplicitDefaultIntervalsStayOnTheirOwnParagraphs()
+    {
+        using var source = Sheets("", """
+            <table:shapes><draw:frame svg:x="1in" svg:y="1in" svg:width="4in" svg:height="1in">
+                <draw:text-box>
+                  <text:p text:style-name="First">A<text:tab/>B</text:p>
+                  <text:p text:style-name="Second">C<text:tab/>D</text:p>
+                </draw:text-box>
+            </draw:frame></table:shapes>
+            <table:table-row/>
+            """, contentStyles: """
+            <office:automatic-styles xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0">
+              <style:style style:name="First" style:family="paragraph">
+                <style:paragraph-properties loext:tab-stop-distance="48pt"/>
+              </style:style>
+              <style:style style:name="Second" style:family="paragraph">
+                <style:paragraph-properties loext:tab-stop-distance="60pt"/>
+              </style:style>
+            </office:automatic-styles>
+            """);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
+        var paragraphs = drawing.Descendants(A + "p").ToArray();
+        Assert.Equal([609600, 762000], paragraphs.Select(p => (int)p.Element(A + "pPr")!.Attribute("defTabSz")!));
+        Assert.Empty(drawing.Descendants(A + "defPPr").Attributes("defTabSz"));
+        Assert.Equal(["A\tB", "C\tD"], paragraphs.Select(p => Assert.Single(p.Descendants(A + "t")).Value));
+    }
+
     [Theory]
     [InlineData("cell")]
     [InlineData("note")]
-    [InlineData("multi-paragraph")]
+    [InlineData("partially-styled-box")]
     public async Task DirectIntervalWarnsWhenANonlocalUseCannotBePreserved(string otherUse)
     {
-        var multiParagraph = otherUse == "multi-paragraph";
-        var secondParagraph = multiParagraph ? """<text:p text:style-name="Local">Second</text:p>""" : "";
+        var multiParagraph = otherUse == "partially-styled-box";
+        var secondParagraph = multiParagraph ? """<text:p>Second</text:p>""" : "";
         var cells = otherUse switch
         {
             "cell" => """<table:table-cell office:value-type="string"><text:p text:style-name="Local">Cell</text:p></table:table-cell>""",

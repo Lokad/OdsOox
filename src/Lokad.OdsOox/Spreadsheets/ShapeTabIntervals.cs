@@ -72,12 +72,25 @@ internal sealed class ShapeTabIntervals(IMemoryBudget budget, ConversionContext 
 
     public int? Consume(string style)
     {
-        if (intervals is null || !intervals.TryGetValue(style, out var interval) || interval.RemainingUses == 0
-            || interval.Distance is not { } distance)
-        { return null; }
+        if (Available(style) is not { Distance: { } distance } interval) { return null; }
         interval.RemainingUses--;
         return distance;
     }
+
+    public (int First, int Second)? ConsumePair(string firstStyle, string secondStyle)
+    {
+        if (Available(firstStyle) is not { Distance: { } firstDistance } first
+            || Available(secondStyle) is not { Distance: { } secondDistance } second
+            || ReferenceEquals(first, second) && first.RemainingUses < 2)
+        { return null; }
+        first.RemainingUses--;
+        second.RemainingUses--;
+        return (firstDistance, secondDistance);
+    }
+
+    private Interval? Available(string style) =>
+        intervals is not null && intervals.TryGetValue(style, out var interval) && interval.RemainingUses > 0
+            ? interval : null;
 
     public void Report()
     {
