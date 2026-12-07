@@ -2746,8 +2746,17 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData("empty", false)]
     [InlineData("fixed-axis", false)]
     [InlineData("legend", false)]
+    [InlineData("plain-right", true)]
+    [InlineData("painted-right", true)]
+    [InlineData("translucent-wide-bottom", true)]
+    [InlineData("painted-high-bottom", false)]
+    [InlineData("painted-fixed-axis", false)]
     public async Task ChartLocalStackedAreasByColumnsKeepEditableValues(string profile, bool supported)
     {
+        var automaticLegend = profile is "plain-right" or "painted-right" or "translucent-wide-bottom"
+            or "painted-high-bottom" or "painted-fixed-axis";
+        var bottomLegend = profile is "translucent-wide-bottom" or "painted-high-bottom";
+        var painted = automaticLegend && profile != "plain-right";
         using var source = await LocalAreaAsync("relative");
         using (var zip = new ZipArchive(source, ZipArchiveMode.Update, true))
         {
@@ -2756,14 +2765,37 @@ public sealed class SpreadsheetChartLocalDataTests
             var properties = SpreadsheetChartTests.StyleProperties(part, plot, "ColumnAreaStack");
             properties.SetAttributeValue(OdfChart + "stacked", "true");
             properties.SetAttributeValue(OdfChart + "treat-empty-cells", profile == "gap" ? "leave-gap" : "use-zero");
-            if (profile != "legend")
+            var legend = Assert.Single(part.Descendants(OdfChart + "legend"));
+            var legendName = (string?)legend.Attribute(OdfChart + "style-name");
+            var legendStyle = Assert.Single(part.Descendants(Style + "style"), x => (string?)x.Attribute(Style + "name") == legendName);
+            if (automaticLegend)
             {
-                var legend = Assert.Single(part.Descendants(OdfChart + "legend"));
-                var name = (string?)legend.Attribute(OdfChart + "style-name");
-                legend.Remove();
-                Assert.Single(part.Descendants(Style + "style"), x => (string?)x.Attribute(Style + "name") == name).Remove();
+                XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+                properties.SetAttributeValue(OdfChart + "auto-position", "true");
+                properties.SetAttributeValue(OdfChart + "auto-size", "true");
+                var graphic = new XElement(Style + "graphic-properties", new XAttribute(Draw + "fill", painted ? "solid" : "none"));
+                if (painted)
+                {
+                    graphic.SetAttributeValue(Draw + "fill-color", "#efc14a");
+                    graphic.SetAttributeValue(Svg + "stroke-color", "#6c21aa");
+                    graphic.SetAttributeValue(Svg + "stroke-width", "0.055cm");
+                    if (profile == "translucent-wide-bottom") { graphic.SetAttributeValue(Draw + "opacity", "37%"); }
+                }
+                else { graphic.SetAttributeValue(Draw + "stroke", "none"); }
+                legendStyle.ReplaceNodes(
+                    new XElement(Style + "chart-properties", new XAttribute(OdfChart + "auto-position", "true")),
+                    graphic,
+                    new XElement(Style + "text-properties", new XAttribute(fo + "font-size", "10pt"),
+                        new XAttribute(Style + "font-size-asian", "10pt"), new XAttribute(Style + "font-size-complex", "10pt")));
+                legend.SetAttributeValue(OdfChart + "legend-position", bottomLegend ? "bottom" : "end");
+                legend.SetAttributeValue(Style + "legend-expansion", profile == "translucent-wide-bottom" ? "wide" : "high");
             }
-            if (profile == "fixed-axis")
+            else if (profile != "legend")
+            {
+                legend.Remove();
+                legendStyle.Remove();
+            }
+            if (profile is "fixed-axis" or "painted-fixed-axis")
             {
                 var y = Assert.Single(plot.Elements(OdfChart + "axis"), x => (string?)x.Attribute(OdfChart + "dimension") == "y");
                 SpreadsheetChartTests.StyleProperties(part, y, "FixedStackAxis").SetAttributeValue(OdfChart + "maximum", "100");
@@ -2808,6 +2840,28 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.Equal("zero", (string?)Assert.Single(chart.Descendants(C + "dispBlanksAs")).Attribute("val"));
         Assert.Empty(chart.Descendants(C + "f"));
         Assert.Empty(chart.Descendants(C + "lineChart"));
+        if (automaticLegend)
+        {
+            var legend = Assert.Single(chart.Descendants(C + "legend"));
+            Assert.Equal(bottomLegend ? "b" : "r", (string?)legend.Element(C + "legendPos")?.Attribute("val"));
+            Assert.Equal("0", (string?)legend.Element(C + "overlay")?.Attribute("val"));
+            Assert.Equal("1000", (string?)legend.Descendants(A + "defRPr").Single().Attribute("sz"));
+            Assert.Empty(legend.Elements(C + "legendEntry"));
+            var paint = Assert.IsType<XElement>(legend.Element(C + "spPr"));
+            if (painted)
+            {
+                var fill = Assert.IsType<XElement>(paint.Element(A + "solidFill")?.Element(A + "srgbClr"));
+                Assert.Equal("EFC14A", (string?)fill.Attribute("val"));
+                Assert.Equal(bottomLegend ? "37000" : null, (string?)fill.Element(A + "alpha")?.Attribute("val"));
+                Assert.Equal("6C21AA", (string?)paint.Element(A + "ln")?.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+            }
+            else
+            {
+                Assert.NotNull(paint.Element(A + "noFill"));
+                Assert.NotNull(paint.Element(A + "ln")?.Element(A + "noFill"));
+            }
+        }
+        else { Assert.Empty(chart.Descendants(C + "legend")); }
         var series = area.Elements(C + "ser").ToArray();
         Assert.Equal(2, series.Length);
         Assert.All(series, s => Assert.Equal("3", (string?)s.Descendants(C + "numLit").Single().Element(C + "ptCount")?.Attribute("val")));

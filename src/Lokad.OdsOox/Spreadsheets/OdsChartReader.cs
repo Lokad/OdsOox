@@ -188,7 +188,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
     }
     [Flags]
     private enum AutomaticLegendPaint { None = 0, Transparent = 1, Solid = 2, SolidWithOpacity = 4 }
-    private readonly record struct AutomaticLegendOwner(string Name, AutomaticLegendPaint AllowedPaint);
+    private readonly record struct AutomaticLegendOwner(string Name, AutomaticLegendPaint AllowedPaint, string? StackPlotStyle);
     private sealed record AutomaticLegendStyle(int FontSize, bool Transparent, string Diagnostic);
 
     private sealed record ChartStyle(int? HoleSize, double? AngleOffset, ChartGrouping? Grouping, bool? ShowLabels, bool? Reversed, int? GapWidth, int? Overlap,
@@ -855,7 +855,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         // Inspect ownership before reading styles, while no chart model is retained.
         // Unrelated charts keep their diagnostics in document order.
         var probe = new ConversionContext(UnsupportedContentHandling.Strict, LegendProbeDiagnostics.Instance, context.CancellationToken);
-        try { return await package.ReadNestedPartAsync(part, probe, ReadLegendOwnerAsync).ConfigureAwait(false); }
+        try
+        {
+            var owner = await package.ReadNestedPartAsync(part, probe, ReadLegendOwnerAsync).ConfigureAwait(false);
+            if (owner?.StackPlotStyle is not { } style) { return owner; }
+            return await package.ReadNestedPartAsync(part, probe, xml => HasStandaloneStackPlotStyleAsync(xml, style))
+                .ConfigureAwait(false) ? owner : null;
+        }
         catch (ConversionException error) when (error.Failure == ConversionFailure.InvalidInput)
         {
             return null; // The normal parse reports invalid source in document order.
@@ -901,6 +907,35 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             return null;
         }
 
+        static async Task<bool> HasStandaloneStackPlotStyleAsync(XmlPart xml, string name)
+        {
+            var reader = xml.Reader;
+            while (await xml.ReadAsync().ConfigureAwait(false) && reader.NodeType != XmlNodeType.Element) { }
+            if (!xml.Is(Office, "document-content") || !await EnterChildAsync(xml, Office, "automatic-styles").ConfigureAwait(false)
+                || reader.IsEmptyElement)
+            { return false; }
+            var depth = reader.Depth;
+            while (await ReadChildAsync(xml, depth).ConfigureAwait(false))
+            {
+                if (xml.Is(Style, "style") && reader.GetAttribute("name", Style) == name)
+                {
+                    if (reader.GetAttribute("family", Style) != "chart" || reader.GetAttribute("parent-style-name", Style) is not null
+                        || !await EnterChildAsync(xml, Style, "chart-properties").ConfigureAwait(false))
+                    { return false; }
+                    return reader.GetAttribute("stacked", Chart) is "true" or "1"
+                        && reader.GetAttribute("percentage", Chart) is null or "false" or "0"
+                        && reader.GetAttribute("treat-empty-cells", Chart) == "use-zero"
+                        && reader.GetAttribute("series-source", Chart) is null
+                        && reader.GetAttribute("three-dimensional", Chart) is null
+                        && reader.GetAttribute("vertical", Chart) is null or "false" or "0"
+                        && reader.GetAttribute("auto-position", Chart) is "true" or "1"
+                        && reader.GetAttribute("auto-size", Chart) is "true" or "1";
+                }
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
+            return false;
+        }
+
         static async Task<bool> HasPossibleLegendStyleAsync(XmlPart xml)
         {
             var reader = xml.Reader;
@@ -939,6 +974,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             string? legend = null;
             var primaryCount = 0;
             var separateValueAxes = false;
+            string? stackPlotStyle = null;
             while (await ReadChildAsync(xml, depth).ConfigureAwait(false))
             {
                 if (xml.Is(Chart, "legend"))
@@ -954,7 +990,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 }
                 else if (xml.Is(Chart, "plot-area"))
                 {
-                    (primaryCount, separateValueAxes) = await ReadCombinationShapeAsync(xml, plotKind, localArea).ConfigureAwait(false);
+                    (primaryCount, separateValueAxes, stackPlotStyle) = await ReadCombinationShapeAsync(xml, plotKind, localArea).ConfigureAwait(false);
                     if (primaryCount == 0) { return null; }
                 }
                 else { await xml.SkipElementAsync().ConfigureAwait(false); }
@@ -965,19 +1001,20 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         : localArea || primaryCount > 1 || separateValueAxes
                             ? AutomaticLegendPaint.Solid | AutomaticLegendPaint.Transparent | AutomaticLegendPaint.SolidWithOpacity
                         : AutomaticLegendPaint.Transparent;
-                    return new(legend, paint);
+                    return new(legend, paint, stackPlotStyle);
                 }
             }
             return null;
         }
 
-        static async Task<(int PrimaryCount, bool SeparateValueAxes)> ReadCombinationShapeAsync(
+        static async Task<(int PrimaryCount, bool SeparateValueAxes, string? StackPlotStyle)> ReadCombinationShapeAsync(
             XmlPart xml, SpreadsheetChartKind plotKind, bool localArea)
         {
             var reader = xml.Reader;
             if (reader.IsEmptyElement) { return default; }
             var depth = reader.Depth;
             var primaryCount = 0;
+            var stackPlotStyle = localArea ? reader.GetAttribute("style-name", Chart) : null;
             var worksheetArea = plotKind == SpreadsheetChartKind.Area && !localArea;
             var valueAxisCount = 0;
             var lines = false;
@@ -999,7 +1036,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 { valueAxisCount++; }
                 await xml.SkipElementAsync().ConfigureAwait(false);
             }
-            return lines ? (primaryCount, valueAxisCount == 2) : default;
+            if (lines) { return (primaryCount, valueAxisCount == 2, null); }
+            return primaryCount is 2 or 3 && stackPlotStyle is not null ? (primaryCount, false, stackPlotStyle) : default;
         }
 
         static async Task<bool> EnterChildAsync(XmlPart xml, string ns, string name)
@@ -1457,7 +1495,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 && positiveTicks.MajorInterval / positiveTicks.MinorDivisor > 0
                 && HasZeroAreaLineCrossing(xAxis?.Style) && HasZeroAreaLineCrossing(yAxis?.Style));
         var stackedLocalAreaByColumns = localAreaLine && grouping == ChartGrouping.Stacked && lineSeriesStart is null
-            && series.Count is 2 or 3 && !legendSeen && secondaryYAxis is null && HasAreaLineBindings()
+            && series.Count is 2 or 3 && HasQualifiedLocalAreaLegend() && secondaryYAxis is null && HasAreaLineBindings()
             && SupportsAutomaticZeroCrossingAreaLineScale(yAxis?.Style) && HasZeroAreaLineCrossing(xAxis?.Style)
             && HasGeneralLocalAxis(yAxis) && xAxis?.Style?.Reversed != true;
         var qualifiedLocalTable = chartLocal && HasQualifiedLocalTable();
@@ -1474,7 +1512,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
         if (chartLocal && legendPaint is not null)
         {
-            CompleteLegendPaint((plainLegendPlot || HasDeferredStackedAreaLegendPaint()) && manualLayout is null && qualifiedLocalTable);
+            CompleteLegendPaint((plainLegendPlot || HasDeferredStackedAreaLegendPaint()) && manualLayout is null && qualifiedLocalTable,
+                standaloneStack: stackedLocalAreaByColumns);
         }
         var qualifiedWorksheetAreaLine = worksheetAreaLine && lineSeriesStart is { } firstWorksheetLine
             && SupportsAreaLineSeriesLayout(firstWorksheetLine) && HasAreaLineBindings();
@@ -1497,7 +1536,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 : "A column date axis requires an automatic clustered column plot, automatic spacing or intervals in whole days, months or years, and equal worksheet ranges with a linked date format. Text categories are used.");
         }
         var retainTransparentAreaLineLegend = transparentAreaLineLegend is not null
-            && (chartLocal ? localArea && lineSeriesStart.HasValue && qualifiedLocalTable
+            && (chartLocal ? (localArea && lineSeriesStart.HasValue || stackedLocalAreaByColumns) && qualifiedLocalTable
                 : qualifiedIndependentAreaLineLegend || worksheetAreaLine && secondaryYAxis is null
                     && (grouping == ChartGrouping.Standard
                         ? lineSeriesStart == 1 && SupportsAutomaticAreaLineValueScale(yAxis?.Style)
@@ -1724,9 +1763,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         bool HasDeferredStackedAreaLegendPaint() => localArea && grouping == ChartGrouping.Stacked
             && legendPaint is { Style.AutomaticLegend: { Transparent: false } };
 
+        bool HasQualifiedLocalAreaLegend() =>
+            !legendSeen || transparentAreaLineLegend is not null || legendPaint is { Style.AutomaticLegend: { Transparent: false } };
+
         bool HasQualifiedLocalAreaLine(int firstLine) => localAreaLine
             && (grouping == ChartGrouping.Stacked ? HasStackedAreaLineSeries(firstLine) : firstLine == 1 && series.Count == 2)
-            && (!legendSeen || transparentAreaLineLegend is not null || legendPaint is { Style.AutomaticLegend: { Transparent: false } })
+            && HasQualifiedLocalAreaLegend()
             && secondaryYAxis is null && HasAreaLineBindings()
             && (positiveFloorLocalAreaLine || SupportsAutomaticZeroCrossingAreaLineScale(yAxis?.Style)
                 || grouping == ChartGrouping.Stacked && HasZeroBasedAreaLineValueScale(yAxis?.Style)
@@ -2032,7 +2074,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             : rowSeriesStyle is not null && grouping == ChartGrouping.Stacked
             ? "A chart-local area chart requires an automatic stacked plot with explicit zero handling and complete typed row-oriented local categories, series labels and values. The chart is omitted."
             : localAreaLine && grouping == ChartGrouping.Stacked
-            ? "A chart-local area chart requires an automatic stack of two or three column-oriented areas with an automatic value axis, zero display for blanks, and no legend or series annotations. Typed numeric blanks are supported with at least one nonnegative number. The chart is omitted."
+            ? "A chart-local area chart requires an automatic stack of two or three column-oriented areas with an automatic value axis, zero display for blanks, and no series annotations. A legend requires automatic right or wide bottom docking and qualified paint and font. Typed numeric blanks are supported with at least one nonnegative number. The chart is omitted."
             : "A chart-local area chart requires an automatic unstacked plot and complete typed local categories, series labels and values. The chart is omitted.";
 
         bool AutomaticLegendLayout(ChartStyle style) => AutomaticLegendDock()
@@ -2053,12 +2095,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 && OdfDrawingLength.TryReadValue(y, context, out _, "The chart legend y coordinate");
         }
 
-        void CompleteLegendPaint(bool qualifiedPlot)
+        void CompleteLegendPaint(bool qualifiedPlot, bool standaloneStack = false)
         {
             if (legendPaint is not { } paint) { return; }
             legendPaint = null;
             var automatic = paint.Style.AutomaticLegend;
-            if (!qualifiedPlot || automatic is not null && !lineSeriesStart.HasValue
+            if (!qualifiedPlot || automatic is not null && !lineSeriesStart.HasValue && !standaloneStack
                 || line && grouping != ChartGrouping.Standard && !PairedLegendPaint(paint.Style))
             { context.Unsupported(paint.Diagnostic); return; }
             var graphic = paint.Style.Graphic;
