@@ -126,6 +126,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private bool reportedNamedCellWeightInheritance;
     private bool reportedNamedNumberPictureInheritance;
     private bool reportedNamedNumberScriptFonts;
+    private bool reportedPartialNamedNumberFont;
     private readonly IMemoryReservation reservation;
     private readonly Dictionary<StyleKey, Definition> definitions = [];
     private bool defaultHasActiveRasterColor;
@@ -473,6 +474,9 @@ internal sealed class SpreadsheetStyles : IDisposable
         if (calcDefaultFontOwner is not null && definition.NamedId is > 0
             && definition.Parent == "Default" && CompleteNamedNumberFont(definition.Patch.Font))
         { namedNumberFont = NamedNumberFont.Direct; }
+        else if (calcDefaultFontOwner is not null && definition.NamedId is > 0 && definition.Parent == "Default"
+            && conditional is null && HasPartialNamedNumberFont(definition.Patch))
+        { namedNumberFont = NamedNumberFont.Partial; }
         else if (calcDefaultFontOwner is not null && key.Scope == StyleScope.ContentAutomatic && conditional is null
             && parent is { NamedId: > 0, Parent: "Default" } && HasLocalNumberAppearance(definition.Patch))
         {
@@ -516,8 +520,17 @@ internal sealed class SpreadsheetStyles : IDisposable
         var declared = binding.Declared.Font;
         if (number is null)
         {
-            if (!declared.HasScriptProfiles) { return UseNamedFont(basis, format); }
             var generalFont = UseNamedFont(basis, format);
+            if (binding.NamedNumberFont == NamedNumberFont.Partial)
+            {
+                if (generalFont != format && !reportedPartialNamedNumberFont)
+                {
+                    context.Unsupported("The editable named cell font snapshots the Western size and posture inherited from the Calc default font.");
+                    reportedPartialNamedNumberFont = true;
+                }
+                return generalFont;
+            }
+            if (!declared.HasScriptProfiles) { return generalFont; }
             if (generalFont != format && !reportedNamedNumberScriptFonts)
             {
                 context.Unsupported("The General number keeps its editable Western font, but the Asian and complex fonts of the named cell style cannot remain independently editable in XLSX.");
@@ -554,6 +567,13 @@ internal sealed class SpreadsheetStyles : IDisposable
         return local.Fill != "none" && (local.Fill is not null || local.Horizontal is not null)
             && local is { Horizontal: null, ValueTypeAlignment: null } or { Horizontal: "center", ValueTypeAlignment: false }
             && local == (Empty with { Fill = local.Fill, Horizontal = local.Horizontal, ValueTypeAlignment = local.ValueTypeAlignment });
+    }
+
+    private static bool HasPartialNamedNumberFont(StylePatch owner)
+    {
+        var latin = owner.Font.Latin;
+        return latin is { Alias: not null, Bold: not null, Size: null, Italic: null }
+            && owner == (Empty with { Font = FontPatch.Empty with { Latin = latin } });
     }
 
     private static bool CompleteNamedNumberFont(FontPatch font) => CompleteFont(font.Latin)
@@ -1054,7 +1074,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         public bool Visiting { get; set; }
     }
 
-    private enum NamedNumberFont { None, Direct, LocalAppearance }
+    private enum NamedNumberFont { None, Direct, Partial, LocalAppearance }
 
     private sealed record CellBinding(StylePatch Declared, int Format, int? NamedBase, StyleKey? Conditional, NamedNumberFont NamedNumberFont);
 

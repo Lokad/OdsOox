@@ -425,6 +425,70 @@ public sealed class SpreadsheetStyleTests
     }
 
     [Fact]
+    public async Task CalcGeneralNumberFollowsPartialNamedFontWithLossForTheSeparateDefault()
+    {
+        const string definition = """
+            <office:font-face-decls><style:font-face style:name="KnownFace" svg:font-family="'FreeSerif'"/></office:font-face-decls>
+            <office:styles>
+              <style:default-style style:family="table-cell">
+                <style:text-properties fo:font-family="Arial" fo:font-size="10pt"/>
+              </style:default-style>
+              <style:style style:name="Default" style:family="table-cell"/>
+              <style:style style:name="PartialOwner" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties style:font-name="KnownFace" fo:font-weight="bold"/>
+              </style:style>
+              <style:style style:name="OtherOwner" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties fo:font-style="italic"/>
+              </style:style>
+            </office:styles>
+            """;
+        const string local = """
+            <office:automatic-styles>
+              <style:style style:name="LocalSize" style:family="table-cell" style:parent-style-name="PartialOwner">
+                <style:text-properties fo:font-size="12pt"/>
+              </style:style>
+            </office:automatic-styles>
+            """;
+        using var source = Package(definition, local, """
+            <table:table table:name="Fonts"><table:table-row>
+              <table:table-cell office:value-type="float" office:value="101" table:style-name="PartialOwner"/>
+              <table:table-cell office:value-type="float" office:value="102" table:style-name="PartialOwner"/>
+              <table:table-cell office:value-type="float" office:value="103" table:style-name="Default"/>
+              <table:table-cell office:value-type="float" office:value="104" table:style-name="LocalSize"/>
+              <table:table-cell office:value-type="float" office:value="105" table:style-name="OtherOwner"/>
+              <table:table-cell office:value-type="string" table:style-name="PartialOwner"><text:p>Text</text:p></table:table-cell>
+            </table:table-row></table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var failed = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+        var loss = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, failed, new(UnsupportedContentHandling.Strict), budget, strictSink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, loss.Failure);
+        Assert.Equal("A1", Assert.Single(strictSink.Diagnostics).Cell);
+        Assert.Equal(0, budget.Current);
+
+        source.Position = 0;
+        using var output = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        var warning = Assert.Single(sink.Diagnostics);
+        Assert.Equal("A1", warning.Cell);
+        Assert.Contains("Calc default font", warning.Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = Read(zip, "xl/styles.xml");
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        var formats = cells.Select(c => Format(styles, c)).ToArray();
+        Assert.Equal(new[] { "0", "0", "0", "1", "1", "1" }, formats.Select(f => f.Attribute("applyFont")?.Value));
+        var owner = Assert.Single(styles.Descendants(Main + "cellStyle"), e => (string?)e.Attribute("name") == "PartialOwner");
+        Assert.All(formats[..2], f => Assert.Equal((string?)owner.Attribute("xfId"), (string?)f.Attribute("xfId")));
+        Assert.Equal(new[] { "101", "102", "103", "104", "105" }, cells[..5].Select(c => c.Element(Main + "v")?.Value));
+        Assert.Equal("12", (string?)Indexed(styles, "fonts", "font", formats[3], "fontId").Element(Main + "sz")?.Attribute("val"));
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
     public async Task CalcGeneralNumbersFollowOnlyCompleteDirectNamedFont()
     {
         const string named = """
