@@ -961,9 +961,9 @@ need loss permission.
 In an ordinary surviving footnote or endnote, one inline deletion can keep a single
 bookmark range around plain text or one named text-only span. The range can touch
 one deletion edge when nonblank plain deleted text remains on its other side.
-A range touching exactly one edge can also include plain text on one side of
-the named span. Acceptance removes the range. Rejection restores it with the
-deleted text.
+A range touching exactly one edge can also include plain text on either or
+both sides of the named span. Acceptance removes the range. Rejection restores
+it with the deleted text.
 On a restored named span in an edge-aligned range, the saved direct color
 overrides later color edits to its style.
 

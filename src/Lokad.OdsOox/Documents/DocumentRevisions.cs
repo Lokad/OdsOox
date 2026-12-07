@@ -1196,7 +1196,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             {
                 if (namedSpan && !closed)
                 {
-                    if (plainBeforeSpan || !plainAfterSpan && !await ReadNonWhitespaceAsync(xml).ConfigureAwait(false))
+                    if (!plainAfterSpan && !await ReadNonWhitespaceAsync(xml).ConfigureAwait(false))
                     { return false; }
                     plainAfterSpan = true;
                 }

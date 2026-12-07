@@ -2022,9 +2022,17 @@ public sealed class DocumentDeletionTests
     [Theory]
     [InlineData("endnote", "i", "", " ends. ", "mixed", true)]
     [InlineData("footnote", "1", "Cut ", "", "mixed-after", true)]
-    [InlineData("endnote", "i", "", " ends. ", "mixed-surround", false)]
     [InlineData("footnote", "1", "Cut ", " ends. ", "mixed", false)]
     public Task StandaloneDeletionInASurvivingNoteKeepsOnePlainSegmentWithANamedSpanAtOneEdge(
+        string kind, string citation, string before, string after, string profile, bool qualifies)
+        => AssertStandaloneNoteBookmark(kind, citation, before, after, profile, qualifies);
+
+    [Theory]
+    [InlineData("endnote", "i", "", " ends. ", "mixed-surround", true)]
+    [InlineData("footnote", "1", "Cut ", "", "mixed-surround", true)]
+    [InlineData("endnote", "i", "", " ends. ", "mixed-two-spans", false)]
+    [InlineData("footnote", "1", "Cut ", " ends. ", "mixed-surround", false)]
+    public Task StandaloneDeletionInASurvivingNoteKeepsPlainTextAroundOneNamedSpanAtOneEdge(
         string kind, string citation, string before, string after, string profile, bool qualifies)
         => AssertStandaloneNoteBookmark(kind, citation, before, after, profile, qualifies);
 
@@ -2040,6 +2048,7 @@ public sealed class DocumentDeletionTests
             "mixed" => ("prefix " + namedSpan, "prefix marked"),
             "mixed-after" => (namedSpan + " suffix", "marked suffix"),
             "mixed-surround" => ("prefix " + namedSpan + " suffix", "prefix marked suffix"),
+            "mixed-two-spans" => ("prefix " + namedSpan + " and " + namedSpan, "prefix marked and marked"),
             _ => ("marked", "marked"),
         };
         var historical = "<text:p>" + before + start + marked + end + after + "</text:p>";
