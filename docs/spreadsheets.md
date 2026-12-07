@@ -1093,7 +1093,8 @@ Whole-cell wildcard, regular-expression and literal modes preserve that behavior
 Leading zeros, a plus sign, negative zero and non-integer spellings stay cached.
 With one or two ordered thresholds and one numeric or qualified quoted literal,
 individually bounded direct multi-cell ranges may start unequal. The formula stays
-editable and reports a shape error until all ranges align.
+editable and reports a shape error until all ranges align. Excel reopened the tested wildcard cases after sheet
+renames and range repairs.
 
 Live Calc value reductions skip blanks and text and count logicals as 1/0. A separate
 value area propagates the first selected error in column order even after shrinking to one row.
@@ -1713,7 +1714,9 @@ renames in automatic Calc A1 with loss permission. Copies retain the bound sheet
   sheets. Single-column groups also accept authored-sheet bounds above or below
   the recipients. `between` accepts straddling bounds. Straddling `notBetween`
   uses ordinary mapping, and Calc can check a neighboring row after deletion.
-  Excel copies and edits of authored-sheet bounds remain unverified.
+  For tested same-sheet bounds above the group, Excel copies and edits match
+  the stock XLSX rules. Stored-value decisions can differ from Calc with
+  descending, blank, error or deleted endpoints.
 - Blank-denied groups accept a fixed foreign cell and a fully relative same-row
   bound for either operator. For multi-column groups, translated bounds must
   stay outside the recipients. Calc reads a deleted fixed bound as zero after
