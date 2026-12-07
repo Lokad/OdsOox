@@ -1668,13 +1668,16 @@ allow blanks and hide prompts and errors. Invalid saved values and caches can su
 
 **DATE and TIME bounds**
 
-Default-calendar DATE intervals with two absolute sheet-qualified bounds retain
-the blank policy through copy and reopen. This requires automatic A1-compatible
-calculation and fixed sheet-qualified cells or literals in all mapped DATE intervals.
+Default-calendar DATE intervals with two absolute sheet-qualified bounds keep
+their blank policy through copy and reopen. This requires automatic A1 calculation
+and fixed sheet-qualified cells or literals in every mapped DATE interval.
 
-All six 1904 DATE comparisons accept a sheet-qualified absolute cell. Within
-255 characters, per-recipient blank checks track interval copies and insertions
-for single cells and groups.
+All six 1904 DATE comparisons accept an absolute sheet-qualified cell. Calc also
+tracks explicit same-sheet relative or mixed bounds at the singleton base through
+independent sheet edits. Mixed singletons use ordinary mapping if any mixed DATE
+declaration has a relative row offset. Other singleton 1904 `>=` rules with
+explicit relative bounds need loss permission. Per-recipient blank checks track
+interval copies and insertions for single cells and groups within 255 characters.
 
 | 1904 DATE interval bounds, either order | Blank policy |
 | --- | --- |
@@ -1682,20 +1685,15 @@ for single cells and groups.
 | Two decimal literals of at least 1 | Deny |
 | A first-day fraction or signed midnight with another literal or sheet-qualified absolute cell | Either. Calc treats `+0` and `-0` as explicit midnight. |
 
-Mixed DATE intervals pair a fixed sheet-qualified cell with a fully relative same-row
-bound. They require automatic Calc A1-compatible calculation and a base below row 1
-and right of column A. 1904 singletons and single-column groups accept adjacent bounds.
-Blank-denied single-column groups in either calendar accept adjacent or farther bounds
-with a fixed foreign cell. Both operators track copies, independent axis insertions and sheet
-renames. Relative bounds follow edits on the authored sheet. Raw default-calendar serials
-0, 59, 60 and 61 stay numeric. DATE formulas use the editor's calendar. Editors can
-disagree on error-valued inputs.
-
-All six 1904 DATE comparisons track explicit same-sheet relative or mixed
-bounds at the singleton base through independent sheet edits. Mixed singletons
-use ordinary mapping if any mixed DATE declaration references another row
-relatively. Other singleton 1904 `>=` rules with explicit relative bounds need
-loss permission.
+Mixed DATE intervals pair a fixed sheet-qualified cell with a fully relative
+same-row bound. Calc A1 requires automatic calculation and a base below row 1
+and right of column A.
+1904 singletons and single-column groups accept adjacent bounds. Blank-denied
+single-column groups in either calendar accept adjacent or farther bounds with
+a fixed foreign cell. Both operators track copies, axis insertions and sheet
+renames. Relative bounds follow edits on the authored sheet. Default-calendar
+serials 0, 59, 60 and 61 stay numeric. DATE formulas use the editor's calendar.
+Editors can disagree on errors.
 
 Singleton DATE and TIME comparisons with absolute local bounds keep the native
 blank flag through copies and reopening, including across sheets. A failing computed
@@ -1704,20 +1702,20 @@ cell in a blank-denied interval, in either order. Singleton TIME comparisons and
 intervals accept fully relative local bounds on any row, and intervals can pair one
 with a literal within native formula limits.
 
-With loss permission and automatic Calc A1-compatible calculation, multi-row TIME
-groups in either calendar track copies, structural edits and sheet renames. Either
-blank policy accepts two distinct sheet-qualified fixed bounds on other sheets.
-Single-column groups also accept bounds above or below the recipients on the authored
-sheet. `between` accepts opposite sides. Straddling `notBetween` uses ordinary mapping,
-and Calc's blank check can read a neighboring row after deletion. Copies retain the bound
-sheets. Excel edits and copies with an authored-sheet bound remain unverified.
+Multi-row TIME groups in either calendar track copies, structural edits and
+renames in automatic Calc A1 with loss permission. Copies retain the bound sheets.
 
-Blank-denied TIME groups also accept a fixed foreign cell and a fully relative same-row
-bound for either operator. In multi-column groups, translated bounds must stay outside
-the recipients. Calc reads a deleted fixed bound as zero after reopen, and multi-column
-decisions can differ before reopen. Excel can reject stored errors. A wide `between`
-rule can accept `FALSE` at zero with a physically blank preceding relative bound and a
-numeric fixed foreign bound.
+- Either blank policy accepts two distinct sheet-qualified fixed bounds on other
+  sheets. Single-column groups also accept authored-sheet bounds above or below
+  the recipients. `between` accepts straddling bounds. Straddling `notBetween`
+  uses ordinary mapping, and Calc can check a neighboring row after deletion.
+  Excel copies and edits of authored-sheet bounds remain unverified.
+- Blank-denied groups accept a fixed foreign cell and a fully relative same-row
+  bound for either operator. For multi-column groups, translated bounds must
+  stay outside the recipients. Calc reads a deleted fixed bound as zero after
+  reopen. Multi-column decisions can differ before reopening. Excel can reject
+  stored errors. A wide `between` rule can accept `FALSE` at zero with a preceding
+  physical blank and a numeric fixed foreign bound.
 
 **Grouped relative intervals**
 
