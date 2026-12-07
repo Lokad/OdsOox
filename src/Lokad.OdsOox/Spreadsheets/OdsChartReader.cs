@@ -961,7 +961,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 if (legend is not null && primaryCount != 0)
                 {
                     var paint = plotKind != SpreadsheetChartKind.Area ? AutomaticLegendPaint.Solid
-                        : localArea
+                        : localArea || primaryCount > 1
                             ? AutomaticLegendPaint.Solid | AutomaticLegendPaint.Transparent | AutomaticLegendPaint.SolidWithOpacity
                         : AutomaticLegendPaint.Transparent;
                     return new(legend, paint);
@@ -983,9 +983,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 {
                     var value = reader.GetAttribute("class", Chart);
                     var kind = value is null ? plotKind : Kind(reader, value);
-                    if (kind == plotKind && !lines && (!localArea || primaryCount < 3))
-                    { primaryCount = localArea ? primaryCount + 1 : 1; }
-                    else if (kind == SpreadsheetChartKind.Line && primaryCount != 0 && (!localArea || !lines))
+                    var area = plotKind == SpreadsheetChartKind.Area;
+                    if (kind == plotKind && !lines && (!area || primaryCount < 3))
+                    { primaryCount = area ? primaryCount + 1 : 1; }
+                    else if (kind == SpreadsheetChartKind.Line && primaryCount != 0
+                        && (!lines || !localArea && primaryCount == 1))
                     { lines = true; }
                     else { return 0; }
                 }
@@ -1335,7 +1337,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         && (!radar || series.TrueForAll(item => item.Points is null
                             && (!lineRadar || (item.Stroke.Visible == false) == markerOnlyRadar
                                 && (item.Marker.Symbol is not null) == markerOnlyRadar)));
-                    CompleteLegendPaint(plainLegendPlot);
+                    if (!HasDeferredWorksheetAreaLegendPaint()) { CompleteLegendPaint(plainLegendPlot); }
                 }
                 qualifiedLocalBarPlot = localBars && (!automaticLocalBarLayout || nativeLocalBars && !manualPosition && !manualSize);
                 qualifiedLocalColumnLinePlot = qualifiedLocalBarPlot && !unknownLocalOrientation && rowSeriesStyle is null
@@ -1388,7 +1390,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     && (candidate.IsLegendPaintOnly && (line || PairedLegendPaint(candidate))
                         && xml.FirstUnsupportedAttribute((Chart, "legend-position"), (Chart, "style-name")) is null
                         || candidate.AutomaticLegend is { Transparent: false }
-                        && (localBars || localArea && IsAreaLineLegendDock(location, reader.GetAttribute("legend-expansion", Style)))
+                        && (localBars || area && IsAreaLineLegendDock(location, reader.GetAttribute("legend-expansion", Style)))
                         && AutomaticLegendLayout(candidate))
                     && xml.FirstUnsupportedAttribute((Chart, "legend-position")) is { } diagnostic)
                 {
@@ -1411,7 +1413,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     CompleteLegendPaint(false);
                     return OmitAsync(xml, "Legend child content is unsupported.");
                 }).ConfigureAwait(false);
-                if (plot && !chartLocal) { CompleteLegendPaint(plainLegendPlot); }
+                if (plot && !chartLocal && !HasDeferredWorksheetAreaLegendPaint()) { CompleteLegendPaint(plainLegendPlot); }
             }
             else
             {
@@ -1464,7 +1466,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             CompleteLegendPaint((plainLegendPlot || HasDeferredStackedAreaLegendPaint()) && manualLayout is null && qualifiedLocalTable);
         }
-        CompleteLegendPaint(false);
+        var qualifiedWorksheetAreaLine = worksheetAreaLine && lineSeriesStart is { } firstWorksheetLine
+            && SupportsAreaLineSeriesLayout(firstWorksheetLine) && HasAreaLineBindings();
+        var retainPaintedWorksheetStackedAreaLineLegend = qualifiedWorksheetAreaLine && grouping == ChartGrouping.Stacked
+            && HasDeferredWorksheetAreaLegendPaint();
+        CompleteLegendPaint(retainPaintedWorksheetStackedAreaLineLegend);
         var dualColumns = bars && secondarySeriesStart is not null && lineSeriesStart is null;
         var dateCategoryFormat = BindDateCategoryFormat();
         if ((worksheetLine || worksheetDateColumn) && dateCategory && dateCategoryFormat is null && valid && !dualColumns)
@@ -1480,8 +1486,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 : worksheetAreaLine && secondaryYAxis is null
                     && (grouping == ChartGrouping.Standard
                         ? lineSeriesStart == 1 && SupportsAutomaticAreaLineValueScale(yAxis?.Style)
-                        : grouping == ChartGrouping.Stacked && lineSeriesStart is { } firstLine
-                            && SupportsAreaLineSeriesLayout(firstLine) && HasAreaLineBindings()));
+                        : grouping == ChartGrouping.Stacked && qualifiedWorksheetAreaLine));
         if (retainTransparentAreaLineLegend && transparentAreaLineLegend is { AutomaticLegend: { } automaticLegend } transparentLegend)
         {
             transparentLegend.UsedBy |= StyleUse.Legend;
@@ -1545,11 +1550,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             return null;
         }
         if (area && !chartLocal && lineSeriesStart.HasValue
-            && (!worksheetAreaLine || !SupportsAreaLineSeriesLayout(lineSeriesStart.Value) || legendSeen && !retainTransparentAreaLineLegend
-                || !HasAreaLineBindings()))
+            && (!qualifiedWorksheetAreaLine || legendSeen && !retainTransparentAreaLineLegend && !retainPaintedWorksheetStackedAreaLineLegend))
         {
             context.Unsupported(grouping == ChartGrouping.Stacked
-                ? "A stacked area and line chart requires automatic layout, two or three stacked areas followed by one straight line, shared worksheet text categories and an automatic shared value axis, zero display for blanks, and no series annotations. Legends are limited to a plain automatic right or wide bottom dock. The chart is omitted."
+                ? "A stacked area and line chart requires automatic layout, two or three stacked areas followed by one straight line, shared worksheet text categories and an automatic shared value axis, zero display for blanks, and no series annotations. Automatic right or wide bottom legends need uniform font size and either no fill or outline or a solid fill and opaque solid outline. The chart is omitted."
                 : "An area and line chart requires automatic layout, one overlapping area followed by straight lines, equally sized worksheet ranges with shared text categories, zero display for blanks, and no series annotations. Multiple lines require one shared automatic value axis. For one line, each separate value axis must be automatic or fixed from zero with explicit major spacing. Legends are limited to a plain automatic right or bottom dock on a shared automatic value axis. The chart is omitted.");
             return null;
         }
@@ -1698,6 +1702,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 && item.Trendlines is null && item.XErrorBar is null && item.YErrorBar is null);
 
         bool HasStackedAreaLineSeries(int firstLine) => firstLine is 2 or 3 && series.Count == firstLine + 1;
+
+        bool HasDeferredWorksheetAreaLegendPaint() => worksheetLinked && area
+            && legendPaint is { Style.AutomaticLegend: { Transparent: false } };
 
         bool HasDeferredStackedAreaLegendPaint() => localArea && grouping == ChartGrouping.Stacked
             && legendPaint is { Style.AutomaticLegend: { Transparent: false } };
