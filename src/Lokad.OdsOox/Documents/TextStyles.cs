@@ -749,7 +749,8 @@ internal sealed class TextStyles : IDisposable
             linesOwner is not null && UseNamedKeepPath(definition, linesOwner, keepNext: false, keepLines: true));
     }
 
-    public bool UseNamedAutomaticIndentLatinSize(TextStyleDefinition definition, WordRunFormat format, int? automaticIndent)
+    public bool UseNamedAutomaticIndentLatinSize(TextStyleDefinition definition, WordRunFormat format, int? automaticIndent,
+        bool supportsSideIndents)
     {
         if (definition.Key.Scope != TextStyleScope.Named || format.Position is not null) { return false; }
         var fixedReset = definition.Parent is not null && automaticIndent is null
@@ -757,8 +758,10 @@ internal sealed class TextStyles : IDisposable
             && definition.Patch == WordStyleFormat.Empty with
             { Paragraph = new() { AutomaticFirstLineIndent = false, FirstLine = reset.FirstLine } };
         if (automaticIndent != 200 && !fixedReset) { return false; }
-        var parent = IsPlainChild(definition) || fixedReset ? FindNamed(true, definition.Parent) : null;
-        var intermediate = IsPlainChild(parent) ? parent : null;
+        var hasTrailingIndent = IsTrailingIndentChild(definition);
+        var parent = IsPlainChild(definition) || fixedReset || hasTrailingIndent ? FindNamed(true, definition.Parent) : null;
+        var parentOwnsTrailingIndent = IsTrailingIndentChild(parent);
+        var intermediate = IsPlainChild(parent) || parentOwnsTrailingIndent ? parent : null;
         var owner = intermediate is not null ? FindNamed(true, intermediate.Parent) : parent ?? definition;
         if (owner is not { Parent: null, Patch: { Run.Size: { Relative: false } size,
             Paragraph: { AutomaticFirstLineIndent: true, FirstLine: null or 0 } paragraph } }
@@ -767,15 +770,31 @@ internal sealed class TextStyles : IDisposable
             || owner.Patch != WordStyleFormat.Empty with
             {
                 Run = WordStyleFormat.Empty.Run with { Size = size },
-                Paragraph = new() { AutomaticFirstLineIndent = true, FirstLine = paragraph.FirstLine }
+                Paragraph = new() { AutomaticFirstLineIndent = true, FirstLine = paragraph.FirstLine, Left = paragraph.Left }
             })
         { return false; }
+
+        if (paragraph.Left is > 0)
+        {
+            if (!supportsSideIndents || SourceDefault.Paragraph is not { Left: null, Right: null, FirstLine: null, Borders: null,
+                    Direction: null or ParagraphDirection.LeftToRight or ParagraphDirection.ContainingLayout, Tabs: null }
+                || hasTrailingIndent && parentOwnsTrailingIndent)
+            { return false; }
+            definition.UseStyleIndents = true;
+            if (intermediate is not null) { intermediate.UseStyleIndents = true; }
+        }
+        else if (paragraph.Left is not null || hasTrailingIndent || parentOwnsTrailingIndent) { return false; }
+
         if (definition != owner) { definition.UsesInheritedNamedLatinSize = true; }
         if (intermediate is not null) { intermediate.UsesInheritedNamedLatinSize = true; }
         return true;
 
         static bool IsPlainChild(TextStyleDefinition? style)
             => style is { PlainNamedLineChild: true } && style.Patch == WordStyleFormat.Empty;
+
+        static bool IsTrailingIndentChild(TextStyleDefinition? style)
+            => style is { Parent: not null, Patch.Paragraph.Right: { } right }
+                && style.Patch == WordStyleFormat.Empty with { Paragraph = new() { Right = right } };
     }
 
     public bool UseNamedPaginationLatinSize(TextStyleDefinition definition, WordRunFormat format)

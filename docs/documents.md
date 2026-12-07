@@ -277,7 +277,9 @@ Local 50–100%, above-single, exact and minimum heights remain editable without
 
 Plain body text and face-only spans inherit Western size from an explicit owner or default bound
 to Normal. Contextual siblings and paragraphs can use that default when no authored style claims
-Normal. Font-relative Latin indents follow a size-owning root through up to two plain named descendants.
+Normal. Font-relative Latin indents follow a size-owning root through up to two named descendants.
+A root can also own a positive leading indent while one named child owns a signed trailing
+indent. The same side indents remain editable in a plain grandchild or one with a fixed first-line reset.
 DOCX stores character units. A named descendant that explicitly turns off automatic indentation
 can keep a fixed first-line offset or hanging indent while inheriting Western size from the same
 owner. A later-applied style leaves direct run sizes in place. Editors can compute different

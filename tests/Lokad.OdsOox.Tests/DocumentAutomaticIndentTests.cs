@@ -115,6 +115,38 @@ public sealed class DocumentAutomaticIndentTests
     }
 
     [Fact]
+    public async Task NamedAutomaticIndentAndSignedMarginsKeepSeparateOwners()
+    {
+        const string pointSize = """fo:font-size="12pt" """;
+        const string leading = """fo:margin-left="14.4pt" """;
+        const string trailing = """fo:margin-right="-7.2pt" """;
+        var named = Styles(Style("Owner", "", Enabled + leading, pointSize) + Style("Trailing", "Owner", trailing, "")
+            + Style("Child", "Trailing", "", "") + Style("Fixed", "Trailing", Reset, "")
+            + Style("Pinned", "Trailing", leading, pointSize));
+        using var source = Source(Para("Owner", "Owned") + Para("Trailing", "Trailing") + Para("Child", "Inherited")
+            + Para("Fixed", "Fixed") + Para("Pinned", "Pinned"), "", named, "true");
+        using var result = Open(await ConvertBytes(source));
+        var styles = Read(result, "word/styles.xml");
+        string? Size(XElement? node) => (string?)node?.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val");
+        var first = StyleIndent(styles, "Owner");
+        Assert.Equal("288", first?.Attribute(W + "left")?.Value);
+        Assert.Equal("200", first?.Attribute(W + "firstLineChars")?.Value);
+        var side = StyleIndent(styles, "Trailing");
+        Assert.Equal("-144", side?.Attribute(W + "right")?.Value);
+        Assert.Null(side?.Attribute(W + "left"));
+        Assert.Null(StyleIndent(styles, "Child"));
+        var fixedIndent = StyleIndent(styles, "Fixed");
+        Assert.Equal("140", fixedIndent?.Attribute(W + "firstLine")?.Value);
+        Assert.Equal("0", fixedIndent?.Attribute(W + "firstLineChars")?.Value);
+        Assert.Null(fixedIndent?.Attribute(W + "left"));
+        Assert.Null(fixedIndent?.Attribute(W + "right"));
+        var paragraphs = Read(result, "word/document.xml").Descendants(W + "p").ToArray();
+        Assert.Equal(new string?[] { null, null, null, null, "24" }, paragraphs.Select(p => Size(p.Element(W + "r"))));
+        Assert.All(paragraphs.Take(4), p => Assert.Null(p.Element(W + "pPr")?.Element(W + "ind")));
+        Assert.NotNull(paragraphs[^1].Element(W + "pPr")?.Element(W + "ind"));
+    }
+
+    [Fact]
     public async Task NamedAutomaticIndentKeepsAnExplicitEqualRunSize()
     {
         const string pointSize = """fo:font-size="12pt" """;

@@ -912,7 +912,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var namedKeeps = ordinaryBody ? styles.UseNamedKeeps(definition, format, nativeBase.KeepNext == true,
             !pages.HasUnmappedPageWritingMode && nativeBase.KeepLines == true) : default;
         var usesNamedAutomaticIndentSize = ordinaryBody && markFont is null && definition is not null
-            && nativeDefinition == definition && styles.UseNamedAutomaticIndentLatinSize(definition, paragraphFont, automaticIndent);
+            && nativeDefinition == definition && styles.UseNamedAutomaticIndentLatinSize(definition, paragraphFont, automaticIndent,
+                supportsSideIndents: !pages.HasUnmappedPageWritingMode);
         var usesStyleIndents = (usesNamedAutomaticIndentSize && automaticIndent is null
             || definition is { UsesNamedKeepPathIndents: true } && namedKeeps is (true, true)
             || definition is { UseStyleIndents: true }
