@@ -302,9 +302,10 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool AuthorsPairedMarginsWithContextualReset { get; } = authorsPairedMarginsWithContextualReset;
     public bool AuthorsPairedMarginsWithLocalDirection { get; } = authorsPairedMarginsWithLocalDirection;
     public bool AuthorsPairedMarginsForAlignment => AuthorsPairedMarginsWithContextualReset || AuthorsPairedMarginsWithLocalDirection;
-    public bool AuthorsInheritableLineHeight { get; } = key.Scope == TextStyleScope.Named
-        && (authorsHalfToSingleLineHeight
-            || patch.Paragraph.LineSpacing is { Rule: WordLineSpacingRule.Exact } or { Rule: WordLineSpacingRule.Auto, Value: > 240 });
+    public bool AuthorsHalfToSingleLineHeight { get; } = authorsHalfToSingleLineHeight;
+    public bool AuthorsInheritableLineHeight => Key.Scope == TextStyleScope.Named
+        && (AuthorsHalfToSingleLineHeight
+            || Patch.Paragraph.LineSpacing is { Rule: WordLineSpacingRule.Exact } or { Rule: WordLineSpacingRule.Auto, Value: > 240 });
     public bool PlainNamedLineChild { get; } = plainNamedLineChild;
     public bool HasNamedFixedLineChain { get; set; }
     public bool InheritsNamedLine { get; set; }

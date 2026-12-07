@@ -366,8 +366,9 @@ They ordinarily use a named owner and immediate named child.
 With both flags and a positive left indent, a named child can own a fixed first-line or
 hanging indent, a signed right indent, or both. Explicit zero values remain local.
 The child can also own both nonnegative paragraph margins and explicit contextual
-spacing, with or without local indents. A proportional line height that rounds above
-100%, or a positive exact or minimum line height, stays editable without competing leading.
+spacing, with or without local indents. Authored proportional heights from 50% through
+100%, proportions that round above 100%, and positive exact or minimum line heights
+stay editable without competing leading.
 
 On the qualifying Writer path, plain body text and face-only spans inherit Western size
 from an explicit size owner or a plain Writer default mapped to native Normal. A sibling

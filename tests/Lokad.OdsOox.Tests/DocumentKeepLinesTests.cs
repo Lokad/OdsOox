@@ -300,7 +300,8 @@ public sealed class DocumentKeepLinesTests
     [InlineData("""fo:margin-right="0.15in" fo:text-indent="0in" style:auto-text-indent="true" """)]
     [InlineData("""fo:margin-right="-0.15in" fo:text-indent="0in" style:auto-text-indent="true" """)]
     [InlineData("""fo:margin-right="0.15in" fo:text-indent="0.05in" fo:margin-top="0.05in" """)]
-    [InlineData("""fo:margin-right="0.15in" fo:text-indent="0.05in" fo:margin-top="0.05in" fo:margin-bottom="0in" style:contextual-spacing="false" fo:line-height="100%" """)]
+    [InlineData("""fo:margin-right="0.15in" fo:text-indent="0.05in" fo:margin-top="0.05in" fo:margin-bottom="0in" style:contextual-spacing="false" fo:line-height="normal" """)]
+    [InlineData("""fo:margin-right="0.15in" fo:text-indent="0.05in" fo:margin-top="0.05in" fo:margin-bottom="0in" style:contextual-spacing="false" fo:line-height="49.8%" """)]
     public async Task LaterAppliedNamedChildKeepsFallbackForAutomaticIndentOrCompetingSpacing(string properties)
     {
         var later = await LaterAppliedStyleProperties(properties);
@@ -352,6 +353,9 @@ public sealed class DocumentKeepLinesTests
         => AssertLaterAppliedLocalHeight("style:line-height-at-least", height, "atLeast", localGeometry, nativeHeight);
 
     [Theory]
+    [InlineData("50%", false, "120")]
+    [InlineData("80%", false, "192")]
+    [InlineData("100%", true, "240")]
     [InlineData("120%", false, "288")]
     [InlineData("150%", true, "360")]
     public Task LaterAppliedNamedChildKeepsLocalProportionalHeightAndInheritedPagination(
