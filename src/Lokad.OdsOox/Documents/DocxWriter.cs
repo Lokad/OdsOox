@@ -197,8 +197,13 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     if (parent is not null)
                     {
                         var local = definition.Patch.Paragraph;
+                        // A plain child can be applied later. Its already-qualified parent still owns pagination.
+                        var inheritsParentKeeps = definition.Key.Scope == TextStyleScope.Named
+                            && definition.Patch == WordStyleFormat.Empty
+                            && parent is { UsesInheritedNamedKeep: true, UsesInheritedNamedKeepLines: true };
                         var alignment = styles.StyleNamedAlignment(definition, format);
                         var useStyleIndents = definition.UseStyleIndents || definition.UsesNamedKeepPathIndents
+                            || inheritsParentKeeps && parent.UsesNamedKeepPathIndents
                             || alignment is NamedAlignmentUse.AlignmentAndIndents or NamedAlignmentUse.AlignmentIndentsAndDirection
                             || styles.StyleUsesNamedTabIndents(definition, paragraph);
                         paragraph = paragraph with
@@ -206,8 +211,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                             Before = definition.UsesDirectMargins ? null : local.Before,
                             After = definition.UsesDirectMargins ? null : local.After,
                             GlyphAlignment = local.GlyphAlignment,
-                            KeepNext = definition.UsesInheritedNamedKeep ? null : paragraph.KeepNext,
-                            KeepLines = definition.UsesInheritedNamedKeepLines ? null : paragraph.KeepLines,
+                            KeepNext = definition.UsesInheritedNamedKeep || inheritsParentKeeps ? null : paragraph.KeepNext,
+                            KeepLines = definition.UsesInheritedNamedKeepLines || inheritsParentKeeps ? null : paragraph.KeepLines,
                             SnapToGrid = definition.UsesInheritedNamedGridSnap ? null : paragraph.SnapToGrid,
                             Tabs = styles.StyleInheritsNamedTabs(definition) ? null : paragraph.Tabs,
                             Alignment = alignment != NamedAlignmentUse.None ? null : paragraph.Alignment,
