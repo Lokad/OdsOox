@@ -139,7 +139,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         var solidOutline = graphic.StrokeOpacity != NoteStrokeOpacity.Transparent && paint.Stroke is null or "solid";
         var nativeOutlineColor = paint.StrokeColor is null or "FF000000";
         var longOutlineDash = styles.UsesLongNoteOutline(graphicName, graphic);
-        var outlineJoin = hasCornerRadius ? default : styles.CalcNoteOutlineJoin(graphicName, graphic);
+        var outline = hasCornerRadius ? default : styles.CalcNoteOutline(graphicName, graphic);
         // Bound notes inherit the graphic default RGB, but use their style chain for fill kind and opacity.
         var declaredPaint = styles.Declared(StyleFamily.Graphic, graphicName).Shape;
         var solidFill = graphicName is not null && declaredPaint.Fill is (null or "solid");
@@ -163,9 +163,10 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
             Vertical = paint.Vertical,
             Shadow = paint.Shadow.Resolve(context),
             StrokeDisabled = paint.Stroke == "none",
-            StrokeWidth = solidOutline && nativeOutlineColor || longOutlineDash ? paint.StrokeWidth : null,
+            StrokeWidth = solidOutline && (nativeOutlineColor || outline.Color is not null) || longOutlineDash ? paint.StrokeWidth : null,
+            StrokeColor = outline.Color,
             LongOutlineDash = longOutlineDash,
-            StrokeJoin = outlineJoin.Join,
+            StrokeJoin = outline.Join,
             StartMarker = solidOutline && nativeOutlineColor
                 && graphic.PictureFlipHorizontal != true && graphic.PictureFlipVertical != true
                 ? styles.NoteMarkers.Get(graphicName, paint.StrokeWidth) : null,
@@ -185,9 +186,9 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         }
         if (retained && longOutlineDash)
         { context.Unsupported("The inherited dashed annotation outline is retained on this note. Edits to the named graphic style do not update the XLSX note."); }
-        if (retained && outlineJoin.Inherited)
+        if (retained && outline.Inherited)
         { context.Unsupported("The inherited annotation outline join is retained on this note. Edits to the named graphic style do not update the XLSX note."); }
-        if (retained && solidOutline && !nativeOutlineColor)
+        if (retained && solidOutline && !nativeOutlineColor && outline.Color is null)
         { context.Unsupported("A nonblack solid annotation outline has no qualified Excel mapping; the native outline uses its default color."); }
         if (retained && declaredPaint.Fill == "none")
         { context.Unsupported("A disabled annotation background has no qualified Excel mapping; the note uses the default fill."); }

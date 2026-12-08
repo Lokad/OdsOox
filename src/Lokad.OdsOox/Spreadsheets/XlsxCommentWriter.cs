@@ -68,6 +68,13 @@ internal sealed class XlsxCommentWriter(SpreadsheetStyles styles, ConversionCont
             var note = placement.Comment;
             await writer.WriteStartElementAsync("v", "shape", Vml).ConfigureAwait(false);
             if (note.StrokeDisabled) { await Attribute("stroked", "f").ConfigureAwait(false); }
+            else if (note is { StrokeColor: { } stroke, StrokeWidth: > 0 and { } rgbWidth })
+            {
+                // XLSX notes use the shape-level RGB and physical width from Excel's own saves.
+                await Attribute("stroked", "t").ConfigureAwait(false);
+                await Attribute("strokecolor", "#" + stroke[2..].ToLowerInvariant()).ConfigureAwait(false);
+                await Attribute("strokeweight", (rgbWidth / 36000m).ToString("0.######", CultureInfo.InvariantCulture) + "mm").ConfigureAwait(false);
+            }
             await Attribute("id", "_x0000_s" + id.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false); id++;
             await Attribute("type", "#_x0000_t202").ConfigureAwait(false);
             var x = note.X ?? placement.Column * 48m + 9; var y = note.Y ?? (placement.Row - 1) * 15m + 2;
@@ -92,7 +99,7 @@ internal sealed class XlsxCommentWriter(SpreadsheetStyles styles, ConversionCont
             if (note.StartMarker is not null || note.StrokeWidth is > 0)
             {
                 await writer.WriteStartElementAsync("v", "stroke", Vml).ConfigureAwait(false);
-                if (note.StrokeWidth is { } width && width > 0)
+                if (note.StrokeColor is null && note.StrokeWidth is { } width && width > 0)
                 { await Attribute("weight", width.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false); }
                 if (note.StrokeJoin is { } join) { await Attribute("joinstyle", join).ConfigureAwait(false); }
                 if (note.LongOutlineDash) { await Attribute("dashstyle", "longdash").ConfigureAwait(false); }

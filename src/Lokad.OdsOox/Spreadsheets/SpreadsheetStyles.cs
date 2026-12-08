@@ -268,20 +268,22 @@ internal sealed class SpreadsheetStyles : IDisposable
             && owner.Parent == "Default"
             && owner.Patch.NoteOutlineDash == noteOutlineDash;
 
-    public (string? Join, bool Inherited) CalcNoteOutlineJoin(string? graphicName, StylePatch graphic)
+    public (string? Join, bool Inherited, string? Color) CalcNoteOutline(string? graphicName, StylePatch graphic)
     {
         if (!calcProducer || graphicName is null
             || graphic is not { HasNoteEndMarker: false, PictureFlipHorizontal: not true, PictureFlipVertical: not true,
                 Shape: { StrokeCap: null or "butt", Shadow.Visible: not true } }
             || !definitions.TryGetValue(new(StyleFamily.Graphic, StyleScope.ContentAutomatic, graphicName), out var child)
             || child is not { Parent: "Note", Patch: { NoteStartMarkerReset: not null, StrokeOpacity: NoteStrokeOpacity.Opaque,
-                Shape: { Stroke: "solid", StrokeColor: "FF000000", StrokeWidth: > 0, StrokeJoin: var localJoin } } }
+                Shape: { Stroke: "solid", StrokeColor: { } color, StrokeWidth: > 0, StrokeJoin: var localJoin } } }
             || !definitions.TryGetValue(new(StyleFamily.Graphic, StyleScope.Named, "Note"), out var owner)
             || owner.Parent != "Default")
         { return default; }
-        if (localJoin is "round" or "bevel" or "miter") { return (localJoin, false); }
+        if (color != "FF000000")
+        { return localJoin is "round" or "miter" ? (localJoin, false, color) : default; }
+        if (localJoin is "round" or "bevel" or "miter") { return (localJoin, false, null); }
         return localJoin is null && owner.Patch.Shape.StrokeJoin is ("bevel" or "miter") and var join
-            ? (join, true) : default;
+            ? (join, true, null) : default;
     }
 
     public FontPatch? CalcNoteContinuationFont(string? graphicName, FontPatch prefix, bool opaqueText)

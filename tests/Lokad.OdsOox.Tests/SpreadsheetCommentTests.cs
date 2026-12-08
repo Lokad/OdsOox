@@ -750,20 +750,28 @@ public sealed class SpreadsheetCommentTests
             </office:styles>
             """;
         const string outline = """svg:stroke-width="1.6mm" svg:stroke-color="#000000" draw:marker-start="" """;
-        var cases = new (string Name, string Stroke, string Opacity, string Properties, string Attributes, string? Join)[]
+        var cases = new (string Name, string Stroke, string Opacity, string Properties, string Attributes, string? Join, string? Rgb)[]
         {
-            ("Round", "solid", "100%", """draw:stroke-linejoin="round" """, "", "round"),
-            ("Bevel", "solid", "100%", """draw:stroke-linejoin="bevel" """, "", "bevel"),
-            ("Miter", "solid", "100%", """draw:stroke-linejoin="miter" """, "", "miter"),
-            ("Partial", "solid", "75%", """draw:stroke-linejoin="bevel" """, "", null),
-            ("Shadow", "solid", "100%", """draw:stroke-linejoin="bevel" draw:shadow="visible" draw:shadow-color="#663344" draw:shadow-offset-x="1mm" draw:shadow-offset-y="1mm" """, "", null),
-            ("Disabled", "none", "100%", """draw:stroke-linejoin="bevel" """, "", null),
-            ("Inherited", "solid", "100%", "", "", null),
-            ("Radius", "solid", "100%", """draw:stroke-linejoin="round" """, """draw:corner-radius="3mm" """, null)
+            ("Round", "solid", "100%", """draw:stroke-linejoin="round" """, "", "round", null),
+            ("Bevel", "solid", "100%", """draw:stroke-linejoin="bevel" """, "", "bevel", null),
+            ("Miter", "solid", "100%", """draw:stroke-linejoin="miter" """, "", "miter", null),
+            ("Partial", "solid", "75%", """draw:stroke-linejoin="bevel" """, "", null, null),
+            ("Shadow", "solid", "100%", """draw:stroke-linejoin="bevel" draw:shadow="visible" draw:shadow-color="#663344" draw:shadow-offset-x="1mm" draw:shadow-offset-y="1mm" """, "", null, null),
+            ("Disabled", "none", "100%", """draw:stroke-linejoin="bevel" """, "", null, null),
+            ("Inherited", "solid", "100%", "", "", null, null),
+            ("Radius", "solid", "100%", """draw:stroke-linejoin="round" """, """draw:corner-radius="3mm" """, null, null),
+            ("Purple", "solid", "100%", """draw:stroke-linejoin="miter" """, "", "miter", "#5d2094"),
+            ("Green", "solid", "100%", """draw:stroke-linejoin="round" """, "", "round", "#15844d"),
+            ("Tint", "solid", "75%", """draw:stroke-linejoin="round" """, "", null, "#5d2094"),
+            ("ColoredBevel", "solid", "100%", """draw:stroke-linejoin="bevel" """, "", null, "#5d2094"),
+            ("ColoredShadow", "solid", "100%", """draw:stroke-linejoin="miter" draw:shadow="visible" draw:shadow-color="#663344" """, "", null, "#5d2094"),
+            ("ColoredRadius", "solid", "100%", """draw:stroke-linejoin="miter" """, """draw:corner-radius="3mm" """, null, "#5d2094"),
+            ("ColoredNoLocalJoin", "solid", "100%", "", "", null, "#5d2094"),
+            ("ColoredDisabled", "none", "100%", """draw:stroke-linejoin="miter" """, "", null, "#5d2094")
         };
         var local = string.Concat(cases.Select(item => $"""
             <style:style style:name="{item.Name}" style:family="graphic" style:parent-style-name="Note">
-              <style:graphic-properties svg:stroke-opacity="{item.Opacity}" draw:stroke="{item.Stroke}" {outline} {item.Properties}/>
+              <style:graphic-properties svg:stroke-opacity="{item.Opacity}" draw:stroke="{item.Stroke}" {outline.Replace("#000000", item.Rgb ?? "#000000", StringComparison.Ordinal)} {item.Properties}/>
             </style:style>
             """));
         var notes = string.Concat(cases.Select(item => "<table:table-cell>" +
@@ -787,6 +795,18 @@ public sealed class SpreadsheetCommentTests
         Assert.Equal(cases.Length, shapes.Length);
         Assert.Equal(cases.Select(item => item.Join),
             shapes.Select(shape => (string?)shape.Element(V + "stroke")?.Attribute("joinstyle")));
+        for (var index = 0; index < shapes.Length; index++)
+        {
+            var item = cases[index];
+            var shape = shapes[index];
+            var colored = item.Rgb is not null && item.Join is not null;
+            Assert.Equal(colored ? item.Rgb : null, (string?)shape.Attribute("strokecolor"));
+            Assert.Equal(colored ? "1.6mm" : null, (string?)shape.Attribute("strokeweight"));
+            Assert.Equal(colored ? "t" : item.Stroke == "none" ? "f" : null, (string?)shape.Attribute("stroked"));
+            if (colored) { Assert.Null(shape.Element(V + "stroke")?.Attribute("weight")); }
+        }
+        Assert.Equal(5, sink.Diagnostics.Count(diagnostic =>
+            diagnostic.Message.Contains("A nonblack solid annotation outline", StringComparison.Ordinal)));
         Assert.Equal("f", (string?)shapes[5].Attribute("stroked"));
         Assert.Equal("#663344", (string?)shapes[4].Element(V + "shadow")?.Attribute("color"));
         Assert.Equal(cases.Select(item => item.Name), Notes(zip).Descendants(S + "t").Select(node => node.Value));
