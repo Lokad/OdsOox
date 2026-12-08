@@ -286,7 +286,8 @@ leading and trailing indents. A body automatic sibling with only paired
 nonnegative margins and explicit contextual spacing can share the named child
 identity, keeping its local margins and contextual flag. Competing siblings,
 resets in the same group and next-style bindings can require a separate contextual
-style. Writer can save the terminal paragraph with direct spacing on DOCX resave.
+style. On DOCX resave, Writer can fix spacing on the terminal paragraph. Word can
+drop a local after margin equal to its named parent and the direct contextual flag.
 
 See [editable cell indents](#tables) for the table profiles.
 

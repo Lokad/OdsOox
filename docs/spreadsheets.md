@@ -91,14 +91,15 @@ cents also reserve it at exact zero alongside a bare en dash.
 
 Currency rows that call for matched sign sections require equal precision,
 grouping and explicit locale symbols. Zero uses the nonnegative picture in the
-two-section profiles below unless a separate zero picture is specified. The
-grouped automatic sign pairs need loss permission for editor separators.
+two-section profiles below unless a separate zero picture is specified. Grouped
+automatic sign pairs bind both sections in the same scope and need loss permission
+for editor separators.
 
 | Locale | Currency and section rules |
 | --- | --- |
 | en-GB, en-IE | Leading £ on ungrouped whole pounds or grouped or ungrouped cents. Leading € on Irish grouped or ungrouped cents. |
 | en-AU | Tight `$`, plain or red leading minus, whole amounts or cents. Matched sign sections in the same scope. Grouping or cents need loss permission for separators. |
-| en-CA, en-NZ, en-HK, en-JM, en-TT | Automatic worksheet styles with a tight explicit local dollar prefix on grouped whole amounts or cents and plain or red leading minus. Matched sign sections in the same scope. Loss permission for separators. |
+| en-CA, en-NZ, en-HK, en-JM, en-TT | Automatic grouped whole amounts or cents with a tight explicit local dollar prefix and a plain or red leading minus. |
 | en-PH, en-BZ, es-HN, zh-SG | Automatic grouped whole amounts or cents with tight `Php`, `BZ$`, `L` or `S$` and a plain or red leading minus. |
 | es-CO, es-UY, es-PY, es-GT | Automatic grouped whole amounts or cents with tight `$`, `₲` or `Q` and plain or red parentheses. |
 | es-PE, es-BO, es-CR, uk-UA | Automatic grouped whole amounts or cents with `S/-` on negative soles, a leading minus and spaced `Bs` or `₡` prefix, or a leading minus and spaced `грн.` suffix. Plain or red negatives. |
