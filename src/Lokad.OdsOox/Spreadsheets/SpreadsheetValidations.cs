@@ -18,6 +18,7 @@ internal sealed record ValidationCondition(string Type, string Operator, Validat
     public bool UseCallerDate1904BlankGuard { get; init; }
     public bool UseGroupedDate1904BlankGuard { get; init; }
     public bool UseRecipientDate1904 { get; init; }
+    public bool UseLaterRowDate1904 { get; init; }
     public bool UseSortedAdjacentForeignDate1904 { get; init; }
     public bool UseDefaultForeignRecipientDate { get; init; }
     public bool UseForeignRecipientTime { get; init; }
@@ -47,6 +48,8 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
     private long characters;
     private bool hasUntrackedDateIntervalRowOffset;
     private bool hasPossiblyBoundUntrackedDateIntervalRowOffset;
+    private bool hasBoundLaterRowDateInterval;
+    private bool hasOtherBoundDateIntervalRowOffset;
     private bool hasUntrackedMixedTimeInterval;
     private bool hasUnfixedDefaultDateInterval;
     private bool hasUntrackedDefaultDateInterval;
@@ -314,7 +317,12 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             && earlierOrigin.Row + earlier.Row > 0
             && earlierOrigin.Column + earlier.Column is >= 1 and <= SheetGeometry.MaxColumns
             && !string.Equals(lowerOwner ?? upperOwner, earlierOrigin.Sheet, StringComparison.OrdinalIgnoreCase);
-        var recipientDate = date1904 && calcProducer && (IsSameRowDateNeighbor(relativeBound) || foreignGroup || earlierForeignDate);
+        var laterForeignDate = date1904 && calcA1 && !allowEmpty && op == "between"
+            && localOrigin is { Row: > 1, Column: > 1 } laterOrigin && laterOrigin.Row < SheetGeometry.MaxRows
+            && laterOrigin.Column + 2 <= SheetGeometry.MaxColumns
+            && relativeBound is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: 1, Column: 2 } }
+            && !string.Equals(lowerOwner ?? upperOwner, laterOrigin.Sheet, StringComparison.OrdinalIgnoreCase);
+        var recipientDate = date1904 && calcProducer && (IsSameRowDateNeighbor(relativeBound) || foreignGroup || earlierForeignDate || laterForeignDate);
         var defaultForeignRecipientDate = !date1904 && defaultDate && foreignGroup;
         var foreignRecipientTime = trackForeignTime && foreignGroup;
         // An edited Calc resave can move a legacy interval's caller when generated singleton bindings coexist.
@@ -322,11 +330,22 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         {
             hasUntrackedMixedTimeInterval |= !foreignRecipientTime || timeBound.Offset.Column is not (-1 or 1);
         }
-        if (date1904 && calcProducer && !earlierForeignDate && relativeBound is LocalValidationOperand
+        if (date1904 && calcProducer && relativeBound is LocalValidationOperand
             { Offset: { FixedRow: false, FixedColumn: false, Row: not 0 } })
         {
-            hasUntrackedDateIntervalRowOffset = true;
-            hasPossiblyBoundUntrackedDateIntervalRowOffset |= !filters.IsUnusedDateValidation(name);
+            var unused = filters.IsUnusedDateValidation(name);
+            if (!earlierForeignDate)
+            {
+                hasUntrackedDateIntervalRowOffset = true;
+                hasPossiblyBoundUntrackedDateIntervalRowOffset |= !unused;
+            }
+            if (!unused)
+            {
+                // A competing row-offset interval could stay on the ordinary mapping after a copy.
+                if (laterForeignDate && filters.IsSingletonDateValidation(name) && !hasBoundLaterRowDateInterval)
+                { hasBoundLaterRowDateInterval = true; }
+                else { hasOtherBoundDateIntervalRowOffset = true; }
+            }
         }
         var trackTemporal = type == "time" || type == "date" && formulas.DateCalendarSupported;
         var trackedDate1904 = date1904 && calcProducer && !formulas.UsesR1C1StringReferences
@@ -362,6 +381,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             GroupedTemporalOrigin = groupedOrigin,
             MixedAxisTimeOrigin = mixedAxisOrigin,
             UseRecipientDate1904 = recipientDate,
+            UseLaterRowDate1904 = laterForeignDate,
             UseSortedAdjacentForeignDate1904 = date1904 && calcA1 && foreignGroup && op == "notBetween",
             UseDefaultForeignRecipientDate = defaultForeignRecipientDate,
             UseForeignRecipientTime = foreignRecipientTime,

@@ -14,7 +14,10 @@ internal sealed class SpreadsheetFilters(bool calcProducer, IMemoryBudget budget
     private readonly HashSet<string> targets = new(StringComparer.Ordinal);
     private readonly HashSet<string> matched = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<HiddenRows>> hiddenRows = new(StringComparer.OrdinalIgnoreCase);
-    private HashSet<string>? unusedDateValidationNames;
+    private enum DateValidationUse : byte { Unused, PossibleSingleton, Singleton, Other }
+
+    private Dictionary<string, DateValidationUse>? dateValidationCellReferences;
+    private int dateValidationNamesNeeded;
     private IMemoryReservation? dateValidationNamesReservation;
     private IMemoryReservation? retained;
     private long characters;
@@ -25,7 +28,12 @@ internal sealed class SpreadsheetFilters(bool calcProducer, IMemoryBudget budget
     public bool CanPreserveDate1904 { get; private set; }
 
     public bool IsUnusedDateValidation(string name)
-        => dateValidationScanComplete && unusedDateValidationNames?.Contains(name) == true;
+        => dateValidationScanComplete && dateValidationCellReferences?.TryGetValue(name, out var use) == true
+            && use is DateValidationUse.Unused or DateValidationUse.PossibleSingleton;
+
+    public bool IsSingletonDateValidation(string name)
+        => dateValidationScanComplete && dateValidationCellReferences?.TryGetValue(name, out var use) == true
+            && use == DateValidationUse.Singleton;
 
     public async Task ReadAsync(OdfPackage package, LookupRangeNames lookupNames, SheetNames sheets,
         ShapeTabIntervals tabIntervals, ShapeUnderlinePlan underlines, ShapeDecorations decorations, NoteStartMarkers noteMarkers)
@@ -101,13 +109,14 @@ internal sealed class SpreadsheetFilters(bool calcProducer, IMemoryBudget budget
         RetainAmbiguousRows();
         // A still-viable 1904 plan keeps the element observer active through EOF.
         dateValidationScanComplete = calcProducer && CanPreserveDate1904 && !date1904Done;
-        if (!dateValidationScanComplete || unusedDateValidationNames is { Count: 0 }) { ReleaseDateValidationNames(); }
+        if (!dateValidationScanComplete || dateValidationNamesNeeded == 0) { ReleaseDateValidationNames(); }
         context.Sheet = null;
     }
 
     public void ReleaseDateValidationNames()
     {
-        unusedDateValidationNames = null;
+        dateValidationCellReferences = null;
+        dateValidationNamesNeeded = 0;
         dateValidationNamesReservation?.Dispose();
         dateValidationNamesReservation = null;
     }
@@ -116,20 +125,34 @@ internal sealed class SpreadsheetFilters(bool calcProducer, IMemoryBudget budget
     {
         if (reader.NamespaceURI != Table) { return; }
         if (inDeclarations && reader.Depth == 4 && reader.LocalName == "content-validation"
-            && reader.GetAttribute("condition", Table)?.Contains("cell-content-is-date()", StringComparison.Ordinal) == true
-            && reader.GetAttribute("name", Table) is { } name && unusedDateValidationNames?.Contains(name) != true)
+            && reader.GetAttribute("condition", Table) is { } condition
+            && condition.Contains("cell-content-is-date()", StringComparison.Ordinal)
+            && reader.GetAttribute("name", Table) is { } name && dateValidationCellReferences?.ContainsKey(name) != true)
         {
-            // Retain admission after removal because the set keeps its capacity.
             var bytes = checked((dateValidationNamesReservation?.Bytes ?? 256) + 128 + name.Length * 2L);
             if (dateValidationNamesReservation is null) { dateValidationNamesReservation = context.Reserve(budget, bytes); }
             else { context.Grow(dateValidationNamesReservation, bytes); }
-            (unusedDateValidationNames ??= new(StringComparer.Ordinal)).Add(name);
+            // Only a blank-denied interval with both reference shapes can use the singleton proof.
+            var possibleSingleton = reader.GetAttribute("allow-empty-cell", Table)?.Trim() is "false" or "0"
+                && condition.Contains("cell-content-is-between", StringComparison.Ordinal)
+                && condition.Contains("[.", StringComparison.Ordinal) && condition.Contains("[$", StringComparison.Ordinal);
+            var use = possibleSingleton ? DateValidationUse.PossibleSingleton : DateValidationUse.Unused;
+            (dateValidationCellReferences ??= new(StringComparer.Ordinal)).Add(name, use);
+            dateValidationNamesNeeded++;
         }
-        else if (unusedDateValidationNames is { Count: > 0 }
+        else if (dateValidationCellReferences is { Count: > 0 } names
             && reader.LocalName is "table-cell" or "covered-table-cell"
-            && reader.GetAttribute("content-validation-name", Table) is { } used)
+            && reader.GetAttribute("content-validation-name", Table) is { } used
+            && names.TryGetValue(used, out var use) && use != DateValidationUse.Other)
         {
-            unusedDateValidationNames.Remove(used);
+            if (use == DateValidationUse.PossibleSingleton && reader.LocalName == "table-cell"
+                && reader.GetAttribute("number-columns-repeated", Table) is null)
+            { names[used] = DateValidationUse.Singleton; }
+            else
+            {
+                names[used] = DateValidationUse.Other;
+                dateValidationNamesNeeded--;
+            }
         }
     }
 

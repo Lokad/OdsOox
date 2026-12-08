@@ -112,6 +112,7 @@ internal sealed partial class SpreadsheetValidations
     private int defaultSingletonRecipientDateCount;
     private int wide1904SingletonRecipientDateCount;
     private int earlierRowRecipientDateCount;
+    private int laterRowRecipientDateCount;
     private int singletonRecipientDateCount;
     private int foreignRecipientTimeCount;
     private int singletonForeignRecipientTimeCount;
@@ -419,7 +420,8 @@ internal sealed partial class SpreadsheetValidations
         var local = condition.First as LocalValidationOperand ?? condition.Second as LocalValidationOperand;
         if (local is not { Offset: { FixedRow: false, FixedColumn: false } }) { return null; }
         var earlierDate = date && formulas.Date1904 && local.Offset.Row < 0;
-        if (!earlierDate && (local.Offset.Row != 0 || local.Offset.Column == 0)) { return null; }
+        var laterDate = date && condition.UseLaterRowDate1904;
+        if (!earlierDate && !laterDate && (local.Offset.Row != 0 || local.Offset.Column == 0)) { return null; }
         var boundColumn = origin.Column + local.Offset.Column;
         if (boundColumn < 1 || boundColumn > SheetGeometry.MaxColumns) { return null; }
 
@@ -429,28 +431,29 @@ internal sealed partial class SpreadsheetValidations
             || boundColumn + columnSpan > SheetGeometry.MaxColumns)) { return null; }
 
         var grouped = binding.FirstRow != binding.LastRow;
+        if (laterDate && (grouped || !hasBoundLaterRowDateInterval || hasOtherBoundDateIntervalRowOffset)) { return null; }
         var adjacent = local.Offset.Column is -1 or 1;
-        var adjacentDate1904 = date && !earlierDate && adjacent && formulas.Date1904;
+        var adjacentDate1904 = date && !earlierDate && !laterDate && adjacent && formulas.Date1904;
         var nativeNeighbor = adjacentDate1904 && (grouped || !condition.UseSortedAdjacentForeignDate1904);
         var singletonTime = time && !grouped;
         if (singletonTime && (!adjacent || hasUntrackedMixedTimeInterval)
             || date && !grouped && !formulas.Date1904 && hasUntrackedDefaultDateInterval) { return null; }
         // Calc can rebase a legacy 1904 DATE interval after a copy when live singleton rules coexist.
-        if ((!grouped || earlierDate)
+        if (!laterDate && ((!grouped || earlierDate)
                 && (singletonTime ? hasPossiblyBoundUntrackedDateIntervalRowOffset : hasUntrackedDateIntervalRowOffset)
-            || !adjacent && binding.Rule.AllowEmpty) { return null; }
+            || !adjacent && binding.Rule.AllowEmpty)) { return null; }
 
         // Keep separate name sequences so adding a new shape preserves existing validation formulas.
         var defaultSingleton = date && !grouped && !formulas.Date1904;
         ref var count = ref (earlierDate ? ref earlierRowRecipientDateCount
-            : ref (time ? ref (singletonTime ? ref singletonForeignRecipientTimeCount
+            : ref (laterDate ? ref laterRowRecipientDateCount : ref (time ? ref (singletonTime ? ref singletonForeignRecipientTimeCount
                 : ref (wide ? ref wideForeignRecipientTimeCount : ref foreignRecipientTimeCount))
             : ref (defaultSingleton ? ref defaultSingletonRecipientDateCount
                 : ref (!adjacent ? ref (grouped ? ref wideRecipientDateCount : ref wide1904SingletonRecipientDateCount)
                     : ref (!adjacentDate1904 ? ref defaultAdjacentRecipientDateCount
-                        : ref (grouped ? ref groupedRecipientDateCount : ref singletonRecipientDateCount))))));
+                        : ref (grouped ? ref groupedRecipientDateCount : ref singletonRecipientDateCount)))))));
         var id = (count + 1).ToString(CultureInfo.InvariantCulture);
-        var names = earlierDate ? "_OO.E" : time ? (singletonTime ? "_OO.U" : wide ? "_OO.J" : "_OO.H")
+        var names = earlierDate ? "_OO.E" : laterDate ? "_OO.Q" : time ? (singletonTime ? "_OO.U" : wide ? "_OO.J" : "_OO.H")
             : defaultSingleton ? "_OO.K"
             : !adjacent ? (grouped ? "_OO.W" : "_OO.L") : !adjacentDate1904 ? "_OO.V" : grouped ? "_OO.M" : "_OO.S";
         var target = names + "B" + id;

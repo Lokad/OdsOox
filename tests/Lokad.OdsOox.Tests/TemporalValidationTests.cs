@@ -2214,6 +2214,68 @@ public sealed class TemporalValidationTests
     }
 
     [Theory]
+    [InlineData("local-first", true)]
+    [InlineData("foreign-first", true)]
+    [InlineData("blanks-allowed", false)]
+    [InlineData("second-bound-recipient", false)]
+    [InlineData("repeated-recipient-row", false)]
+    [InlineData("other-row-offset", false)]
+    public async Task Calc1904DateTracksOneBoundBlankDeniedLaterRowInterval(string shape, bool tracked)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        const string blank = "<table:table-row><table:table-cell/></table:table-row>";
+        const string prefix = """<table:table-row table:number-rows-repeated="7"><table:table-cell/></table:table-row>""";
+        var formula = shape == "foreign-first" ? "-is-between([$Other.$B$1],[.F9])" : "-is-between([.F9],[$Other.$B$1])";
+        var allowsBlank = shape == "blanks-allowed" ? "true" : "false";
+        var target = Rule("Target", "date", formula, allowsBlank, "Entry.D8");
+        var competing = Rule("Competing", "date", "-is-between([.F11],[$Other.$B$1])", "false", "Entry.D10");
+        var recipient = BoundCell("Target", false);
+        if (shape == "repeated-recipient-row")
+        {
+            recipient = recipient.Replace("<table:table-row>", """<table:table-row table:number-rows-repeated="2">""", StringComparison.Ordinal);
+        }
+        var rows = prefix + recipient;
+        if (shape == "other-row-offset") { rows += blank + BoundCell("Competing", false); }
+        var later = shape == "second-bound-recipient" ? BoundCell("Target", false) : blank;
+        using var input = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + target + competing
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows)
+            + $"""<table:table table:name="Other">{later}</table:table>""");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        using var output = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        if (tracked)
+        {
+            var diagnostic = Assert.Single(sink.Diagnostics);
+            Assert.Equal(ConversionDiagnosticCode.UnsupportedContent, diagnostic.Code);
+            Assert.Equal("D8", diagnostic.Cell);
+            Assert.Contains("the first day of the 1904 date system", diagnostic.Message, StringComparison.Ordinal);
+        }
+        else { Assert.Empty(sink.Diagnostics); }
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var validation = SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation").First();
+        Assert.Equal("date", (string?)validation.Attribute("type"));
+        Assert.Equal("between", (string?)validation.Attribute("operator"));
+        Assert.Equal("0", (string?)validation.Attribute("allowBlank"));
+        var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(ns + "definedName")
+            .Where(name => (string?)name.Attribute("name") is { } identifier && identifier.StartsWith("_OO.Q", StringComparison.Ordinal))
+            .ToDictionary(name => (string)name.Attribute("name")!, name => name.Value, StringComparer.Ordinal);
+        if (!tracked) { Assert.Empty(names); return; }
+        Assert.Equal("D8", (string?)validation.Attribute("sqref"));
+        Assert.Equal(9, names.Count);
+        Assert.Equal("'Entry'!$F$9", names["_OO.QB1"]);
+        Assert.Contains("MIN(IFERROR(0+INDIRECT(_OO.QA1,0),0),IFERROR(0+_OO.QF1,0))",
+            validation.Element(ns + "formula1")?.Value, StringComparison.Ordinal);
+        Assert.Contains("MAX(IFERROR(0+INDIRECT(_OO.QA1,0),0),IFERROR(0+_OO.QF1,0))",
+            validation.Element(ns + "formula2")?.Value, StringComparison.Ordinal);
+        Assert.StartsWith("IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4))),NA(),", validation.Element(ns + "formula1")?.Value,
+            StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task Native1904MixedDateSingletonKeepsLegacyMappingWithAnEarlierRowDeclaration(bool bindEarlierRow)

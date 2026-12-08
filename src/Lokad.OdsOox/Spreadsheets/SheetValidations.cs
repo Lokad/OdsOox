@@ -335,7 +335,9 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             }
             finally { context.Cell = previous; }
         }
-        string? groupedTemporalWarning = null;
+        string? groupedTemporalWarning = condition.UseLaterRowDate1904 && recipientTemporal is not null
+            ? "Excel can reject logical TRUE and stored errors that Calc accepts in this DATE validation when the bounds include the first day of the 1904 date system."
+            : null;
         var groupedTemporal = directTime ?? fixedTimeInterval ?? recipientTemporal?.SortedBounds ?? mixedAxisTime
             ?? (recipientTemporal is null && automaticCalculation && !sameSideDateConflict && condition.GroupedTemporalOrigin is not null
                 ? definitions.GroupedTemporalBounds(condition, range, sheet, blankBound, out groupedTemporalWarning) : null);
