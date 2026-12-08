@@ -275,6 +275,80 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData(false, 0, false, "0%")]
+    [InlineData(true, 1, false, "0.0%")]
+    [InlineData(false, 2, false, "0.00%")]
+    [InlineData(true, 2, true, "#,##0.00%")]
+    public Task BurmesePercentagesKeepTheNumericPictureAndFormula(bool named, int precision, bool grouping, string expected)
+    {
+        var picture = $"""
+            <number:percentage-style style:name="BurmesePercent" number:language="my" number:country="MM"
+                number:transliteration-format="၁" number:transliteration-language="my"
+                number:transliteration-country="MM" number:transliteration-style="short">
+              <number:number number:decimal-places="{precision}" number:grouping="{(grouping ? "true" : "false")}"/><number:text>%</number:text>
+            </number:percentage-style>
+            """;
+        const string style = """<style:style style:name="Percent" style:family="table-cell" style:data-style-name="BurmesePercent"/>""";
+        const string cells = """
+            <table:table-cell table:style-name="Percent" office:value-type="percentage" office:value="0.125"/>
+            <table:table-cell table:style-name="Percent" office:value-type="percentage" office:value="-0.125" table:formula="of:=-[.A1]"/>
+            """;
+        return WithOutput(named ? "<office:styles>" + picture + "</office:styles>" : "",
+            "<office:automatic-styles>" + (named ? "" : picture) + style + "</office:automatic-styles>", Table(cells), zip =>
+            {
+                var output = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+                Assert.Equal(new[] { "0.125", "-0.125" }, output.Select(cell => cell.Element(Main + "v")?.Value));
+                Assert.Equal("-A1", output[1].Element(Main + "f")?.Value);
+                Assert.All(output, cell =>
+                {
+                    Assert.Equal("n", cell.Attribute("t")?.Value);
+                    Assert.Equal("[$-10000455]" + expected, Code(zip, cell));
+                });
+            });
+    }
+
+    [Theory]
+    [InlineData("MM", true, 2, "[$-455]%0.00")]
+    [InlineData("MM", false, 3, "[$-455]0.000%")]
+    [InlineData("IN", false, 2, "[$-455]0.00%")]
+    public async Task BurmesePercentagesDiagnoseUnqualifiedPicturesAndTransliterationLocales(string region,
+        bool prefix, int precision, string expected)
+    {
+        const string diagnostic = "This numeral transliteration has no qualified mapping; Western digits are used.";
+        const string percent = "<number:text>%</number:text>";
+        var styles = $"""
+            <office:automatic-styles>
+              <number:percentage-style style:name="BurmesePercent" number:rfc-language-tag="my-MM"
+                  number:transliteration-format="၁" number:transliteration-language="my"
+                  number:transliteration-country="{region}" number:transliteration-style="short">
+                {(prefix ? percent : "")}<number:number number:decimal-places="{precision}"/>{(prefix ? "" : percent)}
+              </number:percentage-style>
+              <style:style style:name="Percent" style:family="table-cell" style:data-style-name="BurmesePercent"/>
+            </office:automatic-styles>
+            """;
+        var cells = Table("""<table:table-cell table:style-name="Percent" office:value-type="percentage" office:value="-0.125"/>""");
+        using var source = SpreadsheetStyleTests.Package("", styles, cells);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, output.Length);
+        Assert.Equal(diagnostic, Assert.Single(sink.Diagnostics).Message);
+
+        source.Position = 0;
+        sink.Diagnostics.Clear();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(diagnostic, Assert.Single(sink.Diagnostics).Message);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cell = Cell(zip);
+        Assert.Equal("-0.125", cell.Element(Main + "v")?.Value);
+        Assert.Equal(expected, Code(zip, cell));
+    }
+
+    [Theory]
     [InlineData(true, "0", "MM", """[$-10000455]hh\:mm\:ss""", true)]
     [InlineData(true, "3", "MM", """[$-10000455]hh\:mm\:ss.000""", true)]
     [InlineData(false, "0", "MM", """[$-10000455][hh]\:mm\:ss""", true)]

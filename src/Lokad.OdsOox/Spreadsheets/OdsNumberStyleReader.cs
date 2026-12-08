@@ -794,6 +794,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             else if (thaiKilogramPartner.Mask is null) { Unsupported(UnsupportedDigitSystem); }
         }
         else if (digits == DigitSystem.Thai && !thaiTime) { Unsupported("Thai numerals in a style without date fields have no qualified mapping; Western digits are used."); }
+        else if (IsBurmesePercentage())
+        {
+            if (numericFields == 1 && fill is null && !omittedFields && context.WarningsReported == initialWarnings
+                && tokens is [{ Code: "0" or "0.0" or "0.00" or "#,##0.00" }, { Code: "%" }])
+            { locale = "10000455"; }
+            else { RejectTentativeNumeralPicture(); }
+        }
         else if (digits == DigitSystem.Burmese && !burmeseTime) { locale = "10010455"; } // Burmese numerals, Gregorian calendar, Myanmar locale.
         else if (locale is not null && (digits == DigitSystem.ArabicIndic || hasDateField && (arabic || locale == HebrewLocale)))
         {
@@ -1104,7 +1111,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
 
         bool IsGujaratiDecimal() => digits == DigitSystem.Gujarati && kind is NumberFormatKind.Number or NumberFormatKind.Percentage;
 
-        bool IsTentativeNumeralPicture() => IsGujaratiDecimal()
+        bool IsBurmesePercentage() => digits == DigitSystem.Burmese && kind == NumberFormatKind.Percentage;
+
+        bool IsTentativeNumeralPicture() => IsGujaratiDecimal() || IsBurmesePercentage()
             || kind == NumberFormatKind.Date && digits is DigitSystem.Devanagari or DigitSystem.Bengali or DigitSystem.Gujarati
             || taiwaneseElapsed && digits == DigitSystem.Fullwidth;
 
@@ -1747,7 +1756,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         && (country is null || string.Equals(country, "MM", StringComparison.OrdinalIgnoreCase))))
             { return format == "\u1041" ? DigitSystem.Burmese : DigitSystem.Western; }
         }
-        if (!chart && locale == MyanmarLocale && kind == NumberFormatKind.Time && format == "\u1041"
+        if (!chart && locale == MyanmarLocale && kind is (NumberFormatKind.Time or NumberFormatKind.Percentage) && format == "\u1041"
             && style == "short" && Matches("my", "MM"))
         { return DigitSystem.Burmese; }
         if (!chart && format == "\uff11" && style == "short"

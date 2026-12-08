@@ -149,7 +149,7 @@ fallbacks are fr-DZ → fr-FR, sw-TZ → sw-KE, gsw-CH → de-CH, en-KE → en-G
 | hi-IN, bn-IN | Matched ungrouped whole rupees or cents keep red parentheses, a zero en dash and immediate ₹ or a one-space suffix. The prefix also works with numeric zero. |
 | gu-IN | Short Gujarati digits in ungrouped two-decimal numbers and percentages, HH:MM:SS.000 and fully Gregorian YYYY-MM-DD. Indian lakh/crore grouping needs diagnosed fallback. Worksheet D MMMM YYYY and named D MMM YYYY require explicit Gregorian fields and loss permission for month captions. |
 | hi-IN, bn-IN, gu-IN, bn-BD | Short native digits in Gregorian DD/MM/YYYY for hi-IN and bn-IN and D/M/YYYY for gu-IN and bn-BD. Worksheet Hindi D MMMM YYYY requires explicit Gregorian fields and loss permission for month-name spelling. |
-| my-MM | Short Burmese digits in dates, currency, numbers, padded worksheet HH:MM and elapsed [HH]:MM with optional seconds and milliseconds. Wrapped padded clocks accept trailing Burmese AM/PM. Omitted transliteration uses Western digits. Calc can change digits or currency or fraction display on import. |
+| my-MM | Short Burmese digits in dates, currency, numbers, padded worksheet HH:MM and elapsed [HH]:MM with optional seconds and milliseconds. Wrapped padded clocks accept trailing Burmese AM/PM. Worksheet percentages accept short Burmese digits in `0%`, `0.0%`, `0.00%` and `#,##0.00%`. Omitted transliteration uses Western digits. Calc can substitute its default percentage picture on ODS import and can change currency or fraction display. |
 
 Short Thai and Burmese digits keep padded, wrapping `HH:MM:SS.00 AM/PM`
 editable with loss permission for differing Excel and Calc hundredth-second rounding.
