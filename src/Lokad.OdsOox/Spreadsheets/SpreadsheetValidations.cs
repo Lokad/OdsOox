@@ -323,9 +323,10 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             && earlierOrigin.Column + earlier.Column is >= 1 and <= SheetGeometry.MaxColumns
             && !string.Equals(lowerOwner ?? upperOwner, earlierOrigin.Sheet, StringComparison.OrdinalIgnoreCase);
         var laterForeignDate = date1904 && calcA1 && !allowEmpty && (op is "between" or "notBetween")
-            && localOrigin is { Row: > 1, Column: > 1 } laterOrigin && laterOrigin.Row < SheetGeometry.MaxRows
-            && laterOrigin.Column + 2 <= SheetGeometry.MaxColumns
-            && relativeBound is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: 1, Column: 2 } }
+            && localOrigin is { Row: > 1, Column: > 1 } laterOrigin
+            && relativeBound is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: > 0 } later }
+            && laterOrigin.Row + later.Row <= SheetGeometry.MaxRows
+            && laterOrigin.Column + later.Column is >= 1 and <= SheetGeometry.MaxColumns
             && !string.Equals(lowerOwner ?? upperOwner, laterOrigin.Sheet, StringComparison.OrdinalIgnoreCase);
         var recipientDate = date1904 && calcProducer && (IsSameRowDateNeighbor(relativeBound) || foreignGroup || earlierForeignDate || laterForeignDate);
         var defaultForeignRecipientDate = !date1904 && defaultDate && foreignGroup;

@@ -338,9 +338,12 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         string? groupedTemporalWarning = null;
         if (condition.UseLaterRowDate1904 && recipientTemporal is not null)
         {
+            var laterBound = condition.First as LocalValidationOperand ?? condition.Second as LocalValidationOperand;
+            // Keep the established diagnostic for the original below-right profile.
+            var logical = laterBound is { Offset: { Row: 1, Column: 2 } } ? "logical TRUE" : "logical values";
             groupedTemporalWarning = condition.Operator == "notBetween"
-                ? "Excel can reject stored errors that Calc accepts outside this DATE interval, and can accept logical TRUE that Calc rejects when the bounds include the first day of the 1904 date system."
-                : "Excel can reject logical TRUE and stored errors that Calc accepts in this DATE validation when the bounds include the first day of the 1904 date system.";
+                ? $"Excel can reject stored errors that Calc accepts outside this DATE interval, and can accept {logical} that Calc rejects when the bounds include the first day of the 1904 date system."
+                : $"Excel can reject {logical} and stored errors that Calc accepts in this DATE validation when the bounds include the first day of the 1904 date system.";
         }
         var groupedTemporal = directTime ?? fixedTimeInterval ?? recipientTemporal?.SortedBounds ?? mixedAxisTime
             ?? (recipientTemporal is null && automaticCalculation && !sameSideDateConflict && condition.GroupedTemporalOrigin is not null

@@ -2233,6 +2233,10 @@ public sealed class TemporalValidationTests
     [InlineData("second-bound-recipient", false)]
     [InlineData("repeated-recipient-row", false)]
     [InlineData("other-row-offset", false)]
+    [InlineData("vertical-local-first", true)]
+    [InlineData("exclusion-vertical-foreign-first", true)]
+    [InlineData("mirrored-foreign-first", true)]
+    [InlineData("exclusion-mirrored-local-first", true)]
     public async Task Calc1904DateTracksOneBoundBlankDeniedLaterRowInterval(string shape, bool tracked)
     {
         const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
@@ -2240,7 +2244,10 @@ public sealed class TemporalValidationTests
         const string prefix = """<table:table-row table:number-rows-repeated="7"><table:table-cell/></table:table-row>""";
         var exclusion = shape.StartsWith("exclusion-", StringComparison.Ordinal);
         var operation = exclusion ? "is-not-between" : "is-between";
-        var endpoints = shape.EndsWith("foreign-first", StringComparison.Ordinal) ? "[$Other.$B$1],[.F9]" : "[.F9],[$Other.$B$1]";
+        var relative = shape.Contains("vertical", StringComparison.Ordinal) ? "D10"
+            : shape.Contains("mirrored", StringComparison.Ordinal) ? "B9" : "F9";
+        var endpoints = shape.EndsWith("foreign-first", StringComparison.Ordinal)
+            ? $"[$Other.$B$1],[.{relative}]" : $"[.{relative}],[$Other.$B$1]";
         var formula = $"-{operation}({endpoints})";
         var allowsBlank = shape == "blanks-allowed" ? "true" : "false";
         var target = Rule("Target", "date", formula, allowsBlank, "Entry.D8");
@@ -2269,8 +2276,9 @@ public sealed class TemporalValidationTests
             Assert.Equal("D8", diagnostic.Cell);
             var limit = exclusion
                 ? "reject stored errors that Calc accepts outside this DATE interval"
-                : "reject logical TRUE and stored errors that Calc accepts in this DATE validation";
+                : "stored errors that Calc accepts in this DATE validation";
             Assert.Contains(limit, diagnostic.Message, StringComparison.Ordinal);
+            Assert.Contains(relative == "F9" ? "logical TRUE" : "logical values", diagnostic.Message, StringComparison.Ordinal);
         }
         else { Assert.Empty(sink.Diagnostics); }
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
@@ -2285,7 +2293,7 @@ public sealed class TemporalValidationTests
         if (!tracked) { Assert.Empty(names); return; }
         Assert.Equal("D8", (string?)validation.Attribute("sqref"));
         Assert.Equal(9, names.Count);
-        Assert.Equal("'Entry'!$F$9", names["_OO.QB1"]);
+        Assert.Equal($"'Entry'!${relative[0]}${relative[1..]}", names["_OO.QB1"]);
         Assert.Contains("MIN(IFERROR(0+INDIRECT(_OO.QA1,0),0),IFERROR(0+_OO.QF1,0))",
             validation.Element(ns + "formula1")?.Value, StringComparison.Ordinal);
         Assert.Contains("MAX(IFERROR(0+INDIRECT(_OO.QA1,0),0),IFERROR(0+_OO.QF1,0))",

@@ -1615,12 +1615,12 @@ column A, one fixed sheet-qualified cell and one fully relative cell.
 | Same-row adjacent | 1904 single cells and single-column groups. The default calendar also accepts single cells with a fixed foreign bound and blanks denied. |
 | Farther along the same row | Either calendar with a fixed foreign bound and blanks denied. |
 | Earlier row | Blank-denied 1904 single cells and single-column groups with a fixed foreign bound. Both operators track copies, axis inserts and renames using the source sheet for relative geometry. |
-| One row below and two columns right | One blank-denied 1904 inclusion or exclusion cell with a fixed foreign bound. With loss permission, either bound order tracks copies, inserts and renames. A competing bound row-offset rule disables tracking. |
+| Later row | One blank-denied 1904 inclusion or exclusion cell with a fixed foreign bound. With loss permission, a same-column or diagonal bound tracks copies, inserts and renames in either bound order. A competing bound row-offset rule disables tracking. |
 
 Blank-denied 1904 `notBetween` singletons with a fixed foreign cell sort adjacent
 bounds in either order. Other adjacent 1904 exclusions can accept in-range values
 in Excel when their bounds reverse. At the 1904 origin in the later-row profile,
-Excel can reject logical TRUE inside an inclusion, accept it inside an exclusion,
+Excel can reject logical values inside an inclusion, accept them inside an exclusion,
 or reject stored errors that Calc accepts. Default-calendar 0, 59, 60 and 61 stay
 numeric. Competing declarations can keep singletons and 1904 earlier-row bounds
 on ordinary mapping.
