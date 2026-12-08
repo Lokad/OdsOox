@@ -1251,6 +1251,41 @@ public sealed class SpreadsheetNumberFormatTests
             (true, true), prefixCurrency ? ("(", ")") : ("-", null));
     }
 
+    [Theory]
+    [InlineData("NZ", "NZD", "$", "1409", "New Zealand dollar", "0", false)]
+    [InlineData("NZ", "NZD", "$", "1409", "New Zealand dollar", "2", false)]
+    [InlineData("NZ", "NZD", "$", "1409", "New Zealand dollar", "0", true)]
+    [InlineData("NZ", "NZD", "$", "1409", "New Zealand dollar", "2", true)]
+    [InlineData("HK", "HKD", "HK$", "3C09", "Hong Kong dollar", "0", false)]
+    [InlineData("HK", "HKD", "HK$", "3C09", "Hong Kong dollar", "2", false)]
+    [InlineData("HK", "HKD", "HK$", "3C09", "Hong Kong dollar", "0", true)]
+    [InlineData("HK", "HKD", "HK$", "3C09", "Hong Kong dollar", "2", true)]
+    [InlineData("JM", "JMD", "J$", "2009", "Jamaican dollar", "0", false)]
+    [InlineData("JM", "JMD", "J$", "2009", "Jamaican dollar", "2", false)]
+    [InlineData("JM", "JMD", "J$", "2009", "Jamaican dollar", "0", true)]
+    [InlineData("JM", "JMD", "J$", "2009", "Jamaican dollar", "2", true)]
+    [InlineData("TT", "TTD", "TT$", "2C09", "Trinidad and Tobago dollar", "0", false)]
+    [InlineData("TT", "TTD", "TT$", "2C09", "Trinidad and Tobago dollar", "2", false)]
+    [InlineData("TT", "TTD", "TT$", "2C09", "Trinidad and Tobago dollar", "0", true)]
+    [InlineData("TT", "TTD", "TT$", "2C09", "Trinidad and Tobago dollar", "2", true)]
+    [InlineData("CA", "CAD", "$", "1009", "English Canadian dollar", "0", false)]
+    [InlineData("CA", "CAD", "$", "1009", "English Canadian dollar", "2", false)]
+    [InlineData("CA", "CAD", "$", "1009", "English Canadian dollar", "0", true)]
+    [InlineData("CA", "CAD", "$", "1009", "English Canadian dollar", "2", true)]
+    public Task AutomaticRegionalDollarSignsKeepTheExplicitTightPrefix(string country, string currency,
+        string symbol, string locale, string description, string scale, bool red)
+    {
+        var mask = scale == "0" ? "#,##0" : "#,##0.00";
+        var unit = "[$" + $"{symbol}-{locale}]";
+        var amount = unit + mask;
+        var separator = scale == "0" ? "grouping separator" : "grouping and decimal separators";
+        return AssertCurrencySignPair("en", country, currency, scale, true, true, country, symbol,
+            "en", country, symbol, red, $@"{amount};{(red ? "[RED]" : "")}\-{amount}",
+            (null, null, null), false,
+            $"Spreadsheet editors can use their configured {separator} in this {description} sign picture.",
+            (false, false), ("-", null));
+    }
+
     private const string RupiahGroupingLoss = "Spreadsheet editors can use their configured grouping separator in this Indonesian rupiah sign picture.";
 
     [Theory]
