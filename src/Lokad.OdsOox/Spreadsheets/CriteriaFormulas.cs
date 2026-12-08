@@ -1296,6 +1296,9 @@ internal sealed partial class OpenFormula
             secondRange = PartialTextCompanionRange(secondArgument, literal.Index == 2 ? secondArea : thirdArea);
             if (valueArea is { } selectedValues) { values = PartialTextCompanionRange(call.Arguments[0], selectedValues); }
         }
+        var stableTextWithResizingCompanion = typedText is { } stableText && CanCollapsePartialTextArea(stableText.Bounds)
+            && (CanResizeSingleton(firstArea) || CanResizeSingleton(secondArea) || CanResizeSingleton(thirdArea)
+                || valueArea is { } value && CanResizeSingleton(value));
         var binding = 0;
         var firstInput = Name();
         var secondInput = Name();
@@ -1308,7 +1311,7 @@ internal sealed partial class OpenFormula
         var data = count ? left : checkCriteriaBeforeValues ? Name() : outer.Bind("values", values);
         var rows = outer.Bind("rows", $"ROWS({left})");
         var columns = outer.Bind("columns", $"COLUMNS({left})");
-        var textShape = bareText ? $"{rows}=1,{columns}=1" : SameShape(exact);
+        var textShape = bareText || stableTextWithResizingCompanion ? $"{rows}=1,{columns}=1" : SameShape(exact);
         var size = $"{SameShape(right)},{textShape},{rows}*{columns}<={Dimension(SheetGeometry.MaxRows)}";
         if (!count && !checkCriteriaBeforeValues) { size += $",{SameShape(data)}"; }
 
@@ -1364,7 +1367,9 @@ internal sealed partial class OpenFormula
         {
             // An extent difference between the last two criteria precedes the
             // first threshold. A missing literal range leaves threshold errors visible.
-            var laterSize = bareText ? $"AND(ROWS({secondRange})=1,COLUMNS({secondRange})=1)"
+            var laterSize = stableTextWithResizingCompanion
+                ? MatchSingletonSize()
+                : bareText ? $"AND(ROWS({secondRange})=1,COLUMNS({secondRange})=1)"
                 : $"AND(ROWS({secondRange})=ROWS({literal.Range}),COLUMNS({secondRange})=COLUMNS({literal.Range}))";
             excel = $$"""IF(IFERROR({{laterSize}},TRUE()),{{excel}},{{shapeError}})""";
         }
@@ -1417,6 +1422,16 @@ internal sealed partial class OpenFormula
         string Name() => CompactCriteriaBinding(binding++, extended: true);
 
         string SameShape(string range) => $"ROWS({range})={rows},COLUMNS({range})={columns}";
+
+        static bool CanResizeSingleton(FormulaArea area) => IsSingleCell(area) && !CanCollapsePartialTextArea(area);
+
+        string MatchSingletonSize()
+        {
+            // The text reference stays one cell after copies and structural edits.
+            // Comparing the other area to one avoids repeating the sheet name.
+            var singleton = $"ROWS({secondRange})*COLUMNS({secondRange})=1";
+            return bareText ? singleton : $"IF(ISREF({literal.Range}),{singleton},1)";
+        }
 
         string MatchAt(string? indices)
         {
@@ -1486,18 +1501,18 @@ internal sealed partial class OpenFormula
     }
 
     private FormulaArea? PartialTextProjectionArea(int index)
-        => BoundedPartialTextArea((index, index + 1), allowDifferentAnchors: true)
+        => BoundedPartialTextArea((index, index + 1))
             ?? (!tokens[index].ExplicitRange && DirectCriteriaArea((index, index + 1)) is { } area
                 && IsSingleCell(area) ? area : null);
 
     private FormulaArea? BoundedPartialTextCompanionArea((int Start, int End) argument, PartialTextCriterion text)
         => IsSingleCell(text.Bounds)
-            ? BoundedPartialTextArea(argument, allowDifferentAnchors: !CanCollapsePartialTextArea(text.Bounds))
+            ? BoundedPartialTextArea(argument)
             : BoundedForwardCriteriaArea(argument);
 
     // Calc evaluates an explicit one-cell range as an array here. The
     // equivalent bare cell can produce Err:504 on nontext or error edits.
-    private FormulaArea? BoundedPartialTextArea((int Start, int End) argument, bool allowDifferentAnchors)
+    private FormulaArea? BoundedPartialTextArea((int Start, int End) argument)
     {
         if (BoundedForwardCriteriaArea(argument) is { } forward) { return forward; }
         var (start, end) = Unwrap(argument);
@@ -1505,7 +1520,7 @@ internal sealed partial class OpenFormula
             || DirectCriteriaArea(argument) is not { } area || !IsSingleCell(area))
         { return null; }
 
-        return CanCollapsePartialTextArea(area) || allowDifferentAnchors && area.First.FixedSheet == area.Last.FixedSheet
+        return CanCollapsePartialTextArea(area) || area.First.FixedSheet == area.Last.FixedSheet
             ? area : null;
     }
 

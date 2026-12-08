@@ -643,7 +643,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("AVERAGEIFS", "G5:.I7", 0, "C3:.E3", "(?-i:cat)", true, "cat")]
     public Task CalcTypedPartialTextWithTwoLiveOrderedThresholds(string function, string? values,
         int position, string upper, string pattern, bool matrix, string? literal)
-        => AssertCalcTypedPartialTextWithTwoThresholds(function, values, position, "A2:.C4", "D2:.F4", upper, pattern, matrix, parenthesized: false, literal);
+        => AssertCalcTypedPartialTextWithTwoThresholds(function, values, position, "A2:.C4", "A2:.C4", "D2:.F4",
+            upper, pattern, matrix, parenthesized: false, literal);
 
     [Theory]
     [InlineData("A2:.A2", "D2:.D2", "C3:.C3", false, "20*")]
@@ -659,21 +660,35 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("$A$2:.A2", "D2:.D2", "C3:.C3", false, "20*")]
     [InlineData("A2:.$A$2", "D2:.$D$2", "C3:.$C$3", false, "20*")]
     [InlineData("A$2:.A2", "D$2:.D2", "C$3:.C3", true, "20*")]
-    [InlineData("$A$2:.$A$2", "$D$2:.D2", "C3:.C3", false, null)]
-    [InlineData("A2", "$D$2:.D2", "C3:.C3", false, null)]
+    [InlineData("$A$2:.$A$2", "$D$2:.D2", "C3:.C3", false, "20*")]
+    [InlineData("A2", "$D$2:.D2", "C3:.C3", false, "20*")]
     public Task CalcTypedPartialTextDistinguishesExplicitSingletonFromBareCell(string textArea, string lower,
         string upper, bool parenthesized, string? literal)
-        => AssertCalcTypedPartialTextWithTwoThresholds("COUNTIFS", null, 2, textArea, lower, upper, "*20~**", matrix: true, parenthesized, literal);
+        => AssertCalcTypedPartialTextWithTwoThresholds("COUNTIFS", null, 2, textArea, textArea, lower,
+            upper, "*20~**", matrix: true, parenthesized, literal);
+
+    [Theory]
+    [InlineData("COUNTIFS", null, 0, "$A$2", "$A$2", "$D$2:.D2", "$C$3:.C3", "20*")]
+    [InlineData("SUMIFS", "$G$5:.G5", 1, "$A$2:.$A$2", "$A$2:.$A$2", "$D$2:.$D$2", "$C$3:.$C$3", "20*")]
+    [InlineData("AVERAGEIFS", "$G$5:.G5", 2, "$A$2:.$A$2", "$A$2:.$A$2", "D2:.$D$2", "C3:.$C$3", "20*")]
+    [InlineData("COM.MICROSOFT.MINIFS", "$G$5:.G5", 1, "$A$2", "$A$2", "$D$2:.D2", "C$3:.C3", "20*")]
+    [InlineData("COM.MICROSOFT.MAXIFS", "$G$5:.G5", 2, "$A$2", "$A$2", "$D$2:.$D$2", "$C$3:.C3", "20*")]
+    [InlineData("SUMIFS", "$G$5:.G5", 1, "$A$2:.$A$2", "$A$2:.A2", "$D$2:.D2", "$C$3:.C3", null)]
+    public Task CalcStableTextSingletonKeepsExplicitCompanionEndpoints(string function, string? values,
+        int position, string textArea, string projectedArea, string lower, string upper, string? literal)
+        => AssertCalcTypedPartialTextWithTwoThresholds(function, values, position, textArea, projectedArea, lower,
+            upper, "*20~**", matrix: true, parenthesized: false, literal);
 
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
     public Task CalcBareTextProjectionReportsLaterDeletedRangeErrorDifference(int position)
-        => AssertCalcTypedPartialTextWithTwoThresholds("COUNTIFS", null, position, "A2", "D2:.D2", "C3:.C3",
+        => AssertCalcTypedPartialTextWithTwoThresholds("COUNTIFS", null, position, "A2", "A2", "D2:.D2", "C3:.C3",
             "*20~**", matrix: true, parenthesized: false, "20*");
 
     private static async Task AssertCalcTypedPartialTextWithTwoThresholds(string function, string? values,
-        int position, string textArea, string lower, string upper, string pattern, bool matrix, bool parenthesized, string? literal)
+        int position, string textArea, string projectedArea, string lower, string upper, string pattern,
+        bool matrix, bool parenthesized, string? literal)
     {
         var wildcard = pattern.StartsWith('*');
         var settings = $$"""
@@ -684,7 +699,7 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         var lowerRange = parenthesized ? $"([.{lower}])" : $"[.{lower}]";
         var upperRange = parenthesized ? $"([.{upper}])" : $"[.{upper}]";
         List<string> pairs = [$$"""{{lowerRange}};">="&N([.H2])""", $$"""{{upperRange}};"<"&N([.H3])"""];
-        pairs.Insert(position, $"IF(ISTEXT([.{textArea}]);[.{textArea}];\"\");\"{pattern}\"");
+        pairs.Insert(position, $"IF(ISTEXT([.{textArea}]);[.{projectedArea}];\"\");\"{pattern}\"");
         if (values is not null) { pairs.Insert(0, $"[.{values}]"); }
         var formula = $"of:={function}({string.Join(';', pairs)})";
         var (translated, diagnostics) = await ConvertCalcTypedPartialTextFixture(formula, settings, matrix);
@@ -735,6 +750,12 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
             ? upper switch { "C3:.C3" => "C3", "$C$3:.$C$3" => "$C$3", _ => upper.Replace(":.", ":", StringComparison.Ordinal) }
             : upper.Replace(":.", ":", StringComparison.Ordinal);
         Assert.Contains(translatedUpperRange, translated.Value);
+        if (lower is "$D$2:.D2" or "D2:.$D$2")
+        {
+            Assert.Contains(lower.Replace(":.", ":", StringComparison.Ordinal), translated.Value);
+        }
+        if (values is "$G$5:.G5") { Assert.Contains("$G$5:G5", translated.Value); }
+        Assert.InRange(translated.Value.Length, 1, 8096);
         Assert.Contains("ROWS(", translated.Value);
         Assert.Contains("COLUMNS(", translated.Value);
         Assert.Contains($"--ISNUMBER(FIND(\"{literal}\",T(INDEX(", translated.Value);
