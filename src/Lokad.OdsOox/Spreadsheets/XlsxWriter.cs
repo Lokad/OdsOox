@@ -258,7 +258,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
     public async Task WriteRowsAsync(XmlWriter writer, RowBuffer row, int firstRow, int count, RowFormat format, SheetGeometry geometry)
     {
         if (count < 64 || row.Cells.Count != 0 || format.Hidden || format.Height is not { } height
-            || format.Optimal == true || styles.RowFormat(format.Style) is not null)
+            || styles.RowFormat(format.Style) is not null)
         {
             for (var index = 0; index < count; index++)
             { await WriteRowAsync(writer, row, firstRow + index, format, geometry).ConfigureAwait(false); }
@@ -269,7 +269,10 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         // Preserve the explicit row elements so that the sheet default cannot own their height.
         const string prefix = "<row r=\"";
         var outline = format.OutlineLevel == 0 ? "" : " outlineLevel=\"" + Invariant(format.OutlineLevel) + "\"";
-        var suffix = "\" ht=\"" + height.ToString("R", CultureInfo.InvariantCulture) + "\" customHeight=\"1\"" + outline + " />";
+        var optimal = format.Optimal == true;
+        var sizing = " ht=\"" + height.ToString("R", CultureInfo.InvariantCulture) + "\" customHeight=\"" + (optimal ? "0" : "1") + "\"";
+        // Optimal rows used the individual writer, whose outline attribute comes before sizing.
+        var suffix = "\"" + (optimal ? outline + sizing : sizing + outline) + " />";
         var buffer = row.GetWriteBuffer();
         var maximumRowLength = prefix.Length + SheetGeometry.MaxRows.ToString(CultureInfo.InvariantCulture).Length + suffix.Length;
         var written = 0;

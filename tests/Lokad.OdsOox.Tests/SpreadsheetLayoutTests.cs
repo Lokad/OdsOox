@@ -166,6 +166,48 @@ public sealed class SpreadsheetLayoutTests
         });
     }
 
+    [Fact]
+    public async Task RepeatedOptimalHeightRowsMatchIndividuallyWrittenGroupedRows()
+    {
+        const string styles = """
+            <office:automatic-styles>
+              <style:style style:name="Optimal" style:family="table-row">
+                <style:table-row-properties style:row-height="21.25pt" style:use-optimal-row-height="true"/>
+              </style:style>
+            </office:automatic-styles>
+            """;
+        const string start = """<table:table table:name="Heights"><table:table-row-group>""";
+        const string end = """
+            </table:table-row-group>
+            <table:table-row><table:table-cell office:value-type="float" office:value="7"/></table:table-row>
+            </table:table>
+            """;
+        const string repeated = """<table:table-row table:style-name="Optimal" table:number-rows-repeated="128"/>""";
+        const string single = """<table:table-row table:style-name="Optimal"/>""";
+        var batch = await ConvertRows(repeated);
+        var individual = await ConvertRows(string.Concat(Enumerable.Repeat(single, 128)));
+
+        Assert.Equal(individual, batch);
+
+        static async Task<byte[]> ConvertRows(string rows)
+        {
+            using var source = SpreadsheetStyleTests.Package("", styles, start + rows + end);
+            using var budget = new TrackingBudget(16 * 1024 * 1024);
+            using var output = new MemoryStream();
+            var sink = new SpreadsheetConversionTests.DiagnosticSink();
+            await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink,
+                CancellationToken.None);
+            Assert.Contains("Row outlines", Assert.Single(sink.Diagnostics).Message);
+            Assert.Equal(0, budget.Current);
+
+            using var workbook = new ZipArchive(output, ZipArchiveMode.Read);
+            using var worksheet = Assert.IsType<ZipArchiveEntry>(workbook.GetEntry("xl/worksheets/sheet1.xml")).Open();
+            using var xml = new MemoryStream();
+            await worksheet.CopyToAsync(xml);
+            return xml.ToArray();
+        }
+    }
+
     [Theory]
     [InlineData("true", "0")]
     [InlineData("false", "1")]
