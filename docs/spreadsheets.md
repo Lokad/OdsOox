@@ -3,19 +3,21 @@
 See the [usage example](../README.md#use-the-library) and
 [stream and memory contract](memory.md) for `SpreadsheetConverter.ConvertAsync`.
 
+[Values](#packages-and-values) · [Formats](#calendar-and-number-formats) ·
+[Styles](#styles-and-geometry) · [Formulas](#formulas-and-names) · [Charts](#charts) ·
+[Validation and filters](#validation-and-filters) · [Printing and views](#printing-and-views)
+
 ## Packages and values
 
-ODF 1.2–1.4 input uses single-disk ZIP32, UTF-8 part names and stored or
-deflate compression. The stored mimetype comes first, has no local extra
-field and matches the manifest. The reader validates identities, paths,
-headers, manifest references and consumed CRCs. Encryption, ZIP64, DTDs and
-external XML entities are unsupported. Nonempty script and event registries
-are omitted with loss permission. See `tests/fixtures/SOURCE-SCHEMA.md` for
-schema and compatibility checks.
+ODF 1.2–1.4 input requires single-disk ZIP32, UTF-8 part names and stored or
+deflate compression. The first entry is the stored mimetype, with no local extra
+field and a matching manifest entry. The reader checks package identities, paths,
+headers, manifest references and consumed CRCs. Encryption, ZIP64, DTDs and external
+entities fail. Nonempty script and event registries need loss permission.
 
-Transitional SpreadsheetML/OPC output uses fixed timestamps and ordering.
-ZIP32 allows 65,534 parts, with sizes and offsets below the ZIP64 sentinel.
-Unrepresentable or case-insensitively duplicate sheet names fail.
+Output is Transitional SpreadsheetML with fixed ZIP timestamps and entry order.
+It allows 65,534 parts below the ZIP64 size and offset limits. Sheet names must
+be representable and unique without regard to case.
 
 | Source | Mapping |
 | --- | --- |
@@ -36,13 +38,11 @@ and legacy Calc caches support `#DIV/0!`, `#NAME?`, `#N/A`, `#NULL!`,
 unknown codes and display-only errors fail. Unsupported captions or rich error
 formatting require loss permission.
 
-Raw paragraph tabs, CR and LF collapse into spaces across spans and trim at
-the ends. Explicit `text:s`, tabs, breaks, NBSP and literal whitespace in
-`office:string-value` survive. Without that scalar, retaining a space-only
-paragraph in multiline text or one trailing ASCII space in a plain paragraph
-requires loss permission. Paragraph boundaries, hard breaks and scalar LF
-enable wrapping. Overriding conflicting no-wrap requires loss permission.
-Fixed row heights can clip.
+Raw paragraph tabs, CR and LF collapse to spaces and trim across spans.
+Explicit spaces, tabs, line breaks, NBSP and scalar whitespace survive. Without
+`office:string-value`, a space-only paragraph in multiline text or one trailing
+ASCII space needs loss permission. Paragraph breaks, hard breaks and scalar LF
+enable wrapping. Conflicting no-wrap needs permission. Fixed row heights can clip.
 
 ### Calendar and number formats
 
@@ -87,22 +87,20 @@ can display differently.
 | Units | Named Thai ` กก.` keeps two decimals, optional grouping, red parentheses and Thai digits or an exact-zero en dash. Grouped pictures with one required whole digit can add optional digits after the required fractional digit. Decimal pairs can share a space and ASCII letters, optionally preceded by a degree sign. German two-decimal pairs keep grouped ` m²` and ungrouped ` m³`. |
 | Paint and text | Qualified en-US and en-GB number and percent sections keep black, blue, cyan, green, magenta, red, white or yellow independently of the font. Palette and percent zero pictures require loss permission in differential formats. A fourth section accepts one text placeholder with literal affixes. Calc can omit affixes on formula text and typed numeric-looking strings. Named ungrouped French two-decimal pictures can combine a text prefix with red parentheses and an exact-zero hyphen, with loss permission for separators and text display. |
 
-Named currency pairs with red parentheses require equal explicit symbols.
-Matching two-decimal en-US and en-GB sections can reserve the closing
-parenthesis width in the nonnegative picture. Named en-GB grouped cents can
-reserve it in the positive and exact-zero sections with a bare en dash.
-In this table, cents means two decimal places.
+Named red-parenthesis pairs require equal explicit symbols. US and British cents
+can reserve the closing width in the nonnegative section. Named grouped British
+cents also reserve it at exact zero alongside a bare en dash.
 
 | Locale | Currency and section rules |
 | --- | --- |
 | en-GB, en-IE | Leading £ on ungrouped whole pounds or grouped or ungrouped cents. Leading € on Irish grouped or ungrouped cents. |
-| en-AU | Whole amounts or cents with an immediate $ and an ordinary or red leading minus. Sign sections use matching precision and grouping, explicit en-AU symbols and the same style scope. Zero uses the nonnegative picture. Grouping and cents require loss permission for editor separators. |
+| en-AU | Tight `$` prefix, plain or red leading minus, whole amounts or cents. Matching precision, grouping, explicit symbols and scope. Nonnegative section at zero. Grouping or cents need loss permission for editor separators. |
 | en-CA, es-MX | Leading local dollar or peso sign on grouped or ungrouped cents. Named en-CA worksheet pairs also support matching grouped or ungrouped whole amounts or cents, red parentheses, and numeric zero or a dollar sign plus en dash. Cent pictures can reserve the closing width for positive and exact-zero sections. |
 | fr-CA | Automatic worksheet styles keep grouped whole dollars or cents with an ordinary space before the dollar suffix and a plain or red leading minus. Both sign sections require matching precision and grouping with explicit fr-CA symbols. Zero uses the nonnegative picture. Editor separators require loss permission. Named worksheet pairs use a space before trailing `$` and red parentheses. Matching ungrouped whole pictures use numeric zero or an en dash before `$`. Matching ungrouped cents use a bare en dash and require loss permission for Excel separators. |
 | de-CH | `CHF` plus one space and cents. Grouping requires loss permission for editor separators. Named red-parenthesis accounting pictures can group independently and show `CHF –` at exact zero, with loss permission for editor separators. |
 | de-DE, de-AT | One space before trailing €. German grouped or ungrouped cents require loss permission for editor separators. Named Austrian worksheet pairs keep red parentheses and numeric zero or an en dash before €. Excel and Calc can use their configured separators. |
 | nl-NL | Named two-decimal euros with leading € and one ordinary space, an ordinary or red trailing minus for negatives, and the nonnegative picture at zero. Sign sections use matching grouping and explicit nl-NL euro symbols. Requires loss permission for editor separators. |
-| cs-CZ | Whole or two-decimal koruna amounts with one ordinary space before Kč and an ordinary or red leading minus. Sign sections use matching precision and grouping, explicit cs-CZ symbols and the same style scope. Zero uses the nonnegative picture. Grouping and cents require loss permission for editor separators. |
+| cs-CZ | Spaced Kč suffix and plain or red leading minus, whole amounts or cents. Matching precision, grouping, explicit symbols and scope. Nonnegative section at zero. Grouping or cents need loss permission for editor separators. |
 | en-ZA | Grouped whole amounts and cents in automatic worksheet styles. The positive picture has a space after the rand symbol, and the negative picture uses a tight R- with ordinary or red paint. Loss permission for editor separators. |
 | pl-PL | Automatic worksheet styles keep grouped whole amounts or cents with an ordinary space before zł and a plain or red leading minus. Named grouped or ungrouped cents keep the spaced suffix, red parentheses and numeric zero or an en dash before zł. Loss permission applies to editor separators. |
 | da-DK | Named grouped or ungrouped cents with `kr.` plus one space, red parentheses and `kr. –` at exact zero. Loss permission for editor separators. |
@@ -110,7 +108,7 @@ In this table, cents means two decimal places.
 | pt-BR, sv-SE | Grouped or ungrouped cents with loss permission for editor separators. Brazilian pictures use leading `R$` with matching ordinary or no-break space. Swedish pictures use trailing `kr` with red parentheses and can group each sign independently. Both allow an en dash or the nonnegative picture at zero. |
 | es-AR | Grouped whole pesos or cents with an immediate `$` and ordinary or red parentheses on negatives. Automatic worksheet styles require explicit es-AR symbols, matching precision and grouping, and the same scope. Zero uses the nonnegative picture. Loss permission for editor separators. |
 | es-CL, id-ID | Whole amounts, matching grouping and explicit CLP or IDR in the same scope. Chilean `$` is immediate with a space and minus after it on red negatives. Indonesian `Rp` is immediate with ordinary or red parentheses. Zero uses the nonnegative picture. Grouping requires loss permission for editor separators. |
-| tr-TR, ru-RU, ms-MY | Whole amounts or cents with matching precision and grouping, explicit locale symbols and the same scope. A leading minus precedes immediate `₺` (red negatives), spaced trailing `₽` or immediate `RM` (ordinary or red). Zero uses the nonnegative picture. Grouping or cents require loss permission for editor separators. |
+| tr-TR, ru-RU, ms-MY | Leading minus with tight `₺` (red only), spaced `₽` suffix or tight `RM` (plain or red). Whole amounts or cents with matching precision, grouping, explicit symbols and scope. Nonnegative section at zero. Grouping or cents need loss permission for editor separators. |
 | vi-VN | Named ungrouped whole amounts with red parentheses and trailing `₫`, tight or separated by an ordinary or no-break space. Exact zero can use the matching number or an en dash with a spaced suffix. Grouped whole amounts with one ordinary space and matching numeric zero require loss permission for editor separators. |
 | ja-JP, fr-FR | Grouped or ungrouped whole yen with leading ￥ (U+FFE5) and Western digits, or ungrouped whole euros with a space before €. Both allow an exact-zero en dash. Ungrouped euro cents also keep matching red parentheses and the spaced suffix with loss permission for Excel separators. Differential formats require loss permission. |
 | ja-JP leading minus | Whole amounts with immediate ￥ (U+FFE5) and ordinary or red leading minus. Matching grouping, explicit ja-JP symbols and the same scope. Zero uses the nonnegative picture. Grouping requires loss permission for editor separators. |
@@ -201,23 +199,20 @@ loss permission, including en-US `# ??/00` capped at 99.
 | Omitted maximum, explicit numerator minimum 0–30 and denominator minimum 0–8 | Report a finite maximum from 9 to 99,999,999. Zero denominator minimum keeps one optional slot. |
 | Other unsupported maxima or padding | General or, for fixed denominators, omit excess padding. |
 
-Stored values, caches and units survive rounding. Grouped fixed pictures
-can differ in blank padding. Midpoints can differ in either en-US fixed
-sign and in grouped fixed pictures. For example, Excel shows signed
-British grouped eighths with their unit at `±0.0625`, where Calc shows
-zero. Capped it-IT improper and grouped de-DE or fr-FR optional pictures
-may round small nonzero values to zero. Grouped es-ES, it-IT and nl-NL
-variable pairs can also differ near zero. Excel normalizes entered negative
-zero and can show one fewer zero in rounded-zero mixed numerators.
-Excel hides the fraction in `# ??/00` and Calc shows `0/01`. At one
-denominator digit and `±0.0625`, Excel hides the mixed fraction and shows
-improper `0/1`. Calc shows `±1/9`.
+Rounding preserves values, caches and units. Blank padding can differ in grouped
+fixed pictures. Midpoints can differ for either sign of en-US fixed pictures and
+for grouped fixed pictures. At `±0.0625`, Excel shows signed British grouped
+eighths with the unit, and Calc shows zero. Capped Italian improper and grouped
+German/French optional pictures can round small values to zero. Grouped Spanish,
+Italian and Dutch variable pairs can also differ near zero. Excel normalizes
+entered negative zero and can trim one zero from rounded-zero mixed numerators.
 
-Excel can suppress `±1/99999999` and approximate other values differently.
-With sufficient width it keeps all-nine widths 8–30 with zero or full
-denominator padding. Calc shows General at widths 9–18 in ODS/XLSX and
-at 19–30 in XLSX. At 19–30 in ODS it shows one-digit fractions. Other
-editors can ignore large maxima or style scope.
+Excel hides the fraction in `# ??/00`. Calc shows `0/01`. At `±0.0625` with a
+one-digit denominator, Excel hides the mixed fraction and shows improper `0/1`.
+Calc shows `±1/9`. Excel can suppress `±1/99999999`, but with sufficient width
+keeps 8–30 all-nine digits with zero or full denominator padding. Calc uses
+General at 9–18 digits and at 19–30 in XLSX, and one-digit fractions at 19–30 in ODS.
+Other editors can ignore large maxima or style scope.
 
 ## Styles and geometry
 
@@ -413,19 +408,17 @@ and [criteria and lookups](#criteria-and-lookup-formulas).
   `REPLACE`, `REPT`, `SUBSTITUTE`, `ROW`, `COLUMN`, `ROWS`, `COLUMNS`.
 
 Default-calendar scalar comparisons accept cells, literals, arithmetic,
-concatenation and `INDEX` over one sheet reference. `IF`, `CHOOSE`,
-`IFERROR` and `IFNA` select these operands or blanks. Logicals compare
-as 0/1. Numbers use Calc near-equality and distinguish representable
-integers. Text equality is case-sensitive unless the flag is explicitly
-false. Explicit true needs loss permission for ordered text or other
-equality profiles. Ordering uses locale. With two error cells, the right
-error wins. Otherwise evaluation order applies.
+concatenation and single-sheet `INDEX`. `IF`, `CHOOSE`, `IFERROR` and `IFNA`
+select these operands or blanks. Logicals compare as 0/1. Calc near-equality
+distinguishes representable integers. Text equality is case-sensitive unless
+explicitly disabled. An explicit true flag needs loss permission for ordered
+text and other equality profiles. Locale determines order. A right-hand cell
+error wins when both cells have errors. Otherwise evaluation order applies.
 
-Single-cell arrays share comparisons across logic and homogeneous `IF`
-arms. Mixed-type `IF` can share one repeated pair. Long logic can share
-`INDEX` positions across lazy branches and supported handlers. Scalar logic
-and rounding can share conditional text scopes. `AND`/`OR` preserve eager
-errors and native range handling.
+Single-cell arrays share comparisons across logic and same-type `IF` arms.
+Mixed arms can share one repeated pair. Long logic shares `INDEX` positions
+across supported lazy branches and handlers. Scalar logic and rounding can use
+one conditional text scope. `AND` and `OR` preserve eager errors and native ranges.
 
 | Branch | Behavior |
 | --- | --- |
@@ -434,11 +427,11 @@ errors and native range handling.
 | `COM.MICROSOFT.IFS` | Up to 127 ordered scalar pairs, omitted conditions false. With literal/supported error results, one direct-cell condition or up to two plus `TRUE()` use text coercion. Empty/unknown text gives `#VALUE!`. Two supported cell/number equalities then `TRUE()` share bindings with scalar literals/errors, evaluating the second equality only if the first is false. |
 | `COM.MICROSOFT.SWITCH` | Up to 126 scalar pairs and a default. Whole-cell calls on a direct-cell selector with numeric literal keys can use locale-dependent spelling. Blanks fall through, logicals match 0/1 and number/error behavior survives. Locale-specific numeric spelling covers Calc en-US/cs-CZ and Excel with a decimal point. |
 
-Other `IFS`/`SWITCH` cases use editor coercion. Unmapped omissions and
-unreduced ranges require loss permission. Composed `SWITCH` applies spelling
-once in priority order (direct call, direct result of unchanged three-argument
-scalar `IF`, complete scalar `POWER` operand). Rewritten/ambiguous sites or
-keys beyond formula limits use native coercion.
+Other `IFS` and `SWITCH` cases use editor coercion. Unmapped omissions and
+unreduced ranges need loss permission. Composed `SWITCH` applies spelling once,
+preferring direct calls, then unchanged three-argument scalar `IF` result arms,
+then complete scalar `POWER` operands. Ambiguous or rewritten sites and oversized
+keys use native coercion.
 
 With the default calendar, worksheet `INDEX`, `ABS` and scalar arithmetic
 keep live selectors over one worksheet reference. Scalars intersect at the
@@ -1783,13 +1776,13 @@ tables are outside the profile.
 
 ### Print layout
 
-Table, master and page styles inherit within their declaring part.
-Absolute same-sheet unions keep all print cells. Page settings preserve
-paper, orientation, margins, order, centering, grid, headings, end
-comments, first page and contiguous top/left titles. Margins default to
-zero, or 2 cm for a referenced Calc layout without workbook defaults.
-Exact Calc decimal-inch sizes include A2–A6, ISO B4/B5, JIS B5/B6, C3–C6,
-C65, DL and #9–#11 envelopes. Standard sizes also identify #9–#12 and #14.
+Table, master and page styles inherit within their declaring part. Print areas
+keep absolute unions on one sheet. Native settings cover paper, orientation,
+margins, page order, first page, centering, grid, headings, end comments and
+contiguous top or left titles. Margins default to zero, or 2 cm for referenced
+Calc layouts without workbook defaults. Calc decimal-inch sizes include A2–A6,
+ISO B4/B5, JIS B5/B6, C3–C6, C65, DL and #9–#11 envelopes. Standard sizes also
+identify #9–#12 and #14.
 
 | Layout | Support and limits |
 | --- | --- |
@@ -1799,33 +1792,32 @@ C65, DL and #9–#11 envelopes. Standard sizes also identify #9–#12 and #14.
 | Fields | Live page number/count, sheet name, file name/path and plain date/time. Calc's generated two-decimal style stays live for canonical date or nanosecond time caches. A fitting generated title without leading `+`/`-` snapshots printable ASCII, Latin-1, Extended-A/B, Latin Extended Additional letters, en/em dashes, curly double quotes and ellipses. Other titles and fixed, adjusted, unknown, formatted or explicit fields use caches. Literal/cache fallback warns. |
 | Length | 255 UTF-16 units per encoded variant. Lossy truncation stops between commands and scalars. |
 
-Calc automatic styles keep superscript (`101% 58%`), subscript
-(`-101% 58%`) and baseline (`0% 100%`). Other positions, Latin fallback
+Calc automatic header and footer styles keep `101% 58%` superscript,
+`-101% 58%` subscript and `0% 100%` baseline. Other positions, Latin fallback
 for live names and dates, fractional sizes, automatic color, images, tables,
-dynamic sizing/spacing, borders and painted backgrounds require loss
-permission. Transparent backgrounds and empty image resets work. Automatic
-reserve uses the larger minimum/gap. At 100% without fitting, one ordinary
-line with both zero reserves its largest font. Edits can reflow.
+dynamic size or spacing, borders and painted backgrounds need permission.
+Transparent backgrounds and image resets survive. Automatic reserve takes the
+larger minimum or gap. At 100% without fitting, one ordinary line reserves its
+largest font when both are zero. Edits can reflow.
 
-Printer defaults accept empty `PrinterName`/`PrinterSetup`, enabled
-`AllowPrintJobCancel` and disabled `PrinterPaperFromSetup`. Other values
-require loss permission.
+Printer defaults accept empty `PrinterName` and `PrinterSetup`, enabled
+`AllowPrintJobCancel` and disabled `PrinterPaperFromSetup`. Other values need permission.
 
 ### Saved views
 
-Views retain selections, scrolling, origin-relative freezes, zoom, preview
-and grid, header, zero, outline and tab flags. Movable panes keep origins,
-active pane and positive twips per axis. Page-break preview uses sheet zoom.
-Legacy pixels, mixed freezes/splits and other preview splits use active-pane
-scroll with loss permission. Zoom defaults to 100% (preview 60%) and clamps to 10–400% with a warning. Fixed heights cover rows and empty ranges. Dynamic fitting
-and conflicting view/print zero flags require loss permission.
+Views keep selections, scroll, origin-relative freezes, preview, zoom and grid,
+header, zero, outline and tab flags. Movable panes keep origins, active pane and
+positive twips per axis. Page-break preview uses sheet zoom. Legacy pixels, mixed
+freeze and split, and other preview splits use active-pane scroll with permission.
+Zoom defaults to 100% or 60% in preview and clamps to 10–400% with a warning.
+Fixed heights cover rows and empty ranges. Dynamic fitting and conflicting view
+and print zero flags need permission.
 
-Grouped rows retain cells, formulas, initial visibility and up to seven
-outline levels with loss permission. Boundaries and collapse can differ. Grouped columns retain definitions/visibility with diagnosed
-loss of controls. Hidden sheets retain cells and references. A hidden tab
-opens the next or nearest preceding visible tab. An omitted tab opens the
-first visible tab. All-hidden workbooks unhide/open the first sheet with
-loss permission.
+With permission, row groups keep cells, formulas, visibility and seven outline
+levels. Boundaries and collapse can differ. Column groups keep definitions and
+visibility with a warning for lost controls. Hidden sheets keep cells and references.
+A hidden active tab opens the next or nearest preceding visible tab. Omission opens
+the first visible tab. If all tabs are hidden, the first opens with permission.
 
 | Setting | Mapping and limits |
 | --- | --- |
@@ -1839,29 +1831,24 @@ unmapped keys or registries.
 
 ### Workbook settings
 
-Explicit Excel A1 string references and scalar worksheet `INDIRECT` stay active. Other
-explicit modes need loss permission. Calc retains its combined A1 and Excel R1C1
-modes. Combined A1 accepts both sheet separators. Other editors can reject dots in
-reference text. Excel R1C1 mode uses explicit R1C1 arguments in scalar `INDIRECT` and
-generated reference formulas.
+Excel A1 string references and scalar worksheet `INDIRECT` stay active. Calc's combined
+A1 mode accepts either sheet separator, though other editors can reject dots. Excel R1C1
+uses explicit R1C1 arguments in scalar `INDIRECT` and generated references. Other explicit
+modes need permission.
 
-- `ScriptConfiguration` keeps workbook (`*doc*`) and sheet `CodeName` independently
-  of display names. Empty or unassigned names stay absent. Identifiers allow
-  31 UTF-16 units. Incompatible names and case-insensitive collisions warn and are
-  omitted. Missing sheet bindings, duplicates and malformed scalars fail. Macro
-  projects are unsupported.
-- `LinkUpdateMode` keeps never-update (0), automatic (2) or application-selected (3).
-  Forced prompt (1) falls back to the application setting with loss permission.
-  Conversion leaves links unopened. Pinned Calc reports application-selected mode
-  on import.
-- Nonpositive `ImagePreferredDPI` disables resolution. Positive values need loss
-  permission. Native save defaults disable `EmbedFonts`, `IsDocumentShared` and
-  `EmbedOnlyUsedFonts` and enable all three script selectors. Opposite values and
-  embedded fonts need loss permission.
-- `LoadReadonly` is independent of modify verification, sheet protection and
-  calculation. Nonzero legacy 16-bit `ModifyPasswordHash` retains the verifier under
-  reservation name `Unknown`. Zero omits it. Other forms keep the recommendation
-  with loss permission. Cells remain unencrypted.
+- `ScriptConfiguration` preserves workbook (`*doc*`) and sheet `CodeName` independent
+  of display names. Names allow 31 UTF-16 units. Empty or unassigned values stay absent.
+  Incompatible names and case-insensitive collisions warn and are omitted. Missing sheet
+  bindings, duplicates and malformed scalars fail. Macro projects are unsupported.
+- `LinkUpdateMode` keeps never (0), automatic (2) and application-selected (3). Prompt
+  (1) uses the application setting with permission. Conversion leaves links unopened.
+  Calc reports application-selected mode on import.
+- Nonpositive `ImagePreferredDPI` disables resolution. Positive values need permission.
+  Native save defaults disable `EmbedFonts`, `IsDocumentShared` and `EmbedOnlyUsedFonts`
+  and enable the three script selectors. Opposite settings and embedded fonts need permission.
+- `LoadReadonly` is independent of modify verification, protection and calculation. A
+  nonzero legacy 16-bit `ModifyPasswordHash` keeps the verifier under `Unknown`. Zero
+  omits it. Other forms keep the recommendation with permission. Cells stay unencrypted.
 
 [Editor save settings](properties.md#editor-save-settings) and [package previews](properties.md#package-thumbnails).
 

@@ -1,9 +1,13 @@
 # Text-document conversion: ODT → DOCX
 
 `TextDocumentConverter.ConvertAsync` reads ODF 1.2–1.4 ZIP32 with matching mimetype and manifest
-identities, valid XML, paths and CRCs. Encryption and ZIP64 fail. Empty script and event registries
-are accepted. Code, bindings and unknown registry content need loss permission.
+identities and valid XML, paths and CRCs. Encryption and ZIP64 fail. Nonempty script and event
+registries need loss permission.
 [Usage](../README.md#use-the-library) · [Loss handling](../README.md#loss-handling) · [Streams and memory](memory.md)
+
+[Settings](#document-settings) · [Text and styles](#text-styles-and-navigation) ·
+[Tables](#tables) · [Pages and stories](#pages-and-sections) · [Comments](#comments) ·
+[Tracked changes](#tracked-changes) · [Fields and indexes](#fields-properties-and-indexes)
 
 ## Document settings
 
@@ -93,26 +97,24 @@ weight/posture and strikethrough on automatic list tabs need loss permission.
 
 ### Styles and fonts
 
-Named parents resolve by family. Automatic styles and aliases resolve in their declaring part.
-Font aliases can fall back from `content.xml` to `styles.xml`. Missing references, duplicates and
-cycles fail. Named paragraph next styles allow forward references, cycles and self-links. Omission
-continues the same style, and automatic paragraphs use the common parent's link. Explicit automatic
-or nonparagraph links need loss permission. Named paragraphs keep parent links and vertical margins
-subject to resets and local automatic values. Other properties generally resolve during conversion.
+Named parents resolve by family. Automatic styles and aliases resolve within their part. Font
+aliases can also resolve from `content.xml` in `styles.xml`. Missing references, duplicates and
+inheritance cycles fail. Named paragraph next links allow forward references, cycles and self-links.
+Omission continues the style. Automatic paragraphs use the common parent's next link. Explicit
+automatic or nonparagraph links need permission. Named paragraphs keep parent links and vertical
+margins subject to resets and automatic overrides. Other properties generally resolve at conversion.
 
-Word style names allow 1–253 UTF-16 units without surrounding whitespace, tabs, carriage returns
-or ASCII commas. Invalid or duplicate labels need loss permission. The matching key or first
-declaration reserves the label. Generated names preserve bindings. Captions keep authored names.
+Word style names allow 1–253 UTF-16 units, excluding surrounding whitespace, tabs, carriage
+returns and ASCII commas. With permission, invalid and duplicate names use generated labels that
+preserve bindings. A matching key or first declaration reserves the original label. Captions keep
+authored names.
 
-Canonical Writer Heading, List, Caption and Index use native identities. Qualified Text body based on
-Standard maps to Body Text in paragraphs, next links and TOCs. Name conflicts, contextual spacing,
-automatic children or ambiguous order need loss permission. Empty Standard maps to Normal with
-qualified default geometry and no competing name or TOC. A zero-margin paragraph default can supply
-100% line height.
-
-With loss permission, explicit ordinary Writer 26.8 built-in defaults, matching Heading and Body
-Text parents and an unused unnumbered outline make more native styles available for edits. Competing
-names keep their roles.
+Canonical Writer Heading, List, Caption and Index use native identities. Qualified Text body based
+on Standard maps to Body Text in paragraphs, next links and TOCs. Conflicting names, contextual
+spacing, automatic children and ambiguous order need permission. Empty Standard uses Normal with
+qualified default geometry and no competing name or TOC. Zero default margins can carry 100% line
+height. With permission, ordinary Writer 26.8 defaults, matching Heading and Body Text parents and
+an unused unnumbered outline expose more native styles. Competing names keep their roles.
 
 | Writer style | Qualified editable behavior |
 | --- | --- |
@@ -123,17 +125,18 @@ names keep their roles.
 | Standard and immediate bold-only automatic child | Inherit Western face, absolute complex size and Standard's pair kerning through Normal. Ordinary Standard also inherits East Asian face. Writer can retain the original East Asian face and Latin size for Han typed within a Latin run. |
 | Caption, List, Numbering 123 | Caption follows parent face on existing and new paragraphs and keeps margins and line-number suppression. List follows Body Text face at first use and in unnumbered text. Numbering 123 does likewise for first-level decimal paragraphs whose automatic style adds only numbering. |
 
-Explicit faces, script-specific properties and local overrides remain independent. Roman, swiss, modern, script, decorative and fixed/variable pitch hints stay native. Direct hints need a name. Matching names merge hints and conflicts
-keep the first with loss permission. System-family selection needs permission. Exact unbound Writer
-duplicates and matching named Asian/complex hints can share warnings. Embedded fonts can fill blank
-families. Other missing families need loss permission.
+Explicit faces, scripts and overrides stay independent. Named roman, swiss, modern, script,
+decorative and fixed or variable pitch hints stay native. Equal names merge hints. Conflicts keep
+the first with permission. System-family selection needs permission. Exact unbound Writer duplicates
+and matching Asian or complex hints can share warnings. Embedded fonts can supply missing families.
+Other missing families need permission.
 
-Static TrueType and CFF OpenType keep bytes, subset and embedding permissions, aliases and
-regular/bold/italic/bold-italic bindings. They can supply missing families, linking flags and maps.
-Descriptors must agree. Bounds and checksums are checked without decoding glyphs. Unused fonts stay
-unbound. Identical files share bindings and competing files warn. Variable/CFF2 fonts, collections,
-web fonts, unsupported descriptors and fonts without valid family/maps are omitted. Editors can
-rewrite fonts on save.
+Static TrueType and CFF OpenType keep bytes, subset and embedding permissions, aliases and four
+regular, bold or italic variants. Valid fonts can supply missing families, linking flags and maps.
+Descriptors must agree. The converter checks bounds and checksums without decoding glyphs. Unused
+fonts stay unbound. Equal files share bindings and competing files warn. Variable and CFF2 fonts,
+collections, web fonts, unsupported descriptors and invalid families or maps are omitted. Editors
+can rewrite fonts on save.
 
 ### Character and paragraph formatting
 
@@ -144,25 +147,25 @@ rewrite fonts on save.
 | Paragraphs | LTR/RTL, alignment, spacing, indents, mixed-script autospace, keeps, paired widow/orphan counts and native tabs. |
 | Lengths | pt, in, cm, mm and pc, rounded to half-points or twips. |
 
-Underlines use RGB or font color. Automatic/bold single lines allow solid, dot, dash, long dash,
-dot-dash, dot-dot-dash or wave. Double lines allow solid or wave. Single solid can skip interword
-spaces. Numeric/other widths fall back to automatic. Fixed colors bind at use, and named patterns
-and weight survive a font-color reset. Other combinations need loss permission.
+Underlines use RGB or font color. Automatic or bold single lines support solid, dot, dash, long
+dash, dot-dash, dot-dot-dash and wave. Double lines support solid and wave. Single solid can skip
+spaces. Other widths fall back to automatic. Fixed colors bind at use. Named pattern and weight
+survive font-color resets. Other combinations need permission.
 
-Single or double solid strikethrough uses automatic weight, continuous spacing and font color.
-Resolved effects bind to runs and labels for inherited switches. Other patterns, colors, widths,
-word-only lining and replacement glyphs need permission and keep text and line count.
+Single and double solid strikethrough use automatic weight, continuous spacing and font color.
+Inherited effects bind to runs and labels. Other patterns, colors, widths, word-only lining and
+replacement glyphs need permission. Text and line count survive.
 
-Paragraph borders keep editable RGB solid, dotted, dashed and double strokes and resets. Word rounds
-strokes to eighth-points and offsets to points. Insets over 31 pt, independent adjacent edges,
-differing partial boxes or unbound vertical padding need permission. Paragraph, cell and page
-double borders use explicit inner, gap and outer widths. Matching equal/thin/thick presets remain
-editable. Unmatched components use similar equal widths and pixels use generic width with permission.
+Editable RGB paragraph borders support solid, dotted, dashed and double strokes and resets. Word
+rounds strokes to eighth-points and offsets to points. Insets over 31 pt, independent adjacent
+edges, differing partial boxes and unbound vertical padding need permission. Paragraph, cell and
+page double borders use explicit inner, gap and outer widths. Equal, thin and thick presets remain
+editable. Other components use similar equal widths, or generic width for pixels, with permission.
 Other strokes ignore components. Physical components also set paragraph insets.
 
-Black unblurred lower-right shadows stay editable when both offsets match all four single-line
-strokes. Other shadows are omitted with permission. Widths outside Word editing choices retain
-their package size with permission.
+Black unblurred lower-right shadows stay editable if both offsets match all four single strokes.
+Other shadows are omitted with permission. Unsupported Word editor widths keep their stored size
+with permission.
 
 ### Text flow
 
@@ -627,9 +630,9 @@ existing Writer note styles stay distinct. Name conflicts or incompatible parent
 
 ## Comments
 
-Body comments can cross paragraphs and tables. Repeats have separate IDs/bodies. Supported
-paragraphs/lists keep spans, links, bookmarks, fields and pictures. Resolved formatting stays
-fixed after native style edits. Threads need plain bodies and top-level paragraph or qualified cell anchors.
+Body comments can cross paragraphs and tables. Repeats get separate IDs and bodies. Paragraphs
+and lists keep supported spans, links, bookmarks, fields and pictures, with formatting fixed at
+conversion. Threads require plain bodies and top-level paragraph or qualified cell anchors.
 
 | Form | Supported anchors |
 | --- | --- |
@@ -640,17 +643,17 @@ fixed after native style edits. Threads need plain bodies and top-level paragrap
 | Shared range | Two to eight replies. Root starts first or last, ends follow start order or reverse. Two replies allow up to two direct text-only spans or one direct tab between plain text. Larger threads use plain text. |
 | Table cell | Direct paragraph of an unmerged, unrepeated top-level body cell. Up to three same-point replies, first optionally named. Up to three shared-range replies keep the ordering above and at most two text-only spans. Two replies allow two tabs. Three allow one tab or an all-open manual break. Text surrounds controls and separates two tabs. |
 
-Replies name the root and share resolution except for the two-reply profile above and a plain
-four-reply range. Resolved body threads need a table-free layout, ordinarily mode 15 with justified
+Replies name the root and share its resolution, except for the mixed two-reply and plain four-reply
+profiles. Resolved body threads require a table-free layout, ordinarily mode 15 with justified
 shrinking. Mixed four-reply ranges also allow mode 14 without external leading, shrinking, lists,
-regions, page sequences or page-wide notes. Drawings, positive hyphenation zones, deferred list tabs,
-page-start spacing and other reply/resolution profiles need permission.
+regions, page sequences or page-wide notes. Drawings, positive hyphenation zones, deferred list
+tabs, page-start spacing and other reply or resolution profiles need permission.
 
 Authors and initials allow 255 and nine UTF-16 units. Missing authors are empty. Dates require
-positive four-digit years and roll hour 24 to the next midnight with fraction/offset. Invalid values
-fail. Range names are unique in a story, while points can share names. Unmatched ends are ignored.
-Repeated starts may become points and extra ends warn and are omitted. Anchors in notes, headers,
-footers, frames and comments, unmapped blocks, box geometry, initially open boxes and date captions
+positive four-digit years. Hour 24 rolls to midnight with the fraction and offset. Invalid values
+fail. Range names are unique within each story. Points can share names. Unmatched ends are ignored.
+Repeated starts may become points. Extra ends warn and are omitted. Anchors in notes, headers,
+footers, frames or comments, unmapped blocks, box geometry, initially open boxes and date captions
 need permission.
 
 In ordinary inline body deletions, a historical Writer start helper cannot have a live annotation

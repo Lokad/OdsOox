@@ -6,14 +6,12 @@ Run the [delivery commands](../README.md#build-and-verify) on Windows and Linux 
 .NET 10 and .NET 11. Record source, SDK, runtime, binary, document, package and
 symbol identities. Retain failed or interrupted runs separately.
 
-Verification checks guide bytes and links, matches both DLLs to their portable
-PDBs, and installs outside the checkout with a fresh cache.
-`tools/PackageConsumer/fixtures.json` defines inputs, outputs and intents for both
-frameworks, including seekable and buffered stream ownership, strict refusals
-and exact warnings.
-Outputs with matching sizes and hashes share schema and semantic checks.
-Successful runs retain inputs, outputs and receipts in `artifacts/package-consumers/`
-and remove temporary builds and caches. Failed runs keep scratch.
+Package verification checks guide bytes and links, matches DLLs to portable PDBs
+and installs outside the checkout with a fresh cache. The consumer catalog
+`tools/PackageConsumer/fixtures.json` covers both frameworks, seekable and buffered
+input, strict refusals and exact warnings. Identical outputs share schema and semantic
+checks. Successful runs keep evidence in `artifacts/package-consumers/` and remove
+temporary builds and caches. Failed runs keep scratch.
 
 Run each replay manifest on both frameworks and compare proposals and refusal hashes.
 Pair strict and lossy outputs as `name.docx` and `name-lossy.docx`, or use `.xlsx`.

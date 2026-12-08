@@ -1,12 +1,9 @@
 # Properties and theme palettes
 
-Saved `meta.xml` values become linked OOXML core, application and custom properties.
-Without metadata, the converter creates no property parts.
-
-Core and application properties retain title, subject, description, language, first creator,
-last modifier, creation/modification/print times, revision, keywords and generator.
-Editing minutes must be nonnegative integers within the native range. The last printer
-maps to `ODF Printed By`.
+The converter creates linked OOXML properties when `meta.xml` supplies metadata. Core and
+application properties retain title, subject, description, language, first creator, last modifier,
+creation, modification and print times, revision, keywords and generator. Editing minutes are
+nonnegative integers within native limits. The last printer maps to `ODF Printed By`.
 
 Custom strings, XML doubles, booleans and dateTimes keep names, precision and zones.
 Date-only and duration values become diagnosed strings. Duplicate names fail. Word fields
@@ -34,8 +31,8 @@ loss permission. Authored metadata stays independent.
 
 ## Template updates
 
-`UpdateFromTemplate` accepts either Boolean for documents without a template. With loss
-permission, saved styles survive and `meta:template` associations and updates are omitted.
+Without a template, `UpdateFromTemplate` accepts either Boolean. With loss permission, the
+converter keeps saved styles and omits `meta:template` associations and updates.
 
 ## Package thumbnails
 

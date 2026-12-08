@@ -1,30 +1,24 @@
 # Lokad.OdsOox
 
-A .NET 10 and .NET 11 library for converting **ODS to XLSX** and **ODT to DOCX**.
-Conversion uses only .NET framework libraries. Office and LibreOffice are optional
-development reference tools.
+A managed library for **ODS → XLSX** and **ODT → DOCX** on .NET 10 and .NET 11.
+It uses only .NET framework libraries. Office and LibreOffice are optional
+reference tools for development.
 
-## Conversion support
-
-| Conversion | Public API | Support and limits |
-| --- | --- | --- |
-| ODS → XLSX | `SpreadsheetConverter.ConvertAsync` | [Cells, formulas, filters, validation and charts](docs/spreadsheets.md) |
-| ODT → DOCX | `TextDocumentConverter.ConvertAsync` | [Styles, layout, comments, revisions and fields](docs/documents.md) |
-
-Both retain [supported properties and theme colors](docs/properties.md).
+- **ODS → XLSX** uses `SpreadsheetConverter.ConvertAsync`. [Spreadsheet support](docs/spreadsheets.md)
+- **ODT → DOCX** uses `TextDocumentConverter.ConvertAsync`. [Document support](docs/documents.md)
+- Both preserve [supported properties and theme colors](docs/properties.md).
 
 ## Use the library
 
-### Install from a local checkout
-
-[Build and pack the library](#build-and-verify), then install from the checkout path
-in your consuming project.
+[Build and pack the library](#build-and-verify), then add the local package from
+your consuming project.
 
 ```powershell
 dotnet add package Lokad.OdsOox --version 0.1.0-dev --source "<checkout>/artifacts/nuget"
 ```
 
-### Convert a file
+Pass the source and destination streams, conversion options, your memory budget
+and diagnostic sink, and a cancellation token. [Host adapter contract](docs/memory.md#host-adapter-contract)
 
 ```csharp
 using System.IO;
@@ -38,7 +32,7 @@ static async Task ConvertSpreadsheetAsync(
     CancellationToken cancellationToken)
 {
     await using var input = File.OpenRead(sourcePath);
-    await using var output = File.Create(targetPath);
+    await using var output = File.Open(targetPath, FileMode.CreateNew, FileAccess.Write);
 
     await SpreadsheetConverter.ConvertAsync(
         input, output,
@@ -47,24 +41,21 @@ static async Task ConvertSpreadsheetAsync(
 }
 ```
 
-For ODT, pass `TextDocumentConversionOptions` to `TextDocumentConverter.ConvertAsync`.
-Use distinct streams and an empty output. Seekable streams must start at position
-zero. The converter leaves both streams open. Discard partial output after
-failure or cancellation.
+For ODT, call `TextDocumentConverter.ConvertAsync` with `TextDocumentConversionOptions`.
+Use distinct streams, an empty destination, and position zero for seekable streams.
+Both streams stay open. Discard partial output after a failure or cancellation.
 [Stream positioning and buffering](docs/memory.md#streams-and-outcomes)
 
-#### Loss handling
+### Loss handling
 
-`Strict` rejects unsupported content. `AllowLossy` warns for permitted fallbacks.
-Invalid input and format limits can fail in either mode.
-
-Some formulas need Microsoft 365 functions to recalculate in Excel.
-[Formula support](docs/spreadsheets.md#formulas-and-names)
+`Strict` rejects unsupported content. `AllowLossy` reports permitted fallbacks.
+Invalid input and format limits can fail in either mode. Some converted formulas
+need Microsoft 365 to recalculate. [Formula support](docs/spreadsheets.md#formulas-and-names)
 
 ## Build and verify
 
-Install the prerelease .NET 11 SDK **`11.0.100-rc.3.26522.148`** pinned in `global.json`
-and the .NET 10 SDK. Run from the checkout root. .NET 11 is the primary performance target.
+Install the prerelease .NET 11 SDK `11.0.100-rc.3.26522.148` pinned in `global.json`
+and the .NET 10 SDK. Run from the checkout root.
 
 ```powershell
 dotnet restore Lokad.OdsOox.slnx --locked-mode
@@ -74,9 +65,8 @@ dotnet pack src/Lokad.OdsOox/Lokad.OdsOox.csproj -c Release --no-build --no-rest
 pwsh -File tools/verify-package.ps1
 ```
 
-Packages and symbols go to `artifacts/nuget/`. Verification checks packaged guides,
-links and matching symbols, then runs both converters on both frameworks from an
-isolated installation.
+Packages and symbols go to `artifacts/nuget/`. Verification checks the guides and
+symbols and runs both converters on both frameworks from an isolated installation.
 
 See [delivery checks](docs/qualification.md), [reference and fidelity policy](docs/conversion-baseline.md),
 [benchmarks](docs/benchmarks.md) and [C# conventions](docs/csharp.md).
