@@ -322,7 +322,9 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public TextStyleDefinition? NamedKeepPathAncestor { get; set; }
     public bool NamedKeepPathHasLeftIndent { get; set; }
     public bool UsesNamedKeepPathIndents { get; set; }
-    public bool HasDirectWidowControlChildUse { get; set; }
+    public bool IsUsedByNonemptyNamedBodyParagraph { get; set; }
+    public TextStyleDefinition? NearestFormattedNamedParagraph { get; set; }
+    public TextStyleDefinition? ObservedWidowControlOwner { get; set; }
     public bool RequiresContextualParagraphAlias { get; set; }
     public bool IsUsedByBodyParagraph { get; set; }
     public bool HasIncompatibleWidowContextualGroup { get; set; }
@@ -804,11 +806,11 @@ internal sealed class TextStyles : IDisposable
                 && style.Patch == WordStyleFormat.Empty with { Paragraph = new() { Right = right } };
     }
 
-    private bool hasDirectWidowControlChildUse;
+    private bool hasObservedWidowControlOwner;
     private bool hasWidowControlChildRequiringAuthoredContext;
     public bool PreserveNamedWidowControl { get; set; }
 
-    public void ObserveDirectWidowControlChild(string? name, bool nonemptyElement)
+    public void ObserveWidowControlStyles(string? name, bool nonemptyElement)
     {
         if (name is null || LookupParagraph(name, false) is not { } child) { return; }
         child.IsUsedByBodyParagraph = true;
@@ -819,8 +821,15 @@ internal sealed class TextStyles : IDisposable
             { namedParent.RequiresContextualParagraphAlias = true; }
             return;
         }
-        if (!nonemptyElement
-            || child.Parent is not { } parent || LookupNamed(true, parent) is not
+        child.IsUsedByNonemptyNamedBodyParagraph |= nonemptyElement;
+    }
+
+    private void BindObservedWidowControlOwner(TextStyleDefinition child)
+    {
+        if (child.Patch.Paragraph.KeepLines != true) { return; }
+        var parent = FindNamed(true, child.Parent);
+        var owner = parent?.NearestFormattedNamedParagraph;
+        if (owner is not
             {
                 Parent: { } root,
                 Patch: { Run.Size: { Relative: false } size,
@@ -828,6 +837,7 @@ internal sealed class TextStyles : IDisposable
                         ContextualSpacing: not true, LineSpacing: { Value: > 0,
                             HasCompetingLeading: false } line } layout } patch
             }
+            || (owner != parent && layout.Left is not > 0)
             || !UsesQualifiedChildIndents(child.Patch, layout.Left)
             || !(line.Rule == WordLineSpacingRule.Exact
                 || (line is { Rule: WordLineSpacingRule.Auto, RoundedPercent: > 100 } or { Rule: WordLineSpacingRule.AtLeast })
@@ -844,8 +854,12 @@ internal sealed class TextStyles : IDisposable
                 Run = WordStyleFormat.Empty.Run with { Font = patch.Run.Font, Size = size }
             })
         { return; }
-        child.HasDirectWidowControlChildUse = true;
-        hasDirectWidowControlChildUse = true;
+        for (var item = child; item != owner && item is { ObservedWidowControlOwner: null }; item = FindNamed(true, item.Parent))
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            item.ObservedWidowControlOwner = owner;
+        }
+        hasObservedWidowControlOwner = true;
         hasWidowControlChildRequiringAuthoredContext |= RequiresAuthoredWidowContext(child, layout);
 
         static bool UsesQualifiedChildIndents(WordStyleFormat patch, int? ownerLeft)
@@ -878,8 +892,13 @@ internal sealed class TextStyles : IDisposable
 
     public void PrepareWidowContextualGroups()
     {
-        if (!PreserveNamedWidowControl || !hasWidowControlChildRequiringAuthoredContext || !HasContextualSpacing) { return; }
-
+        if (!PreserveNamedWidowControl) { return; }
+        foreach (var use in definitions.Values)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (use.IsUsedByNonemptyNamedBodyParagraph) { BindObservedWidowControlOwner(use); }
+        }
+        if (!hasWidowControlChildRequiringAuthoredContext || !HasContextualSpacing) { return; }
         foreach (var use in definitions.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -891,8 +910,7 @@ internal sealed class TextStyles : IDisposable
             for (var item = CommonParagraphStyle(use); item is not null; item = FindNamed(true, item.Parent))
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                if (item.HasDirectWidowControlChildUse && FindNamed(true, item.Parent) is { } owner
-                    && RequiresAuthoredWidowContext(item, owner.Patch.Paragraph))
+                if (item.ObservedWidowControlOwner is { } owner && RequiresAuthoredWidowContext(item, owner.Patch.Paragraph))
                 {
                     owner.HasIncompatibleWidowContextualGroup = true;
                     break;
@@ -904,25 +922,24 @@ internal sealed class TextStyles : IDisposable
     public bool UsesAuthoredWidowContextualSpacing(TextStyleDefinition? definition)
         => definition is { Key.Scope: TextStyleScope.Named, Patch.Paragraph.ContextualSpacing: true,
             Next: null, RequiresContextualParagraphAlias: false }
-            && DirectChildWidowControlOwner(definition).RequiresAuthoredContext;
+            && NamedWidowControlOwner(definition).RequiresAuthoredContext;
 
-    public (TextStyleDefinition? Owner, bool UseStyleIndents, bool RequiresAuthoredContext) DirectChildWidowControlOwner(TextStyleDefinition? definition)
+    public (TextStyleDefinition? Owner, bool UseStyleIndents, bool RequiresAuthoredContext) NamedWidowControlOwner(TextStyleDefinition? definition)
     {
-        if (!PreserveNamedWidowControl || !hasDirectWidowControlChildUse) { return default; }
+        if (!PreserveNamedWidowControl || !hasObservedWidowControlOwner) { return default; }
 
         for (var item = definition; item is { Key.Scope: TextStyleScope.Named }; item = FindNamed(true, item.Parent))
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (item.HasDirectWidowControlChildUse)
+            if (item.ObservedWidowControlOwner is { } owner && (item == definition || item.Patch != WordStyleFormat.Empty))
             {
-                var ownsTrailingIndent = item.Patch.Paragraph.Right is not null;
-                if (ownsTrailingIndent && SourceDefault.Paragraph is not
+                var useStyleIndents = item.Patch.Paragraph.Right is not null || owner.Patch.Paragraph.Left is > 0;
+                if (useStyleIndents && SourceDefault.Paragraph is not
                     { Left: null, Right: null, FirstLine: null, Borders: null, Tabs: null, AutomaticFirstLineIndent: not true })
                 { return default; }
-                var owner = FindNamed(true, item.Parent);
-                var requiresAuthoredContext = RequiresAuthoredWidowContext(item, owner?.Patch.Paragraph);
-                if (requiresAuthoredContext && owner is { HasIncompatibleWidowContextualGroup: true }) { return default; }
-                return (owner, ownsTrailingIndent, requiresAuthoredContext);
+                var requiresAuthoredContext = RequiresAuthoredWidowContext(item, owner.Patch.Paragraph);
+                if (requiresAuthoredContext && owner.HasIncompatibleWidowContextualGroup) { return default; }
+                return (owner, useStyleIndents, requiresAuthoredContext);
             }
 
             // Keep each authored size and widow limit at its original owner. The named path may
@@ -1775,6 +1792,11 @@ internal sealed class TextStyles : IDisposable
         {
             var item = path[index];
             var patch = item.Patch;
+            if (item.Key is { Paragraph: true, Scope: TextStyleScope.Named })
+            {
+                item.NearestFormattedNamedParagraph = patch == WordStyleFormat.Empty && !item.FontAliases.Any
+                    ? FindNamed(true, item.Parent)?.NearestFormattedNamedParagraph : item;
+            }
             var part = context.Part; context.Part = item.Part;
             if (item.FontAliases.Any)
             {

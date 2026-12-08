@@ -181,7 +181,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 var format = definition.Key.Paragraph ? styles.ParagraphFormat(definition) : styles.Format(definition);
                 var next = definition.Key.Paragraph ? styles.NextParagraphStyle(definition) : null;
                 var (widowOwner, widowPathIndents, _) = definition.Key.Paragraph
-                    ? styles.DirectChildWidowControlOwner(definition) : default;
+                    ? styles.NamedWidowControlOwner(definition) : default;
                 var inheritsNamedWidowControl = widowOwner is not null;
                 var inheritsNamedLatinSize = definition.UsesInheritedNamedLatinSize || inheritsNamedWidowControl;
                 if (definition.Key.Paragraph)

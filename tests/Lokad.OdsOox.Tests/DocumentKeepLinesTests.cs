@@ -1,3 +1,4 @@
+using System.Text;
 using System.IO.Compression;
 using System.Xml.Linq;
 using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
@@ -668,6 +669,77 @@ public sealed class DocumentKeepLinesTests
             trailing, firstLine is { } first ? (null, first) : null, contextualUse: "authored",
             ownerLine, ownerLeading: 240);
 
+    private static string? Line(XElement node) => (string?)node.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "line");
+    private static XElement? Indent(XElement node) => node.Element(W + "pPr")?.Element(W + "ind");
+    private static string? Size(XElement node) => (string?)node.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val");
+
+    [Theory]
+    [InlineData(1, "18pt", false)]
+    [InlineData(1, "minimum", true)]
+    [InlineData(2, "125%", false)]
+    public async Task NamedWidowAndIndentOwnerRemainsLiveThroughPlainIntermediateStyles(
+        int intermediateCount, string spacing, bool intermediateOwnsLeading)
+    {
+        var line = spacing == "minimum" ? """style:line-height-at-least="28pt" """ : $"""fo:line-height="{spacing}" """;
+        var intermediates = new StringBuilder();
+        var parent = "Owner";
+        for (var i = 0; i < intermediateCount; i++)
+        {
+            var name = $"Intermediate{i}";
+            var local = intermediateOwnsLeading ? """<style:paragraph-properties fo:margin-left="10pt"/>""" : "";
+            intermediates.Append($"""
+                <style:style style:name="{name}" style:family="paragraph" style:parent-style-name="{parent}">{local}</style:style>
+                """);
+            parent = name;
+        }
+        using var source = Package("""
+            <text:p text:style-name="Used">first</text:p>
+            <text:p text:style-name="Deep">inherits</text:p>
+            """, "", Styles($"""
+            <style:style style:name="Base" style:family="paragraph"/>
+            <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="Base">
+              <style:paragraph-properties fo:keep-with-next="always" fo:orphans="2" fo:widows="2" fo:margin-left="12pt" {line}/>
+              <style:text-properties fo:font-size="19pt"/>
+            </style:style>
+            {intermediates}
+            <style:style style:name="Used" style:family="paragraph" style:parent-style-name="{parent}">
+              <style:paragraph-properties fo:keep-together="always" fo:margin-right="-6pt" fo:text-indent="4pt" style:auto-text-indent="false"/>
+            </style:style>
+            <style:style style:name="Deep" style:family="paragraph" style:parent-style-name="Used">
+              <style:paragraph-properties fo:line-height="80%"/>
+            </style:style>
+            """));
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var definitions = Read(zip, "word/styles.xml");
+        var document = Read(zip, "word/document.xml");
+        var owner = Style(definitions, "Owner");
+        var nativeParent = owner;
+        Assert.Equal(240, (int?)Indent(owner)?.Attribute(W + "left"));
+        Assert.Equal("1", Value(owner, "widowControl"));
+        Assert.Equal("38", Size(owner));
+        for (var i = 0; i < intermediateCount; i++)
+        {
+            var intermediate = Style(definitions, $"Intermediate{i}");
+            Assert.Equal(Id(nativeParent), (string?)intermediate.Element(W + "basedOn")?.Attribute(W + "val"));
+            Assert.Equal(intermediateOwnsLeading ? 200 : null, (int?)Indent(intermediate)?.Attribute(W + "left"));
+            Assert.Equal(intermediateOwnsLeading ? "1" : null, Value(intermediate, "widowControl"));
+            Assert.Equal(intermediateOwnsLeading ? "38" : null, Size(intermediate));
+            if (!intermediateOwnsLeading) { Assert.Null(Line(intermediate)); }
+            nativeParent = intermediate;
+        }
+        var child = Style(definitions, "Used");
+        Assert.Equal(Id(nativeParent), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal(-120, (int?)Indent(child)?.Attribute(W + "right"));
+        Assert.Equal(80, (int?)Indent(child)?.Attribute(W + "firstLine"));
+        var first = Paragraph(document, "first");
+        Assert.Equal(intermediateOwnsLeading ? 200 : null, (int?)Indent(first)?.Attribute(W + "left"));
+        Assert.Equal(intermediateOwnsLeading ? "1" : null, Value(first, "widowControl"));
+        Assert.Equal(intermediateOwnsLeading ? "38" : null, Size(first.Elements(W + "r").Single()));
+        Assert.Equal("192", Line(Style(definitions, "Deep")));
+    }
+
     private static async Task AssertDirectNamedWidowOwnership(bool attachChild, bool writerProfile, int ownerCount,
         int? trailing, (int? Left, int FirstLine)? hanging, string? contextualUse, string ownerLine, int? ownerLeading)
     {
@@ -815,9 +887,6 @@ public sealed class DocumentKeepLinesTests
 
         static string Leading(int? twips) => twips is { } value
             ? FormattableString.Invariant($" fo:margin-left=\"{value / 20}pt\"") : "";
-        static string? Line(XElement node) => (string?)node.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "line");
-        static XElement? Indent(XElement node) => node.Element(W + "pPr")?.Element(W + "ind");
-        static string? Size(XElement node) => (string?)node.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val");
     }
 
     private static string SplitKeeps(bool nextFar)

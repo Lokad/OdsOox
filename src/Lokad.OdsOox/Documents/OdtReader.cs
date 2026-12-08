@@ -431,7 +431,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         {
             (document ? storyNeeds : contentNeeds).Observe(source, bodyStory);
             if (!document && HasWriterBuiltInStyleProfile && source.Reader.Depth == 3 && source.Is(OdfPackage.Text, "p"))
-            { styles.ObserveDirectWidowControlChild(source.Reader.GetAttribute("style-name", OdfPackage.Text), !source.Reader.IsEmptyElement); }
+            { styles.ObserveWidowControlStyles(source.Reader.GetAttribute("style-name", OdfPackage.Text), !source.Reader.IsEmptyElement); }
             drawingPolicies?.Observe(source, document, bodyStory, groupMember);
             if (context.AllowsLossy && !document)
             {
@@ -968,7 +968,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && plannedLayout && xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "p")
             && inherited == WordStyleFormat.Empty && markFont is null && !format.ControlsLayout
             && end is null && !columnBreak && !pageBreak && list is null && deletionBody is null
-                ? styles.DirectChildWidowControlOwner(definition) : default;
+                ? styles.NamedWidowControlOwner(definition) : default;
         var inheritsNamedWidowControl = widowOwner is not null && paragraphFont.Size == widowOwner.Patch.Run.Size;
         // A direct left or first-line value can make Writer materialize the whole indent group,
         // including the right side. Keep the complete group with its named owners.
