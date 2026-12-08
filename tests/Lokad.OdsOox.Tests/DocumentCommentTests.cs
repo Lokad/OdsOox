@@ -486,6 +486,79 @@ public sealed class DocumentCommentTests
            + "<table:table-cell><text:p>neighbor</text:p></table:table-cell></table:table-row></table:table>";
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task SeparatedCellRepliesKeepTheirRangesAndRoot(int count)
+    {
+        using var source = SeparatedCellThread(count, "qualified");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await Convert(source, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            var annotations = DocumentAnnotations.Read(path);
+            Assert.Empty(annotations.Errors);
+            Assert.Equal(count + 1, annotations.Annotations.Count);
+            var root = Assert.Single(annotations.Annotations, annotation => annotation.Author == "Root");
+            Assert.Equal(new DocumentPosition(0, 0), root.Start);
+            Assert.Equal(new DocumentPosition(0, count * 8 + 5), root.End);
+            var replies = Enumerable.Range(1, count).Select(i => "Reply" + i).ToArray();
+            for (var i = 0; i < replies.Length; i++)
+            {
+                var reply = Assert.Single(annotations.Annotations, annotation => annotation.Author == replies[i]);
+                Assert.Equal(new DocumentPosition(0, 5 + i * 8), reply.Start);
+                Assert.Equal(new DocumentPosition(0, 8 + i * 8), reply.End);
+            }
+            using var zip = ZipFile.OpenRead(path);
+            AssertOpenThreadLinks(zip, replies);
+            var cell = TextDocumentConversionTests.Read(zip, "word/document.xml").Descendants(W + "tc").First();
+            Assert.Equal(count + 1, cell.Descendants(W + "commentRangeStart").Count());
+            Assert.Equal(count + 1, cell.Descendants(W + "commentRangeEnd").Count());
+        });
+        Assert.Contains("Word opens the replies", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SeparatedCellRepliesNeedLossPermissionForWordThreadOwnership()
+    {
+        using var source = SeparatedCellThread(2, "qualified");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("Word opens the replies", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(2, "touching")]
+    [InlineData(2, "spaces-only")]
+    [InlineData(2, "styled")]
+    [InlineData(2, "resolved")]
+    [InlineData(4, "qualified")]
+    [InlineData(2, "repeated")]
+    public async Task SeparatedCellRepliesKeepTheParentDiagnosticOutsideThePlainProfile(int count, string boundary)
+    {
+        using var source = SeparatedCellThread(count, boundary);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("parent-name", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    private static MemoryStream SeparatedCellThread(int count, string boundary)
+    {
+        var root = Annotation("root", "<dc:creator>Root</dc:creator>", "<text:p>Root body.</text:p>");
+        var word = boundary == "styled" ? "<text:span text:style-name='Strong'>tag</text:span>" : "tag";
+        var segments = Enumerable.Range(1, count).Select(i => Reply("Reply" + i) + word + End("Reply" + i));
+        var gap = boundary switch { "touching" => "", "spaces-only" => " ", _ => " gap " };
+        var body = "<text:p>" + root + "lead " + string.Join(gap, segments) + " tail" + End("root") + "</text:p>";
+        return Source(CellCommentThread(body, boundary == "repeated" ? " table:number-rows-repeated='2'" : ""));
+
+        string Reply(string author) => Annotation(author, $"<dc:creator>{author}</dc:creator>", "<text:p>Reply body.</text:p>")
+            .Replace("<office:annotation", """<office:annotation xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" loext:parent-name="root" """
+                + (boundary == "resolved" ? " loext:resolved='true' " : ""), StringComparison.Ordinal);
+        static string End(string name) => $"""<office:annotation-end office:name="{name}"/>""";
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task SameCellRangeReplyKeepsBothNonemptySelectionsAndTheirParent(bool rootFirst)

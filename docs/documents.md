@@ -585,7 +585,7 @@ Threads need plain bodies and top-level paragraph or qualified cell anchors.
 | Shared edge | One open named root and reply share an edge. Direct text extends the longer range. |
 | Separate replies | Up to eight open named replies inside one open named root, or two named replies with exactly one resolved in mode 15. Direct text separates replies and fills root-only edges. |
 | Shared range | Two to eight replies. Root starts first or last, ends follow start order or reverse. Two replies allow up to two direct text-only spans or one direct tab between plain text. Larger threads use plain text. |
-| Table cell | Direct paragraph of an unmerged, unrepeated top-level body cell. Up to three same-point replies, first optionally named. Up to three shared-range replies use the order above and up to two text-only spans. Two replies allow two tabs. Three allow one tab or an all-open manual break. Text surrounds controls and separates tabs. |
+| Table cell | Direct paragraph of an unmerged, unrepeated top-level body cell. Up to three same-point replies, first optionally named. Up to three shared-range replies use the order above and up to two text-only spans. Two replies allow two tabs. Three allow one tab or an all-open manual break. Text surrounds controls and separates tabs. With loss permission, an open root can contain up to three open replies separated by nonblank plain text at both edges and between replies. Writer keeps the thread and independent ranges. Word opens the replies as separate comments. |
 
 Replies name the root and match its resolution except in mixed two-reply and plain four-reply
 profiles. Resolved body threads need table-free layout, ordinarily mode 15 with justified
