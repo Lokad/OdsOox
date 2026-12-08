@@ -849,6 +849,7 @@ internal sealed class TextStyles : IDisposable
         if (trailingOwner is not null) { owner = FindNamed(true, trailingOwner.Parent)?.NearestFormattedNamedParagraph; }
         var inheritsTrailing = trailingOwner is not null;
         var intermediateLeading = trailingOwner?.Patch.Paragraph.Left;
+        var hasSignedLeading = intermediateLeading is < 0 && child.Patch.Paragraph.FirstLine is > 0;
         if (owner is not
             {
                 Parent: { } root,
@@ -857,9 +858,9 @@ internal sealed class TextStyles : IDisposable
                         ContextualSpacing: not true, LineSpacing: { Value: > 0,
                             HasCompetingLeading: false } line } layout } patch
             }
-            || (owner != parent && (intermediateLeading ?? layout.Left) is not > 0)
+            || (owner != parent && !hasSignedLeading && (intermediateLeading ?? layout.Left) is not > 0)
             || intermediateLeading is not null && line.Rule != WordLineSpacingRule.AtLeast
-            || !UsesQualifiedChildIndents(child.Patch, intermediateLeading ?? layout.Left, inheritsTrailing)
+            || !UsesQualifiedChildIndents(child.Patch, intermediateLeading ?? layout.Left, inheritsTrailing, hasSignedLeading)
             || !(line.Rule == WordLineSpacingRule.Exact
                 || (line is { Rule: WordLineSpacingRule.Auto, RoundedPercent: > 100 } or { Rule: WordLineSpacingRule.AtLeast })
                     && (inheritsTrailing || child.Patch.Paragraph.Right is not (null or 0)))
@@ -884,18 +885,19 @@ internal sealed class TextStyles : IDisposable
         hasWidowControlChildRequiringAuthoredContext |= RequiresAuthoredWidowContext(child, layout);
 
         static bool IsPairedSideIndentChild(TextStyleDefinition style)
-            => style is { Parent: not null, Patch.Paragraph: { Left: > 0 and { } left, Right: { } right } }
+            => style is { Parent: not null, Patch.Paragraph: { Left: not (null or 0) and { } left, Right: { } right } }
                 && style.Patch == WordStyleFormat.Empty with { Paragraph = new() { Left = left, Right = right } };
 
-        static bool UsesQualifiedChildIndents(WordStyleFormat patch, int? ownerLeft, bool inheritsTrailing)
+        static bool UsesQualifiedChildIndents(WordStyleFormat patch, int? ownerLeft, bool inheritsTrailing, bool hasSignedLeading)
         {
             var local = patch.Paragraph;
             var hasTrailing = inheritsTrailing || local.Right is not (null or 0);
-            var inheritsLeading = ownerLeft > 0 && local.Left is null && hasTrailing;
+            var inheritsLeading = (ownerLeft > 0 || hasSignedLeading) && local.Left is null && hasTrailing;
             var ownsFixedFirstLine = local is { FirstLine: { } first, AutomaticFirstLineIndent: false }
                 && hasTrailing
                 && (first >= 0 ? inheritsLeading : (local.Left ?? ownerLeft) is > 0 and { } left && first >= -left);
-            var hasContextualMargins = inheritsLeading && local is { Before: >= 0, After: >= 0, ContextualSpacing: not null };
+            var hasContextualMargins = ownerLeft > 0 && inheritsLeading
+                && local is { Before: >= 0, After: >= 0, ContextualSpacing: not null };
             return (ownerLeft is null || inheritsLeading)
                 && local.Right != 0 && patch == WordStyleFormat.Empty with
             {
@@ -989,7 +991,8 @@ internal sealed class TextStyles : IDisposable
             context.CancellationToken.ThrowIfCancellationRequested();
             if (item.ObservedWidowControlOwner is { } owner && (item == definition || item.Patch != WordStyleFormat.Empty))
             {
-                var useStyleIndents = item.Patch.Paragraph.Right is not null || ParagraphFormat(item).Paragraph.Left is > 0;
+                var useStyleIndents = item.Patch.Paragraph.Right is not null
+                    || ParagraphFormat(item).Paragraph.Left is not (null or 0);
                 if (useStyleIndents && SourceDefault.Paragraph is not
                     { Left: null, Right: null, FirstLine: null, Borders: null, Tabs: null, AutomaticFirstLineIndent: not true })
                 { return default; }
