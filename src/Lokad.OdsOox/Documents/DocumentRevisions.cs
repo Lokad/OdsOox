@@ -1207,16 +1207,19 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             }
             else if (reader.NodeType == XmlNodeType.Element)
             {
-                var tabOrBreak = reader.IsEmptyElement && (xml.Is(OdfPackage.Text, "tab") || xml.Is(OdfPackage.Text, "line-break"))
-                    && xml.FirstUnsupportedAttribute() is null;
+                if (!IsInlineSpace(xml) && !(reader.IsEmptyElement
+                    && (xml.Is(OdfPackage.Text, "tab") || xml.Is(OdfPackage.Text, "line-break"))
+                    && xml.FirstUnsupportedAttribute() is null))
+                { return InlineDeletionSupport.None; }
+                var control = reader.LocalName;
                 if (plainSegmentHasText)
                 {
-                    if (!tabOrBreak && !IsInlineSpace(xml)) { return InlineDeletionSupport.None; }
-                    pairStart = tabOrBreak ? reader.LocalName : null;
+                    pairStart = control;
                 }
                 else
                 {
-                    if (!tabOrBreak || pairStart is null || pairStart == reader.LocalName) { return InlineDeletionSupport.None; }
+                    if (pairStart is null || pairStart == control || pairStart != "line-break" && control != "line-break")
+                    { return InlineDeletionSupport.None; }
                     pairStart = null;
                 }
                 hasPlainControl = needsPlainTextAfterControl = true;

@@ -791,6 +791,35 @@ public sealed class DocumentDeletionTests
     }
 
     [Theory]
+    [InlineData(true, "first left\n   right")]
+    [InlineData(false, "first left   \nright")]
+    public async Task EarlierCellInsertionKeepsExplicitSpacesBesideManualBreak(bool indent, string restored)
+    {
+        const string spaces = " <text:s text:c='2'/>";
+        const string lineBreak = "<text:line-break/>";
+        var controls = indent ? lineBreak + spaces : spaces + lineBreak;
+        var deleted = $"<text:p><text:span text:style-name='Old'>first </text:span>left{controls}right</text:p>";
+        const string styles = """
+            <office:styles>
+              <style:style style:name="Old" style:family="text"><style:text-properties fo:color="#284ab0"/></style:style>
+            </office:styles>
+            """;
+        using var source = Package(Content(EarlierInsertionCellBody, StackedDeletion(deleted), null), "", styles);
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(source), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var deletion = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "del"));
+            Assert.Equal("Alice", Assert.Single(deletion.Ancestors(W + "ins")).Attribute(W + "author")?.Value);
+            var payload = deletion.Descendants().Where(node => node.Name == W + "delText" || node.Name == W + "br").ToArray();
+            Assert.Equal(restored, string.Concat(payload.Select(part => part.Name == W + "br" ? "\n" : part.Value)));
+            Assert.NotNull(payload[0].Parent?.Element(W + "rPr")?.Element(W + "rStyle"));
+            Assert.All(payload[1..], part => Assert.Null(part.Parent?.Element(W + "rPr")?.Element(W + "rStyle")));
+            Assert.All(payload.Where(part => part.Value.StartsWith(' ') || part.Value.EndsWith(' ')),
+                part => Assert.Equal("preserve", part.Attribute(XNamespace.Xml + "space")?.Value));
+        });
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task EarlierCellInsertionKeepsAdjacentPlainTabAndBreak(bool tabFirst)
@@ -822,6 +851,7 @@ public sealed class DocumentDeletionTests
     [InlineData("<text:span text:style-name='Old'>first</text:span>middle<text:line-break/>")]
     [InlineData("<text:span text:style-name='Old'>first</text:span>left<text:tab/><text:line-break/><text:tab/>right")]
     [InlineData("<text:span text:style-name='Old'>first</text:span>left<text:tab/><text:tab/>right")]
+    [InlineData("<text:span text:style-name='Old'>first</text:span>left<text:s/><text:tab/>right")]
     [InlineData("<text:span text:style-name='Old'>first<text:tab/></text:span>")]
     [InlineData("<text:span text:style-name='Old'>first<text:tab/><text:tab/>last</text:span>")]
     [InlineData("<text:span text:style-name='Old'>first</text:span><text:tab/><text:span text:style-name='Old'>last</text:span>")]
