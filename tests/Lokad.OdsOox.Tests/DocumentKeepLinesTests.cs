@@ -979,12 +979,12 @@ public sealed class DocumentKeepLinesTests
     public Task NamedWidowAndIndentOwnersKeepThreeIndependentBindings(
         string spacing, int trailing, int firstLine, bool plainIntermediate, bool mixedIntermediate)
         => AssertNamedWidowAndIndentOwners(spacing, trailing, firstLine, plainIntermediate, mixedIntermediate ? 10 : null,
-            ownerHasLeading: true, intermediateFirstLine: null, expectLiveIndents: null);
+            ownerHasLeading: true, intermediateFirstLine: null, expectLiveIndents: null, localLine: "", localLineValue: null);
 
     [Fact]
     public Task NamedWidowAndIndentOwnersKeepBothSidesWithoutARootIndent()
         => AssertNamedWidowAndIndentOwners("minimum", 9, -4, plainIntermediate: false, mixedLeading: 10, ownerHasLeading: false,
-            intermediateFirstLine: null, expectLiveIndents: null);
+            intermediateFirstLine: null, expectLiveIndents: null, localLine: "", localLineValue: null);
 
     [Theory]
     [InlineData(true, 5)]
@@ -994,7 +994,7 @@ public sealed class DocumentKeepLinesTests
     public Task NamedWidowOutdentRequiresAnIndentedFirstLine(
         bool ownerHasLeading, int firstLine)
         => AssertNamedWidowAndIndentOwners("minimum", 9, firstLine, plainIntermediate: false, mixedLeading: -6, ownerHasLeading,
-            intermediateFirstLine: null, expectLiveIndents: null);
+            intermediateFirstLine: null, expectLiveIndents: null, localLine: "", localLineValue: null);
 
     [Theory]
     [InlineData(true, "minimum", 12, 0, true)]
@@ -1006,10 +1006,22 @@ public sealed class DocumentKeepLinesTests
     public Task NamedWidowOutdentKeepsAZeroResetOfAPositiveParentFirstLine(
         bool ownerHasLeading, string spacing, int intermediateFirstLine, int firstLine, bool expectLiveIndents)
         => AssertNamedWidowAndIndentOwners(spacing, 9, firstLine, plainIntermediate: false, mixedLeading: -6,
-            ownerHasLeading, intermediateFirstLine, expectLiveIndents);
+            ownerHasLeading, intermediateFirstLine, expectLiveIndents, localLine: "", localLineValue: null);
+
+    [Theory]
+    [InlineData(true, "minimum", 36, true)]
+    [InlineData(false, "minimum", 36, true)]
+    [InlineData(true, "minimum", 28, false)]
+    [InlineData(true, "fixed", 36, false)]
+    public Task NamedWidowOutdentKeepsADistinctLocalMinimum(bool ownerHasLeading, string rule, int points, bool live)
+        => AssertNamedWidowAndIndentOwners("minimum", 9, 5, plainIntermediate: false, mixedLeading: -6,
+            ownerHasLeading, intermediateFirstLine: null, expectLiveIndents: live,
+            localLine: rule == "minimum" ? $"""style:line-height-at-least="{points}pt" """ : $"""fo:line-height="{points}pt" """,
+            localLineValue: points * 20);
 
     private static async Task AssertNamedWidowAndIndentOwners(string spacing, int trailing, int firstLine,
-        bool plainIntermediate, int? mixedLeading, bool ownerHasLeading, int? intermediateFirstLine, bool? expectLiveIndents)
+        bool plainIntermediate, int? mixedLeading, bool ownerHasLeading, int? intermediateFirstLine, bool? expectLiveIndents,
+        string localLine, int? localLineValue)
     {
         var ownerLeading = ownerHasLeading ? """fo:margin-left="12pt" """ : "";
         var line = spacing == "minimum"
@@ -1037,7 +1049,7 @@ public sealed class DocumentKeepLinesTests
             </style:style>
             {intermediate}
             <style:style style:name="Used" style:family="paragraph" style:parent-style-name="{parent}">
-              <style:paragraph-properties fo:keep-together="always" fo:text-indent="{firstLine}pt" style:auto-text-indent="false"/>
+              <style:paragraph-properties fo:keep-together="always" fo:text-indent="{firstLine}pt" style:auto-text-indent="false" {localLine}/>
             </style:style>
             <style:style style:name="Deep" style:family="paragraph" style:parent-style-name="Used">
               <style:paragraph-properties fo:line-height="80%"/>
@@ -1071,8 +1083,15 @@ public sealed class DocumentKeepLinesTests
         Assert.Equal(usesNamedIndents ? null : "1", Value(firstLineOwner, "widowControl"));
         Assert.Equal(usesNamedIndents ? null : "38", Size(firstLineOwner));
         var first = Paragraph(document, "first");
+        if (localLineValue is { } ownLine) { Assert.Equal(ownLine, (int?)firstLineOwner.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "line")); }
         if (usesNamedIndents)
         {
+            if (localLineValue is not null)
+            {
+                Assert.Equal("atLeast", (string?)firstLineOwner.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "lineRule"));
+                Assert.Null(Line(trailingOwner));
+                Assert.Null(Line(first));
+            }
             Assert.Null(Indent(first));
             Assert.Null(Value(first, "widowControl"));
             Assert.Null(Size(first.Elements(W + "r").Single()));

@@ -861,7 +861,7 @@ internal sealed class TextStyles : IDisposable
             }
             || (owner != parent && !hasSignedLeading && (intermediateLeading ?? layout.Left) is not > 0)
             || intermediateLeading is not null && line.Rule != WordLineSpacingRule.AtLeast
-            || !UsesQualifiedChildIndents(child.Patch, intermediateLeading ?? layout.Left, inheritsTrailing, hasSignedLeading)
+            || !UsesQualifiedChildIndents(child.Patch, intermediateLeading ?? layout.Left, inheritsTrailing, hasSignedLeading, line)
             || !(line.Rule == WordLineSpacingRule.Exact
                 || (line is { Rule: WordLineSpacingRule.Auto, RoundedPercent: > 100 } or { Rule: WordLineSpacingRule.AtLeast })
                     && (inheritsTrailing || child.Patch.Paragraph.Right is not (null or 0)))
@@ -902,7 +902,8 @@ internal sealed class TextStyles : IDisposable
             };
         }
 
-        static bool UsesQualifiedChildIndents(WordStyleFormat patch, int? ownerLeft, bool inheritsTrailing, bool hasSignedLeading)
+        static bool UsesQualifiedChildIndents(WordStyleFormat patch, int? ownerLeft, bool inheritsTrailing,
+            bool hasSignedLeading, WordLineSpacing ownerLine)
         {
             var local = patch.Paragraph;
             var hasTrailing = inheritsTrailing || local.Right is not (null or 0);
@@ -912,6 +913,10 @@ internal sealed class TextStyles : IDisposable
                 && (first >= 0 ? inheritsLeading : (local.Left ?? ownerLeft) is > 0 and { } left && first >= -left);
             var hasContextualMargins = ownerLeft > 0 && inheritsLeading
                 && local is { Before: >= 0, After: >= 0, ContextualSpacing: not null };
+            var ownsMinimum = hasSignedLeading && inheritsTrailing && local.FirstLine > 0
+                && ownerLine.Rule == WordLineSpacingRule.AtLeast
+                && local.LineSpacing is { Rule: WordLineSpacingRule.AtLeast, Value: > 0, HasCompetingLeading: false } minimum
+                && minimum.Value != ownerLine.Value;
             return (ownerLeft is null || inheritsLeading)
                 && local.Right != 0 && patch == WordStyleFormat.Empty with
             {
@@ -921,7 +926,8 @@ internal sealed class TextStyles : IDisposable
                     FirstLine = ownsFixedFirstLine ? local.FirstLine : null,
                     AutomaticFirstLineIndent = ownsFixedFirstLine ? false : null,
                     Before = hasContextualMargins ? local.Before : null, After = hasContextualMargins ? local.After : null,
-                    ContextualSpacing = hasContextualMargins ? local.ContextualSpacing : null
+                    ContextualSpacing = hasContextualMargins ? local.ContextualSpacing : null,
+                    LineSpacing = ownsMinimum ? local.LineSpacing : null
                 }
             };
         }
