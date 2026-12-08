@@ -719,10 +719,9 @@ In ordinary surviving notes, inline deletions keep bookmarks across plain text a
 separated named text-only spans. Repeated styles follow the same edits. Disjoint outer ranges need
 nonblank plain deleted text between them and beyond at least one edge. Each can enclose one strictly
 nested range if nonblank plain deleted text remains at both edges.
-A single outer range can enclose two or three separated inner ranges with nonblank plain deleted
-text before, between and after them. It can also enclose one chain of strictly nested ranges.
-The innermost range can contain two or more strictly separated ranges. Each enclosing range needs
-nonblank plain deleted text at both edges, and sibling ranges need it between them.
+A single outer range can enclose two or three separated leaf ranges. It can also enclose
+one or more strictly nested branches. Each branch ends in at least two strictly separated
+leaf ranges. Enclosing ranges need nonblank plain deleted text at both edges and between siblings.
 A sole edge range can include plain text around one named span if nonblank plain deleted text
 remains beyond the opposite edge. Acceptance removes the ranges. Rejection restores them.
 

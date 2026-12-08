@@ -2563,6 +2563,99 @@ public sealed class DocumentDeletionTests
         });
     }
 
+    [Theory]
+    [InlineData("footnote", "1", 2, "separated", true)]
+    [InlineData("endnote", "i", 12, "separated", true)]
+    [InlineData("footnote", "1", 2, "touching", false)]
+    [InlineData("endnote", "i", 2, "styled-separator", false)]
+    [InlineData("footnote", "1", 2, "mixed-first", false)]
+    [InlineData("endnote", "i", 2, "mixed-last", false)]
+    [InlineData("endnote", "i", 2, "one-leaf", false)]
+    public async Task StandaloneNoteDeletionRetainsSeparatedSiblingBookmarkBranches(
+        string kind, string citation, int branchCount, string profile, bool qualifies)
+    {
+        const string firstText = "scarlet leaf";
+        const string secondText = "azure leaf";
+        var markup = new string[branchCount];
+        var branchText = new string[branchCount];
+        var bridgeText = new string?[branchCount];
+        var ranges = 1;
+        for (var index = 0; index < branchCount; index++)
+        {
+            if (index == 0 && profile == "mixed-first" || index == branchCount - 1 && profile == "mixed-last")
+            {
+                branchText[index] = "direct sibling";
+                markup[index] = BookmarkRange("Branch" + index, branchText[index]);
+                ranges++;
+                continue;
+            }
+            var children = BookmarkRange("First" + index, "<text:span text:style-name='Red'>scarlet</text:span> leaf");
+            var childText = firstText;
+            ranges += 2;
+            if (index != branchCount - 1 || profile != "one-leaf")
+            {
+                children += " between " + BookmarkRange("Second" + index, "<text:span text:style-name='Blue'>azure</text:span> leaf");
+                childText += " between " + secondText;
+                ranges++;
+            }
+            if (index % 2 != 0)
+            {
+                childText = "Bridge " + childText + " return.";
+                children = BookmarkRange("Bridge" + index, "Bridge " + children + " return.");
+                bridgeText[index] = childText;
+                ranges++;
+            }
+            branchText[index] = "Lead " + childText + " close.";
+            markup[index] = BookmarkRange("Branch" + index, "Lead " + children + " close.");
+        }
+        var separator = profile == "touching" ? "" : " then ";
+        var sourceSeparator = profile == "styled-separator" ? "<text:span text:style-name='Green'> then </text:span>" : separator;
+        var outerText = "prefix " + string.Join(separator, branchText) + " suffix";
+        var historical = "<text:p>Cut " + BookmarkRange("Outer", "prefix " + string.Join(sourceSeparator, markup) + " suffix") + " end.</text:p>";
+        if (!qualifies)
+        {
+            using var strict = StandaloneNoteBookmarkSource(kind, citation, SpacedDeletionAnchor, historical);
+            await AssertStandaloneNoteBookmarkRefusal(strict);
+        }
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var source = StandaloneNoteBookmarkSource(kind, citation, SpacedDeletionAnchor, historical);
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(source,
+            qualifies ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var note = Read(zip, "word/" + kind + "s.xml");
+            AssertStandaloneNoteDeletionText(note, "Cut " + outerText + " end.");
+            if (!qualifies)
+            {
+                AssertStandaloneNoteBookmarkOmission(note, sink, 2 * ranges);
+                return;
+            }
+            Assert.Empty(sink.Diagnostics);
+            var deletion = Assert.Single(note.Descendants(W + "del"));
+            var marks = deletion.Elements().Where(x => x.Name == W + "bookmarkStart" || x.Name == W + "bookmarkEnd").ToArray();
+            Assert.Equal(2 * ranges, marks.Length);
+            Assert.Equal(ranges, marks.Where(x => x.Name == W + "bookmarkStart").Select(NoteDeletionBookmarkId).Distinct().Count());
+            AssertNoteDeletionBookmarkRange(marks[0], marks[^1], "Outer", outerText);
+            var position = 1;
+            for (var index = 0; index < branchCount; index++)
+            {
+                var branchStart = position++;
+                var bridge = bridgeText[index];
+                var childStart = position;
+                if (bridge is not null) { childStart++; }
+                AssertNoteDeletionBookmarkRange(marks[childStart], marks[childStart + 1], "First" + index, firstText);
+                AssertNoteDeletionBookmarkRange(marks[childStart + 2], marks[childStart + 3], "Second" + index, secondText);
+                if (bridge is not null)
+                {
+                    AssertNoteDeletionBookmarkRange(marks[position], marks[childStart + 4], "Bridge" + index, bridge);
+                    childStart++;
+                }
+                AssertNoteDeletionBookmarkRange(marks[branchStart], marks[childStart + 4], "Branch" + index, branchText[index]);
+                position = childStart + 5;
+            }
+        });
+    }
+
     private static string NoteDeletionBookmarkId(XElement element) => Assert.IsType<XAttribute>(element.Attribute(W + "id")).Value;
 
     private static void AssertNoteDeletionBookmarkRange(XElement start, XElement end, string name, string text)
