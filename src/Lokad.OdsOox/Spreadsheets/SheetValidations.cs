@@ -335,9 +335,13 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             }
             finally { context.Cell = previous; }
         }
-        string? groupedTemporalWarning = condition.UseLaterRowDate1904 && recipientTemporal is not null
-            ? "Excel can reject logical TRUE and stored errors that Calc accepts in this DATE validation when the bounds include the first day of the 1904 date system."
-            : null;
+        string? groupedTemporalWarning = null;
+        if (condition.UseLaterRowDate1904 && recipientTemporal is not null)
+        {
+            groupedTemporalWarning = condition.Operator == "notBetween"
+                ? "Excel can reject stored errors that Calc accepts outside this DATE interval, and can accept logical TRUE that Calc rejects when the bounds include the first day of the 1904 date system."
+                : "Excel can reject logical TRUE and stored errors that Calc accepts in this DATE validation when the bounds include the first day of the 1904 date system.";
+        }
         var groupedTemporal = directTime ?? fixedTimeInterval ?? recipientTemporal?.SortedBounds ?? mixedAxisTime
             ?? (recipientTemporal is null && automaticCalculation && !sameSideDateConflict && condition.GroupedTemporalOrigin is not null
                 ? definitions.GroupedTemporalBounds(condition, range, sheet, blankBound, out groupedTemporalWarning) : null);

@@ -1675,11 +1675,13 @@ authored order. Other adjacent 1904 `notBetween` profiles can accept in-range
 values in Excel when their bounds reverse. Default-calendar 0, 59, 60 and 61
 stay numeric.
 
-With loss permission, one blank-denied 1904 DATE inclusion cell can pair a
-fixed foreign endpoint with a relative endpoint one row below and two columns
-right. Both authored endpoint orders stay editable through copies, renames
-and axis inserts. Excel can reject logical TRUE and stored errors that Calc
-accepts when the interval includes the first day of the 1904 calendar.
+With loss permission, one blank-denied 1904 DATE inclusion or exclusion
+cell can pair a fixed foreign endpoint with a relative endpoint one row
+below and two columns right. Both authored endpoint orders stay editable
+through copies, renames and axis inserts. At the 1904 calendar origin,
+Excel can reject logical TRUE and stored errors that Calc accepts for
+inclusion, or accept logical TRUE that Calc rejects for exclusion. Excel
+can also reject stored errors that Calc accepts outside an exclusion.
 A competing bound row-offset DATE declaration keeps the ordinary mapping.
 
 Absolute local singleton DATE and TIME comparisons keep the blank flag through

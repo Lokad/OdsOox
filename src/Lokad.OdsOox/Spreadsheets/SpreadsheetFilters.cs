@@ -134,7 +134,8 @@ internal sealed class SpreadsheetFilters(bool calcProducer, IMemoryBudget budget
             else { context.Grow(dateValidationNamesReservation, bytes); }
             // Only a blank-denied interval with both reference shapes can use the singleton proof.
             var possibleSingleton = reader.GetAttribute("allow-empty-cell", Table)?.Trim() is "false" or "0"
-                && condition.Contains("cell-content-is-between", StringComparison.Ordinal)
+                && (condition.Contains("cell-content-is-between", StringComparison.Ordinal)
+                    || condition.Contains("cell-content-is-not-between", StringComparison.Ordinal))
                 && condition.Contains("[.", StringComparison.Ordinal) && condition.Contains("[$", StringComparison.Ordinal);
             var use = possibleSingleton ? DateValidationUse.PossibleSingleton : DateValidationUse.Unused;
             (dateValidationCellReferences ??= new(StringComparer.Ordinal)).Add(name, use);

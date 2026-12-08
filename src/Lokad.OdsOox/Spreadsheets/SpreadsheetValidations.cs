@@ -317,7 +317,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             && earlierOrigin.Row + earlier.Row > 0
             && earlierOrigin.Column + earlier.Column is >= 1 and <= SheetGeometry.MaxColumns
             && !string.Equals(lowerOwner ?? upperOwner, earlierOrigin.Sheet, StringComparison.OrdinalIgnoreCase);
-        var laterForeignDate = date1904 && calcA1 && !allowEmpty && op == "between"
+        var laterForeignDate = date1904 && calcA1 && !allowEmpty && (op is "between" or "notBetween")
             && localOrigin is { Row: > 1, Column: > 1 } laterOrigin && laterOrigin.Row < SheetGeometry.MaxRows
             && laterOrigin.Column + 2 <= SheetGeometry.MaxColumns
             && relativeBound is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: 1, Column: 2 } }
