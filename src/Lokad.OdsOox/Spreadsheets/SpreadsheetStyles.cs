@@ -130,6 +130,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private bool reportedNamedNumberPictureInheritance;
     private bool reportedNamedPaintPictureInheritance;
     private bool reportedNamedFillInheritance;
+    private bool reportedNamedLeftBorderBoundary;
     private bool reportedNamedNumberScriptFonts;
     private bool reportedPartialNamedNumberFont;
     private readonly IMemoryReservation reservation;
@@ -478,7 +479,9 @@ internal sealed class SpreadsheetStyles : IDisposable
         if (!HasLocalBorder(child)) { return false; }
         if (!QualifiedNamedHorizontalBorders(child))
         {
-            return owner.Bottom == InitialBorder.Bottom || !QualifiedNamedRightBorderChild(child);
+            // The left-only addition uses a distinct local horizontal pair.
+            return owner.Bottom == InitialBorder.Bottom || !QualifiedNamedSideBorderChild(child)
+                || child.Right == InitialBorder.Right && child.Top == owner.Top && child.Bottom == owner.Bottom;
         }
         // XLSX applies both edges as one format. A child can add a bottom edge with a distinct top.
         // Clearing an active owner edge or matching the whole owner border loses the distinction.
@@ -494,7 +497,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         if (ownerPaint == NamedPaint.OwnerFill)
         { return child == (allowed with { Fill = child.Fill }); }
         return child == allowed || QualifiedNamedHorizontalBorders(child) && child == BorderPatch(allowed, child)
-            || QualifiedNamedRightBorderChild(child);
+            || QualifiedNamedSideBorderChild(child);
     }
 
     private static bool HasLocalBorder(StylePatch patch)
@@ -506,11 +509,15 @@ internal sealed class SpreadsheetStyles : IDisposable
             && patch.Left == InitialBorder.Left && patch.Right == InitialBorder.Right
             && (patch.Bottom == InitialBorder.Bottom || patch.Bottom is { Style: "thin", Color: not null });
 
-    private static bool QualifiedNamedRightBorderChild(StylePatch patch)
-        => patch.Right is { Style: "thin", Color: not null } && patch.Bottom is { Style: "thin", Color: not null }
-            && (patch.Left == InitialBorder.Left || patch.Left is { Style: "thin", Color: not null })
+    private static bool QualifiedNamedSideBorderChild(StylePatch patch)
+    {
+        var thinLeft = patch.Left is { Style: "thin", Color: not null };
+        var thinRight = patch.Right is { Style: "thin", Color: not null };
+        return (thinLeft || thinRight) && (thinLeft || patch.Left == InitialBorder.Left)
+            && (thinRight || patch.Right == InitialBorder.Right) && patch.Bottom is { Style: "thin", Color: not null }
             && QualifiedNamedHorizontalBorders(patch with { Left = InitialBorder.Left, Right = InitialBorder.Right })
             && patch == BorderPatch(Empty with { DataStyle = patch.DataStyle }, patch);
+    }
 
     private static StylePatch BorderPatch(StylePatch basis, StylePatch local)
         => basis with { Top = local.Top, Left = local.Left, Right = local.Right, Bottom = local.Bottom };
@@ -624,6 +631,8 @@ internal sealed class SpreadsheetStyles : IDisposable
                     namedPaint = NamedPaint.Qualified;
                     if (ownerPaint == NamedPaint.OwnerFill ? local.Fill is null : !HasLocalBorder(local)) { namedPaint |= ownerPaint; }
                     if (local.DataStyle is null) { namedPaint |= NamedPaint.OwnerPicture; }
+                    if (ownerPaint == NamedPaint.OwnerBorder && local.Left is { Style: "thin", Color: not null }
+                        && local.Right == InitialBorder.Right) { namedPaint |= NamedPaint.LocalLeftBorder; }
                 }
             }
         }
@@ -674,6 +683,11 @@ internal sealed class SpreadsheetStyles : IDisposable
                 {
                     context.Unsupported("The named cell number picture follows the editable style in Excel, but Calc saves it as a direct cell picture and later named picture edits do not update the cell.");
                     reportedNamedPaintPictureInheritance = true;
+                }
+                if ((binding.NamedPaint & NamedPaint.LocalLeftBorder) != 0 && !reportedNamedLeftBorderBoundary)
+                {
+                    context.Unsupported("The XLSX keeps the local right edge clear. Calc can display an added named right border after it saves and reopens the edited ODS.");
+                    reportedNamedLeftBorderBoundary = true;
                 }
                 return InternFormat(formats.Values[named] with
                 {
@@ -1320,7 +1334,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private enum NamedNumberFont { None, Direct, Partial, LocalAppearance, LocalPicture, LocalScalarPicture, LocalBox, InheritedPicture }
 
     [Flags]
-    private enum NamedPaint { None = 0, Qualified = 1, OwnerFill = 2, OwnerPicture = 4, OwnerBorder = 8 }
+    private enum NamedPaint { None = 0, Qualified = 1, OwnerFill = 2, OwnerPicture = 4, OwnerBorder = 8, LocalLeftBorder = 16 }
 
     private sealed record CellBinding(StylePatch Declared, int Format, int? NamedBase, StyleKey? Conditional,
         NamedNumberFont NamedNumberFont, NamedPaint NamedPaint);

@@ -1419,6 +1419,11 @@ public sealed class SpreadsheetStyleTests
     public Task CalcNamedThinBorderPairKeepsAdditiveRightStroke(string ownerBottom, string? childBottom, bool live)
         => AssertNamedBorderAndPicture("0.74pt solid #337399", ownerBottom, childBottom, ("none", "none"), ("none", "0.74pt solid #a04780"), "Grouped", live);
 
+    [Fact]
+    public Task CalcNamedThinBorderPairKeepsAdditiveLeftStroke()
+        => AssertNamedBorderAndPicture("0.74pt solid #4c8a57", "0.74pt solid #8e4b31", "0.74pt solid #b58363",
+            ("none", "none"), ("0.74pt solid #345d2b", "none"), "Grouped", live: true);
+
     [Theory]
     [InlineData("none", "none", "0.74pt solid #345d2b", "0.74pt solid #a04780", true)]
     [InlineData("none", "none", "0.74pt solid #345d2b", "none", false)]
@@ -1480,13 +1485,19 @@ public sealed class SpreadsheetStyleTests
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
         await SpreadsheetFormulaTests.Validate(output);
-        Assert.Equal(live ? 2 : 1, sink.Diagnostics.Count);
+        var leftBoundary = live && childSides is (not "none", "none");
+        Assert.Equal(leftBoundary ? 3 : live ? 2 : 1, sink.Diagnostics.Count);
         if (live)
         {
             Assert.Contains("Calc saves it as a direct cell picture", sink.Diagnostics[0].Message);
-            Assert.Equal("G1", sink.Diagnostics[1].Cell);
+            Assert.Equal("G1", sink.Diagnostics[^1].Cell);
         }
-        Assert.Contains("later edits to the named cell style's number picture", sink.Diagnostics[live ? 1 : 0].Message);
+        if (leftBoundary)
+        {
+            Assert.Contains("added named right border", sink.Diagnostics[1].Message);
+            Assert.Equal("B1", sink.Diagnostics[1].Cell);
+        }
+        Assert.Contains("later edits to the named cell style's number picture", sink.Diagnostics[^1].Message);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var styles = Read(zip, "xl/styles.xml");
         var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();

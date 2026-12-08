@@ -253,6 +253,9 @@ retain current display and live Western font with loss permission.
   must differ from the owner. A child can add a colored thin bottom edge with a distinct
   thin top when the owner has only a thin top. When the owner sets top and bottom borders, a
   complete local pair can add a colored thin right edge or both thin side edges.
+  A distinct horizontal pair can also add only a thin left edge. The XLSX keeps the
+  right edge clear. Calc can display a subsequently added named right edge after it
+  saves and reopens the edited ODS.
   The child can combine the local picture with either appearance. At least one such
   child is required. Partial or clear local borders, identical whole borders, equal or
   clear local fills, equal pictures
