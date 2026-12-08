@@ -480,11 +480,12 @@ internal sealed class SpreadsheetStyles : IDisposable
         {
             return owner.Bottom == InitialBorder.Bottom || !QualifiedNamedRightBorderChild(child);
         }
-        // XLSX applies both edges as one format. A distinct pair can have one shared color,
-        // but a partial override would freeze the other edge and an identical format can collapse.
+        // XLSX applies both edges as one format. A child can add a bottom edge with a distinct top.
+        // Clearing an active owner edge or matching the whole owner border loses the distinction.
         var ownerHasBottom = owner.Bottom != InitialBorder.Bottom;
         var childHasBottom = child.Bottom != InitialBorder.Bottom;
-        return ownerHasBottom != childHasBottom || child.Top == owner.Top && child.Bottom == owner.Bottom;
+        return ownerHasBottom != childHasBottom ? ownerHasBottom || child.Top == owner.Top
+            : child.Top == owner.Top && child.Bottom == owner.Bottom;
     }
 
     private static bool IsNamedPaintChild(StylePatch child, NamedPaint ownerPaint)

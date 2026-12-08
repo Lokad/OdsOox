@@ -253,7 +253,8 @@ retain current display and live Western font with loss permission.
   colored thin top border, or colored thin top and bottom borders. Other edges must be
   cleared. A direct automatic child can hold a different supported picture, a distinct
   opaque fill or a whole border with the same active edges. At least one active edge color
-  must differ from the owner. When the owner sets only top and bottom borders, a
+  must differ from the owner. A child can add a colored thin bottom edge with a distinct
+  thin top when the owner has only a thin top. When the owner sets top and bottom borders, a
   complete local pair can add a colored thin right edge or both thin side edges.
   The child can combine the local picture with either appearance. At least one such
   child is required. Partial or clear local borders, identical whole borders, equal or

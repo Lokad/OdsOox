@@ -1391,6 +1391,13 @@ public sealed class SpreadsheetStyleTests
         => AssertNamedBorderAndPicture(childBorder, "none", "none", ("none", "none"), ("none", "none"), localPicture, live);
 
     [Theory]
+    [InlineData("0.74pt solid #4c8a57", true)]
+    [InlineData("0.74pt solid #337399", false)]
+    [InlineData("none", false)]
+    public Task CalcNamedTopBorderKeepsDistinctLocalTopWithAdditiveBottom(string childTop, bool live)
+        => AssertNamedBorderAndPicture(childTop, "none", "0.74pt solid #b58363", ("none", "none"), ("none", "none"), "Grouped", live);
+
+    [Theory]
     [InlineData("0.74pt solid #b58363", true)]
     [InlineData(null, false)]
     [InlineData("none", false)]
