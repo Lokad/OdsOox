@@ -88,11 +88,13 @@ internal sealed partial class OpenFormula
         { return null; }
 
         var ordered = ReadLiveOrderedCriterion(call, 1);
-        (string Input, string Reference, string Text) criterion;
+        (string Input, string? Reference, string Text) criterion;
         if (ordered is { } orderedCriterion)
         { criterion = (orderedCriterion.Input, orderedCriterion.Reference, orderedCriterion.Text); }
         else if (IsDirectLocalCriteriaArea(call.Arguments[0]) && ReadBareNumericCriterion(call, 1, allowQualified: true) is { } numeric)
         { criterion = (numeric.Input, numeric.Reference, numeric.Input); }
+        else if (ReadExplicitNumericCriterion(call) is { } literal)
+        { criterion = (literal, null, literal); }
         else { return null; }
 
         var height = criteria.Last.Row - criteria.First.Row + 1;
@@ -124,10 +126,12 @@ internal sealed partial class OpenFormula
         var valueReference = $"AND(ISREF({range}),ISREF({anchor}))";
         var result = $"IF({CalcRegexAvailable},{native},{GuardCriteriaReference(valueReference, excel)})";
         var input = criterion.Input;
-        var expression = GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF(ISERROR({input}),{input},{result})");
+        var checkedInput = $"IF(ISERROR({input}),{input},{result})";
+        var expression = criterion.Reference is { } reference
+            ? GuardCriteriaReference($"ISREF({reference})", checkedInput) : result;
         if (expression.Length > MaxFormulaLength - CriteriaExcelSaveLengthAllowance || !FitsNesting(expression)) { return null; }
         arrayFormula = true;
-        var comparison = ordered is not null ? "ordered" : "numeric equality";
+        var comparison = ordered is not null ? "ordered" : criterion.Reference is null ? "explicit localized numeric equality" : "numeric equality";
         context.Unsupported($"The XLSX {call.Name} retains its live {comparison} criterion and top-left value projection. Excel can retain #REF! after a deleted reference where Calc reports Err:504 on reopen.");
         return expression;
     }
@@ -176,11 +180,14 @@ internal sealed partial class OpenFormula
         { return null; }
         if (!IsForwardCriteriaArea(bounds)) { return null; }
 
-        if (ReadBareNumericCriterion(call, 1, allowQualified: true) is not { } criterion) { return null; }
+        var live = ReadBareNumericCriterion(call, 1, allowQualified: true);
+        var input = live?.Input ?? ReadExplicitNumericCriterion(call);
+        if (input is null || live is null
+            && (long)(bounds.Last.Row - bounds.First.Row + 1) * (bounds.Last.Column - bounds.First.Column + 1) > SheetGeometry.MaxRows)
+        { return null; }
 
-        // Passing N(cell) as a number ignores text in the range. Concatenating
-        // an equals sign makes Calc match the number's rendered spelling too.
-        var input = criterion.Input;
+        // A numeric criterion ignores text. Concatenating an equals sign
+        // makes Calc match the number's rendered spelling too.
         var native = NativeCall(call.Name, [range, input]);
         var references = $"ISREF({range})";
         var calc = $"IF(ISERROR({input}),{input},{GuardCriteriaReference(references, native)})";
@@ -196,35 +203,55 @@ internal sealed partial class OpenFormula
             return SkipBlankCriteriaCell(position, match);
         });
         var excel = scope.Finish($"IF(ISERROR({number}),{number},{GuardCriteriaReference(references, mapped)})", logical: false, out _);
-        var expression = GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF({CalcRegexAvailable},{calc},{excel})");
+        var result = $"IF({CalcRegexAvailable},{calc},{excel})";
+        var expression = live is { } criterion
+            ? GuardCriteriaReference($"ISREF({criterion.Reference})", result)
+            : GuardCriteriaReference(references, $"IF(ROWS({range})*COLUMNS({range})<={Dimension(SheetGeometry.MaxRows)},{result},#VALUE!)");
         if (expression.Length > MaxFormulaLength || !FitsNesting(expression)) { return null; }
         arrayFormula = true;
+        if (live is null)
+        {
+            context.Unsupported("The XLSX COUNTIF retains its explicit localized numeric equality criterion. An area with more than 1,048,576 positions after an edit returns #VALUE!.");
+        }
         return expression;
     }
 
     private string? TryCompileImplicitNumericEqualityReduction(MappedCall call, string range, FormulaArea bounds)
     {
         if (call.Name is not ("SUMIF" or "AVERAGEIF") || call.Arguments.Count != 2 || !IsCalcWorksheetFormula()
-            || !IsDirectLocalCriteriaArea(call.Arguments[0]) || !IsForwardCriteriaArea(bounds)
-            || (long)(bounds.Last.Row - bounds.First.Row + 1) * (bounds.Last.Column - bounds.First.Column + 1) > SheetGeometry.MaxRows
-            || ReadBareNumericCriterion(call, 1, allowQualified: true) is not { } criterion)
+            || !IsForwardCriteriaArea(bounds)
+            || (long)(bounds.Last.Row - bounds.First.Row + 1) * (bounds.Last.Column - bounds.First.Column + 1) > SheetGeometry.MaxRows)
+        { return null; }
+
+        var literal = ReadExplicitNumericCriterion(call);
+        var live = IsDirectLocalCriteriaArea(call.Arguments[0]) ? ReadBareNumericCriterion(call, 1, allowQualified: true) : null;
+        var input = live?.Input ?? literal;
+        if (input is null || literal is not null
+            && (DirectCriteriaArea(call.Arguments[0]) is not { } area || !SameWorksheet(area)))
         { return null; }
 
         var scope = new LetScope("_xlpm.numeric.", nested: false);
         const string selected = "_xlpm.val";
-        BindSelectedCriteriaArea(scope, range, selected, BindBareNumericSelection(scope, range, criterion.Input), bindCoordinates: true);
+        BindSelectedCriteriaArea(scope, range, selected, BindBareNumericSelection(scope, range, input), bindCoordinates: true);
         var reduced = CompensatedNumericReduction(selected, "_xlpm.a", average: call.Name == "AVERAGEIF", columnVector: true);
         var withinSheetBound = $"ROWS({range})*COLUMNS({range})<={Dimension(SheetGeometry.MaxRows)}";
         var folded = scope.Finish(reduced, logical: false, out _);
         var excel = $"IF({withinSheetBound},{folded},#VALUE!)";
-        var native = NativeCall(call.Name, [range, criterion.Input]);
+        var native = NativeCall(call.Name, [range, input]);
         var result = $"IF({CalcRegexAvailable},{native},{GuardCriteriaReference($"ISREF({range})", excel)})";
-        var expression = GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF(ISERROR({criterion.Input}),{criterion.Input},{result})");
+        var expression = live is { } criterion
+            ? GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF(ISERROR({input}),{input},{result})") : result;
         if (expression.Length > MaxFormulaLength - CriteriaExcelSaveLengthAllowance || !FitsNesting(expression)) { return null; }
         arrayFormula = true;
-        context.Unsupported($"The XLSX {call.Name} retains its live numeric equality criterion. Excel can retain #REF! after a deleted range where Calc reopens with Err:504. An area with more than 1,048,576 positions after an edit returns #VALUE!.");
+        var equality = literal is null ? "numeric equality" : "explicit localized numeric equality";
+        context.Unsupported($"The XLSX {call.Name} retains its live {equality} criterion. Excel can retain #REF! after a deleted range where Calc reopens with Err:504. An area with more than 1,048,576 positions after an edit returns #VALUE!.");
         return expression;
     }
+
+    private string? ReadExplicitNumericCriterion(MappedCall call)
+        => call.ExplicitDecimalCriterion is not null
+            && ReadOrderedCriteriaLiteral(call, call.Arguments[1], allowQuoted: true) is { ExplicitDecimal: true } literal
+            ? literal.Number : null;
 
     private static Func<string, string> BindBareNumericSelection(LetScope scope, string range, string input)
     {

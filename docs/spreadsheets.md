@@ -536,6 +536,11 @@ Excel uses Microsoft 365 regex functions for these parsers.
 | `NUMBERVALUE` | Editable text and separators, with Calc rules for omitted separators, pre-decimal grouping, XML whitespace and trailing percentages. Excel uses text functions and can give zero for subnormals, `#VALUE!` or 15-digit rounding for large values. |
 | `DATEVALUE`, `TIMEVALUE` | Scalar dates, clocks and date-times, with editor-local spellings. `DATEVALUE` requires the default epoch and applies the two-digit year window to short numeric and month-name dates. `TIMEVALUE` requires default date settings. |
 
+Complete Calc `NUMBERVALUE` calls use Excel's native scalar for [qualified localized
+grouping](#criteria-and-lookup-formulas) with literal input and separators.
+Qualified negative-zero literals retain their cache with loss permission. Excel
+recalculates them as positive zero. Other forms use the general conversion above.
+
 `FIXED` supports grouping and `DOLLAR` uses local currency and an en-US leading
 minus. Both use editor separators and floor editable scalar precision in −15 to 15.
 The default is two places. Explicit empty `DOLLAR` precision gives zero.
@@ -1132,7 +1137,11 @@ a signed decimal of up to 15 ASCII digits. Grouped integers and decimals use thr
 groups after the leading one to three digits. Explicit grouped criteria also accept
 a space, no-break space, narrow no-break space, straight or curly apostrophe, or
 Arabic thousands separator. The Arabic decimal separator pairs with the Arabic
-thousands separator. These profiles still use ASCII digits.
+thousands separator. These profiles still use ASCII digits. With loss permission, the same localized grouped literals stay live in standalone
+`COUNTIF`, `SUMIF` and `AVERAGEIF` over bounded direct areas, including a direct value anchor
+for `SUMIF` or `AVERAGEIF`.
+Deleting the projected value anchor gives Excel `#REF!`. Calc can calculate using the
+shifted anchor before reopening with `Err:504`.
 
 With a numeric or qualified quoted literal and one or two ordered thresholds, unequal
 bounded direct multi-cell areas recover when they align, including wildcard edits and

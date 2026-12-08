@@ -5,12 +5,12 @@ internal sealed partial class OpenFormula
     private const string NumberValueBindingPrefix = "_xlpm.nv.";
     internal const string CalcRegexAvailable = "IFERROR(_xlfn.ORG.LIBREOFFICE.REGEX(\"0\",\"0\",\"x\")=\"x\",FALSE())";
 
-    private string? CompileNumberValue(MappedCall call)
+    private string? CompileNumberValue(MappedCall call, bool wholeCell)
     {
         var arity = call.Arguments.Count;
         if (arity is < 1 or > 3 || arity == 1 && call.Arguments[0] is var first && first.Start == first.End) { Invalid(); }
         if (!ScalarArguments(call)) { return null; }
-        if (TryCompileExplicitDecimalCriterion(call) is { } criterion) { return criterion; }
+        if (TryCompileExplicitDecimal(call, wholeCell) is { } criterion) { return criterion; }
 
         // Each call can participate in a shared LET scope with a sibling expression.
         var scope = new LetScope(CalendarPrefix(call, NumberValueBindingPrefix, nested: true), nested: true);
@@ -63,11 +63,13 @@ internal sealed partial class OpenFormula
         static string Native(string value) => $"_xlfn.NUMBERVALUE({value},\".\",\",\")";
     }
 
-    private string? TryCompileExplicitDecimalCriterion(MappedCall call)
+    private string? TryCompileExplicitDecimal(MappedCall call, bool wholeCell)
     {
-        if (!IsCalcWorksheetFormula() || InnermostMappedCall() is not
-            { Name: "COUNTIFS" or "SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs } consumer
-            || !IsOrderedCriterionPosition(consumer) || call.Arguments is not [var input, var point, var group])
+        if (!IsCalcWorksheetFormula() || call.Arguments is not [var input, var point, var group])
+        { return null; }
+
+        var consumer = InnermostMappedCall();
+        if (!wholeCell && (consumer is null || !IsCriteriaFunction(consumer.Name) || !IsOrderedCriterionPosition(consumer)))
         { return null; }
 
         var separator = LiteralToken(point);
@@ -79,13 +81,15 @@ internal sealed partial class OpenFormula
         var decimalPoint = separator[1];
         var groupCharacter = grouping[1];
         var content = text.AsSpan(1, text.Length - 2);
+        if (!IsBoundedExplicitDecimal(content, decimalPoint, groupCharacter)) { return null; }
         var grouped = content.Contains(groupCharacter);
-        var standardSeparators = decimalPoint is '.' or ',' && groupCharacter is '.' or ',' && decimalPoint != groupCharacter;
-        if (!standardSeparators && (!grouped || !IsLocalizedGrouping(decimalPoint, groupCharacter))
-            || !IsBoundedExplicitDecimal(content, decimalPoint, groupCharacter))
-        { return null; }
+        var localized = grouped && IsLocalizedGrouping(decimalPoint, groupCharacter);
+        var standard = decimalPoint is '.' or ',' && groupCharacter is '.' or ',' && decimalPoint != groupCharacter;
+        if (!localized && (!standard || consumer is null || !IsMultipleCriteria(consumer.Name))) { return null; }
 
-        consumer.ExplicitDecimalCriterion = (call.Opening, grouped);
+        if (wholeCell && content[0] == '-' && content.IndexOfAnyInRange('1', '9') < 0)
+        { context.Unsupported("Excel recalculates this localized NUMBERVALUE negative zero as positive zero."); }
+        if (consumer is not null) { consumer.ExplicitDecimalCriterion = (call.Opening, grouped); }
         return FutureCall(call.Name, [text, separator, grouping]);
 
         string? LiteralToken((int Start, int End) argument)

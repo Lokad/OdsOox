@@ -1071,6 +1071,73 @@ public sealed class SpreadsheetFormulaTests
     }
 
     [Theory]
+    [InlineData("1\u00a0234,50", ",", "\u00a0", true)]
+    [InlineData("+001 234,50", ",", " ", true)]
+    [InlineData("-1\u202f234,50", ",", "\u202f", true)]
+    [InlineData("1'234.50", ".", "'", true)]
+    [InlineData("1\u2019234.50", ".", "\u2019", true)]
+    [InlineData("1\u066c234\u066b50", "\u066b", "\u066c", true)]
+    [InlineData("123\u202f456\u202f789\u202f012,345", ",", "\u202f", true)]
+    [InlineData("1234,50", ",", "\u202f", false)]
+    [InlineData("12\u202f34,50", ",", "\u202f", false)]
+    [InlineData("1\u00a0234,50", ",", "\u202f", false)]
+    [InlineData("1,234.50", ".", ",", false)]
+    [InlineData("1\u202f234,5\u202f0", ",", "\u202f", false)]
+    [InlineData("\u0661\u066c\u0662\u0663\u0664\u066b\u0665\u0660", "\u066b", "\u066c", false)]
+    public async Task CalcNumberValueKeepsBoundedLocalizedLiteralInNativeScalar(
+        string text, string point, string group, bool direct)
+    {
+        var source = $"""of:=NUMBERVALUE("{text}";"{point}";"{group}")""";
+        using var input = Input(Cell(source, "float", "1234.5"), "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = await Convert(input);
+        await Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Empty(formula.Attributes());
+        Assert.Equal("1234.5", cell.Element(S + "v")?.Value);
+        if (direct)
+        {
+            Assert.Equal($"""_xlfn.NUMBERVALUE("{text}","{point}","{group}")""", formula.Value);
+        }
+        else
+        {
+            Assert.Contains("_xlfn.REGEXTEST(", formula.Value, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task CalcLocalizedNumberValueReportsNegativeZeroRecalculation()
+    {
+        const string number = "-0\u202f000,00";
+        const string grouping = "\u202f";
+        using var input = Input(Cell($"""of:=NUMBERVALUE("{number}";",";"{grouping}")""", "float", "-0"), "");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var partial = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            input, partial, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, budget.Current);
+        var diagnostic = Assert.Single(strict.Diagnostics);
+        Assert.Equal("Excel recalculates this localized NUMBERVALUE negative zero as positive zero.", diagnostic.Message);
+
+        input.Position = 0;
+        using var output = new MemoryStream();
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Equal(diagnostic with { Severity = ConversionDiagnosticSeverity.Warning }, Assert.Single(lossy.Diagnostics));
+        Assert.Equal(0, budget.Current);
+        await Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Cells(zip));
+        Assert.Equal($"""_xlfn.NUMBERVALUE("{number}",",","{grouping}")""", cell.Element(S + "f")?.Value);
+        Assert.Equal("-0", cell.Element(S + "v")?.Value);
+    }
+
+    [Theory]
     [InlineData("TIMEVALUE([.B2])", "B2")]
     [InlineData("SUM(TIMEVALUE([.B2]);TIMEVALUE([.B3]))", "B2,B3")]
     [InlineData("TIMEVALUE([.B2])+TIMEVALUE([.B3])", "B2,B3")]

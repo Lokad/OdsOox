@@ -466,6 +466,36 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("COUNTIF", false)]
+    [InlineData("SUMIF", false)]
+    [InlineData("SUMIF", true)]
+    [InlineData("AVERAGEIF", false)]
+    [InlineData("AVERAGEIF", true)]
+    public async Task CalcKeepsExplicitLocalizedNumericCriterionLiveAcrossDirectAreas(string name, bool values)
+    {
+        var criterion = "NUMBERVALUE(\"1\u202f234,50\";\",\";\"\u202f\")";
+        var source = $"of:={name}(['Keys'.A2:.C3];{criterion}{(values ? ";['Values'.F2]" : "")})";
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(source, "float", "99"), "", "Keys", "Values");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("99", cell.Element(S + "v")?.Value);
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.Contains("_xlfn.NUMBERVALUE(\"1\u202f234,50\",\",\",\"\u202f\")", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("ISBLANK(INDEX(", formula.Value, StringComparison.Ordinal);
+        if (values) { Assert.Contains("OFFSET('Values'!F2,", formula.Value, StringComparison.Ordinal); }
+        Assert.Contains("explicit localized numeric equality", Assert.Single(sink.Diagnostics).Message);
+    }
+
+    [Theory]
     [InlineData("literal", "", "=", true)]
     [InlineData("literal", "<>", "<>", true)]
     [InlineData("wildcard", "**", "<>", true)]

@@ -421,7 +421,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "CLEAN" => CompileClean(call),
                         "DOLLAR" or "FIXED" => CompileDecimalFormat(call),
                         "TEXT" => CompileTextPicture(call),
-                        "NUMBERVALUE" => CompileNumberValue(call),
+                        "NUMBERVALUE" => CompileNumberValue(call, frame.Opening == 0 && source.AsSpan(position + 1).TrimStart().IsEmpty),
                         AuthoredLet => CompileAuthoredLet(call, source.AsSpan(position + 1)),
                         "N" when InAuthoredLet() => CompileAuthoredLetNumber(call),
                         "ERROR.TYPE" or "N" or "T" => CompileNativeScalar(call, 1, call.Name),
