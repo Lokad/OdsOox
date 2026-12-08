@@ -1169,17 +1169,24 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         var hasPlainText = false;
         var hasPlainNode = false;
         var hasBreakOrSpace = false;
+        var hasPlainControl = false;
+        var plainSegmentHasText = false;
+        var needsPlainTextAfterControl = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
             {
-                if (hasPlainNode && !hasPlainText || !hasSpan && !hasPlainText) { return InlineDeletionSupport.None; }
+                if (needsPlainTextAfterControl || hasPlainControl && !hasSpan
+                    || hasPlainNode && !hasPlainText || !hasSpan && !hasPlainText)
+                { return InlineDeletionSupport.None; }
                 return hasSpan && (hasPlainText || hasBreakOrSpace)
                     ? InlineDeletionSupport.CellHistoryWithNamedPaint : InlineDeletionSupport.Supported;
             }
             if (reader.Depth != depth + 1) { return InlineDeletionSupport.None; }
             if (IsNamedTextSpan(xml))
             {
+                if (needsPlainTextAfterControl) { return InlineDeletionSupport.None; }
+                plainSegmentHasText = false;
                 var spanDepth = reader.Depth;
                 if (!await xml.ReadAsync().ConfigureAwait(false)) { return InlineDeletionSupport.None; }
                 var span = await ReadDeletedTextBodyAsync(xml, spanDepth, allowInteriorCellControls: true).ConfigureAwait(false);
@@ -1190,9 +1197,21 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             else if (IsHistoryText(reader.NodeType))
             {
                 hasPlainNode = true;
-                if (!hasPlainText) { hasPlainText = await ReadNonWhitespaceAsync(xml).ConfigureAwait(false); }
+                if (!plainSegmentHasText && await ReadNonWhitespaceAsync(xml).ConfigureAwait(false))
+                {
+                    hasPlainText = plainSegmentHasText = true;
+                    needsPlainTextAfterControl = false;
+                }
             }
-            else if (reader.NodeType == XmlNodeType.Element) { return InlineDeletionSupport.None; }
+            else if (reader.NodeType == XmlNodeType.Element)
+            {
+                if (!plainSegmentHasText || !reader.IsEmptyElement
+                    || !(xml.Is(OdfPackage.Text, "tab") || xml.Is(OdfPackage.Text, "line-break"))
+                    || xml.FirstUnsupportedAttribute() is not null)
+                { return InlineDeletionSupport.None; }
+                hasPlainControl = needsPlainTextAfterControl = true;
+                plainSegmentHasText = false;
+            }
         }
         return InlineDeletionSupport.None;
     }

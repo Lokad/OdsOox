@@ -722,7 +722,52 @@ public sealed class DocumentDeletionTests
         });
     }
 
+    [Fact]
+    public async Task EarlierCellInsertionKeepsPlainInteriorControlsBetweenNamedFragments()
+    {
+        const string deleted = """
+            <text:p><text:span text:style-name="First">first </text:span>left<text:tab/>middle<text:line-break/>right <text:span text:style-name="Last">last</text:span></text:p>
+            """;
+        const string styles = """
+            <office:styles>
+              <style:style style:name="First" style:family="text"><style:text-properties fo:color="#284ab0"/></style:style>
+              <style:style style:name="Last" style:family="text"><style:text-properties fo:color="#246145"/></style:style>
+            </office:styles>
+            """;
+        using var source = Package(Content(EarlierInsertionCellBody, StackedDeletion(deleted), null), "", styles);
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(source), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var cells = Read(zip, "word/document.xml").Descendants(W + "tc").ToArray();
+            Assert.Equal(2, cells.Length);
+            var deletion = Assert.Single(cells[0].Descendants(W + "del"));
+            Assert.Equal("Zoë 🧮", deletion.Attribute(W + "author")?.Value);
+            Assert.Equal("Alice", Assert.Single(deletion.Ancestors(W + "ins")).Attribute(W + "author")?.Value);
+            var payload = deletion.Descendants()
+                .Where(node => node.Name == W + "delText" || node.Name == W + "tab" || node.Name == W + "br").ToArray();
+            Assert.Equal(new[] { "first ", "left", "tab", "middle", "br", "right ", "last" },
+                payload.Select(node => node.Name == W + "delText" ? node.Value : node.Name.LocalName));
+            var stylesPart = Read(zip, "word/styles.xml");
+            AssertNamedColor(payload[0], "284AB0");
+            AssertNamedColor(payload[^1], "246145");
+            Assert.All(payload[1..^1], node => Assert.Null(node.Parent?.Element(W + "rPr")?.Element(W + "rStyle")));
+            Assert.Equal("untouched", Assert.Single(cells[1].Descendants(W + "t")).Value);
+
+            void AssertNamedColor(XElement text, string expected)
+            {
+                var run = Assert.IsType<XElement>(text.Parent?.Element(W + "rPr"));
+                var styleId = Assert.IsType<XElement>(run.Element(W + "rStyle")).Attribute(W + "val")?.Value;
+                var style = Assert.Single(stylesPart.Descendants(W + "style"), s => s.Attribute(W + "styleId")?.Value == styleId);
+                Assert.Equal(expected, style.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val")?.Value);
+                Assert.Null(run.Element(W + "color"));
+            }
+        });
+    }
+
     [Theory]
+    [InlineData("<text:tab/>first<text:span text:style-name='Old'>last</text:span>")]
+    [InlineData("<text:span text:style-name='Old'>first</text:span>middle<text:line-break/>")]
+    [InlineData("<text:span text:style-name='Old'>first</text:span>left<text:tab/><text:line-break/>right")]
     [InlineData("<text:span text:style-name='Old'>first<text:tab/></text:span>")]
     [InlineData("<text:span text:style-name='Old'>first<text:tab/><text:tab/>last</text:span>")]
     [InlineData("<text:span text:style-name='Old'>first</text:span><text:tab/><text:span text:style-name='Old'>last</text:span>")]
