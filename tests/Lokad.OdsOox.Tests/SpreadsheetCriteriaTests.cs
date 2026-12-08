@@ -681,6 +681,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
 
     [Theory]
     [InlineData("SUMIFS", "G5", 0, "$A$2:.$A$2", "$D$2", "C3", "20*")]
+    [InlineData("SUMIFS", "G5", 1, "$A$2:.$A$2", "$D$2:.$D$2", "$C$3:.$C$3", "20*")]
+    [InlineData("AVERAGEIFS", "G5", 1, "$A$2:.$A$2", "$D$2:.$D$2", "$C$3:.$C$3", "20*")]
     [InlineData("AVERAGEIFS", "G5", 2, "$A$2", "D2", "$C$3", "20*")]
     [InlineData("COM.MICROSOFT.MINIFS", "$G$5:.G5", 1, "$A$2", "D$2:.D2", "$C$3", "20*")]
     [InlineData("COM.MICROSOFT.MAXIFS", "G5", 1, "$A$2:.$A$2", "$D$2", "C3:.$C$3", "20*")]
@@ -779,6 +781,15 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
             ? upper switch { "C3:.C3" => "C3", "$C$3:.$C$3" => "$C$3", _ => upper.Replace(":.", ":", StringComparison.Ordinal) }
             : upper.Replace(":.", ":", StringComparison.Ordinal);
         Assert.Contains(translatedUpperRange, translated.Value);
+        if (oneCellProjection && function is ("SUMIFS" or "AVERAGEIFS"))
+        {
+            Assert.Contains($"IF(ISREF({translatedUpperRange}),", translated.Value);
+            if (singletonTextRange is not null)
+            {
+                Assert.DoesNotContain($"ROWS({textRange})", translated.Value);
+                Assert.DoesNotContain($"COLUMNS({textRange})", translated.Value);
+            }
+        }
         if (lower is "$D$2:.D2" or "D2:.$D$2")
         {
             Assert.Contains(lower.Replace(":.", ":", StringComparison.Ordinal), translated.Value);

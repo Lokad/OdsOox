@@ -1278,6 +1278,7 @@ internal sealed partial class OpenFormula
         // The compensated sum and average also need room for Excel's saved
         // spelling after the worksheet owners have been renamed.
         var compactTextNumeric = typedText is not null && call.Name is ("SUMIFS" or "AVERAGEIFS");
+        var compactReferenceChecks = compactTextNumeric && typedText is { Bounds: var textBounds } && IsSingleCell(textBounds);
         // Use the short invalid number to retain Calc's Err:502 alongside
         // Excel's #VALUE! even when deletion selects the other branch.
         var shapeError = compactTextNumeric ? """VALUE("x")""" : """VALUE("range size")""";
@@ -1296,9 +1297,11 @@ internal sealed partial class OpenFormula
             secondRange = PartialTextCompanionRange(secondArgument, literal.Index == 2 ? secondArea : thirdArea);
             if (valueArea is { } selectedValues) { values = PartialTextCompanionRange(call.Arguments[0], selectedValues); }
         }
-        var stableTextWithResizingCompanion = typedText is { } stableText && CanCollapsePartialTextArea(stableText.Bounds)
-            && (CanResizeSingleton(firstArea) || CanResizeSingleton(secondArea) || CanResizeSingleton(thirdArea)
-                || valueArea is { } value && CanResizeSingleton(value));
+        // A collapsed text reference stays one cell after copies and structural edits.
+        // Reuse that invariant to avoid repeating the text owner in long sums and averages.
+        var compactSingletonShape = typedText is { } stableText && CanCollapsePartialTextArea(stableText.Bounds)
+            && (compactTextNumeric || CanResizeSingleton(firstArea) || CanResizeSingleton(secondArea)
+                || CanResizeSingleton(thirdArea) || valueArea is { } value && CanResizeSingleton(value));
         var binding = 0;
         var firstInput = Name();
         var secondInput = Name();
@@ -1311,7 +1314,7 @@ internal sealed partial class OpenFormula
         var data = count ? left : checkCriteriaBeforeValues ? Name() : outer.Bind("values", values);
         var rows = outer.Bind("rows", $"ROWS({left})");
         var columns = outer.Bind("columns", $"COLUMNS({left})");
-        var textShape = bareText || stableTextWithResizingCompanion ? $"{rows}=1,{columns}=1" : SameShape(exact);
+        var textShape = bareText || compactSingletonShape ? $"{rows}=1,{columns}=1" : SameShape(exact);
         var size = $"{SameShape(right)},{textShape},{rows}*{columns}<={Dimension(SheetGeometry.MaxRows)}";
         if (!count && !checkCriteriaBeforeValues) { size += $",{SameShape(data)}"; }
 
@@ -1367,7 +1370,7 @@ internal sealed partial class OpenFormula
         {
             // An extent difference between the last two criteria precedes the
             // first threshold. A missing literal range leaves threshold errors visible.
-            var laterSize = stableTextWithResizingCompanion
+            var laterSize = compactSingletonShape
                 ? MatchSingletonSize()
                 : bareText ? $"AND(ROWS({secondRange})=1,COLUMNS({secondRange})=1)"
                 : $"AND(ROWS({secondRange})=ROWS({literal.Range}),COLUMNS({secondRange})=COLUMNS({literal.Range}))";
@@ -1457,7 +1460,14 @@ internal sealed partial class OpenFormula
                 $"IF(ISERROR({criterion.Input}),{criterion.Input},{expression})");
 
         string GuardReference(string test, string value)
-            => compactTextNumeric ? $"IF(IFERROR({test},0),{value},{ReferenceErrorFormula})" : GuardCriteriaReference(test, value);
+        {
+            if (!compactTextNumeric) { return GuardCriteriaReference(test, value); }
+
+            // These predicates contain only scalar ISREF tests. Even a deleted
+            // reference yields false, so this path needs no extra error wrapper.
+            var predicate = compactReferenceChecks ? test : $"IFERROR({test},0)";
+            return $"IF({predicate},{value},{ReferenceErrorFormula})";
+        }
     }
 
     // Matching endpoint anchors keep one cell when copied. Retain both endpoints
