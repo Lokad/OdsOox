@@ -2493,7 +2493,7 @@ public sealed class DocumentDeletionTests
     [InlineData("footnote", "1", 3, "touching", false)]
     [InlineData("endnote", "i", 4, "crossing-parents", false)]
     [InlineData("footnote", "1", 4, "styled-deep-margin", false)]
-    [InlineData("footnote", "1", 4, "branch-after", false)]
+    [InlineData("footnote", "1", 4, "branch-after", true)]
     [InlineData("endnote", "i", 4, "one-leaf", false)]
     public async Task StandaloneNoteDeletionRetainsADeepChainWithSeparatedBookmarkSiblings(
         string kind, string citation, int depth, string profile, bool qualifies)
@@ -2545,21 +2545,24 @@ public sealed class DocumentDeletionTests
             AssertStandaloneNoteDeletionText(note, expectedText);
             if (!qualifies)
             {
-                var count = depth + (profile == "one-leaf" ? 1 : profile == "branch-after" ? 3 : 2);
+                var count = depth + (profile == "one-leaf" ? 1 : 2);
                 AssertStandaloneNoteBookmarkOmission(note, sink, 2 * count);
                 return;
             }
             Assert.Empty(sink.Diagnostics);
             var deletion = Assert.Single(note.Descendants(W + "del"));
             var marks = deletion.Elements().Where(x => x.Name == W + "bookmarkStart" || x.Name == W + "bookmarkEnd").ToArray();
-            Assert.Equal(2 * (depth + 2), marks.Length);
-            Assert.Equal(depth + 2, marks.Where(x => x.Name == W + "bookmarkStart").Select(NoteDeletionBookmarkId).Distinct().Count());
+            var branchAfter = profile == "branch-after";
+            var ranges = depth + (branchAfter ? 3 : 2);
+            Assert.Equal(2 * ranges, marks.Length);
+            Assert.Equal(ranges, marks.Where(x => x.Name == W + "bookmarkStart").Select(NoteDeletionBookmarkId).Distinct().Count());
             for (var level = 0; level < depth; level++)
             {
-                AssertNoteDeletionBookmarkRange(marks[level], marks[^(level + 1)], "Container" + level, enclosingText[level]);
+                AssertNoteDeletionBookmarkRange(marks[level], marks[^(level + (branchAfter && level > 1 ? 3 : 1))], "Container" + level, enclosingText[level]);
             }
             AssertNoteDeletionBookmarkRange(marks[depth], marks[depth + 1], "First", firstText);
             AssertNoteDeletionBookmarkRange(marks[depth + 2], marks[depth + 3], "Second", secondText);
+            if (branchAfter) { AssertNoteDeletionBookmarkRange(marks[^4], marks[^3], "Side", "nearby"); }
         });
     }
 
@@ -2574,11 +2577,16 @@ public sealed class DocumentDeletionTests
     [InlineData("footnote", "1", 9, "early-branch", true)]
     [InlineData("footnote", "1", 2, "mixed-styled-separator", false)]
     [InlineData("endnote", "i", 2, "one-leaf", false)]
+    [InlineData("footnote", "1", 3, "deep-mixed-first", true)]
+    [InlineData("endnote", "i", 3, "deep-mixed-last", true)]
+    [InlineData("footnote", "1", 3, "deep-touching", false)]
+    [InlineData("endnote", "i", 3, "deep-styled-separator", false)]
     public async Task StandaloneNoteDeletionRetainsSeparatedSiblingBookmarkBranches(
         string kind, string citation, int branchCount, string profile, bool qualifies)
     {
         const string firstText = "scarlet leaf";
         const string secondText = "azure leaf";
+        var deep = profile.StartsWith("deep-", StringComparison.Ordinal);
         var markup = new string[branchCount];
         var branchText = new string[branchCount];
         var bridgeText = new string?[branchCount];
@@ -2588,8 +2596,8 @@ public sealed class DocumentDeletionTests
         {
             leaves[index] = profile switch
             {
-                "mixed-first" or "mixed-styled-separator" => index == 0,
-                "mixed-last" => index == branchCount - 1,
+                "mixed-first" or "mixed-styled-separator" or "deep-mixed-first" or "deep-touching" => index == 0,
+                "mixed-last" or "deep-mixed-last" or "deep-styled-separator" => index == branchCount - 1,
                 "late-branch" => index < branchCount - 1,
                 "early-branch" => index > 0,
                 _ => false
@@ -2620,10 +2628,19 @@ public sealed class DocumentDeletionTests
             branchText[index] = "Lead " + childText + " close.";
             markup[index] = BookmarkRange("Branch" + index, "Lead " + children + " close.");
         }
-        var separator = profile == "touching" ? "" : " then ";
-        var sourceSeparator = profile is "styled-separator" or "mixed-styled-separator" ? "<text:span text:style-name='Green'> then </text:span>" : separator;
-        var outerText = "prefix " + string.Join(separator, branchText) + " suffix";
-        var historical = "<text:p>Cut " + BookmarkRange("Outer", "prefix " + string.Join(sourceSeparator, markup) + " suffix") + " end.</text:p>";
+        var separator = profile is "touching" or "deep-touching" ? "" : " then ";
+        var sourceSeparator = profile is "styled-separator" or "mixed-styled-separator" or "deep-styled-separator"
+            ? "<text:span text:style-name='Green'> then </text:span>" : separator;
+        var siblingText = string.Join(separator, branchText);
+        var siblings = string.Join(sourceSeparator, markup);
+        if (deep)
+        {
+            siblingText = "inner " + siblingText + " return.";
+            siblings = BookmarkRange("Intermediate", "inner " + siblings + " return.");
+            ranges++;
+        }
+        var outerText = "prefix " + siblingText + " suffix";
+        var historical = "<text:p>Cut " + BookmarkRange("Outer", "prefix " + siblings + " suffix") + " end.</text:p>";
         if (!qualifies)
         {
             using var strict = StandaloneNoteBookmarkSource(kind, citation, SpacedDeletionAnchor, historical);
@@ -2648,7 +2665,8 @@ public sealed class DocumentDeletionTests
             Assert.Equal(2 * ranges, marks.Length);
             Assert.Equal(ranges, marks.Where(x => x.Name == W + "bookmarkStart").Select(NoteDeletionBookmarkId).Distinct().Count());
             AssertNoteDeletionBookmarkRange(marks[0], marks[^1], "Outer", outerText);
-            var position = 1;
+            if (deep) { AssertNoteDeletionBookmarkRange(marks[1], marks[^2], "Intermediate", siblingText); }
+            var position = deep ? 2 : 1;
             for (var index = 0; index < branchCount; index++)
             {
                 var branchStart = position++;

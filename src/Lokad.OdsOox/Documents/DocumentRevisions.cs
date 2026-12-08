@@ -1178,18 +1178,12 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         if (reader.IsEmptyElement) { return false; }
         var depth = reader.Depth;
         DocumentBookmark? range = null;
-        DocumentBookmark? nestedRange = null;
-        DocumentBookmark? grandchild = null;
+        DocumentBookmark? active = null;
         const int maximumLeafRanges = 3;
-        const int minimumGrandchildren = 2;
         var hasNestedRange = false;
         var hasDeepBranch = false;
-        var innerRanges = 0;
-        var grandchildren = 0;
-        var firstDeepParent = -1;
-        var deepParent = -1;
-        var closingDeepBranch = false;
-        var plainBeforeFirstInner = false;
+        var sawInnerRange = false;
+        var lastOuterChildCount = 0;
         var hasSpanSinceBookmark = false;
         var hasClosedRange = false;
         var hasMultipleRanges = false;
@@ -1212,7 +1206,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             if (reader.Depth != depth + 1) { return false; }
             if (IsHistoryText(reader.NodeType))
             {
-                if (range is not null && innerRanges != 0)
+                if (range is not null && sawInnerRange)
                 {
                     if (!text) { text = await ReadNonWhitespaceAsync(xml).ConfigureAwait(false); }
                 }
@@ -1235,89 +1229,50 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                 {
                     if (xml.Is(OdfPackage.Text, "bookmark-start"))
                     {
-                        if (nestedRange is not null)
-                        {
-                            // A deep branch is one chain of containers with siblings at its innermost level.
-                            if (hasClosedRange || !plainBeforeFirstInner || !text || hasSpanSinceBookmark
-                                || closingDeepBranch)
-                            { return false; }
-                            if (grandchild is not null)
-                            {
-                                // Consecutive source-order IDs let the closing markers match the chain without a stack.
-                                if (grandchildren != 1 || bookmark.Id - 1 != grandchild.Id) { return false; }
-                                deepParent = grandchild.Id;
-                                if (firstDeepParent < 0) { firstDeepParent = deepParent; }
-                            }
-                            else if (grandchildren < minimumGrandchildren) { grandchildren++; }
-                            grandchild = bookmark;
-                        }
-                        else if (range is not null)
+                        if (bookmark.DeletedParentId != (active?.Id ?? -1)) { return false; }
+                        if (active is not null)
                         {
                             if (!leadingText || !text) { return false; }
-                            if (innerRanges != 0)
-                            {
-                                // Siblings need a single outer range and plain margins and separators.
-                                if (hasClosedRange || !plainBeforeFirstInner || hasSpanSinceBookmark)
-                                { return false; }
-                            }
-                            else { plainBeforeFirstInner = !hasSpanSinceBookmark; }
-                            nestedRange = bookmark;
-                            hasNestedRange = true;
-                            // Defer the leaf-only limit until we know whether the outer group contains a deep branch.
-                            if (innerRanges <= maximumLeafRanges) { innerRanges++; }
-                            grandchildren = 0;
-                            firstDeepParent = -1;
-                            closingDeepBranch = false;
+                            var requiresPlainMargin = !ReferenceEquals(active, range) || active.DeletedChildRanges > 1
+                                || bookmark.DeletedChildRanges != 0;
+                            if (requiresPlainMargin && (hasClosedRange || hasSpanSinceBookmark)) { return false; }
+                            // A lone child below the outer range must itself enclose a branch.
+                            if (!ReferenceEquals(active, range) && active.DeletedChildRanges == 1 && bookmark.DeletedChildRanges == 0)
+                            { return false; }
+                            hasNestedRange = sawInnerRange = true;
+                            hasDeepBranch |= !ReferenceEquals(active, range);
                         }
                         else
                         {
                             if (hasClosedRange)
                             {
-                                if (!text || requiresOneEdge || innerRanges > 1 || hasDeepBranch) { return false; }
+                                if (!text || requiresOneEdge || lastOuterChildCount > 1 || hasDeepBranch) { return false; }
                                 hasMultipleRanges = true;
                             }
                             else { leadingText = text; }
                             range = bookmark;
-                            innerRanges = 0;
-                            hasDeepBranch = false;
+                            sawInnerRange = hasDeepBranch = false;
                             hasSpan = hasMultipleSpans = plainBeforeSpan = plainAfterSpan = blankAfterSpan = false;
                         }
+                        active = bookmark;
                     }
                     else if (text && xml.Is(OdfPackage.Text, "bookmark-end"))
                     {
-                        if (grandchild is not null)
+                        if (!ReferenceEquals(active, bookmark)) { return false; }
+                        if (ReferenceEquals(active, range))
                         {
-                            if (grandchild != bookmark) { return false; }
-                            grandchild = null;
-                        }
-                        else if (deepParent >= 0)
-                        {
-                            if (bookmark.Id != deepParent || grandchildren < minimumGrandchildren || hasSpanSinceBookmark)
-                            { return false; }
-                            closingDeepBranch = true;
-                            deepParent = deepParent == firstDeepParent ? -1 : deepParent - 1;
-                        }
-                        else if (nestedRange is not null)
-                        {
-                            if (nestedRange != bookmark) { return false; }
-                            if (grandchildren != 0)
-                            {
-                                if (grandchildren < minimumGrandchildren || hasSpanSinceBookmark) { return false; }
-                                hasDeepBranch = true;
-                            }
-                            nestedRange = null;
-                        }
-                        else
-                        {
-                            if (range != bookmark || !hasMultipleSpans && blankAfterSpan
-                                || innerRanges > maximumLeafRanges && !hasDeepBranch
-                                || (innerRanges > 1 || hasDeepBranch) && hasSpanSinceBookmark)
+                            if (!hasMultipleSpans && blankAfterSpan
+                                || bookmark.DeletedChildRanges > maximumLeafRanges && !hasDeepBranch
+                                || (bookmark.DeletedChildRanges > 1 || hasDeepBranch) && hasSpanSinceBookmark)
                             { return false; }
                             requiresOneEdge = !hasMultipleSpans && (plainBeforeSpan || plainAfterSpan);
                             if ((hasMultipleRanges || hasNestedRange) && requiresOneEdge) { return false; }
+                            lastOuterChildCount = bookmark.DeletedChildRanges;
                             range = null;
                             hasClosedRange = true;
                         }
+                        else if (bookmark.DeletedChildRanges != 0 && hasSpanSinceBookmark) { return false; }
+                        active = links.DeletedBookmarkParent(bookmark);
                     }
                     else { return false; }
                     text = hasSpanSinceBookmark = false;

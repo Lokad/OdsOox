@@ -14,6 +14,8 @@ internal sealed record DocumentBookmark(string Name, int Id, bool Range)
 {
     public int SourceStory { get; init; }
     public XmlSourcePosition? DeletedParagraph { get; init; }
+    public int DeletedParentId { get; init; } = -1;
+    public int DeletedChildRanges { get; set; }
     public string NativeName { get; set; } = "";
     public bool Eligible { get; set; }
     public bool Closed { get; set; }
@@ -98,6 +100,7 @@ internal sealed class DocumentLinks : IDisposable
         var declarationsDepth = -1;
         XmlSourcePosition deletedParagraph = default;
         var openDeletedRanges = 0;
+        DocumentBookmark? activeDeletedRange = null;
         var deletedBookmarks = 0;
         var hasDeletedGetters = false;
         var plainDeletion = false;
@@ -362,6 +365,7 @@ internal sealed class DocumentLinks : IDisposable
                     {
                         deletedParagraph = xml.ParagraphPosition;
                         openDeletedRanges = 0;
+                        activeDeletedRange = null;
                         deletedBookmarks = 0;
                         hasDeletedGetters = false;
                         plainDeletion = true;
@@ -536,7 +540,12 @@ internal sealed class DocumentLinks : IDisposable
                         entry.Eligible &= eligible;
                         if (historical)
                         {
-                            if (entry.DeletedParagraph == deletedParagraph) { openDeletedRanges--; }
+                            if (entry.DeletedParagraph == deletedParagraph)
+                            {
+                                openDeletedRanges--;
+                                // Other historical grammars can consume crossing ranges. Record only the intact ancestry here.
+                                activeDeletedRange = ReferenceEquals(entry, activeDeletedRange) ? DeletedBookmarkParent(entry) : null;
+                            }
                             else { plainDeletion = false; styledDeletedBookmark = default; }
                         }
                     }
@@ -547,14 +556,20 @@ internal sealed class DocumentLinks : IDisposable
                         var entry = new DocumentBookmark(name, ordered.Count, range)
                         {
                             Eligible = eligible, Closed = !range, SourceStory = sourceStory,
-                            DeletedParagraph = historical ? deletedParagraph : null
+                            DeletedParagraph = historical ? deletedParagraph : null,
+                            DeletedParentId = historical && range && activeDeletedRange is not null ? activeDeletedRange.Id : -1
                         };
                         if (!bookmarks.TryAdd(name, entry)) { context.Invalid("A source bookmark name is duplicated."); }
                         ordered.Add(entry);
                         if (historical)
                         {
                             deletedBookmarks++;
-                            if (range) { openDeletedRanges++; }
+                            if (range)
+                            {
+                                openDeletedRanges++;
+                                if (activeDeletedRange is not null) { activeDeletedRange.DeletedChildRanges++; }
+                                activeDeletedRange = entry;
+                            }
                         }
                     }
                 }
@@ -962,6 +977,9 @@ internal sealed class DocumentLinks : IDisposable
     public DocumentBookmark? DeletedBookmark(XmlPart xml)
         => deletedBookmarkParagraphs.ContainsKey(xml.ParagraphPosition) && bookmarks.TryGetValue(Name(xml), out var bookmark)
             && bookmark.DeletedParagraph == xml.ParagraphPosition ? bookmark : null;
+
+    public DocumentBookmark? DeletedBookmarkParent(DocumentBookmark bookmark)
+        => bookmark.DeletedParentId >= 0 ? ordered[bookmark.DeletedParentId] : null;
 
     public DocumentBookmark? Section(XmlPart xml, bool suppress)
     {
