@@ -592,6 +592,8 @@ internal sealed class SpreadsheetStyles : IDisposable
                         && IsQualifiedFixedDecimal(formats.Values[format].NumberFormat))
                     { namedNumberFont = NamedNumberFont.InheritedPicture; }
                 }
+                else if (!owner.Font.HasScriptProfiles && HasLocalBoxWithAppearance(local))
+                { namedNumberFont = NamedNumberFont.LocalBox; }
                 else if (HasLocalNumberAppearance(local, Empty, !owner.Font.HasScriptProfiles))
                 { namedNumberFont = NamedNumberFont.LocalAppearance; }
                 else if (local.DataStyle is { } picture)
@@ -684,6 +686,11 @@ internal sealed class SpreadsheetStyles : IDisposable
         var number = formats.Values[format].NumberFormat;
         var declared = binding.Declared.Font;
         if (arithmeticFormula && declared.HasScriptProfiles) { return format; }
+        if (binding.NamedNumberFont == NamedNumberFont.LocalBox)
+        {
+            return kind == CellKind.Number && !arithmeticFormula && format == binding.Format
+                && (number is null || IsQualifiedFixedDecimal(number)) ? UseNamedFont(basis, format) : format;
+        }
         if (binding.NamedNumberFont == NamedNumberFont.LocalScalarPicture)
         {
             var matches = (kind, number?.Kind) is (CellKind.Percentage, NumberFormatKind.Percentage)
@@ -786,6 +793,15 @@ internal sealed class SpreadsheetStyles : IDisposable
         }
         return HasLocalFillAndAlignment(local, allowed);
     }
+
+    private static bool HasLocalBoxWithAppearance(StylePatch local)
+        => local is
+        {
+            Top: { Style: "thin", Color: not null }, Bottom: { Style: "thin", Color: not null },
+            Left: { Style: "thin", Color: not null }, Right: { Style: "thin", Color: not null },
+            Fill: not (null or "none"), Horizontal: "center", ValueTypeAlignment: false,
+        }
+        && HasLocalFillAndAlignment(local, BorderPatch(Empty with { DataStyle = local.DataStyle }, local));
 
     private static bool HasLocalFillAndAlignment(StylePatch local, StylePatch allowed) =>
         local.Fill != "none" && (local.Fill is not null || local.Horizontal is not null)
@@ -1299,7 +1315,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         public bool HasIndependentPaintChild { get; set; }
     }
 
-    private enum NamedNumberFont { None, Direct, Partial, LocalAppearance, LocalPicture, LocalScalarPicture, InheritedPicture }
+    private enum NamedNumberFont { None, Direct, Partial, LocalAppearance, LocalPicture, LocalScalarPicture, LocalBox, InheritedPicture }
 
     [Flags]
     private enum NamedPaint { None = 0, Qualified = 1, OwnerFill = 2, OwnerPicture = 4, OwnerBorder = 8 }

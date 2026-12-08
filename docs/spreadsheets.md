@@ -246,7 +246,9 @@ retain current display and live Western font with loss permission.
   keep the font live beside local opaque fill, fixed centered alignment and a colored thin
   top border, alone or combined. A font-only owner also allows either local two-decimal
   picture with that optional appearance. Thin top borders require cleared side and bottom
-  edges. Local properties stay independently editable. A literal percentage can also keep
+  edges. For literal General or supported fixed-decimal numbers, a complete four-sided thin
+  box can accompany local opaque fill and fixed centering under a Western-only font owner.
+  Local properties stay independently editable. A literal percentage can also keep
   its local en-US `0.00%` picture while following a complete Western-only owner. A literal USD
   amount can keep the grouped en-US dollar-and-cents picture when it is the only local style change.
 - **Named fill or border.** With loss permission, literal numbers can follow a complete

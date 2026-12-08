@@ -898,6 +898,98 @@ public sealed class SpreadsheetStyleTests
     }
 
     [Fact]
+    public async Task CalcLocalThinBoxKeepsNamedFontAndDirectAppearance()
+    {
+        const string sides = """
+            fo:border-left="0.74pt solid #345d2b" fo:border-right="0.74pt solid #a04780"
+            fo:border-bottom="0.74pt solid #8e4b31"
+            """;
+        const string top = """fo:border-top="0.74pt solid #337399" """;
+        const string paint = """
+            fo:background-color="#e9a598" style:text-align-source="fix"
+            """;
+        const string center = """<style:paragraph-properties fo:text-align="center"/>""";
+        using var source = Package("""
+            <office:styles>
+              <style:style style:name="Default" style:family="table-cell"/>
+              <number:number-style style:name="Grouped" number:language="en" number:country="US">
+                <number:number number:decimal-places="2" number:min-integer-digits="1" number:grouping="true"/>
+              </number:number-style>
+              <style:style style:name="BoxFontOwner" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties fo:font-family="FreeSerif" fo:font-size="17pt" fo:font-weight="bold" fo:font-style="italic"/>
+              </style:style>
+            </office:styles>
+            """, $$"""
+            <office:automatic-styles>
+              <style:style style:name="LocalGeneral" style:family="table-cell" style:parent-style-name="BoxFontOwner">
+                <style:table-cell-properties {{sides}} {{top}} {{paint}}/>{{center}}
+              </style:style>
+              <style:style style:name="LocalGrouped" style:family="table-cell" style:parent-style-name="BoxFontOwner" style:data-style-name="Grouped">
+                <style:table-cell-properties {{sides}} {{top}} {{paint}}/>{{center}}
+              </style:style>
+              <style:style style:name="DirectFont" style:family="table-cell" style:parent-style-name="BoxFontOwner" style:data-style-name="Grouped">
+                <style:table-cell-properties {{sides}} {{top}} {{paint}}/>{{center}}
+                <style:text-properties fo:font-size="13pt"/>
+              </style:style>
+              <style:style style:name="Thick" style:family="table-cell" style:parent-style-name="BoxFontOwner" style:data-style-name="Grouped">
+                <style:table-cell-properties {{sides}} fo:border-top="2.24pt solid #337399" {{paint}}/>{{center}}
+              </style:style>
+              <style:style style:name="Partial" style:family="table-cell" style:parent-style-name="BoxFontOwner" style:data-style-name="Grouped">
+                <style:table-cell-properties {{sides}} fo:border-top="none" {{paint}}/>{{center}}
+              </style:style>
+            </office:automatic-styles>
+            """, """
+            <table:table table:name="LocalBoxes">
+              <table:table-row>
+                <table:table-cell office:value-type="float" office:value="1234.5" table:style-name="LocalGeneral"/>
+                <table:table-cell office:value-type="float" office:value="1234.5" table:style-name="LocalGrouped"/>
+                <table:table-cell office:value-type="float" office:value="1234.5" table:style-name="DirectFont"/>
+                <table:table-cell office:value-type="float" office:value="1234.5" table:style-name="Thick"/>
+                <table:table-cell office:value-type="float" office:value="1234.5" table:style-name="Partial"/>
+                <table:table-cell office:value-type="float" office:value="1234.5" table:style-name="LocalGrouped" table:formula="of:=[.B1]+0"/>
+              </table:table-row>
+            </table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics);
+        await SpreadsheetFormulaTests.Validate(output);
+
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = Read(zip, "xl/styles.xml");
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        var formats = cells.Select(cell => Format(styles, cell)).ToArray();
+        Assert.Equal(new[] { "0", "0", "1", "1", "1", "1" }, formats.Select(f => (string?)f.Attribute("applyFont")));
+        var owner = Assert.Single(styles.Descendants(Main + "cellStyle"), e => (string?)e.Attribute("name") == "BoxFontOwner");
+        var parent = Indexed(styles, "cellStyleXfs", "xf", owner, "xfId");
+        foreach (var format in formats.Take(2))
+        {
+            Assert.Equal((string?)owner.Attribute("xfId"), (string?)format.Attribute("xfId"));
+            Assert.Equal((string?)parent.Attribute("fontId"), (string?)format.Attribute("fontId"));
+            Assert.Equal("1", (string?)format.Attribute("applyBorder"));
+            Assert.Equal("1", (string?)format.Attribute("applyFill"));
+            Assert.Equal("center", (string?)format.Element(Main + "alignment")?.Attribute("horizontal"));
+            var box = Indexed(styles, "borders", "border", format, "borderId");
+            Assert.All(new[] { "left", "right", "top", "bottom" }, name =>
+                Assert.Equal("thin", (string?)box.Element(Main + name)?.Attribute("style")));
+            Assert.Equal("FFA04780", (string?)box.Element(Main + "right")?.Element(Main + "color")?.Attribute("rgb"));
+            var fill = Indexed(styles, "fills", "fill", format, "fillId");
+            Assert.Equal("FFE9A598", (string?)fill.Element(Main + "patternFill")?.Element(Main + "fgColor")?.Attribute("rgb"));
+        }
+        Assert.Equal("0", (string?)formats[0].Attribute("numFmtId"));
+        Assert.Equal("1", (string?)formats[1].Attribute("applyNumberFormat"));
+        var grouped = Assert.Single(styles.Descendants(Main + "numFmt"),
+            e => (string?)e.Attribute("numFmtId") == (string?)formats[1].Attribute("numFmtId"));
+        Assert.Equal("[$-409]#,##0.00", (string?)grouped.Attribute("formatCode"));
+        Assert.All(cells, cell => Assert.Equal("1234.5", cell.Element(Main + "v")?.Value));
+        Assert.Equal("B1+0", cells[5].Element(Main + "f")?.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
     public async Task CalcLocalPercentageKeepsNamedWesternFontAndDirectPicture()
     {
         using var source = Package("""
