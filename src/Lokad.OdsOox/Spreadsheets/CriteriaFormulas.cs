@@ -1256,7 +1256,7 @@ internal sealed partial class OpenFormula
         if (call.Name != "COUNTIFS" || call.Arguments.Count != 4 || !IsCalcWorksheetFormula()
             || call.LocalizedTextNumericCriterion is not { } exact
             || AlignedCriteriaArea(call.Arguments[0], call.Arguments[2], allowQualified: true) is not { } area
-            || area.First.Row == area.Last.Row || area.First.Column == area.Last.Column || !IsWithinCriteriaAreaLimit(area))
+            || !IsWithinCriteriaAreaLimit(area))
         { return null; }
 
         var criterionSite = (exact.Opening, exact.Opening + 1);
@@ -1266,7 +1266,7 @@ internal sealed partial class OpenFormula
             || ReadLiveOrderedCriterion(call, exactFirst ? 3 : 1) is not { } ordered)
         { return null; }
 
-        if (UsesCompactLocalizedTextCount(call, exact.Grouping)) { return TryCompileCompactLocalizedTextCount(call); }
+        if (UsesCompactLocalizedTextCount(call, exact.Grouping, area)) { return TryCompileCompactLocalizedTextCount(call); }
         var exactRange = TokenText(call.Arguments[exactFirst ? 0 : 2]);
         var orderedRange = TokenText(call.Arguments[exactFirst ? 2 : 0]);
         const string number = "_xlpm.criteria.decimal";
@@ -1320,11 +1320,10 @@ internal sealed partial class OpenFormula
             || ReadLiveOrderedCriterion(call, secondIndex + 1) is not { } second
             || AlignedCriteriaArea(firstArgument, exactArgument, allowQualified: true) is not { } area
             || AlignedCriteriaArea(firstArgument, secondArgument, allowQualified: true) is null
-            || area.First.Row == area.Last.Row || area.First.Column == area.Last.Column
             || !IsWithinCriteriaAreaLimit(area))
         { return null; }
 
-        if (UsesCompactLocalizedTextCount(call, exact.Grouping)) { return TryCompileCompactLocalizedTextCount(call); }
+        if (UsesCompactLocalizedTextCount(call, exact.Grouping, area)) { return TryCompileCompactLocalizedTextCount(call); }
         var exactRange = TokenText(exactArgument);
         var firstRange = TokenText(firstArgument);
         var secondRange = TokenText(secondArgument);
@@ -1388,9 +1387,10 @@ internal sealed partial class OpenFormula
             => $"IF(ISERROR({criterion.Input}),{criterion.Input},{value})";
     }
 
-    private bool UsesCompactLocalizedTextCount(MappedCall call, string grouping)
-        // Keep the existing shorter-arity emission for the original profiles.
-        => grouping is DotDecimalPoint or NoBreakGrouping
+    private bool UsesCompactLocalizedTextCount(MappedCall call, string grouping, FormulaArea area)
+        // Qualified linear areas also need owner bindings to survive sheet renames.
+        => (grouping is DotDecimalPoint or NoBreakGrouping
+            || area.First.Row == area.Last.Row || area.First.Column == area.Last.Column)
             && call.Arguments.Any(argument => TokenText(argument).Contains('!'));
 
     private string? TryCompileCompactLocalizedTextCount(MappedCall call)
@@ -1408,8 +1408,7 @@ internal sealed partial class OpenFormula
         var lastOrderedIndex = parsedIndex == lastIndex ? lastIndex - 1 : lastIndex;
 
         var basis = call.Arguments[0];
-        if (BoundedForwardCriteriaArea(basis) is not { } area
-            || area.First.Row == area.Last.Row || area.First.Column == area.Last.Column)
+        if (BoundedForwardCriteriaArea(basis) is not { } area)
         { return null; }
 
         var pairs = new (string Range, LiveOrderedCriterion? Ordered)[lastIndex + 1];

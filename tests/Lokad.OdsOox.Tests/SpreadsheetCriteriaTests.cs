@@ -2327,6 +2327,78 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData(true, false, 1, 0, "COLUMNS", true)]
+    [InlineData(false, false, 1, 1, "ROWS", true)]
+    [InlineData(true, true, 1, 1, "COLUMNS", true)]
+    [InlineData(false, true, 1, 0, "ROWS", true)]
+    [InlineData(true, true, 2, 1, "COLUMNS", true)]
+    [InlineData(false, true, 2, 2, "ROWS", true)]
+    [InlineData(true, true, 3, 3, "COLUMNS", true)]
+    [InlineData(false, false, 3, 0, "ROWS", true)]
+    [InlineData(true, false, 1, 1, "COLUMNS", false)]
+    [InlineData(false, true, 3, 2, "ROWS", false)]
+    public async Task CalcLocalizedCountKeepsAlignedRowOrColumnCriteria(
+        bool horizontal, bool qualified, int thresholds, int parsedIndex, string axis, bool aligned)
+    {
+        var key = horizontal ? "B2:.D2" : "B2:.B4";
+        string[] ranges = horizontal ? ["B4:.D4", "B6:.D6", "B8:.D8"] : ["D2:.D4", "F2:.F4", "H2:.H4"];
+        if (!aligned) { ranges[0] = horizontal ? "B4:.C4" : "D2:.D2"; }
+        var arguments = ranges.Take(thresholds).Select((range, index) =>
+            $"""{Reference(range, "Values")};">="&N({Reference($"M{index + 2}", "Inputs")})""").ToList();
+        var grouping = qualified ? "\u202f" : ".";
+        var parsed = Reference(key, "Values") + $""";NUMBERVALUE(T({Reference("M5", "Inputs")});",";"{grouping}")""";
+        arguments.Insert(parsedIndex, parsed);
+        var fixture = SpreadsheetFormulaTests.Cell($"of:=COUNTIFS({string.Join(';', arguments)})", "float", "999");
+        using var input = SpreadsheetFormulaTests.Input(fixture, "", "Values", "Inputs");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        using var refused = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, refused,
+            new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(193, refused.Length);
+
+        input.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        var diagnostic = Assert.Single(lossy.Diagnostics).Message;
+        Assert.Equal(Assert.Single(strict.Diagnostics).Message, diagnostic);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+        if (!aligned)
+        {
+            Assert.Null(cell.Element(S + "f"));
+            Assert.Contains("dynamic criteria are omitted", diagnostic, StringComparison.Ordinal);
+            return;
+        }
+
+        Assert.Contains("parsed localized text criterion", diagnostic, StringComparison.Ordinal);
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.Contains("COUNTIFS(", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("NUMBERVALUE(T(", formula.Value, StringComparison.Ordinal);
+        Assert.Contains($"_xlfn.SEQUENCE({axis}(", formula.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain($"_xlfn.SEQUENCE({(horizontal ? "ROWS" : "COLUMNS")}(", formula.Value, StringComparison.Ordinal);
+        if (qualified)
+        {
+            var valueReference = $"'Values'!{key.Replace(":.", ":", StringComparison.Ordinal)}";
+            Assert.Contains(valueReference, formula.Value, StringComparison.Ordinal);
+            Assert.Equal(formula.Value.IndexOf(valueReference, StringComparison.Ordinal),
+                formula.Value.LastIndexOf(valueReference, StringComparison.Ordinal));
+            Assert.Contains("'Inputs'!M5", formula.Value, StringComparison.Ordinal);
+        }
+        Assert.InRange(formula.Value.Length, 1, 8192);
+
+        string Reference(string part, string owner) => $"[{(qualified ? $"'{owner}'." : ".")}{part}]";
+    }
+
+    [Theory]
     [InlineData("""COUNTIFS([.A2:.C2];N([.H2]);[.A3:.C3];">="&N([.H3]))""", "COLUMNS")]
     [InlineData("""COUNTIFS([.A4:.C5];"<"&N([.H3]);[.A2:.C3];N([.H2]))""", "ROWS")]
     [InlineData("""COUNTIFS([.$A$10002:.$C$10003];N([.$H$10002]);[.$A$10004:.$C$10005];"<="&N([.$H$10003]))""", "ROWS")]
