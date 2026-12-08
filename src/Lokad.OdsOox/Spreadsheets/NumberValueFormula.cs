@@ -4,7 +4,8 @@ internal sealed partial class OpenFormula
 {
     private const string NumberValueBindingPrefix = "_xlpm.nv.";
     private const string LocalizedTextDecimalPoint = "\",\"";
-    private const string LocalizedTextGrouping = "\"\u202f\"";
+    private const string NarrowNoBreakGrouping = "\"\u202f\"";
+    private const string NoBreakGrouping = "\"\u00a0\"";
     private const string DotDecimalPoint = "\".\"";
     internal const string CalcRegexAvailable = "IFERROR(_xlfn.ORG.LIBREOFFICE.REGEX(\"0\",\"0\",\"x\")=\"x\",FALSE())";
 
@@ -83,14 +84,12 @@ internal sealed partial class OpenFormula
         static string EscapeQuote(string value) => $"SUBSTITUTE({value},\"\\E\",\"\\E\\\\E\\Q\")";
     }
 
-    private static string CompileLocalizedTextNumber(string reference, bool dotDecimal, Func<string>? allocateName, bool bindOverflowPrefix)
+    private static string CompileLocalizedTextNumber(string reference, string decimalPoint, string grouping,
+        Func<string>? allocateName, bool bindOverflowPrefix)
     {
         var scope = new LetScope(NumberValueBindingPrefix, nested: false, allocateName);
         var text = scope.Bind("t", $"T({reference})");
-        var (decimalPoint, group) = dotDecimal
-            ? (DotDecimalPoint, LocalizedTextDecimalPoint)
-            : (LocalizedTextDecimalPoint, LocalizedTextGrouping);
-        var parsed = BindNumberValueText(scope, text, decimalPoint, group, fixedLocalizedSeparators: true, bindOverflowPrefix);
+        var parsed = BindNumberValueText(scope, text, decimalPoint, grouping, fixedLocalizedSeparators: true, bindOverflowPrefix);
         return scope.Finish($"IF(ISERROR({text}),{text},{parsed})", logical: false, out _);
     }
 
@@ -105,15 +104,15 @@ internal sealed partial class OpenFormula
 
         var separator = LiteralToken(point);
         var grouping = LiteralToken(group);
-        var dotDecimal = separator == DotDecimalPoint && grouping == LocalizedTextDecimalPoint;
+        var localizedText = (separator, grouping) is (DotDecimalPoint, LocalizedTextDecimalPoint)
+            or (LocalizedTextDecimalPoint, DotDecimalPoint or NarrowNoBreakGrouping or NoBreakGrouping);
         if (consumer is { Name: "COUNTIFS", Arguments.Count: 1 or 3 or 5 or 7 }
-            && (dotDecimal || separator == LocalizedTextDecimalPoint && grouping == LocalizedTextGrouping)
+            && localizedText && separator is not null && grouping is not null
             && call.NumberValueTextInput is { } typed && Unwrap(input) == (typed.Opening, typed.Opening + 1)
             && tokens[typed.Opening].Text == NativeCall("T", [typed.Reference]))
         {
-            var native = FutureCall(call.Name, [TokenText(input), dotDecimal ? DotDecimalPoint : LocalizedTextDecimalPoint,
-                dotDecimal ? LocalizedTextDecimalPoint : LocalizedTextGrouping]);
-            consumer.LocalizedTextNumericCriterion = (call.Opening, typed.Reference, native, dotDecimal);
+            var native = FutureCall(call.Name, [TokenText(input), separator, grouping]);
+            consumer.LocalizedTextNumericCriterion = (call.Opening, typed.Reference, native, separator, grouping);
             return native;
         }
         var text = LiteralToken(input);

@@ -2034,6 +2034,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("""NUMBERVALUE(T([.H2]);".";",")""", "[.D2:.E4]", true, false, true)]
     [InlineData("""NUMBERVALUE([.H2];".";",")""", "[.D2:.E4]", true, true, false)]
     [InlineData("""NUMBERVALUE(T([.H2]);".";" ")""", "[.D2:.E4]", true, false, false)]
+    [InlineData("""NUMBERVALUE(T([.H2]);",";".")""", "[.D2:.E4]", true, true, true)]
+    [InlineData("NUMBERVALUE(T([.H2]);\",\";\"\u00a0\")", "[.D2:.E4]", true, false, true)]
     public async Task CalcCountIfsKeepsLocalizedTextCriterionLiveWithTypedRectangularKeys(
         string criterion, string orderedRange, bool calc, bool exactFirst, bool live)
     {
@@ -2069,13 +2071,13 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Contains("parsed localized text criterion", diagnostic);
         var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
         Assert.Equal("array", (string?)formula.Attribute("t"));
-        var dotDecimal = criterion.EndsWith(""";".";",")""", StringComparison.Ordinal);
-        var nativeCriterion = dotDecimal ? """_xlfn.NUMBERVALUE(T(H2),".",",")""" : """_xlfn.NUMBERVALUE(T(H2),","," ")""";
+        var separators = criterion[(criterion.IndexOf(';') + 1)..].Replace(';', ',');
+        var nativeCriterion = "_xlfn.NUMBERVALUE(T(H2)," + separators;
         var native = exactFirst
             ? $"""COUNTIFS(B2:C4,{nativeCriterion},D2:E4,">="&N(H3))"""
             : $"""COUNTIFS(D2:E4,">="&N(H3),B2:C4,{nativeCriterion})""";
-        var grouping = dotDecimal ? "," : " ";
-        Assert.Contains($"""SUBSTITUTE(_xlpm.nv.i,"{grouping}","")""", formula.Value, StringComparison.Ordinal);
+        var grouping = criterion[(criterion.LastIndexOf(';') + 1)..^1];
+        Assert.Contains($"""SUBSTITUTE(_xlpm.nv.i,{grouping},"")""", formula.Value, StringComparison.Ordinal);
         Assert.Contains(native, formula.Value, StringComparison.Ordinal);
         const string parser = "_xlfn.LET(_xlpm.criteria.decimal,";
         var parse = formula.Value.IndexOf(parser, StringComparison.Ordinal);
@@ -2103,6 +2105,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData(2, """NUMBERVALUE(T([.H2]);",";" ")""", "[.F2:.G4]", true)]
     [InlineData(2, """NUMBERVALUE([.H2];".";",")""", "[.F2:.G4]", false)]
     [InlineData(0, """NUMBERVALUE(T([.H2]);".";",")""", "[.F2:.H3]", false)]
+    [InlineData(0, """NUMBERVALUE(T([.H2]);",";".")""", "[.F2:.G4]", true)]
+    [InlineData(1, "NUMBERVALUE(T([.H2]);\",\";\"\u00a0\")", "[.F2:.G4]", true)]
     public async Task CalcCountIfsKeepsLocalizedTextWithTwoLiveThresholds(
         int exactIndex, string criterion, string upperArea, bool live)
     {
@@ -2138,8 +2142,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Contains("two live ordered criteria", diagnostic);
         var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
         Assert.Equal("array", (string?)formula.Attribute("t"));
-        var dot = criterion.EndsWith(""";".";",")""", StringComparison.Ordinal);
-        var nativeCriterion = dot ? """_xlfn.NUMBERVALUE(T(H2),".",",")""" : """_xlfn.NUMBERVALUE(T(H2),","," ")""";
+        var separators = criterion[(criterion.IndexOf(';') + 1)..].Replace(';', ',');
+        var nativeCriterion = "_xlfn.NUMBERVALUE(T(H2)," + separators;
         var lowerNative = exactIndex == 0 ? """D2:E4,">="&N(H3)"""
             : """D2:E4,">="&IF(IFERROR(ISREF(H3),FALSE()),N(H3),INDEX(0,2,1))""";
         List<string> native = [lowerNative, """F2:G4,"<"&N(H4)"""];
@@ -2166,6 +2170,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData(3, "[.H2:.I4]", """NUMBERVALUE([.M5];".";",")""", false)]
     [InlineData(3, "[.H2:.I4]", """NUMBERVALUE(T([.M5]);",";" ")""", true)]
     [InlineData(3, "[Sheet2.H2:.I4]", """NUMBERVALUE(T([.M5]);".";",")""", false)]
+    [InlineData(1, "[.H2:.I4]", """NUMBERVALUE(T([.M5]);",";".")""", true)]
+    [InlineData(2, "[.H2:.I4]", "NUMBERVALUE(T([.M5]);\",\";\"\u00a0\")", true)]
     public async Task CalcCountIfsKeepsLocalizedTextAfterThreeLocalThresholds(
         int exactIndex, string lastArea, string criterion, bool live)
     {
@@ -2203,9 +2209,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Contains("three live ordered criteria", diagnostic, StringComparison.Ordinal);
         var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
         Assert.Equal("array", (string?)formula.Attribute("t"));
-        var parsed = criterion.EndsWith(""";".";",")""", StringComparison.Ordinal)
-            ? """B2:C4,_xlfn.NUMBERVALUE(T(M5),".",",")"""
-            : """B2:C4,_xlfn.NUMBERVALUE(T(M5),","," ")""";
+        var separators = criterion[(criterion.IndexOf(';') + 1)..].Replace(';', ',');
+        var parsed = "B2:C4,_xlfn.NUMBERVALUE(T(M5)," + separators;
         List<string> native = [
             """D2:E4,">="&IF(IFERROR(ISREF(M2),FALSE()),N(M2),INDEX(0,2,1))""",
             """F2:G4,"<"&IF(IFERROR(ISREF(M3),FALSE()),N(M3),INDEX(0,2,1))""",
@@ -2269,6 +2274,47 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Contains("NUMBERVALUE(T(", formula.Value, StringComparison.Ordinal);
         string[] references = ["'First keys'!D2:E4", "'Second keys'!D2:E4", "'Third keys'!D2:E4", "'Text keys'!B2:C4",
             "'Order limits'!H2", "'Order limits'!H3", "'Order limits'!H4", dotDecimal ? "'Order limits'!B5" : "'Order limits'!B6"];
+        var maximumLength = formula.Value.Length;
+        foreach (var reference in references)
+        {
+            var first = formula.Value.IndexOf(reference, StringComparison.Ordinal);
+            Assert.True(first >= 0);
+            Assert.Equal(first, formula.Value.LastIndexOf(reference, StringComparison.Ordinal));
+            maximumLength += 64 - reference.IndexOf('!');
+        }
+        Assert.InRange(maximumLength, 1, 8096);
+    }
+
+    [Theory]
+    [InlineData(1, 0, ".")]
+    [InlineData(1, 1, "\u00a0")]
+    [InlineData(2, 0, "\u00a0")]
+    [InlineData(2, 2, ".")]
+    public async Task CalcShortLocalizedCountReservesSpaceForForeignSheetRenames(int thresholds, int exactIndex, string grouping)
+    {
+        List<string> arguments = ["""['First keys'.D2:.E4];">="&N(['Order limits'.H2])"""];
+        List<string> references = ["'First keys'!D2:E4", "'Text keys'!B2:C4", "'Order limits'!H2", "'Order limits'!B5"];
+        if (thresholds == 2)
+        {
+            arguments.Add("""['Second keys'.D2:.E4];"<"&N(['Order limits'.H3])""");
+            references.Add("'Second keys'!D2:E4");
+            references.Add("'Order limits'!H3");
+        }
+        arguments.Insert(exactIndex, $"""['Text keys'.B2:.C4];NUMBERVALUE(T(['Order limits'.B5]);",";"{grouping}")""");
+        var cell = SpreadsheetFormulaTests.Cell($"of:=COUNTIFS({string.Join(';', arguments)})", "float", "999");
+        using var input = SpreadsheetFormulaTests.Input(cell, "", "First keys", "Second keys", "Text keys", "Order limits");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains("parsed localized text criterion", Assert.Single(sink.Diagnostics).Message);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.IsType<XElement>(Assert.Single(SpreadsheetFormulaTests.Cells(zip)).Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains("COUNTIFS(", formula.Value, StringComparison.Ordinal);
+        Assert.Contains($"""),",","{grouping}")""", formula.Value, StringComparison.Ordinal);
         var maximumLength = formula.Value.Length;
         foreach (var reference in references)
         {

@@ -1139,10 +1139,10 @@ Deleting the projected value anchor gives Excel `#REF!`. Calc can calculate usin
 shifted anchor before reopening with `Err:504`.
 
 With loss permission, Calc `COUNTIFS` keeps `NUMBERVALUE(T(cell))` live with explicit
-comma decimal and narrow no-break space grouping or dot decimal and comma grouping.
+comma decimal and period, no-break space, or narrow no-break space grouping. Dot\ndecimal uses comma grouping.
 The parsed criterion can appear anywhere beside one, two or three ordered
 `N(cell)` thresholds. Direct ranges and input cells can refer to other sheets.
-The three-threshold form reserves formula space for sheet renames.
+The three-threshold form and the shorter comma-decimal forms with period or\nno-break space grouping reserve formula space for sheet renames.
 All direct ranges must start as equally sized, bounded rectangles spanning multiple rows
 and columns. Excel checks the last ordered threshold first and parses the text once.
 Only numeric and logical keys can match. Criterion order sets reference and input
