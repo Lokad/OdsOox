@@ -255,7 +255,12 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [InlineData("fixed-painted-right-both-minor", true)]
     [InlineData("fixed-right-minor-translucent-bottom", true)]
     [InlineData("fixed-axes-right-positive-floor-translucent-bottom", true)]
-    [InlineData("two-positive-floors", false)]
+    [InlineData("two-positive-floors", true)]
+    [InlineData("two-positive-floors-painted-right", true)]
+    [InlineData("two-positive-floors-translucent-bottom", true)]
+    [InlineData("two-positive-floors-wrong-crossing", false)]
+    [InlineData("two-positive-floors-automatic-major", false)]
+    [InlineData("two-positive-floors-bold-right", false)]
     [InlineData("fixed-right-minor-implicit-labels", false)]
     [InlineData("fixed-plain-right", true)]
     [InlineData("fixed-legend-height", false)]
@@ -297,8 +302,9 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
         var automaticPair = profile.StartsWith("automatic", StringComparison.Ordinal);
         var automaticLeft = automaticPair || profile.StartsWith("left-automatic", StringComparison.Ordinal);
         var automaticRight = automaticPair || profile.StartsWith("right-automatic", StringComparison.Ordinal);
-        var positiveLeft = profile is "right-automatic-left-positive-floor" or "right-automatic-left-floor-crossing" or "two-positive-floors";
-        var positiveRight = profile is "left-automatic-right-positive-floor" or "fixed-axes-right-positive-floor-translucent-bottom" or "two-positive-floors";
+        var twoPositiveFloors = profile.StartsWith("two-positive-floors", StringComparison.Ordinal);
+        var positiveLeft = twoPositiveFloors || profile is "right-automatic-left-positive-floor" or "right-automatic-left-floor-crossing";
+        var positiveRight = twoPositiveFloors || profile is "left-automatic-right-positive-floor" or "fixed-axes-right-positive-floor-translucent-bottom";
         var minorLeft = profile is "fixed-painted-right-both-minor" or "right-automatic-fixed-left-minor" or "left-automatic-minor-divisor";
         var minorRight = profile is "fixed-painted-right-both-minor" or "fixed-right-minor-translucent-bottom"
             or "fixed-right-minor-implicit-labels" or "right-automatic-minor-divisor"
@@ -308,7 +314,8 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             or "fixed-axes-right-positive-floor-translucent-bottom" or "right-automatic-left-positive-floor"
             or "left-automatic-fixed-right-minor-translucent-bottom" or "right-automatic-fixed-left-minor"
             or "left-automatic-translucent-bottom" or "right-automatic-bold" or "automatic-painted"
-            or "automatic-translucent-bottom" or "automatic-bold" or "fixed-legend-height";
+            or "automatic-translucent-bottom" or "automatic-bold" or "fixed-legend-height"
+            or "two-positive-floors-painted-right" or "two-positive-floors-translucent-bottom" or "two-positive-floors-bold-right";
         var bottom = profile.EndsWith("translucent-bottom", StringComparison.Ordinal);
         var usesLegend = painted || profile is "fixed-plain-right" or "automatic-plain";
         using var source = await SpreadsheetChartTests.AlterAsync(zip =>
@@ -321,7 +328,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             left.SetAttributeValue(Chart + "name", "left");
             if (automaticLeft) { ConfigureScale(left, "AreaScale", null, null, null, "0", minorLeft ? "3" : null); }
             else { ConfigureScale(left, "AreaScale", positiveLeft ? "15" : "0", "100", "25", null, minorLeft ? "2" : null); }
-            if (profile == "right-automatic-left-floor-crossing")
+            if (profile is "right-automatic-left-floor-crossing" or "two-positive-floors-wrong-crossing")
             {
                 var categoryAxis = Assert.Single(plot.Elements(Chart + "axis"), node => (string?)node.Attribute(Chart + "dimension") == "x");
                 SpreadsheetChartTests.StyleProperties(chart, categoryAxis, "FloorCategoryCross").SetAttributeValue(Chart + "axis-position", "40");
@@ -336,7 +343,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             else
             {
                 ConfigureScale(right, "LineScale", positiveRight || profile.EndsWith("right-floor", StringComparison.Ordinal) ? "200" : "0",
-                    "1000", "250", usesLegend || positiveRight ? "end" : null, minorRight ? "4" : null);
+                    "1000", profile == "two-positive-floors-automatic-major" ? null : "250", usesLegend || positiveRight ? "end" : null, minorRight ? "4" : null);
             }
             var series = plot.Elements(Chart + "series").ToArray();
             Assert.Equal(2, series.Length);
@@ -361,7 +368,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 }
                 var text = new XElement(Style + "text-properties", new XAttribute(fo + "font-size", "10pt"),
                     new XAttribute(Style + "font-size-asian", "10pt"), new XAttribute(Style + "font-size-complex", "10pt"));
-                if (profile is "right-automatic-bold" or "automatic-bold") { text.SetAttributeValue(fo + "font-weight", "bold"); }
+                if (profile is "right-automatic-bold" or "automatic-bold" or "two-positive-floors-bold-right") { text.SetAttributeValue(fo + "font-weight", "bold"); }
                 chart.Descendants(Style + "style").First().AddBeforeSelf(new XElement(Style + "style",
                     new XAttribute(Style + "name", "FixedAxesLegend"), new XAttribute(Style + "family", "chart"),
                     new XElement(Style + "chart-properties", new XAttribute(Chart + "auto-position", "true")), paint, text));
@@ -499,7 +506,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             {
                 "wrong-axis" => "Mixed series",
                 "fixed-legend-height" => "Unsupported XML attribute",
-                "right-automatic-bold" or "automatic-bold" => "This chart style property group is omitted",
+                "right-automatic-bold" or "automatic-bold" or "two-positive-floors-bold-right" => "This chart style property group is omitted",
                 _ => "The chart has an unsupported additional axis"
             };
             Assert.StartsWith(expected, diagnostic.Message, StringComparison.Ordinal);

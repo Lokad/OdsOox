@@ -1660,7 +1660,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             context.Unsupported(grouping == ChartGrouping.Stacked
                 ? "A stacked area and line chart requires automatic layout, two or three stacked areas followed by one straight line, shared worksheet text categories and an automatic shared value axis, zero display for blanks, and no series annotations. Automatic right or wide bottom legends need uniform font size and either no fill or outline or a solid fill and opaque solid outline. The chart is omitted."
-                : "An area and line chart requires automatic layout, one overlapping area followed by straight lines, equally sized worksheet ranges with shared text categories, zero display for blanks, and no series annotations. Multiple lines require one shared automatic value axis. For one line, each separate value axis must be automatic or fixed from zero with explicit major spacing. A shared automatic value axis supports a plain automatic right or wide bottom legend. Qualified independent axes also support solid fill with an opaque solid outline in these docks. The chart is omitted.");
+                : "An area and line chart requires automatic layout, one overlapping area followed by straight lines, equally sized worksheet ranges with shared text categories, zero display for blanks, and no series annotations. Multiple lines require one shared automatic value axis. For one line, independent value axes can be automatic or have fixed bounds with explicit major spacing. Positive lower bounds require explicitly enabled labels on both axes and the standard crossings. A shared automatic value axis supports a plain automatic right or wide bottom legend. Qualified independent axes also support solid fill with an opaque solid outline in these docks. The chart is omitted.");
             return null;
         }
         if (bubble && xAxis?.CategoriesSeen == true)
@@ -1869,7 +1869,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && style.Ticks.MajorInterval is > 0 && HasNonnegativeAreaLineValueScale(style);
 
         static bool SupportsFloorCompanion(ChartStyle style) =>
-            HasFixedAreaLineValueScale(style) || SupportsAutomaticAreaLineValueScale(style);
+            HasPositiveFixedFloor(style) || HasFixedAreaLineValueScale(style) || SupportsAutomaticAreaLineValueScale(style);
 
         static bool HasIndependentAreaLineFixedMinor(ChartStyle? primary, ChartStyle? secondary) =>
             secondary is { Crossing.Kind: ChartCrossingKind.Maximum }
