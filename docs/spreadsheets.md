@@ -1553,7 +1553,9 @@ or wide-bottom legends. Right reverses stacked bands. Wide bottom follows series
 order and needs explicit expansion on linked stacks. Standalone local stacks
 reserve plot space. Conflicting expansion needs loss permission.
 
-Linked overlaps with shared automatic axes use plain legends. Linked stacks,
+Linked overlaps with shared automatic axes support plain legends. A single area and
+a single straight line can also use a painted automatic right or wide-bottom legend.
+Linked stacks,
 independent linked overlaps, and local combinations and stacks accept one point
 size across scripts, no paint or solid fill with 1–100% whole-percent opacity,
 and an opaque solid outline.

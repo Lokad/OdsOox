@@ -1017,7 +1017,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var depth = reader.Depth;
             string? legend = null;
             var primaryCount = 0;
-            var separateValueAxes = false;
+            var paintedWorksheetAreaLegend = false;
             string? stackPlotStyle = null;
             while (await ReadChildAsync(xml, depth).ConfigureAwait(false))
             {
@@ -1034,7 +1034,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 }
                 else if (xml.Is(Chart, "plot-area"))
                 {
-                    (primaryCount, separateValueAxes, stackPlotStyle) = await ReadCombinationShapeAsync(xml, plotKind, localArea).ConfigureAwait(false);
+                    (primaryCount, paintedWorksheetAreaLegend, stackPlotStyle) = await ReadCombinationShapeAsync(xml, plotKind, localArea).ConfigureAwait(false);
                     if (primaryCount == 0) { return null; }
                 }
                 else { await xml.SkipElementAsync().ConfigureAwait(false); }
@@ -1042,7 +1042,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 if (legend is not null && primaryCount != 0)
                 {
                     var paint = plotKind != SpreadsheetChartKind.Area ? AutomaticLegendPaint.Solid
-                        : localArea || primaryCount > 1 || separateValueAxes
+                        : localArea || primaryCount > 1 || paintedWorksheetAreaLegend
                             ? AutomaticLegendPaint.Solid | AutomaticLegendPaint.Transparent | AutomaticLegendPaint.SolidWithOpacity
                         : AutomaticLegendPaint.Transparent;
                     return new(legend, paint, stackPlotStyle);
@@ -1051,7 +1051,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             return null;
         }
 
-        static async Task<(int PrimaryCount, bool SeparateValueAxes, string? StackPlotStyle)> ReadCombinationShapeAsync(
+        static async Task<(int PrimaryCount, bool PaintedWorksheetAreaLegend, string? StackPlotStyle)> ReadCombinationShapeAsync(
             XmlPart xml, SpreadsheetChartKind plotKind, bool localArea)
         {
             var reader = xml.Reader;
@@ -1061,7 +1061,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var stackPlotStyle = localArea ? reader.GetAttribute("style-name", Chart) : null;
             var worksheetArea = plotKind == SpreadsheetChartKind.Area && !localArea;
             var valueAxisCount = 0;
-            var lines = false;
+            var lineCount = 0;
             while (await ReadChildAsync(xml, depth).ConfigureAwait(false))
             {
                 if (xml.Is(Chart, "series"))
@@ -1069,18 +1069,18 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     var value = reader.GetAttribute("class", Chart);
                     var kind = value is null ? plotKind : Kind(reader, value);
                     var area = plotKind == SpreadsheetChartKind.Area;
-                    if (kind == plotKind && !lines && (!area || primaryCount < 3))
+                    if (kind == plotKind && lineCount == 0 && (!area || primaryCount < 3))
                     { primaryCount = area ? primaryCount + 1 : 1; }
                     else if (kind == SpreadsheetChartKind.Line && primaryCount != 0
-                        && (!lines || !localArea && primaryCount == 1))
-                    { lines = true; }
+                        && (lineCount == 0 || !localArea && primaryCount == 1))
+                    { lineCount++; }
                     else { return default; }
                 }
                 else if (worksheetArea && xml.Is(Chart, "axis") && reader.GetAttribute("dimension", Chart) == "y")
                 { valueAxisCount++; }
                 await xml.SkipElementAsync().ConfigureAwait(false);
             }
-            if (lines) { return (primaryCount, valueAxisCount == 2, null); }
+            if (lineCount != 0) { return (primaryCount, valueAxisCount == 2 || valueAxisCount == 1 && lineCount == 1, null); }
             return primaryCount is 2 or 3 && stackPlotStyle is not null ? (primaryCount, false, stackPlotStyle) : default;
         }
 
@@ -1579,8 +1579,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     && (HasFixedAreaLineValueScale(secondaryYAxis?.Style) || SupportsAutomaticAreaLineValueScale(secondaryYAxis?.Style)))
             && HasZeroAreaLineCrossing(xAxis?.Style) && HasZeroAreaLineCrossing(yAxis?.Style)
             && yAxis?.Style?.ShowLabels != false && secondaryYAxis?.Style is { ShowLabels: not false, Crossing.Kind: ChartCrossingKind.Maximum };
-        var retainPaintedWorksheetAreaLineLegend = qualifiedWorksheetAreaLine
-            && (grouping == ChartGrouping.Stacked || qualifiedIndependentAreaLineLegend) && HasDeferredWorksheetAreaLegendPaint();
+        var retainPaintedWorksheetAreaLineLegend = qualifiedWorksheetAreaLine && HasDeferredWorksheetAreaLegendPaint()
+            && (grouping == ChartGrouping.Stacked || qualifiedIndependentAreaLineLegend
+                || secondaryYAxis is null && series.Count == 2 && SupportsAutomaticZeroCrossingAreaLineScale(yAxis?.Style));
         CompleteLegendPaint(retainPaintedWorksheetAreaLineLegend);
         var dualColumns = bars && secondarySeriesStart is not null && lineSeriesStart is null;
         var dateCategoryFormat = BindDateCategoryFormat();
@@ -1665,7 +1666,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             context.Unsupported(grouping == ChartGrouping.Stacked
                 ? "A stacked area and line chart requires automatic layout, two or three stacked areas followed by one straight line, shared worksheet text categories and an automatic shared value axis, zero display for blanks, and no series annotations. Automatic right or wide bottom legends need uniform font size and either no fill or outline or a solid fill and opaque solid outline. The chart is omitted."
-                : "An area and line chart requires automatic layout, one overlapping area followed by straight lines, equally sized worksheet ranges with shared text categories, zero display for blanks, and no series annotations. Multiple lines require one shared automatic value axis. For one line, independent value axes can be automatic or have fixed bounds. Fixed axes require explicit major spacing unless both have positive lower bounds and no minor divisors. Positive lower bounds and paired scales spanning zero require explicitly enabled value-axis labels and the standard crossings. Paired scales spanning zero also require an explicit category label setting. A visible forward category axis can hide its labels. A shared automatic value axis supports a plain automatic right or wide bottom legend. Qualified independent axes also support solid fill with an opaque solid outline in these docks. The chart is omitted.");
+                : "An area and line chart requires automatic layout, one overlapping area followed by straight lines, equally sized worksheet ranges with shared text categories, zero display for blanks, and no series annotations. Multiple lines require one shared automatic value axis. For one line, independent value axes can be automatic or have fixed bounds. Fixed axes require explicit major spacing unless both have positive lower bounds and no minor divisors. Positive lower bounds and paired scales spanning zero require explicitly enabled value-axis labels and the standard crossings. Paired scales spanning zero also require an explicit category label setting. A visible forward category axis can hide its labels. A shared automatic value axis supports a plain automatic right or wide bottom legend. With one line on a qualified shared automatic scale, these docks can also retain solid fill and an opaque solid outline. Qualified independent axes also support solid fill with an opaque solid outline in these docks. The chart is omitted.");
             return null;
         }
         if (bubble && xAxis?.CategoriesSeen == true)

@@ -33,6 +33,9 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [InlineData("transparent-legend", true)]
     [InlineData("bold-legend", false)]
     [InlineData("wide-bottom-legend", true)]
+    [InlineData("painted-right-legend", true)]
+    [InlineData("translucent-bottom-legend", true)]
+    [InlineData("translucent-outline-legend", false)]
     [InlineData("high-bottom-legend", false)]
     [InlineData("bold-bottom-legend", false)]
     [InlineData("date", false)]
@@ -239,7 +242,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 var chartRequirement = areaCount > 1 ? "A stacked area and line chart requires" : "An area and line chart requires";
                 var chartDiagnostic = Assert.Single(sink.Diagnostics, item => item.Message.StartsWith(chartRequirement, StringComparison.Ordinal));
                 var legendLimit = areaCount > 1 ? "Automatic right or wide bottom legends need uniform font size"
-                    : "A shared automatic value axis supports a plain automatic right or wide bottom legend.";
+                    : "A shared automatic value axis supports a plain automatic right or wide bottom legend. With one line on a qualified shared automatic scale, these docks can also retain solid fill and an opaque solid outline.";
                 Assert.Contains(legendLimit, chartDiagnostic.Message, StringComparison.Ordinal);
             }
             using var zip = new ZipArchive(output, ZipArchiveMode.Read);
