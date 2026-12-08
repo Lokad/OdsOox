@@ -612,22 +612,31 @@ public sealed class DocumentDeletionTests
     [InlineData("first<text:tab/>middle<text:tab/>last", "first\tmiddle\tlast")]
     [InlineData("first<text:tab/>middle</text:span><text:span text:style-name='Other'> last", "first\tmiddle last")]
     public Task EarlierInsertionInATableCellKeepsInteriorStyledTabs(string history, string reviewedText)
-        => AssertEarlierCellInsertionWithControls(history, reviewedText, keepNamedPaint: false);
+        => AssertEarlierCellInsertionWithControls(history, reviewedText, keepNamedPaint: false, mixed: false);
 
     [Theory]
     [InlineData("first<text:line-break/>middle", "first\nmiddle")]
     [InlineData("first<text:line-break/>middle<text:line-break/>last", "first\nmiddle\nlast")]
     [InlineData("first<text:line-break/>middle<text:tab/>last", "first\nmiddle\tlast")]
     public Task EarlierInsertionInATableCellKeepsInteriorStyledBreaks(string history, string reviewedText)
-        => AssertEarlierCellInsertionWithControls(history, reviewedText, keepNamedPaint: true);
+        => AssertEarlierCellInsertionWithControls(history, reviewedText, keepNamedPaint: true, mixed: false);
 
-    private static async Task AssertEarlierCellInsertionWithControls(string history, string reviewedText, bool keepNamedPaint)
+    [Theory]
+    [InlineData("first middle", "first middle", true)]
+    [InlineData("first<text:line-break/>middle", "first\nmiddle", true)]
+    [InlineData("first <text:s text:c='2'/>middle", "first   middle", false)]
+    public Task EarlierCellInsertionKeepsMixedTextAndExplicitInteriorSpaces(string history, string reviewedText, bool mixed)
+        => AssertEarlierCellInsertionWithControls(history, reviewedText, keepNamedPaint: true, mixed);
+
+    private static async Task AssertEarlierCellInsertionWithControls(string history, string reviewedText, bool keepNamedPaint, bool mixed)
     {
         const string styles = """
             <style:style style:name="Old" style:family="text"><style:text-properties fo:color="#284ab0"/></style:style>
             <style:style style:name="Other" style:family="text"><style:text-properties fo:color="#246145"/></style:style>
             """;
-        var historical = "<text:p><text:span text:style-name='Old'>" + history + "</text:span></text:p>";
+        var leading = mixed ? "leading " : "";
+        var trailing = mixed ? " trailing" : "";
+        var historical = $"<text:p>{leading}<text:span text:style-name='Old'>{history}</text:span>{trailing}</text:p>";
         using var source = Package(Content(EarlierInsertionCellBody, StackedDeletion(historical), null), keepNamedPaint ? "" : styles, keepNamedPaint ? "<office:styles>" + styles + "</office:styles>" : "");
         await DocumentOutputAssertions.Inspect(await ConvertBytes(source), path =>
         {
@@ -640,12 +649,26 @@ public sealed class DocumentDeletionTests
             var payload = deletion.Descendants()
                 .Where(node => node.Name == W + "delText" || node.Name == W + "tab" || node.Name == W + "br").ToArray();
             var namedStyles = keepNamedPaint ? Read(zip, "word/styles.xml").Descendants(W + "style") : Enumerable.Empty<XElement>();
-            Assert.Equal(reviewedText, string.Concat(payload.Select(node => node.Name.LocalName switch
+            Assert.Equal(leading + reviewedText + trailing, string.Concat(payload.Select(node => node.Name.LocalName switch
             {
                 "tab" => "\t",
                 "br" => "\n",
                 _ => node.Value
             })));
+            if (mixed)
+            {
+                Assert.Null(payload[0].Parent?.Element(W + "rPr")?.Element(W + "rStyle"));
+                Assert.Null(payload[^1].Parent?.Element(W + "rPr")?.Element(W + "rStyle"));
+            }
+            if (keepNamedPaint)
+            {
+                var named = Assert.Single(payload, node => node.Name == W + "delText" && node.Value.StartsWith("first", StringComparison.Ordinal));
+                var properties = Assert.IsType<XElement>(named.Parent?.Element(W + "rPr"));
+                var styleId = properties.Element(W + "rStyle")?.Attribute(W + "val")?.Value;
+                Assert.Equal("284AB0", Assert.Single(namedStyles, style => style.Attribute(W + "styleId")?.Value == styleId)
+                    .Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val")?.Value);
+                Assert.Null(properties.Element(W + "color"));
+            }
             Assert.All(payload.Where(node => node.Name != W + "delText"), control =>
             {
                 var properties = Assert.IsType<XElement>(control.Parent?.Element(W + "rPr"));
@@ -708,6 +731,8 @@ public sealed class DocumentDeletionTests
     [InlineData("<text:span text:style-name='Old'>first<text:line-break/><text:tab/>last</text:span>")]
     [InlineData("<text:span text:style-name='Old'>first<text:line-break/><text:line-break/>last</text:span>")]
     [InlineData("<text:span text:style-name='Old'>first</text:span><text:line-break/><text:span text:style-name='Old'>last</text:span>")]
+    [InlineData("<text:span text:style-name='Old'><text:s/>last</text:span>")]
+    [InlineData("first<text:s/><text:span text:style-name='Old'>last</text:span>")]
     public async Task EarlierInsertionInATableCellRefusesOtherInlineControls(string history)
     {
         const string styles = """

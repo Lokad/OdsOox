@@ -1365,7 +1365,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         => WriteInlineAsync(xml, writer, paragraph, format, leadingIndent, continuation, shapeLabel, xml.Reader.Depth,
             false, false, InlineHistoryPaint.None);
 
-    private enum InlineHistoryPaint { None, NoteBookmark, CellBreak }
+    private enum InlineHistoryPaint { None, NoteBookmark, CellHistory }
 
     private async Task<bool> WriteInlineAsync(XmlPart xml, XmlWriter writer, WordParagraph paragraph, WordParagraphFormat format,
         int leadingIndent, ParagraphContinuation? continuation, bool shapeLabel, int depth, bool current, bool rubyFallback,
@@ -1588,7 +1588,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         {
             var paint = style.Patch.Run;
             if (historyPaint == InlineHistoryPaint.NoteBookmark) { namedPaintOpacity = paint.Opacity ?? 100000; }
-            else if (historyPaint == InlineHistoryPaint.CellBreak && paint is
+            else if (historyPaint == InlineHistoryPaint.CellHistory && paint is
                 { Opacity: null or 100000, AutomaticColor: not true, Outline: not true, Relief: null or WordFontRelief.None, Shadow: null })
             {
                 namedPaintOpacity = 100000;
@@ -1911,7 +1911,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                         { await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, crossingComments, standaloneGetters, allowsNotes: false, allowsLinkFields: false).ConfigureAwait(false); }
                     }
                     var historyPaint = noteBookmark ? InlineHistoryPaint.NoteBookmark
-                        : priorInsertion is not null && source.KeepsCellBreakHistory ? InlineHistoryPaint.CellBreak : InlineHistoryPaint.None;
+                        : priorInsertion is not null && source.KeepsCellHistoryPaint ? InlineHistoryPaint.CellHistory : InlineHistoryPaint.None;
                     await WriteInlineAsync(xml, writer, history, properties.Format.Paragraph, leading, null, false,
                         xml.Reader.Depth, false, false, historyPaint).ConfigureAwait(false);
                     index++;

@@ -661,7 +661,7 @@ Rejecting a once-used inline deletion restores content for separate review of an
 | Location | Content retained |
 | --- | --- |
 | Body or surviving note | Plain text, complete bookmark ranges, named spans, direct web and live bookmark links. A range can wrap one or two named spans. Mixed spans require nonblank text. One named note span can include word spaces or one inner manual break. |
-| Ordinary paragraph in an unmerged, unrepeated top-level body cell | Plain text or adjacent named spans of nonblank text. Tabs and manual line breaks need nonblank text on both sides within the same named span. With a qualified break, restored opaque color follows a parentless named character style and run-local color stays independent. |
+| Ordinary paragraph in an unmerged, unrepeated top-level body cell | Plain text and named spans of nonblank text can be mixed. Tabs, manual line breaks and explicit spaces need nonblank text on both sides within the same span. For mixed text or a qualified break or space, opaque color follows its parentless named character style and direct paint stays independent. |
 
 Other attachments need permission. A hyperlink containing only three revision markers keeps
 the deleted link and both attributions with permission when destinations/styles match.
