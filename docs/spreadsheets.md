@@ -250,10 +250,11 @@ retain current display and live Western font with loss permission.
   colored thin top border, or colored thin top and bottom borders. Other edges must be
   cleared. A direct automatic child can hold a different supported picture, a distinct
   opaque fill or a whole border with the same active edges. At least one active edge color
-  must differ from the owner. A complete local top and bottom pair can also carry a
-  colored thin right edge when the owner has no right edge. The child can combine the
-  local picture with either appearance. At least one such child is required. Partial or
-  clear local borders, identical whole borders, equal or clear local fills, equal pictures
+  must differ from the owner. When the owner sets only top and bottom borders, a
+  complete local pair can add a colored thin right edge or both thin side edges.
+  The child can combine the local picture with either appearance. At least one such
+  child is required. Partial or clear local borders, identical whole borders, equal or
+  clear local fills, equal pictures
   and named descendants stay outside the scope, as do later edits that make the whole
   owner and local values match.
   Excel can merge a wholly equal direct border into its named owner. Excel follows later

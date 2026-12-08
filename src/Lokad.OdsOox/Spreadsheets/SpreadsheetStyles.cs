@@ -507,7 +507,8 @@ internal sealed class SpreadsheetStyles : IDisposable
 
     private static bool QualifiedNamedRightBorderChild(StylePatch patch)
         => patch.Right is { Style: "thin", Color: not null } && patch.Bottom is { Style: "thin", Color: not null }
-            && QualifiedNamedHorizontalBorders(patch with { Right = InitialBorder.Right })
+            && (patch.Left == InitialBorder.Left || patch.Left is { Style: "thin", Color: not null })
+            && QualifiedNamedHorizontalBorders(patch with { Left = InitialBorder.Left, Right = InitialBorder.Right })
             && patch == BorderPatch(Empty with { DataStyle = patch.DataStyle }, patch);
 
     private static StylePatch BorderPatch(StylePatch basis, StylePatch local)
