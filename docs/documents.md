@@ -272,14 +272,12 @@ Body inheritance generally needs a master-style group, named owner/child and no 
 | Indents | Named body/cell styles, top-margin-only automatic children and plain descendants. Automatic paired margins can follow indirect chains. Explicit zero and parent-equal remain local. |
 
 In plain Writer body flow, a directly applied immediate child with its own keep-lines can keep
-Western size and widow control editable on an exact-height named parent with matching widow and
-orphan counts of zero or two. The child can own a nonzero signed trailing indent and a fixed
-hanging offset within a positive leading indent. Qualified descendants retain local geometry,
-size and widow overrides. With contextual spacing, the hanging-indent path uses the authored
-styles directly on affected paragraphs. A child with a signed trailing indent also supports an
-ancestor minimum line height or a ratio above 100%. The ancestor owns its line spacing, Western size and widow control,
-while qualified descendants keep their own ratios. This path requires any contextual paragraphs
-in the chain to use their authored styles directly.
+Western size and widow control editable on a named parent with matching widow and orphan counts of
+zero or two. The parent can keep exact line spacing, or a minimum height or ratio above 100% when
+the child owns a nonzero signed trailing indent. The child can also own a fixed hanging offset
+within a positive leading indent. Qualified descendants retain local geometry, ratios, size and
+widow overrides. Contextual paragraphs in the hanging, minimum and proportional paths use their
+authored styles directly.
 
 With both pagination flags and a positive ancestor left indent, a named child can own signed
 side or fixed first-line/hanging indents, nonnegative paired margins, and contextual spacing.

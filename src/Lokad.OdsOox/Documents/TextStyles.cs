@@ -830,7 +830,7 @@ internal sealed class TextStyles : IDisposable
             }
             || !(line.Rule == WordLineSpacingRule.Exact
                 || (line is { Rule: WordLineSpacingRule.Auto, RoundedPercent: > 100 } or { Rule: WordLineSpacingRule.AtLeast })
-                    && child.Patch.Paragraph is { Right: not (null or 0), FirstLine: null })
+                    && child.Patch.Paragraph.Right is not (null or 0))
             || layout.Orphans != layout.Widows
             || LookupNamed(true, root) is not { Parent: null, Patch: var basis } || basis != WordStyleFormat.Empty
             || patch != WordStyleFormat.Empty with

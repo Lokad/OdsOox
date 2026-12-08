@@ -638,6 +638,16 @@ public sealed class DocumentKeepLinesTests
         => AssertDirectNamedWidowOwnership(attachChild, writerProfile: true, ownerCount: 2,
             trailing: -120, hanging: null, contextualUse, ownerLine: "minimum");
 
+    [Theory]
+    [InlineData("minimum", -120, 240, -80, "authored")]
+    [InlineData("125%", 160, 240, -120, "authored")]
+    [InlineData("minimum", -120, 240, -280, "authored")]
+    [InlineData("125%", -120, 240, -80, "automatic")]
+    public Task DirectNamedWidowChildPreservesLineSpacingWithLocalHangingIndents(
+        string ownerLine, int trailing, int left, int firstLine, string contextualUse)
+        => AssertDirectNamedWidowOwnership(attachChild: true, writerProfile: true, ownerCount: 2,
+            trailing, hanging: (left, firstLine), contextualUse, ownerLine);
+
     private static async Task AssertDirectNamedWidowOwnership(bool attachChild, bool writerProfile, int ownerCount,
         int? trailing, (int Left, int FirstLine)? hanging, string? contextualUse, string ownerLine = "18pt")
     {
