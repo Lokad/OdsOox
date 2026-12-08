@@ -1080,7 +1080,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 { valueAxisCount++; }
                 await xml.SkipElementAsync().ConfigureAwait(false);
             }
-            if (lineCount != 0) { return (primaryCount, valueAxisCount == 2 || valueAxisCount == 1 && lineCount == 1, null); }
+            if (lineCount != 0) { return (primaryCount, valueAxisCount == 2 || valueAxisCount == 1 && lineCount is 1 or 2, null); }
             return primaryCount is 2 or 3 && stackPlotStyle is not null ? (primaryCount, false, stackPlotStyle) : default;
         }
 
@@ -1570,15 +1570,15 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var independentAreaLinePositiveFloor = worksheetAreaLine && HasIndependentAreaLinePositiveFloor(yAxis?.Style, secondaryYAxis?.Style);
         var independentAreaLineSigned = worksheetAreaLine && HasIndependentAreaLineSignedScales(yAxis?.Style, secondaryYAxis?.Style);
         var sharedAreaLine = worksheetAreaLine && grouping == ChartGrouping.Standard && lineSeriesStart == 1
-            && series.Count == 2 && secondaryYAxis is null
+            && secondaryYAxis is null
             && yAxis?.Style is { ShowLabels: true } && HasZeroAreaLineCrossing(yAxis.Style)
             && xAxis?.Style?.Visible != false && xAxis?.Style?.Reversed != true && HasZeroAreaLineCrossing(xAxis?.Style);
-        var sharedAreaLineFixedMinor = sharedAreaLine && yAxis?.Style is
+        var sharedAreaLineFixedMinor = sharedAreaLine && series.Count == 2 && yAxis?.Style is
             { Scale.Minimum: > 0, Ticks: { MajorInterval: > 0, MinorDivisor: > 1, Minor: ChartTickMark.Outside } } minorAxis
             && yAxis.Gridlines.Minor is not null && SupportsAreaLineMinorScale(minorAxis);
-        var sharedAreaLineSigned = sharedAreaLine && HasSignedAreaLineValueScale(yAxis?.Style);
-        var sharedFixedAreaLine = sharedAreaLine
-            && (HasNonnegativeAreaLineValueScale(yAxis?.Style) || sharedAreaLineFixedMinor || sharedAreaLineSigned);
+        var sharedAreaLineSigned = sharedAreaLine && series.Count is 2 or 3 && HasSignedAreaLineValueScale(yAxis?.Style);
+        var sharedFixedAreaLine = sharedAreaLineSigned || sharedAreaLineFixedMinor
+            || sharedAreaLine && series.Count == 2 && HasNonnegativeAreaLineValueScale(yAxis?.Style);
         var qualifiedWorksheetAreaLine = worksheetAreaLine && lineSeriesStart is { } firstWorksheetLine
             && SupportsAreaLineSeriesLayout(firstWorksheetLine) && HasAreaLineBindings()
             && (!automaticAreaLineMinorFifths || secondaryYAxis?.Gridlines.Minor is null)
@@ -1813,7 +1813,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if (firstLine != 1) { return false; }
             if (series.Count > 2)
             {
-                return secondaryYAxis is null && SupportsAutomaticZeroCrossingAreaLineScale(yAxis?.Style);
+                return secondaryYAxis is null && (sharedAreaLineSigned || SupportsAutomaticZeroCrossingAreaLineScale(yAxis?.Style));
             }
             return series.Count == 2 && (secondaryYAxis is null
                 ? sharedFixedAreaLine || yAxis?.Style?.Scale is not ({ Logarithmic: true } or { Minimum: not null } or { Maximum: not null })

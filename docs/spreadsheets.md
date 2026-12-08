@@ -1443,10 +1443,10 @@ line independently editable.
 Both local combinations need at least one number. Typed blanks, including
 endpoints and entire blank series or categories, plot at zero.
 
-A shared linked value axis can span zero with fixed negative and positive bounds,
-visible value labels, zero crossings, and explicit positive major spacing. The
-right and wide bottom docks keep qualified legend paint. A minor divisor on
-this signed shared axis still requires loss permission.
+One linked area and one or two straight lines can share a value axis with
+fixed bounds spanning zero, visible value labels, zero crossings and explicit
+positive major spacing. Right and wide bottom docks keep qualified legend
+paint. A minor divisor on this signed shared axis still requires loss permission.
 
 Independent linked axes can be automatic or fixed with explicit bounds and majors.
 

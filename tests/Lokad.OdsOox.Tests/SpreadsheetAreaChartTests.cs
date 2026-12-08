@@ -56,6 +56,10 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [InlineData("fixed-shared-positive-nonzero-crossing", false)]
     [InlineData("fixed-shared-signed-right-legend", true)]
     [InlineData("fixed-shared-signed-bottom-legend", true)]
+    [InlineData("fixed-shared-signed-two-lines-right-legend", true)]
+    [InlineData("fixed-shared-signed-two-lines-bottom-legend", true)]
+    [InlineData("fixed-shared-signed-three-lines", false)]
+    [InlineData("fixed-shared-signed-two-lines-nonzero-crossing", false)]
     [InlineData("fixed-shared-signed-auto-major", false)]
     [InlineData("fixed-shared-signed-nonzero-crossing", false)]
     [InlineData("fixed-shared-auto-major-divisor", false)]
@@ -79,8 +83,8 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
 
     private async Task AssertWorksheetAreaLineOnOneScaleAsync(string profile, bool supported, int areaCount)
     {
-        var lineCount = profile.StartsWith("three-lines", StringComparison.Ordinal) ? 3
-            : profile.StartsWith("two-lines", StringComparison.Ordinal) ? 2 : 1;
+        var lineCount = profile.Contains("three-lines", StringComparison.Ordinal) ? 3
+            : profile.Contains("two-lines", StringComparison.Ordinal) ? 2 : 1;
         var fixedShared = profile.StartsWith("fixed-shared-", StringComparison.Ordinal);
         var fixedSharedPlainLegend = profile == "fixed-shared-plain-legend";
         var positiveFloor = profile.StartsWith("fixed-shared-positive-", StringComparison.Ordinal);
@@ -94,10 +98,11 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
         var paintedLegend = paintedMinor || profile is "painted-right-legend" or "translucent-bottom-legend" or "translucent-outline-legend"
             or "fixed-shared-right-legend" or "fixed-shared-bottom-legend-auto-major"
             or "fixed-shared-positive-right-legend" or "fixed-shared-positive-bottom-legend-auto-major"
-            or "fixed-shared-signed-right-legend" or "fixed-shared-signed-bottom-legend";
+            or "fixed-shared-signed-right-legend" or "fixed-shared-signed-bottom-legend"
+            or "fixed-shared-signed-two-lines-right-legend" or "fixed-shared-signed-two-lines-bottom-legend";
         var translucentLegend = profile is "fixed-shared-positive-fixed-minor-bottom" or "translucent-bottom-legend" or "translucent-outline-legend"
             or "fixed-shared-bottom-legend-auto-major" or "fixed-shared-positive-bottom-legend-auto-major"
-            or "fixed-shared-signed-bottom-legend";
+            or "fixed-shared-signed-bottom-legend" or "fixed-shared-signed-two-lines-bottom-legend";
         using var source = await SpreadsheetChartTests.AlterAsync(zip =>
         {
             const string part = "Area1/content.xml";
