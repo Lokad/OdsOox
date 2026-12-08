@@ -295,9 +295,6 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         local.TryGetValue(caller, out var scope);
         if (scope?.Names is { } scopedNames && scopedNames.TryGetValue(name, out var scoped))
         {
-            if (vectorCaller is not null && ForeignFixedValidationVector(scoped, vectorCaller) is { } scopedVector)
-            { return ValidationVector(scoped.Name, scopedVector, scope.Name); }
-
             var resolved = scoped;
             if (scoped.Dependency is { Selector: false, Targets: [var anchor] } dependency)
             {
@@ -307,6 +304,8 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
                 if (!scopedNames.TryGetValue(anchor.Name, out var localTarget)
                     || resolved.Order != localTarget.Order) { return null; }
             }
+            if (vectorCaller is not null && ForeignFixedValidationVector(resolved, vectorCaller) is { } scopedVector)
+            { return ValidationVector(scoped.Name, scopedVector, scope.Name); }
             return ValidationRectangle(scoped, resolved, scope.Name);
         }
         if (scope is null && vectorCaller is null || !global.TryGetValue(name, out var binding)

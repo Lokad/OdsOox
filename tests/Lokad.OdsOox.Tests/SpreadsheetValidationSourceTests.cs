@@ -1751,7 +1751,10 @@ public sealed class SpreadsheetValidationSourceTests
     [InlineData("$Data.$B$2:.$B$7", true, false, true)]
     [InlineData("$Entry.$B$2:.$B$7", true, false, false)]
     [InlineData("$Data.$B$2:.$B$7", false, false, false)]
-    [InlineData("$Data.$B$2:.$B$7", true, true, false)]
+    [InlineData("$Data.$B$2:.$G$2", true, true, true)]
+    [InlineData("$Data.$B$2:.$B$7", true, true, true)]
+    [InlineData("$Entry.$B$2:.$B$7", true, true, false)]
+    [InlineData("$Data.$B$2:.$B$7", false, true, false)]
     public async Task HiddenCalcBlankAllowedVectorKeepsItsDirectWorksheetLocalRange(
         string address, bool allowBlank, bool alias, bool supported)
     {
@@ -1794,7 +1797,15 @@ public sealed class SpreadsheetValidationSourceTests
             .ToDictionary(n => (string?)n.Attribute("localSheetId") ?? "");
         Assert.Equal("'Data'!$K$2:$K$7", choices[""].Value);
         Assert.Equal("'Data'!$L$2:$L$7", choices["2"].Value);
-        Assert.Equal(address.StartsWith("$Data.$B$2:.$G", StringComparison.Ordinal) ? "'Data'!$B$2:$G$2" : "'Data'!$B$2:$B$7", choices["0"].Value);
+        var terminal = address.StartsWith("$Data.$B$2:.$G", StringComparison.Ordinal) ? "'Data'!$B$2:$G$2" : "'Data'!$B$2:$B$7";
+        if (alias)
+        {
+            var bank = Assert.Single(definitions, n => (string?)n.Attribute("name") == "Bank");
+            Assert.Equal("0", (string?)bank.Attribute("localSheetId"));
+            Assert.Equal(terminal, bank.Value);
+            Assert.Equal("'Entry'!Bank", choices["0"].Value);
+        }
+        else { Assert.Equal(terminal, choices["0"].Value); }
         Assert.Equal("'Entry'!Choices", Assert.Single(definitions, n => (string?)n.Attribute("name") == "_OdsOox.ValidationFixed1.Box").Value);
         var sheet = SpreadsheetPrintTests.Sheet(zip);
         Assert.Equal("INDEX(Choices,1,1)", Assert.Single(sheet.Descendants(S + "f")).Value);
