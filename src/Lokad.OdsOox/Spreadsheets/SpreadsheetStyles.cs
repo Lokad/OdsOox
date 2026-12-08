@@ -275,10 +275,17 @@ internal sealed class SpreadsheetStyles : IDisposable
                 Shape: { StrokeCap: null or "butt", Shadow.Visible: not true } }
             || !definitions.TryGetValue(new(StyleFamily.Graphic, StyleScope.ContentAutomatic, graphicName), out var child)
             || child is not { Parent: "Note", Patch: { NoteStartMarkerReset: not null, StrokeOpacity: NoteStrokeOpacity.Opaque,
-                Shape: { Stroke: "solid", StrokeColor: { } color, StrokeWidth: > 0, StrokeJoin: var localJoin } } }
+                Shape: { Stroke: "solid", StrokeColor: var color, StrokeWidth: > 0, StrokeJoin: var localJoin } } }
             || !definitions.TryGetValue(new(StyleFamily.Graphic, StyleScope.Named, "Note"), out var owner)
             || owner.Parent != "Default")
         { return default; }
+        if (color is null)
+        {
+            return localJoin is "round" or "miter"
+                && owner.Patch.Shape is { Stroke: "solid", StrokeColor: { } inheritedColor }
+                && inheritedColor != "FF000000" && graphic.Shape.StrokeColor == inheritedColor
+                ? (localJoin, true, inheritedColor) : default;
+        }
         if (color != "FF000000")
         { return localJoin is "round" or "miter" ? (localJoin, false, color) : default; }
         if (localJoin is "round" or "bevel" or "miter") { return (localJoin, false, null); }

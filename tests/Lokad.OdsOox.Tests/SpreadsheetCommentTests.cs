@@ -885,6 +885,75 @@ public sealed class SpreadsheetCommentTests
         Assert.Equal(0, budget.Current);
     }
 
+    [Fact]
+    public async Task CalcCopiesOpaqueNamedOutlineColorWithoutClaimingLiveOwner()
+    {
+        const string draw = """xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" """;
+        const string stroke = """svg:stroke-width="1.6mm" draw:marker-start="" """;
+        const string detached = "The inherited annotation outline color is retained on this note. Edits to the named graphic style do not update the XLSX note.";
+        var styles = $$"""
+            <office:styles {{draw}}>
+              <style:style style:name="Default" style:family="graphic"/>
+              <style:style style:name="Note" style:family="graphic" style:parent-style-name="Default">
+                <style:graphic-properties draw:stroke="solid" svg:stroke-color="#5d2094"/>
+              </style:style>
+            </office:styles>
+            """;
+        var cases = new (string Name, string Stroke, string Opacity, string Join, string Extra, string? Rgb)[]
+        {
+            ("Miter", "solid", "100%", "miter", "", "#5d2094"),
+            ("Round", "solid", "100%", "round", "", "#5d2094"),
+            ("Override", "solid", "100%", "round", """svg:stroke-color="#15844d" """, "#15844d"),
+            ("Disabled", "none", "100%", "round", "", null),
+            ("Transparent", "solid", "0%", "round", "", null),
+            ("Tint", "solid", "50%", "round", "", null),
+            ("Bevel", "solid", "100%", "bevel", "", null),
+            ("Shadow", "solid", "100%", "miter", """draw:shadow="visible" draw:shadow-color="#663344" """, null)
+        };
+        var local = string.Concat(cases.Select(item => $$"""
+            <style:style style:name="{{item.Name}}" style:family="graphic" style:parent-style-name="Note">
+              <style:graphic-properties svg:stroke-opacity="{{item.Opacity}}" {{stroke}} draw:stroke="{{item.Stroke}}"
+                draw:stroke-linejoin="{{item.Join}}" {{item.Extra}}/>
+            </style:style>
+            """));
+        var notes = string.Concat(cases.Select(item => "<table:table-cell>" +
+            Note($"<text:p>{item.Name}</text:p>", $"""{draw} draw:style-name="{item.Name}" """) +
+            "</table:table-cell>"));
+        using var source = SpreadsheetStyleTests.Package(styles, $"<office:automatic-styles {draw}>{local}</office:automatic-styles>",
+            $"""
+            <table:table table:name="Notes"><table:table-column table:number-columns-repeated="{cases.Length}"/>
+              <table:table-row>{notes}</table:table-row>
+            </table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var target = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, target, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(new[] { "A1", "B1" }, sink.Diagnostics.Where(diagnostic => diagnostic.Message == detached).Select(diagnostic => diagnostic.Cell));
+        Assert.Equal(new[] { "F1", "G1", "H1" }, sink.Diagnostics.Where(diagnostic =>
+            diagnostic.Message.Contains("A nonblack solid annotation outline", StringComparison.Ordinal)).Select(diagnostic => diagnostic.Cell));
+        Assert.Equal(cases.Length, sink.Diagnostics.Count(diagnostic => diagnostic.Message.Contains("stroke-opacity", StringComparison.Ordinal)));
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(target);
+        using var zip = new ZipArchive(target, ZipArchiveMode.Read, true);
+        var shapes = Shapes(zip).Descendants(V + "shape").ToArray();
+        Assert.Equal(cases.Select(item => item.Rgb), shapes.Select(shape => (string?)shape.Attribute("strokecolor")));
+        Assert.Equal(cases.Select(item => item.Rgb is null ? null : item.Join),
+            shapes.Select(shape => (string?)shape.Element(V + "stroke")?.Attribute("joinstyle")));
+        Assert.Equal(cases.Select(item => item.Rgb is null ? null : "1.6mm"), shapes.Select(shape => (string?)shape.Attribute("strokeweight")));
+        Assert.Equal("f", (string?)shapes[3].Attribute("stroked"));
+        Assert.Equal(cases.Select(item => item.Name), Notes(zip).Descendants(S + "t").Select(node => node.Value));
+
+        source.Position = 0;
+        using var refused = new MemoryStream();
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, refused, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("stroke-opacity", Assert.Single(strict.Diagnostics).Message);
+        Assert.Equal(0, refused.Length);
+    }
+
     [Theory]
     [InlineData("direct", true)]
     [InlineData("parent", true)]

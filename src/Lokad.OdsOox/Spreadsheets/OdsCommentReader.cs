@@ -187,7 +187,11 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         if (retained && longOutlineDash)
         { context.Unsupported("The inherited dashed annotation outline is retained on this note. Edits to the named graphic style do not update the XLSX note."); }
         if (retained && outline.Inherited)
-        { context.Unsupported("The inherited annotation outline join is retained on this note. Edits to the named graphic style do not update the XLSX note."); }
+        {
+            context.Unsupported(outline.Color is not null
+                ? "The inherited annotation outline color is retained on this note. Edits to the named graphic style do not update the XLSX note."
+                : "The inherited annotation outline join is retained on this note. Edits to the named graphic style do not update the XLSX note.");
+        }
         if (retained && solidOutline && !nativeOutlineColor && outline.Color is null)
         { context.Unsupported("A nonblack solid annotation outline has no qualified Excel mapping; the native outline uses its default color."); }
         if (retained && declaredPaint.Fill == "none")
