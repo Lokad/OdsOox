@@ -434,9 +434,8 @@ internal sealed partial class SpreadsheetValidations
         var nativeNeighbor = adjacentDate1904 && (grouped || !condition.UseSortedAdjacentForeignDate1904);
         var singletonTime = time && !grouped;
         if (singletonTime && (!adjacent || hasUntrackedMixedTimeInterval)
-            || !grouped && !formulas.Date1904 && hasUntrackedDefaultDateInterval) { return null; }
-        // Calc can rebase an earlier-row interval differently after a copy
-        // when live singleton rules are added to the same workbook.
+            || date && !grouped && !formulas.Date1904 && hasUntrackedDefaultDateInterval) { return null; }
+        // Calc can rebase a legacy 1904 DATE interval after a copy when live singleton rules coexist.
         if ((!grouped || earlierDate) && hasUntrackedDateIntervalRowOffset
             || !adjacent && binding.Rule.AllowEmpty) { return null; }
 

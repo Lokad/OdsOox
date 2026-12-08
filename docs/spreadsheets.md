@@ -1671,9 +1671,10 @@ with a fixed foreign cell in either calendar. Both operators sort the live
 bounds as times of day and track axis edits, sheet renames and recipient
 copies. Reversed endpoints still describe the interval between the two
 times on the same day. Stored errors can differ between Excel and Calc,
-so this profile requires loss permission. A mixed TIME declaration
-needing a different tracking profile keeps singleton intervals on
-ordinary mapping.
+so this profile requires loss permission. Default-calendar TIME singletons
+can share a workbook with legacy DATE declarations. In 1904, an untracked DATE
+row offset keeps TIME singletons on ordinary mapping. Mixed TIME
+declarations that need different tracking do the same.
 
 With loss permission, multi-row TIME groups in automatic Calc A1 track
 copies, edits and renames in either calendar. Copied fixed bounds keep
