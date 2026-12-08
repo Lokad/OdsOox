@@ -1822,19 +1822,23 @@ Collation and coercion vary by editor. Structured tables are outside the profile
 
 ### Print layout
 
-Table, master and page styles inherit within their part. Print areas keep absolute
-unions on one sheet. Paper, orientation, margins, page order, first page, centering,
+Table, master and page styles inherit within a part. Print areas keep single-sheet
+absolute unions. Paper, orientation, margins, page order, first page, centering,
 grid, headings, end comments and contiguous top or left titles stay native.
 
 | Layout | Support and limits |
 | --- | --- |
 | Paper and margins | Margins default to zero, or 2 cm for referenced Calc layouts without workbook defaults. Decimal-inch sizes include A2–A6, ISO B4/B5, JIS B5/B6, C3–C6, C65, DL and #9–#11 envelopes. Standard sizes also identify #9–#12 and #14. |
-| Breaks | Inherited and repeated `fo:break-before` and `fo:break-after`, reset by `auto`. Adjacent declarations share a full-axis break. Grid edges make no empty pages. Style edits leave the breaks fixed. Fitting can suppress them. Excel/XSD allow 1,024 per axis, the SDK 1,022 rows and 1,023 columns. Column-flow breaks need loss permission. |
-| Pagination | Integer scales 10–400%, independent fitting and one-page fitting, with first-page/fit counts through 32,767. Lossy total 2 maps to one wide by two tall for an explicit multirow column on portrait Letter without printed notes/headers/footers. Other totals use 100%. Rounded/clamped scales, side layouts, automatic master sequences, separate display/graphics policies and custom sizes require loss permission. Excel ignores custom sizes and validators disagree. |
-| Header and footer stories | Aligned rich multiline, first/even, blank and ordinary fallback stories. Disabled empty variants share the ordinary story when neither role needs a variant. Excel may display lines that Calc clips. |
-| Header and footer height | Fixed height reserves margins and gaps even for blanks. Scaling adjusts reserves. Fitting fixed height needs permission. Automatic height reserves the larger minimum or gap. At 100% without fitting, an ordinary single line reserves its largest font when both are zero. Edits can reflow. |
-| Fields | Live page number/count, sheet name, file name/path and plain date/time. Calc's generated two-decimal style stays live for canonical date or nanosecond time caches. A fitting generated title without leading `+`/`-` snapshots printable ASCII, Latin-1, Extended-A/B, Latin Extended Additional letters, en/em dashes, curly double quotes and ellipses. Other titles and fixed, adjusted, unknown, formatted or explicit fields use caches. Literal/cache fallback warns. |
-| Header and footer formatting | Calc automatic styles keep `101% 58%`, `-101% 58%` and `0% 100%` positions, transparent backgrounds and image resets. Other positions, Latin fallback for live names and dates, fractional sizes, automatic color, images, tables, dynamic size/spacing, borders and painted backgrounds need permission. Each encoded variant allows 255 UTF-16 units. Lossy truncation stops between commands and scalars. |
+| Breaks | `fo:break-before` and `fo:break-after` inherit, repeat and reset with `auto`. Adjacent declarations share a full-axis break. Grid edges create no empty pages. Breaks stay fixed after style edits. Fitting can suppress them. Limits are 1,024 per axis in Excel/XSD and 1,022 rows or 1,023 columns in the SDK. Column flow needs loss permission. |
+| Pagination | Integer scales 10–400%, independent or one-page fitting, and first-page/fit counts up to 32,767. With permission, total 2 maps an explicit multirow column to one wide by two tall on portrait Letter without printed notes, headers or footers. Other totals use 100%. Rounded or clamped scales, side layouts, master sequences, separate display/graphics policies and custom sizes need permission. Excel ignores custom sizes. Validators disagree. |
+| Header and footer variants | Rich aligned multiline content, first/even, blank and ordinary fallback. Disabled empty variants share the ordinary story when both roles use it. Excel may show lines Calc clips. |
+| Header and footer height | Fixed height reserves scaled margins and gaps even for blanks. Fitting needs permission. Automatic height uses the larger minimum or gap. If both are zero, an ordinary single line reserves its largest font at 100% without fitting. Edits can reflow. |
+| Fields | Live page number/count, sheet name, file name/path and plain date/time. Calc's generated two-decimal style stays live with canonical date or nanosecond time caches. Fixed, adjusted, unknown, formatted or explicit fields keep caches with a warning. |
+| Header and footer formatting | Calc automatic styles keep `101% 58%`, `-101% 58%`, `0% 100%`, transparent backgrounds and image resets. Other positions, Latin fallback for live names and dates, fractional sizes, automatic color, images, tables, dynamic size/spacing, borders and painted backgrounds need permission. Encoded variants allow 255 UTF-16 units, with truncation at command or scalar boundaries. |
+
+A fitting Calc title without leading `+`/`-` snapshots printable ASCII, Latin-1 letters,
+Extended-A/B and Latin Extended Additional letters, en/em dashes, curly double quotes and
+ellipses. Other titles keep literal or cached results. Both fallbacks warn.
 
 Printer defaults accept empty `PrinterName` and `PrinterSetup`, enabled
 `AllowPrintJobCancel` and disabled `PrinterPaperFromSetup`. Other values need permission.
@@ -1842,21 +1846,14 @@ Printer defaults accept empty `PrinterName` and `PrinterSetup`, enabled
 ### Saved views
 
 Views keep selections, scroll, origin-relative freezes, preview, zoom and grid,
-header, zero, outline and tab flags. Movable panes keep origins, active pane and
-positive twips per axis. Page-break preview uses sheet zoom. Legacy pixels, mixed
-freeze and split, and other preview splits use active-pane scroll with permission.
-Zoom defaults to 100% or 60% in preview and clamps to 10–400% with a warning.
-Fixed heights cover rows and empty ranges. Dynamic fitting and conflicting view
-and print zero flags need permission.
-
-With permission, row groups keep cells, formulas, visibility and seven outline
-levels. Boundaries and collapse can differ. Column groups keep definitions and
-visibility with a warning for lost controls. Hidden sheets keep cells and references.
-A hidden active tab opens the next or nearest preceding visible tab. Omission opens
-the first visible tab. If all tabs are hidden, the first opens with permission.
+header, zero, outline and tab flags. Fixed heights cover rows and empty ranges.
+Dynamic fitting and conflicting view/print zero flags need loss permission.
 
 | Setting | Mapping and limits |
 | --- | --- |
+| Panes and zoom | Movable panes keep origins, active pane and positive twips per axis. Page-break preview uses sheet zoom. Legacy pixels, mixed freeze/split and other preview splits use active-pane scroll with permission. Zoom defaults to 100% (60% preview) and clamps to 10–400% with a warning. |
+| Outlines | With permission, row groups keep cells, formulas, visibility and seven levels. Boundaries and collapse can differ. Column groups keep definitions and visibility, with a warning for lost controls. |
+| Active and hidden tabs | Hidden sheets keep cells and references. A hidden active tab opens the next or nearest preceding visible tab. Omission selects the first visible tab. All-hidden workbooks open the first tab with permission. |
 | Tab colors | Inherit table-style colors, including black and the older OpenOffice spelling. Conflicts keep the standard color with loss permission. |
 | `ShowPageBreaks` | Independent sheet guides. Excel pagination queries can initialize them. Calc drops the hide flag on resave. View-scoped flags require loss permission. |
 | `GridColor` | 24-bit RGB and `-1` resets in a 64-color palette. Visibility, cell RGB and automatic foregrounds stay independent. Other alpha colors require loss permission. |
@@ -1867,24 +1864,16 @@ unmapped keys or registries.
 
 ### Workbook settings
 
-Excel A1 string references and scalar worksheet `INDIRECT` stay active. Calc's combined
-A1 mode accepts either sheet separator, though other editors can reject dots. Excel R1C1
-uses explicit R1C1 arguments in scalar `INDIRECT` and generated references. Other explicit
-modes need permission.
+Excel A1 string references and scalar worksheet `INDIRECT` stay active. Calc's combined A1
+mode accepts both sheet separators. Other editors can reject dots. Excel R1C1 uses explicit
+R1C1 arguments in scalar `INDIRECT` and generated references. Other modes need permission.
 
-- `ScriptConfiguration` preserves workbook (`*doc*`) and sheet `CodeName` independent
-  of display names. Names allow 31 UTF-16 units. Empty or unassigned values stay absent.
-  Incompatible names and case-insensitive collisions warn and are omitted. Missing sheet
-  bindings, duplicates and malformed scalars fail. Macro projects are unsupported.
-- `LinkUpdateMode` keeps never (0), automatic (2) and application-selected (3). Prompt
-  (1) uses the application setting with permission. Conversion leaves links unopened.
-  Calc reports application-selected mode on import.
-- Nonpositive `ImagePreferredDPI` disables resolution. Positive values need permission.
-  Native save defaults disable `EmbedFonts`, `IsDocumentShared` and `EmbedOnlyUsedFonts`
-  and enable the three script selectors. Opposite settings and embedded fonts need permission.
-- `LoadReadonly` is independent of modify verification, protection and calculation. A
-  nonzero legacy 16-bit `ModifyPasswordHash` keeps the verifier under `Unknown`. Zero
-  omits it. Other forms keep the recommendation with permission. Cells stay unencrypted.
+| Setting | Mapping and limits |
+| --- | --- |
+| `ScriptConfiguration` | Workbook (`*doc*`) and sheet `CodeName` separate from display names, up to 31 UTF-16 units. Empty/unassigned names stay absent. Incompatible or case-colliding names warn and are omitted. Missing sheet bindings, duplicates and malformed scalars fail. Macro projects are unsupported. |
+| `LinkUpdateMode` | Never (0), automatic (2), application-selected (3). Prompt (1) keeps application selection with permission. Conversion leaves links unopened. Calc reports application selection on import. |
+| Resolution and saving | Nonpositive `ImagePreferredDPI` disables resolution. Native saves disable `EmbedFonts`, `IsDocumentShared` and `EmbedOnlyUsedFonts`, enabling the three script selectors. Positive DPI, opposite settings and embedded fonts need permission. |
+| `LoadReadonly` | Independent of modify verification, protection and calculation. Nonzero legacy 16-bit `ModifyPasswordHash` keeps `Unknown` verification. Zero omits it. Other forms keep the recommendation with permission. Cells stay unencrypted. |
 
 [Editor save settings](properties.md#editor-save-settings) and [package previews](properties.md#package-thumbnails).
 

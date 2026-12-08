@@ -1,18 +1,17 @@
 # Properties and theme palettes
 
-The converter creates linked OOXML properties when `meta.xml` supplies metadata. Core and
-application properties retain title, subject, description, language, first creator, last modifier,
-creation, modification and print times, revision, keywords and generator. Editing minutes are
-nonnegative integers within native limits. The last printer maps to `ODF Printed By`.
+`meta.xml` supplies linked OOXML properties. Core and application properties retain title,
+subject, description, language, first creator, last modifier, creation/modification/print
+times, revision, keywords and generator. Editing minutes are nonnegative native integers.
+The last printer maps to `ODF Printed By`.
 
 Custom strings, XML doubles, booleans and dateTimes keep names, precision and zones.
 Date-only and duration values become diagnosed strings. Duplicate names fail. Word fields
 retain diagnosed cached text for ambiguous case or built-in lookups. Loss permission
 covers empty or delimited keywords and repeated singletons, keeping the first singleton.
 
-Application counts for pages, words, paragraphs and characters allow up to 2,147,483,647.
-Character counts distinguish whitespace inclusion. Custom `vt:ui8` counts allow
-0–18,446,744,073,709,551,615.
+Application page, word, paragraph and character counts allow up to 2,147,483,647.
+Character counts distinguish whitespace. Custom `vt:ui8` counts allow 0–18,446,744,073,709,551,615.
 
 | ODF statistic | Custom property name |
 | --- | --- |
@@ -24,9 +23,9 @@ and reload links need diagnosed omission. Malformed values fail. Editors can use
 
 ## Editor save settings
 
-Native saves record the editor identity (`ApplyUserData=true`) and omit versions
-(`SaveVersionOnClose=false`). Reversing either setting or dropping a version archive needs
-loss permission. Authored metadata stays independent.
+Native saves record editor identity (`ApplyUserData=true`) and omit versions
+(`SaveVersionOnClose=false`). Opposite settings and omitted version archives need loss
+permission. Authored metadata stays independent.
 
 ## Template updates
 
@@ -42,14 +41,13 @@ needs loss permission. Both values retain the saved preview.
 
 ## RDF package inventory
 
-Optional `manifest.rdf` with media type `application/rdf+xml` accepts `rdf:RDF` and
-`rdf:Description` inventory. `pkg:hasPart` links `pkg:Document` to existing `content.xml`
-(`odf:ContentFile`) or `styles.xml` (`odf:StylesFile`). Prefixes, order and repeated triples
-do not affect the graph. Empty graphs create no metadata.
+Optional `manifest.rdf` (`application/rdf+xml`) accepts `rdf:RDF`/`rdf:Description` inventory.
+`pkg:hasPart` links `pkg:Document` to `content.xml` (`odf:ContentFile`) or `styles.xml`
+(`odf:StylesFile`). Equivalent prefixes, reordering and repeated triples preserve the graph.
+Empty graphs create no metadata.
 
-Linked custom XML stores `sourcePackage` in `urn:lokad:odsoox:source-package:1`.
-Each `statement` keeps `subject`, `predicate` and `resource`. Each `resource`
-maps its original `source` to a `binding` role.
+Linked `sourcePackage` custom XML in `urn:lokad:odsoox:source-package:1` records `statement`
+triples (`subject`, `predicate`, `resource`) and maps each original `source` to its `binding`.
 
 | Source identity | Target binding |
 | --- | --- |
@@ -57,16 +55,13 @@ maps its original `source` to a `binding` role.
 | `content.xml` | `officeDocument` follows the package relationship |
 | `styles.xml` | `styles` follows the office document's styles relationship |
 
-Standard custom XML properties identify the vocabulary. Calc saves the numbered XLSX
-item and properties together. Literal or element metadata, fragments, other resources,
-base overrides and other RDF serializations need diagnosed omission. Malformed XML and
-malformed known resource properties fail under either policy.
+Standard custom XML properties identify the vocabulary. Calc saves the numbered XLSX item
+with its properties. Literal/element metadata, fragments, other resources, base overrides and
+other RDF serializations need loss permission. Malformed XML or known resource properties fail.
 
 ## Theme palettes
 
-A complete `loext:theme` in `styles.xml` named styles supplies the theme names and twelve
-RGB roles. Optional colors default to black. Order and hex case are immaterial. Duplicate
-identities and malformed colors fail. Incomplete palettes and other theme components need
-loss permission.
-
-Explicit fonts and colors survive. Theme support covers palette bindings on existing content.
+Complete `loext:theme` in `styles.xml` named styles supplies theme names and twelve RGB roles.
+Optional colors default to black. Order and hex case are immaterial. Duplicate identities and
+malformed colors fail. Incomplete palettes and other theme components need loss permission.
+Existing palette bindings and explicit fonts and colors survive.

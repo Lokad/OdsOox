@@ -214,11 +214,11 @@ A default graphic `loext:tab-stop-distance="0"` uses the global interval.
 
 | Editable stops | Requirements |
 | --- | --- |
-| Unindented LTR body | Unled or dot-led left/center/right stops through the owner, immediate named child or plain named chain. Explicit outer-margin origin adds hyphen, underscore and middle-dot leaders. |
-| Indented body, outer-margin origin | Positive leading indent on the non-root owner or immediate non-root parent. Bold, italic or opaque color can be local. Right and first-line indents stay live in complete groups. Nonnegative overrides need three positive inherited indents. Hanging, incomplete overrides and replacements stay direct. |
-| Note continuations | Three positive indents, unled outer-margin left stop and optional centered dot-led stop. Up to two plain named styles connect owners, or three in existing notes with pairs. Separate owners may supply trailing and leading/first-line indents when both fit. Ordinary repeating successors inherit stops, indents and local properties on Return. |
-| Local note overrides | Immediate children can own bold, italic or opaque color, and all three in plain Latin text without ancestor emphasis. Paired stops allow zero/positive first-line and trailing overrides, alone or together. The first stop must follow line start. Trailing overrides need both stops inside one column. Centered text near the edge can shift. |
-| Note height with tabs | Without a grid, fitting paired stops allow exact/minimum height on the immediate child with positive first-line or trailing indents. Both positive indents stay editable in Writer. Inline formatting or local height with zero indents stays direct. Ordinary repeating successors in new notes can inherit minimum height with local margins, one unled inherited left tab and three positive indents. |
+| Unindented LTR body | Unled/dot-led left, center and right stops through the owner, named child or plain named chain. Explicit outer-margin origin adds hyphen, underscore and middle-dot leaders. |
+| Indented body, outer-margin origin | Positive leading indent on a non-root owner or immediate non-root parent. Local bold, italic or opaque color. Complete groups keep right and first-line indents live. Nonnegative overrides need three positive inherited indents. Hanging indents, incomplete overrides and replacements stay direct. |
+| Note continuations | Three positive indents, unled outer-margin left stop and optional centered dot-led stop. Up to two plain named styles connect owners, or three for existing notes with pairs. Trailing and leading/first-line indents can have separate owners when both fit. Ordinary repeating successors inherit stops, indents and local properties on Return. |
+| Local note overrides | Immediate children can own bold, italic or opaque color, including all three in plain Latin text without ancestor emphasis. Paired stops allow either or both first-line and trailing overrides at zero or above. First stop follows line start. Trailing overrides need both stops in one column. Near-edge centered text can shift. |
+| Note height with tabs | On grid-free pages, fitting paired stops support immediate-child exact/minimum height with positive first-line or trailing indents. Both positive indents stay editable in Writer. Inline formatting or local height with zero indents stays direct. New-note repeating successors can inherit minimum height with local margins, one unled inherited left tab and three positive indents. |
 
 Decimal tabs need authored `.` and explicit `en-US`. Word uses the host separator for tabs
 and `decimalSymbol` for fields. Explicit dot, hyphen, underscore or middle-dot overrides line
@@ -226,10 +226,10 @@ style. Single solid, dotted and dashed lines use native leaders.
 [Host separator](https://support.microsoft.com/en-gb/word/use-decimal-tabs-to-line-up-numbers-with-decimal-points) ·
 [DOCX `decimalSymbol`](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.decimalsymbol)
 
-Other delimiters, leader patterns, double lines, colors, widths or placements, cell-default
-intervals, positive extensions, active zero intervals and shifted indent-relative grids need
-permission. So do `TabOverflow` on custom stops and `TabOverMargin` or `TabOverSpacing`
-on all stops, including after edits. Tabs, stops and interval survive.
+Loss permission covers other delimiters, leaders, double lines, colors, widths, placements,
+cell-default intervals, positive extensions, active zero intervals and shifted indent-relative
+grids. It also covers `TabOverflow` on custom stops and `TabOverMargin` or `TabOverSpacing` on
+all stops, including after edits. Tabs, stops and interval survive.
 
 #### Language and text metrics
 
@@ -485,52 +485,51 @@ need permission. Unmapped object/display settings are diagnosed.
 
 Page dimensions, margins, orientation, alignment and numbering survive.
 
-- **Masters.** Initial layout uses the explicit default, first-block master or Writer's
-  last Standard, in order. Nonempty `style:display-name` wins. Paragraph/table masters
-  start pages even in repeats. Cell masters are inactive.
-- **Section boundaries.** Geometry, masters, numbering restarts and table boundaries use
-  section controls. Restarts need page starts. Later master-bound restarts use odd/even sections with parity pages
-  and shared stories/margins. Ordinary breaks keep their section. `auto` clears inherited
-  breaks and restarts and allows both `fo:break-before` and `fo:break-after`.
-- **Editable Page Before.** The flag and `auto` reset survive through plain children in
-  grid-free, single-column body flow. Visible unprotected sections with matching geometry
-  allow one three-level chain or independent two-level chains. Shared owners or three or
-  more chains each need an active break. A later same-owner break can keep the first dormant.
-  Incompatible descendants/stories, tables, headings, section entry, active break-after,
-  column breaks, masters and restarts use direct breaks or sections.
+- **Masters.** Layout precedence is explicit default, first-block master, Writer's last Standard.
+  Nonempty `style:display-name` wins. Paragraph and table masters start pages, including repeats.
+  Cell masters are inactive.
+- **Boundaries.** Sections carry geometry, masters, table boundaries and page-start numbering
+  restarts. Later master-bound restarts use odd/even sections with parity pages and shared stories
+  and margins. Ordinary breaks stay in their section. `auto` clears inherited breaks and restarts
+  and allows both `fo:break-before` and `fo:break-after`.
+- **Editable Page Before.** Plain children inherit the flag and `auto` reset in grid-free,
+  single-column body flow. Visible unprotected sections of matching geometry allow one three-level
+  chain or independent two-level chains. Shared owners or three or more chains each need an active
+  break. A later same-owner break can keep the first dormant. Incompatible descendants or stories,
+  tables, headings, section entry, active break-after, column breaks, masters and restarts use direct breaks
+  or sections.
 - **Grids.** Compatible horizontal metrics, explicit base height and zero ruby height. Snap off
-  clears inherited/cached flags. Ordinary paragraphs inherit through a child or one plain
+  clears inherited and cached flags. Ordinary paragraphs inherit directly or through one plain
   intermediate. Unindented left-aligned children can own positive margins with contextual spacing
-  off. Word can drop parent-equal settings. Centering, ruby baselines, visible/printed rules and
+  off. Word can drop parent-equal settings. Centering, ruby baselines, visible or printed rules, and
   snapping exact, non-100% proportional or above-pitch minimum heights need permission.
   `MsWordCompGridMetrics=false` also affects non-grid CJK.
-- **Column breaks.** `TreatSingleColumnBreakAsPageBreak=true` keeps qualified later paragraph breaks
-  live (page breaks in one column, column breaks after widening). Otherwise dormant. Leading breaks,
-  body-boundary break-after and breaks before tables need permission.
+- **Column breaks.** Qualified later paragraph breaks stay dormant unless
+  `TreatSingleColumnBreakAsPageBreak=true`. This gives page breaks in one column and column
+  breaks after widening. Leading, body-boundary break-after and pre-table breaks need permission.
 - **Page sequences.** `text:page-sequence` keeps blanks, masters, ordered page drawings and frame
-  links. Flowing body blocks are incompatible. Unsupported anchors/drawings need permission.
+  links. Flowing body blocks are incompatible. Unsupported anchors and drawings need permission.
 
 #### Margins, gutters and borders
 
-Even pages mirror margins/gutters. Mixed policies use the first, and mirrored top gutters
-fold into the top margin, both with warnings. Separate gutters preserve body area/columns.
+Even pages mirror margins and gutters. Mixed policies use the first and mirrored top gutters fold
+into the margin, both with warnings. Separate gutters preserve body area and columns.
 `style:margin-gutter` and `loext:margin-gutter` inherit or reset at zero. `GutterAtTop` overrides
-binding. Top gutters default to zero. Gutters must be nonnegative and fit the binding margin. Geometry
-uses 22-inch/twip limits. Negative margins reset with warnings. Unsupported flow needs permission.
+binding. Top gutters default to zero. Nonnegative gutters must fit the binding margin. Geometry
+uses 22-inch and twip limits. Negative margins reset with warnings. Unsupported flow needs permission.
 
-Page borders use the [paragraph stroke palette](#character-and-paragraph-formatting) and
-include strokes/padding in insets. Word uses one offset origin (text or page). Incompatible
-offsets or unequal mirrored horizontal insets keep exact body insets with permission.
-Black lower-right shadows need equal offsets matching strokes within half a twip. Other shadows
-need permission. Inset from an omitted single unblurred shadow survives.
+Page insets include border strokes and padding. Word uses a single text or page origin. Incompatible
+offsets and unequal mirrored horizontal insets retain body insets with permission. Black lower-right
+shadows need equal offsets within half a twip of the strokes. Other shadows need permission. Inset
+from an omitted single unblurred shadow survives. [Stroke palette](#character-and-paragraph-formatting)
 
 #### Columns, sections and protection
 
-Sections become linked bookmarks. Columns use equal widths/gaps or positive weights with
-adjacent indents. Unstyled nested sections switch to one column and restore enclosing columns. Boundaries
-attach to paragraphs or one-twip carriers after tables. Final columns can restore directly.
-OOXML allows 32,767 columns and Word 45. Unequal columns use fixed widths and can respond
-differently to margin/gutter edits.
+Sections become linked bookmarks. Columns use equal widths and gaps or positive weights with
+adjacent indents. Unstyled nested sections use one column, then restore enclosing columns.
+Boundaries use paragraphs or one-twip carriers after tables. Final columns can restore directly.
+Limits are 32,767 columns in OOXML and 45 in Word. Unequal columns use fixed widths and can
+respond differently to margin and gutter edits.
 [Word's explicit count requirement](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/ef7027d4-e05d-473b-8777-dcc2aee91935).
 
 With permission, centered black rules separate occupied columns. Asymmetry can change width,
@@ -557,41 +556,41 @@ and nonempty images need permission.
 
 ### Headers and footers
 
-Ordinary, left and first stories keep paragraphs, lists, tables, links, images, headings and
-navigation with part-local styles and counters. Missing variants use the ordinary story.
-Absent or disabled stories clear inheritance, with disabled content in unused parts.
-Masters govern first pages and need matching stories across next masters. Continuous column
-sections inherit stories.
+Ordinary, left and first stories keep paragraphs, lists, tables, links, images, headings,
+navigation, part-local styles and counters. An absent variant uses the ordinary story.
+Absent or disabled stories clear inheritance. Disabled content stays in unused parts.
+Masters govern first pages and require matching stories across transitions. Continuous
+column sections inherit stories.
 
-Margins, borderless tables and one-twip carriers keep positive fixed/minimum heights, gaps,
-indents and dynamic spacing. Qualified auto-height Writer stories without a body gap use
-Header/Footer for center/right stops. Competing children keep direct tabs. Nonzero outer
-margins, borders, background, padding, page/column controls, notes and variable updates need permission.
+Margins, borderless tables and one-twip carriers preserve fixed/minimum heights, gaps,
+indents and dynamic spacing. Auto-height Writer stories without a body gap can use Header/Footer
+for center/right stops. Competing children keep direct tabs. Nonzero outer margins, borders,
+background, padding, page/column controls, notes and variable updates need permission.
 
 ### Footnotes and endnotes
 
-Body notes keep live references, cross-story links, separate parts and custom marks,
-with distinct IDs and bodies for repeats. Decimal footnotes start at one at the page bottom
+Body notes keep live references, cross-story links, separate parts and custom marks.
+Repeats keep distinct IDs and bodies. Decimal footnotes start at one at the page bottom
 and can restart per page. Lower-Roman endnotes start at one at the end. LibreOffice
 `meta:generator` uses zero-based offsets. Other generators declare the first number.
 Custom marks leave counters unchanged.
 
-Word uses continuous endnote flow. Active endnotes with `ContinuousEndnotes=false`
-need permission. Dormant nondefault Roman/decimal settings also need permission because
-Writer can drop them before first insertion.
+Word uses continuous endnote flow. Active endnotes with `ContinuousEndnotes=false` and
+dormant nondefault Roman/decimal settings need permission. Writer can drop dormant settings
+before first insertion.
 
-`text:citation-body-style-name` formats references and `text:citation-style-name` formats
-marks. Qualified `text:default-style-name` selects Footnote Text or Endnote Text for new
-paragraphs. Existing Writer styles stay distinct. Conflicts use native insertion.
+`text:citation-body-style-name` styles references, and `text:citation-style-name` styles marks.
+Qualified `text:default-style-name` selects Footnote Text or Endnote Text for new paragraphs.
+Existing Writer styles stay distinct. Conflicts use native insertion.
 
 | Editable note style | Requirements and limits |
 | --- | --- |
-| Contextual successors | With permission, a noncontextual creation style can lead to positive paired margins in a repeating contextual style. An ordinary repeating terminal style can have zero top and positive bottom if the creation style has zero bottom. Word follows named edits. Writer can retain saved spacing and copy terminal margins on Return. Citation size and pagination can differ. |
-| Script formatting | Creation or ordinary repeating successors can inherit script faces, locales, sizes and color when Latin/East Asian sizes match. Local complete East Asian locale, East Asian/complex face or absolute complex size stays independent. Word can carry a typed locale forward and use shared size for Arabic. |
-| Line height | A height-only named style can own exact/minimum height in direct unnumbered continuations or through one plain named intermediate. Positive top and zero bottom margins can be local with contextual spacing off, through one intermediate for minimum height. The first numbered paragraph stays direct. See [height with tabs](#tabs). |
-| Numbering gap and columns | `NoGapAfterNoteNumber=true` keeps native spacing. Lossy output can omit the automatic gap while retaining text, indent and whitespace. `FootnoteInColumnToPageEnd` needs mode 15 with one note column per section on single-column pages with multicolumn sections. Multicolumn pages, positive hyphenation zones, disabled external leading and enabled page-start spacing need permission. |
-| Scope and pictures | Section/chapter options, masters, affixes, synchronized letters, continuation notices, nested notes and header/footer notes need permission. Inline pictures survive. Floating pictures can become inline with permission. Fixed unlabeled opaque inline-baseline rectangles without stroke/shadow/transform keep size and paint as SVG. Other drawings and frames keep ordinary label text with permission. |
-| Separators | Complete solid/disabled separators keep RGB, thickness, alignment, spacing and 0–100% body-relative width in 0.1% increments. The initial layout supplies ordinary/continued rules, including new notes. Conflicting layouts, patterns, incomplete declarations and unsupported percentages need permission. Zero maximum note area is unbounded. Finite caps are unsupported. |
+| Contextual successors | With permission, a noncontextual creation style can lead to positive paired margins in a repeating contextual style. A repeating terminal style can use zero top and positive bottom when creation bottom is zero. Word follows named edits. Writer can retain saved spacing and copy terminal margins on Return. Citation size and pagination can differ. |
+| Script formatting | Creation or ordinary repeating successors can inherit script faces, locales, sizes and color when Latin/East Asian sizes match. A complete local East Asian locale, East Asian/complex face or absolute complex size stays independent. Word can carry the typed locale forward and use shared size for Arabic. |
+| Line height | Height-only named styles keep exact/minimum height in unnumbered continuations, directly or through one plain named intermediate. Positive top and zero bottom margins can be local with contextual spacing off, through one intermediate for minimum height. First numbered paragraphs stay direct. [Height with tabs](#tabs) |
+| Numbering gap and columns | `NoGapAfterNoteNumber=true` keeps native spacing. Lossy omission of an automatic gap keeps text, indent and whitespace. `FootnoteInColumnToPageEnd` needs mode 15, one note column per section and single-column pages with multicolumn sections. Multicolumn pages, positive hyphenation zones, external leading off and page-start spacing on need permission. |
+| Scope and pictures | Section/chapter options, masters, affixes, synchronized letters, continuation notices, nested notes and header/footer notes need permission. Inline pictures survive. Floating pictures can become inline with permission. Fixed unlabeled opaque inline-baseline rectangles without stroke, shadow or transform retain size and paint as SVG. Other drawings and frames keep ordinary label text with permission. |
+| Separators | Complete solid/disabled rules keep RGB, thickness, alignment, spacing and 0–100% body-relative widths in 0.1% steps. The initial layout supplies ordinary and continued rules, including new notes. Conflicting layouts, patterns, incomplete declarations and unsupported percentages need permission. Only a zero maximum note area qualifies, meaning unbounded. |
 
 ## Comments
 
