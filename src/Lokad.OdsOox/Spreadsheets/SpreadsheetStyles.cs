@@ -598,8 +598,8 @@ internal sealed class SpreadsheetStyles : IDisposable
                 {
                     var pictureOnly = Empty with { DataStyle = picture };
                     if (local == pictureOnly && !owner.Font.HasScriptProfiles
-                        && IsQualifiedLocalPercentage(formats.Values[format].NumberFormat))
-                    { namedNumberFont = NamedNumberFont.LocalPercentage; }
+                        && IsQualifiedLocalScalarPicture(formats.Values[format].NumberFormat))
+                    { namedNumberFont = NamedNumberFont.LocalScalarPicture; }
                     else if (local == pictureOnly || HasLocalNumberAppearance(local, pictureOnly, combineBorderAndAppearance: true))
                     { namedNumberFont = NamedNumberFont.LocalPicture; }
                 }
@@ -684,9 +684,11 @@ internal sealed class SpreadsheetStyles : IDisposable
         var number = formats.Values[format].NumberFormat;
         var declared = binding.Declared.Font;
         if (arithmeticFormula && declared.HasScriptProfiles) { return format; }
-        if (binding.NamedNumberFont == NamedNumberFont.LocalPercentage)
+        if (binding.NamedNumberFont == NamedNumberFont.LocalScalarPicture)
         {
-            return kind == CellKind.Percentage && !arithmeticFormula && number == formats.Values[binding.Format].NumberFormat
+            var matches = (kind, number?.Kind) is (CellKind.Percentage, NumberFormatKind.Percentage)
+                or (CellKind.Currency, NumberFormatKind.Currency);
+            return matches && !arithmeticFormula && number == formats.Values[binding.Format].NumberFormat
                 ? UseNamedFont(basis, format) : format;
         }
         if (binding.NamedNumberFont == NamedNumberFont.LocalPicture)
@@ -756,11 +758,13 @@ internal sealed class SpreadsheetStyles : IDisposable
             { StandardCode: us + "0.00" or us + "#,##0.00", ExtendedCode: null };
     }
 
-    private bool IsQualifiedLocalPercentage(NumberFormatSpec? number)
+    private bool IsQualifiedLocalScalarPicture(NumberFormatSpec? number)
     {
-        if (number is not { Id: >= 164, Kind: NumberFormatKind.Percentage, TextAffixes: null } percentage) { return false; }
+        if (number is not { Id: >= 164, TextAffixes: null } scalar) { return false; }
         const string us = "[$-" + OdsNumberStyleReader.UsEnglishLocale + "]";
-        return Numbers.Pictures[percentage.Id - 164] is { StandardCode: us + "0.00%", ExtendedCode: null };
+        return (scalar.Kind, Numbers.Pictures[scalar.Id - 164]) is
+            (NumberFormatKind.Percentage, { StandardCode: us + "0.00%", ExtendedCode: null })
+            or (NumberFormatKind.Currency, { StandardCode: us + "\"$\"#,##0.00", ExtendedCode: null });
     }
 
     private bool IsQualifiedLocalCivilDate(NumberFormatSpec? number)
@@ -1295,7 +1299,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         public bool HasIndependentPaintChild { get; set; }
     }
 
-    private enum NamedNumberFont { None, Direct, Partial, LocalAppearance, LocalPicture, LocalPercentage, InheritedPicture }
+    private enum NamedNumberFont { None, Direct, Partial, LocalAppearance, LocalPicture, LocalScalarPicture, InheritedPicture }
 
     [Flags]
     private enum NamedPaint { None = 0, Qualified = 1, OwnerFill = 2, OwnerPicture = 4, OwnerBorder = 8 }

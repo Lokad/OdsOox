@@ -375,7 +375,8 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 style = styles.ValueStyle(style, cell.Kind, cell.Currency, cell.Value, formulas.Date1904);
                 style = styles.ScalarFontStyle(style, cell.Kind, cell.Formula is not null);
                 if (format.Style is null && cell.Style is { } own
-                    && (cell.Kind is CellKind.Number or CellKind.Date or CellKind.Percentage && cell.Formula is null
+                    && (cell.Formula is null && (cell.Kind is CellKind.Number or CellKind.Date or CellKind.Percentage
+                            || cell.Kind == CellKind.Currency && cell.Currency == "USD")
                         || cell.Kind == CellKind.Number && cell.Formula is { LocalReferenceArithmetic: true }))
                 { style = styles.ExplicitNamedNumberFont(own, style, cell.Kind, cell.Formula is not null); }
                 if (multiline) { style = styles.MultilineStyle(style); }
