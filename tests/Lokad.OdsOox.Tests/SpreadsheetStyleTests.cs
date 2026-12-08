@@ -1136,7 +1136,7 @@ public sealed class SpreadsheetStyleTests
     [InlineData("none", "Grouped", false)]
     [InlineData("0.74pt solid #4c8a57", "Fixed", false)]
     public Task CalcNamedTopBorderAndPictureRetainOnlyUnambiguousOwnerBindings(string childBorder, string localPicture, bool live)
-        => AssertNamedBorderAndPicture(childBorder, "none", "none", localPicture, live);
+        => AssertNamedBorderAndPicture(childBorder, "none", "none", "none", localPicture, live);
 
     [Theory]
     [InlineData("0.74pt solid #b58363", true)]
@@ -1144,16 +1144,24 @@ public sealed class SpreadsheetStyleTests
     [InlineData("none", false)]
     [InlineData("0.74pt solid #8e4b31", true)]
     public Task CalcNamedThinBorderPairKeepsWholeLocalOverrides(string? childBottom, bool live)
-        => AssertNamedBorderAndPicture("0.74pt solid #4c8a57", "0.74pt solid #8e4b31", childBottom, "Grouped", live);
+        => AssertNamedBorderAndPicture("0.74pt solid #4c8a57", "0.74pt solid #8e4b31", childBottom, "none", "Grouped", live);
 
     [Theory]
     [InlineData("0.74pt solid #b58363", true)]
     [InlineData("0.74pt solid #8e4b31", false)]
     public Task CalcNamedThinBorderPairCanShareTopColor(string childBottom, bool live)
-        => AssertNamedBorderAndPicture("0.74pt solid #337399", "0.74pt solid #8e4b31", childBottom, "Grouped", live);
+        => AssertNamedBorderAndPicture("0.74pt solid #337399", "0.74pt solid #8e4b31", childBottom, "none", "Grouped", live);
+
+    [Theory]
+    [InlineData("0.74pt solid #8e4b31", "0.74pt solid #8e4b31", true)]
+    [InlineData("0.74pt solid #8e4b31", null, false)]
+    [InlineData("0.74pt solid #8e4b31", "none", false)]
+    [InlineData("none", "none", false)]
+    public Task CalcNamedThinBorderPairKeepsAdditiveRightStroke(string ownerBottom, string? childBottom, bool live)
+        => AssertNamedBorderAndPicture("0.74pt solid #337399", ownerBottom, childBottom, "0.74pt solid #a04780", "Grouped", live);
 
     private static async Task AssertNamedBorderAndPicture(
-        string childBorder, string ownerBottom, string? childBottom, string localPicture, bool live)
+        string childBorder, string ownerBottom, string? childBottom, string childRight, string localPicture, bool live)
     {
         var localBottom = childBottom is null ? string.Empty : $" fo:border-bottom=\"{childBottom}\"";
         using var source = Package($$"""
@@ -1176,11 +1184,11 @@ public sealed class SpreadsheetStyleTests
             """, $$"""
             <office:automatic-styles>
               <style:style style:name="LocalEdge" style:family="table-cell" style:parent-style-name="EdgeOwner">
-                <style:table-cell-properties fo:border-top="{{childBorder}}" fo:border-left="none" fo:border-right="none"{{localBottom}}/>
+                <style:table-cell-properties fo:border-top="{{childBorder}}" fo:border-left="none" fo:border-right="{{childRight}}"{{localBottom}}/>
               </style:style>
               <style:style style:name="LocalPicture" style:family="table-cell" style:parent-style-name="EdgeOwner" style:data-style-name="{{localPicture}}"/>
               <style:style style:name="Both" style:family="table-cell" style:parent-style-name="EdgeOwner" style:data-style-name="{{localPicture}}">
-                <style:table-cell-properties fo:border-top="{{childBorder}}" fo:border-left="none" fo:border-right="none"{{localBottom}}/>
+                <style:table-cell-properties fo:border-top="{{childBorder}}" fo:border-left="none" fo:border-right="{{childRight}}"{{localBottom}}/>
               </style:style>
             </office:automatic-styles>
             """, """
@@ -1224,9 +1232,13 @@ public sealed class SpreadsheetStyleTests
         Assert.Equal("FF337399", (string?)top?.Element(Main + "color")?.Attribute("rgb"));
         var bottom = originalBorder.Element(Main + "bottom");
         Assert.Equal(ownerBottom == "none" ? null : "FF8E4B31", (string?)bottom?.Element(Main + "color")?.Attribute("rgb"));
+        Assert.Null(originalBorder.Element(Main + "right")?.Attribute("style"));
+        var localBorder = Indexed(styles, "borders", "border", formats[1], "borderId");
+        var localRight = localBorder.Element(Main + "right");
+        Assert.Equal(childRight == "none" ? null : "thin", (string?)localRight?.Attribute("style"));
+        Assert.Equal(childRight == "none" ? null : "FFA04780", (string?)localRight?.Element(Main + "color")?.Attribute("rgb"));
         if (ownerBottom != "none")
         {
-            var localBorder = Indexed(styles, "borders", "border", formats[1], "borderId");
             var expectedBottom = childBottom switch
             {
                 null => "FF8E4B31",

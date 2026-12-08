@@ -476,7 +476,10 @@ internal sealed class SpreadsheetStyles : IDisposable
     private static bool HasAmbiguousLocalBorder(StylePatch child, StylePatch owner)
     {
         if (!HasLocalBorder(child)) { return false; }
-        if (!QualifiedNamedHorizontalBorders(child)) { return true; }
+        if (!QualifiedNamedHorizontalBorders(child))
+        {
+            return owner.Bottom == InitialBorder.Bottom || !QualifiedNamedRightBorderChild(child);
+        }
         // XLSX applies both edges as one format. A distinct pair can have one shared color,
         // but a partial override would freeze the other edge and an identical format can collapse.
         var ownerHasBottom = owner.Bottom != InitialBorder.Bottom;
@@ -489,7 +492,8 @@ internal sealed class SpreadsheetStyles : IDisposable
         var allowed = Empty with { DataStyle = child.DataStyle };
         if (ownerPaint == NamedPaint.OwnerFill)
         { return child == (allowed with { Fill = child.Fill }); }
-        return child == allowed || QualifiedNamedHorizontalBorders(child) && child == BorderPatch(allowed, child);
+        return child == allowed || QualifiedNamedHorizontalBorders(child) && child == BorderPatch(allowed, child)
+            || QualifiedNamedRightBorderChild(child);
     }
 
     private static bool HasLocalBorder(StylePatch patch)
@@ -500,6 +504,11 @@ internal sealed class SpreadsheetStyles : IDisposable
         => patch.Top is { Style: "thin", Color: not null }
             && patch.Left == InitialBorder.Left && patch.Right == InitialBorder.Right
             && (patch.Bottom == InitialBorder.Bottom || patch.Bottom is { Style: "thin", Color: not null });
+
+    private static bool QualifiedNamedRightBorderChild(StylePatch patch)
+        => patch.Right is { Style: "thin", Color: not null } && patch.Bottom is { Style: "thin", Color: not null }
+            && QualifiedNamedHorizontalBorders(patch with { Right = InitialBorder.Right })
+            && patch == BorderPatch(Empty with { DataStyle = patch.DataStyle }, patch);
 
     private static StylePatch BorderPatch(StylePatch basis, StylePatch local)
         => basis with { Top = local.Top, Left = local.Left, Right = local.Right, Bottom = local.Bottom };
