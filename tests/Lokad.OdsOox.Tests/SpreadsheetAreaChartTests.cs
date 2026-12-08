@@ -40,6 +40,12 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [InlineData("bold-bottom-legend", false)]
     [InlineData("date", false)]
     [InlineData("fixed-value", false)]
+    [InlineData("fixed-shared-right-legend", true)]
+    [InlineData("fixed-shared-bottom-legend-auto-major", true)]
+    [InlineData("fixed-shared-no-legend", true)]
+    [InlineData("fixed-shared-plain-legend", true)]
+    [InlineData("fixed-shared-positive-floor", false)]
+    [InlineData("fixed-shared-auto-major-divisor", false)]
     public Task WorksheetAreaAndLineKeepSeparateLiveSeriesOnSharedAxes(string profile, bool supported)
         => AssertWorksheetAreaLineOnOneScaleAsync(profile, supported, 1);
 
@@ -62,8 +68,13 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     {
         var lineCount = profile.StartsWith("three-lines", StringComparison.Ordinal) ? 3
             : profile.StartsWith("two-lines", StringComparison.Ordinal) ? 2 : 1;
-        var paintedLegend = profile is "painted-right-legend" or "translucent-bottom-legend" or "translucent-outline-legend";
-        var translucentLegend = profile is "translucent-bottom-legend" or "translucent-outline-legend";
+        var fixedShared = profile.StartsWith("fixed-shared-", StringComparison.Ordinal);
+        var fixedSharedPlainLegend = profile == "fixed-shared-plain-legend";
+        var autoMajor = profile.EndsWith("-auto-major", StringComparison.Ordinal) || profile == "fixed-shared-auto-major-divisor";
+        var paintedLegend = profile is "painted-right-legend" or "translucent-bottom-legend" or "translucent-outline-legend"
+            or "fixed-shared-right-legend" or "fixed-shared-bottom-legend-auto-major";
+        var translucentLegend = profile is "translucent-bottom-legend" or "translucent-outline-legend"
+            or "fixed-shared-bottom-legend-auto-major";
         using var source = await SpreadsheetChartTests.AlterAsync(zip =>
         {
             const string part = "Area1/content.xml";
@@ -105,7 +116,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             var legend = Assert.Single(chart.Descendants(Chart + "legend"));
             var bottomLegend = profile is "wide-bottom-legend" or "high-bottom-legend" or "bold-bottom-legend"
                 or "three-lines-bottom-legend" or "two-lines-high-bottom-legend" || translucentLegend;
-            if (profile is "transparent-legend" or "bold-legend" or "two-lines-right-legend" or "two-lines-bold-legend" || bottomLegend || paintedLegend)
+            if (profile is "transparent-legend" or "bold-legend" or "two-lines-right-legend" or "two-lines-bold-legend" || bottomLegend || paintedLegend || fixedSharedPlainLegend)
             {
                 XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
                 var text = new XElement(Style + "text-properties", new XAttribute(fo + "font-size", "10pt"),
@@ -140,6 +151,18 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 XNamespace calcChart = "http://openoffice.org/2010/chart";
                 categoryAxis.SetAttributeValue(calcChart + "axis-type", "date");
             }
+            if (fixedShared)
+            {
+                var valueAxis = Assert.Single(plot.Elements(Chart + "axis"), e => (string?)e.Attribute(Chart + "dimension") == "y");
+                valueAxis.SetAttributeValue(Chart + "style-name", null);
+                var axis = SpreadsheetChartTests.StyleProperties(chart, valueAxis, "FixedSharedAxis");
+                axis.SetAttributeValue(Chart + "minimum", profile == "fixed-shared-positive-floor" ? "15" : "0");
+                axis.SetAttributeValue(Chart + "maximum", "50");
+                axis.SetAttributeValue(Chart + "display-label", "true");
+                axis.SetAttributeValue(Chart + "axis-position", "0");
+                axis.SetAttributeValue(Chart + "interval-major", autoMajor ? null : "10");
+                if (profile == "fixed-shared-auto-major-divisor") { axis.SetAttributeValue(Chart + "interval-minor-divisor", "5"); }
+            }
             if (profile is "fixed-value" or "fixed-interval" or "two-lines-fixed-spacing")
             {
                 var valueAxis = Assert.Single(plot.Elements(Chart + "axis"), e => (string?)e.Attribute(Chart + "dimension") == "y");
@@ -169,7 +192,16 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             var y = Assert.Single(plot.Elements(C + "valAx"));
             var axes = new[] { (string?)x.Element(C + "axId")?.Attribute("val"), (string?)y.Element(C + "axId")?.Attribute("val") };
             Assert.Equal("zero", (string?)Assert.Single(chart.Descendants(C + "dispBlanksAs")).Attribute("val"));
-            if (profile is "transparent-legend" or "wide-bottom-legend" or "two-lines-right-legend" or "three-lines-bottom-legend" || paintedLegend)
+            if (fixedShared)
+            {
+                var scale = Assert.Single(y.Elements(C + "scaling"));
+                Assert.Equal("0", (string?)scale.Element(C + "min")?.Attribute("val"));
+                Assert.Equal("50", (string?)scale.Element(C + "max")?.Attribute("val"));
+                Assert.Equal(autoMajor ? null : "10", (string?)y.Element(C + "majorUnit")?.Attribute("val"));
+                Assert.Null(y.Element(C + "minorUnit"));
+            }
+            if (profile is "transparent-legend" or "wide-bottom-legend" or "two-lines-right-legend" or "three-lines-bottom-legend"
+                || paintedLegend || fixedSharedPlainLegend)
             {
                 var legend = Assert.Single(chart.Descendants(C + "legend"));
                 Assert.Equal(profile is "wide-bottom-legend" or "three-lines-bottom-legend" || translucentLegend ? "b" : "r",
@@ -242,7 +274,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 var chartRequirement = areaCount > 1 ? "A stacked area and line chart requires" : "An area and line chart requires";
                 var chartDiagnostic = Assert.Single(sink.Diagnostics, item => item.Message.StartsWith(chartRequirement, StringComparison.Ordinal));
                 var legendLimit = areaCount > 1 ? "Automatic right or wide bottom legends need uniform font size"
-                    : "A shared automatic value axis supports a plain automatic right or wide bottom legend. With one line on a qualified shared automatic scale, these docks can also retain solid fill and an opaque solid outline.";
+                    : "A qualified shared scale supports a plain automatic right or wide bottom legend.";
                 Assert.Contains(legendLimit, chartDiagnostic.Message, StringComparison.Ordinal);
             }
             using var zip = new ZipArchive(output, ZipArchiveMode.Read);
