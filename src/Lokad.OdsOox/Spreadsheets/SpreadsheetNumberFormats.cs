@@ -467,9 +467,12 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         var localeZeroDash = french || swedish || sign.LocaleId == OdsNumberStyleReader.JapaneseLocale;
         var korean = sign.LocaleId == OdsNumberStyleReader.KoreanLocale;
         var canadian = sign.LocaleId == OdsNumberStyleReader.CanadianEnglishLocale && positive.Kind == NumberFormatKind.Currency;
+        var groupedLeadingMinusEuro = named && positive.Kind == NumberFormatKind.Currency
+            && OdsNumberStyleReader.CurrencySignProfile(sign.LocaleId, StyleScope.Named)
+                is { Symbol: "€", Layout: CurrencySignLayout.LeadingMinusWithSpacedSuffix };
         var trailingEuro = positive.Kind == NumberFormatKind.Currency
             && (sign.LocaleId == OdsNumberStyleReader.AustrianGermanLocale
-                || named && (sign.LocaleId == OdsNumberStyleReader.GermanLocale
+                || groupedLeadingMinusEuro || named && (sign.LocaleId == OdsNumberStyleReader.GermanLocale
                     || french && positiveSign.Mask is ("0.00" or "#,##0.00")));
         var frenchCanadian = sign.LocaleId == OdsNumberStyleReader.CanadianFrenchLocale && positive.Kind == NumberFormatKind.Currency;
         var vietnamese = sign.LocaleId == OdsNumberStyleReader.VietnameseLocale && positive.Kind == NumberFormatKind.Currency;
@@ -651,7 +654,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             else { return; }
             prefix = "";
             positivePicture = amount;
-            negativePicture = @"\(" + amount + @"\)";
+            negativePicture = groupedLeadingMinusEuro ? @"\-" + amount : @"\(" + amount + @"\)";
             if (trailingEuro) { Report(sign, RegionalSeparatorLoss); }
             if (groupedVietnamese)
             {

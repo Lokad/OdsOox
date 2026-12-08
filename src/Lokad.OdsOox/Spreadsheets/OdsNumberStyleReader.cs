@@ -197,6 +197,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var currencySignProfile = !chart && kind == NumberFormatKind.Currency
             ? CurrencySignProfile(locale, scope) : null;
         var namedGroupedEuro = scope == StyleScope.Named && currencySignProfile is { Symbol: "€" };
+        var namedGroupedTrailingEuro = namedGroupedEuro
+            && currencySignProfile?.Layout == CurrencySignLayout.LeadingMinusWithSpacedSuffix;
         var regionalCurrencySymbol = currencySignProfile?.Symbol ?? (kind == NumberFormatKind.Currency
             && (scope == StyleScope.Named || locale is (IndonesianLocale or ChileanSpanishLocale or TurkishLocale or RussianLocale
                 or JapaneseLocale or MalayLocale or AustralianEnglishLocale or HebrewLocale or CzechLocale or SouthAfricanEnglishLocale
@@ -236,7 +238,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var namedFrenchCanadianDollar = scope == StyleScope.Named && locale == CanadianFrenchLocale && regionalCurrencySymbol is not null;
         var automaticFrenchCanadianDollar = scope == StyleScope.ContentAutomatic && locale == CanadianFrenchLocale && regionalCurrencySymbol is not null;
         var namedTrailingCurrencyCents = scope == StyleScope.Named && locale is (AustrianGermanLocale or PolishLocale) && regionalCurrencySymbol is not null;
-        var namedTrailingCurrencyZero = namedTrailingCurrencyCents
+        var namedTrailingCurrencyZero = namedTrailingCurrencyCents || namedGroupedTrailingEuro
             || scope == StyleScope.Named && locale is (GermanLocale or FrenchLocale) && regionalCurrencySymbol is not null;
         var automaticPolishZloty = scope == StyleScope.ContentAutomatic && locale == PolishLocale && regionalCurrencySymbol is not null;
         var namedKoreanWon = locale == KoreanLocale && regionalCurrencySymbol is not null;
@@ -1217,7 +1219,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             && regionalCurrencySymbols == 1 && fill is null && volatileDiagnostic is null && signColors == 0
             && !omittedFields && context.WarningsReported == initialWarnings
             && (namedTrailingCurrencyZero || namedFrenchCanadianDollar || namedVietnameseDong
-                ? decimalSignMask && (namedTrailingCurrencyZero ? signMask is "0.00" or "#,##0.00"
+                ? decimalSignMask && (namedGroupedTrailingEuro ? signMask == "#,##0.00"
+                    : namedTrailingCurrencyZero ? signMask is "0.00" or "#,##0.00"
                     : signMask == "0" || namedVietnameseDong && signMask == "#,##0" && tokens.Count == 3 && tokens[1].Code == "\" \"")
                     && (tokens.Count == 2 && namedVietnameseDong || tokens.Count == 3
                         && (tokens[1].Code == "\" \"" || namedVietnameseDong && tokens[1].Code == "\"\u00a0\""))
@@ -1452,7 +1455,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 && signMaps == 0 && signColors <= 1 && volatileDiagnostic is not null)
             {
                 var literalDollar = kind == NumberFormatKind.Number && locale == UsEnglishLocale;
-                if (namedNorwegianKrone ? sectionColor == NumberSectionColor.Red && mainCode == "\"-\"" + body
+                if (namedNorwegianKrone || namedGroupedTrailingEuro
+                    ? sectionColor == NumberSectionColor.Red && mainCode == "\"-\"" + body
                     : (!currencyZeroPartner || sectionColor == NumberSectionColor.Red) && mainCode == "\"(\"" + body + "\")\""
                         || literalDollar && mainCode == "\"($\"" + body + "\")\"")
                 {

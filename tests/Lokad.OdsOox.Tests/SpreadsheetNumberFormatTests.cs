@@ -2172,6 +2172,34 @@ public sealed class SpreadsheetNumberFormatTests
         => AssertNamedTrailingEuroCentSections("FR", positiveGrouped, negativeGrouped, negativePrecision, negativeCountry,
             zero, zeroCountry, " ", expected);
 
+    [Theory]
+    [InlineData("es", "ES", "C0A", "dash", "ES", true, true, true)]
+    [InlineData("es", "ES", "C0A", "number", "ES", true, true, true)]
+    [InlineData("pt", "PT", "816", "dash", "PT", true, true, true)]
+    [InlineData("pt", "PT", "816", "number", "PT", true, true, true)]
+    [InlineData("es", "ES", "C0A", "dash", "PT", true, true, false)]
+    [InlineData("es", "ES", "C0A", "ungrouped-number", "ES", true, true, false)]
+    [InlineData("es", "ES", "C0A", "dash", "ES", false, true, false)]
+    [InlineData("es", "ES", "C0A", "dash", "ES", true, false, false)]
+    [InlineData("it", "IT", "410", "dash", "IT", true, true, false)]
+    public Task NamedGroupedTrailingEuroWithLeadingMinusKeepsExactZero(string language, string country, string lcid,
+        string zero, string zeroCountry, bool red, bool negativeMinus, bool qualified)
+    {
+        const string separatorLoss = "Excel uses its configured decimal and grouping separators in this regional sign picture.";
+        static string Symbol(string language, string country) =>
+            $"""<number:currency-symbol number:language="{language}" number:country="{country}">€</number:currency-symbol>""";
+        static string Amount(string symbol, bool grouped) =>
+            $"""<number:number number:decimal-places="2" number:grouping="{(grouped ? "true" : "false")}"/><number:text> </number:text>{symbol}""";
+        var symbol = Symbol(language, country);
+        var zeroSymbol = Symbol(zeroCountry == country ? language : "pt", zeroCountry);
+        var exactZero = zero == "dash" ? "<number:text>– </number:text>" + zeroSymbol : Amount(zeroSymbol, zero == "number");
+        var amount = $"#,##0.00\\ [$€-{lcid}]";
+        var expectedZero = zero == "dash" ? $"\"– \"[$€-{lcid}]" : amount;
+        var expected = qualified ? $"{amount};[RED]\\-{amount};{expectedZero}" : null;
+        return AssertMappedZeroDash((language, country, "EUR"), "currency", ("currency", exactZero, ""),
+            Amount(symbol, true), Amount(symbol, true), red, expected, separatorLoss, "", negativeMinus);
+    }
+
     private static Task AssertNamedTrailingEuroCentSections(string country, bool positiveGrouped, bool negativeGrouped,
         int negativePrecision, string negativeCountry, string zero, string zeroCountry, string space, string? expected)
     {
