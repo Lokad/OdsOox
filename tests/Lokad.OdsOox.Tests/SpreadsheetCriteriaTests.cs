@@ -2097,6 +2097,67 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData(0, """NUMBERVALUE(T([.H2]);".";",")""", "[.F2:.G4]", true)]
+    [InlineData(1, """NUMBERVALUE(T([.H2]);".";",")""", "[.F2:.G4]", true)]
+    [InlineData(2, """NUMBERVALUE(T([.H2]);".";",")""", "[.F2:.G4]", true)]
+    [InlineData(2, """NUMBERVALUE(T([.H2]);",";" ")""", "[.F2:.G4]", true)]
+    [InlineData(2, """NUMBERVALUE([.H2];".";",")""", "[.F2:.G4]", false)]
+    [InlineData(0, """NUMBERVALUE(T([.H2]);".";",")""", "[.F2:.H3]", false)]
+    public async Task CalcCountIfsKeepsLocalizedTextWithTwoLiveThresholds(
+        int exactIndex, string criterion, string upperArea, bool live)
+    {
+        List<string> arguments = ["""[.D2:.E4];">="&N([.H3])""", $"""{upperArea};"<"&N([.H4])"""];
+        arguments.Insert(exactIndex, $"[.B2:.C4];{criterion}");
+        using var input = Input($"COUNTIFS({string.Join(';', arguments)})");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        using var refused = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, refused,
+            new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(193, refused.Length);
+
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        var diagnostic = Assert.Single(sink.Diagnostics).Message;
+        Assert.Equal(Assert.Single(strict.Diagnostics).Message, diagnostic);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+        if (!live)
+        {
+            Assert.Null(cell.Element(S + "f"));
+            return;
+        }
+
+        Assert.Contains("two live ordered criteria", diagnostic);
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        var dot = criterion.EndsWith(""";".";",")""", StringComparison.Ordinal);
+        var nativeCriterion = dot ? """_xlfn.NUMBERVALUE(T(H2),".",",")""" : """_xlfn.NUMBERVALUE(T(H2),","," ")""";
+        var lowerNative = exactIndex == 0 ? """D2:E4,">="&N(H3)"""
+            : """D2:E4,">="&IF(IFERROR(ISREF(H3),FALSE()),N(H3),INDEX(0,2,1))""";
+        List<string> native = [lowerNative, """F2:G4,"<"&N(H4)"""];
+        native.Insert(exactIndex, $"B2:C4,{nativeCriterion}");
+        Assert.Contains($"COUNTIFS({string.Join(',', native)})", formula.Value, StringComparison.Ordinal);
+        const string parser = "_xlfn.LET(_xlpm.nv.t,T(H2)";
+        var parse = formula.Value.IndexOf(parser, StringComparison.Ordinal);
+        var lowerError = formula.Value.IndexOf("IF(ISERROR(N(H3)),N(H3),", StringComparison.Ordinal);
+        var upperError = formula.Value.IndexOf("IF(ISERROR(N(H4)),N(H4),", StringComparison.Ordinal);
+        var upperRange = formula.Value.IndexOf("ISREF(F2:G4)", StringComparison.Ordinal);
+        Assert.True(upperError >= 0 && upperError < parse && upperError < lowerError);
+        Assert.True(exactIndex == 0 ? lowerError < parse : parse < lowerError);
+        Assert.True(exactIndex == 2 ? parse < upperRange : upperRange < parse);
+        Assert.Equal(parse, formula.Value.LastIndexOf(parser, StringComparison.Ordinal));
+        Assert.True(formula.Value.Length <= 8192);
+    }
+
+    [Theory]
     [InlineData("""COUNTIFS([.A2:.C2];N([.H2]);[.A3:.C3];">="&N([.H3]))""", "COLUMNS")]
     [InlineData("""COUNTIFS([.A4:.C5];"<"&N([.H3]);[.A2:.C3];N([.H2]))""", "ROWS")]
     [InlineData("""COUNTIFS([.$A$10002:.$C$10003];N([.$H$10002]);[.$A$10004:.$C$10005];"<="&N([.$H$10003]))""", "ROWS")]

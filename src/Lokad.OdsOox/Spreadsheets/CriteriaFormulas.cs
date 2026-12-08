@@ -1299,6 +1299,93 @@ internal sealed partial class OpenFormula
         return expression;
     }
 
+    private string? TryCompileLocalizedTextNumericCountWithTwoThresholds(MappedCall call)
+    {
+        if (call.Name != "COUNTIFS" || call.Arguments.Count != 6 || !IsCalcWorksheetFormula()
+            || call.LocalizedTextNumericCriterion is not { } exact)
+        { return null; }
+
+        var site = (exact.Opening, exact.Opening + 1);
+        var index = Unwrap(call.Arguments[1]) == site ? 0
+            : Unwrap(call.Arguments[3]) == site ? 1
+            : Unwrap(call.Arguments[5]) == site ? 2 : -1;
+        if (index < 0 || tokens[exact.Opening].Text != exact.Native) { return null; }
+        var exactArgument = call.Arguments[index * 2];
+        var firstIndex = index == 0 ? 2 : 0;
+        var secondIndex = index == 2 ? 2 : 4;
+        var firstArgument = call.Arguments[firstIndex];
+        var secondArgument = call.Arguments[secondIndex];
+        if (ReadLiveOrderedCriterion(call, firstIndex + 1) is not { } first
+            || ReadLiveOrderedCriterion(call, secondIndex + 1) is not { } second
+            || AlignedCriteriaArea(firstArgument, exactArgument, allowQualified: true) is not { } area
+            || AlignedCriteriaArea(firstArgument, secondArgument, allowQualified: true) is null
+            || area.First.Row == area.Last.Row || area.First.Column == area.Last.Column
+            || !IsWithinCriteriaAreaLimit(area))
+        { return null; }
+
+        var exactRange = TokenText(exactArgument);
+        var firstRange = TokenText(firstArgument);
+        var secondRange = TokenText(secondArgument);
+        var binding = 0;
+        var number = Name();
+        var scope = new LetScope("_xlpm.", nested: false, Name);
+        var key = scope.Bind("exact", exactRange);
+        var left = scope.Bind("left", firstRange);
+        var right = scope.Bind("right", secondRange);
+        var rows = scope.Bind("rows", $"ROWS({key})");
+        var columns = scope.Bind("columns", $"COLUMNS({key})");
+        var matcher = scope.Bind("matcher", OrderedGroupMatcher(new LetScope("_xlpm.c.", nested: true, Name),
+            Name(), Name(), Name(), Name(), Name(), includesLiteral: true));
+        const string shapeError = """VALUE("x")""";
+        var size = $"AND({SameExtent(left)},{SameExtent(right)},{rows}*{columns}<={Dimension(SheetGeometry.MaxRows)})";
+        var count = scope.Finish($"IF({size},{MapCriteriaAreaCount(key, area, MatchAt)},{shapeError})", logical: false, out _);
+        var parse = CompileLocalizedTextNumber(exact.Reference, exact.DotDecimal);
+        var guardFirst = Threshold(first, Reference(firstRange, count));
+        var laterExtent = $"AND(ROWS({secondRange})=ROWS({exactRange}),COLUMNS({secondRange})=COLUMNS({exactRange}))";
+        var beforeFirst = Reference(exactRange, $"IF({laterExtent},{guardFirst},{shapeError})");
+        // The later ordered threshold is checked first. Moving the parsed criterion
+        // changes which range error and shape check can precede an earlier error.
+        var excel = index switch
+        {
+            0 => Reference(secondRange, ThresholdValue(first, Reference(firstRange, Parse(Reference(exactRange, count))))),
+            1 => Reference(secondRange, Parse(beforeFirst)),
+            _ => Parse(Reference(secondRange, beforeFirst)),
+        };
+        // An absent early threshold must remain a reference error when Calc
+        // reopens the XLSX, including when a later parsed criterion can win.
+        var firstForCalc = index == 0 ? first.Text
+            : $"\"{first.Comparison}\"&{Reference(first.Reference, first.Input)}";
+        List<string> nativeArguments = [firstRange, firstForCalc, secondRange, second.Text];
+        nativeArguments.InsertRange(index * 2, [exactRange, exact.Native]);
+        var native = NativeCall(call.Name, nativeArguments);
+        var editor = $"IF({CalcRegexAvailable},{native},{excel})";
+        // Keep the first ordered input's deleted reference visible to Calc after XLSX reopen.
+        if (index == 0) { editor = Reference(first.Reference, editor); }
+        var expression = Threshold(second, editor);
+        if (expression.Length > MaxFormulaLength - CriteriaExcelSaveLengthAllowance || !FitsNesting(expression)) { return null; }
+        arrayFormula = true;
+        context.Unsupported("The XLSX COUNTIFS retains its parsed localized text criterion and two live ordered criteria. "
+            + "Excel can retain #REF! where Calc reopens a deleted input with Err:504 or Err:517. "
+            + "Excel uses #VALUE! for unequal ranges or an area with more than 1,048,576 positions after an edit. "
+            + "Excel can round long decimals or flush subnormal numbers to zero.");
+        return expression;
+
+        string Name() => CompactCriteriaBinding(binding++, extended: true);
+        string SameExtent(string range) => $"ROWS({range})={rows},COLUMNS({range})={columns}";
+        string MatchAt(string indices)
+            => $"{OrderedGroupMatch(matcher, key, indices, number, "0", "0", quoted: null)}"
+               + $"*{Match(left, first, indices)}*{Match(right, second, indices)}";
+        string Match(string range, LiveOrderedCriterion criterion, string indices)
+            => OrderedGroupMatch(matcher, range, indices, criterion.Input, criterion.Comparison[0] == '>' ? "1" : "-1",
+                criterion.Comparison.Length == 2 ? "0" : "1", quoted: null);
+        string Parse(string next) => $"_xlfn.LET({number},{parse},IF(ISERROR({number}),{number},{next}))";
+        static string Reference(string range, string value) => GuardCriteriaReference($"ISREF({range})", value);
+        static string Threshold(LiveOrderedCriterion criterion, string value)
+            => Reference(criterion.Reference, ThresholdValue(criterion, value));
+        static string ThresholdValue(LiveOrderedCriterion criterion, string value)
+            => $"IF(ISERROR({criterion.Input}),{criterion.Input},{value})";
+    }
+
     private static string MatchPartialText(string reference, PartialTextMatch match)
         => $"--IF(ISTEXT({reference}),{MatchPartialTextValue(reference, match)},FALSE())";
 
@@ -2105,6 +2192,7 @@ internal sealed partial class OpenFormula
             if (TryCompileSingleOrderedCriteria(call, basis.Value.Text) is { } singlePair) { return singlePair; }
             if (TryCompileThreeCriteriaWithOrderedThresholds(call, first, basis.Value.Text, partialTextOnly: false) is { } threeCriteria) { return threeCriteria; }
             if (TryCompileLocalizedTextNumericCount(call) is { } localizedText) { return localizedText; }
+            if (TryCompileLocalizedTextNumericCountWithTwoThresholds(call) is { } localizedThree) { return localizedThree; }
             if (TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text, orderedText: null) is { } ordered) { return ordered; }
         }
         var bounds = CriteriaBounds(basis.Value.Area);
