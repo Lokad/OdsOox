@@ -875,6 +875,7 @@ internal sealed class TextStyles : IDisposable
             var ownsFixedFirstLine = local is { FirstLine: { } first, AutomaticFirstLineIndent: false }
                 && hasTrailing
                 && (first >= 0 ? inheritsLeading : (local.Left ?? ownerLeft) is > 0 and { } left && first >= -left);
+            var hasContextualMargins = inheritsLeading && local is { Before: >= 0, After: >= 0, ContextualSpacing: not null };
             return (ownerLeft is null || inheritsLeading)
                 && local.Right != 0 && patch == WordStyleFormat.Empty with
             {
@@ -882,7 +883,9 @@ internal sealed class TextStyles : IDisposable
                 {
                     KeepLines = true, Right = local.Right, Left = ownsFixedFirstLine ? local.Left : null,
                     FirstLine = ownsFixedFirstLine ? local.FirstLine : null,
-                    AutomaticFirstLineIndent = ownsFixedFirstLine ? false : null
+                    AutomaticFirstLineIndent = ownsFixedFirstLine ? false : null,
+                    Before = hasContextualMargins ? local.Before : null, After = hasContextualMargins ? local.After : null,
+                    ContextualSpacing = hasContextualMargins ? local.ContextualSpacing : null
                 }
             };
         }

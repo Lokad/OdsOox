@@ -993,7 +993,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             UsesNamedTabs = usesNamedTabs || ordinaryBody && !pages.HasUnmappedPageWritingMode && HasWriterBuiltInStyleProfile
                 && WriterBodyFormattingDefaults.KeepsAbsoluteHangingTab(styles, definition, format),
             InheritsNamedContextualSpacing = inheritsNamedNoteMargins || inheritsNamedGridMargins
-                || inheritsNamedCellLine && hasNamedCellMargins,
+                || inheritsNamedCellLine && hasNamedCellMargins
+                || inheritsNamedWidowControl && !useContextualAlias && definition?.Patch.Paragraph is
+                    { KeepLines: true, Before: >= 0, After: >= 0, ContextualSpacing: not null },
             HasLocalGlyphAlignment = nativeDefinition != definition && definition?.Patch.Paragraph.GlyphAlignment is not null,
             ExtendedCommentId = currentComment is { } comment && comment.ExtendedParagraph == xml.ParagraphPosition ? comment.Id : null
         };

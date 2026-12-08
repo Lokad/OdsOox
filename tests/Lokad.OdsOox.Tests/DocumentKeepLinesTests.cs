@@ -671,6 +671,63 @@ public sealed class DocumentKeepLinesTests
 
     private static string? Line(XElement node) => (string?)node.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "line");
     private static XElement? Indent(XElement node) => node.Element(W + "pPr")?.Element(W + "ind");
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NamedWidowPathKeepsContextualMarginsAndFirstLineWithTheChild(bool contextual)
+    {
+        var flag = contextual ? "true" : "false";
+        using var source = Package("""
+            <text:p text:style-name="Child">first</text:p>
+            <text:p text:style-name="Child">second</text:p>
+            """, "", Styles($"""
+            <style:style style:name="Base" style:family="paragraph"/>
+            <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="Base">
+              <style:paragraph-properties fo:keep-with-next="always" fo:orphans="2" fo:widows="2" fo:margin-left="12pt" fo:line-height="24pt"/>
+              <style:text-properties fo:font-size="21pt"/>
+            </style:style>
+            <style:style style:name="Trailing" style:family="paragraph" style:parent-style-name="Owner">
+              <style:paragraph-properties fo:margin-right="-6pt"/>
+            </style:style>
+            <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Trailing">
+              <style:paragraph-properties fo:keep-together="always" fo:text-indent="4pt" style:auto-text-indent="false"
+                fo:margin-top="9pt" fo:margin-bottom="5pt" style:contextual-spacing="{flag}"/>
+            </style:style>
+            """));
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var definitions = Read(zip, "word/styles.xml");
+        var document = Read(zip, "word/document.xml");
+        var owner = Style(definitions, "Owner");
+        var trailing = Style(definitions, "Trailing");
+        var child = Style(definitions, "Child");
+        Assert.Equal("42", Size(owner));
+        Assert.Equal("1", Value(owner, "widowControl"));
+        Assert.Equal(240, (int?)Indent(owner)?.Attribute(W + "left"));
+        Assert.Equal(Id(owner), (string?)trailing.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal(-120, (int?)Indent(trailing)?.Attribute(W + "right"));
+        Assert.Equal(Id(trailing), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal(80, (int?)Indent(child)?.Attribute(W + "firstLine"));
+        var properties = child.Element(W + "pPr");
+        var margin = properties?.Element(W + "spacing");
+        Assert.Equal(180, (int?)margin?.Attribute(W + "before"));
+        Assert.Equal(100, (int?)margin?.Attribute(W + "after"));
+        Assert.Equal(contextual ? "1" : "0", Value(child, "contextualSpacing"));
+        Assert.Null(Value(child, "widowControl"));
+        Assert.Null(Size(child));
+        foreach (var text in new[] { "first", "second" })
+        {
+            var paragraph = Paragraph(document, text);
+            var direct = paragraph.Element(W + "pPr");
+            Assert.Equal(Id(child), Value(paragraph, "pStyle"));
+            Assert.Null(direct?.Element(W + "spacing"));
+            Assert.Null(direct?.Element(W + "contextualSpacing"));
+            Assert.Null(Indent(paragraph));
+            Assert.Null(Value(paragraph, "widowControl"));
+        }
+    }
+
     private static string? Size(XElement node) => (string?)node.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val");
 
     [Theory]
