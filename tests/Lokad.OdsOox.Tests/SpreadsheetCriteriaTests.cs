@@ -402,6 +402,30 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE("1.234,5.0";",";"."))""", null, null)]
     [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE("1.234.,5";",";"."))""", null, null)]
     [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE([.A8];",";"."))""", null, null)]
+    [InlineData("COUNTIFS(['Left keys'.D5:.F7];\">=\"&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE(\"1 234,5\";\",\";\" \"))",
+        "COUNTIFS('Left keys'!D5:F7,\">=\"&N('Order limits'!H2),'Right keys'!B9:D11,_xlfn.NUMBERVALUE(\"1 234,5\",\",\",\" \"))", "COLUMNS(")]
+    [InlineData("COUNTIFS(['Left keys'.D5:.F7];\">=\"&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE(\"1\u00a0234,5\";\",\";\"\u00a0\"))",
+        "COUNTIFS('Left keys'!D5:F7,\">=\"&N('Order limits'!H2),'Right keys'!B9:D11,_xlfn.NUMBERVALUE(\"1\u00a0234,5\",\",\",\"\u00a0\"))", "COLUMNS(")]
+    [InlineData("COUNTIFS(['Left keys'.D5:.F7];\">=\"&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE(\"-001\u202f234,5\";\",\";\"\u202f\"))",
+        "COUNTIFS('Left keys'!D5:F7,\">=\"&N('Order limits'!H2),'Right keys'!B9:D11,_xlfn.NUMBERVALUE(\"-001\u202f234,5\",\",\",\"\u202f\"))", "COLUMNS(")]
+    [InlineData("COUNTIFS(['Left keys'.D5:.F7];\">=\"&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE(\"1'234.5\";\".\";\"'\"))",
+        "COUNTIFS('Left keys'!D5:F7,\">=\"&N('Order limits'!H2),'Right keys'!B9:D11,_xlfn.NUMBERVALUE(\"1'234.5\",\".\",\"'\"))", "COLUMNS(")]
+    [InlineData("COUNTIFS(['Left keys'.D5:.F7];\">=\"&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE(\"1\u2019234.5\";\".\";\"\u2019\"))",
+        "COUNTIFS('Left keys'!D5:F7,\">=\"&N('Order limits'!H2),'Right keys'!B9:D11,_xlfn.NUMBERVALUE(\"1\u2019234.5\",\".\",\"\u2019\"))", "COLUMNS(")]
+    [InlineData("COUNTIFS(['Left keys'.D5:.F7];\">=\"&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE(\"1\u066c234\u066b5\";\"\u066b\";\"\u066c\"))",
+        "COUNTIFS('Left keys'!D5:F7,\">=\"&N('Order limits'!H2),'Right keys'!B9:D11,_xlfn.NUMBERVALUE(\"1\u066c234\u066b5\",\"\u066b\",\"\u066c\"))", "COLUMNS(")]
+    [InlineData("COUNTIFS(['Left keys'.D5:.F7];\">=\"&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE(\"12\u202f34,5\";\",\";\"\u202f\"))",
+        null, null)]
+    [InlineData("COUNTIFS(['Left keys'.D5:.F7];\">=\"&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE(\"1\u00a0234,5\";\",\";\"\u202f\"))",
+        null, null)]
+    [InlineData("COUNTIFS(['Left keys'.D5:.F7];\">=\"&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE(\"1\u202f234,5\";\",\";\"\u202f \"))",
+        null, null)]
+    [InlineData("COUNTIFS(['Left keys'.D5:.F7];\">=\"&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE(\"1234,5\";\",\";\"\u202f\"))",
+        null, null)]
+    [InlineData("COUNTIFS(['Left keys'.D5:.F7];\">=\"&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE(\"1a234,5\";\",\";\"a\"))",
+        null, null)]
+    [InlineData("COUNTIFS(['Left keys'.D5:.F7];\">=\"&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE(\"\u0661\u066c\u0662\u0663\u0664\u066b\u0665\";\"\u066b\";\"\u066c\"))",
+        null, null)]
     public async Task CalcKeepsOrderedThresholdAndLiteralLiveAcrossAlignedAreas(string source, string? native, string? reducer)
     {
         var inputCell = SpreadsheetFormulaTests.Cell("of:=" + source, "float", "999");
@@ -990,6 +1014,7 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("COUNTIFS", null, 2, "D11", "NUMBERVALUE(\"123,456,789,012.3456\";\".\";\",\")", false, null)]
     [InlineData("COUNTIFS", null, 2, "D11", "NUMBERVALUE(\"1,5\";\",\";\",\")", false, null)]
     [InlineData("COUNTIFS", null, 2, "D11", "NUMBERVALUE(\"123456789012345,6\";\",\";\".\")", false, null)]
+    [InlineData("AVERAGEIFS", "G5:.I7", 2, "C11", "NUMBERVALUE(\"+123\u202f456\u202f789\u202f012,345\";\",\";\"\u202f\")", false, "_xlfn.REDUCE(")]
     public async Task CalcKeepsTwoOrderedThresholdsAndOneNumericLiteralLiveAcrossAlignedAreas(
         string name, string? values, int literalIndex, string literalEnd, string literal, bool nested, string? reduction)
     {

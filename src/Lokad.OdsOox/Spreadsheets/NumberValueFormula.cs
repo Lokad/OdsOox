@@ -73,14 +73,19 @@ internal sealed partial class OpenFormula
         var separator = LiteralToken(point);
         var grouping = LiteralToken(group);
         var text = LiteralToken(input);
-        if (separator is not ("\".\"" or "\",\"") || grouping is not ("\".\"" or "\",\"")
-            || separator == grouping || text is not { Length: >= 5 })
+        if (separator is not { Length: 3 } || grouping is not { Length: 3 } || text is not { Length: >= 5 })
         { return null; }
 
+        var decimalPoint = separator[1];
+        var groupCharacter = grouping[1];
         var content = text.AsSpan(1, text.Length - 2);
-        if (!IsBoundedExplicitDecimal(content, separator[1], grouping[1])) { return null; }
+        var grouped = content.Contains(groupCharacter);
+        var standardSeparators = decimalPoint is '.' or ',' && groupCharacter is '.' or ',' && decimalPoint != groupCharacter;
+        if (!standardSeparators && (!grouped || !IsLocalizedGrouping(decimalPoint, groupCharacter))
+            || !IsBoundedExplicitDecimal(content, decimalPoint, groupCharacter))
+        { return null; }
 
-        consumer.ExplicitDecimalCriterion = (call.Opening, content.Contains(grouping[1]));
+        consumer.ExplicitDecimalCriterion = (call.Opening, grouped);
         return FutureCall(call.Name, [text, separator, grouping]);
 
         string? LiteralToken((int Start, int End) argument)
@@ -90,6 +95,13 @@ internal sealed partial class OpenFormula
                 && token[0] == '"' && token[^1] == '"' ? token : null;
         }
     }
+
+    private static bool IsLocalizedGrouping(char decimalPoint, char group) => decimalPoint switch
+    {
+        '.' or ',' => group is ' ' or '\u00A0' or '\u202F' or '\'' or '\u2019' or '\u066C',
+        '\u066B' => group == '\u066C',
+        _ => false
+    };
 
     private static bool IsBoundedExplicitDecimal(ReadOnlySpan<char> text, char decimalPoint, char group)
     {

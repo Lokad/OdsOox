@@ -1123,7 +1123,10 @@ trailing `%` for percentages. Numbers and logicals compare numerically. Text mat
 the authored spelling in all whole-cell modes. Other quoted numeric spellings use caches.
 Direct `NUMBERVALUE` compares numerically with distinct literal `.` and `,` separators and
 a signed decimal of up to 15 ASCII digits. Grouped integers and decimals use three-digit
-groups after the leading one to three digits.
+groups after the leading one to three digits. Explicit grouped criteria also accept
+a space, no-break space, narrow no-break space, straight or curly apostrophe, or
+Arabic thousands separator. The Arabic decimal separator pairs with the Arabic
+thousands separator. These profiles still use ASCII digits.
 
 With a numeric or qualified quoted literal and one or two ordered thresholds, unequal
 bounded direct multi-cell areas recover when they align, including wildcard edits and
