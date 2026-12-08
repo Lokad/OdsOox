@@ -23,6 +23,11 @@ internal sealed partial class OpenFormula
         if (IsMultipleCriteria(call.Name)) { return CompileMultipleCriteria(call, wholeCell); }
         if (call.Arguments.Count is < 2 or > 3 || call.Name == "COUNTIF" && call.Arguments.Count != 2) { Invalid(); }
         if (call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
+        if (PartialCellMatching)
+        {
+            return (wholeCell ? TryCompileSinglePartialTextCriterion(call, 0) : null)
+                ?? UnsupportedReference("Matching formulas require supported calculation settings; the formula is omitted.");
+        }
         var source = StaticArea(call.Arguments[0]);
         if (source is null) { return null; }
         var (reference, bounds) = source.Value;
@@ -652,12 +657,7 @@ internal sealed partial class OpenFormula
         var sequence = $"_xlfn.SEQUENCE({total},1,0)";
         if (bindCoordinates)
         {
-            // Pass both coordinates directly to MAP. A LET inside its lambda fails Calc import.
-            var points = scope.Bind("points", sequence);
-            var rowNumber = allocateCoordinateName?.Invoke() ?? scope.Prefix + "prow";
-            var columnNumber = allocateCoordinateName?.Invoke() ?? scope.Prefix + "pcol";
-            var select = FutureCall("LAMBDA", [rowNumber, columnNumber, At($"{rowNumber},{columnNumber}")]);
-            scope.BindName(data, $"_xlfn.MAP(MOD({points},{rows})+1,INT({points}/{rows})+1,{select})");
+            BindCriteriaCoordinateMap(scope, data, rows, sequence, At, allocateCoordinateName);
         }
         else
         {
@@ -668,6 +668,17 @@ internal sealed partial class OpenFormula
         }
 
         string At(string indices) => SelectedCriteriaValues(predicate(indices), $"INDEX({values},{indices})");
+    }
+
+    private static void BindCriteriaCoordinateMap(LetScope scope, string data, string rows, string sequence,
+        Func<string, string> at, Func<string>? allocateCoordinateName)
+    {
+        // Pass both coordinates directly to MAP. A LET inside its lambda fails Calc import.
+        var points = scope.Bind("points", sequence);
+        var rowNumber = allocateCoordinateName?.Invoke() ?? scope.Prefix + "prow";
+        var columnNumber = allocateCoordinateName?.Invoke() ?? scope.Prefix + "pcol";
+        var select = FutureCall("LAMBDA", [rowNumber, columnNumber, at($"{rowNumber},{columnNumber}")]);
+        scope.BindName(data, $"_xlfn.MAP(MOD({points},{rows})+1,INT({points}/{rows})+1,{select})");
     }
 
     private static string GuardLiveNumericCriterion(string input, string reference, string range, string value)
@@ -861,13 +872,15 @@ internal sealed partial class OpenFormula
     private readonly record struct OrderedPartialTextCriterion(PartialTextCriterion Text,
         LiveOrderedCriterion Ordered, bool OrderedFirst, string? SingletonOrderedRange);
 
+    private bool IsTypedPartialTextWorksheetFormula()
+        => calcProducer && !namedDefinition && !validationScalar && !validationRange
+            && authoredMatrix is { Rows: 1, Columns: 1 }
+            && MatchingSyntax is FormulaMatchSyntax.RegularExpression or FormulaMatchSyntax.Wildcard;
+
     private string? TryCompilePartialTextCriteria(MappedCall call, int offset)
     {
-        if (!calcProducer || namedDefinition || validationScalar || validationRange
-            || authoredMatrix is not { Rows: 1, Columns: 1 }
-            || MatchingSyntax is not (FormulaMatchSyntax.RegularExpression or FormulaMatchSyntax.Wildcard))
-        { return null; }
-
+        if (!IsTypedPartialTextWorksheetFormula()) { return null; }
+        if (call.Arguments.Count == offset + 2) { return TryCompileSinglePartialTextCriterion(call, offset); }
         if (call.Arguments.Count == offset + 6)
         {
             return TryCompileThreeCriteriaWithOrderedThresholds(call, offset,
@@ -896,6 +909,81 @@ internal sealed partial class OpenFormula
             ? PartialTextCompanionRange(orderedArgument, orderedArea) : null;
         return TryCompileCombinedOrderedCriteria(call, offset, values,
             new(text, ordered, orderedFirst, singletonOrderedRange));
+    }
+
+    private string? TryCompileSinglePartialTextCriterion(MappedCall call, int offset)
+    {
+        if (ReadPartialTextProjection(call.Arguments[offset], call.Arguments[offset + 1]) is not { } text)
+        { return null; }
+
+        var range = text.Reference;
+        var markers = CalcPartialTextMarkerArea(text,
+            $$"""IF({{MatchPartialTextValue($"T({range})", text.Match)}},{{PartialTextMarker}},"")""");
+        var nativeName = NativeCriteriaName(call.Name);
+        var geometry = new LetScope("_xlpm.", nested: false);
+        var rows = geometry.Bind("rows", $"ROWS({range})");
+        var columns = geometry.Bind("columns", $"COLUMNS({range})");
+        var conditions = $"{rows}*{columns}<={Dimension(SheetGeometry.MaxRows)}";
+        string native;
+        string excel;
+        string? valueReference = null;
+        if (offset == 0)
+        {
+            native = NativeCall(nativeName, [markers, PartialTextMarker]);
+            excel = text.BareCell ? At("1") : CompileCount();
+        }
+        else
+        {
+            var valueArgument = call.Arguments[0];
+            if (BoundedPartialTextCompanionArea(valueArgument, text) is not { } valueArea)
+            { return null; }
+            var values = PartialTextCompanionRange(valueArgument, valueArea);
+            conditions += $",ROWS({values})={rows},COLUMNS({values})={columns}";
+            native = NativeCall(nativeName, [values, markers, PartialTextMarker]);
+            var selection = new LetScope("_xlpm.", nested: false);
+            if (text.BareCell)
+            {
+                excel = CompileSingleCriteriaReduction(call.Name, values, At("1"), selection);
+            }
+            else
+            {
+                const string samples = "_xlpm.samples";
+                var numericFold = call.Name is "SUMIFS" or "AVERAGEIFS";
+                BindSelectedCriteriaArea(selection, values, samples, At, numericFold,
+                    allocateCoordinateName: null, alignedDimensions: (rows, columns));
+                excel = CompileSelectedCriteriaAreaReduction(call.Name, samples, numericFold);
+            }
+            excel = selection.Finish(excel, logical: false, out _);
+            valueReference = $"ISREF({values})";
+        }
+
+        var result = $"IF({CalcRegexAvailable},{native},{excel})";
+        result = geometry.Finish($$"""IF(AND({{conditions}}),{{result}},VALUE("range size"))""", logical: false, out _);
+        // A nontext bare projection precedes the deleted-value and extent checks.
+        if (valueReference is not null) { result = GuardCriteriaReference(valueReference, result); }
+        if (text.BareCell)
+        {
+            result = GuardBareTextProjection(range, result, BareTextProjectionError(range, BareTextExcelError, []));
+        }
+        var lostText = BareTextProjectionError(range, ReferenceErrorFormula, []);
+        result = $"IF(ISREF({range}),{result},{lostText})";
+        if (result.Length > MaxFormulaLength - CriteriaExcelSaveLengthAllowance || !FitsNesting(result)) { return null; }
+
+        arrayFormula = true;
+        var name = call.Name is MinIfs or MaxIfs ? nativeName[6..] : nativeName;
+        context.Unsupported($"The XLSX {name} retains a case-sensitive partial text criterion. Excel uses #REF! for a deleted criteria range where Calc reports Err:504.");
+        return result;
+
+        string CompileCount()
+        {
+            var scope = new LetScope("_xlpm.", nested: false);
+            const string flags = "_xlpm.matches";
+            BindCriteriaCoordinateMap(scope, flags, rows, $"_xlfn.SEQUENCE({rows}*{columns},1,0)", At,
+                allocateCoordinateName: null);
+            return scope.Finish($"SUM({flags})", logical: false, out _);
+        }
+
+        string At(string indices) => $"--{MatchPartialTextValue($"T(INDEX({range},{indices}))", text.Match)}";
     }
 
     private PartialTextCriterion? ReadPartialTextProjection((int Start, int End) area, (int Start, int End) key)

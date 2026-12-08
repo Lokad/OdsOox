@@ -631,6 +631,51 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("COUNTIF", "A2:.C4", null, null, true, true)]
+    [InlineData("COUNTIFS", "$A$2:.$A$2", null, null, true, true)]
+    [InlineData("SUMIFS", "A2:.C4", "D2:.E4", null, true, true)]
+    [InlineData("AVERAGEIFS", "A2:.C4", "D2:.F4", null, true, true)]
+    [InlineData("COM.MICROSOFT.MINIFS", "$A$2", "$D$2", null, true, true)]
+    [InlineData("COM.MICROSOFT.MAXIFS", "$A$2:.$A$2", "$D$2:.D2", null, true, true)]
+    [InlineData("SUMIF", "A2:.C4", "D2:.E4", null, true, false)]
+    [InlineData("AVERAGEIF", "A2:.C4", "D2:.E4", null, true, false)]
+    [InlineData("COUNTIF", "A2:.C4", null, null, false, false)]
+    [InlineData("COUNTIFS", "A2:.C4", null, "B2:.D4", true, false)]
+    public async Task CalcTypedPartialTextWithOneCriterionKeepsTheReductionLive(string function,
+        string key, string? values, string? projectedKey, bool matrix, bool supported)
+    {
+        const string settings = """
+            <table:calculation-settings table:search-criteria-must-apply-to-whole-cell="false"
+                table:use-regular-expressions="true" table:use-wildcards="false"/>
+            """;
+        var area = $"[.{key}]";
+        var projection = $"IF(ISTEXT({area});[.{projectedKey ?? key}];\"\");\"(?-i:cat)\"";
+        var operands = function switch
+        {
+            "SUMIF" or "AVERAGEIF" => $"{projection};[.{values}]",
+            "COUNTIF" or "COUNTIFS" => projection,
+            _ => $"[.{values}];{projection}"
+        };
+        var (translated, diagnostics) = await ConvertCalcTypedPartialTextFixture(
+            $"of:={function}({operands})", settings, matrix);
+        if (!supported)
+        {
+            Assert.Null(translated);
+            Assert.DoesNotContain(diagnostics,
+                diagnostic => diagnostic.Message.Contains("partial text criterion", StringComparison.Ordinal));
+            return;
+        }
+
+        Assert.NotNull(translated);
+        var native = function.StartsWith("COM.MICROSOFT.", StringComparison.Ordinal) ? function[14..] : function;
+        Assert.Contains($"{native}(", translated.Value);
+        Assert.Contains("ISREF(", translated.Value);
+        Assert.Contains("ISNUMBER(FIND(\"cat\",T(", translated.Value);
+        Assert.Contains(diagnostics,
+            diagnostic => diagnostic.Message.Contains("case-sensitive partial text criterion", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData(true, "A2:.C4", "*20-*", "20-")]
     [InlineData(true, "A2:.C4", "*20- _*", "20- _")]
     [InlineData(true, "A2:.C4", "*20~**", "20*")]

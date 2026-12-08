@@ -1109,10 +1109,11 @@ With one or two live ordered thresholds, all five functions support one Calc par
 blank or occupied test over bounded direct multi-cell areas. `""` and `"="` match physical blanks.
 `"<>"`, all-star wildcards and `(?s).*` match occupied cells, including formula-empty text.
 
-Single-cell matrices with these thresholds also accept case-sensitive regex substrings
-such as `(?-i:cat)` over `IF(ISTEXT(range);range;"")`, with identical references and
-bounded direct areas. Differing anchors on a one-cell text range stay live, so a copy can
-change the range's dimensions. Behind a one-cell text projection, criteria and selected values
+Single-cell matrices accept case-sensitive regex substrings such as `(?-i:cat)`
+over `IF(ISTEXT(range);range;"")`, with identical references and bounded direct areas.
+`COUNTIF` and the five multiple-criteria functions accept this test alone.
+The multiple-criteria functions also accept it with one or two live ordered thresholds.
+Differing anchors on a one-cell text range stay live, so a copy can change the range's dimensions. Behind a one-cell text projection, criteria and selected values
 can use bare cell references or explicit one-cell ranges with differing endpoint anchors.
 A bare text projection gives Calc's invalid-range error or Excel's `#VALUE!` when the cell is
 blank or nontext, unless a later ordered threshold supplies an error. If a later criteria

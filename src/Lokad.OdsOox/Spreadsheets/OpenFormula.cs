@@ -813,7 +813,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     || scalarCell && PartialCellMatching && authoredMatrix is { Rows: 1, Columns: 1 }
                         && frames.Count > 0 && frames[^1] is { Function: true } projection
                         && tokens[projection.Opening].Text is ("IF(" or "ISTEXT(")
-                        && frames.Exists(static frame => frame.Mapped is { } parent && IsMultipleCriteria(parent.Name))
+                        && frames.Exists(static frame => frame.Mapped is { } parent
+                            && (IsMultipleCriteria(parent.Name) || parent.Name == "COUNTIF"))
                     || referenceConsumer is not null && (IsVarianceTest(referenceConsumer) || IsChiSquareTest(referenceConsumer) || IsZTest(referenceConsumer))))
                 { tokens[^1] = tokens[^1] with { ExplicitRange = true }; }
                 operand = false; continue;
@@ -931,7 +932,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         FinanceIndex = financeIndex, WorksheetIndex = ordinaryIndex, OffsetSelector = offsetSelector,
                         LaterLogicalErrorInspector = namedReferenceSelector && function is "AND" or "OR" && position < lastErrorInspector
                     } : null;
-                if (matching && (!MatchingEnabled || PartialCellMatching && !IsMultipleCriteria(function)))
+                if (matching && (!MatchingEnabled || PartialCellMatching && !IsMultipleCriteria(function)
+                    && !(function == "COUNTIF" && IsTypedPartialTextWorksheetFormula())))
                 { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
                 if (call is not null)
                 {
