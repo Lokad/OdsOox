@@ -583,6 +583,54 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         AssertCalcTypedPartialTextMatrix(matrix, projected, pattern, editable ? pattern[5..^1] : null, wildcard: false);
 
     [Theory]
+    [InlineData("COUNTIFS", false, "(?-i:^cat)", "LEFT", false)]
+    [InlineData("SUMIFS", true, @"\A(?-i:cat)", "LEFT", false)]
+    [InlineData("AVERAGEIFS", true, @"(?-i:cat\z)", "RIGHT", false)]
+    [InlineData("COM.MICROSOFT.MINIFS", true, @"(?-i:cat)\z", "RIGHT", false)]
+    [InlineData("COM.MICROSOFT.MAXIFS", true, @"^(?-i:cat)\z", "EXACT", false)]
+    [InlineData("COUNTIFS", true, @"(?-i:\Acat\z)", "EXACT", false)]
+    [InlineData("COUNTIFS", true, "(?-i:cat$)", null, false)]
+    [InlineData("COUNTIFS", true, @"(?-i:cat\Z)", null, false)]
+    [InlineData("COUNTIFS", false, "^(?-i:^cat)", null, false)]
+    [InlineData("COUNTIFS", true, "^cat", null, false)]
+    [InlineData("COUNTIFS", false, "(?-i:^cat)", null, true)]
+    [InlineData("COUNTIFS", true, "(?-i:^cat123456789012345678901234567890)", null, false)]
+    public async Task CalcTypedPartialTextPreservesAbsoluteLiteralRegexAnchors(string function,
+        bool twoThresholds, string pattern, string? matchFunction, bool wildcard)
+    {
+        var settings = $$"""
+            <table:calculation-settings table:search-criteria-must-apply-to-whole-cell="false"
+                table:use-regular-expressions="{{(wildcard ? "false" : "true")}}"
+                table:use-wildcards="{{(wildcard ? "true" : "false")}}"/>
+            """;
+        List<string> operands =
+        [
+            $"IF(ISTEXT([.A2:.C4]);[.A2:.C4];\"\");\"{pattern}\"",
+            """[.D2:.F4];">="&N([.H2])"""
+        ];
+        if (twoThresholds) { operands.Add("""[.J2:.L4];"<"&N([.H3])"""); }
+        if (function != "COUNTIFS") { operands.Insert(0, "[.N2:.P4]"); }
+        var formula = $"of:={function}({string.Join(';', operands)})";
+        var (translated, diagnostics) = await ConvertCalcTypedPartialTextFixture(formula, settings, matrix: true);
+        if (matchFunction is null)
+        {
+            Assert.Null(translated);
+            Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Message.Contains("partial text criterion", StringComparison.Ordinal));
+            return;
+        }
+
+        Assert.NotNull(translated);
+        var nativeValue = twoThresholds ? "T(A2:C4)" : "A2:C4";
+        var expected = matchFunction == "EXACT"
+            ? $$"""IFERROR(EXACT({{nativeValue}},"cat"),FALSE())"""
+            : $$"""ISNUMBER(FIND("cat",{{matchFunction}}({{nativeValue}},3)))""";
+        Assert.Contains(expected, translated.Value);
+        Assert.Contains(twoThresholds ? $"{matchFunction}(T(INDEX(" : $"{matchFunction}(INDEX(", translated.Value);
+        Assert.Contains(diagnostics, diagnostic => diagnostic.Message.Contains("case-sensitive partial text criterion", StringComparison.Ordinal));
+        Assert.InRange(translated.Value.Length, 1, 8096);
+    }
+
+    [Theory]
     [InlineData(true, "A2:.C4", "*20-*", "20-")]
     [InlineData(true, "A2:.C4", "*20- _*", "20- _")]
     [InlineData(true, "A2:.C4", "*20~**", "20*")]

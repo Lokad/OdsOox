@@ -1119,8 +1119,10 @@ range is deleted while the bare cell is nontext, Calc can report a reference err
 reopening while Excel uses `#VALUE!`. Empty text from a formula counts as text. Multi-cell text
 projections require multi-cell companion ranges. Unequal areas recover when
 row and column counts align. Regex bodies use
-1–32 ASCII letters, digits, spaces, hyphens or underscores. Wildcard mode accepts literal
-substrings between stars, such as `*20~**`, with at least one ASCII digit and at most 32 characters after
+1–32 ASCII letters, digits, spaces, hyphens or underscores. Use `^` or `\A` for the
+start and `\z` for the absolute end, inside or around the case-sensitive group.
+Patterns ending in `$` keep cached results because Calc can match before a final line break.
+Wildcard mode accepts literal substrings between stars, such as `*20~**`, with at least one ASCII digit and at most 32 characters after
 decoding `~*`, `~?` and `~~`. Spaces, hyphens and underscores are allowed. Other
 partial-cell criteria keep caches.
 

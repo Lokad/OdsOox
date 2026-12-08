@@ -1190,7 +1190,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 && !token.Text.Contains('!');
         }
 
-        bool HasPowerSyntax() => hasPowerSyntax ??= source.Contains('^') || source.Contains("POWER", StringComparison.OrdinalIgnoreCase);
+        bool HasPowerSyntax() => hasPowerSyntax ??= ContainsUnquotedPowerSyntax(source);
 
         bool HasTypedDatabaseSyntax() => hasTypedDatabaseSyntax ??= HasFunctionSyntax(source, "DAVERAGE(")
             || HasFunctionSyntax(source, "DMAX(") || HasFunctionSyntax(source, "DMIN(") || HasFunctionSyntax(source, "DPRODUCT(")
@@ -1464,6 +1464,24 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             }
         }
         return false;
+    }
+
+    private static bool ContainsUnquotedPowerSyntax(ReadOnlySpan<char> source)
+    {
+        if (!source.Contains('^') && !source.Contains("POWER", StringComparison.OrdinalIgnoreCase)) { return false; }
+        var index = 0;
+        var start = 0;
+        while (index < source.Length)
+        {
+            if (source[index] is not ('"' or '\'')) { index++; continue; }
+            if (HasPowerHint(source[start..index])) { return true; }
+            SkipQuoted(source, ref index);
+            start = index;
+        }
+        return HasPowerHint(source[start..]);
+
+        static bool HasPowerHint(ReadOnlySpan<char> text) =>
+            text.Contains('^') || text.Contains("POWER", StringComparison.OrdinalIgnoreCase);
     }
 
     private static void SkipQuoted(ReadOnlySpan<char> expression, ref int index)

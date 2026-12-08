@@ -503,7 +503,7 @@ internal sealed partial class OpenFormula
         var reduction = count && columns
             ? CompileMixedLiveNumericCount(exactRange, exact.Input, orderedRange, ordered)
             : CompileMixedLiveNumericReduction(call.Name, basis, exactRange, exact.Input, quoted: null, CriteriaPresence.None,
-                textNeedle: null, orderedRange, ordered, bounds, compactBindings, shortNames: false, initiallyUnequal: false, singleTextCell: false);
+                textMatch: null, orderedRange, ordered, bounds, compactBindings, shortNames: false, initiallyUnequal: false, singleTextCell: false);
         var size = $"ROWS({firstRange})=ROWS({secondRange})";
         if (!columns)
         {
@@ -555,7 +555,7 @@ internal sealed partial class OpenFormula
     }
 
     private static string CompileMixedLiveNumericReduction(string function, string values, string exactRange, string equality,
-        string? quoted, CriteriaPresence presence, string? textNeedle, string orderedRange, LiveOrderedCriterion ordered, FormulaArea? area,
+        string? quoted, CriteriaPresence presence, PartialTextMatch? textMatch, string orderedRange, LiveOrderedCriterion ordered, FormulaArea? area,
         bool compactBindings, bool shortNames, bool initiallyUnequal, bool singleTextCell)
     {
         // Keep the equality operand numeric. Only the ordered criterion passes through Calc's decimal spelling.
@@ -580,7 +580,7 @@ internal sealed partial class OpenFormula
             }
             if (function == "COUNTIFS")
             {
-                var authoredBounds = initiallyUnequal || presence != CriteriaPresence.None || textNeedle is not null ? null : bounds;
+                var authoredBounds = initiallyUnequal || presence != CriteriaPresence.None || textMatch is not null ? null : bounds;
                 return scope.Finish(MapCriteriaAreaCount(exactRange, authoredBounds, At), logical: false, out _);
             }
 
@@ -602,9 +602,9 @@ internal sealed partial class OpenFormula
         {
             var exactCell = $"INDEX({exactRange},{indices})";
             var orderedCell = $"INDEX({orderedRange},{indices})";
-            var exactMatch = textNeedle is null
-                ? MatchCriteriaPresence(exactCell, presence) ?? Match(exactCell, equality, "=")
-                : MatchPartialText(exactCell, textNeedle);
+            var exactMatch = textMatch is { } text
+                ? MatchPartialText(exactCell, text)
+                : MatchCriteriaPresence(exactCell, presence) ?? Match(exactCell, equality, "=");
             if (quoted is not null) { exactMatch = MatchQuotedNumericCriterion(exactCell, quoted, exactMatch); }
             var pair = $"{exactMatch}*{Match(orderedCell, threshold, ordered.Comparison)}";
             if (function == "COUNTIFS")
@@ -853,7 +853,11 @@ internal sealed partial class OpenFormula
 
     private const string PartialTextMarker = "\"x\"";
 
-    private readonly record struct PartialTextCriterion(string Reference, FormulaArea Bounds, string Needle, bool BareCell);
+    [Flags]
+    private enum PartialTextAnchor { None = 0, Start = 1, End = 2, Both = Start | End }
+
+    private readonly record struct PartialTextMatch(string Needle, PartialTextAnchor Anchor);
+    private readonly record struct PartialTextCriterion(string Reference, FormulaArea Bounds, PartialTextMatch Match, bool BareCell);
     private readonly record struct OrderedPartialTextCriterion(PartialTextCriterion Text,
         LiveOrderedCriterion Ordered, bool OrderedFirst, string? SingletonOrderedRange);
 
@@ -912,16 +916,13 @@ internal sealed partial class OpenFormula
         var sourceReference = tokens[start + 2].Text;
         var reference = bareCell ? sourceReference : PartialTextRange(sourceReference, range);
         var pattern = tokens[keyStart].Text.AsSpan();
-        var wildcard = MatchingSyntax == FormulaMatchSyntax.Wildcard;
-        var prefix = wildcard ? "\"*" : "\"(?-i:";
-        var suffix = wildcard ? "*\"" : ")\"";
-        if (!pattern.StartsWith(prefix, StringComparison.Ordinal) || !pattern.EndsWith(suffix, StringComparison.Ordinal)
-            || pattern.Length < prefix.Length + suffix.Length)
-        { return null; }
+        if (pattern.Length < 2 || pattern[0] != '"' || pattern[^1] != '"') { return null; }
 
-        var body = pattern[prefix.Length..^suffix.Length];
-        if (wildcard)
+        var body = pattern[1..^1];
+        if (MatchingSyntax == FormulaMatchSyntax.Wildcard)
         {
+            if (body.Length < 2 || body[0] != '*' || body[^1] != '*') { return null; }
+            body = body[1..^1];
             // FIND treats decoded wildcard escapes as literal characters. Keep the
             // existing case-invariant, digit-bearing substring and decoded length bounds.
             Span<char> literal = stackalloc char[32];
@@ -939,16 +940,43 @@ internal sealed partial class OpenFormula
                 { return null; }
                 literal[length++] = character;
             }
-            return new(reference, range, string.Concat("\"", literal[..length], "\""), bareCell);
+            return new(reference, range, new(string.Concat("\"", literal[..length], "\""), PartialTextAnchor.None), bareCell);
         }
 
-        if (body.Length is 0 or > 32) { return null; }
+        var outer = ReadPartialTextAnchors(ref body);
+        if (!body.StartsWith("(?-i:", StringComparison.Ordinal) || body[^1] != ')') { return null; }
+        body = body[5..^1];
+        var inner = ReadPartialTextAnchors(ref body);
+        if ((outer & inner) != 0 || body.Length is 0 or > 32) { return null; }
         foreach (var character in body)
         {
             if (!char.IsAsciiLetterOrDigit(character) && character is not (' ' or '-' or '_'))
             { return null; }
         }
-        return new(reference, range, string.Concat("\"", body, "\""), bareCell);
+        return new(reference, range, new(string.Concat("\"", body, "\""), outer | inner), bareCell);
+    }
+
+    private static PartialTextAnchor ReadPartialTextAnchors(ref ReadOnlySpan<char> body)
+    {
+        var anchor = PartialTextAnchor.None;
+        if (!body.IsEmpty && body[0] == '^')
+        {
+            anchor = PartialTextAnchor.Start;
+            body = body[1..];
+        }
+        else if (body.StartsWith(@"\A", StringComparison.Ordinal))
+        {
+            anchor = PartialTextAnchor.Start;
+            body = body[2..];
+        }
+
+        // Unlike $, \z requires the actual end even before a final line break.
+        if (body.EndsWith(@"\z", StringComparison.Ordinal))
+        {
+            anchor |= PartialTextAnchor.End;
+            body = body[..^2];
+        }
+        return anchor;
     }
 
     private string? TryCompileCombinedOrderedCriteria(MappedCall call, int first, string values,
@@ -1032,13 +1060,13 @@ internal sealed partial class OpenFormula
         var shortNames = (qualifiedAreas || firstThresholdQualified) && call.Name is ("SUMIFS" or "AVERAGEIFS");
         var excel = literalArea is { } bounds
             ? CompileMixedLiveNumericReduction(call.Name, values, other, criterionLiteral.Number, criterionLiteral.Quoted, presence,
-                typedText?.Needle, range, criterion, bounds, compactBindings: shortNames, shortNames, initiallyUnequal,
+                typedText?.Match, range, criterion, bounds, compactBindings: shortNames, shortNames, initiallyUnequal,
                 singleTextCell: typedText is { BareCell: true })
             : CompileLiveOrderedCriteriaResult(call, range, values, criterion.Comparison, criterion.Input, CriteriaPredicate(literal, other, out _));
         // Match a marker in the Calc-compatible array. The XLSX may reopen with
-        // different search settings, but the explicit FIND already made the decision.
+        // different search settings, but the generated text test already made the decision.
         var nativeKeys = typedText is { } text
-            ? CalcPartialTextMarkerArea(text, CalcPartialTextMarkers(other, text.Needle)) : other;
+            ? CalcPartialTextMarkerArea(text, CalcPartialTextMarkers(other, text.Match)) : other;
         var nativeFirst = liveFirst ? firstRange : nativeKeys;
         var nativeSecond = liveFirst ? nativeKeys : secondRange;
         var native = NativeCall(NativeCriteriaName(call.Name), first == 0
@@ -1108,11 +1136,29 @@ internal sealed partial class OpenFormula
         return expression;
     }
 
-    private static string MatchPartialText(string reference, string needle)
-        => $"--IF(ISTEXT({reference}),ISNUMBER(FIND({needle},{reference})),FALSE())";
+    private static string MatchPartialText(string reference, PartialTextMatch match)
+        => $"--IF(ISTEXT({reference}),{MatchPartialTextValue(reference, match)},FALSE())";
 
-    private static string CalcPartialTextMarkers(string reference, string needle)
-        => $$"""IF(ISTEXT({{reference}}),IF(ISNUMBER(FIND({{needle}},{{reference}})),{{PartialTextMarker}},""),"")""";
+    private static string CalcPartialTextMarkers(string reference, PartialTextMatch match)
+        => $$"""IF(ISTEXT({{reference}}),IF({{MatchPartialTextValue(reference, match)}},{{PartialTextMarker}},""),"")""";
+
+    private static string MatchPartialTextValue(string value, PartialTextMatch match)
+    {
+        if (match.Anchor == PartialTextAnchor.Both)
+        {
+            return $"IFERROR(EXACT({value},{match.Needle}),FALSE())";
+        }
+
+        // The literal is bounded ASCII. Searching an equally wide end slice
+        // keeps the exact position and preserves the existing nontext/error result.
+        var inspected = match.Anchor switch
+        {
+            PartialTextAnchor.Start => $"LEFT({value},{Dimension(match.Needle.Length - 2)})",
+            PartialTextAnchor.End => $"RIGHT({value},{Dimension(match.Needle.Length - 2)})",
+            _ => value
+        };
+        return $"ISNUMBER(FIND({match.Needle},{inspected}))";
+    }
 
     private string? TryCompileThreeCriteriaWithOrderedThresholds(MappedCall call, int offset, string values, bool partialTextOnly)
     {
@@ -1302,12 +1348,16 @@ internal sealed partial class OpenFormula
         var compactSingletonShape = typedText is { } stableText && CanCollapsePartialTextArea(stableText.Bounds)
             && (compactTextNumeric || CanResizeSingleton(firstArea) || CanResizeSingleton(secondArea)
                 || CanResizeSingleton(thirdArea) || valueArea is { } value && CanResizeSingleton(value));
+        var anchoredText = typedText is { Match.Anchor: not PartialTextAnchor.None };
         var binding = 0;
         var firstInput = Name();
         var secondInput = Name();
         var outer = new LetScope("_xlpm.", nested: false, Name);
-        outer.BindName(firstInput, first.Input);
-        outer.BindName(secondInput, second.Input);
+        if (!anchoredText)
+        {
+            outer.BindName(firstInput, first.Input);
+            outer.BindName(secondInput, second.Input);
+        }
         var left = outer.Bind("left", firstRange);
         var right = outer.Bind("right", secondRange);
         var exact = outer.Bind("literal", literal.Range);
@@ -1339,7 +1389,7 @@ internal sealed partial class OpenFormula
                 BindSelectedCriteriaArea(calculation, data, samples, indices =>
                 {
                     var ordered = $"INDEX({selected},{indices})";
-                    return typedText is { } text ? $"{ordered}*{MatchTextAt(indices, text.Needle)}" : ordered;
+                    return typedText is { } text ? $"{ordered}*{MatchTextAt(indices, text.Match)}" : ordered;
                 }, bindCoordinates: true, Name, alignedDimensions);
             }
             else
@@ -1365,7 +1415,7 @@ internal sealed partial class OpenFormula
         var textReference = bareText ? "" : $",ISREF({literal.Range})";
         var validAreas = $"AND(ISREF({firstRange}){textReference}{valueGuard})";
         var excel = GuardReference(validAreas, outer.Finish(sized, logical: false, out _));
-        excel = GuardThreshold(first, excel);
+        excel = GuardThreshold(first, excel, anchoredText ? firstInput : null);
         if (literal.Index != 0)
         {
             // An extent difference between the last two criteria precedes the
@@ -1373,19 +1423,21 @@ internal sealed partial class OpenFormula
             var laterSize = compactSingletonShape
                 ? MatchSingletonSize()
                 : bareText ? $"AND(ROWS({secondRange})=1,COLUMNS({secondRange})=1)"
-                : $"AND(ROWS({secondRange})=ROWS({literal.Range}),COLUMNS({secondRange})=COLUMNS({literal.Range}))";
+                : anchoredText ? BoundLaterShape()
+                    : SameExtent(secondRange, literal.Range);
             excel = $$"""IF(IFERROR({{laterSize}},TRUE()),{{excel}},{{shapeError}})""";
         }
         excel = GuardReference($"ISREF({secondRange})", excel);
 
+        var nativeSecond = anchoredText ? $"\"{second.Comparison}\"&{secondInput}" : second.Text;
         List<string> nativeArguments = count
-            ? [firstRange, first.Text, secondRange, second.Text]
-            : [values, firstRange, first.Text, secondRange, second.Text];
+            ? [firstRange, first.Text, secondRange, nativeSecond]
+            : [values, firstRange, first.Text, secondRange, nativeSecond];
         // T keeps genuine text and turns other values into empty text. With
         // a nonempty needle, this avoids a second qualified reference.
         var nativeLiteral = typedText is { } textCriterion
             ? CalcPartialTextMarkerArea(textCriterion,
-                $$"""IF(ISNUMBER(FIND({{textCriterion.Needle}},T({{literal.Range}}))),{{PartialTextMarker}},"")""")
+                $$"""IF({{MatchPartialTextValue($"T({literal.Range})", textCriterion.Match)}},{{PartialTextMarker}},"")""")
             : literal.Range;
         nativeArguments.InsertRange(offset + literal.Index * 2, [nativeLiteral, literal.Criterion.Source]);
         var nativeName = NativeCriteriaName(call.Name);
@@ -1411,7 +1463,7 @@ internal sealed partial class OpenFormula
         {
             combined = GuardBareTextProjection(literal.Range, combined, projectionError);
         }
-        var expression = GuardThreshold(second, combined);
+        var expression = GuardThreshold(second, combined, anchoredText ? secondInput : null);
         if (bareText && literal.Index == 2) { expression = GuardBareTextProjection(literal.Range, expression, projectionError); }
         if (expression.Length > MaxFormulaLength - CriteriaExcelSaveLengthAllowance || !FitsNesting(expression)) { return null; }
 
@@ -1428,6 +1480,19 @@ internal sealed partial class OpenFormula
 
         static bool CanResizeSingleton(FormulaArea area) => IsSingleCell(area) && !CanCollapsePartialTextArea(area);
 
+        static string SameExtent(string first, string second)
+            => $"AND(ROWS({first})=ROWS({second}),COLUMNS({first})=COLUMNS({second}))";
+
+        string BoundLaterShape()
+        {
+            // Use each owner once so the editable anchor remains within Excel's
+            // save limit when both worksheet names grow.
+            var scope = new LetScope("_xlpm.", nested: false, Name);
+            var ordered = scope.Bind("ordered", secondRange);
+            var projected = scope.Bind("projected", literal.Range);
+            return scope.Finish(SameExtent(ordered, projected), logical: true, out _);
+        }
+
         string MatchSingletonSize()
         {
             // The text reference stays one cell after copies and structural edits.
@@ -1438,7 +1503,7 @@ internal sealed partial class OpenFormula
 
         string MatchAt(string? indices)
         {
-            var exactMatch = typedText is { } text ? MatchTextAt(indices, text.Needle)
+            var exactMatch = typedText is { } text ? MatchTextAt(indices, text.Match)
                 : MatchCriteriaPresence(LiteralCell(indices), presence)
                   ?? OrderedGroupMatch(matcher, exact, indices, literal.Criterion.Number, "0", "0", literal.Criterion.Quoted);
             return $"{MatchOrderedAt(indices)}*{exactMatch}";
@@ -1453,11 +1518,21 @@ internal sealed partial class OpenFormula
 
         string LiteralCell(string? indices) => indices is null ? exact : $"INDEX({exact},{indices})";
 
-        string MatchTextAt(string? indices, string needle) => $"--ISNUMBER(FIND({needle},T({LiteralCell(indices)})))";
+        string MatchTextAt(string? indices, PartialTextMatch match)
+            => $"--{MatchPartialTextValue($"T({LiteralCell(indices)})", match)}";
 
-        string GuardThreshold(LiveOrderedCriterion criterion, string expression)
-            => GuardReference($"ISREF({criterion.Reference})",
-                $"IF(ISERROR({criterion.Input}),{criterion.Input},{expression})");
+        string GuardThreshold(LiveOrderedCriterion criterion, string expression, string? binding = null)
+        {
+            var input = binding ?? criterion.Input;
+            var checkedResult = $"IF(ISERROR({input}),{input},{expression})";
+            if (binding is not null)
+            {
+                var scope = new LetScope("_xlpm.", nested: false);
+                scope.BindName(binding, criterion.Input);
+                checkedResult = scope.Finish(checkedResult, logical: false, out _);
+            }
+            return GuardReference($"ISREF({criterion.Reference})", checkedResult);
+        }
 
         string GuardReference(string test, string value)
         {
