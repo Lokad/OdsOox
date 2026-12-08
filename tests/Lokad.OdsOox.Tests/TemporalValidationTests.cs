@@ -2010,7 +2010,10 @@ public sealed class TemporalValidationTests
     [InlineData(".C5", "Other", true, true, true, "between", false, true)]
     [InlineData(".E5", "Other", true, true, true, "not-between", false, false)]
     [InlineData(".C5", "Entry", true, true, false, "between", false, true)]
-    [InlineData(".C5", "Other", false, true, false, "not-between", false, true)]
+    [InlineData(".C5", "Other", false, true, true, "not-between", false, true)]
+    [InlineData(".E5", "Other", false, true, true, "between", false, false)]
+    [InlineData(".C5", "Entry", false, true, false, "between", false, true)]
+    [InlineData(".E5", "Other", false, true, false, "not-between", true, false)]
     [InlineData(".E5", "Other", true, false, false, "not-between", false, false)]
     [InlineData(".E5", "Other", true, true, false, "between", true, false)]
     public Task DefaultDateGroupSortsAdjacentBlankDeniedForeignBound(string relativeRef, string fixedOwner,
@@ -2046,7 +2049,9 @@ public sealed class TemporalValidationTests
             Assert.Equal(date1904 ? "1" : "0", (string?)book.Descendants(ns + "workbookPr").Single().Attribute("date1904"));
             var names = book.Descendants(ns + "definedName").ToDictionary(element => (string?)element.Attribute("name") ?? "", element => element.Value);
             var firstFormula = Assert.Single(target.Elements(ns + "formula1")).Value;
-            var prefix = !date1904 && (relativeRef is ".C5" or ".E5") ? "_OO.V" : "_OO.W";
+            var prefix = !date1904 && (relativeRef is ".C5" or ".E5")
+                ? grouped ? "_OO.V" : "_OO.K"
+                : "_OO.W";
             if (!tracked)
             {
                 Assert.StartsWith(allowBlank
@@ -2069,6 +2074,37 @@ public sealed class TemporalValidationTests
             Assert.Equal($"\"R[\"&{prefix}DR1&\"]C[\"&{prefix}DC1&\"]\"", names[prefix + "A1"]);
             Assert.Equal("_OdsOox.ValidationRange1", names[prefix + "F1"]);
             Assert.Equal("'Other'!$B$1", names["_OdsOox.ValidationRange1"]);
+        });
+    }
+
+    [Theory]
+    [InlineData(".C6", "Other", false)]
+    [InlineData(".B7", "Other", false)]
+    [InlineData(".C7", "Entry", false)]
+    [InlineData(".C7", "Other", true)]
+    public async Task DefaultDateSingletonKeepsOrdinaryMappingBesideAnUntrackedInterval(string relative, string owner, bool allowBlank)
+    {
+        const string other = """<table:table table:name="Other"><table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table>""";
+        var singleton = Rule("Single", "date", "-is-between([.C5],[$Other.$B$1])", "false", "Entry.D5");
+        var companion = Rule("Companion", "date", $"-is-between([{relative}],[${owner}.$B$1])",
+            allowBlank ? "true" : "false", "Entry.D7");
+        var rows = """<table:table-row table:number-rows-repeated="4"><table:table-cell/></table:table-row>"""
+            + BoundCell("Single", false) + """<table:table-row><table:table-cell/></table:table-row>"""
+            + BoundCell("Companion", false);
+        using var source = SpreadsheetStyleTests.Package("", "", "<table:content-validations>" + singleton + companion
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows) + other);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        await SpreadsheetCommentTests.Check(source, zip =>
+        {
+            var ns = SpreadsheetPrintTests.S;
+            var sheet = SpreadsheetPrintTests.Sheet(zip);
+            var validations = sheet.Descendants(ns + "dataValidation").ToArray();
+            Assert.Equal(["D5", "D7"], validations.Select(rule => (string?)rule.Attribute("sqref")));
+            Assert.StartsWith("IF(ISBLANK(D5),NA(),INDEX(", validations[0].Element(ns + "formula1")?.Value);
+            Assert.Equal("date", (string?)validations[1].Attribute("type"));
+            var book = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+            Assert.DoesNotContain(book.Descendants(ns + "definedName"), name =>
+                ((string?)name.Attribute("name"))?.StartsWith("_OO.K", StringComparison.Ordinal) == true);
         });
     }
 

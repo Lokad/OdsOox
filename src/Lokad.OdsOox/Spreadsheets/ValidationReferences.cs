@@ -109,6 +109,7 @@ internal sealed partial class SpreadsheetValidations
     private int groupedRecipientDateCount;
     private int wideRecipientDateCount;
     private int defaultAdjacentRecipientDateCount;
+    private int defaultSingletonRecipientDateCount;
     private int singletonRecipientDateCount;
     private int foreignRecipientTimeCount;
     private int wideForeignRecipientTimeCount;
@@ -425,7 +426,7 @@ internal sealed partial class SpreadsheetValidations
         var grouped = binding.FirstRow != binding.LastRow;
         var adjacent = local.Offset.Column is -1 or 1;
         var nativeNeighbor = date && adjacent && formulas.Date1904;
-        if (!grouped && (time || !formulas.Date1904)) { return null; }
+        if (!grouped && (time || !formulas.Date1904 && hasUntrackedDefaultDateInterval)) { return null; }
         // Calc can rebase an earlier-row interval differently after a copy
         // when live singleton rules are added to the same workbook.
         if (!grouped && (hasUntrackedDateIntervalRowOffset || !adjacent)
@@ -434,10 +435,10 @@ internal sealed partial class SpreadsheetValidations
         // Keep separate name sequences so adding a new shape preserves existing validation formulas.
         ref var count = ref (time ? ref (wide ? ref wideForeignRecipientTimeCount : ref foreignRecipientTimeCount)
             : ref (!adjacent ? ref wideRecipientDateCount
-                : ref (!nativeNeighbor ? ref defaultAdjacentRecipientDateCount
+                : ref (!nativeNeighbor ? ref (grouped ? ref defaultAdjacentRecipientDateCount : ref defaultSingletonRecipientDateCount)
                     : ref (grouped ? ref groupedRecipientDateCount : ref singletonRecipientDateCount))));
         var id = (count + 1).ToString(CultureInfo.InvariantCulture);
-        var names = time ? (wide ? "_OO.J" : "_OO.H") : !adjacent ? "_OO.W" : !nativeNeighbor ? "_OO.V" : grouped ? "_OO.M" : "_OO.S";
+        var names = time ? (wide ? "_OO.J" : "_OO.H") : !adjacent ? "_OO.W" : !nativeNeighbor ? (grouped ? "_OO.V" : "_OO.K") : grouped ? "_OO.M" : "_OO.S";
         var target = names + "B" + id;
         var rowDelta = names + "DR" + id;
         var columnDelta = names + "DC" + id;

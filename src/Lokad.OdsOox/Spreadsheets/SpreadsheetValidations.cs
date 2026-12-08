@@ -45,6 +45,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
     private long characters;
     private bool hasUntrackedDateIntervalRowOffset;
     private bool hasUnfixedDefaultDateInterval;
+    private bool hasUntrackedDefaultDateInterval;
 
     public bool CanUseDefaultDateAbsolutePairBlankGuard => !hasUnfixedDefaultDateInterval;
 
@@ -333,6 +334,8 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             || !absoluteUpper && !FitsDateLiteral(second, upper, false)))
         {
             hasUnfixedDefaultDateInterval = true;
+            // Adding a singleton tracker can change how Calc rebases another relative interval on resave.
+            hasUntrackedDefaultDateInterval |= !defaultForeignRecipientDate || !IsSameRowDateNeighbor(relativeBound);
         }
         return new(type, op, lower, upper)
         {

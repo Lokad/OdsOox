@@ -1607,8 +1607,11 @@ within 255 characters.
 Mixed intervals pair a fixed sheet-qualified cell and a fully relative
 same-row cell. Calc A1 requires automatic calculation and a base below
 row 1 and right of column A. 1904 singletons and single-column groups
-accept adjacent bounds. Blank-denied single-column groups in either
-calendar accept farther bounds with a fixed foreign cell. Both operators
+accept adjacent bounds. Default-calendar single cells also accept a fixed foreign
+cell with an adjacent relative cell and blanks denied. The default-calendar
+singleton uses ordinary mapping when the workbook also declares a DATE interval
+whose live bounds need a different tracking profile. Blank-denied single-column
+groups in either calendar accept farther bounds with a fixed foreign cell. Both operators
 track copies, axis insertions and sheet renames, and relative bounds follow
 the authored sheet. Default-calendar 0, 59, 60 and 61 stay numeric. DATE
 formulas use the editor calendar and error behavior.
