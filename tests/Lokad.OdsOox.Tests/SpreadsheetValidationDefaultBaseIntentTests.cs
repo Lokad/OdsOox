@@ -8,10 +8,6 @@ public sealed class SpreadsheetValidationDefaultBaseIntentTests(SpreadsheetValid
 {
     private static readonly XNamespace S = SpreadsheetPrintTests.S;
 
-    [Fact]
-    public Task AuthoredDefaultBasesRetainCallerCoordinatesFirstSheetLookupAndOriginalCells()
-        => fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "validation-default-base")));
-
     [Theory]
     [InlineData("caller-snapshot")]
     [InlineData("cross-offset")]

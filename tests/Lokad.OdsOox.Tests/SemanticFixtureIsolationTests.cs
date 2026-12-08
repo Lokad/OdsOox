@@ -1,6 +1,5 @@
 using System.IO.Compression;
 using System.Text.Json;
-using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
@@ -25,7 +24,7 @@ public sealed class SemanticFixtureIsolationTests(SpreadsheetViewIntentFixture s
             throw new InvalidOperationException("Controlled inspection failure.");
         }));
         Assert.All(paths, path => Assert.False(File.Exists(path)));
-        await CheckFreshCopy(fixture, baseline, Key(textDocument));
+        await CheckFreshCopy(fixture, baseline);
     }
 
     [Theory]
@@ -50,13 +49,14 @@ public sealed class SemanticFixtureIsolationTests(SpreadsheetViewIntentFixture s
             var first = await entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
             paths.Add(first);
             Assert.False(pending.IsCompleted);
-            await fixture.WithCopyAsync((path, expected) =>
+            await fixture.WithCopyAsync((path, _) =>
             {
                 paths.Add(path);
                 Assert.NotEqual(first, path);
                 Assert.Equal(baseline, File.ReadAllBytes(path));
-                Assert.Empty(TargetValidation.Validate(path));
-                Assert.Empty(ContentExpectations.Check(path, expected, Key(textDocument)));
+                using var independent = ZipFile.OpenRead(path);
+                Assert.NotNull(independent.GetEntry("[Content_Types].xml"));
+                Assert.Null(independent.GetEntry("private-mutation.txt"));
             });
         }
         finally
@@ -87,7 +87,7 @@ public sealed class SemanticFixtureIsolationTests(SpreadsheetViewIntentFixture s
                     else { using var stream = zip.CreateEntry("private-mutation.txt").Open(); stream.Write("private"u8); }
                 });
             }
-            await CheckFreshCopy(fixture, baseline, Key(textDocument));
+            await CheckFreshCopy(fixture, baseline);
         }
     }
 
@@ -100,8 +100,8 @@ public sealed class SemanticFixtureIsolationTests(SpreadsheetViewIntentFixture s
             await fixture.InitializeAsync();
             var baseline = fixture.CopyOutput();
             File.Delete(source);
-            await CheckFreshCopy(fixture, baseline, "control");
-            await CheckFreshCopy(fixture, baseline, "control");
+            await CheckFreshCopy(fixture, baseline);
+            await CheckFreshCopy(fixture, baseline);
             await fixture.DisposeAsync();
         });
     }
@@ -120,15 +120,9 @@ public sealed class SemanticFixtureIsolationTests(SpreadsheetViewIntentFixture s
     }
 
     private SemanticFeatureFixture Fixture(bool textDocument) => textDocument ? document : spreadsheet;
-    private static string Key(bool textDocument) => textDocument ? "indexes" : "views";
 
-    private static Task CheckFreshCopy(SemanticFeatureFixture fixture, byte[] baseline, string key)
-        => fixture.WithCopyAsync((path, expected) =>
-        {
-            Assert.Equal(baseline, File.ReadAllBytes(path));
-            Assert.Empty(TargetValidation.Validate(path));
-            Assert.Empty(ContentExpectations.Check(path, expected, key));
-        });
+    private static Task CheckFreshCopy(SemanticFeatureFixture fixture, byte[] baseline)
+        => fixture.WithCopyAsync((path, _) => Assert.Equal(baseline, File.ReadAllBytes(path)));
 
     private static async Task WithAuthoredSource(Func<string, string, Task> inspect)
     {

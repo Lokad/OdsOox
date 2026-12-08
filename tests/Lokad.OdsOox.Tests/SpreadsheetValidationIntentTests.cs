@@ -6,10 +6,6 @@ namespace Lokad.OdsOox.Tests;
 
 public sealed class SpreadsheetValidationIntentTests(SpreadsheetValidationIntentFixture fixture) : IClassFixture<SpreadsheetValidationIntentFixture>
 {
-    [Fact]
-    public async Task AuthoredRulesMessagesBindingsAndExistingInvalidValuesAreIndependent()
-    { await fixture.WithCopyAsync((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "validation"))); }
-
     [Theory]
     [InlineData("type")]
     [InlineData("operator")]

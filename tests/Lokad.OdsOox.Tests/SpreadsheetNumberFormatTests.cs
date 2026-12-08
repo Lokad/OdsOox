@@ -2708,13 +2708,15 @@ public sealed class SpreadsheetNumberFormatTests
         var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
         Assert.Equal(new[] { "0.125", "-0.125", "0" }, cells.Select(c => (string?)c.Element(Main + "v")));
         Assert.Equal("A1+B1", (string?)cells[2].Element(Main + "f"));
+        var styles = Read(zip, "xl/styles.xml");
         Assert.All(cells, cell =>
         {
             Assert.Equal("n", (string?)cell.Attribute("t"));
             if (locale.Unit is not null)
             { Assert.Equal(locale.Unit, (string?)cell.Descendants(SourceData + "scalar").Single().Attribute(Office + "currency")); }
-            if (expected is not null) { Assert.Equal(expected, Code(zip, cell)); }
-            else { Assert.DoesNotContain(';', Code(zip, cell)); }
+            var code = Code(styles, cell);
+            if (expected is not null) { Assert.Equal(expected, code); }
+            else { Assert.DoesNotContain(';', code); }
         });
         if (expected is null)
         {
@@ -5151,9 +5153,10 @@ public sealed class SpreadsheetNumberFormatTests
     private static string Table(string cells) => "<table:table table:name=\"Formats\"><table:table-row>" + cells + "</table:table-row></table:table>";
     private static XDocument Read(ZipArchive zip, string name) => SpreadsheetConversionTests.ReadXml(zip, name);
     private static XElement Cell(ZipArchive zip) => Assert.Single(Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c"));
-    private static string Code(ZipArchive zip, XElement cell)
+    private static string Code(ZipArchive zip, XElement cell) => Code(Read(zip, "xl/styles.xml"), cell);
+
+    private static string Code(XDocument styles, XElement cell)
     {
-        var styles = Read(zip, "xl/styles.xml");
         var format = styles.Descendants(Main + "cellXfs").Single().Elements().ElementAt((int?)cell.Attribute("s") ?? 0);
         var id = (int?)format.Attribute("numFmtId") ?? 0;
         return id == 0 ? "General" : styles.Descendants(Main + "numFmt").Single(f => (int?)f.Attribute("numFmtId") == id).Attribute("formatCode")?.Value ?? throw new InvalidDataException();
