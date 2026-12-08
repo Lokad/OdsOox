@@ -202,7 +202,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 {
                     await writer.WriteAttributeStringAsync(null, "customWidth", null, "1").ConfigureAwait(false);
                 }
-                if (range.Style is { } style) { await writer.WriteAttributeStringAsync(null, "style", null, Invariant(styles.NativeFormat(styles.OwnFormat(style)))).ConfigureAwait(false); }
+                if (range.Style is { } style) { await writer.WriteAttributeStringAsync(null, "style", null, Invariant(styles.NativeFormat(styles.ColumnFormat(style)))).ConfigureAwait(false); }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -250,7 +250,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         {
             if (cell.Kind != CellKind.Blank || cell.Formula is not null) { return true; }
             foreach (var span in geometry.StyleSpans(cell.Column, cell.Column + cell.Repeat - 1))
-            { if (styles.NativeFormat(styles.CellFormat(cell.Style, format.Style, span.Style)) != styles.NativeFormat(styles.OwnFormat(span.Style))) { return true; } }
+            { if (styles.NativeFormat(styles.CellFormat(cell.Style, format.Style, span.Style)) != styles.NativeFormat(styles.ColumnFormat(span.Style))) { return true; } }
         }
         return false;
     }
@@ -355,7 +355,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 foreach (var span in geometry.StyleSpans(cell.Column, nextColumn - 1))
                 {
                     var effective = styles.CellFormat(cell.Style, format.Style, span.Style);
-                    if (styles.NativeFormat(effective) != styles.NativeFormat(rowStyle ?? styles.OwnFormat(span.Style)))
+                    if (styles.NativeFormat(effective) != styles.NativeFormat(rowStyle ?? styles.ColumnFormat(span.Style)))
                     { await Blank(span.First, span.Last, effective).ConfigureAwait(false); }
                 }
                 continue;

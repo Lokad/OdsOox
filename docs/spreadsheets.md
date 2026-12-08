@@ -229,7 +229,9 @@ Named Calc row defaults supply Western face, size, weight and posture before col
 Cells with an explicit named owner use their own style or the cell-family default, keeping their
 weight and posture even if the column supplies bold or italic. Cells based on the column's named
 style can inherit from it. Unstyled cells using the whole native font of a complete named row
-style follow its edits. Partial row fonts and direct cell font overrides retain resolved formatting.
+style follow its edits. An unstyled cell can also follow a complete Western-only named font
+from its Calc column default. The column and its blank cells retain the same owner.
+Partial row fonts and direct cell font overrides retain resolved formatting.
 
 A directly applied named Calc style based on empty Default can keep Western face, size, weight
 and posture live on General numbers when the whole cell font matches, without a competing row

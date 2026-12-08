@@ -651,6 +651,16 @@ internal sealed class SpreadsheetStyles : IDisposable
     public int NativeFormat(int style) => nativeFormats is null ? style : nativeFormatIds[style];
     public FontSet CellFonts(int style) => formats.Values[style].ScriptFonts ?? new(fonts.Values[CellFont(style)], FontProfile.Empty, FontProfile.Empty);
     public int OwnFormat(CellStyleReference? style) => style is { } value ? bindings.Values[value.Id].Format : 0;
+    public int ColumnFormat(CellStyleReference? style)
+    {
+        if (style is not { } value) { return 0; }
+        var binding = bindings.Values[value.Id];
+        return binding is { NamedNumberFont: NamedNumberFont.Direct, NamedBase: { } basis, Conditional: null }
+            && !binding.Declared.Font.HasScriptProfiles
+            && binding.Declared == Empty with { Font = binding.Declared.Font }
+            ? UseNamedFont(basis, binding.Format) : binding.Format;
+    }
+
     public int? RowFormat(CellStyleReference? style)
     {
         if (style is not { } value) { return null; }
@@ -855,7 +865,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     public int CellFormat(CellStyleReference? cell, CellStyleReference? row, CellStyleReference? column)
     {
         cell = Contributor(cell); row = Contributor(row); column = Contributor(column);
-        if (cell is null && row is null) { return OwnFormat(column); }
+        if (cell is null && row is null) { return ColumnFormat(column); }
         if (row is null && column is null) { return OwnFormat(cell); }
         if (cell is null && column is null && row is { } onlyRow) { return UseNamedRowFont(onlyRow, OwnFormat(onlyRow)); }
         var key = (cell, row, column);
