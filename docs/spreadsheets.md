@@ -1430,7 +1430,8 @@ endpoints and entire blank series or categories, plot at zero.
 One linked area and one or two straight lines can share a value axis with
 fixed bounds spanning zero, visible value labels, zero crossings and explicit
 positive major spacing. Right and wide bottom docks keep qualified legend
-paint. A minor divisor on this signed shared axis still requires loss permission.
+paint. With two lines, outward minor marks and a visible minor grid preserve the
+[initial minor interval](#axes-and-layout) with loss permission.
 
 Independent linked axes can be automatic or fixed with explicit bounds and majors.
 

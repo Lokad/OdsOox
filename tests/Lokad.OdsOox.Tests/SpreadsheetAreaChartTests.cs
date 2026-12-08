@@ -58,6 +58,10 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [InlineData("fixed-shared-signed-bottom-legend", true)]
     [InlineData("fixed-shared-signed-two-lines-right-legend", true)]
     [InlineData("fixed-shared-signed-two-lines-bottom-legend", true)]
+    [InlineData("fixed-shared-signed-two-lines-fixed-minor-right", true)]
+    [InlineData("fixed-shared-signed-two-lines-fixed-minor-bottom", true)]
+    [InlineData("fixed-shared-signed-two-lines-fixed-minor-no-grid", false)]
+    [InlineData("fixed-shared-signed-two-lines-fixed-minor-nonzero-crossing", false)]
     [InlineData("fixed-shared-signed-three-lines", false)]
     [InlineData("fixed-shared-signed-two-lines-nonzero-crossing", false)]
     [InlineData("fixed-shared-signed-auto-major", false)]
@@ -91,16 +95,17 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
         var signedShared = profile.StartsWith("fixed-shared-signed-", StringComparison.Ordinal);
         var fixedMinimum = positiveFloor ? "15" : signedShared ? "-15" : "0";
         var minorDivisor = profile.EndsWith("-auto-major-divisor", StringComparison.Ordinal);
-        var fixedMinor = profile.StartsWith("fixed-shared-positive-fixed-minor-", StringComparison.Ordinal);
+        var fixedMinor = fixedShared && profile.Contains("-fixed-minor-", StringComparison.Ordinal);
         var activeAutoMinor = profile == "fixed-shared-positive-active-auto-major-divisor";
         var autoMajor = profile.EndsWith("-auto-major", StringComparison.Ordinal) || minorDivisor;
-        var paintedMinor = profile is "fixed-shared-positive-fixed-minor-right" or "fixed-shared-positive-fixed-minor-bottom";
+        var paintedMinor = fixedMinor && (profile.EndsWith("-right", StringComparison.Ordinal) || profile.EndsWith("-bottom", StringComparison.Ordinal));
         var paintedLegend = paintedMinor || profile is "painted-right-legend" or "translucent-bottom-legend" or "translucent-outline-legend"
             or "fixed-shared-right-legend" or "fixed-shared-bottom-legend-auto-major"
             or "fixed-shared-positive-right-legend" or "fixed-shared-positive-bottom-legend-auto-major"
             or "fixed-shared-signed-right-legend" or "fixed-shared-signed-bottom-legend"
             or "fixed-shared-signed-two-lines-right-legend" or "fixed-shared-signed-two-lines-bottom-legend";
-        var translucentLegend = profile is "fixed-shared-positive-fixed-minor-bottom" or "translucent-bottom-legend" or "translucent-outline-legend"
+        var translucentLegend = fixedMinor && profile.EndsWith("-bottom", StringComparison.Ordinal)
+            || profile is "translucent-bottom-legend" or "translucent-outline-legend"
             or "fixed-shared-bottom-legend-auto-major" or "fixed-shared-positive-bottom-legend-auto-major"
             or "fixed-shared-signed-bottom-legend" or "fixed-shared-signed-two-lines-bottom-legend";
         using var source = await SpreadsheetChartTests.AlterAsync(zip =>
@@ -196,7 +201,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 if (fixedMinor || activeAutoMinor)
                 {
                     axis.SetAttributeValue(Chart + "tick-marks-minor-outer", "true");
-                    if (profile != "fixed-shared-positive-fixed-minor-no-grid")
+                    if (!profile.EndsWith("-no-grid", StringComparison.Ordinal))
                     {
                         valueAxis.Add(new XElement(Chart + "grid", new XAttribute(Chart + "class", "minor")));
                     }

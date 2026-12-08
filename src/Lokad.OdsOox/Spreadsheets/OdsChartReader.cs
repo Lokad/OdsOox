@@ -1573,10 +1573,14 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && secondaryYAxis is null
             && yAxis?.Style is { ShowLabels: true } && HasZeroAreaLineCrossing(yAxis.Style)
             && xAxis?.Style?.Visible != false && xAxis?.Style?.Reversed != true && HasZeroAreaLineCrossing(xAxis?.Style);
-        var sharedAreaLineFixedMinor = sharedAreaLine && series.Count == 2 && yAxis?.Style is
-            { Scale.Minimum: > 0, Ticks: { MajorInterval: > 0, MinorDivisor: > 1, Minor: ChartTickMark.Outside } } minorAxis
-            && yAxis.Gridlines.Minor is not null && SupportsAreaLineMinorScale(minorAxis);
-        var sharedAreaLineSigned = sharedAreaLine && series.Count is 2 or 3 && HasSignedAreaLineValueScale(yAxis?.Style);
+        var sharedAreaLineFixedMinor = sharedAreaLine && yAxis?.Style is
+            { Ticks: { MajorInterval: > 0, MinorDivisor: > 1, Minor: ChartTickMark.Outside } ticks } minorAxis
+            && yAxis.Gridlines.Minor is not null
+            && (series.Count == 2 && minorAxis.Scale.Minimum > 0 && SupportsAreaLineMinorScale(minorAxis)
+                || series.Count == 3 && HasSignedAreaLineFixedMajorScale(minorAxis)
+                    && yAxis.Gridlines.Minor is { Visible: not false } && ticks.MajorInterval / ticks.MinorDivisor > 0);
+        var sharedAreaLineSigned = sharedAreaLine && series.Count is 2 or 3
+            && (HasSignedAreaLineValueScale(yAxis?.Style) || sharedAreaLineFixedMinor && yAxis?.Style?.Scale.Minimum < 0);
         var sharedFixedAreaLine = sharedAreaLineSigned || sharedAreaLineFixedMinor
             || sharedAreaLine && series.Count == 2 && HasNonnegativeAreaLineValueScale(yAxis?.Style);
         var qualifiedWorksheetAreaLine = worksheetAreaLine && lineSeriesStart is { } firstWorksheetLine
@@ -1910,10 +1914,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && (SupportsAutomaticAreaLineValueScale(style)
                 || style.Ticks.MajorInterval is > 0 && HasNonnegativeAreaLineValueScale(style));
 
-        static bool HasSignedAreaLineValueScale(ChartStyle? style) => style is
+        static bool HasSignedAreaLineValueScale(ChartStyle? style) =>
+            HasSignedAreaLineFixedMajorScale(style) && style?.Ticks.MinorDivisor is null;
+
+        static bool HasSignedAreaLineFixedMajorScale(ChartStyle? style) => style is
         {
             Scale: { Logarithmic: false, Minimum: < 0, Maximum: > 0 },
-            Ticks: { MajorInterval: > 0, MinorDivisor: null },
+            Ticks.MajorInterval: > 0,
             Visible: not false, ShowLabels: true, Reversed: not true
         };
 
