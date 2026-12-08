@@ -1763,7 +1763,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             context.Unsupported("A chart minor interval divisor is replaced by the equivalent fixed minor spacing. Changing the major spacing in the target can change the original minor-to-major ratio.");
         }
-        if (positiveFloorLocalAreaLine || independentAreaLinePositiveFloor && yAxis?.Style?.Scale.Minimum > 0)
+        if (positiveFloorLocalAreaLine || (independentAreaLinePositiveFloor || independentAreaLineFixedMinor) && yAxis?.Style?.Scale.Minimum > 0)
         {
             // Calc expresses its zero-crossing mode as ODF axis-position="0", even when zero is outside the visible range.
             primaryX = primaryX with { Crossing = NormalizeZeroCrossing(primaryX.Crossing) };
@@ -1875,15 +1875,17 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             secondary is { Crossing.Kind: ChartCrossingKind.Maximum }
             && HasZeroAreaLineCrossing(primary)
             && (primary?.Ticks.MinorDivisor is not null || secondary.Ticks.MinorDivisor is not null)
-            && SupportsIndependentAreaLineMinorScale(primary) && SupportsIndependentAreaLineMinorScale(secondary);
+            && SupportsIndependentAreaLineMinorScale(primary) && SupportsIndependentAreaLineMinorScale(secondary)
+            && (primary?.Scale.Minimum > 0) == (secondary.Scale.Minimum > 0);
 
         static bool SupportsIndependentAreaLineMinorScale(ChartStyle? style) =>
             style is { ShowLabels: true } && (SupportsAutomaticAreaLineValueScale(style) || style is
             {
-                Scale: { Logarithmic: false, Minimum: 0, Maximum: > 0 },
+                Scale: { Logarithmic: false, Minimum: >= 0, Maximum: > 0 } scale,
                 Ticks: { MajorInterval: > 0 } ticks,
                 Visible: not false, Reversed: not true
-            } && (ticks.MinorDivisor is null || ticks.MinorDivisor > 1 && ticks.MajorInterval / ticks.MinorDivisor > 0));
+            } && scale.Minimum < scale.Maximum
+                && (ticks.MinorDivisor is null || ticks.MinorDivisor > 1 && ticks.MajorInterval / ticks.MinorDivisor > 0));
 
         bool SupportsAreaLineValueAxes(ChartStyle? primary, string? secondaryStyleName)
         {
@@ -1892,6 +1894,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             { return false; }
             if (HasFixedAreaLineValueScale(primary) && HasFixedAreaLineValueScale(secondary)
                 || HasIndependentAreaLineFixedMinor(primary, secondary)
+                    && (primary?.Scale.Minimum is not > 0 || HasZeroAreaLineCrossing(xAxis?.Style))
                 || HasIndependentAreaLinePositiveFloor(primary, secondary) && HasZeroAreaLineCrossing(xAxis?.Style))
             { return true; }
             return SupportsAutomaticOrFixedAreaLineValueScale(primary) && SupportsAutomaticOrFixedAreaLineValueScale(secondary)
