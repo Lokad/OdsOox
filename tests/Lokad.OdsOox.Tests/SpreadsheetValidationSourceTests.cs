@@ -1815,6 +1815,88 @@ public sealed class SpreadsheetValidationSourceTests
         Assert.StartsWith("OFFSET(_OdsOox.ValidationFixed1.Slots,", rule.Element(X14 + "formula1")?.Element(Xm + "f")?.Value, StringComparison.Ordinal);
     }
 
+
+    [Theory]
+    [InlineData(2, "column", true)]
+    [InlineData(3, "row", true)]
+    [InlineData(4, "column", false)]
+    [InlineData(2, "rectangle", false)]
+    [InlineData(2, "denied", false)]
+    [InlineData(2, "shown", false)]
+    [InlineData(2, "workbook-hop", false)]
+    [InlineData(2, "forward-shadow", false)]
+    public async Task HiddenCalcBlankAllowedVectorUsesOnlyQualifiedWorksheetAliasChains(int depth, string shape, bool projected)
+    {
+        const string entry = "$Entry.$A$1";
+        var address = shape switch
+        {
+            "row" => "$Data.$B$2:.$G$2",
+            "rectangle" => "$Data.$B$2:.$D$5",
+            _ => "$Data.$B$2:.$B$7"
+        };
+        var aliases = Enumerable.Range(1, depth).Select(hop =>
+        {
+            var next = hop == 1 ? "Items" : $"ListHop_{hop - 1:D2}";
+            return $"""<table:named-expression table:name="ListHop_{hop:D2}" table:base-cell-address="{entry}" table:expression="{next}"/>""";
+        }).ToArray();
+        var local = shape switch
+        {
+            "workbook-hop" => aliases[^1],
+            "forward-shadow" => string.Concat(aliases.Reverse()),
+            _ => string.Concat(aliases)
+        };
+        var workbook = shape == "workbook-hop" ? aliases[0]
+            : """<table:named-range table:name="ListHop_01" table:cell-range-address="$Data.$L$2:.$L$7"/>""";
+        var choice = $"ListHop_{depth:D2}";
+        var display = shape == "shown" ? "sort-ascending" : "no";
+        var blanks = shape == "denied" ? "false" : "true";
+        using var input = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:content-validations>
+              <table:content-validation table:name="Rule" table:display-list="{{display}}" table:allow-empty-cell="{{blanks}}"
+                table:base-cell-address="{{entry}}" table:condition="of:cell-content-is-in-list({{choice}})"/>
+            </table:content-validations>
+            <table:table table:name="Entry"><table:table-row><table:table-cell table:content-validation-name="Rule"/></table:table-row>
+              <table:named-expressions><table:named-range table:name="Items" table:cell-range-address="{{address}}"/>{{local}}</table:named-expressions>
+            </table:table>
+            <table:table table:name="Data"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:table table:name="Peer"><table:table-row><table:table-cell/></table:table-row>
+              <table:named-expressions><table:named-range table:name="ListHop_02" table:cell-range-address="$Data.$K$2:.$K$7"/></table:named-expressions>
+            </table:table>
+            <table:named-expressions>{{workbook}}<table:named-range table:name="Items" table:cell-range-address="$Data.$H$2:.$H$7"/></table:named-expressions>
+            """);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        if (!projected && shape != "shown")
+        {
+            await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput);
+            return;
+        }
+
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var native = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName").ToArray();
+        var projection = native.Where(n => (string?)n.Attribute("name") == "_OdsOox.ValidationFixed1.Box");
+        if (!projected) { Assert.Empty(projection); return; }
+
+        Assert.Equal($"'Entry'!{choice}", Assert.Single(projection).Value);
+        var localNames = native.Where(n => (string?)n.Attribute("localSheetId") == "0")
+            .ToDictionary(n => (string)n.Attribute("name")!, n => n.Value);
+        for (var hop = 1; hop <= depth; hop++)
+        {
+            var next = hop == 1 ? "Items" : $"ListHop_{hop - 1:D2}";
+            Assert.Equal($"'Entry'!{next}", localNames[$"ListHop_{hop:D2}"]);
+        }
+        Assert.Equal(shape == "row" ? "'Data'!$B$2:$G$2" : "'Data'!$B$2:$B$7", localNames["Items"]);
+        var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(X14 + "dataValidation"));
+        Assert.Equal("1", (string?)rule.Attribute("allowBlank"));
+        Assert.Equal("1", (string?)rule.Attribute("showDropDown"));
+        Assert.Contains("reserves 16384 entries", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("foreign")]
     [InlineData("blank-allowed")]

@@ -21,6 +21,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
 {
     private const string Table = OdfPackage.Table;
     public const int MaximumHiddenValidationAliasHops = 64;
+    private const int MaximumScopedHiddenVectorAliasHops = 3;
     private sealed class NameScope(int index, string name)
     {
         public int Index { get; } = index;
@@ -296,17 +297,21 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         if (scope?.Names is { } scopedNames && scopedNames.TryGetValue(name, out var scoped))
         {
             var resolved = scoped;
-            if (scoped.Dependency is { Selector: false, Targets: [var anchor] } dependency)
+            var scopedHops = 0;
+            var maximumHops = vectorCaller is null ? 1 : MaximumScopedHiddenVectorAliasHops;
+            while (resolved.Dependency is { Selector: false, Targets: [var anchor] } dependency)
             {
-                // A local alias is live only when its authored dependency
-                // resolves to a direct range in the same scope.
+                if (scopedHops == maximumHops) { return null; }
+                // Follow the authored lookup rather than assuming an identically
+                // named workbook or peer-sheet definition has the same owner.
                 resolved = DependencyTarget(dependency, anchor);
                 if (!scopedNames.TryGetValue(anchor.Name, out var localTarget)
                     || resolved.Order != localTarget.Order) { return null; }
+                scopedHops++;
             }
             if (vectorCaller is not null && ForeignFixedValidationVector(resolved, vectorCaller) is { } scopedVector)
             { return ValidationVector(scoped.Name, scopedVector, scope.Name); }
-            return ValidationRectangle(scoped, resolved, scope.Name);
+            return scopedHops <= 1 ? ValidationRectangle(scoped, resolved, scope.Name) : null;
         }
         if (scope is null && vectorCaller is null || !global.TryGetValue(name, out var binding)
             || ResolveWorkbookValidationAliases(binding, workbookAliasDepth) is not { } aliases) { return null; }
