@@ -1181,7 +1181,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         DocumentBookmark? nestedRange = null;
         DocumentBookmark? grandchild = null;
         const int maximumInnerRanges = 3;
-        const int requiredGrandchildren = 2;
+        const int minimumGrandchildren = 2;
+        const int maximumGrandchildren = 3;
         var hasNestedRange = false;
         var innerRanges = 0;
         var grandchildren = 0;
@@ -1233,9 +1234,9 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                     {
                         if (nestedRange is not null)
                         {
-                            // A deeper branch needs a single outer and middle range with plain margins and a plain gap.
+                            // A deeper branch needs a single outer and middle range with plain margins and separators.
                             if (hasClosedRange || innerRanges != 1 || !plainBeforeFirstInner || !text || hasSpanSinceBookmark
-                                || grandchild is not null || grandchildren == requiredGrandchildren)
+                                || grandchild is not null || grandchildren == maximumGrandchildren)
                             { return false; }
                             grandchild = bookmark;
                             grandchildren++;
@@ -1277,7 +1278,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         else if (nestedRange is not null)
                         {
                             if (nestedRange != bookmark
-                                || grandchildren != 0 && (grandchildren != requiredGrandchildren || hasSpanSinceBookmark))
+                                || grandchildren != 0 && (grandchildren < minimumGrandchildren || hasSpanSinceBookmark))
                             { return false; }
                             nestedRange = null;
                         }

@@ -722,7 +722,7 @@ separated named text-only spans. Repeated styles follow the same edits. Disjoint
 nonblank plain deleted text between them and beyond at least one edge. Each can enclose one strictly
 nested range if nonblank plain deleted text remains at both edges.
 A single outer range can enclose two or three separated inner ranges with nonblank plain deleted
-text before, between and after them. One intermediate range can enclose exactly two strictly
+text before, between and after them. One intermediate range can enclose two or three strictly
 separated inner ranges when both enclosing ranges have nonblank plain deleted text at each edge.
 A sole edge range can include plain text around one named span if nonblank plain deleted text
 remains beyond the opposite edge. Acceptance removes the ranges. Rejection restores them.

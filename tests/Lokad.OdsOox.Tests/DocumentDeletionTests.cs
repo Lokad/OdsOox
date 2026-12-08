@@ -2360,7 +2360,10 @@ public sealed class DocumentDeletionTests
     [InlineData("endnote", "i", "styled-outer-margin", false)]
     [InlineData("footnote", "1", "styled-middle-margin", false)]
     [InlineData("endnote", "i", "missing-middle-margin", false)]
-    [InlineData("footnote", "1", "third-grandchild", false)]
+    [InlineData("footnote", "1", "third-grandchild", true)]
+    [InlineData("endnote", "i", "third-named-grandchild-reversed", true)]
+    [InlineData("footnote", "1", "touching-third-grandchild", false)]
+    [InlineData("endnote", "i", "fourth-grandchild", false)]
     public async Task StandaloneNoteDeletionRetainsTwoSeparatedGrandchildBookmarks(
         string kind, string citation, string profile, bool qualifies)
     {
@@ -2368,15 +2371,27 @@ public sealed class DocumentDeletionTests
         const string secondText = "azure around amber";
         var first = BookmarkRange("First", "<text:span text:style-name='Red'>scarlet</text:span> middle olive");
         var second = BookmarkRange("Second", "<text:span text:style-name='Blue'>azure</text:span> around amber");
-        if (profile == "reversed") { (first, second) = (second, first); }
+        var reversed = profile is "reversed" or "third-named-grandchild-reversed";
+        if (reversed) { (first, second) = (second, first); }
         var gap = profile == "touching" ? "" : " connects ";
-        var deepExtra = profile == "third-grandchild" ? " beyond " + BookmarkRange("Extra", "extra") : "";
+        var thirdText = profile switch
+        {
+            "third-named-grandchild-reversed" => "violet beside teal",
+            "third-grandchild" or "touching-third-grandchild" or "fourth-grandchild" => "extra",
+            _ => ""
+        };
+        var thirdMarkup = profile == "third-named-grandchild-reversed"
+            ? "<text:span text:style-name='Red'>violet</text:span> beside <text:span text:style-name='Green'>teal</text:span>"
+            : thirdText;
+        var thirdGap = thirdText.Length == 0 || profile == "touching-third-grandchild" ? "" : " beyond ";
+        var third = thirdText.Length == 0 ? "" : thirdGap + BookmarkRange("Extra", thirdMarkup);
+        var fourth = profile == "fourth-grandchild" ? " then " + BookmarkRange("Fourth", "fourth") : "";
         var middleEnd = profile == "missing-middle-margin" ? "" : " close";
         var middleMarkup = profile == "styled-middle-margin"
             ? "<text:span text:style-name='Green'>inside </text:span>" : "inside ";
         var outerMarkup = profile == "styled-outer-margin"
             ? "<text:span text:style-name='Green'>prefix </text:span>" : "prefix ";
-        var middle = BookmarkRange("Middle", middleMarkup + first + gap + second + deepExtra + middleEnd);
+        var middle = BookmarkRange("Middle", middleMarkup + first + gap + second + third + fourth + middleEnd);
         var historical = "<text:p>Cut " + BookmarkRange("Outer", outerMarkup + middle + " suffix") + " end.</text:p>";
         if (!qualifies)
         {
@@ -2390,25 +2405,27 @@ public sealed class DocumentDeletionTests
         {
             using var zip = ZipFile.OpenRead(path);
             var note = Read(zip, "word/" + kind + "s.xml");
-            var reversed = profile == "reversed";
             var middleText = "inside " + (reversed ? secondText : firstText) + gap + (reversed ? firstText : secondText)
-                + (deepExtra.Length == 0 ? "" : " beyond extra") + middleEnd;
+                + thirdGap + thirdText + (fourth.Length == 0 ? "" : " then fourth") + middleEnd;
             var outerText = "prefix " + middleText + " suffix";
             AssertStandaloneNoteDeletionText(note, "Cut " + outerText + " end.");
             if (!qualifies)
             {
-                AssertStandaloneNoteBookmarkOmission(note, sink, deepExtra.Length == 0 ? 8 : 10);
+                var count = fourth.Length != 0 ? 12 : thirdText.Length != 0 ? 10 : 8;
+                AssertStandaloneNoteBookmarkOmission(note, sink, count);
                 return;
             }
             Assert.Empty(sink.Diagnostics);
             var deletion = Assert.Single(note.Descendants(W + "del"));
             var marks = deletion.Elements().Where(x => x.Name == W + "bookmarkStart" || x.Name == W + "bookmarkEnd").ToArray();
-            Assert.Equal(8, marks.Length);
-            Assert.Equal(4, marks.Where(x => x.Name == W + "bookmarkStart").Select(NoteDeletionBookmarkId).Distinct().Count());
-            AssertNoteDeletionBookmarkRange(marks[0], marks[7], "Outer", outerText);
-            AssertNoteDeletionBookmarkRange(marks[1], marks[6], "Middle", middleText);
+            var rangeCount = thirdText.Length == 0 ? 4 : 5;
+            Assert.Equal(2 * rangeCount, marks.Length);
+            Assert.Equal(rangeCount, marks.Where(x => x.Name == W + "bookmarkStart").Select(NoteDeletionBookmarkId).Distinct().Count());
+            AssertNoteDeletionBookmarkRange(marks[0], marks[^1], "Outer", outerText);
+            AssertNoteDeletionBookmarkRange(marks[1], marks[^2], "Middle", middleText);
             AssertNoteDeletionBookmarkRange(marks[2], marks[3], reversed ? "Second" : "First", reversed ? secondText : firstText);
             AssertNoteDeletionBookmarkRange(marks[4], marks[5], reversed ? "First" : "Second", reversed ? firstText : secondText);
+            if (rangeCount == 5) { AssertNoteDeletionBookmarkRange(marks[6], marks[7], "Extra", thirdText); }
         });
     }
 
