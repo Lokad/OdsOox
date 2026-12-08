@@ -597,7 +597,10 @@ internal sealed class SpreadsheetStyles : IDisposable
                 else if (local.DataStyle is { } picture)
                 {
                     var pictureOnly = Empty with { DataStyle = picture };
-                    if (local == pictureOnly || HasLocalNumberAppearance(local, pictureOnly, combineBorderAndAppearance: true))
+                    if (local == pictureOnly && !owner.Font.HasScriptProfiles
+                        && IsQualifiedLocalPercentage(formats.Values[format].NumberFormat))
+                    { namedNumberFont = NamedNumberFont.LocalPercentage; }
+                    else if (local == pictureOnly || HasLocalNumberAppearance(local, pictureOnly, combineBorderAndAppearance: true))
                     { namedNumberFont = NamedNumberFont.LocalPicture; }
                 }
             }
@@ -681,6 +684,11 @@ internal sealed class SpreadsheetStyles : IDisposable
         var number = formats.Values[format].NumberFormat;
         var declared = binding.Declared.Font;
         if (arithmeticFormula && declared.HasScriptProfiles) { return format; }
+        if (binding.NamedNumberFont == NamedNumberFont.LocalPercentage)
+        {
+            return kind == CellKind.Percentage && !arithmeticFormula && number == formats.Values[binding.Format].NumberFormat
+                ? UseNamedFont(basis, format) : format;
+        }
         if (binding.NamedNumberFont == NamedNumberFont.LocalPicture)
         {
             // The child owns the picture. Only the complete Western font follows the named style.
@@ -746,6 +754,13 @@ internal sealed class SpreadsheetStyles : IDisposable
         const string us = "[$-" + OdsNumberStyleReader.UsEnglishLocale + "]";
         return Numbers.Pictures[fixedDecimal.Id - 164] is
             { StandardCode: us + "0.00" or us + "#,##0.00", ExtendedCode: null };
+    }
+
+    private bool IsQualifiedLocalPercentage(NumberFormatSpec? number)
+    {
+        if (number is not { Id: >= 164, Kind: NumberFormatKind.Percentage, TextAffixes: null } percentage) { return false; }
+        const string us = "[$-" + OdsNumberStyleReader.UsEnglishLocale + "]";
+        return Numbers.Pictures[percentage.Id - 164] is { StandardCode: us + "0.00%", ExtendedCode: null };
     }
 
     private bool IsQualifiedLocalCivilDate(NumberFormatSpec? number)
@@ -1280,7 +1295,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         public bool HasIndependentPaintChild { get; set; }
     }
 
-    private enum NamedNumberFont { None, Direct, Partial, LocalAppearance, LocalPicture, InheritedPicture }
+    private enum NamedNumberFont { None, Direct, Partial, LocalAppearance, LocalPicture, LocalPercentage, InheritedPicture }
 
     [Flags]
     private enum NamedPaint { None = 0, Qualified = 1, OwnerFill = 2, OwnerPicture = 4, OwnerBorder = 8 }

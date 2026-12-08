@@ -898,6 +898,77 @@ public sealed class SpreadsheetStyleTests
     }
 
     [Fact]
+    public async Task CalcLocalPercentageKeepsNamedWesternFontAndDirectPicture()
+    {
+        using var source = Package("""
+            <office:styles>
+              <style:style style:name="Default" style:family="table-cell"/>
+              <number:percentage-style style:name="Percent" number:language="en" number:country="US">
+                <number:number number:decimal-places="2" number:min-integer-digits="1"/><number:text>%</number:text>
+              </number:percentage-style>
+              <number:percentage-style style:name="OtherPrecision" number:language="en" number:country="US">
+                <number:number number:decimal-places="1" number:min-integer-digits="1"/><number:text>%</number:text>
+              </number:percentage-style>
+              <style:style style:name="RateOwner" style:family="table-cell" style:parent-style-name="Default">
+                <style:text-properties fo:font-family="FreeSerif" fo:font-size="17pt" fo:font-weight="bold" fo:font-style="italic"/>
+              </style:style>
+            </office:styles>
+            """, """
+            <office:automatic-styles>
+              <style:style style:name="Local" style:family="table-cell" style:parent-style-name="RateOwner" style:data-style-name="Percent"/>
+              <style:style style:name="DirectFace" style:family="table-cell" style:parent-style-name="RateOwner" style:data-style-name="Percent">
+                <style:text-properties fo:font-family="FreeSerif"/>
+              </style:style>
+              <style:style style:name="Other" style:family="table-cell" style:parent-style-name="RateOwner" style:data-style-name="OtherPrecision"/>
+              <style:style style:name="LocalFill" style:family="table-cell" style:parent-style-name="RateOwner" style:data-style-name="Percent">
+                <style:table-cell-properties fo:background-color="#e9a598"/>
+              </style:style>
+            </office:automatic-styles>
+            """, """
+            <table:table table:name="Rates">
+              <table:table-row>
+                <table:table-cell office:value-type="percentage" office:value="0.125" table:style-name="Local"/>
+                <table:table-cell office:value-type="percentage" office:value="0.125" table:style-name="DirectFace"/>
+                <table:table-cell office:value-type="percentage" office:value="0.125" table:style-name="Other"/>
+                <table:table-cell office:value-type="percentage" office:value="0.125" table:style-name="LocalFill"/>
+                <table:table-cell office:value-type="percentage" office:value="0.125" table:style-name="Local" table:formula="of:=[.A1]+0"/>
+                <table:table-cell office:value-type="float" office:value="0.125" table:style-name="Local"/>
+                <table:table-cell office:value-type="percentage" office:value="0.125" table:style-name="RateOwner"/>
+              </table:table-row>
+            </table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics);
+        await SpreadsheetFormulaTests.Validate(output);
+
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = Read(zip, "xl/styles.xml");
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        var formats = cells.Select(cell => Format(styles, cell)).ToArray();
+        var owner = Assert.Single(styles.Descendants(Main + "cellStyle"), e => (string?)e.Attribute("name") == "RateOwner");
+        var parent = Indexed(styles, "cellStyleXfs", "xf", owner, "xfId");
+        Assert.All(formats, format => Assert.Equal((string?)owner.Attribute("xfId"), (string?)format.Attribute("xfId")));
+        Assert.Equal(new[] { "0", "1", "1", "1", "1", "1", "1" }, formats.Select(f => (string?)f.Attribute("applyFont")));
+        Assert.Equal((string?)parent.Attribute("fontId"), (string?)formats[0].Attribute("fontId"));
+        Assert.Equal("1", (string?)formats[0].Attribute("applyNumberFormat"));
+        Assert.NotEqual((string?)parent.Attribute("numFmtId"), (string?)formats[0].Attribute("numFmtId"));
+        var numericStyle = Assert.Single(styles.Descendants(Main + "numFmt"),
+            e => (string?)e.Attribute("numFmtId") == (string?)formats[0].Attribute("numFmtId"));
+        Assert.Equal("[$-409]0.00%", (string?)numericStyle.Attribute("formatCode"));
+        Assert.All(cells, cell => Assert.Equal("0.125", cell.Element(Main + "v")?.Value));
+        XNamespace sourceScalar = "urn:lokad:odsoox:source-data:1";
+        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        var typed = Assert.Single(cells[0].Descendants(sourceScalar + "scalar"));
+        Assert.Equal("percentage", (string?)typed.Attribute(office + "value-type"));
+        Assert.Equal("0.125", (string?)typed.Attribute(office + "value"));
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
     public async Task CalcLocalFixedDecimalRetainsIndependentNamedWesternFont()
     {
         const string western = """
