@@ -105,7 +105,7 @@ The last column identifies pictures that require loss permission for editor sepa
 | de-CH | `CHF` plus a space and cents. Named red-parenthesis accounting pictures can group independently and show `CHF –` at exact zero. | Grouping or named dash |
 | es-ES, el-GR, fi-FI, hr-HR, sk-SK, sl-SI, et-EE, lt-LT, fr-BE, pt-PT, de-LU | Named grouped cents with a spaced € suffix and red leading minus. Matched sections require explicit local euro symbols. | All |
 | it-IT, lv-LV, nl-BE | Named grouped cents with a spaced € prefix, matched explicit local symbols and red negatives. The minus precedes € in it-IT and follows the space in lv-LV and nl-BE. | All |
-| de-DE, de-AT | One space before trailing €. Named Austrian worksheet pairs keep red parentheses and numeric zero or an en dash before €. Excel and Calc can use their configured separators. | German cents |
+| de-DE, de-AT | One space before trailing €. Named cent pictures with matching sign and currency locales keep red parentheses and numeric zero or an en dash before €. | German cents and named Austrian cents |
 | nl-NL | Named two-decimal euros with leading € and an ordinary space. Ordinary or red trailing minus with matched grouping and explicit nl-NL symbols. | All |
 | cs-CZ | Spaced `Kč` suffix, plain or red leading minus, whole amounts or cents. Matched sign sections in the same scope. | Grouping or cents |
 | en-ZA | Automatic worksheet styles with grouped whole amounts or cents. A spaced `R` prefix in positives and tight `R-` in plain or red negatives. | All |

@@ -236,6 +236,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var namedFrenchCanadianDollar = scope == StyleScope.Named && locale == CanadianFrenchLocale && regionalCurrencySymbol is not null;
         var automaticFrenchCanadianDollar = scope == StyleScope.ContentAutomatic && locale == CanadianFrenchLocale && regionalCurrencySymbol is not null;
         var namedTrailingCurrencyCents = scope == StyleScope.Named && locale is (AustrianGermanLocale or PolishLocale) && regionalCurrencySymbol is not null;
+        var namedTrailingCurrencyZero = namedTrailingCurrencyCents
+            || scope == StyleScope.Named && locale == GermanLocale && regionalCurrencySymbol is not null;
         var automaticPolishZloty = scope == StyleScope.ContentAutomatic && locale == PolishLocale && regionalCurrencySymbol is not null;
         var namedKoreanWon = locale == KoreanLocale && regionalCurrencySymbol is not null;
         var namedVietnameseDong = locale == VietnameseLocale && regionalCurrencySymbol is not null;
@@ -1195,7 +1197,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 && (tokens[0].Code == "\"–\"" || locale == FrenchLocale && tokens[0].Code == "\"-\"")
                 || sterlingAccounting && kind == NumberFormatKind.Number && tokens.Count == 1
                     && tokens[0].Code == "\"– \"" && parenthesisWidthDiagnostic is not null
-                || (namedSwedishKrona || namedTrailingCurrencyCents) && digits == DigitSystem.Western && regionalCurrencySymbols == 1
+                || (namedSwedishKrona || namedTrailingCurrencyZero) && digits == DigitSystem.Western && regionalCurrencySymbols == 1
                 && tokens.Count == 2 && tokens[0].Code == "\"– \"" && tokens[1].Code == $"\"{regionalCurrencySymbol}\""
                 || (namedFrenchCanadianDollar || namedVietnameseDong) && digits == DigitSystem.Western && regionalCurrencySymbols == 1
                 && tokens.Count == 2 && tokens[0].Code == "\"– \""
@@ -1209,13 +1211,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 && tokens.Count == 2 && tokens[0].Code is ("\"￦\"" or "\"" + SpreadsheetNumberFormats.LegacyKoreanWonSymbol + "\"")
                 && tokens[1].Code is ("\"–\"" or "\" –\"" or "\"\u00a0–\""));
 
-        bool NamedRegionalCurrencyNumericZeroPicture() => (namedKoreanWon || namedCanadianDollar || namedTrailingCurrencyCents
+        bool NamedRegionalCurrencyNumericZeroPicture() => (namedKoreanWon || namedCanadianDollar || namedTrailingCurrencyZero
                 || namedFrenchCanadianDollar || namedVietnameseDong)
             && signProfile
             && regionalCurrencySymbols == 1 && fill is null && volatileDiagnostic is null && signColors == 0
             && !omittedFields && context.WarningsReported == initialWarnings
-            && (namedTrailingCurrencyCents || namedFrenchCanadianDollar || namedVietnameseDong
-                ? decimalSignMask && (namedTrailingCurrencyCents ? signMask is "0.00" or "#,##0.00"
+            && (namedTrailingCurrencyZero || namedFrenchCanadianDollar || namedVietnameseDong
+                ? decimalSignMask && (namedTrailingCurrencyZero ? signMask is "0.00" or "#,##0.00"
                     : signMask == "0" || namedVietnameseDong && signMask == "#,##0" && tokens.Count == 3 && tokens[1].Code == "\" \"")
                     && (tokens.Count == 2 && namedVietnameseDong || tokens.Count == 3
                         && (tokens[1].Code == "\" \"" || namedVietnameseDong && tokens[1].Code == "\"\u00a0\""))
@@ -1427,7 +1429,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         }
                     : null;
             }
-            var currencyZeroPartner = namedTrailingCurrencyCents || namedFrenchCanadianDollar || namedVietnameseDong || canadianWholePartner || namedCanadianDollar && signMask is ("0.00" or "#,##0.00")
+            var currencyZeroPartner = namedTrailingCurrencyZero || namedFrenchCanadianDollar || namedVietnameseDong || canadianWholePartner || namedCanadianDollar && signMask is ("0.00" or "#,##0.00")
                 || sterlingAccounting && regionalCurrencySymbol is not null && sectionColor == NumberSectionColor.Red && signMask == "#,##0.00"
                 || namedSwissFranc || namedDanishKrone || namedNorwegianKrone
                 || regionalCurrencySymbol is not null && (locale is FrenchLocale or SwedishLocale or KoreanLocale

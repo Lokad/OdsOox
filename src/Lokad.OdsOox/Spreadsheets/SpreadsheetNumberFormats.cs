@@ -467,7 +467,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         var localeZeroDash = french || swedish || sign.LocaleId == OdsNumberStyleReader.JapaneseLocale;
         var korean = sign.LocaleId == OdsNumberStyleReader.KoreanLocale;
         var canadian = sign.LocaleId == OdsNumberStyleReader.CanadianEnglishLocale && positive.Kind == NumberFormatKind.Currency;
-        var austrian = sign.LocaleId == OdsNumberStyleReader.AustrianGermanLocale && positive.Kind == NumberFormatKind.Currency;
+        var trailingEuro = positive.Kind == NumberFormatKind.Currency
+            && (sign.LocaleId == OdsNumberStyleReader.AustrianGermanLocale || named && sign.LocaleId == OdsNumberStyleReader.GermanLocale);
         var frenchCanadian = sign.LocaleId == OdsNumberStyleReader.CanadianFrenchLocale && positive.Kind == NumberFormatKind.Currency;
         var vietnamese = sign.LocaleId == OdsNumberStyleReader.VietnameseLocale && positive.Kind == NumberFormatKind.Currency;
         var polish = sign.LocaleId == OdsNumberStyleReader.PolishLocale && positive.Kind == NumberFormatKind.Currency;
@@ -622,18 +623,18 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             positivePicture = amount + reserve;
             negativePicture = @"\(" + amount + @"\)";
         }
-        if (austrian || frenchCanadian || vietnamese)
+        if (trailingEuro || frenchCanadian || vietnamese)
         {
             var mask = positiveSign.Mask;
             var space = vietnamese ? positiveSign.CurrencyPrefixSpace : ' ';
             var frenchCanadianCents = frenchCanadian && mask == "0.00";
             var groupedVietnamese = vietnamese && mask == "#,##0" && space == ' ';
-            if (!(austrian ? mask is "0.00" or "#,##0.00" : mask == "0" || frenchCanadianCents || groupedVietnamese)
+            if (!(trailingEuro ? mask is "0.00" or "#,##0.00" : mask == "0" || frenchCanadianCents || groupedVietnamese)
                 || mask != negativeSign.Mask || sections.Zero is not null
                 || positiveSign.Color != NumberSectionColor.None || negativeSign.Color != NumberSectionColor.Red
                 || vietnamese && space != negativeSign.CurrencyPrefixSpace)
             { return; }
-            var symbol = austrian ? "€" : vietnamese ? "₫" : "$";
+            var symbol = trailingEuro ? "€" : vietnamese ? "₫" : "$";
             var unit = $"[${symbol}-{sign.LocaleId}]";
             var amount = mask + (space == '\0' ? "" : "\\" + space) + unit;
             var spacing = space == '\0' ? "" : $"\"{space}\"";
@@ -649,7 +650,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             prefix = "";
             positivePicture = amount;
             negativePicture = @"\(" + amount + @"\)";
-            if (austrian) { Report(sign, RegionalSeparatorLoss); }
+            if (trailingEuro) { Report(sign, RegionalSeparatorLoss); }
             if (groupedVietnamese)
             {
                 Report(sign, "Spreadsheet editors can use their configured grouping separator in this Vietnamese đồng accounting picture.");
@@ -745,7 +746,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         Admit(composite.Length);
         sign.Composite = composite;
         sign.WorksheetOnlyComposite = signedPercent || bengaliDecimal || thaiKilograms || indicAccountingPrefix is not null || localeZeroDash || korean
-            || sterlingAccounting || canadian || austrian || frenchCanadian || vietnamese || polish || swissFranc || danishKrone || norwegianKrone || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
+            || sterlingAccounting || canadian || trailingEuro || frenchCanadian || vietnamese || polish || swissFranc || danishKrone || norwegianKrone || positiveSign.Color != NumberSectionColor.None || IsNewPaletteColor(negativeSign.Color)
             || zeroColor.Length != 0 || percentageZero;
         sign.CompositeKind = positive.Kind;
         sign.LegacyKoreanWon = legacyKoreanWon;
