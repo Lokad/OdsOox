@@ -795,9 +795,10 @@ internal sealed class SpreadsheetStyles : IDisposable
     }
 
     private static bool HasLocalBoxWithAppearance(StylePatch local)
-        => local is
+        => (local.Top == InitialBorder.Top || local.Top is { Style: "thin", Color: not null })
+        && local is
         {
-            Top: { Style: "thin", Color: not null }, Bottom: { Style: "thin", Color: not null },
+            Bottom: { Style: "thin", Color: not null },
             Left: { Style: "thin", Color: not null }, Right: { Style: "thin", Color: not null },
             Fill: not (null or "none"), Horizontal: "center", ValueTypeAlignment: false,
         }

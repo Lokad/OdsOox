@@ -934,8 +934,14 @@ public sealed class SpreadsheetStyleTests
               <style:style style:name="Thick" style:family="table-cell" style:parent-style-name="BoxFontOwner" style:data-style-name="Grouped">
                 <style:table-cell-properties {{sides}} fo:border-top="2.24pt solid #337399" {{paint}}/>{{center}}
               </style:style>
-              <style:style style:name="Partial" style:family="table-cell" style:parent-style-name="BoxFontOwner" style:data-style-name="Grouped">
+              <style:style style:name="LocalTopClearWithPicture" style:family="table-cell" style:parent-style-name="BoxFontOwner" style:data-style-name="Grouped">
                 <style:table-cell-properties {{sides}} fo:border-top="none" {{paint}}/>{{center}}
+              </style:style>
+              <style:style style:name="LocalTopClearGeneral" style:family="table-cell" style:parent-style-name="BoxFontOwner">
+                <style:table-cell-properties {{sides}} fo:border-top="none" {{paint}}/>{{center}}
+              </style:style>
+              <style:style style:name="OmittedTop" style:family="table-cell" style:parent-style-name="BoxFontOwner" style:data-style-name="Grouped">
+                <style:table-cell-properties {{sides}} {{paint}}/>{{center}}
               </style:style>
             </office:automatic-styles>
             """, """
@@ -945,8 +951,11 @@ public sealed class SpreadsheetStyleTests
                 <table:table-cell office:value-type="float" office:value="1234.5" table:style-name="LocalGrouped"/>
                 <table:table-cell office:value-type="float" office:value="1234.5" table:style-name="DirectFont"/>
                 <table:table-cell office:value-type="float" office:value="1234.5" table:style-name="Thick"/>
-                <table:table-cell office:value-type="float" office:value="1234.5" table:style-name="Partial"/>
+                <table:table-cell office:value-type="float" office:value="1234.5" table:style-name="LocalTopClearWithPicture"/>
                 <table:table-cell office:value-type="float" office:value="1234.5" table:style-name="LocalGrouped" table:formula="of:=[.B1]+0"/>
+                <table:table-cell office:value-type="float" office:value="1234.5" table:style-name="LocalTopClearGeneral"/>
+                <table:table-cell office:value-type="float" office:value="1234.5" table:style-name="OmittedTop"/>
+                <table:table-cell office:value-type="float" office:value="1234.5" table:style-name="LocalTopClearWithPicture" table:formula="of:=[.B1]+0"/>
               </table:table-row>
             </table:table>
             """);
@@ -962,19 +971,21 @@ public sealed class SpreadsheetStyleTests
         var styles = Read(zip, "xl/styles.xml");
         var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
         var formats = cells.Select(cell => Format(styles, cell)).ToArray();
-        Assert.Equal(new[] { "0", "0", "1", "1", "1", "1" }, formats.Select(f => (string?)f.Attribute("applyFont")));
+        Assert.Equal(new[] { "0", "0", "1", "1", "0", "1", "0", "1", "1" }, formats.Select(f => (string?)f.Attribute("applyFont")));
         var owner = Assert.Single(styles.Descendants(Main + "cellStyle"), e => (string?)e.Attribute("name") == "BoxFontOwner");
         var parent = Indexed(styles, "cellStyleXfs", "xf", owner, "xfId");
-        foreach (var format in formats.Take(2))
+        foreach (var (index, expectedTop) in new (int, string?)[] { (0, "thin"), (1, "thin"), (4, null), (6, null) })
         {
+            var format = formats[index];
             Assert.Equal((string?)owner.Attribute("xfId"), (string?)format.Attribute("xfId"));
             Assert.Equal((string?)parent.Attribute("fontId"), (string?)format.Attribute("fontId"));
             Assert.Equal("1", (string?)format.Attribute("applyBorder"));
             Assert.Equal("1", (string?)format.Attribute("applyFill"));
             Assert.Equal("center", (string?)format.Element(Main + "alignment")?.Attribute("horizontal"));
             var box = Indexed(styles, "borders", "border", format, "borderId");
-            Assert.All(new[] { "left", "right", "top", "bottom" }, name =>
+            Assert.All(new[] { "left", "right", "bottom" }, name =>
                 Assert.Equal("thin", (string?)box.Element(Main + name)?.Attribute("style")));
+            Assert.Equal(expectedTop, (string?)box.Element(Main + "top")?.Attribute("style"));
             Assert.Equal("FFA04780", (string?)box.Element(Main + "right")?.Element(Main + "color")?.Attribute("rgb"));
             var fill = Indexed(styles, "fills", "fill", format, "fillId");
             Assert.Equal("FFE9A598", (string?)fill.Element(Main + "patternFill")?.Element(Main + "fgColor")?.Attribute("rgb"));
@@ -986,6 +997,7 @@ public sealed class SpreadsheetStyleTests
         Assert.Equal("[$-409]#,##0.00", (string?)grouped.Attribute("formatCode"));
         Assert.All(cells, cell => Assert.Equal("1234.5", cell.Element(Main + "v")?.Value));
         Assert.Equal("B1+0", cells[5].Element(Main + "f")?.Value);
+        Assert.Equal("B1+0", cells[8].Element(Main + "f")?.Value);
         Assert.Equal(0, budget.Current);
     }
 
