@@ -258,8 +258,10 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
 
     public bool IsUnshadowedFixedValidationCell(string name)
         => global.TryGetValue(name, out var binding) && !HasLocalName(name)
-            && binding.FixedRangeSheet is { } sheet
-            && binding.Range.Bounds is { Rows: 1, Columns: 1 } && ContainsWorksheet(sheet);
+            && ResolveWorkbookValidationAliases(binding, MaximumHiddenValidationAliasHops) is { } alias
+            && alias.Source.FixedRangeSheet is { } sheet
+            && alias.Source.Range.Bounds is { Rows: 1, Columns: 1 } && ContainsWorksheet(sheet)
+            && !HasShadowedWorkbookValidationAlias(binding, alias.Hops, firstHop: 1);
 
     public bool IsUnshadowedFixedValidationVector(string name, string? caller)
     {

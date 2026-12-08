@@ -247,6 +247,75 @@ public sealed class SpreadsheetListValidationTests
     }
 
     [Theory]
+    [InlineData(1, "$Source.$B$2", null, true)]
+    [InlineData(2, "$Source.$B$2", null, true)]
+    [InlineData(64, "$Source.$B$2", null, true)]
+    [InlineData(65, "$Source.$B$2", null, false)]
+    [InlineData(2, "$Source.$B$2:.$B$3", null, false)]
+    [InlineData(2, "$Source.B2", null, false)]
+    [InlineData(2, "$Source.$B$2", "Offer1", false)]
+    [InlineData(2, "$Source.$B$2", "Offer2", false)]
+    [InlineData(2, "$Source.$B$2", "Choices", false)]
+    public async Task SortedWorkbookAliasKeepsItsLiveSingletonNameChain(int hops, string address, string? shadow, bool supported)
+    {
+        using var sortedSource = Source("sort-ascending");
+        if (!supported)
+        {
+            var refusal = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(sortedSource));
+            Assert.Equal(ConversionFailure.UnsupportedContent, refusal.Failure);
+            Assert.Equal("Sorted validation-list presentation is not mapped; original list order is retained.", refusal.Diagnostic.Message);
+            return;
+        }
+
+        using var unsortedSource = Source("unsorted");
+        using var sorted = await SpreadsheetFormulaTests.Convert(sortedSource);
+        using var unsorted = await SpreadsheetFormulaTests.Convert(unsortedSource);
+        Assert.Equal(unsorted.ToArray(), sorted.ToArray());
+        await SpreadsheetFormulaTests.Validate(sorted);
+
+        using var zip = new ZipArchive(sorted, ZipArchiveMode.Read, true);
+        var validation = SpreadsheetValidationTests.Single(zip);
+        Assert.Equal("list", (string?)validation.Attribute("type"));
+        Assert.Equal("0", (string?)validation.Attribute("showDropDown"));
+        Assert.Equal("'Entry'!_OdsOox.ValidationRange1", validation.Element(S + "formula1")?.Value);
+        var workbook = Read(zip, "xl/workbook.xml");
+        Assert.Equal(2, workbook.Descendants(S + "sheet").Count());
+        var names = workbook.Descendants(S + "definedName").ToDictionary(name => (string)name.Attribute("name")!, name => name.Value);
+        Assert.Equal("Offer1", names["_OdsOox.ValidationRange1"]);
+        Assert.Equal("'Source'!$B$2", names["Choices"]);
+        for (var hop = 1; hop <= hops; hop++)
+        {
+            Assert.Equal(Next(hop), names[$"Offer{hop}"]);
+        }
+
+        string Next(int hop) => hop == hops ? "Choices" : $"Offer{hop + 1}";
+
+        MemoryStream Source(string mode)
+        {
+            var names = string.Concat(Enumerable.Range(1, hops).Select(hop =>
+                $"""<table:named-expression table:name="Offer{hop}" table:base-cell-address="$Entry.$A$1" table:expression="{Next(hop)}"/>"""));
+            var local = shadow is null ? "" : $"""
+                <table:named-expressions><table:named-range table:name="{shadow}" table:base-cell-address="$Source.$A$1"
+                  table:cell-range-address="$Source.$C$2"/></table:named-expressions>
+                """;
+            var input = SpreadsheetStyleTests.Package("", "", $$"""
+                <table:content-validations>
+                  <table:content-validation table:name="Rule" table:base-cell-address="$Entry.$A$1"
+                    table:condition="of:cell-content-is-in-list(Offer1)" table:display-list="{{mode}}"/>
+                </table:content-validations>
+                <table:table table:name="Entry"><table:table-row>{{Cell}}</table:table-row></table:table>
+                <table:table table:name="Source"><table:table-row><table:table-cell/></table:table-row>{{local}}</table:table>
+                <table:named-expressions>
+                  <table:named-range table:name="Choices" table:base-cell-address="$Entry.$A$1" table:cell-range-address="{{address}}"/>
+                  {{names}}
+                </table:named-expressions>
+                """);
+            MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+            return input;
+        }
+    }
+
+    [Theory]
     [InlineData("[.$E$1:.$E$6]", "")]
     [InlineData("[.$E1:.$E$1]", "table:base-cell-address=\"$Entry.$A$1\"")]
     [InlineData("[.$E1:.$E$1]", "")]

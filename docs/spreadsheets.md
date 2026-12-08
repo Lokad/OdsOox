@@ -1742,8 +1742,12 @@ reserve overflow or growth past one extra source cell reject nonblank entries.
 Named `FILTER` expressions are unsupported.
 
 Sorting keeps a one-cell dropdown live for a direct cell or an unshadowed workbook
-name for one absolute cell on an explicit sheet. Other sorted lists retain authored
-order with a warning. Lossy conversion omits unsupported rules with a diagnostic.
+name for one absolute cell on an explicit sheet. Up to 64 unshadowed workbook name
+aliases can lead to that fixed cell. Edits to the names keep the dropdown live while
+the terminal binding stays one cell. For an alias that refers to a physically blank
+cell, Calc can display zero and Excel can display an empty caption. Other sorted
+lists retain authored order with a warning. Lossy conversion omits unsupported
+rules with a diagnostic.
 Rich messages and macros require loss permission. UTF-16 limits are 32 for titles,
 255 for prompts and numeric operands, 224 for errors and 8,192 for formulas.
 Adjacent bindings share rectangles, including full-grid blank rules. Missing or
