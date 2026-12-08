@@ -742,6 +742,13 @@ public sealed class DocumentKeepLinesTests
     public Task DirectAfterMarginCanShareNamedWidowAndIndentOwners(int before, int after, bool sharesOwner)
         => AssertDirectMarginWithNamedWidowOwners(before, after, namedBefore: before, namedAfter: 7, sharesOwner);
 
+    [Theory]
+    [InlineData(15, 18, true)]
+    [InlineData(9, 18, false)]
+    [InlineData(15, 7, false)]
+    public Task DirectMarginPairCanShareNamedWidowAndIndentOwners(int before, int after, bool sharesOwner)
+        => AssertDirectMarginWithNamedWidowOwners(before, after, namedBefore: 9, namedAfter: 7, sharesOwner);
+
     private static async Task AssertDirectMarginWithNamedWidowOwners(int before, int after, int namedBefore, int namedAfter, bool sharesOwner)
     {
         using var source = Package("""

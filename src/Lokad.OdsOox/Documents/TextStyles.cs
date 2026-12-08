@@ -967,7 +967,10 @@ internal sealed class TextStyles : IDisposable
 
         var differentBefore = before > 0 && namedBefore > 0 && before != namedBefore && after == 0 && namedAfter == 0;
         var differentAfter = after > 0 && namedAfter > 0 && after != namedAfter && before == 0 && namedBefore == 0;
-        return (differentBefore || differentAfter) && NamedWidowControlOwner(parent) is { Owner: not null, UseStyleIndents: true }
+        var differentPair = before > 0 && namedBefore > 0 && before != namedBefore
+            && after > 0 && namedAfter > 0 && after != namedAfter;
+        return (differentBefore || differentAfter || differentPair)
+            && NamedWidowControlOwner(parent) is { Owner: not null, UseStyleIndents: true }
             ? parent : null;
     }
 

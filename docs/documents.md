@@ -280,10 +280,10 @@ values stay local.
 | Automatic first line | Plain text and face-only spans inherit Western size from an explicit owner or Normal-bound default, including contextual siblings if no authored Normal. Font-relative Latin indents follow a size-owning root through up to two named descendants. A named descendant can turn automatic indent off and keep fixed first-line/hanging geometry. DOCX keeps character units. Direct run size survives later style application and can change editor geometry. Writer reopens with its automatic switch off. |
 | Fixed sides with live size | Positive leading on root, signed trailing on child. A plain grandchild or one with a fixed first-line reset keeps these editable. |
 
-A distinct positive direct before or after margin can keep the same named style and inherited
-widow, size, indent and line-height owners when the opposite margins are explicitly zero.
-Word can discard a direct after margin on save when it equals the named value, including
-after a later edit.
+Direct margins can keep the named style and its inherited widow, size, indent and
+line-height owners. Both properties can be positive if each differs from its positive
+named counterpart. A single distinct positive margin needs explicit zeros on the other side.
+Word can discard a direct margin on save when it equals the named value after an edit.
 A used named widow-control child with paired nonnegative margins can keep its
 contextual spacing and fixed first-line offset while separate owners supply the
 leading and trailing indents. A body automatic sibling with only paired
