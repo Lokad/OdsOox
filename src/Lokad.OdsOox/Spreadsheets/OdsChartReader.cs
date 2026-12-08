@@ -1884,9 +1884,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if (signedPrimary && signedSecondary) { return HasSignedAreaLineCategoryAxis(); }
             return xAxis?.Style is { ShowLabels: true, Visible: not false, Reversed: not true }
                 && HasZeroAreaLineCrossing(xAxis.Style)
-                && (signedPrimary && secondary is { ShowLabels: true } && SupportsAutomaticAreaLineValueScale(secondary)
-                    || signedSecondary && primary is { ShowLabels: true } && SupportsAutomaticAreaLineValueScale(primary));
+                && (signedPrimary && SupportsSignedAreaLineCompanion(secondary)
+                    || signedSecondary && SupportsSignedAreaLineCompanion(primary));
         }
+
+        static bool SupportsSignedAreaLineCompanion(ChartStyle? style) => style is { ShowLabels: true }
+            && (SupportsAutomaticAreaLineValueScale(style)
+                || style.Ticks.MajorInterval is > 0 && HasNonnegativeAreaLineValueScale(style));
 
         static bool HasSignedAreaLineValueScale(ChartStyle? style) => style is
         {

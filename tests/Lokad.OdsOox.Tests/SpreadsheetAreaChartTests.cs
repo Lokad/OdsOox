@@ -285,6 +285,14 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [InlineData("right-automatic-signed-wrong-crossing", false)]
     [InlineData("left-automatic-signed-hidden-axis", false)]
     [InlineData("right-automatic-signed-minor-divisor", false)]
+    [InlineData("signed-left-fixed-positive-right-painted", true)]
+    [InlineData("fixed-positive-left-signed-right", true)]
+    [InlineData("signed-left-fixed-zero-right", true)]
+    [InlineData("fixed-zero-left-signed-right-painted", true)]
+    [InlineData("signed-left-fixed-positive-right-auto-major", false)]
+    [InlineData("signed-left-fixed-positive-right-minor-divisor", false)]
+    [InlineData("fixed-positive-left-signed-right-hidden-category-axis", false)]
+    [InlineData("signed-left-fixed-positive-right-wrong-crossing", false)]
     [InlineData("fixed-right-minor-implicit-labels", false)]
     [InlineData("fixed-plain-right", true)]
     [InlineData("fixed-legend-height", false)]
@@ -328,7 +336,10 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
         var automaticLeft = automaticPair || profile.StartsWith("left-automatic", StringComparison.Ordinal);
         var automaticRight = automaticPair || profile.StartsWith("right-automatic", StringComparison.Ordinal);
         var twoPositiveFloors = profile.StartsWith("two-positive-floors", StringComparison.Ordinal);
-        var signed = profile is "signed" or "signed-painted-right" or "signed-translucent-bottom"
+        var signedLeftWithFixedCompanion = profile.StartsWith("signed-left-fixed-", StringComparison.Ordinal);
+        var signedRightWithFixedCompanion = profile is "fixed-positive-left-signed-right" or "fixed-zero-left-signed-right-painted"
+            or "fixed-positive-left-signed-right-hidden-category-axis";
+        var signed = signedLeftWithFixedCompanion || signedRightWithFixedCompanion || profile is "signed" or "signed-painted-right" or "signed-translucent-bottom"
             or "signed-wrong-crossing" or "signed-auto-major" or "signed-minor" or "signed-implicit-category-labels"
             or "signed-hidden-category-labels" or "signed-hidden-category-labels-painted-right"
             or "signed-hidden-category-axis" or "signed-reversed-hidden-category-labels"
@@ -336,13 +347,14 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             or "left-automatic-signed-hidden-axis" or "right-automatic-signed-minor-divisor";
         var hiddenSignedCategoryLabels = profile is "signed-hidden-category-labels" or "signed-hidden-category-labels-painted-right"
             or "signed-hidden-category-axis" or "signed-reversed-hidden-category-labels";
-        var positiveLeft = twoPositiveFloors || profile is "right-automatic-left-positive-floor" or "right-automatic-left-floor-crossing";
+        var positiveLeft = twoPositiveFloors || profile is "right-automatic-left-positive-floor" or "right-automatic-left-floor-crossing"
+            or "fixed-positive-left-signed-right" or "fixed-positive-left-signed-right-hidden-category-axis";
         var positiveRight = twoPositiveFloors || profile is "left-automatic-right-positive-floor" or "fixed-axes-right-positive-floor-translucent-bottom"
-            or "left-automatic-right-positive-floor-automatic-major";
+            or "left-automatic-right-positive-floor-automatic-major" || signedLeftWithFixedCompanion && profile != "signed-left-fixed-zero-right";
         var automaticMajorLeft = profile is "two-positive-floors-left-auto-major-painted-right" or "two-positive-floors-both-auto-major";
         var automaticMajorRight = profile is "two-positive-floors-automatic-major" or "two-positive-floors-right-minor-automatic-major"
             or "two-positive-floors-right-auto-major-translucent-bottom" or "two-positive-floors-both-auto-major"
-            or "left-automatic-right-positive-floor-automatic-major" or "signed-auto-major";
+            or "left-automatic-right-positive-floor-automatic-major" or "signed-auto-major" or "signed-left-fixed-positive-right-auto-major";
         var minorLeft = profile is "fixed-painted-right-both-minor" or "right-automatic-fixed-left-minor" or "left-automatic-minor-divisor"
             or "two-positive-floors-both-minor-painted-right";
         var minorRight = profile is "fixed-painted-right-both-minor" or "fixed-right-minor-translucent-bottom"
@@ -350,7 +362,8 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             or "left-automatic-fixed-right-minor-translucent-bottom" or "left-automatic-minor-divisor"
             or "two-positive-floors-both-minor-painted-right" or "two-positive-floors-right-minor-translucent-bottom"
             or "two-positive-floors-right-minor-automatic-major" or "two-positive-floors-right-minor-wrong-crossing"
-            or "two-positive-floors-right-minor-implicit-labels" or "signed-minor" or "right-automatic-signed-minor-divisor";
+            or "two-positive-floors-right-minor-implicit-labels" or "signed-minor" or "right-automatic-signed-minor-divisor"
+            or "signed-left-fixed-positive-right-minor-divisor";
         var painted = profile is "fixed-painted-right" or "fixed-translucent-bottom" or "right-automatic-painted"
             or "fixed-painted-right-both-minor" or "fixed-right-minor-translucent-bottom"
             or "fixed-axes-right-positive-floor-translucent-bottom" or "right-automatic-left-positive-floor"
@@ -361,7 +374,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             or "two-positive-floors-both-minor-painted-right" or "two-positive-floors-right-minor-translucent-bottom"
             or "two-positive-floors-right-auto-major-translucent-bottom" or "two-positive-floors-left-auto-major-painted-right"
             or "signed-painted-right" or "signed-translucent-bottom" or "signed-hidden-category-labels-painted-right"
-            or "right-automatic-signed-painted";
+            or "right-automatic-signed-painted" or "signed-left-fixed-positive-right-painted" or "fixed-zero-left-signed-right-painted";
         var bottom = profile.EndsWith("translucent-bottom", StringComparison.Ordinal);
         var usesLegend = painted || profile is "fixed-plain-right" or "automatic-plain";
         using var source = await SpreadsheetChartTests.AlterAsync(zip =>
@@ -373,16 +386,16 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             var left = Assert.Single(plot.Elements(Chart + "axis"), node => (string?)node.Attribute(Chart + "dimension") == "y");
             left.SetAttributeValue(Chart + "name", "left");
             if (automaticLeft) { ConfigureScale(left, "AreaScale", null, null, null, "0", minorLeft ? "3" : null); }
-            else { ConfigureScale(left, "AreaScale", signed ? "-30" : positiveLeft ? "15" : "0", "100", automaticMajorLeft ? null : "25", null, minorLeft ? "2" : null); }
+            else { ConfigureScale(left, "AreaScale", signed && !signedRightWithFixedCompanion ? "-30" : positiveLeft ? "15" : "0", "100", automaticMajorLeft ? null : "25", null, minorLeft ? "2" : null); }
             if (signed)
             {
                 var categoryAxis = Assert.Single(plot.Elements(Chart + "axis"), node => (string?)node.Attribute(Chart + "dimension") == "x");
                 var categoryScale = SpreadsheetChartTests.StyleProperties(chart, categoryAxis, "SignedCategory");
                 categoryScale.SetAttributeValue(Chart + "display-label", profile == "signed-implicit-category-labels"
                     ? null : hiddenSignedCategoryLabels ? "false" : "true");
-                if (profile is "signed-hidden-category-axis" or "left-automatic-signed-hidden-axis") { categoryScale.SetAttributeValue(Chart + "visible", "false"); }
+                if (profile is "signed-hidden-category-axis" or "left-automatic-signed-hidden-axis" or "fixed-positive-left-signed-right-hidden-category-axis") { categoryScale.SetAttributeValue(Chart + "visible", "false"); }
                 if (profile == "signed-reversed-hidden-category-labels") { categoryScale.SetAttributeValue(Chart + "reverse-direction", "true"); }
-                if (profile is "signed-wrong-crossing" or "right-automatic-signed-wrong-crossing") { categoryScale.SetAttributeValue(Chart + "axis-position", "40"); }
+                if (profile is "signed-wrong-crossing" or "right-automatic-signed-wrong-crossing" or "signed-left-fixed-positive-right-wrong-crossing") { categoryScale.SetAttributeValue(Chart + "axis-position", "40"); }
             }
             if (profile is "right-automatic-left-floor-crossing" or "two-positive-floors-wrong-crossing" or "two-positive-floors-right-minor-wrong-crossing")
             {
@@ -398,7 +411,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             }
             else
             {
-                ConfigureScale(right, "LineScale", signed ? "-600" : positiveRight || profile.EndsWith("right-floor", StringComparison.Ordinal) ? "200" : "0",
+                ConfigureScale(right, "LineScale", signed && !signedLeftWithFixedCompanion ? "-600" : positiveRight || profile.EndsWith("right-floor", StringComparison.Ordinal) ? "200" : "0",
                     "1000", automaticMajorRight ? null : "250", usesLegend || positiveRight || signed ? "end" : null, minorRight ? "4" : null);
             }
             var series = plot.Elements(Chart + "series").ToArray();
@@ -543,8 +556,9 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 }
                 else
                 {
-                    var expectedMinimum = signed ? (j == 0 ? "-30" : "-600")
-                        : j == 0 ? (positiveLeft ? "15" : "0") : (positiveRight ? "200" : "0");
+                    var expectedMinimum = j == 0
+                        ? signed && !signedRightWithFixedCompanion ? "-30" : positiveLeft ? "15" : "0"
+                        : signed && !signedLeftWithFixedCompanion ? "-600" : positiveRight ? "200" : "0";
                     Assert.Equal(expectedMinimum, (string?)scale.Element(C + "min")?.Attribute("val"));
                     Assert.Equal(j == 0 ? "100" : "1000", (string?)scale.Element(C + "max")?.Attribute("val"));
                     var expectedMajor = j == 0 ? (automaticMajorLeft ? null : "25") : (automaticMajorRight ? null : "250");
