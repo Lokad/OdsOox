@@ -3,30 +3,30 @@
 These observations concern the pinned Windows LibreOffice 26.8.2.2 studies, not universal behavior
 of office applications or fresh qualification of the current build. Original ODF sources and
 independent expectations remain authoritative.
-The fixture [index](README.md) describes current intent and commands.
+The fixture [index](README.md) describes current intent and commands. Each result applies to its stated inputs, editors and evidence level.
 
 ## Spreadsheet observations
 
 | Area | Recorded reference differences and evidence limits |
 | --- | --- |
 | Numbers | The explicit currency glyph and ISO unit differ from the reference label; maximum decimals, scientific notation and quoted literals also differ. Native stored values/units remain separate from display evidence. |
-| Diagonal borders | Native fixed directions and real direction edits survive in Excel and Calc. Source inheritance, row/column defaults, valid whitespace and medium-line import differ. Conditional paint is one native group: partial flags can erase or recolor another line. Complete converter groups retain policy; Calc renders the qualified native rules. Excel's `DisplayFormat` reports them correctly, but its PDF export can retain fixed diagonals. Calc resaves an explicit black outer edge as automatic color. Source conditional row defaults and geometry also differ. Base-format edits do not rebind compiled groups; no universal editing or pixel parity follows. |
+| Diagonal borders | Native fixed directions and real direction edits survive in Excel and Calc. Source inheritance, row/column defaults, valid whitespace and medium-line import differ. Conditional paint is one native group: partial flags can erase or recolor another line. Complete converter groups retain policy; Calc renders the qualified native rules. Excel's `DisplayFormat` reports them correctly, but its PDF export can retain fixed diagonals. Calc resaves an explicit black outer edge as automatic color. Source conditional row defaults and geometry also differ. Base-format edits do not rebind compiled groups. |
 | Formulas | The reference changes a Boolean cache type, computes an absent cache and represents forced recalculation differently. A repeated-formula probe imports only the first occurrence; the native path repeats all authored formulas/caches. |
-| Primitive shapes | Native labels retain authored run formatting; source graphic/paragraph style imports can disagree. Closed native extents differ by 0.01 mm in Calc's API. Physical rounded-corner guides retain their radius after resizing in Excel; Calc misinterprets the guide's units and flattens it on resave. Stored geometry, actual editor observations and raw PDFs remain separate evidence. |
+| Primitive shapes | Native labels retain authored run formatting; source graphic/paragraph style imports can disagree. Closed native extents differ by 0.01 mm in Calc's API. Physical rounded-corner guides retain their radius after resizing in Excel; Calc misinterprets the guide's units and flattens it on resave. |
 | Circles | Excel ignores original center/radius attributes but reads the converted bounds. Bounding-box equivalents have identical Excel shape vectors and label placement before/after resizing; cell-font rendering and shape-type identities differ. Calc changes some sizes by 0.01 mm, enforces a minimum zero-object size and drops negative native anchors. Editor resizing can clamp negative positions. |
-| Drawing extents | SDK 3.5.1 applies an Excel-specific Int32 limit to drawing extents. Published-XSD drawing parts and actual Excel reads/saves accept larger values, retaining their exact XML. The raw SDK failures remain; API dimensions have Single precision. This does not establish large-object rendering behavior. |
+| Drawing extents | SDK 3.5.1 applies an Excel-specific Int32 limit to drawing extents. Published-XSD drawing parts and actual Excel reads/saves accept larger values, retaining their exact XML. The SDK failures remain. API dimensions have Single precision. Large-object rendering was untested. |
 | Paths | Converted cubic/quadratic/smooth contours match independent native controls in Excel before/after resizing. A missing post-close restart can make a compound contour invisible despite readable nodes. Calc rebases source contours and changes bounds/anchors on export. Same/reversed closed boundaries retain interior holes in source/native Calc renders; page positions still differ. Native viewport dimensions use a separate 32-bit range; exact integer reduction preserves larger source coordinate systems. |
 | Duration formulas | Calc wraps `TIME` to a clock and rejects negative totals, contrary to ODF's unbounded duration definition. Native arithmetic retains duration fields; Excel agrees with independent numeric, text, logical and error intent. Calc imports native empty text as blank. Repeated source cells/rows are lost or shifted. |
-| Clock hours | Native Excel HOUR rounds fractional seconds and rejects negative serials. QUOTIENT avoids its approximate INT floor; explicit ISO fields avoid losing clock precision in whole-day subtraction. Converted original/edited results agree in Excel. Calc changes close-boundary values, empty text and error identity, accepts different text extensions and fails nested LET bindings. Raw source imports and editor saves remain separate evidence. |
+| Clock hours | Native Excel HOUR rounds fractional seconds and rejects negative serials. QUOTIENT avoids its approximate INT floor; explicit ISO fields avoid losing clock precision in whole-day subtraction. Converted original/edited results agree in Excel. Calc changes close-boundary values, empty text and error identity, accepts different text extensions and fails nested LET bindings. |
 | Clock minutes/seconds | MINUTE selects ODF's shared rounded-second rule, rather than its conflicting floor alternative; SECOND wraps to 0–59. Converted values and operand edits agree in Excel. Its ROUND and comparisons can move a value below a half tie upward; exact doubling with integer quotients avoids this. Calc retains approximate-quotient, empty-text, error and nested-LET differences. |
-| Gregorian DATE | Excel agrees with 147 original/edited typed calculations and 13 name, nesting, repeat and year-window controls. Calc's native import treats empty text as blank, changes literal #REF! inside LET to #NAME?, and fails nested LET. Its source imports differ on two-digit years in the main fixture while isolated default/declared-window controls agree; optional out-of-domain argument behavior also differs. Native Gregorian serials and unchanged caches have independent intents; no universal editor or visual parity follows. |
+| Gregorian DATE | Excel agrees with 147 original/edited typed calculations and 13 name, nesting, repeat and year-window controls. Calc's native import treats empty text as blank, changes literal #REF! inside LET to #NAME?, and fails nested LET. Its source imports differ on two-digit years in the main fixture while isolated default/declared-window controls agree; optional out-of-domain argument behavior also differs. Native Gregorian serials and unchanged caches have independent intents. |
 | Matching | Excel requires array context for typed criteria masks and rejects a computed scalar MATCH vector; native single-cell array bindings and conditional one-cell selection retain exact results. The original and edited targets agree with independent typed intent in Excel. Calc can treat logical scalars as both numeric and logical; the native predicate combines those tests as a Boolean. Calc displays some selected logical results as numeric 1 and imports explicit empty text as blank. Those reference differences remain. |
 | Hyperlinks | Numeric/formula links, titles and some rich linked text are omitted. Fragment/relative URI spellings also differ; representation changes require resolved-target checks before being called loss. |
 | Printing | Inherited master/default margins and automatic first-page behavior differ. Custom paper attributes pass the published XSD but fail SDK checks and are ignored by Excel; loss permission remains required. |
 | Manual page breaks | Native positions and bounded add/clear edits survive in both editors; fitting can suppress them in print. Calc resaves vertical scope at row 65,536; Excel's cell-based add operation creates partial breaks limited to the print area. Source named styles, after-breaks and horizontal-break imports differ. Excel consumes the declared manual prefix; an absent/zero `manualBreakCount` loses breaks, while the optional total count is redundant. Excel retains 1,024 breaks on either axis; 1,025 prevents opening. SDK count bounds are lower (1,022 rows / 1,023 columns), contrary to the published XSD count type and observed Excel behavior. |
-| Views | Export retains only the last source view; native import/reexport retains the first native view and drops future preview zoom. Single-view controls recover active/frozen/scroll state, not universal UI fidelity. |
-| Configuration | Source and actual target imports retain five document display flags and automatic/manual calculation. Manual operand edits retain cache 99 until explicit calculation yields 18; automatic edits yield 18. On initial automatic import the source recalculates to 14 while the target retains 99, despite its full-recalculation requests. This establishes edit-policy behavior, not load-cache or Excel UI parity. |
-| RDF inventory | DOCX reexport of the actual target retains all five source statements and live bindings under renamed custom-XML parts. XLSX reexport drops the data parts and leaves a dangling relationship, failing validation. Source exports contain no linked source-inventory store. These outcomes do not establish general editor or visual parity. |
+| Views | Export retains only the last source view; native import/reexport retains the first native view and drops future preview zoom. Single-view controls recover active/frozen/scroll state. |
+| Configuration | Source and actual target imports retain five document display flags and automatic/manual calculation. Manual operand edits retain cache 99 until explicit calculation yields 18; automatic edits yield 18. On initial automatic import the source recalculates to 14 while the target retains 99, despite its full-recalculation requests. |
+| RDF inventory | DOCX reexport of the actual target retains all five source statements and live bindings under renamed custom-XML parts. XLSX reexport drops the data parts and leaves a dangling relationship, failing validation. Source exports contain no linked source-inventory store. |
 | Printed stories | Named rich-span formatting, area/gap reservation and native reexport margins/scaling differ. A renderer prints an escape prefix despite valid retained ST_Xstring spelling. |
 | Pictures | The reference cannot import a valid percent-escaped-space member IRI. A compatible source variant changes that IRI, not output normalization. Native reexport rewrites names/alternative metadata, rounds geometry and rewrites resources. |
 | Notes | Source export loses an inline annotation. Native reexport changes empty authors/boxes and emits duplicate VML identities. Stored note boxes and comment-at-end printing disagree with rendered sizes/pages. |
@@ -57,7 +57,7 @@ and accents above survive native saves. Writer reports native dots as DOT, rathe
 DISK enum; adding its DISK property renders correctly but loses marks on DOCX save.
 Mark sizes and page spacing differ. Original ODT imports misapply marks to Latin,
 lose disc marks or miss inheritance. Clearing emphasis reproduces the corresponding unmarked
-page within each editor; this does not establish source/target or cross-editor pixel equality.
+page within each editor.
 
 Word and pinned Writer retain native small caps, normal resets and unchanged stored case through
 real formatting edits. Equivalent resolved declarations match native glyphs, fonts and unmasked
@@ -74,14 +74,13 @@ needed even without printed parent paragraphs. Writer can ignore an authored unp
 conversion retains that declared value. Appending a paragraph to an unstyled source heading can
 lose its outline role, separately from the retained native heading counter.
 The source importer also gives those unstyled headings 18-point bold text; native conversion
-retains the declared 11-point paragraph default. The observed labels/text agree without pixel parity.
+retains the declared 11-point paragraph default. The labels and text agree.
 
 Word and pinned Writer ignore ODF 1.4 named list-label formats and fall back to legacy labels.
 Converter-native templates retain reordered/repeated counters, literal labels and outlines in both
 editors, including an appended heading. Word resaves can renumber a level but rewrite only the first
 current-level placeholder; actual reopen loses the repeated value. Writer exports can duplicate
-level overrides and use SDK-invalid justification. Original text survives these observed exports;
-package validity, current rendering and save/reopen label retention remain separate results.
+level overrides and use SDK-invalid justification. Original text survives these exports.
 
 Text opacity uses Word's text-fill extension and compatibility mode 14; Word's implicit mode 12
 ignores the fill despite schema validity. Word stores its alpha as transparency, opposite the
@@ -191,18 +190,16 @@ Autospace controls retain both native boundary flags. Writer import ignores off 
 equivalent Boolean spellings; the off glyph/raster mismatch remains. An explicit-layout on control
 has exact glyph origins/fonts/sizes and unmasked 96 dpi pixels. Empty source child styles reset to
 on; an explicit inherited-value equivalent restores off on source import and produces identical
-converter bytes. These limits do not establish general script shaping or Word editing parity.
+converter bytes.
 
 Next-paragraph style links survive native import and six actual paragraph-break insertions,
 including cycles, self-links, named-child defaults and contextual-spacing identities. Pinned Writer
-source import instead resets the authored links to self, even without display names or cycles;
-the source/native disagreement remains. This does not establish behavior in other editors.
+source import resets the authored links to self, even without display names or cycles.
 
 Layout-setting controls retain printer-dependent/device-independent selection, paragraph/table
 spacing, half/full-width space balancing and top-gutter policy on source/native import in both
 states. Low-resolution source layout imports as high-resolution device-independent DOCX layout;
-conversion requires loss permission for that distinction. These are property checks, without
-printer-device or rendered-layout equality claims.
+conversion requires loss permission for that distinction. These checks cover imported properties.
 
 Custom-tab controls retain alignment, leaders, replacement/reset sets and translated positions.
 Three explicit-layout equivalents have identical embedded fonts, glyph origins/sizes and unmasked
@@ -210,8 +207,8 @@ Three explicit-layout equivalents have identical embedded fonts, glyph origins/s
 Raw source import ignores a default custom stop and the ODF 1.4 origin attribute; equivalent
 explicit stops/legacy configuration restore agreement without changing converter bytes. A separate
 named-child import also resets inherited stops. Reference export loses comma alignment under en-US,
-and an indent-relative automatic grid can shift after the last custom stop. These differences remain
-visible; arbitrary delimiters, zero/shifted automatic grids and general editor behavior are unqualified.
+and an indent-relative automatic grid can shift after the last custom stop. Arbitrary delimiters
+and zero or shifted automatic grids remain unqualified.
 
 East Asian paragraph controls retain strict/normal line-breaking and hanging/simple punctuation
 policies. Pinned Writer ignores native `kinsoku` off requests and reverses `overflowPunct`, including
@@ -241,8 +238,7 @@ agree. Explicit-height automatic placement uses a converter-chosen baseline; sou
 remain. Writer clamps heights above 100% and its export simplifies named custom positions/heights;
 the converter instead retains authored explicit sizes. Note cursor properties report inherited
 baseline/subscript, while displayed markers can use a separate note style. Writer drops physical
-shifts on native note references; cursor readback alone does not prove marker appearance.
-These checks do not establish general editor parity.
+shifts on native note references. Cursor properties and rendered markers can differ.
 
 Note-style controls resolve reference/citation roles and existing body formatting independently.
 Writer applies insertion defaults to unstyled existing notes and substitutes built-in 10 pt styles
@@ -259,7 +255,7 @@ constants as blanks, and the calcext compatibility encoding as text. Actual XLSX
 explicit recalculation to expose error values, and lose some saved display caches. Recalculation
 recovers six codes but changes the constant `#REF!` to `#NAME?`. The target's unchanged `t="e"`
 values and formula caches pass independent native checks; these reference mismatches remain.
-Typed text/error operand edits agree across all three imports. No editor/visual parity follows.
+Typed text and error operand edits agree across all three imports.
 
 Collapsed-table border controls distinguish source width priority from native style weights,
 including asymmetric merges, repeats, nesting and resets. Pinned Writer can choose a narrower
@@ -269,8 +265,7 @@ component checks use separate content anchors without qualifying the failed full
 native edge edits preserve the intended line on the isolated three-point double-border control.
 Word 16.0.20527.20196 renders equal one-point source/target double strokes, but its three-point
 source import rounds differently. Isolated controls retain text and embedded fonts in both
-readers; exact glyph positions and unmasked page pixels differ. These observations qualify
-neither full round trips nor general visual parity.
+readers. Exact glyph positions and unmasked page pixels differ.
 
 Gutter controls retain width, binding edge and physical margins independently. Word requires an
 explicit unequal-column count: omitting it can lose a column and add a page while keeping text and
@@ -278,8 +273,7 @@ schema validity. Native Word controls with equal physical margins render identic
 without gutters, including headers. Writer shifts native headers under top gutters and ignores
 the standard ODF gutter attribute; its legacy import handles expanded margins but mishandles
 the equivalent shorthand. Default-page-layout imports also differ. Native gutter edits retain
-width and body margins; subsequent resizing of fixed unequal columns need not preserve source
-weight ratios. These component checks do not qualify full source round trips or general editing.
+width and body margins. Resizing fixed unequal columns can change source weight ratios.
 
 Worksheet column direction remains independent of cell addresses, formulas, merges and text
 reading order. Pinned Calc and Excel import explicit table modes but can ignore named table parents
@@ -287,24 +281,22 @@ or `page` inheritance; explicit equivalent controls distinguish those import los
 mapping. Native RTL layouts retain saved panes and mirror picture positions without flipping image
 payloads. Source/native column metrics, source print pagination and source view retention can differ.
 Calc cannot load the complex picture source control (interaction error 264976); the smaller original
-picture control loads and exposes its physical positions. Neither native picture import nor matching
-column order proves full rendering parity. Standalone Calc exports omit the embedded viewport in
-both LTR and RTL controls, leaving embedded rendering unqualified.
+picture control loads and exposes its physical positions. Standalone Calc exports omit the
+embedded viewport in both LTR and RTL controls.
 
 Automatic underline thickness grows with the current font, and font-color underlines follow actual
 text-color edits. A fixed-color native counterexample matches the original pixels but diverges after
 the font color changes. Calc can drop a named source character style; an explicit automatic style
 restores the tested appearance. Cell-font edits retain native rich-text overrides, while selected-text
-edits change those runs. Full font, raw re-export SDK and source/native raster differences remain
-separate from the underline checks; these controls do not establish general editor or rendering parity.
+edits change those runs. Font, SDK and source/native raster differences remain.
 
 SVG-only and dual SVG/raster native bindings load as vectors in pinned Calc/Writer. Diagnostic
 alternatives with visibly different content distinguish active SVG from raster selection; these
 are dispatch controls, not equivalent fallbacks. Calc's minimal source import prefers SVG despite
 raster-first author order; Writer respects that minimal control, but also changes selection in the
 larger source fixture. Both source importers lose repeated drawing occurrences. Native targets
-retain the authored selection and all repeats. Original raster/vector payloads, SDK validity and
-rendered vector paths are checked separately; general SVG, Excel and pixel parity remain unqualified.
+retain the authored selection and all repeats. The checks cover payload bytes, SDK validity
+and rendered vector paths in the two editors.
 
 Producer theme palettes retain their names and twelve RGB roles in Calc and Writer, including the
 producer's black default for an omitted color value. A palette-only counterexample changes the live
@@ -330,8 +322,7 @@ mc:Ignorable or XML-schema imports is recorded separately; production packages a
 The wildcard grid's original and edited values agree in pinned Calc's ODS source and Excel
 16.0/build 20527's converter target. Calc cannot evaluate the target REGEXTEST expressions;
 active wildcards require a [REGEXTEST-capable consumer](https://support.microsoft.com/en-us/excel/functions/regextest-function).
-Saved caches remain authored values until an editor recalculates. This is calculation evidence,
-without rendering or package-equality claims.
+Saved caches remain authored values until an editor recalculates.
 
 Writer and Word retain the two declared font-embedding policies in all four combinations and
 after independent policy edits. Their raw exports retain the original text and native policy

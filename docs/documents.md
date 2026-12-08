@@ -322,61 +322,57 @@ Breaks, whitespace, formatting and hidden marks stay editable.
 
 ### Links and bookmarks
 
-- **Links.** Keep labels, formatting, whitespace, tooltips, frames and supported on-request,
-  new and replace behavior. Relative links leaving the package rebase without opening targets.
-  Word's Hyperlink style carries opaque color and single underline for ordinary Writer Internet
-  Link body links. Explicit paint stays local. Tooltips over 260 characters and frames over 255 warn
-  and are omitted.
-- **Bookmarks.** Points and ranges support forward links, overlaps and cross-paragraph ranges
-  in one story. Safe unique ASCII names up to 40 characters survive. Other names are replaced and
-  internal links updated. External deep links need the new name. Self-links target document start.
-  Duplicate or unbalanced IDs fail.
-- **Label fallback.** Unmapped package/object/heading fragments, XML-ID/RDF semantics, named
-  anchors, automatic activation and visited styles keep labels with permission.
+| Feature | Mapping and limits |
+| --- | --- |
+| Links | Keep labels, formatting, whitespace, tooltips, frames and supported on-request, new and replace behavior. Relative links leaving the package rebase without opening targets. Word's Hyperlink style carries opaque color and single underline on ordinary Writer Internet Link body links. Explicit paint stays local. Tooltips over 260 characters and frames over 255 warn and are omitted. |
+| Bookmarks | Points and ranges support forward links, overlaps and cross-paragraph ranges within one story. Safe unique ASCII names up to 40 characters survive. Other names are replaced and internal links updated. External deep links need the new name. Self-links target document start. Duplicate or unbalanced IDs fail. |
+| Label fallback | Unmapped package/object/heading fragments, XML-ID/RDF semantics, named anchors, automatic activation and visited styles keep labels with permission. |
 
 ## Lists, headings and tables
 
 ### Lists
 
-Nine levels keep starts, restarts, headers, continuations, multi-paragraph items, implicit
-ancestors and explicit continuations across gaps. The first direct paragraph advances numbering.
-Named and automatic scopes retain inheritance and local font aliases. Active levels above nine
-and counter overflow fail. Extra definitions and names over 253 UTF-16 units need permission.
-Shortening preserves bindings, counters, commas and character boundaries.
+Nine levels keep starts, restarts, headers, multi-paragraph items, implicit ancestors
+and explicit continuation across gaps. The first direct paragraph advances numbering.
+Named and automatic scopes keep inheritance and local font aliases. Active levels above
+nine and counter overflow fail. Extra definitions and names over 253 UTF-16 units need
+permission. Shortening preserves bindings, counters, commas and character boundaries.
 
-Decimals, repeated Latin letters (a…z, aa, bb…), Roman numerals, suppressed labels and Unicode
-bullets keep modern alignment, indents, margins, tabs, separators and fonts, or legacy minimum distance.
-Mixed-direction physical alignment and first-line offsets with reserved label space need permission.
-`NoNumberingShowFollowBy` keeps empty-label separators. `TabAtLeftIndentForParagraphsInList=true`
-enables hanging indent and the list stop. Writer-skipped stops used in Word mode 15 and tabs
-between inner/list stops with the indent stop off need permission. Authored tabs survive.
+Decimals, repeated Latin letters (a…z, aa, bb…), Roman numerals, suppressed labels
+and Unicode bullets keep modern alignment, indents, margins, tabs, separators and
+fonts or legacy minimum distance. Mixed-direction physical alignment and first-line
+offsets with reserved label space need permission.
 
-| Format | Mapping and limits |
+| Setting | Mapping and limits |
 | --- | --- |
-| `number:num-list-format` | Literals and reordered/repeated placeholders. `style:num-list-format-name` overrides legacy affixes and display level. Declaring part wins. Suppressed counters and references above the current level contribute no number. Numeric bullet placeholders and literal percent-digit sequences need permission. |
+| `NoNumberingShowFollowBy` | Keeps empty-label separators. |
+| `TabAtLeftIndentForParagraphsInList=true` | Enables hanging indent and the list stop. Writer-skipped stops in Word mode 15 and tabs between inner/list stops with the indent stop off need permission. Authored tabs survive. |
+| `number:num-list-format` | Literals and reordered or repeated placeholders. `style:num-list-format-name` overrides legacy affixes and display level. Declaring part wins. Suppressed counters and references above the current level contribute no number. Numeric bullet placeholders and literal percent-digit sequences need permission. |
 | `loext:num-list-format` | `%1%`–`%9%` replaces affixes. Suppression keeps inferred outer affixes and drops ancestor literals through the next percent sign. Missing levels warn and stay literal. Trailing suppressed references, conflicting names and inline bullet formats need permission. Named format or bullet wins. Word can drop repeated current-level placeholders. |
 
-Literals can replace missing ancestors while the current counter stays live. Word can
-truncate patterns after 31 UTF-16 positions (one per placeholder), treat references above
-nine literally or drop line feeds. Such patterns and `UnbreakableNumberings=false` for
-breakable bound labels need permission. Writer can wrap without the flag.
+Literals can replace missing ancestors while the current counter stays live. Word
+can truncate after 31 UTF-16 positions (one per placeholder), treat references
+above nine literally or drop line feeds. These cases and breakable bound labels
+(`UnbreakableNumberings=false`) need permission. Writer can wrap by default.
 
-Affixed and supplementary-plane bullets use constant templates. Sized embedded PNG/JPEG bullets
-stay editable with permission. Other images, synchronized letters (aa, ab, …), cross-level
-consecutive counters, item overrides, numbered paragraphs, bullet sizes other than 100% and
-percent affixes need permission. Item text survives.
+Affixed and supplementary-plane bullets use constant templates. Sized embedded
+PNG/JPEG bullets stay editable with permission. Other images, synchronized letters
+(aa, ab, …), cross-level consecutive counters, item overrides, numbered paragraphs,
+bullet sizes other than 100% and percent affixes need permission. Item text survives.
 
 ### Headings
 
-Levels 1–9 share outline and heading-style counters. With `UseOldNumbering=true` or omission
-in Writer, missing ancestors display start minus one and first headings use start. Otherwise
-missing ancestors consume initial values. Higher headings reset lower levels. Suppression
-preserves the count. Restarts use the specified value or zero. Nested headings leave list counts intact.
+Levels 1–9 share outline and heading-style counters. When Writer omits
+`UseOldNumbering` or sets it to `true`, missing ancestors display start minus one
+and first headings use start. Otherwise missing ancestors consume initial values. Higher headings
+reset lower levels. Suppression preserves counts. Restarts use the specified value
+or zero. Nested headings leave list counts intact.
 
-Defaults keep outline metadata while existing body paragraphs suppress inherited levels.
-Unused canonical Writer 26.8 Heading 10 may retain named formatting at body-text level with
-permission. Active or inherited use and headings above nine fail. Extra definitions need permission.
-Heading IDs, conditional styles and broader heading references are outside the profile.
+Defaults keep outline metadata while existing body paragraphs suppress inherited
+levels. Unused canonical Writer 26.8 Heading 10 may retain named formatting at
+body-text level with permission. Active or inherited use and headings above nine
+fail. Extra definitions need permission. Heading IDs, conditional styles and
+broader heading references are outside the profile.
 
 ### Tables
 
