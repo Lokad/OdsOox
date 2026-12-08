@@ -1435,6 +1435,77 @@ public sealed class SpreadsheetStyleTests
         => AssertNamedBorderAndPicture("0.74pt solid #337399", "0.74pt solid #8e4b31", "0.74pt solid #8e4b31",
             (ownerLeft, ownerRight), (childLeft, childRight), "Grouped", live);
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CalcNamedHorizontalBordersFollowTheOwnerWithLocalFills(bool paired)
+    {
+        var bottom = paired ? "0.74pt solid #8e4b31" : "none";
+        using var source = Package($$"""
+            <office:styles>
+              <style:style style:name="Default" style:family="table-cell"/>
+              <number:number-style style:name="Fixed" number:language="en" number:country="US">
+                <number:number number:decimal-places="2" number:min-integer-digits="1"/>
+              </number:number-style>
+              <number:number-style style:name="Grouped" number:language="en" number:country="US">
+                <number:number number:decimal-places="2" number:min-integer-digits="1" number:grouping="true"/>
+              </number:number-style>
+              <style:style style:name="EdgeOwner" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="Fixed">
+                <style:table-cell-properties fo:border-top="0.74pt solid #337399" fo:border-bottom="{{bottom}}" fo:border-left="none" fo:border-right="none"/>
+                <style:text-properties fo:font-family="FreeSerif" fo:font-size="17pt" fo:font-weight="bold" fo:font-style="italic"/>
+              </style:style>
+            </office:styles>
+            """, """
+            <office:automatic-styles>
+              <style:style style:name="LocalFill" style:family="table-cell" style:parent-style-name="EdgeOwner">
+                <style:table-cell-properties fo:background-color="#9cc2e5"/>
+              </style:style>
+              <style:style style:name="LocalFillAndPicture" style:family="table-cell" style:parent-style-name="EdgeOwner" style:data-style-name="Grouped">
+                <style:table-cell-properties fo:background-color="#ffc580"/>
+              </style:style>
+              <style:style style:name="Clear" style:family="table-cell" style:parent-style-name="EdgeOwner">
+                <style:table-cell-properties fo:background-color="transparent"/>
+              </style:style>
+            </office:automatic-styles>
+            """, """
+            <table:table table:name="Paint">
+              <table:table-row>
+                <table:table-cell office:value-type="float" office:value="1234.5" table:style-name="EdgeOwner"/>
+                <table:table-cell office:value-type="float" office:value="1234.5" table:style-name="LocalFill"/>
+                <table:table-cell office:value-type="float" office:value="1234.5" table:style-name="LocalFillAndPicture"/>
+                <table:table-cell office:value-type="float" office:value="1234.5" table:style-name="Clear"/>
+              </table:table-row>
+            </table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var styles = Read(zip, "xl/styles.xml");
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        var formats = cells.Select(cell => Format(styles, cell)).ToArray();
+        Assert.Equal(paired ? ["0", "0", "0", "1"] : new[] { "1", "1", "1", "1" },
+            formats.Select(f => (string?)f.Attribute("applyBorder")));
+        Assert.Equal(paired ? ["0", "0", "0", "1"] : new[] { "0", "1", "1", "1" },
+            formats.Select(f => (string?)f.Attribute("applyFont")));
+        Assert.Equal(paired ? ["0", "0", "1", "1"] : new[] { "1", "1", "1", "1" },
+            formats.Select(f => (string?)f.Attribute("applyNumberFormat")));
+        Assert.Equal("1", (string?)formats[1].Attribute("applyFill"));
+        Assert.Equal("1", (string?)formats[2].Attribute("applyFill"));
+        Assert.Equal("FF9CC2E5", FillColor(formats[1]));
+        Assert.Equal("FFFFC580", FillColor(formats[2]));
+        Assert.All(cells, cell => Assert.Equal("1234.5", cell.Element(Main + "v")?.Value));
+        Assert.Contains(paired ? "direct cell picture" : "later edits", sink.Diagnostics[0].Message);
+        Assert.Equal(0, budget.Current);
+
+        string? FillColor(XElement format) => (string?)Indexed(styles, "fills", "fill", format, "fillId")
+            .Element(Main + "patternFill")?.Element(Main + "fgColor")?.Attribute("rgb");
+    }
+
     private static async Task AssertNamedBorderAndPicture(
         string childBorder, string ownerBottom, string? childBottom, (string Left, string Right) ownerSides,
         (string Left, string Right) childSides, string localPicture, bool live)
