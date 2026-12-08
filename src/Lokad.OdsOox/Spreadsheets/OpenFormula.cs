@@ -6,6 +6,7 @@ namespace Lokad.OdsOox;
 internal readonly record struct CellFormula(string Expression, bool Recalculate, bool Array)
 {
     public bool UsesNumberCodePoints { get; init; }
+    public bool LocalReferenceArithmetic { get; init; }
     public WorksheetFormulaFeatures WorksheetFeatures { get; init; }
     public MatrixExtent? Matrix { get; init; }
 }
@@ -1172,9 +1173,21 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     && (RenderPowerTextChoice(in powerText) ?? RenderPowerTextConcatenation(in powerText)) is { } merged)
                 { converted = converted with { Expression = merged }; }
             }
+            if (calcProducer && !definition && !converted.Array && ReferenceEquals(converted.Expression, assembled)
+                && tokens.Count == 3 && tokens[1].Text is ("+" or "-" or "*" or "/"))
+            {
+                var left = IsLocalScalarReference(tokens[0]);
+                var right = IsLocalScalarReference(tokens[2]);
+                if (left && (right || tokens[2].NumericLiteral) || right && tokens[0].NumericLiteral)
+                { converted = converted with { LocalReferenceArithmetic = true }; }
+            }
             deferredPowerChoiceCharacters = 0;
             NeedsUnicodeTextPositions |= usesUnicodeTextPositions;
             return converted;
+
+            static bool IsLocalScalarReference(Token token) =>
+                token is { ScalarCell: true, AuthoredReference: true, ExplicitRange: false, ContainsAbsentWorksheet: false }
+                && !token.Text.Contains('!');
         }
 
         bool HasPowerSyntax() => hasPowerSyntax ??= source.Contains('^') || source.Contains("POWER", StringComparison.OrdinalIgnoreCase);

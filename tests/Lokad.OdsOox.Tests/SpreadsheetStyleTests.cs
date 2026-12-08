@@ -1045,6 +1045,79 @@ public sealed class SpreadsheetStyleTests
         Assert.Equal(0, budget.Current);
     }
 
+    [Fact]
+    public async Task CalcGeneralLocalArithmeticKeepsNamedWesternFont()
+    {
+        const string font = """
+            <style:text-properties fo:font-family="FreeSerif" fo:font-size="17pt" fo:font-weight="bold" fo:font-style="italic"/>
+            """;
+        using var source = Package($$"""
+            <office:styles>
+              <style:style style:name="Default" style:family="table-cell"/>
+              <number:number-style style:name="Fixed" number:language="en" number:country="US">
+                <number:number number:decimal-places="2" number:min-integer-digits="1"/>
+              </number:number-style>
+              <style:style style:name="Owner" style:family="table-cell" style:parent-style-name="Default">{{font}}</style:style>
+            </office:styles>
+            """, """
+            <office:automatic-styles>
+              <style:style style:name="LocalAppearance" style:family="table-cell" style:parent-style-name="Owner">
+                <style:table-cell-properties fo:background-color="#e9a598" style:text-align-source="fix"/>
+                <style:paragraph-properties fo:text-align="center"/>
+              </style:style>
+              <style:style style:name="LocalSize" style:family="table-cell" style:parent-style-name="Owner">
+                <style:text-properties fo:font-size="17pt"/>
+              </style:style>
+              <style:style style:name="LocalPicture" style:family="table-cell" style:parent-style-name="Owner" style:data-style-name="Fixed"/>
+            </office:automatic-styles>
+            """, """
+            <table:table table:name="Computed">
+              <table:table-row>
+                <table:table-cell office:value-type="float" office:value="12"/>
+                <table:table-cell table:style-name="Owner" table:formula="of:=[.A1]/10" office:value-type="float" office:value="1.2"/>
+                <table:table-cell table:style-name="Owner" table:formula="of:=24/[.A1]" office:value-type="float" office:value="2"/>
+                <table:table-cell table:style-name="LocalAppearance" table:formula="of:=[.A1]+[.A1]" office:value-type="float" office:value="24"/>
+                <table:table-cell table:style-name="Owner" table:formula="of:=[.A1]" office:value-type="float" office:value="12"/>
+                <table:table-cell table:style-name="Owner" table:formula="of:=SUM([.A1];1)" office:value-type="float" office:value="13"/>
+                <table:table-cell table:style-name="LocalSize" table:formula="of:=[.A1]*2" office:value-type="float" office:value="24"/>
+                <table:table-cell table:style-name="LocalPicture" table:formula="of:=[.A1]-3" office:value-type="float" office:value="9"/>
+                <table:table-cell table:style-name="Owner" table:formula="of:=[Other.A1]+3" office:value-type="float" office:value="10"/>
+                <table:table-cell table:style-name="Owner" table:formula="of:=IF([.A1]&gt;0;[.A1];&quot;hold&quot;)" office:value-type="float" office:value="12"/>
+                <table:table-cell table:style-name="Owner" table:formula="of:=[.A1]-3" office:value-type="float" office:value="9"/>
+              </table:table-row>
+            </table:table>
+            <table:table table:name="Other">
+              <table:table-row><table:table-cell office:value-type="float" office:value="7"/></table:table-row>
+            </table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = Read(zip, "xl/styles.xml");
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        var formats = cells.Skip(1).Select(c => Format(styles, c)).ToArray();
+        Assert.Equal(new[] { "0", "0", "0", "1", "1", "1", "1", "1", "1", "0" },
+            formats.Select(format => (string?)format.Attribute("applyFont")));
+        foreach (var index in new[] { 0, 1, 2, 9 })
+        {
+            var format = formats[index];
+            var owner = Indexed(styles, "cellStyleXfs", "xf", format, "xfId");
+            Assert.Equal((string?)owner.Attribute("fontId"), (string?)format.Attribute("fontId"));
+            Assert.Equal("0", (string?)format.Attribute("numFmtId"));
+        }
+        var filled = Indexed(styles, "fills", "fill", formats[2], "fillId");
+        Assert.Equal("FFE9A598", (string?)filled.Descendants(Main + "fgColor").Single().Attribute("rgb"));
+        Assert.Equal("center", (string?)formats[2].Element(Main + "alignment")?.Attribute("horizontal"));
+        Assert.Equal("A1/10", cells[1].Element(Main + "f")?.Value);
+        Assert.Equal("1.2", cells[1].Element(Main + "v")?.Value);
+        Assert.Equal("A1+A1", cells[3].Element(Main + "f")?.Value);
+    }
+
     [Theory]
     [InlineData(false, "[$-409]0.00")]
     [InlineData(true, "[$-409]#,##0.00")]

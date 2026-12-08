@@ -530,12 +530,15 @@ internal sealed class SpreadsheetStyles : IDisposable
         return CompleteFont(binding.Declared.Font.Latin) ? UseNamedFont(basis, format) : format;
     }
 
-    public int ExplicitNamedNumberFont(CellStyleReference style, int format, CellKind kind)
+    public int ExplicitNamedNumberFont(CellStyleReference style, int format, CellKind kind, bool arithmeticFormula)
     {
         var binding = bindings.Values[style.Id];
         if (binding is not { NamedNumberFont: not NamedNumberFont.None, NamedBase: { } basis }) { return format; }
         var number = formats.Values[format].NumberFormat;
         var declared = binding.Declared.Font;
+        if (arithmeticFormula && (number is not null || declared.HasScriptProfiles
+            || binding.NamedNumberFont is not (NamedNumberFont.Direct or NamedNumberFont.LocalAppearance)))
+        { return format; }
         if (binding.NamedNumberFont == NamedNumberFont.LocalPicture)
         {
             // The child owns the picture. Only the complete Western font follows the named style.
