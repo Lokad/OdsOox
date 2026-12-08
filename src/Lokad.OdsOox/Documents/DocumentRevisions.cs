@@ -1185,6 +1185,9 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         var hasNestedRange = false;
         var innerRanges = 0;
         var grandchildren = 0;
+        var firstDeepParent = -1;
+        var deepParent = -1;
+        var closingDeepBranch = false;
         var plainBeforeFirstInner = false;
         var hasSpanSinceBookmark = false;
         var hasClosedRange = false;
@@ -1233,12 +1236,19 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                     {
                         if (nestedRange is not null)
                         {
-                            // A deeper branch needs a single outer and middle range with plain margins and separators.
+                            // A deep branch is one chain of containers with siblings at its innermost level.
                             if (hasClosedRange || innerRanges != 1 || !plainBeforeFirstInner || !text || hasSpanSinceBookmark
-                                || grandchild is not null)
+                                || closingDeepBranch)
                             { return false; }
+                            if (grandchild is not null)
+                            {
+                                // Consecutive source-order IDs let the closing markers match the chain without a stack.
+                                if (grandchildren != 1 || bookmark.Id - 1 != grandchild.Id) { return false; }
+                                deepParent = grandchild.Id;
+                                if (firstDeepParent < 0) { firstDeepParent = deepParent; }
+                            }
+                            else if (grandchildren < minimumGrandchildren) { grandchildren++; }
                             grandchild = bookmark;
-                            if (grandchildren < minimumGrandchildren) { grandchildren++; }
                         }
                         else if (range is not null)
                         {
@@ -1273,6 +1283,13 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         {
                             if (grandchild != bookmark) { return false; }
                             grandchild = null;
+                        }
+                        else if (deepParent >= 0)
+                        {
+                            if (bookmark.Id != deepParent || grandchildren < minimumGrandchildren || hasSpanSinceBookmark)
+                            { return false; }
+                            closingDeepBranch = true;
+                            deepParent = deepParent == firstDeepParent ? -1 : deepParent - 1;
                         }
                         else if (nestedRange is not null)
                         {

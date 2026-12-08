@@ -2487,6 +2487,82 @@ public sealed class DocumentDeletionTests
         });
     }
 
+    [Theory]
+    [InlineData("footnote", "1", 3, "separated", true)]
+    [InlineData("endnote", "i", 64, "separated", true)]
+    [InlineData("footnote", "1", 3, "touching", false)]
+    [InlineData("endnote", "i", 4, "crossing-parents", false)]
+    [InlineData("footnote", "1", 4, "styled-deep-margin", false)]
+    [InlineData("footnote", "1", 4, "branch-after", false)]
+    [InlineData("endnote", "i", 4, "one-leaf", false)]
+    public async Task StandaloneNoteDeletionRetainsADeepChainWithSeparatedBookmarkSiblings(
+        string kind, string citation, int depth, string profile, bool qualifies)
+    {
+        const string firstText = "scarlet leaf";
+        const string secondText = "azure leaf";
+        var first = BookmarkRange("First", "<text:span text:style-name='Red'>scarlet</text:span> leaf");
+        var second = BookmarkRange("Second", "<text:span text:style-name='Blue'>azure</text:span> leaf");
+        var gap = profile == "touching" ? "" : " between ";
+        var markup = profile == "one-leaf" ? first : first + gap + second;
+        var text = profile == "one-leaf" ? firstText : firstText + gap + secondText;
+        var enclosingText = new string[depth];
+        for (var level = depth - 1; level >= 0; level--)
+        {
+            var name = "Container" + level;
+            var prefix = "Start of " + name + ". ";
+            var suffix = " End of " + name + ".";
+            if (level == 1 && profile == "branch-after")
+            {
+                markup += " fork " + BookmarkRange("Side", "nearby");
+                text += " fork nearby";
+            }
+            text = prefix + text + suffix;
+            enclosingText[level] = text;
+            var leading = level == depth - 1 && profile == "styled-deep-margin"
+                ? $"<text:span text:style-name='Green'>{prefix}</text:span>" : prefix;
+            var endName = profile == "crossing-parents" ? level switch
+            {
+                2 => "Container3",
+                3 => "Container2",
+                _ => name
+            } : name;
+            markup = $"<text:bookmark-start text:name='{name}'/>{leading}{markup}{suffix}<text:bookmark-end text:name='{endName}'/>";
+        }
+        var expectedText = "Cut " + text + " end.";
+        var historical = "<text:p>Cut " + markup + " end.</text:p>";
+        if (!qualifies)
+        {
+            using var strict = StandaloneNoteBookmarkSource(kind, citation, SpacedDeletionAnchor, historical);
+            await AssertStandaloneNoteBookmarkRefusal(strict);
+        }
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var source = StandaloneNoteBookmarkSource(kind, citation, SpacedDeletionAnchor, historical);
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(source,
+            qualifies ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var note = Read(zip, "word/" + kind + "s.xml");
+            AssertStandaloneNoteDeletionText(note, expectedText);
+            if (!qualifies)
+            {
+                var count = depth + (profile == "one-leaf" ? 1 : profile == "branch-after" ? 3 : 2);
+                AssertStandaloneNoteBookmarkOmission(note, sink, 2 * count);
+                return;
+            }
+            Assert.Empty(sink.Diagnostics);
+            var deletion = Assert.Single(note.Descendants(W + "del"));
+            var marks = deletion.Elements().Where(x => x.Name == W + "bookmarkStart" || x.Name == W + "bookmarkEnd").ToArray();
+            Assert.Equal(2 * (depth + 2), marks.Length);
+            Assert.Equal(depth + 2, marks.Where(x => x.Name == W + "bookmarkStart").Select(NoteDeletionBookmarkId).Distinct().Count());
+            for (var level = 0; level < depth; level++)
+            {
+                AssertNoteDeletionBookmarkRange(marks[level], marks[^(level + 1)], "Container" + level, enclosingText[level]);
+            }
+            AssertNoteDeletionBookmarkRange(marks[depth], marks[depth + 1], "First", firstText);
+            AssertNoteDeletionBookmarkRange(marks[depth + 2], marks[depth + 3], "Second", secondText);
+        });
+    }
+
     private static string NoteDeletionBookmarkId(XElement element) => Assert.IsType<XAttribute>(element.Attribute(W + "id")).Value;
 
     private static void AssertNoteDeletionBookmarkRange(XElement start, XElement end, string name, string text)
