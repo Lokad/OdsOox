@@ -2118,6 +2118,9 @@ public sealed class TemporalValidationTests
     [InlineData("-is-between([.C5],[$Other.$B$1])", "between", true, true, "0")]
     [InlineData("-is-between([$Other.$B$1],[.E5])", "between", false, false, "NA()")]
     [InlineData("-is-not-between([.E5],[$Other.$B$1])", "notBetween", false, true, "NA()")]
+    [InlineData("-is-not-between([.C5],[$Other.$B$1])", "notBetween", false, true, "NA()")]
+    [InlineData("-is-not-between([$Other.$B$1],[.C5])", "notBetween", false, false, "NA()")]
+    [InlineData("-is-not-between([$Other.$B$1],[.E5])", "notBetween", false, false, "NA()")]
     [InlineData("-is-not-between([$Other.$B$1],[.C5])", "notBetween", true, false, "1")]
     public async Task Native1904MixedDateSingletonKeepsIndependentNamesBesideAGroup(string source,
         string operation, bool allowBlank, bool relativeFirst, string blankValue)
@@ -2143,8 +2146,25 @@ public sealed class TemporalValidationTests
         const string fixedBound = "_OdsOox.ValidationRange1";
         var guard = $"IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4))),{blankValue},";
         var upper = relativeFirst ? fixedBound : live;
-        Assert.Equal(guard + (relativeFirst ? live : fixedBound) + ")", native[0].Element(ns + "formula1")?.Value);
-        Assert.Equal(allowBlank ? guard + upper + ")" : upper, native[0].Element(ns + "formula2")?.Value);
+        if (!allowBlank && operation == "notBetween")
+        {
+            var book = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml");
+            var names = book.Descendants(ns + "definedName")
+                .ToDictionary(name => (string)name.Attribute("name")!, name => name.Value, StringComparer.Ordinal);
+            Assert.Equal(fixedBound, names["_OO.SF1"]);
+            Assert.Equal("\"R[\"&_OO.SDR1&\"]C[\"&_OO.SDC1&\"]\"", names["_OO.SA1"]);
+            var lowerFormula = native[0].Element(ns + "formula1")?.Value;
+            Assert.StartsWith(guard, lowerFormula, StringComparison.Ordinal);
+            Assert.Contains("MIN(IFERROR(0+INDIRECT(_OO.SA1,0),0),IFERROR(0+_OO.SF1,0))",
+                lowerFormula, StringComparison.Ordinal);
+            Assert.Contains("MAX(IFERROR(0+INDIRECT(_OO.SA1,0),0),IFERROR(0+_OO.SF1,0))",
+                native[0].Element(ns + "formula2")?.Value, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Equal(guard + (relativeFirst ? live : fixedBound) + ")", native[0].Element(ns + "formula1")?.Value);
+            Assert.Equal(allowBlank ? guard + upper + ")" : upper, native[0].Element(ns + "formula2")?.Value);
+        }
         Assert.StartsWith("IF(ISBLANK(INDEX(INDIRECT(ADDRESS(ROW(),COLUMN(),4)),1,1)),NA(),IF(ISREF(_OO.MB1)",
             native[1].Element(ns + "formula1")?.Value, StringComparison.Ordinal);
     }

@@ -1638,9 +1638,11 @@ in that profile. A blank-denied 1904 single cell or single-column group can
 pair a fixed foreign cell with an earlier-row bound. Both operators track
 copies, axis inserts and renames using the authored sheet for relative geometry.
 A declaration that needs different tracking can leave singletons and 1904
-earlier-row bounds on ordinary mapping. Excel can accept in-range values in
-adjacent 1904 `notBetween` rules with reversed bounds. Default-calendar 0, 59,
-60 and 61 stay numeric.
+earlier-row bounds on ordinary mapping. A blank-denied 1904 `notBetween`
+singleton with a fixed foreign cell sorts adjacent live bounds in either
+authored order. Other adjacent 1904 `notBetween` profiles can accept in-range
+values in Excel when their bounds reverse. Default-calendar 0, 59, 60 and 61
+stay numeric.
 
 Absolute local singleton DATE and TIME comparisons keep the blank flag through
 cross-sheet copies and reopen. With blanks denied, a failing computed DATE

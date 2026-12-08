@@ -18,6 +18,7 @@ internal sealed record ValidationCondition(string Type, string Operator, Validat
     public bool UseCallerDate1904BlankGuard { get; init; }
     public bool UseGroupedDate1904BlankGuard { get; init; }
     public bool UseRecipientDate1904 { get; init; }
+    public bool UseSortedAdjacentForeignDate1904 { get; init; }
     public bool UseDefaultForeignRecipientDate { get; init; }
     public bool UseForeignRecipientTime { get; init; }
     public bool UseDefaultDateAbsolutePairBlankGuard { get; init; }
@@ -348,6 +349,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             GroupedTemporalOrigin = groupedOrigin,
             MixedAxisTimeOrigin = mixedAxisOrigin,
             UseRecipientDate1904 = recipientDate,
+            UseSortedAdjacentForeignDate1904 = date1904 && calcA1 && foreignGroup && op == "notBetween",
             UseDefaultForeignRecipientDate = defaultForeignRecipientDate,
             UseForeignRecipientTime = foreignRecipientTime,
             UseDefaultDateAbsolutePairBlankGuard = defaultDate && absoluteLower && absoluteUpper,

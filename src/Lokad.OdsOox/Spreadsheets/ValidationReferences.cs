@@ -429,7 +429,8 @@ internal sealed partial class SpreadsheetValidations
 
         var grouped = binding.FirstRow != binding.LastRow;
         var adjacent = local.Offset.Column is -1 or 1;
-        var nativeNeighbor = date && !earlierDate && adjacent && formulas.Date1904;
+        var adjacentDate1904 = date && !earlierDate && adjacent && formulas.Date1904;
+        var nativeNeighbor = adjacentDate1904 && (grouped || !condition.UseSortedAdjacentForeignDate1904);
         if (!grouped && (time || !formulas.Date1904 && hasUntrackedDefaultDateInterval)) { return null; }
         // Calc can rebase an earlier-row interval differently after a copy
         // when live singleton rules are added to the same workbook.
@@ -442,11 +443,11 @@ internal sealed partial class SpreadsheetValidations
             : ref (time ? ref (wide ? ref wideForeignRecipientTimeCount : ref foreignRecipientTimeCount)
             : ref (defaultSingleton ? ref defaultSingletonRecipientDateCount
                 : ref (!adjacent ? ref (grouped ? ref wideRecipientDateCount : ref wide1904SingletonRecipientDateCount)
-                    : ref (!nativeNeighbor ? ref defaultAdjacentRecipientDateCount
+                    : ref (!adjacentDate1904 ? ref defaultAdjacentRecipientDateCount
                         : ref (grouped ? ref groupedRecipientDateCount : ref singletonRecipientDateCount))))));
         var id = (count + 1).ToString(CultureInfo.InvariantCulture);
         var names = earlierDate ? "_OO.E" : time ? (wide ? "_OO.J" : "_OO.H") : defaultSingleton ? "_OO.K"
-            : !adjacent ? (grouped ? "_OO.W" : "_OO.L") : !nativeNeighbor ? "_OO.V" : grouped ? "_OO.M" : "_OO.S";
+            : !adjacent ? (grouped ? "_OO.W" : "_OO.L") : !adjacentDate1904 ? "_OO.V" : grouped ? "_OO.M" : "_OO.S";
         var target = names + "B" + id;
         var rowDelta = names + "DR" + id;
         var columnDelta = names + "DC" + id;
