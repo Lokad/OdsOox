@@ -764,6 +764,32 @@ public sealed class DocumentDeletionTests
         });
     }
 
+    [Fact]
+    public async Task EarlierCellInsertionKeepsExplicitSpacesInsidePlainDeletedText()
+    {
+        const string deleted = """
+            <text:p><text:span text:style-name="Old">first </text:span>left <text:s text:c="2"/>right</text:p>
+            """;
+        const string named = """
+            <office:styles>
+              <style:style style:name="Old" style:family="text"><style:text-properties fo:color="#284ab0"/></style:style>
+            </office:styles>
+            """;
+        using var source = Package(Content(EarlierInsertionCellBody, StackedDeletion(deleted), null), "", named);
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(source), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var deletion = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "del"));
+            Assert.Equal("Alice", Assert.Single(deletion.Ancestors(W + "ins")).Attribute(W + "author")?.Value);
+            var payload = deletion.Descendants(W + "delText").ToArray();
+            Assert.Equal("first left   right", string.Concat(payload.Select(part => part.Value)));
+            Assert.NotNull(payload[0].Parent?.Element(W + "rPr")?.Element(W + "rStyle"));
+            Assert.All(payload[1..], part => Assert.Null(part.Parent?.Element(W + "rPr")?.Element(W + "rStyle")));
+            Assert.All(payload.Where(part => part.Value.StartsWith(' ') || part.Value.EndsWith(' ')),
+                part => Assert.Equal("preserve", part.Attribute(XNamespace.Xml + "space")?.Value));
+        });
+    }
+
     [Theory]
     [InlineData("<text:tab/>first<text:span text:style-name='Old'>last</text:span>")]
     [InlineData("<text:span text:style-name='Old'>first</text:span>middle<text:line-break/>")]

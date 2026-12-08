@@ -1205,9 +1205,9 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             }
             else if (reader.NodeType == XmlNodeType.Element)
             {
-                if (!plainSegmentHasText || !reader.IsEmptyElement
-                    || !(xml.Is(OdfPackage.Text, "tab") || xml.Is(OdfPackage.Text, "line-break"))
-                    || xml.FirstUnsupportedAttribute() is not null)
+                if (!plainSegmentHasText || !(IsInlineSpace(xml) || reader.IsEmptyElement
+                    && (xml.Is(OdfPackage.Text, "tab") || xml.Is(OdfPackage.Text, "line-break"))
+                    && xml.FirstUnsupportedAttribute() is null))
                 { return InlineDeletionSupport.None; }
                 hasPlainControl = needsPlainTextAfterControl = true;
                 plainSegmentHasText = false;
