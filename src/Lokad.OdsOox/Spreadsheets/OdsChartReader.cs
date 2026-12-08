@@ -1564,11 +1564,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 standaloneStack: stackedLocalAreaByColumns);
         }
         var independentAreaLineFixedMinor = worksheetAreaLine && HasIndependentAreaLineFixedMinor(yAxis?.Style, secondaryYAxis?.Style);
+        var independentAreaLinePositiveFloor = worksheetAreaLine && HasIndependentAreaLinePositiveFloor(yAxis?.Style, secondaryYAxis?.Style);
         var qualifiedWorksheetAreaLine = worksheetAreaLine && lineSeriesStart is { } firstWorksheetLine
             && SupportsAreaLineSeriesLayout(firstWorksheetLine) && HasAreaLineBindings()
-            && (!independentAreaLineFixedMinor || HasZeroAreaLineCrossing(xAxis?.Style));
+            && (!(independentAreaLineFixedMinor || independentAreaLinePositiveFloor) || HasZeroAreaLineCrossing(xAxis?.Style));
         var qualifiedIndependentAreaLineLegend = qualifiedWorksheetAreaLine && grouping == ChartGrouping.Standard && secondarySeriesStart == 1
-            && (independentAreaLineFixedMinor
+            && (independentAreaLineFixedMinor || independentAreaLinePositiveFloor
                 || (HasFixedAreaLineValueScale(yAxis?.Style) || SupportsAutomaticAreaLineValueScale(yAxis?.Style))
                     && (HasFixedAreaLineValueScale(secondaryYAxis?.Style) || SupportsAutomaticAreaLineValueScale(secondaryYAxis?.Style)))
             && HasZeroAreaLineCrossing(xAxis?.Style) && HasZeroAreaLineCrossing(yAxis?.Style)
@@ -1762,7 +1763,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             context.Unsupported("A chart minor interval divisor is replaced by the equivalent fixed minor spacing. Changing the major spacing in the target can change the original minor-to-major ratio.");
         }
-        if (positiveFloorLocalAreaLine)
+        if (positiveFloorLocalAreaLine || independentAreaLinePositiveFloor && yAxis?.Style?.Scale.Minimum > 0)
         {
             // Calc expresses its zero-crossing mode as ODF axis-position="0", even when zero is outside the visible range.
             primaryX = primaryX with { Crossing = NormalizeZeroCrossing(primaryX.Crossing) };
@@ -1858,6 +1859,18 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             Visible: not false, Reversed: not true
         } && scale.Minimum < scale.Maximum;
 
+        static bool HasIndependentAreaLinePositiveFloor(ChartStyle? primary, ChartStyle? secondary) =>
+            primary is { ShowLabels: true } && secondary is { ShowLabels: true, Crossing.Kind: ChartCrossingKind.Maximum }
+            && HasZeroAreaLineCrossing(primary)
+            && (HasPositiveFixedFloor(primary) && SupportsFloorCompanion(secondary)
+                || HasPositiveFixedFloor(secondary) && SupportsFloorCompanion(primary));
+
+        static bool HasPositiveFixedFloor(ChartStyle style) => style.Scale.Minimum > 0
+            && style.Ticks.MajorInterval is > 0 && HasNonnegativeAreaLineValueScale(style);
+
+        static bool SupportsFloorCompanion(ChartStyle style) =>
+            HasFixedAreaLineValueScale(style) || SupportsAutomaticAreaLineValueScale(style);
+
         static bool HasIndependentAreaLineFixedMinor(ChartStyle? primary, ChartStyle? secondary) =>
             secondary is { Crossing.Kind: ChartCrossingKind.Maximum }
             && HasZeroAreaLineCrossing(primary)
@@ -1878,7 +1891,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if (secondaryStyleName is not null && (styles is null || !styles.TryGetValue(secondaryStyleName, out secondary)))
             { return false; }
             if (HasFixedAreaLineValueScale(primary) && HasFixedAreaLineValueScale(secondary)
-                || HasIndependentAreaLineFixedMinor(primary, secondary))
+                || HasIndependentAreaLineFixedMinor(primary, secondary)
+                || HasIndependentAreaLinePositiveFloor(primary, secondary) && HasZeroAreaLineCrossing(xAxis?.Style))
             { return true; }
             return SupportsAutomaticOrFixedAreaLineValueScale(primary) && SupportsAutomaticOrFixedAreaLineValueScale(secondary)
                 && primary?.Crossing is null or { Kind: ChartCrossingKind.Automatic } or { Kind: ChartCrossingKind.Value, Value: 0 }
