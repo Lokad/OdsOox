@@ -628,6 +628,16 @@ public sealed class DocumentKeepLinesTests
         => AssertDirectNamedWidowOwnership(attachChild, writerProfile: true, ownerCount: 2,
             trailing: -120, hanging: null, contextualUse, ownerLine);
 
+    [Theory]
+    [InlineData(true, "authored")]
+    [InlineData(true, "automatic")]
+    [InlineData(true, "next")]
+    [InlineData(true, "unrelated")]
+    [InlineData(false, "authored")]
+    public Task DirectNamedWidowChildPreservesMinimumLineOwnership(bool attachChild, string contextualUse)
+        => AssertDirectNamedWidowOwnership(attachChild, writerProfile: true, ownerCount: 2,
+            trailing: -120, hanging: null, contextualUse, ownerLine: "minimum");
+
     private static async Task AssertDirectNamedWidowOwnership(bool attachChild, bool writerProfile, int ownerCount,
         int? trailing, (int Left, int FirstLine)? hanging, string? contextualUse, string ownerLine = "18pt")
     {
@@ -638,10 +648,12 @@ public sealed class DocumentKeepLinesTests
         var context = contextualUse is null ? "" : """ style:contextual-spacing="true" """;
         var next = contextualUse == "next" ? """ style:next-style-name="LocalIndent" """ : "";
         var peerContextual = contextualUse == "unrelated" ? context : "";
+        var ownerLineAttribute = ownerLine == "minimum"
+            ? """style:line-height-at-least="28pt" """ : $"""fo:line-height="{ownerLine}" """;
         var styles = $"""
             <style:style style:name="Base" style:family="paragraph"/>
             <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="Base">
-              <style:paragraph-properties fo:keep-with-next="always" fo:orphans="{ownerCount}" fo:widows="{ownerCount}" fo:line-height="{ownerLine}"/>
+              <style:paragraph-properties fo:keep-with-next="always" fo:orphans="{ownerCount}" fo:widows="{ownerCount}" {ownerLineAttribute}/>
               <style:text-properties fo:font-size="19pt"/>
             </style:style>
             <style:style style:name="Used" style:family="paragraph" style:parent-style-name="Owner">
@@ -697,17 +709,20 @@ public sealed class DocumentKeepLinesTests
         var recipient = Paragraph(document, "inherits");
         var live = attachChild && writerProfile && ownerCount is 0 or 2 && trailing != 0
             && (hanging is not { } group || group.FirstLine >= -group.Left)
-            && contextualUse is not ("automatic" or "next") && ownerLine is "18pt" or "125%";
+            && contextualUse is not ("automatic" or "next") && ownerLine is "18pt" or "125%" or "minimum";
         var ownerWidow = ownerCount == 2 ? "1" : "0";
         Assert.Equal(live ? null : ownerWidow, Value(child, "widowControl"));
         Assert.Equal(live ? null : ownerWidow, Value(deep, "widowControl"));
         Assert.Equal(live ? null : ownerWidow, Value(recipient, "widowControl"));
         Assert.Equal(ownerWidow, Value(Style(definitions, "Owner"), "widowControl"));
-        if (ownerLine == "125%")
+        if (ownerLine is "125%" or "minimum")
         {
-            Assert.Equal("300", Line(Style(definitions, "Owner")));
-            Assert.Equal(live ? null : "300", Line(child));
-            if (attachChild) { Assert.Equal(live ? null : "300", Line(Paragraph(document, "first"))); }
+            var ownerSpacing = ownerLine == "minimum" ? "560" : "300";
+            Assert.Equal(ownerSpacing, Line(Style(definitions, "Owner")));
+            Assert.Equal(ownerLine == "minimum" ? "atLeast" : "auto",
+                (string?)Style(definitions, "Owner").Descendants(W + "spacing").Single().Attribute(W + "lineRule"));
+            Assert.Equal(live ? null : ownerSpacing, Line(child));
+            if (attachChild) { Assert.Equal(live ? null : ownerSpacing, Line(Paragraph(document, "first"))); }
             Assert.Equal("192", Line(Style(definitions, "LocalIndent")) ?? Line(deep));
         }
         Assert.Equal(Id(deep), Value(recipient, "pStyle"));

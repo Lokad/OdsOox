@@ -829,7 +829,7 @@ internal sealed class TextStyles : IDisposable
                             HasCompetingLeading: false } line } layout } patch
             }
             || !(line.Rule == WordLineSpacingRule.Exact
-                || line is { Rule: WordLineSpacingRule.Auto, RoundedPercent: > 100 }
+                || (line is { Rule: WordLineSpacingRule.Auto, RoundedPercent: > 100 } or { Rule: WordLineSpacingRule.AtLeast })
                     && child.Patch.Paragraph is { Right: not (null or 0), FirstLine: null })
             || layout.Orphans != layout.Widows
             || LookupNamed(true, root) is not { Parent: null, Patch: var basis } || basis != WordStyleFormat.Empty
@@ -866,7 +866,7 @@ internal sealed class TextStyles : IDisposable
     }
 
     private static bool RequiresAuthoredWidowContext(TextStyleDefinition child, WordLineSpacing? ownerLine)
-        => child.Patch.Paragraph.FirstLine is < 0 || ownerLine is { Rule: WordLineSpacingRule.Auto };
+        => child.Patch.Paragraph.FirstLine is < 0 || ownerLine is { Rule: WordLineSpacingRule.Auto or WordLineSpacingRule.AtLeast };
 
     public void PrepareWidowContextualGroups()
     {

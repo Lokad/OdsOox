@@ -277,7 +277,7 @@ orphan counts of zero or two. The child can own a nonzero signed trailing indent
 hanging offset within a positive leading indent. Qualified descendants retain local geometry,
 size and widow overrides. With contextual spacing, the hanging-indent path uses the authored
 styles directly on affected paragraphs. A child with a signed trailing indent also supports an
-ancestor line height above 100%. The ancestor owns that ratio, Western size and widow control,
+ancestor minimum line height or a ratio above 100%. The ancestor owns its line spacing, Western size and widow control,
 while qualified descendants keep their own ratios. This path requires any contextual paragraphs
 in the chain to use their authored styles directly.
 

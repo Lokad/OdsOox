@@ -249,7 +249,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                                 || alignment is not (NamedAlignmentUse.None or NamedAlignmentUse.AlignmentWithLocalDirection) && paragraph.HasLogicalAlignment
                                 ? null : paragraph.Direction,
                             LineSpacing = definition.InheritsNamedLine ? null
-                                : widowOwner?.Patch.Paragraph.LineSpacing is { Rule: WordLineSpacingRule.Auto }
+                                : widowOwner?.Patch.Paragraph.LineSpacing is { Rule: WordLineSpacingRule.Auto or WordLineSpacingRule.AtLeast }
                                     ? local.LineSpacing : paragraph.LineSpacing,
                             Left = useStyleIndents ? local.Left : paragraph.Left,
                             Right = useStyleIndents ? local.Right : paragraph.Right,
