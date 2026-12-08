@@ -245,11 +245,13 @@ retain current display and live Western font with loss permission.
   Western-only owner that sets a supported two-decimal picture and either opaque fill, a
   colored thin top border, or colored thin top and bottom borders. Other edges must be
   cleared. A direct automatic child can hold a different supported picture, a distinct
-  opaque fill or a whole border with the same active edges and distinct color on each,
-  or combine the local picture with either appearance. At least one such child is required.
-  Partial, equal or clear local borders, equal or clear local fills, equal pictures and
-  named descendants stay outside the scope, as do later edits that make owner and local
-  values match. Excel follows later named picture and fill edits after reopening. Calc
+  opaque fill or a whole border with the same active edges. At least one active edge color
+  must differ from the owner. The child can combine the local picture with either
+  appearance. At least one such child is required. Partial or clear local borders,
+  identical whole borders, equal or clear local fills, equal pictures and named descendants
+  stay outside the scope, as do later edits that make the whole owner and local values match.
+  Excel can merge a wholly equal direct border into its named owner. Excel follows later
+  named picture and fill edits after reopening. Calc
   materializes them on XLSX resave. Thin border color edits stay live after resaving.
   Changes to the line class, width or other edges are outside the border scope.
 - **Other font owners.** With loss permission, General numbers can follow the Western font

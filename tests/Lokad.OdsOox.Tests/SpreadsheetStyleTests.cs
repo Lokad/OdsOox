@@ -1142,9 +1142,15 @@ public sealed class SpreadsheetStyleTests
     [InlineData("0.74pt solid #b58363", true)]
     [InlineData(null, false)]
     [InlineData("none", false)]
-    [InlineData("0.74pt solid #8e4b31", false)]
+    [InlineData("0.74pt solid #8e4b31", true)]
     public Task CalcNamedThinBorderPairKeepsWholeLocalOverrides(string? childBottom, bool live)
         => AssertNamedBorderAndPicture("0.74pt solid #4c8a57", "0.74pt solid #8e4b31", childBottom, "Grouped", live);
+
+    [Theory]
+    [InlineData("0.74pt solid #b58363", true)]
+    [InlineData("0.74pt solid #8e4b31", false)]
+    public Task CalcNamedThinBorderPairCanShareTopColor(string childBottom, bool live)
+        => AssertNamedBorderAndPicture("0.74pt solid #337399", "0.74pt solid #8e4b31", childBottom, "Grouped", live);
 
     private static async Task AssertNamedBorderAndPicture(
         string childBorder, string ownerBottom, string? childBottom, string localPicture, bool live)

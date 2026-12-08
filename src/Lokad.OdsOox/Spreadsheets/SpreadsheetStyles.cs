@@ -476,11 +476,12 @@ internal sealed class SpreadsheetStyles : IDisposable
     private static bool HasAmbiguousLocalBorder(StylePatch child, StylePatch owner)
     {
         if (!HasLocalBorder(child)) { return false; }
-        if (!QualifiedNamedHorizontalBorders(child) || child.Top == owner.Top) { return true; }
-        // XLSX applies both edges as one border. A partial override would also freeze the other edge.
+        if (!QualifiedNamedHorizontalBorders(child)) { return true; }
+        // XLSX applies both edges as one format. A distinct pair can have one shared color,
+        // but a partial override would freeze the other edge and an identical format can collapse.
         var ownerHasBottom = owner.Bottom != InitialBorder.Bottom;
         var childHasBottom = child.Bottom != InitialBorder.Bottom;
-        return ownerHasBottom != childHasBottom || ownerHasBottom && child.Bottom == owner.Bottom;
+        return ownerHasBottom != childHasBottom || child.Top == owner.Top && child.Bottom == owner.Bottom;
     }
 
     private static bool IsNamedPaintChild(StylePatch child, NamedPaint ownerPaint)
