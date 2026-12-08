@@ -234,8 +234,11 @@ Partial row fonts and direct cell font overrides retain resolved formatting.
 A General number can follow a directly applied named Calc style based on empty Default that
 sets Western face, size, weight and posture. The whole cell font must match, without a competing
 row default or directly authored Asian or complex-script properties. With loss permission,
-this also works with the style's en-US `0.00` or `#,##0.00` picture, which stays fixed through
-named picture edits. An automatic child of a complete Western-only owner can instead hold
+this also works with the style's en-US `0.00` or `#,##0.00` picture. Excel follows edits to the
+named picture after reopening, while Calc keeps the saved cell picture. A direct automatic child
+can also keep the complete Western font live beside local opaque fill, fixed centered alignment
+or a colored thin top border, alone or combined. An automatic child of an owner that sets only a
+complete Western font can instead hold
 either picture with optional opaque fill, fixed centered alignment and a colored thin top border
 with the other edges cleared. Local picture, fill, alignment and border edits stay independent of
 the named font. The same local properties can accompany an eligible three-script owner with loss

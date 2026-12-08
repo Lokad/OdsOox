@@ -483,11 +483,17 @@ internal sealed class SpreadsheetStyles : IDisposable
             && parent is { NamedId: > 0, Parent: "Default" })
         {
             var owner = parent.Patch;
-            if (owner == (Empty with { Font = owner.Font }) && CompleteNamedNumberFont(owner.Font)
+            if (owner == (Empty with { Font = owner.Font, DataStyle = owner.DataStyle }) && CompleteNamedNumberFont(owner.Font)
                 && !Conditions.HasMaps(new(StyleFamily.Cell, StyleScope.Named, definition.Parent!)))
             {
                 var local = definition.Patch;
-                if (HasLocalNumberAppearance(local, Empty, !owner.Font.HasScriptProfiles))
+                if (owner.DataStyle is not null)
+                {
+                    if (!owner.Font.HasScriptProfiles && HasLocalNumberAppearance(local, Empty, combineBorderAndAppearance: true)
+                        && IsQualifiedFixedDecimal(formats.Values[format].NumberFormat))
+                    { namedNumberFont = NamedNumberFont.InheritedPicture; }
+                }
+                else if (HasLocalNumberAppearance(local, Empty, !owner.Font.HasScriptProfiles))
                 { namedNumberFont = NamedNumberFont.LocalAppearance; }
                 else if (local.DataStyle is { } picture)
                 {
@@ -557,7 +563,8 @@ internal sealed class SpreadsheetStyles : IDisposable
             }
             return generalFont;
         }
-        if (binding.NamedNumberFont != NamedNumberFont.Direct || declared.HasScriptProfiles) { return format; }
+        if (binding.NamedNumberFont is not (NamedNumberFont.Direct or NamedNumberFont.InheritedPicture)
+            || declared.HasScriptProfiles) { return format; }
         var owner = formats.Values[namedStyles[basis].Format];
         if (binding.Declared.DataStyle is null || number != owner.NumberFormat || !IsQualifiedFixedDecimal(number))
         { return format; }
@@ -1120,7 +1127,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         public bool Visiting { get; set; }
     }
 
-    private enum NamedNumberFont { None, Direct, Partial, LocalAppearance, LocalPicture }
+    private enum NamedNumberFont { None, Direct, Partial, LocalAppearance, LocalPicture, InheritedPicture }
 
     private sealed record CellBinding(StylePatch Declared, int Format, int? NamedBase, StyleKey? Conditional, NamedNumberFont NamedNumberFont);
 

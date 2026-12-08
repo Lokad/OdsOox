@@ -1045,6 +1045,103 @@ public sealed class SpreadsheetStyleTests
         Assert.Equal(0, budget.Current);
     }
 
+    [Theory]
+    [InlineData(false, "[$-409]0.00")]
+    [InlineData(true, "[$-409]#,##0.00")]
+    public async Task CalcInheritedFixedDecimalKeepsLiveNamedFontWithIndependentLocalAppearance(bool grouped, string picture)
+    {
+        const string font = """
+            <style:text-properties fo:font-family="FreeSerif" fo:font-size="17pt" fo:font-weight="bold" fo:font-style="italic"/>
+            """;
+        const string fill = "fo:background-color=\"#e9a598\"";
+        const string top = """
+            fo:border-top="0.74pt solid #337399" fo:border-bottom="none" fo:border-left="none" fo:border-right="none"
+            """;
+        const string center = """<style:paragraph-properties fo:text-align="center"/>""";
+        const string fixedAlignment = """style:text-align-source="fix" """;
+        var locals = new[]
+        {
+            ("Combo", fill + " " + top + " " + fixedAlignment, center, ""),
+            ("Fill", fill, "", ""),
+            ("Border", top, "", ""),
+            ("Center", fixedAlignment, center, ""),
+            ("LocalFormat", fill, "", """style:data-style-name="Local" """),
+            ("DirectSize", fill, """<style:text-properties fo:font-size="17pt"/>""", ""),
+            ("Right", fixedAlignment, """<style:paragraph-properties fo:text-align="right"/>""", ""),
+        };
+        var auto = string.Concat(locals.Select(item => $"""
+            <style:style style:name="{item.Item1}" style:family="table-cell" style:parent-style-name="Owner" {item.Item4}>
+              <style:table-cell-properties {item.Item2}/>
+              {item.Item3}
+            </style:style>
+            """));
+        var numeric = string.Concat(locals.Select(item => $"""
+            <table:table-cell table:style-name="{item.Item1}" office:value-type="float" office:value="2901.5"/>
+            """));
+        using var source = Package($$"""
+            <office:styles>
+              <style:style style:name="Default" style:family="table-cell"/>
+              <number:number-style style:name="Inherited" number:language="en" number:country="US">
+                <number:number number:decimal-places="2" number:min-integer-digits="1" number:grouping="{{(grouped ? "true" : "false")}}"/>
+              </number:number-style>
+              <number:number-style style:name="Local" number:language="en" number:country="US">
+                <number:number number:decimal-places="3" number:min-integer-digits="1"/>
+              </number:number-style>
+              <style:style style:name="Owner" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="Inherited">
+                {{font}}
+              </style:style>
+            </office:styles>
+            """, "<office:automatic-styles>" + auto + "</office:automatic-styles>", $$"""
+            <table:table table:name="InheritedPicture">
+              <table:table-row>
+                {{numeric}}
+                <table:table-cell table:style-name="Combo" office:value-type="float" office:value="290.15" table:formula="of:=[.A1]/10"/>
+              </table:table-row>
+            </table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        using var strictOutput = new MemoryStream();
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var refusal = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, strictOutput, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, refusal.Failure);
+        var strictDiagnostic = Assert.Single(strict.Diagnostics);
+        Assert.Contains("number picture do not update", strictDiagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal("A1", strictDiagnostic.Cell);
+
+        source.Position = 0;
+        using var output = new MemoryStream();
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        Assert.Equal("A1", Assert.Single(lossy.Diagnostics).Cell);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = Read(zip, "xl/styles.xml");
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        var formats = cells.Select(cell => Format(styles, cell)).ToArray();
+        Assert.Equal(new[] { "0", "0", "0", "0", "1", "1", "1", "1" },
+            formats.Select(format => (string?)format.Attribute("applyFont")));
+        var pictures = styles.Descendants(Main + "numFmt").ToDictionary(n => (string)n.Attribute("numFmtId")!);
+        foreach (var format in formats.Take(4))
+        {
+            var owner = Indexed(styles, "cellStyleXfs", "xf", format, "xfId");
+            Assert.Equal((string?)owner.Attribute("fontId"), (string?)format.Attribute("fontId"));
+            Assert.Equal((string?)owner.Attribute("numFmtId"), (string?)format.Attribute("numFmtId"));
+            Assert.Equal("1", (string?)format.Attribute("applyNumberFormat"));
+            Assert.Equal(picture, (string?)pictures[(string)format.Attribute("numFmtId")!].Attribute("formatCode"));
+        }
+        var combo = formats[0];
+        var comboFill = Indexed(styles, "fills", "fill", combo, "fillId");
+        var comboBorder = Indexed(styles, "borders", "border", combo, "borderId");
+        Assert.Equal("FFE9A598", (string?)comboFill.Descendants(Main + "fgColor").Single().Attribute("rgb"));
+        Assert.Equal("FF337399", (string?)comboBorder.Element(Main + "top")?.Element(Main + "color")?.Attribute("rgb"));
+        Assert.Equal("center", (string?)combo.Element(Main + "alignment")?.Attribute("horizontal"));
+        Assert.Equal("[$-409]0.000", (string?)pictures[(string)formats[4].Attribute("numFmtId")!].Attribute("formatCode"));
+        Assert.Equal("2901.5", cells[0].Element(Main + "v")?.Value);
+        Assert.Equal("A1/10", cells[7].Element(Main + "f")?.Value);
+    }
+
     [Fact]
     public async Task CalcSplitScriptOwnerWithLocalFixedDecimalsKeepsWesternEditsWithLossPermission()
     {
