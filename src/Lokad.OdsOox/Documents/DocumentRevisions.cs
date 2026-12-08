@@ -1179,7 +1179,6 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         var depth = reader.Depth;
         DocumentBookmark? range = null;
         DocumentBookmark? active = null;
-        const int maximumLeafRanges = 3;
         var hasNestedRange = false;
         var hasDeepBranch = false;
         var sawInnerRange = false;
@@ -1262,7 +1261,6 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         if (ReferenceEquals(active, range))
                         {
                             if (!hasMultipleSpans && blankAfterSpan
-                                || bookmark.DeletedChildRanges > maximumLeafRanges && !hasDeepBranch
                                 || (bookmark.DeletedChildRanges > 1 || hasDeepBranch) && hasSpanSinceBookmark)
                             { return false; }
                             requiresOneEdge = !hasMultipleSpans && (plainBeforeSpan || plainAfterSpan);

@@ -726,9 +726,9 @@ separated named text-only spans. Repeated styles follow the same edits. Disjoint
 nonblank plain deleted text between them and beyond at least one edge. Each can enclose one strictly
 nested range if nonblank plain deleted text remains at both edges.
 One outer range can enclose separated leaves, nested branches, or both. The same
-mixture can occur inside a branch. A leaf-only group under the outer range holds two
-or three. A single-child chain inside a branch must lead to separated siblings.
-Enclosing ranges need nonblank plain deleted text at both edges and between siblings.
+mixture can occur inside a branch. A single-child chain inside a branch must lead to
+separated siblings. Enclosing ranges need nonblank plain deleted text at both edges
+and between siblings.
 A sole edge range can include plain text around one named span if nonblank plain deleted text
 remains beyond the opposite edge. Acceptance removes the ranges. Rejection restores them.
 

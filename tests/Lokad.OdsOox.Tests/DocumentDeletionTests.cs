@@ -2281,7 +2281,7 @@ public sealed class DocumentDeletionTests
     [InlineData("footnote", "1", "third-sibling", true)]
     [InlineData("endnote", "i", "third-named-sibling", true)]
     [InlineData("footnote", "1", "touching-third", false)]
-    [InlineData("footnote", "1", "fourth-sibling", false)]
+    [InlineData("footnote", "1", "fourth-sibling", true)]
     [InlineData("endnote", "i", "deeper-third", false)]
     [InlineData("endnote", "i", "preceding-range", false)]
     public async Task StandaloneDeletionInASurvivingNoteRetainsTwoSeparatedInnerBookmarks(
@@ -2334,20 +2334,21 @@ public sealed class DocumentDeletionTests
             AssertStandaloneNoteDeletionText(note, expectedText);
             if (!qualifies)
             {
-                var count = profile switch { "fourth-sibling" or "deeper-third" => 10, "touching-third" or "preceding-range" => 8, _ => 6 };
+                var count = profile switch { "deeper-third" => 10, "touching-third" or "preceding-range" => 8, _ => 6 };
                 AssertStandaloneNoteBookmarkOmission(note, sink, count);
                 return;
             }
             Assert.Empty(sink.Diagnostics);
             var deletion = Assert.Single(note.Descendants(W + "del"));
             var marks = deletion.Elements().Where(x => x.Name == W + "bookmarkStart" || x.Name == W + "bookmarkEnd").ToArray();
-            var rangeCount = thirdText.Length == 0 ? 3 : 4;
+            var rangeCount = fourth.Length != 0 ? 5 : thirdText.Length == 0 ? 3 : 4;
             Assert.Equal(2 * rangeCount, marks.Length);
             Assert.Equal(rangeCount, marks.Where(x => x.Name == W + "bookmarkStart").Select(NoteDeletionBookmarkId).Distinct().Count());
             AssertNoteDeletionBookmarkRange(marks[0], marks[^1], "Outer", outerText);
             AssertNoteDeletionBookmarkRange(marks[1], marks[2], "First", firstText);
             AssertNoteDeletionBookmarkRange(marks[3], marks[4], "Second", secondText);
-            if (rangeCount == 4) { AssertNoteDeletionBookmarkRange(marks[5], marks[6], "Third", thirdText); }
+            if (rangeCount >= 4) { AssertNoteDeletionBookmarkRange(marks[5], marks[6], "Third", thirdText); }
+            if (rangeCount == 5) { AssertNoteDeletionBookmarkRange(marks[7], marks[8], "Fourth", "fourth"); }
         });
 
         static string Span(string owner, string text) => $"<text:span text:style-name='{owner}'>{text}</text:span>";
@@ -2454,15 +2455,27 @@ public sealed class DocumentDeletionTests
     }
 
     [Fact]
-    public async Task StandaloneNoteDeletionRetainsManySeparatedGrandchildBookmarks()
+    public Task StandaloneNoteDeletionRetainsManySeparatedGrandchildBookmarks()
+        => AssertStandaloneNoteDeletionRetainsManySeparatedBookmarks(nested: true);
+
+    [Fact]
+    public Task StandaloneNoteDeletionRetainsManySeparatedChildBookmarks()
+        => AssertStandaloneNoteDeletionRetainsManySeparatedBookmarks(nested: false);
+
+    private static async Task AssertStandaloneNoteDeletionRetainsManySeparatedBookmarks(bool nested)
     {
         const int children = 64;
         var childIds = Enumerable.Range(1, children).Select(index => "Child" + index).ToArray();
         var childText = childIds.Select(name => "Text for " + name).ToArray();
         var childrenMarkup = childIds.Zip(childText, (name, value) => BookmarkRange(name, value));
-        var middleText = "inside " + string.Join(" between ", childText) + " close";
+        var middleText = string.Join(" between ", childText);
+        var middleMarkup = string.Join(" between ", childrenMarkup);
+        if (nested)
+        {
+            middleText = "inside " + middleText + " close";
+            middleMarkup = BookmarkRange("Middle", "inside " + middleMarkup + " close");
+        }
         var outerText = "prefix " + middleText + " suffix";
-        var middleMarkup = BookmarkRange("Middle", "inside " + string.Join(" between ", childrenMarkup) + " close");
         var historical = "<text:p>Cut " + BookmarkRange("Outer", "prefix " + middleMarkup + " suffix") + " end.</text:p>";
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         using var source = StandaloneNoteBookmarkSource("footnote", "1", SpacedDeletionAnchor, historical);
@@ -2475,13 +2488,14 @@ public sealed class DocumentDeletionTests
             Assert.Empty(sink.Diagnostics);
             var deletion = Assert.Single(note.Descendants(W + "del"));
             var marks = deletion.Elements().Where(x => x.Name == W + "bookmarkStart" || x.Name == W + "bookmarkEnd").ToArray();
-            Assert.Equal(2 * (children + 2), marks.Length);
-            Assert.Equal(children + 2, marks.Where(x => x.Name == W + "bookmarkStart").Select(NoteDeletionBookmarkId).Distinct().Count());
+            var containers = nested ? 2 : 1;
+            Assert.Equal(2 * (children + containers), marks.Length);
+            Assert.Equal(children + containers, marks.Where(x => x.Name == W + "bookmarkStart").Select(NoteDeletionBookmarkId).Distinct().Count());
             AssertNoteDeletionBookmarkRange(marks[0], marks[^1], "Outer", outerText);
-            AssertNoteDeletionBookmarkRange(marks[1], marks[^2], "Middle", middleText);
+            if (nested) { AssertNoteDeletionBookmarkRange(marks[1], marks[^2], "Middle", middleText); }
             for (var index = 0; index < childIds.Length; index++)
             {
-                var start = 2 + 2 * index;
+                var start = containers + 2 * index;
                 AssertNoteDeletionBookmarkRange(marks[start], marks[start + 1], childIds[index], childText[index]);
             }
         });
