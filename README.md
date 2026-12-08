@@ -65,8 +65,7 @@ dotnet pack src/Lokad.OdsOox/Lokad.OdsOox.csproj -c Release --no-build --no-rest
 pwsh -File tools/verify-package.ps1
 ```
 
-Packages and symbols go to `artifacts/nuget/`. Verification checks the guides and
-symbols and runs both converters on both frameworks from an isolated installation.
+Packages and symbols go to `artifacts/nuget/`.
 
 See [delivery checks](docs/qualification.md), [reference and fidelity policy](docs/conversion-baseline.md),
 [benchmarks](docs/benchmarks.md) and [C# conventions](docs/csharp.md).

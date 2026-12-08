@@ -19,9 +19,8 @@ Character counts distinguish whitespace inclusion. Custom `vt:ui8` counts allow
 | table / draw / image / ole-object / object | `ODF Table Count` / `ODF Drawing Count` / `ODF Image Count` / `ODF OLE Object Count` / `ODF Object Count` |
 | frame / sentence / syllable / row / cell | `ODF Frame Count` / `ODF Sentence Count` / `ODF Syllable Count` / `ODF Row Count` / `ODF Cell Count` |
 
-Numeric suffixes resolve case-insensitive collisions. Overflowed counts, unknown properties,
-templates and reload links need diagnosed omission. Malformed values fail. Editors can use
-narrower ranges.
+Numeric suffixes resolve case-insensitive collisions. Overflowed counts, unknown properties
+and reload links need diagnosed omission. Malformed values fail. Editors can use narrower ranges.
 
 ## Editor save settings
 
@@ -70,6 +69,4 @@ RGB roles. Optional colors default to black. Order and hex case are immaterial. 
 identities and malformed colors fail. Incomplete palettes and other theme components need
 loss permission.
 
-Explicit fonts and colors survive. Required font and effect sections use empty typefaces
-and a placeholder-color style matrix. Theme support covers palette bindings on
-existing content.
+Explicit fonts and colors survive. Theme support covers palette bindings on existing content.

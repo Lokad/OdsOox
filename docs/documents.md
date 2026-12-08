@@ -25,6 +25,8 @@ registries need permission. In this guide, permission means using `AllowLossy`.
 | `RsidRoot`, `Rsid`, view area | Root/session IDs and four signed 64-bit zero coordinates. Zero IDs, sessions before the root, Writer run/paragraph markers and nonzero/incomplete rectangles need permission. |
 | Labels, master documents, database | Ordinary editing with `IsLabelDocument=false` and inactive `SaveGlobalDocumentLinks`. Synchronized labels and enabled `text:global` need permission. Master packages fail. Database names/commands must be empty and command type zero. `EmptyDbFieldHidesPara` is inactive without display fields. Lossy output keeps caches and paragraphs. |
 
+See [editor identity and save versions](properties.md#editor-save-settings).
+
 ### Typography, paragraphs and tables
 
 | Setting | Mapping and limits |
@@ -71,8 +73,6 @@ registries need permission. In this guide, permission means using `AllowLossy`.
 | `DoNotCaptureDrawObjsOnPage`, `DisableOffPagePositioning` | Capture inactive inline or page-anchored. Omission enables it with declared wrap influence or in LibreOffice files without configuration. Other Writer configurations default to unbounded placement. The second flag keeps free wrap-through body offsets. Capture after edits, constrained page positions, unconstrained character origins, unqualified stories and unbounded mode 15 cell anchors need permission. |
 | `BackgroundParaOverDrawings`, `SubtractFlysAnchoredAtFlys`, `PaintHellOverHeaderFooter` | True background shading uses Word paint order. False/absent over behind-text drawings needs permission. Cells receive table/row fills. Floating clipping, frames outside ordinary inline body content and behind-text drawings with active populated headers/footers need permission. |
 | `MathBaselineAlignment` | Inactive without formulas. With permission, linked and inline [equations](#equations) use Word alignment. |
-
-See [editor save settings](properties.md#editor-save-settings) for format attribution.
 
 ## Text, styles and navigation
 
