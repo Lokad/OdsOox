@@ -729,6 +729,64 @@ public sealed class DocumentKeepLinesTests
     }
 
     [Theory]
+    [InlineData(18, 0, true)]
+    [InlineData(7, 0, false)]
+    [InlineData(18, 5, false)]
+    public async Task DirectBeforeMarginCanShareNamedWidowAndIndentOwners(int before, int after, bool sharesOwner)
+    {
+        using var source = Package("""
+            <text:p text:style-name="Child">named</text:p>
+            <text:p text:style-name="Direct">local margin</text:p>
+            """, $"""
+            <style:style style:name="Direct" style:family="paragraph" style:parent-style-name="Child">
+              <style:paragraph-properties fo:margin-top="{before}pt" fo:margin-bottom="{after}pt" style:contextual-spacing="false"/>
+            </style:style>
+            """, Styles($"""
+            <style:style style:name="Base" style:family="paragraph"/>
+            <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="Base">
+              <style:paragraph-properties fo:keep-with-next="always" fo:orphans="2" fo:widows="2" fo:margin-left="12pt" fo:line-height="24pt"/>
+              <style:text-properties fo:font-size="21pt"/>
+            </style:style>
+            <style:style style:name="Trailing" style:family="paragraph" style:parent-style-name="Owner">
+              <style:paragraph-properties fo:margin-right="-6pt"/>
+            </style:style>
+            <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Trailing">
+              <style:paragraph-properties fo:keep-together="always" fo:margin-top="7pt" fo:margin-bottom="{after}pt"
+                style:contextual-spacing="false"/>
+            </style:style>
+            """));
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var definitions = Read(zip, "word/styles.xml");
+        var document = Read(zip, "word/document.xml");
+        var named = Paragraph(document, "named");
+        var direct = Paragraph(document, "local margin");
+        var child = Style(definitions, "Child");
+        Assert.Equal(Id(child), Value(named, "pStyle"));
+        Assert.Null(named.Element(W + "pPr")?.Element(W + "spacing"));
+        if (sharesOwner)
+        {
+            Assert.Equal(Id(child), Value(direct, "pStyle"));
+            var spacing = direct.Element(W + "pPr")?.Element(W + "spacing");
+            Assert.Equal(360, (int?)spacing?.Attribute(W + "before"));
+            Assert.Equal(0, (int?)spacing?.Attribute(W + "after"));
+            Assert.Null(Line(direct));
+            Assert.Null(Indent(direct));
+            Assert.Null(Value(direct, "widowControl"));
+            Assert.Null(Size(child));
+            Assert.Equal("42", Size(Style(definitions, "Owner")));
+            Assert.Equal("480", Line(Style(definitions, "Owner")));
+            Assert.Equal(-120, (int?)Indent(Style(definitions, "Trailing"))?.Attribute(W + "right"));
+            Assert.Empty(direct.Descendants(W + "sz"));
+        }
+        else
+        {
+            Assert.Equal(Id(Style(definitions, "Direct")), Value(direct, "pStyle"));
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task SharedContextualSiblingsKeepIndependentWidowAndIndentOwners(bool includeContextualReset)

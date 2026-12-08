@@ -955,6 +955,20 @@ internal sealed class TextStyles : IDisposable
         => definition is not null && common is { HasShareableContextualSibling: true }
             && IsShareableContextualSibling(definition, common) && UsesAuthoredWidowContextualSpacing(common);
 
+    public TextStyleDefinition? NamedDirectBeforeMarginParent(TextStyleDefinition? definition)
+    {
+        if (definition is not { Key.Scope: TextStyleScope.ContentAutomatic, Next: null,
+                Patch.Paragraph: { Before: > 0 and { } before, After: 0, ContextualSpacing: false } }
+            || definition.Patch != WordStyleFormat.Empty with
+            { Paragraph = new() { Before = before, After = 0, ContextualSpacing = false } }
+            || FindNamed(true, definition.Parent) is not { Patch.Paragraph:
+                { KeepLines: true, Before: > 0 and { } namedBefore, After: 0, ContextualSpacing: false } } parent
+            || before == namedBefore || NamedWidowControlOwner(parent) is not { Owner: not null, UseStyleIndents: true })
+        { return null; }
+
+        return parent;
+    }
+
     public (TextStyleDefinition? Owner, bool UseStyleIndents, bool RequiresAuthoredContext) NamedWidowControlOwner(TextStyleDefinition? definition)
     {
         if (!PreserveNamedWidowControl || !hasObservedWidowControlOwner) { return default; }
