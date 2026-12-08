@@ -1255,15 +1255,19 @@ internal sealed partial class OpenFormula
     {
         if (call.Name != "COUNTIFS" || call.Arguments.Count != 4 || !IsCalcWorksheetFormula()
             || call.LocalizedTextNumericCriterion is not { } exact
-            || Unwrap(call.Arguments[1]) != (exact.Opening, exact.Opening + 1)
-            || tokens[exact.Opening].Text != exact.Native
-            || ReadLiveOrderedCriterion(call, 3) is not { } ordered
             || AlignedCriteriaArea(call.Arguments[0], call.Arguments[2], allowQualified: true) is not { } area
             || area.First.Row == area.Last.Row || area.First.Column == area.Last.Column || !IsWithinCriteriaAreaLimit(area))
         { return null; }
 
-        var exactRange = TokenText(call.Arguments[0]);
-        var orderedRange = TokenText(call.Arguments[2]);
+        var criterionSite = (exact.Opening, exact.Opening + 1);
+        var exactFirst = Unwrap(call.Arguments[1]) == criterionSite;
+        if ((!exactFirst && Unwrap(call.Arguments[3]) != criterionSite)
+            || tokens[exact.Opening].Text != exact.Native
+            || ReadLiveOrderedCriterion(call, exactFirst ? 3 : 1) is not { } ordered)
+        { return null; }
+
+        var exactRange = TokenText(call.Arguments[exactFirst ? 0 : 2]);
+        var orderedRange = TokenText(call.Arguments[exactFirst ? 2 : 0]);
         const string number = "_xlpm.criteria.decimal";
         var reduction = CompileMixedLiveNumericReduction(call.Name, exactRange, exactRange, number, quoted: null,
             CriteriaPresence.None, textMatch: null, orderedRange, ordered, area,
@@ -1274,10 +1278,12 @@ internal sealed partial class OpenFormula
             + $"{rows}*{columns}<={Dimension(SheetGeometry.MaxRows)})";
         var sized = $$"""IF({{shape}},{{reduction}},VALUE("range size"))""";
         var guarded = GuardCriteriaReference($"AND(ISREF({exactRange}),ISREF({orderedRange}))", sized);
-        // Check the later ordered threshold before parsing the first criterion, and keep parsing outside MAP.
+        // The ordered threshold can supply the dominant error in either order. Keep parsing outside MAP.
         var parse = CompileLocalizedTextNumber(exact.Reference);
         var excel = $"_xlfn.LET({number},{parse},IF(ISERROR({number}),{number},{guarded}))";
-        var native = NativeCall(call.Name, [exactRange, exact.Native, orderedRange, ordered.Text]);
+        var native = NativeCall(call.Name, exactFirst
+            ? [exactRange, exact.Native, orderedRange, ordered.Text]
+            : [orderedRange, ordered.Text, exactRange, exact.Native]);
         var result = $"IF({CalcRegexAvailable},{native},{excel})";
         var expression = GuardCriteriaReference($"ISREF({ordered.Reference})", $"IF(ISERROR({ordered.Input}),{ordered.Input},{result})");
         if (expression.Length > MaxFormulaLength - CriteriaExcelSaveLengthAllowance || !FitsNesting(expression)) { return null; }
