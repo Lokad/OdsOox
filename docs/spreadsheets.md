@@ -254,6 +254,13 @@ The same local properties can accompany an eligible three-script owner with loss
 Western font edits stay live. The Asian and complex-script fonts cannot follow independent named
 edits in XLSX.
 
+A complete Western-only owner can instead pair its fixed decimal picture with a colored thin
+top border and cleared side and bottom edges. A direct automatic child can hold a distinct thin
+top color with the other edges cleared, a different supported decimal picture, or both. Named
+thin top color edits stay live after resaving. Calc keeps the saved picture after XLSX resave.
+Equal local borders, explicit local clears and edits that make the named color match a local
+override are outside this scope, as are changes to the line class, width or other edges.
+
 A typed civil date can keep an independent local en-US `yyyy-mm-dd` picture and the same optional
 fill, alignment and top border while following edits to a complete Western-only named font.
 This scope covers literal dates with a local picture. Date-time values, formula results and

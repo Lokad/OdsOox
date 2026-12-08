@@ -19,6 +19,7 @@ internal sealed record CellFormat(int Font, int Fill, int Border, AlignmentSpec 
     public bool InheritNormalFont { get; init; }
     public bool InheritNamedFont { get; init; }
     public bool InheritNamedFill { get; init; }
+    public bool InheritNamedBorder { get; init; }
     public bool InheritNamedPicture { get; init; }
 }
 internal readonly record struct CellStyleReference(int Id);
@@ -433,35 +434,63 @@ internal sealed class SpreadsheetStyles : IDisposable
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (key.Family != StyleFamily.Cell || definition.Parent is not { } ancestor
-                || !definitions.TryGetValue(new(StyleFamily.Cell, StyleScope.Named, ancestor), out var parent)
-                || !IsNamedPaintOwner(parent, out var ownerPicture)) { continue; }
+                || !definitions.TryGetValue(new(StyleFamily.Cell, StyleScope.Named, ancestor), out var parent)) { continue; }
+            var ownerPaint = NamedOwnerPaint(parent, out var ownerPicture);
+            if (ownerPaint == NamedPaint.None) { continue; }
             var local = definition.Patch;
-            if (key.Scope != StyleScope.ContentAutomatic || local.Fill == "none" || local.Fill == parent.Patch.Fill
+            if (key.Scope != StyleScope.ContentAutomatic || HasAmbiguousLocalPaint(local, parent.Patch, ownerPaint)
                 || local.DataStyle is { } picture
                     && (!Numbers.TryQualifiedNamedDecimal(picture, out var grouped) || grouped == ownerPicture))
             {
-                // Both editors can merge some equal-looking or explicitly clear fills with the owner.
+                // Both editors can merge some equal-looking or explicitly cleared local paint with the owner.
                 // Keep the entire owner on the preceding path when a child requires that distinction.
                 parent.HasAmbiguousPaintChild = true;
             }
-            else if ((local.Fill is not null || local.DataStyle is not null)
-                && local == (Empty with { Fill = local.Fill, DataStyle = local.DataStyle }))
+            else if ((local.Fill is not null || local.Top is not null || local.DataStyle is not null)
+                && IsNamedPaintChild(local, ownerPaint))
             {
                 parent.HasIndependentPaintChild = true;
             }
         }
     }
 
-    private bool IsNamedPaintOwner(Definition owner, out bool grouped)
+    private NamedPaint NamedOwnerPaint(Definition owner, out bool grouped)
     {
         var patch = owner.Patch;
         grouped = false;
-        return owner is { NamedId: > 0, Parent: "Default", HasAmbiguousPaintChild: false }
-            && patch.Fill is { } fill && fill != "none" && patch.DataStyle is { } picture
-            && patch == (Empty with { Fill = fill, DataStyle = picture, Font = patch.Font })
-            && !patch.Font.HasScriptProfiles && CompleteFont(patch.Font.Latin)
-            && Numbers.TryQualifiedNamedDecimal(picture, out grouped);
+        if (owner is not { NamedId: > 0, Parent: "Default", HasAmbiguousPaintChild: false }
+            || patch.DataStyle is not { } picture || patch.Font.HasScriptProfiles || !CompleteFont(patch.Font.Latin)
+            || !Numbers.TryQualifiedNamedDecimal(picture, out grouped)) { return NamedPaint.None; }
+        var allowed = Empty with { DataStyle = picture, Font = patch.Font };
+        if (patch.Fill is { } fill && fill != "none" && patch == (allowed with { Fill = fill }))
+        { return NamedPaint.OwnerFill; }
+        return QualifiedNamedTopBorder(patch) && patch == BorderPatch(allowed, patch)
+            ? NamedPaint.OwnerBorder : NamedPaint.None;
     }
+
+    private static bool HasAmbiguousLocalPaint(StylePatch child, StylePatch owner, NamedPaint ownerPaint)
+        => ownerPaint == NamedPaint.OwnerFill
+            ? child.Fill == "none" || child.Fill == owner.Fill
+            : HasLocalBorder(child) && (!QualifiedNamedTopBorder(child) || child.Top == owner.Top);
+
+    private static bool IsNamedPaintChild(StylePatch child, NamedPaint ownerPaint)
+    {
+        var allowed = Empty with { DataStyle = child.DataStyle };
+        if (ownerPaint == NamedPaint.OwnerFill)
+        { return child == (allowed with { Fill = child.Fill }); }
+        return child == allowed || QualifiedNamedTopBorder(child) && child == BorderPatch(allowed, child);
+    }
+
+    private static bool HasLocalBorder(StylePatch patch)
+        => patch.Top is not null || patch.Left is not null || patch.Right is not null || patch.Bottom is not null
+            || patch.DiagonalUp is not null || patch.DiagonalDown is not null;
+
+    private static bool QualifiedNamedTopBorder(StylePatch patch)
+        => patch.Top is { Style: "thin", Color: not null }
+            && patch.Left == InitialBorder.Left && patch.Right == InitialBorder.Right && patch.Bottom == InitialBorder.Bottom;
+
+    private static StylePatch BorderPatch(StylePatch basis, StylePatch local)
+        => basis with { Top = local.Top, Left = local.Left, Right = local.Right, Bottom = local.Bottom };
 
     public StylePatch Layout(StyleFamily family, string? name) => Layout(family, name, out _);
     public StylePatch Layout(StyleFamily family, string? name, out RasterWatermark? watermark)
@@ -554,16 +583,18 @@ internal sealed class SpreadsheetStyles : IDisposable
         var namedPaint = NamedPaint.None;
         if (calcDefaultFontOwner is not null && conditional is null)
         {
-            if (key.Scope == StyleScope.Named && definition.HasIndependentPaintChild && IsNamedPaintOwner(definition, out _))
-            { namedPaint = NamedPaint.Qualified | NamedPaint.OwnerFill | NamedPaint.OwnerPicture; }
-            else if (key.Scope == StyleScope.ContentAutomatic && parent is { HasIndependentPaintChild: true } && IsNamedPaintOwner(parent, out _)
+            if (key.Scope == StyleScope.Named && definition.HasIndependentPaintChild
+                && NamedOwnerPaint(definition, out _) is var directPaint && directPaint != NamedPaint.None)
+            { namedPaint = NamedPaint.Qualified | directPaint | NamedPaint.OwnerPicture; }
+            else if (key.Scope == StyleScope.ContentAutomatic && parent is { HasIndependentPaintChild: true }
+                && NamedOwnerPaint(parent, out _) is var ownerPaint && ownerPaint != NamedPaint.None
                 && !Conditions.HasMaps(new(StyleFamily.Cell, StyleScope.Named, definition.Parent!)))
             {
                 var local = definition.Patch;
-                if (local == (Empty with { Fill = local.Fill, DataStyle = local.DataStyle }))
+                if (IsNamedPaintChild(local, ownerPaint))
                 {
                     namedPaint = NamedPaint.Qualified;
-                    if (local.Fill is null) { namedPaint |= NamedPaint.OwnerFill; }
+                    if (ownerPaint == NamedPaint.OwnerFill ? local.Fill is null : !HasLocalBorder(local)) { namedPaint |= ownerPaint; }
                     if (local.DataStyle is null) { namedPaint |= NamedPaint.OwnerPicture; }
                 }
             }
@@ -616,7 +647,12 @@ internal sealed class SpreadsheetStyles : IDisposable
                     context.Unsupported("The named cell number picture follows the editable style in Excel, but Calc saves it as a direct cell picture and later named picture edits do not update the cell.");
                     reportedNamedPaintPictureInheritance = true;
                 }
-                return InternFormat(formats.Values[named] with { InheritNamedFill = inheritFill, InheritNamedPicture = inheritPicture });
+                return InternFormat(formats.Values[named] with
+                {
+                    InheritNamedFill = inheritFill,
+                    InheritNamedBorder = (binding.NamedPaint & NamedPaint.OwnerBorder) != 0,
+                    InheritNamedPicture = inheritPicture
+                });
             }
         }
         if (binding.NamedNumberFont == NamedNumberFont.None) { return format; }
@@ -1225,7 +1261,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private enum NamedNumberFont { None, Direct, Partial, LocalAppearance, LocalPicture, InheritedPicture }
 
     [Flags]
-    private enum NamedPaint { None = 0, Qualified = 1, OwnerFill = 2, OwnerPicture = 4 }
+    private enum NamedPaint { None = 0, Qualified = 1, OwnerFill = 2, OwnerPicture = 4, OwnerBorder = 8 }
 
     private sealed record CellBinding(StylePatch Declared, int Format, int? NamedBase, StyleKey? Conditional,
         NamedNumberFont NamedNumberFont, NamedPaint NamedPaint);

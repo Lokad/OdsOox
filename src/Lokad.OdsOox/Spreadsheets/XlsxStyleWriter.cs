@@ -240,7 +240,7 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, IReadOnlyList<in
                     && format.Font == styles.Formats[styles.NativeFormat(styles.NamedStyles[format.BaseStyle].Format)].Font;
                 await Attribute(writer, "applyFont", inheritFont ? "0" : "1").ConfigureAwait(false);
                 await Attribute(writer, "applyFill", format.InheritNamedFill ? "0" : "1").ConfigureAwait(false);
-                await Attribute(writer, "applyBorder", "1").ConfigureAwait(false);
+                await Attribute(writer, "applyBorder", format.InheritNamedBorder ? "0" : "1").ConfigureAwait(false);
                 await Attribute(writer, "applyAlignment", "1").ConfigureAwait(false);
                 await Attribute(writer, "applyNumberFormat", format.InheritNamedPicture ? "0" : "1").ConfigureAwait(false);
                 if (protection) { await Attribute(writer, "applyProtection", "1").ConfigureAwait(false); }

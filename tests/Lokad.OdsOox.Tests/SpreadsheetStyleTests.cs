@@ -1130,6 +1130,92 @@ public sealed class SpreadsheetStyleTests
         Assert.Equal(0, budget.Current);
     }
 
+    [Theory]
+    [InlineData("0.74pt solid #4c8a57", "Grouped", true)]
+    [InlineData("0.74pt solid #337399", "Grouped", false)]
+    [InlineData("none", "Grouped", false)]
+    [InlineData("0.74pt solid #4c8a57", "Fixed", false)]
+    public async Task CalcNamedTopBorderAndPictureRetainOnlyUnambiguousOwnerBindings(string childBorder, string localPicture, bool live)
+    {
+        using var source = Package("""
+            <office:styles>
+              <style:style style:name="Default" style:family="table-cell"/>
+              <number:number-style style:name="Fixed" number:language="en" number:country="US">
+                <number:number number:decimal-places="2" number:min-integer-digits="1"/>
+              </number:number-style>
+              <number:number-style style:name="Grouped" number:language="en" number:country="US">
+                <number:number number:decimal-places="2" number:min-integer-digits="1" number:grouping="true"/>
+              </number:number-style>
+              <style:style style:name="EdgeOwner" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="Fixed">
+                <style:table-cell-properties fo:border-top="0.74pt solid #337399" fo:border-left="none" fo:border-right="none" fo:border-bottom="none"/>
+                <style:text-properties fo:font-family="FreeSerif" fo:font-size="17pt" fo:font-weight="bold" fo:font-style="italic"/>
+              </style:style>
+              <style:style style:name="PeerOwner" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="Fixed">
+                <style:text-properties fo:font-family="FreeSerif" fo:font-size="17pt" fo:font-weight="bold" fo:font-style="italic"/>
+              </style:style>
+            </office:styles>
+            """, $$"""
+            <office:automatic-styles>
+              <style:style style:name="LocalEdge" style:family="table-cell" style:parent-style-name="EdgeOwner">
+                <style:table-cell-properties fo:border-top="{{childBorder}}" fo:border-left="none" fo:border-right="none" fo:border-bottom="none"/>
+              </style:style>
+              <style:style style:name="LocalPicture" style:family="table-cell" style:parent-style-name="EdgeOwner" style:data-style-name="{{localPicture}}"/>
+              <style:style style:name="Both" style:family="table-cell" style:parent-style-name="EdgeOwner" style:data-style-name="{{localPicture}}">
+                <style:table-cell-properties fo:border-top="{{childBorder}}" fo:border-left="none" fo:border-right="none" fo:border-bottom="none"/>
+              </style:style>
+            </office:automatic-styles>
+            """, """
+            <table:table table:name="Paint">
+              <table:table-row>
+                <table:table-cell office:value-type="float" office:value="127.5" table:style-name="EdgeOwner"/>
+                <table:table-cell office:value-type="float" office:value="127.5" table:style-name="LocalEdge"/>
+                <table:table-cell office:value-type="float" office:value="127.5" table:style-name="LocalPicture"/>
+                <table:table-cell office:value-type="float" office:value="127.5" table:style-name="Both"/>
+                <table:table-cell office:value-type="float" office:value="127.5" table:style-name="EdgeOwner" table:formula="of:=[.A1]+1"/>
+                <table:table-cell office:value-type="string" table:style-name="EdgeOwner"><text:p>Text control</text:p></table:table-cell>
+                <table:table-cell office:value-type="float" office:value="127.5" table:style-name="PeerOwner"/>
+              </table:table-row>
+            </table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(live ? 2 : 1, sink.Diagnostics.Count);
+        if (live)
+        {
+            Assert.Contains("Calc saves it as a direct cell picture", sink.Diagnostics[0].Message);
+            Assert.Equal("G1", sink.Diagnostics[1].Cell);
+        }
+        Assert.Contains("later edits to the named cell style's number picture", sink.Diagnostics[live ? 1 : 0].Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var styles = Read(zip, "xl/styles.xml");
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        var formats = cells.Select(cell => Format(styles, cell)).ToArray();
+        Assert.Equal(live ? new[] { "0", "0", "0", "0", "1", "1", "0" } : new[] { "0", "1", "1", "1", "1", "1", "0" },
+            formats.Select(f => (string?)f.Attribute("applyFont")));
+        Assert.Equal(live ? new[] { "0", "1", "0", "1", "1", "1", "1" } : new[] { "1", "1", "1", "1", "1", "1", "1" },
+            formats.Select(f => (string?)f.Attribute("applyBorder")));
+        Assert.Equal(live ? new[] { "0", "0", "1", "1", "1", "1", "1" } : new[] { "1", "1", "1", "1", "1", "1", "1" },
+            formats.Select(f => (string?)f.Attribute("applyNumberFormat")));
+        var originalBorder = Indexed(styles, "borders", "border", formats[0], "borderId");
+        var top = originalBorder.Element(Main + "top");
+        Assert.Equal("thin", (string?)top?.Attribute("style"));
+        Assert.Equal("FF337399", (string?)top?.Element(Main + "color")?.Attribute("rgb"));
+        Assert.Equal("127.5", cells[0].Element(Main + "v")?.Value);
+        Assert.Equal("A1+1", cells[4].Element(Main + "f")?.Value);
+
+        source.Position = 0;
+        using var refused = new MemoryStream();
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, refused, new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("number picture", Assert.Single(strict.Diagnostics).Message);
+        Assert.Equal(0, budget.Current);
+    }
+
     [Fact]
     public async Task CalcGeneralLocalArithmeticKeepsNamedWesternFont()
     {
