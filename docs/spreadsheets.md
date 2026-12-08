@@ -1149,9 +1149,11 @@ shifted anchor before reopening with `Err:504`.
 With loss permission, Calc `COUNTIFS` keeps `NUMBERVALUE(T(cell);",";" ")`
 live beside one ordered threshold built from `N(cell)`, in either criterion order.
 The two direct ranges must start as equally sized, bounded rectangles spanning multiple
-rows and columns. Excel checks the threshold before parsing the text once. Only numeric
-and logical keys can match the parsed number. Excel can round long decimals or flush
-subnormal values to zero. A deleted range can reopen as `Err:504` in Calc and `#REF!` in Excel.
+rows and columns. Excel checks the threshold first and parses the text once. Only
+numeric and logical keys can match the parsed number. When the exact criterion comes
+first, deletion of the ordered range takes precedence over a parsing error. Calc can
+reopen a deleted range as `Err:504` where Excel keeps `#REF!`. Excel can round long
+decimals or flush subnormal values to zero.
 
 With a numeric or qualified quoted literal and one or two ordered thresholds, unequal
 bounded direct multi-cell areas recover when they align, including wildcard edits and

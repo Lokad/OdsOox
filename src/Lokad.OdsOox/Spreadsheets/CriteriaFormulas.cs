@@ -1277,10 +1277,14 @@ internal sealed partial class OpenFormula
         var shape = $"AND({rows}=ROWS({orderedRange}),{columns}=COLUMNS({orderedRange}),"
             + $"{rows}*{columns}<={Dimension(SheetGeometry.MaxRows)})";
         var sized = $$"""IF({{shape}},{{reduction}},VALUE("range size"))""";
-        var guarded = GuardCriteriaReference($"AND(ISREF({exactRange}),ISREF({orderedRange}))", sized);
+        var orderedRangeReference = $"ISREF({orderedRange})";
+        var areaReferences = exactFirst ? $"ISREF({exactRange})" : $"AND(ISREF({exactRange}),{orderedRangeReference})";
+        var guarded = GuardCriteriaReference(areaReferences, sized);
         // The ordered threshold can supply the dominant error in either order. Keep parsing outside MAP.
         var parse = CompileLocalizedTextNumber(exact.Reference);
         var excel = $"_xlfn.LET({number},{parse},IF(ISERROR({number}),{number},{guarded}))";
+        // An exact-first formula observes deletion of the ordered range before a parse error.
+        if (exactFirst) { excel = GuardCriteriaReference(orderedRangeReference, excel); }
         var native = NativeCall(call.Name, exactFirst
             ? [exactRange, exact.Native, orderedRange, ordered.Text]
             : [orderedRange, ordered.Text, exactRange, exact.Native]);

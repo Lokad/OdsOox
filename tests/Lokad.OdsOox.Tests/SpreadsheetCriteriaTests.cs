@@ -2075,6 +2075,13 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         var fold = formula.Value.IndexOf("ISBLANK(INDEX(B2:C4,", StringComparison.Ordinal);
         Assert.True(threshold >= 0 && threshold < parse && parse < fold);
         Assert.Equal(parse, formula.Value.LastIndexOf(parser, StringComparison.Ordinal));
+        const string orderedArea = "ISREF(D2:E4)";
+        const string exactArea = "ISREF(B2:C4)";
+        var orderedReference = formula.Value.IndexOf(orderedArea, StringComparison.Ordinal);
+        Assert.True(threshold < orderedReference);
+        Assert.True(exactFirst ? orderedReference < parse : parse < orderedReference);
+        Assert.True(parse < formula.Value.IndexOf(exactArea, StringComparison.Ordinal));
+        Assert.Equal(orderedReference, formula.Value.LastIndexOf(orderedArea, StringComparison.Ordinal));
         Assert.Contains("ROWS(B2:C4)=ROWS(D2:E4)", formula.Value, StringComparison.Ordinal);
         Assert.Contains("COLUMNS(B2:C4)=COLUMNS(D2:E4)", formula.Value, StringComparison.Ordinal);
         Assert.Contains("_xlfn.MAP(", formula.Value, StringComparison.Ordinal);
