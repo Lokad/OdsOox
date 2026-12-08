@@ -1184,7 +1184,6 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         const int minimumGrandchildren = 2;
         var hasNestedRange = false;
         var hasDeepBranch = false;
-        var hasLeafBranch = false;
         var innerRanges = 0;
         var grandchildren = 0;
         var firstDeepParent = -1;
@@ -1239,7 +1238,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         if (nestedRange is not null)
                         {
                             // A deep branch is one chain of containers with siblings at its innermost level.
-                            if (hasClosedRange || hasLeafBranch || !plainBeforeFirstInner || !text || hasSpanSinceBookmark
+                            if (hasClosedRange || !plainBeforeFirstInner || !text || hasSpanSinceBookmark
                                 || closingDeepBranch)
                             { return false; }
                             if (grandchild is not null)
@@ -1258,14 +1257,14 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                             if (innerRanges != 0)
                             {
                                 // Siblings need a single outer range and plain margins and separators.
-                                if (hasClosedRange || innerRanges == maximumLeafRanges && !hasDeepBranch
-                                    || !plainBeforeFirstInner || hasSpanSinceBookmark)
+                                if (hasClosedRange || !plainBeforeFirstInner || hasSpanSinceBookmark)
                                 { return false; }
                             }
                             else { plainBeforeFirstInner = !hasSpanSinceBookmark; }
                             nestedRange = bookmark;
                             hasNestedRange = true;
-                            if (innerRanges < maximumLeafRanges) { innerRanges++; }
+                            // Defer the leaf-only limit until we know whether the outer group contains a deep branch.
+                            if (innerRanges <= maximumLeafRanges) { innerRanges++; }
                             grandchildren = 0;
                             firstDeepParent = -1;
                             closingDeepBranch = false;
@@ -1280,7 +1279,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                             else { leadingText = text; }
                             range = bookmark;
                             innerRanges = 0;
-                            hasDeepBranch = hasLeafBranch = false;
+                            hasDeepBranch = false;
                             hasSpan = hasMultipleSpans = plainBeforeSpan = plainAfterSpan = blankAfterSpan = false;
                         }
                     }
@@ -1301,13 +1300,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         else if (nestedRange is not null)
                         {
                             if (nestedRange != bookmark) { return false; }
-                            if (grandchildren == 0)
-                            {
-                                // A sibling group uses either simple ranges or complete deep branches.
-                                if (hasDeepBranch) { return false; }
-                                hasLeafBranch = true;
-                            }
-                            else
+                            if (grandchildren != 0)
                             {
                                 if (grandchildren < minimumGrandchildren || hasSpanSinceBookmark) { return false; }
                                 hasDeepBranch = true;
@@ -1317,6 +1310,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         else
                         {
                             if (range != bookmark || !hasMultipleSpans && blankAfterSpan
+                                || innerRanges > maximumLeafRanges && !hasDeepBranch
                                 || (innerRanges > 1 || hasDeepBranch) && hasSpanSinceBookmark)
                             { return false; }
                             requiresOneEdge = !hasMultipleSpans && (plainBeforeSpan || plainAfterSpan);

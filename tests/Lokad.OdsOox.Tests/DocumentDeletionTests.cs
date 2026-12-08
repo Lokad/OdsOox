@@ -2568,8 +2568,11 @@ public sealed class DocumentDeletionTests
     [InlineData("endnote", "i", 12, "separated", true)]
     [InlineData("footnote", "1", 2, "touching", false)]
     [InlineData("endnote", "i", 2, "styled-separator", false)]
-    [InlineData("footnote", "1", 2, "mixed-first", false)]
-    [InlineData("endnote", "i", 2, "mixed-last", false)]
+    [InlineData("footnote", "1", 2, "mixed-first", true)]
+    [InlineData("endnote", "i", 2, "mixed-last", true)]
+    [InlineData("endnote", "i", 9, "late-branch", true)]
+    [InlineData("footnote", "1", 9, "early-branch", true)]
+    [InlineData("footnote", "1", 2, "mixed-styled-separator", false)]
     [InlineData("endnote", "i", 2, "one-leaf", false)]
     public async Task StandaloneNoteDeletionRetainsSeparatedSiblingBookmarkBranches(
         string kind, string citation, int branchCount, string profile, bool qualifies)
@@ -2579,10 +2582,19 @@ public sealed class DocumentDeletionTests
         var markup = new string[branchCount];
         var branchText = new string[branchCount];
         var bridgeText = new string?[branchCount];
+        var leaves = new bool[branchCount];
         var ranges = 1;
         for (var index = 0; index < branchCount; index++)
         {
-            if (index == 0 && profile == "mixed-first" || index == branchCount - 1 && profile == "mixed-last")
+            leaves[index] = profile switch
+            {
+                "mixed-first" or "mixed-styled-separator" => index == 0,
+                "mixed-last" => index == branchCount - 1,
+                "late-branch" => index < branchCount - 1,
+                "early-branch" => index > 0,
+                _ => false
+            };
+            if (leaves[index])
             {
                 branchText[index] = "direct sibling";
                 markup[index] = BookmarkRange("Branch" + index, branchText[index]);
@@ -2609,7 +2621,7 @@ public sealed class DocumentDeletionTests
             markup[index] = BookmarkRange("Branch" + index, "Lead " + children + " close.");
         }
         var separator = profile == "touching" ? "" : " then ";
-        var sourceSeparator = profile == "styled-separator" ? "<text:span text:style-name='Green'> then </text:span>" : separator;
+        var sourceSeparator = profile is "styled-separator" or "mixed-styled-separator" ? "<text:span text:style-name='Green'> then </text:span>" : separator;
         var outerText = "prefix " + string.Join(separator, branchText) + " suffix";
         var historical = "<text:p>Cut " + BookmarkRange("Outer", "prefix " + string.Join(sourceSeparator, markup) + " suffix") + " end.</text:p>";
         if (!qualifies)
@@ -2640,6 +2652,11 @@ public sealed class DocumentDeletionTests
             for (var index = 0; index < branchCount; index++)
             {
                 var branchStart = position++;
+                if (leaves[index])
+                {
+                    AssertNoteDeletionBookmarkRange(marks[branchStart], marks[position++], "Branch" + index, branchText[index]);
+                    continue;
+                }
                 var bridge = bridgeText[index];
                 var childStart = position;
                 if (bridge is not null) { childStart++; }
