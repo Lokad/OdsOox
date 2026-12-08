@@ -101,11 +101,9 @@ public static class InstalledPackageVerification
             var structural = TargetValidation.Validate(output);
             foreach (var error in structural) { errors.Add(fixture.Name + ": " + error); }
             if (structural.Count != 0) { continue; }
-            foreach (var intent in fixture.Intents)
-            {
-                foreach (var error in ContentExpectations.CheckNative(output, Path.Combine(repository, fixture.Expectations), intent))
-                { errors.Add(fixture.Name + "/" + intent + ": " + error); }
-            }
+            foreach (var (intent, error) in ContentExpectations.CheckNativeIntents(
+                output, Path.Combine(repository, fixture.Expectations), fixture.Intents))
+            { errors.Add(fixture.Name + "/" + intent + ": " + error); }
         }
         if (errors.Count == 0)
         {

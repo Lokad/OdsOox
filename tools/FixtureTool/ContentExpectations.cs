@@ -29,14 +29,33 @@ public static class ContentExpectations
     public static IReadOnlyList<string> CheckNative(string packagePath, string expectationsPath, string fixture)
         => Check(packagePath, expectationsPath, fixture, true);
 
+    internal static IEnumerable<(string Intent, string Error)> CheckNativeIntents(
+        string packagePath, string expectationsPath, IReadOnlyList<string> intents)
+    {
+        if (intents.Count == 0) { yield break; }
+
+        using var expected = JsonDocument.Parse(File.ReadAllBytes(expectationsPath));
+        using var zip = ZipFile.OpenRead(packagePath);
+        foreach (var intent in intents)
+        {
+            foreach (var error in Check(packagePath, zip, expected.RootElement, intent, nativeContract: true))
+            { yield return (intent, error); }
+        }
+    }
+
     private static IReadOnlyList<string> Check(string packagePath, string expectationsPath, string fixture, bool nativeContract)
     {
         using var expected = JsonDocument.Parse(File.ReadAllBytes(expectationsPath));
         using var zip = ZipFile.OpenRead(packagePath);
+        return Check(packagePath, zip, expected.RootElement, fixture, nativeContract);
+    }
+
+    private static IReadOnlyList<string> Check(string packagePath, ZipArchive zip, JsonElement expected, string fixture, bool nativeContract)
+    {
         var errors = new List<string>();
         if (Path.GetExtension(packagePath) == ".xlsx")
         {
-            var intent = expected.RootElement.GetProperty("spreadsheets").GetProperty(fixture);
+            var intent = expected.GetProperty("spreadsheets").GetProperty(fixture);
             HashSet<string> properties = new(StringComparer.Ordinal);
             foreach (var property in intent.EnumerateObject())
             {
@@ -76,7 +95,7 @@ public static class ContentExpectations
         }
         else if (Path.GetExtension(packagePath) == ".docx")
         {
-            var intent = expected.RootElement.GetProperty("documents").GetProperty(fixture);
+            var intent = expected.GetProperty("documents").GetProperty(fixture);
             var hasFeature = false;
             Feature("sourceInventory", value => PackageInventory.Check(packagePath, value));
             Feature("fontFaces", _ => FontExpectations.Check(packagePath, intent, true));

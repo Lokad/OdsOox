@@ -154,11 +154,13 @@ public sealed class InstalledPackageVerificationTests(InstalledReceiptFixture fi
         Assert.Empty(TargetValidation.Validate(output));
         var expected = Path.Combine(copy.Repository, "expectations.json");
         Assert.Empty(ContentExpectations.Check(output, expected, name));
-        Assert.Contains(ContentExpectations.CheckNative(output, expected, name), error => error.Contains(expectedError, StringComparison.OrdinalIgnoreCase));
+        var intent = mutation == "wrap" ? "sheet-wrap" : name;
+        Assert.Contains(ContentExpectations.CheckNative(output, expected, intent), error => error.Contains(expectedError, StringComparison.OrdinalIgnoreCase));
         var run = copy.ReadRun();
         copy.WriteRun(run with { Fixtures = run.Fixtures.Select(f => f.Name == name
             ? f with { OutputSha256 = FixtureCatalog.Hash(output), OutputBytes = new FileInfo(output).Length } : f).ToArray() });
-        Assert.Contains(copy.Verify(), error => error.Contains(expectedError, StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(copy.Verify(), error => error.StartsWith($"{name}/{intent}: ", StringComparison.Ordinal)
+            && error.Contains(expectedError, StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -208,12 +210,13 @@ public sealed class InstalledReceiptFixture : IAsyncLifetime
         { File.WriteAllBytes(Path.Combine(repository, "input.odt"), source.ToArray()); }
         File.WriteAllText(Path.Combine(repository, "expectations.json"), """
             {"spreadsheets":{
-              "sheet":{"sheet":"Sheet","cells":{"A1":{"type":"string","value":"Keep\nLine"}},"native":{"automaticRowHeights":true,"cells":{"A1":{"wrap":true}}}},
+              "sheet":{"sheet":"Sheet","cells":{"A1":{"type":"string","value":"Keep\nLine"}},"native":{"automaticRowHeights":true}},
+              "sheet-wrap":{"sheet":"Sheet","cells":{"A1":{"type":"string","value":"Keep\nLine"}},"native":{"cells":{"A1":{"wrap":true}}}},
               "date":{"sheet":"Date","cells":{"A1":{"type":"number","value":"45351"}},"native":{"cells":{"A1":{"sourceType":"date","sourceValue":"2024-02-29"}}}}
             },"documents":{"document":{"paragraphs":["Keep"]}}}
             """);
         var catalog = Path.Combine(repository, "catalog.json");
-        PackageFixture[] entries = [new("sheet", "ods", "input.ods", "expectations.json", ["sheet"]), new("document", "odt", "input.odt", "expectations.json", ["document"]),
+        PackageFixture[] entries = [new("sheet", "ods", "input.ods", "expectations.json", ["sheet", "sheet-wrap"]), new("document", "odt", "input.odt", "expectations.json", ["document"]),
             new("date", "ods", "date.ods", "expectations.json", ["date"])];
         FixtureCatalog.WriteJson(catalog, entries);
         InstalledPackageVerification.Prepare(catalog, repository, consumer);
