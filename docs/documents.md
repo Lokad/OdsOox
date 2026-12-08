@@ -406,45 +406,44 @@ weights without total width need permission.
 
 ### Pictures
 
-Manifest PNG, JPEG and SVG bytes survive, including unused images. Package IRIs allow escapes
-and dot segments. Missing or malformed members fail. SVG validation resolves no external
-resources. The first supported variant wins. Office 2019+ SVG keeps a following PNG/JPEG fallback.
+Manifest PNG, JPEG and SVG retain their bytes, including unused images. Package IRIs allow
+escapes and dot segments. Missing or malformed members fail. SVG validation resolves no external
+resources. The first supported variant wins, with a following PNG/JPEG fallback for Office 2019+ SVG.
 
 | Effect | Mapping and limits |
 | --- | --- |
-| Anchors and wrap | Inline, paragraph, character and page anchors keep fixed sizes, reference areas, alignment, offsets, stacking, mirrors, metadata and whole-image links. Square, top-bottom and run-through wrap support unlimited counts. Finite counts need permission. Repeats get unique IDs. First-page standalone frames use the first paragraph or a one-twip carrier. Later frames need explicit page sequences. Dynamic wrap uses two-sided square wrapping with permission and alone uses `SurroundTextWrapSmall`. A nonnegative `style:wrap-dynamic-threshold` requires `style:wrap="dynamic"`. |
+| Anchors and wrap | Inline, paragraph, character and page anchors retain fixed geometry, reference areas, stacking, mirrors, metadata and whole-image links. Square, top-bottom and run-through wrap keep unlimited counts. Finite counts need permission. Repeats get unique IDs. Standalone frames use the first paragraph or a one-twip carrier on page one. Later frames need explicit page sequences. With permission, dynamic wrap uses two-sided square wrap and `SurroundTextWrapSmall`. A nonnegative `style:wrap-dynamic-threshold` requires dynamic wrap. |
 | Size | Missing dimensions can use PNG/JFIF density or 96 dpi and intrinsic ratio. SVG-only frames without both dimensions are omitted. Nonpositive `ImagePreferredDPI` uses Word's insertion size. Positive values need permission and leave existing sizes intact. |
 | Shift and opacity | Baseline plus text shift within ±22 inches. Inherited opacity multiplies pixel alpha at 0–100% in 0.001% steps. |
-| Raster color | Standard mode, 100% gamma, zero brightness, contrast and channel adjustments, inversion off. With permission, fixed ungrouped paragraph-anchored body pictures can keep editable watermark brightness and contrast from direct unparented styles. This needs opaque 8-bit RGB PNG without ancillary chunks, interlace, crop, transform or conflicting effects. Other active adjustments need permission. |
+| Raster color | Standard mode, 100% gamma, zero adjustments and inversion off. With permission, a fixed ungrouped paragraph-anchored body picture keeps editable watermark brightness and contrast from a direct unparented style. The PNG must be opaque 8-bit RGB and free of ancillary chunks, interlace, crop, transforms and conflicting effects. Other adjustments need permission. |
 | Crop | Signed physical insets to 0.001% and `auto` reset for density-tagged PNG/JPEG without EXIF. Empty crops fail. SVG, missing density or EXIF lose cropping with permission. |
 | Transform | Ordered translation/rotation for fixed run-through pictures with page-relative offsets. Other anchors, grouping, scale or shear need permission. |
 | Shadow | `draw:shadow` inherits visibility, RGB, opacity and signed offsets. Visible shadows need color and both offsets. Inline flow reserves extents when both opacities are nonzero. Blur and `style:shadow` need permission. |
-| Wrap contour | One implicitly closed polygon or straight path in a fixed floating raster, inside original image bounds in pixels or density-based units. Outside/full wrap keeps the side. Crop, mirrors, regeneration, curves, multiple rings and unsupported anchors lose contours with permission. `NoClippingWithWrapPolygon=true` disables paint clipping. Word stores paint and wrap separately. |
+| Wrap contour | One implicitly closed polygon or straight path within a fixed floating raster's original pixel or density-based bounds. Outside/full wrap keeps the side. Crop, mirrors, regeneration, curves, multiple rings and unsupported anchors lose contours with permission. `NoClippingWithWrapPolygon=true` disables paint clipping. |
 
 External/base64 media, picture text, frame objects and conditional mirrors need permission.
 EXIF orientation and color management are unsupported.
 
 ### Shapes and text frames
 
-Word 2010+ edits square/rounded rectangles, full circles/ellipses, straight lines and enhanced
-rectangles with full rectangular paths, text areas and standard connection sites. Literal Writer
-view boxes and imported width/height guides qualify. [Shape anchoring and wrapping](#pictures)
+Word 2010+ edits square and rounded rectangles, full circles and ellipses, straight lines and
+enhanced rectangles with full rectangular paths, text areas and standard connection sites.
+Literal Writer view boxes and imported width/height guides qualify.
+[Shape anchoring and wrapping](#pictures)
 
-Groups retain nested order, geometry, names, descriptions and pictures. Labels retain paragraphs,
-styles, spans, links and whitespace. Solid fills/strokes, opacity, widths, supported shadows
-and insets stay editable. Default `lr-tb` uses native orientation. Other writing modes, independent
-child anchors, drawing overrides, empty/collapsed groups, group effects, transforms and unlisted
-contours need permission.
+Groups retain nesting, order, geometry, names, descriptions and pictures. Labels keep styled
+text, links and whitespace. Solid fill and stroke, opacity, width, supported shadows, insets
+and `lr-tb` orientation stay editable. Other writing modes, child anchors, drawing overrides,
+collapsed/empty groups, group effects, transforms and unlisted contours need permission.
 
-Grouped connectors attach at sibling rectangle side midpoints. Routes can be straight, up to five
-orthogonal segments or one to four open cubics within 0.02 mm per axis of a preset. Explicit sides
-allow two twips per axis of Writer rounding. Inferred sides need a unique match within 0.01 mm.
+Grouped connectors use sibling rectangle side midpoints. Routes are straight, up to five
+orthogonal segments or one to four open cubics within 0.02 mm per axis of a preset. Explicit
+sides allow two twips of rounding per axis. Inferred sides need a unique match within 0.01 mm.
 Word reroutes on edit. Writer can lose attachments. Lossy output keeps supported saved routes
-and sites. Standalone connectors become lines and single open paths, including nonpreset cubics,
-become freeforms without routing/attachments. Inline starts can follow the saved baseline with
-matching end displacement. Two rectangle sites can fix translation in a paragraph with fixed
-offsets. Square-wrapped paths can overhang fixed-margin single-column pages. Other routes are
-omitted with a warning.
+and sites, uses lines for standalone connectors, and keeps single open paths as unattached
+freeforms, including nonpreset cubics. Inline starts can follow the baseline with matching
+end displacement. Two rectangle sites can fix translation at fixed paragraph offsets.
+Square-wrapped paths can overhang fixed-margin single-column pages. Other routes are omitted.
 
 Frames retain fixed width, fixed/content height, inline/floating placement, solid fill, uniform
 borders and padding. Fixed frames can join groups. Stories keep supported paragraphs, lists,
@@ -452,7 +451,7 @@ tables, links and inline pictures.
 
 | Feature | Mapping and limits |
 | --- | --- |
-| Direct pictures | Fixed run-through frames with known insets can keep edge, content or margin offsets with permission. Uniform borders supply width. Pictures on the frame's side share a resizable group and stacking. Explicit paragraph offsets keep layers anchored when moved. Other floating pictures become inline, in separate paragraphs when standalone. |
+| Direct pictures | With permission, fixed run-through frames with known insets keep edge, content or margin offsets. Uniform borders supply width. Side pictures share a resizable group and stacking. Explicit paragraph offsets preserve layering on movement. Other floating pictures become inline, in separate paragraphs when standalone. |
 | Width and bounds | Unbounded nonwrapping frames use available single-column width and fonts. Fixed width wraps. Variable bounds, tables/manual breaks in auto width and `FrameAutowidthWithMorePara` warn. The latter uses container width for multiparagraph frames. Equal positive bounds fix size. Auto height needs room for content. Lossy output drops caps and uses positive minima as initial heights. |
 | Chains | Fixed named floating frames link in the body or one header/footer. Continuations may use an empty paragraph. Unmapped chains stay separate, repeated links use the first expanded copy, and nested boxes need permission. |
 
@@ -574,9 +573,9 @@ Existing Writer styles stay distinct. Conflicts use native insertion.
 
 ## Comments
 
-Body comments can cross paragraphs and tables. Repeats receive separate IDs/bodies. Paragraphs
-and lists retain supported spans, links, bookmarks, fields and pictures with resolved formatting.
-Threads need plain bodies and top-level paragraph or qualified cell anchors.
+Body comments can cross paragraphs and tables, with distinct IDs and bodies per repeat.
+Paragraphs and lists keep formatted spans, links, bookmarks, fields and pictures. Threads
+need plain bodies and top-level paragraph or qualified cell anchors.
 
 | Form | Supported anchors |
 | --- | --- |
@@ -593,11 +592,11 @@ shrinking. Mixed four-reply ranges also allow mode 14 without leading, shrinking
 regions, page sequences or page-wide notes. Drawings, positive hyphenation zones, deferred
 list tabs, page-start spacing and unlisted thread profiles need permission.
 
-Authors and initials allow 255 and nine UTF-16 units. Missing authors are empty. Dates need
-positive four-digit years. Hour 24 rolls to midnight with the fraction and offset. Invalid values
-fail. Range names are unique in each story. Points can share names. Unmatched ends are ignored,
-extra ends warn and repeated starts can become points. Anchors in notes, headers, footers, frames
-or comments, unmapped blocks, box geometry, initially open boxes and date captions need permission.
+Authors and initials allow 255 and nine UTF-16 units. Missing authors are empty. Dates require
+positive four-digit years. Hour 24 rolls to midnight with its fraction and offset. Invalid values
+fail. Range names are unique per story, and points may share names. Unmatched ends are ignored,
+extra ends warn and repeated starts can become points. Secondary-story anchors, unmapped
+blocks, box geometry, initially open boxes and date captions need permission.
 
 Historical Writer helpers in ordinary inline body deletions need no live annotation or reference.
 
@@ -626,16 +625,16 @@ Rejecting a once-used inline deletion restores content for separate review of an
 | Body or surviving note | Plain text, complete bookmark ranges, named spans, direct web and live bookmark links. A range can wrap one or two named spans. Mixed spans require nonblank text. One named note span can include word spaces or one inner manual break. |
 | Ordinary paragraph in an unmerged, unrepeated top-level body cell | Mixed nonblank plain text and named spans. Tabs, manual breaks and explicit spaces can separate plain text segments when the deletion also has named spans. One tab or explicit space run may precede or follow a manual break. Inside a named span, tabs, breaks and explicit spaces need nonblank text on both sides. For mixed text or a qualified break or space, opaque color follows its parentless named style independently of direct paint. |
 
-Other attachments need permission. A hyperlink containing only three revision markers keeps
-the deleted link and both attributions with permission when destinations/styles match.
-Plain text, spaces and sibling named spans survive. An interior deletion point can have live
-named spans at both edges and a direct historical tab/break. Word can split prior insertion review.
-Writer can extend links on acceptance, truncate destinations or flatten restored note styles.
+With permission, a hyperlink containing only three revision markers retains the deleted link
+and both attributions when destinations and styles match. Plain text, spaces and sibling named
+spans survive. A direct historical tab or break can sit between live named spans at an interior
+deletion point. Word can split insertion review. Writer can extend links on acceptance, truncate
+destinations or flatten restored note styles.
 
-Formatting can retain an earlier insertion with a resolved prior style. A once-used deletion can
-retain one styled fragment between adjacent reviews with matching prior style, author and date.
-Writer rejection restores it with review pending. Missing styles fail. Other attachments need
-permission. Character formatting can create separate run and mark revisions.
+Formatting retains an earlier insertion with a resolved prior style. A once-used deletion keeps
+one styled fragment between adjacent reviews with matching prior style, author and date.
+Rejection in Writer restores it with review pending. Missing styles fail. Character formatting
+can create separate run and mark revisions. Other attachments need permission.
 
 ### Structure and stories
 
@@ -649,10 +648,10 @@ permission. Character formatting can create separate run and mark revisions.
 
 ### Anchors in deletions
 
-Ordinary inline body deletions keep static string getters in plain text or direct named spans.
-Once-used deletions keep contained bookmark points/ranges, including overlaps and nesting.
-Word can show empty pending ranges or retain boundary points after acceptance. Dangling
-references, crossings and other variable bindings need permission.
+Inline body deletions keep static string getters in plain text or direct named spans.
+Once-used deletions keep contained bookmark points and ranges, including overlaps and nesting.
+Word can show empty pending ranges or retain accepted boundary points. Dangling references,
+crossings and other variable bindings need permission.
 
 | Bookmarks in surviving notes | Editable scope |
 | --- | --- |
@@ -661,9 +660,9 @@ references, crossings and other variable bindings need permission.
 | One outer range | Separated leaves, branches, or both, including inside a branch. A single-child chain must lead to separated siblings. Enclosing ranges need nonblank plain margins and separators. Touching and crossing note ranges need permission. |
 | Paint and geometry | Named color and opacity, including transparent or unspecified opacity. Plain named descendants can inherit paragraph paint. A style and named parent can share or split side and fixed first-line indents independently of paint. Direct run paint wins. |
 
-Acceptance removes bookmark ranges and rejection restores them. With permission, once-used
-inline body deletions keep notes in plain text or direct named spans, including one direct
-span around an anchor with its own reference style. Reference, body and text share one review.
+Acceptance removes bookmark ranges. Rejection restores them. With permission, once-used inline
+body deletions keep notes in plain text or direct named spans, including one span around an
+anchor with its own reference style. Reference, body and text share one review.
 
 | Restored note feature | Behavior |
 | --- | --- |
@@ -681,21 +680,19 @@ Word can retain the cache after a variable edit and rejection. Writer can split 
 leaves tracking unlocked. A nonempty key retains unlocked recording with permission.
 [`ShowRedlineChanges`](#editing-view-and-saved-state)
 
-Word records document-wide. Conflicting page-story settings and unsupported secondary-story
-declarations need permission. Conflicting recording preserves mapped history.
-
-Balance ranges within a story. Undeclared marks are ignored. Crossing repeats, overlapping,
-empty or unattached changes, and unqualified formatting or histories need permission.
-[Supported comment profiles](#comments)
+Word records document-wide. Conflicting page-story settings preserve mapped history with
+permission. Unsupported secondary-story declarations, changes crossing repeats, overlapping,
+empty or unattached changes, and unqualified formatting or histories also need permission.
+Ranges must balance within a story. Undeclared marks are ignored. [Supported comment profiles](#comments)
 
 ## Fields, properties and indexes
 
 ### Fields
 
 Fixed fields lock. Other fields request recalculation. Invalid flags, types or character-only
-markup fail. Manual `FieldAutoUpdate` keeps body caches for bookmark text, simple variables,
-sequences and references. It is inactive without eligible fields. Automatic editing refresh,
-secondary stories and manual refresh with live pagination or metadata need permission.
+markup fail. Manual `FieldAutoUpdate` retains eligible body caches for bookmarks, simple variables,
+sequences and references. Automatic editing refresh, secondary stories and manual refresh with
+live pagination or metadata need permission.
 
 | Source | Mapping and limits |
 | --- | --- |
@@ -706,10 +703,10 @@ secondary stories and manual refresh with live pagination or metadata need permi
 | String variables | Body literal `SET` binds display and getter `REF` through edits. Static user strings use `docVars` with cross-story `DOCVARIABLE` getters. Hidden setters and case-safe aliases bind. |
 | Sequence | `SEQ` supports ODF/OpenOffice increments, repeats and nonnegative Arabic/Roman/Latin resets. Bookmarks, `REF` and `PAGEREF` bind named value, page and direction. |
 
-Updates in omitted structures or outside the body invalidate definitions. Missing/duplicate
-declarations and type conflicts fail. Computed or numeric/temporal variables, chapter
-sequences/projections, caption projections, interactive inputs and simple getters before
-assignment or outside the body use caches.
+Updates in omitted structures or outside the body invalidate definitions. Missing or duplicate
+declarations and type conflicts fail. Cached values cover computed, numeric or temporal variables,
+chapter sequences and projections, caption projections, interactive inputs and simple getters
+before assignment or outside the body.
 
 ### Tables of contents
 

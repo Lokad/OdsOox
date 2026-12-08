@@ -1543,40 +1543,39 @@ and an opaque solid outline.
 ### Notes
 
 Notes retain authors, Unicode rich text, repeated attachments, geometry, visibility, alignment
-and shadows. Authors over 65,535 Unicode characters fail. Dates, initials, ranges, lists, links,
-extra notes on a cell and unmapped effects or geometry need loss permission. Only the first note on each cell survives.
+and shadows. Authors are limited to 65,535 Unicode characters. Loss permission covers dates,
+initials, ranges, lists, links, unmapped effects/geometry and keeping only the first note per cell.
 
-- **Stroke and shadow.** Positive-width solid black outlines are supported. With loss permission,
-  qualified Calc notes keep editable opaque RGB in a local solid stroke with a round or miter
-  join. RGB inherited directly from `Note` becomes per-note paint under the same conditions.
-  Other colors use the Excel default with loss permission. Opacity has a separate diagnostic.
-  Disabling outlines preserves visibility and shadows. VML uses Cartesian points. Excel rounds
-  shadow opacity to a 16-bit fraction, and Calc can ignore shadows.
-- **Joins and dashes.** With loss permission, existing Calc `Note` styles keep local round,
-  bevel or miter and inherited bevel or miter. The unmirrored solid stroke needs positive local
-  width, explicit 100% opacity, flat or implicit caps, a local start-marker reset, and no end
-  marker, visible shadow or corner radius. Bevel and inherited joins need black. An inherited
-  8:3 dash needs a positive-width black stroke and local start-marker reset. Inherited settings
-  become per-note. Excel saves `longDash`, which Calc reopens as solid.
-- **Markers.** Exclusive existing-note styles with solid black stroke support a 2.10 mm block
-  or 3.50 mm diamond at 0 mm width, a 2.10 mm block at 0.35 mm, and a 2.40 mm block or 4.00 mm
-  diamond at 0.80 mm. Blocks are uncentered and diamonds centered. Shared or default
-  declarations, disabled markers and other shapes or widths require loss permission. Excel
-  keeps edited lines after reopening. PDF print can omit markers.
-- **Fill and layout.** Solid RGB supports 0%, 25%, 50%, 75% and 100% opacity. Bound styles can
-  inherit the graphic default RGB. Unbound notes use the Excel default. Disabled fills and
-  other opacities use it with loss permission. Text supports top/center/bottom and one paragraph
-  alignment, including justification. With loss permission, mixed horizontal alignment keeps
-  the first, vertical justification uses the native setting, positive bound padding uses default
-  insets, and fixed height or automatic width keeps saved dimensions. Edits can grow height.
+- **Stroke and shadow.** Solid black outlines need positive width. With permission, solid
+  round/miter strokes retain editable opaque RGB, direct or inherited from `Note`. Inherited RGB
+  becomes local. Other colors use the Excel default. Opacity warns separately. Outline resets
+  preserve visibility and shadows. VML uses Cartesian points. Excel rounds shadow opacity to
+  16 bits. Calc can ignore shadows.
+- **Joins and dashes.** With permission, unmirrored solid strokes on existing Calc notes keep
+  local round/bevel/miter or inherited bevel/miter. They need positive local width, explicit
+  100% opacity, flat/default caps, a local start-marker reset, and no end marker, visible shadow
+  or corner radius. Bevel and inherited joins need black. Inherited 8:3 dashes need positive
+  black stroke and a local start-marker reset. Inherited settings become local.
+  Calc reopens Excel's `longDash` as solid.
+- **Markers.** Exclusive existing-note styles with solid black stroke keep uncentered blocks
+  and centered diamonds. At stroke widths 0/0.35/0.80 mm, block sizes are 2.10/2.10/2.40 mm.
+  Diamonds are 3.50 mm at 0 and 4.00 mm at 0.80 mm. Shared/default declarations, disabled
+  markers and other shapes or widths need permission. Excel reopens edited lines.
+  PDF print can omit markers.
+- **Fill and layout.** Solid RGB supports 0/25/50/75/100% opacity. Bound styles can inherit the
+  graphic default RGB. Unbound notes use the Excel default, as do disabled fills and other
+  opacities with permission. Text supports top/center/bottom and one paragraph alignment,
+  including justification. With permission, mixed horizontal alignment takes the first,
+  vertical justification uses the native setting, positive bound padding uses default insets,
+  and fixed height or automatic width keeps saved dimensions. Editing can grow the note.
 
-With loss permission, an existing Calc note's plain continuation keeps the named `Note`
-Western face and size above 10 pt after an explicit ASCII Liberation Sans 10 pt prefix in
-the same paragraph. Precomposed Latin-1, Latin Extended-A and a soft break in a plain run qualify.
-Automatic prefix color allows inherited opaque RGB. Explicit regular resets allow inherited
-bold and italic. With plain text around them, two spans can appear in either order. One
-overrides color with opaque RGB and resets weight. The other resets italic. Both retain
-the remaining properties. XLSX stores the continuation in runs. New notes use destination defaults.
+With permission, a plain continuation keeps the named `Note` Western face and size above 10 pt
+after an explicit ASCII Liberation Sans 10 pt prefix in the same paragraph. Precomposed Latin-1,
+Latin Extended-A and one soft break in a plain run qualify. Automatic prefix color preserves
+inherited opaque RGB, and explicit regular resets preserve inherited bold/italic. Two spans
+surrounded by plain text can appear in either order. One sets opaque RGB and resets weight,
+the other resets italic. Other properties stay inherited. XLSX stores this in runs.
+New notes use destination defaults.
 
 ## Validation and filters
 
@@ -1785,45 +1784,44 @@ Collation and coercion vary by editor. Structured tables are outside the profile
 
 ### Print layout
 
-Table, master and page styles inherit within a part. Print areas keep single-sheet
-absolute unions. Paper, orientation, margins, page order, first page, centering,
-grid, headings, end comments and contiguous top or left titles stay native.
+Table, master and page styles inherit within a part. Native settings include absolute
+single-sheet print-area unions, paper, orientation, margins, page order, first page,
+centering, grid, headings, end comments and contiguous top or left titles.
 
 | Layout | Support and limits |
 | --- | --- |
 | Paper and margins | Margins default to zero, or 2 cm for referenced Calc layouts without workbook defaults. Decimal-inch sizes include A2–A6, ISO B4/B5, JIS B5/B6, C3–C6, C65, DL and #9–#11 envelopes. Standard sizes also identify #9–#12 and #14. |
-| Breaks | `fo:break-before` and `fo:break-after` inherit, repeat and reset with `auto`. Adjacent declarations share a full-axis break. Grid edges create no empty pages. Breaks stay fixed after style edits. Fitting can suppress them. Limits are 1,024 per axis in Excel/XSD and 1,022 rows or 1,023 columns in the SDK. Column flow needs loss permission. |
-| Pagination | Integer scales 10–400%, independent or one-page fitting, and first-page/fit counts up to 32,767. With permission, total 2 maps an explicit multirow column to one wide by two tall on portrait Letter without printed notes, headers or footers. Other totals use 100%. Rounded or clamped scales, side layouts, master sequences, separate display/graphics policies and custom sizes need permission. Excel ignores custom sizes. Validators disagree. |
+| Breaks | `fo:break-before` and `fo:break-after` inherit, repeat and reset with `auto`. Adjacent declarations share a full-axis break. Grid edges skip empty pages. Breaks survive style edits. Fitting can suppress them. Excel/XSD limit breaks to 1,024 per axis. SDK limits are 1,022 rows and 1,023 columns. Column flow needs permission. |
+| Pagination | Integer scales 10–400%, independent or one-page fitting, and first-page/fit counts through 32,767. With permission, total 2 fits an explicit multirow column one wide by two tall on portrait Letter without printed notes, headers or footers. Other totals use 100%. Rounded/clamped scales, side layouts, master sequences, separate display/graphics policies and custom sizes need permission. Excel ignores custom sizes. |
 | Header and footer variants | Rich aligned multiline content, first/even, blank and ordinary fallback. Disabled empty variants share the ordinary story when both roles use it. Excel may show lines Calc clips. |
 | Header and footer height | Fixed height reserves scaled margins and gaps even for blanks. Fitting needs permission. Automatic height uses the larger minimum or gap. If both are zero, an ordinary single line reserves its largest font at 100% without fitting. Edits can reflow. |
 | Fields | Live page number/count, sheet name, file name/path and plain date/time. Calc's generated two-decimal style stays live with canonical date or nanosecond time caches. Fixed, adjusted, unknown, formatted or explicit fields keep caches with a warning. |
 | Header and footer formatting | Calc automatic styles keep `101% 58%`, `-101% 58%`, `0% 100%`, transparent backgrounds and image resets. Other positions, Latin fallback for live names and dates, fractional sizes, automatic color, images, tables, dynamic size/spacing, borders and painted backgrounds need permission. Encoded variants allow 255 UTF-16 units, with truncation at command or scalar boundaries. |
 
-A fitting Calc title without leading `+`/`-` snapshots printable ASCII, Latin-1 letters,
-Extended-A/B and Latin Extended Additional letters, en/em dashes, curly double quotes and
-ellipses. Other titles keep literal or cached results. Both fallbacks warn.
+Calc print titles use a diagnosed literal snapshot when they fit and start without `+` or `-`.
+The snapshot accepts printable ASCII, Latin-1 and Latin Extended A/B/Additional letters, en/em
+dashes, curly double quotes and ellipses. Other titles keep diagnosed literal or cached values.
 
-Printer defaults accept empty `PrinterName` and `PrinterSetup`, enabled
-`AllowPrintJobCancel` and disabled `PrinterPaperFromSetup`. Other values need permission.
+Printer defaults accept empty `PrinterName` and `PrinterSetup`, enabled `AllowPrintJobCancel`
+and disabled `PrinterPaperFromSetup`. Other values need permission.
 
 ### Saved views
 
-Views keep selections, scroll, origin-relative freezes, preview, zoom and grid,
-header, zero, outline and tab flags. Fixed heights cover rows and empty ranges.
-Dynamic fitting and conflicting view/print zero flags need loss permission.
+Views retain selections, scroll, origin-relative freezes, preview, zoom and grid, header,
+zero, outline and tab flags. Fixed heights include empty rows. Dynamic fitting and conflicting
+view/print zero flags need permission.
 
 | Setting | Mapping and limits |
 | --- | --- |
-| Panes and zoom | Movable panes keep origins, active pane and positive twips per axis. Page-break preview uses sheet zoom. Legacy pixels, mixed freeze/split and other preview splits use active-pane scroll with permission. Zoom defaults to 100% (60% preview) and clamps to 10–400% with a warning. |
+| Panes and zoom | Movable panes keep origins, active pane and positive twips per axis. Page-break preview uses sheet zoom. Legacy pixels, mixed freeze/split and other preview splits use active-pane scroll with permission. Default zoom is 100% (60% preview), with warned clamps to 10–400%. |
 | Outlines | With permission, row groups keep cells, formulas, visibility and seven levels. Boundaries and collapse can differ. Column groups keep definitions and visibility, with a warning for lost controls. |
-| Active and hidden tabs | Hidden sheets keep cells and references. A hidden active tab opens the next or nearest preceding visible tab. Omission selects the first visible tab. All-hidden workbooks open the first tab with permission. |
+| Active and hidden tabs | Hidden sheets retain cells and references. A hidden active tab selects the next or nearest preceding visible tab. An omitted active tab selects the first visible tab. All-hidden workbooks open the first tab with permission. |
 | Tab colors | Inherit table-style colors, including black and the older OpenOffice spelling. Conflicts keep the standard color with loss permission. |
 | `ShowPageBreaks` | Independent sheet guides. Excel pagination queries can initialize them. Calc drops the hide flag on resave. View-scoped flags require loss permission. |
 | `GridColor` | 24-bit RGB and `-1` resets in a 64-color palette. Visibility, cell RGB and automatic foregrounds stay independent. Other alpha colors require loss permission. |
 | `VisibleAreaLeft/Top/Width/Height` | Embedded window on the first view's sheet. Twip-rounded widths and cached heights include blank repeats and hidden dimensions. RTL mirrors horizontal offsets. Missing/zero dimensions use defaults. Partial cells snap with a warning. Unknown or out-of-space geometry requires loss permission. Out-of-bounds rectangles fail. |
 
-Configuration requires unique typed Booleans. Diagnostics identify
-unmapped keys or registries.
+View flags require unique typed Booleans. Unmapped keys or registries are diagnosed.
 
 ### Workbook settings
 
@@ -1847,9 +1845,8 @@ independently of cell values and caches. [Property mappings](properties.md)
 
 ## Limits and evidence
 
-Unmapped drawings, charts, objects, parts and extensions require loss permission. The profiles
-above identify which caches and surrounding content survive. Invalid merges and unsupported scalar
-domains fail in either policy. [Loss handling](../README.md#loss-handling)
+Unmapped drawings, charts, objects, parts and extensions need permission. Invalid merges and
+unsupported scalar domains fail in either policy. [Loss handling](../README.md#loss-handling)
 
 See the shared [failure outcomes](memory.md#streams-and-outcomes),
 [working sets](memory.md#what-the-library-admits), [delivery checks](qualification.md)
