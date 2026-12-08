@@ -1361,11 +1361,14 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     }
 
     private Task WriteParagraphContentAsync(XmlPart xml, XmlWriter writer, WordParagraph paragraph, WordParagraphFormat format, int leadingIndent, ParagraphContinuation? continuation, bool shapeLabel)
-        => WriteInlineAsync(xml, writer, paragraph, format, leadingIndent, continuation, shapeLabel, xml.Reader.Depth, false, false);
+        => WriteInlineAsync(xml, writer, paragraph, format, leadingIndent, continuation, shapeLabel, xml.Reader.Depth,
+            false, false, InlineHistoryPaint.None);
+
+    private enum InlineHistoryPaint { None, NoteBookmark, CellBreak }
 
     private async Task<bool> WriteInlineAsync(XmlPart xml, XmlWriter writer, WordParagraph paragraph, WordParagraphFormat format,
         int leadingIndent, ParagraphContinuation? continuation, bool shapeLabel, int depth, bool current, bool rubyFallback,
-        int? anchorDepth = null, bool checkedTabGrid = false, bool historicalNoteBookmark = false)
+        InlineHistoryPaint historyPaint, int? anchorDepth = null, bool checkedTabGrid = false)
     {
         using var nestedRubies = rubyFallback ? new RubyFallbackFrames(this, budget, context) : null;
         var firstChild = true;
@@ -1408,7 +1411,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                 { await ReadChangeMarkerAsync(xml, writer, paragraph, continuation, leading, wrappedDeletion).ConfigureAwait(false); }
                 else if (xml.Is(OdfPackage.Text, "span"))
                 {
-                    var (run, id) = ReadInlineStyle(xml, historicalNoteBookmark, out var namedPaintOpacity);
+                    var (run, id) = ReadInlineStyle(xml, historyPaint, out var namedPaintOpacity);
                     paragraph.Enter(reader.Depth, run, id, namedPaintOpacity);
                     if (reader.IsEmptyElement) { paragraph.Exit(reader.Depth); }
                 }
@@ -1572,15 +1575,26 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
     }
 
     private (WordRunFormat Run, string? Style) ReadInlineStyle(XmlPart xml)
-        => ReadInlineStyle(xml, false, out _);
+        => ReadInlineStyle(xml, InlineHistoryPaint.None, out _);
 
-    private (WordRunFormat Run, string? Style) ReadInlineStyle(XmlPart xml, bool historicalNoteBookmark, out int? namedPaintOpacity)
+    private (WordRunFormat Run, string? Style) ReadInlineStyle(XmlPart xml, InlineHistoryPaint historyPaint,
+        out int? namedPaintOpacity)
     {
         var style = styles.Find(false, xml.Reader.GetAttribute("style-name", OdfPackage.Text), stylesDocument);
         xml.CheckAttributes((OdfPackage.Text, "style-name"));
-        namedPaintOpacity = historicalNoteBookmark
-            && style is { Key.Scope: TextStyleScope.Named, Parent: null, Patch.Run.Color: not null }
-            ? style.Patch.Run.Opacity ?? 100000 : null;
+        namedPaintOpacity = null;
+        if (style is { Key.Scope: TextStyleScope.Named, Parent: null, Patch.Run.Color: not null })
+        {
+            var paint = style.Patch.Run;
+            if (historyPaint == InlineHistoryPaint.NoteBookmark) { namedPaintOpacity = paint.Opacity ?? 100000; }
+            else if (historyPaint == InlineHistoryPaint.CellBreak && paint is
+                { Opacity: null or 100000, AutomaticColor: not true, Outline: not true, Relief: null or WordFontRelief.None, Shadow: null })
+            {
+                namedPaintOpacity = 100000;
+                // A fixed opaque textFill shadows native edits to the style's color after review.
+                style.UsesPlainOpaqueCharacterPaint = true;
+            }
+        }
         return (style is null ? WordStyleFormat.Empty.Run : styles.Format(style).Run, style?.Id);
     }
 
@@ -1895,8 +1909,10 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                             || standaloneGetters || bookmarks && (!needsGetters || getters))
                         { await history.BeginGroupedDeletionAsync(xml.ParagraphPosition, crossingComments, standaloneGetters, allowsNotes: false, allowsLinkFields: false).ConfigureAwait(false); }
                     }
+                    var historyPaint = noteBookmark ? InlineHistoryPaint.NoteBookmark
+                        : priorInsertion is not null && source.KeepsCellBreakHistory ? InlineHistoryPaint.CellBreak : InlineHistoryPaint.None;
                     await WriteInlineAsync(xml, writer, history, properties.Format.Paragraph, leading, null, false,
-                        xml.Reader.Depth, false, false, historicalNoteBookmark: noteBookmark).ConfigureAwait(false);
+                        xml.Reader.Depth, false, false, historyPaint).ConfigureAwait(false);
                     index++;
                     if (index != body.Count)
                     {

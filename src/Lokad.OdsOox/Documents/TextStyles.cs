@@ -332,6 +332,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool HasIncompatibleWidowContextualGroup { get; set; }
     public bool UsesInheritedNamedLatinSize { get; set; }
     public bool UsesInheritedNoteParagraphPaint { get; set; }
+    public bool UsesPlainOpaqueCharacterPaint { get; set; }
     public bool UsesInheritedNoteParagraphIndents { get; set; }
     public bool UsesInheritedNamedGridSnap { get; set; }
     public TextStyleDefinition? NamedAlignmentOwner { get; set; }

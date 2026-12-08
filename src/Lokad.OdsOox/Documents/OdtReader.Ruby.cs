@@ -27,7 +27,7 @@ internal sealed partial class OdtReader
             if (!xml.Reader.IsEmptyElement)
             {
                 checkedTabGrid = await WriteInlineAsync(xml, writer, paragraph, format, leadingIndent, continuation,
-                    shapeLabel, baseDepth, false, true, anchorDepth, checkedTabGrid).ConfigureAwait(false);
+                    shapeLabel, baseDepth, false, true, InlineHistoryPaint.None, anchorDepth, checkedTabGrid).ConfigureAwait(false);
             }
         }
         else if (!xml.Reader.IsEmptyElement)
@@ -70,7 +70,7 @@ internal sealed partial class OdtReader
                     await ReplayAsync(paragraph, baseRuns).ConfigureAwait(false);
                     baseRuns.Clear();
                     checkedTabGrid = await WriteInlineAsync(xml, writer, paragraph, format, leadingIndent, continuation,
-                        shapeLabel, baseDepth, true, true, anchorDepth, checkedTabGrid).ConfigureAwait(false);
+                        shapeLabel, baseDepth, true, true, InlineHistoryPaint.None, anchorDepth, checkedTabGrid).ConfigureAwait(false);
                     native = false;
                     break;
                 }

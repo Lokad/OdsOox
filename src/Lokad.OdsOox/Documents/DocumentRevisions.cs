@@ -6,7 +6,7 @@ namespace Lokad.OdsOox;
 
 internal sealed record RevisionAttribution(string Author, string Date);
 internal enum WrappedLinkDeletion { None, EntireLink, Interior }
-internal enum InlineDeletionSupport { None, Supported, TwoNamedSpans, MixedLinkRuns, LinkWithInlineControl }
+internal enum InlineDeletionSupport { None, Supported, TwoNamedSpans, MixedLinkRuns, LinkWithInlineControl, CellHistoryWithBreaks }
 internal readonly record struct WordRunHistory(WordRevision Revision, WordRunFormat Font, string Style, bool ComplexScript)
 {
     public bool StyleOnly { get; init; }
@@ -19,6 +19,7 @@ internal sealed class RevisionSource(string name, string kind, RevisionAttributi
     public DeletedParagraphs? Deletion { get; set; }
     public RevisionAttribution? PriorInsertion { get; set; }
     public bool DirectCellPriorInsertion { get; set; }
+    public bool KeepsCellBreakHistory { get; set; }
     public bool StandaloneNoteBookmark { get; set; }
     public InlineDeletionSupport WrappedBody { get; set; }
     public RevisionSource? PriorFormatting { get; set; }
@@ -715,10 +716,11 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                                 PointScope.CellParagraph => InlineDeletionBody.CellParagraph,
                                 _ => InlineDeletionBody.Plain,
                             }, links).ConfigureAwait(false)
-                                == InlineDeletionSupport.Supported)
+                                is (InlineDeletionSupport.Supported or InlineDeletionSupport.CellHistoryWithBreaks) and var history)
                         {
                             source.PriorInsertion = insertion;
                             source.DirectCellPriorInsertion = scope == PointScope.CellParagraph;
+                            source.KeepsCellBreakHistory = history == InlineDeletionSupport.CellHistoryWithBreaks;
                         }
                         else { context.Unsupported("Earlier insertion history on a nonplain or block deletion is omitted."); }
                         continue;
@@ -859,7 +861,8 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                                 continue;
                             }
 
-                            styled = styled && await ReadDeletedTextBodyAsync(replay, paragraphDepth, allowInteriorTabs: false).ConfigureAwait(false);
+                            styled = styled && (await ReadDeletedTextBodyAsync(replay, paragraphDepth, allowInteriorCellControls: false)
+                                .ConfigureAwait(false)).Plain;
                             if (!styled) { continue; }
                             switch (count)
                             {
@@ -972,10 +975,11 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             { return InlineDeletionSupport.None; }
             if (kind == InlineDeletionBody.WrappedLink)
             { return await ReadWrappedDeletionBodyAsync(replay, links, wrapped).ConfigureAwait(false); }
+            if (kind == InlineDeletionBody.CellParagraph)
+            { return await ReadCellInsertionHistoryAsync(replay).ConfigureAwait(false); }
             var supported = kind switch
             {
                 InlineDeletionBody.Plain => await ReadPlainDeletedTextAsync(replay).ConfigureAwait(false),
-                InlineDeletionBody.CellParagraph => await ReadCellInsertionHistoryAsync(replay).ConfigureAwait(false),
                 InlineDeletionBody.NoteBookmark => await ReadStandaloneNoteBookmarkAsync(replay, links).ConfigureAwait(false),
                 InlineDeletionBody.PlainOrStyled or InlineDeletionBody.StyledNote =>
                     await ReadStyledInsertionHistoryAsync(replay, links, kind == InlineDeletionBody.StyledNote).ConfigureAwait(false),
@@ -1156,22 +1160,28 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         return false;
     }
 
-    private static async Task<bool> ReadCellInsertionHistoryAsync(XmlPart xml)
+    private static async Task<InlineDeletionSupport> ReadCellInsertionHistoryAsync(XmlPart xml)
     {
         var reader = xml.Reader;
         var depth = reader.Depth;
-        if (reader.IsEmptyElement || !await xml.ReadAsync().ConfigureAwait(false)) { return false; }
-        if (!IsNamedTextSpan(xml)) { return await ReadDeletedTextBodyAsync(xml, depth, allowInteriorTabs: false).ConfigureAwait(false); }
+        if (reader.IsEmptyElement || !await xml.ReadAsync().ConfigureAwait(false)) { return InlineDeletionSupport.None; }
+        if (!IsNamedTextSpan(xml))
+        {
+            return (await ReadDeletedTextBodyAsync(xml, depth, allowInteriorCellControls: false).ConfigureAwait(false)).Plain
+                ? InlineDeletionSupport.Supported : InlineDeletionSupport.None;
+        }
+        var hasBreak = false;
         while (IsNamedTextSpan(xml))
         {
             var spanDepth = reader.Depth;
-            if (!await xml.ReadAsync().ConfigureAwait(false)
-                || !await ReadDeletedTextBodyAsync(xml, spanDepth, allowInteriorTabs: true).ConfigureAwait(false)
-                || !await xml.ReadAsync().ConfigureAwait(false))
-            { return false; }
-            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { return true; }
+            if (!await xml.ReadAsync().ConfigureAwait(false)) { return InlineDeletionSupport.None; }
+            var span = await ReadDeletedTextBodyAsync(xml, spanDepth, allowInteriorCellControls: true).ConfigureAwait(false);
+            if (!span.Plain || !await xml.ReadAsync().ConfigureAwait(false)) { return InlineDeletionSupport.None; }
+            hasBreak |= span.HasBreak;
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
+            { return hasBreak ? InlineDeletionSupport.CellHistoryWithBreaks : InlineDeletionSupport.Supported; }
         }
-        return false;
+        return InlineDeletionSupport.None;
     }
 
     private static async Task<bool> ReadStandaloneNoteBookmarkAsync(XmlPart xml, DocumentLinks links)
@@ -1395,22 +1405,25 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         if (reader.IsEmptyElement) { return false; }
         var depth = reader.Depth;
         return await xml.ReadAsync().ConfigureAwait(false)
-            && await ReadDeletedTextBodyAsync(xml, depth, allowInteriorTabs: false).ConfigureAwait(false);
+            && (await ReadDeletedTextBodyAsync(xml, depth, allowInteriorCellControls: false).ConfigureAwait(false)).Plain;
     }
 
-    private static async Task<bool> ReadDeletedTextBodyAsync(XmlPart xml, int depth, bool allowInteriorTabs)
+    private static async Task<(bool Plain, bool HasBreak)> ReadDeletedTextBodyAsync(XmlPart xml, int depth, bool allowInteriorCellControls)
     {
         var reader = xml.Reader;
         var plain = true;
         var hasText = false;
+        var hasBreak = false;
         do
         {
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { break; }
             if (reader.NodeType == XmlNodeType.Element)
             {
-                if (allowInteriorTabs && hasText && reader.IsEmptyElement && xml.Is(OdfPackage.Text, "tab")
+                if (allowInteriorCellControls && hasText && reader.IsEmptyElement
+                    && (xml.Is(OdfPackage.Text, "tab") || xml.Is(OdfPackage.Text, "line-break"))
                     && xml.FirstUnsupportedAttribute() is null)
                 {
+                    hasBreak |= reader.LocalName == "line-break";
                     hasText = false;
                     continue;
                 }
@@ -1419,7 +1432,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             }
             else if (plain && !hasText) { hasText = await ReadNonWhitespaceAsync(xml).ConfigureAwait(false); }
         } while (await xml.ReadAsync().ConfigureAwait(false));
-        return plain && hasText;
+        return (plain && hasText, hasBreak);
     }
 
     private async Task<RevisionAttribution> InlineAttributionAsync(XmlPart xml, bool formatting, bool moved)
