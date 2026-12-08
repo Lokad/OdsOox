@@ -7,6 +7,8 @@ internal sealed partial class OpenFormula
     private const string NarrowNoBreakGrouping = "\"\u202f\"";
     private const string NoBreakGrouping = "\"\u00a0\"";
     private const string DotDecimalPoint = "\".\"";
+    private const string StraightApostropheGrouping = "\"'\"";
+    private const string CurlyApostropheGrouping = "\"\u2019\"";
     internal const string CalcRegexAvailable = "IFERROR(_xlfn.ORG.LIBREOFFICE.REGEX(\"0\",\"0\",\"x\")=\"x\",FALSE())";
 
     private string? CompileNumberValue(MappedCall call, bool wholeCell)
@@ -104,7 +106,7 @@ internal sealed partial class OpenFormula
 
         var separator = LiteralToken(point);
         var grouping = LiteralToken(group);
-        var localizedText = (separator, grouping) is (DotDecimalPoint, LocalizedTextDecimalPoint)
+        var localizedText = (separator, grouping) is (DotDecimalPoint, LocalizedTextDecimalPoint or StraightApostropheGrouping or CurlyApostropheGrouping)
             or (LocalizedTextDecimalPoint, DotDecimalPoint or NarrowNoBreakGrouping or NoBreakGrouping);
         if (consumer is { Name: "COUNTIFS", Arguments.Count: 1 or 3 or 5 or 7 }
             && localizedText && separator is not null && grouping is not null

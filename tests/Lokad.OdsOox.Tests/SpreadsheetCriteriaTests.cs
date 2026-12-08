@@ -2290,6 +2290,10 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData(1, 1, "\u00a0")]
     [InlineData(2, 0, "\u00a0")]
     [InlineData(2, 2, ".")]
+    [InlineData(1, 0, "'")]
+    [InlineData(1, 1, "\u2019")]
+    [InlineData(2, 0, "\u2019")]
+    [InlineData(2, 2, "'")]
     public async Task CalcShortLocalizedCountReservesSpaceForForeignSheetRenames(int thresholds, int exactIndex, string grouping)
     {
         List<string> arguments = ["""['First keys'.D2:.E4];">="&N(['Order limits'.H2])"""];
@@ -2300,7 +2304,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
             references.Add("'Second keys'!D2:E4");
             references.Add("'Order limits'!H3");
         }
-        arguments.Insert(exactIndex, $"""['Text keys'.B2:.C4];NUMBERVALUE(T(['Order limits'.B5]);",";"{grouping}")""");
+        var decimalPoint = grouping is "'" or "\u2019" ? "." : ",";
+        arguments.Insert(exactIndex, $"""['Text keys'.B2:.C4];NUMBERVALUE(T(['Order limits'.B5]);"{decimalPoint}";"{grouping}")""");
         var cell = SpreadsheetFormulaTests.Cell($"of:=COUNTIFS({string.Join(';', arguments)})", "float", "999");
         using var input = SpreadsheetFormulaTests.Input(cell, "", "First keys", "Second keys", "Text keys", "Order limits");
         MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
@@ -2314,7 +2319,7 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         var formula = Assert.IsType<XElement>(Assert.Single(SpreadsheetFormulaTests.Cells(zip)).Element(S + "f"));
         Assert.Equal("array", (string?)formula.Attribute("t"));
         Assert.Contains("COUNTIFS(", formula.Value, StringComparison.Ordinal);
-        Assert.Contains($"""),",","{grouping}")""", formula.Value, StringComparison.Ordinal);
+        Assert.Contains($"""),"{decimalPoint}","{grouping}")""", formula.Value, StringComparison.Ordinal);
         var maximumLength = formula.Value.Length;
         foreach (var reference in references)
         {
