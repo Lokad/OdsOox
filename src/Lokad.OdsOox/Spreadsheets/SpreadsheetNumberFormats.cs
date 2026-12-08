@@ -189,8 +189,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             }
             if (sign.NonnegativeStyle is not { } target) { continue; }
             var reference = new NumberStyleReference(sign.Part == "styles.xml", target);
-            var automaticDollar = definition.Kind == NumberFormatKind.Currency && key.Scope == StyleScope.ContentAutomatic
-                ? OdsNumberStyleReader.AutomaticDollarSignProfile(sign.LocaleId) : null;
+            var automaticCurrency = definition.Kind == NumberFormatKind.Currency && key.Scope == StyleScope.ContentAutomatic
+                ? OdsNumberStyleReader.AutomaticCurrencySignProfile(sign.LocaleId) : null;
             var leadingMinusSuffixCurrency = (definition.Kind, sign.LocaleId)
                 is (NumberFormatKind.Currency, OdsNumberStyleReader.RussianLocale or OdsNumberStyleReader.CzechLocale
                     or OdsNumberStyleReader.PolishLocale or OdsNumberStyleReader.CanadianFrenchLocale);
@@ -198,7 +198,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             var israeliShekel = (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.HebrewLocale);
             var southAfricanRand = (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.SouthAfricanEnglishLocale);
             var chineseYuan = (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.MainlandChineseLocale);
-            var sameScopeCurrency = automaticDollar is not null || leadingMinusSuffixCurrency || dutchEuro || israeliShekel || southAfricanRand || chineseYuan || sign.JapaneseLeadingMinus || (definition.Kind, sign.LocaleId)
+            var sameScopeCurrency = automaticCurrency is not null || leadingMinusSuffixCurrency || dutchEuro || israeliShekel || southAfricanRand || chineseYuan || sign.JapaneseLeadingMinus || (definition.Kind, sign.LocaleId)
                 is (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale or OdsNumberStyleReader.ChileanSpanishLocale
                     or OdsNumberStyleReader.ArgentineSpanishLocale
                     or OdsNumberStyleReader.TurkishLocale or OdsNumberStyleReader.MalayLocale or OdsNumberStyleReader.AustralianEnglishLocale);
@@ -215,8 +215,9 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             { continue; }
             var displayLoss = (definition.Kind, sign.LocaleId, sign.Mask) switch
             {
-                (_, _, "#,##0" or "#,##0.00") when automaticDollar is { } dollar =>
-                    $"Spreadsheet editors can use their configured {(sign.Mask == "#,##0" ? "grouping separator" : "grouping and decimal separators")} in this {dollar.Name} sign picture.",
+                (_, _, "#,##0" or "#,##0.00") when automaticCurrency is { } currency =>
+                    $"Spreadsheet editors can use their configured {(sign.Mask == "#,##0" ? "grouping separator" : "grouping and decimal separators")} in this {currency.Name} sign picture."
+                    + (currency.TrailingMinus ? " Saving and reopening the XLSX in Calc with Arabic separators can misplace grouping or change the displayed precision." : ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.BrazilianPortugueseLocale, _) => RegionalSeparatorLoss,
                 (NumberFormatKind.Currency, OdsNumberStyleReader.SwedishLocale, "0.00" or "#,##0.00") =>
                     sign.Mask == "#,##0.00" || swedishMixedGrouping
@@ -280,7 +281,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 { displayLoss = RegionalSeparatorLoss; }
             }
             var permitsUnpaintedNegative = sign.Color == NumberSectionColor.None
-                && (automaticDollar is not null || leadingMinusSuffixCurrency || dutchEuro || israeliShekel || southAfricanRand || chineseYuan || sign.JapaneseLeadingMinus
+                && (automaticCurrency is not null || leadingMinusSuffixCurrency || dutchEuro || israeliShekel || southAfricanRand || chineseYuan || sign.JapaneseLeadingMinus
                     || (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale
                         or OdsNumberStyleReader.MalayLocale or OdsNumberStyleReader.AustralianEnglishLocale or OdsNumberStyleReader.ArgentineSpanishLocale));
             if (displayLoss is not null && (differentMasks && !swedishMixedGrouping
@@ -309,7 +310,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             }
             var (unit, trailingUnit) = (definition.Kind, sign.LocaleId) switch
             {
-                (_, _) when automaticDollar is { } dollar => ("[$" + dollar.Symbol + "-" + sign.LocaleId + "]", ""),
+                (_, _) when automaticCurrency is { } currency => ("[$" + currency.Symbol + "-" + sign.LocaleId + "]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.BritishEnglishLocale) => ("[$£-809]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.AustralianEnglishLocale) => ("[$$-C09]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.HebrewLocale) => ("[$" + IsraeliShekelSymbol + "-40D]", ""),
@@ -346,8 +347,9 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             var composite = (definition.Kind, sign.LocaleId) switch
             {
                 (NumberFormatKind.Currency, OdsNumberStyleReader.ChileanSpanishLocale) => $"{locale}{positiveBody};{negativeColor}{locale}\" -\"{body}",
+                _ when automaticCurrency is { TrailingMinus: true } => $"{locale}\\ {positiveBody};{negativeColor}{locale}\\ {body}\" -\"",
                 (NumberFormatKind.Currency, var currencyLocale) when sign.JapaneseLeadingMinus
-                    || automaticDollar is not null || leadingMinusSuffixCurrency || chineseYuan || currencyLocale is OdsNumberStyleReader.TurkishLocale
+                    || automaticCurrency is not null || leadingMinusSuffixCurrency || chineseYuan || currencyLocale is OdsNumberStyleReader.TurkishLocale
                         or OdsNumberStyleReader.MalayLocale or OdsNumberStyleReader.AustralianEnglishLocale
                     => $"{locale}{positiveBody};{negativeColor}\\-{locale}{body}",
                 _ when southAfricanRand => $"{locale}\\ {positiveBody};{negativeColor}{locale}\\-{body}",

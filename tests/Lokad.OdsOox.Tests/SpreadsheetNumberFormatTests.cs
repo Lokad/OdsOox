@@ -1286,6 +1286,32 @@ public sealed class SpreadsheetNumberFormatTests
             (false, false), ("-", null));
     }
 
+    [Theory]
+    [InlineData("AE", "AED", "د.إ\u200f", "3801", "United Arab Emirates dirham", "0", false)]
+    [InlineData("AE", "AED", "د.إ\u200f", "3801", "United Arab Emirates dirham", "2", false)]
+    [InlineData("AE", "AED", "د.إ\u200f", "3801", "United Arab Emirates dirham", "0", true)]
+    [InlineData("AE", "AED", "د.إ\u200f", "3801", "United Arab Emirates dirham", "2", true)]
+    [InlineData("EG", "EGP", "ج.م.\u200f", "C01", "Egyptian pound", "0", false)]
+    [InlineData("EG", "EGP", "ج.م.\u200f", "C01", "Egyptian pound", "2", false)]
+    [InlineData("EG", "EGP", "ج.م.\u200f", "C01", "Egyptian pound", "0", true)]
+    [InlineData("EG", "EGP", "ج.م.\u200f", "C01", "Egyptian pound", "2", true)]
+    [InlineData("MA", "MAD", "د.م.\u200f", "1801", "Moroccan dirham", "0", false)]
+    [InlineData("MA", "MAD", "د.م.\u200f", "1801", "Moroccan dirham", "2", false)]
+    [InlineData("MA", "MAD", "د.م.\u200f", "1801", "Moroccan dirham", "0", true)]
+    [InlineData("MA", "MAD", "د.م.\u200f", "1801", "Moroccan dirham", "2", true)]
+    public Task AutomaticArabicCurrencySignsKeepTheExplicitMarkedPrefixAndTrailingMinus(string country, string currency,
+        string symbol, string locale, string description, string scale, bool red)
+    {
+        var mask = scale == "0" ? "#,##0" : "#,##0.00";
+        var amount = "[$" + $"{symbol}-{locale}]" + @"\ " + mask;
+        var separator = scale == "0" ? "grouping separator" : "grouping and decimal separators";
+        return AssertCurrencySignPair("ar", country, currency, scale, true, true, country, symbol,
+            "ar", country, symbol, red, $"{amount};{(red ? "[RED]" : "")}{amount}\" -\"",
+            (" ", " ", null), false,
+            $"Spreadsheet editors can use their configured {separator} in this {description} sign picture. Saving and reopening the XLSX in Calc with Arabic separators can misplace grouping or change the displayed precision.",
+            (false, false), (null, " -"));
+    }
+
     private const string RupiahGroupingLoss = "Spreadsheet editors can use their configured grouping separator in this Indonesian rupiah sign picture.";
 
     [Theory]

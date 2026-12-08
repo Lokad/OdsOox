@@ -47,13 +47,16 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     internal const string ArgentineSpanishLocale = "2C0A";
     internal const string ChileanSpanishLocale = "340A";
 
-    internal static (string Symbol, string Name)? AutomaticDollarSignProfile(string? locale) => locale switch
+    internal static (string Symbol, string Name, bool TrailingMinus)? AutomaticCurrencySignProfile(string? locale) => locale switch
     {
-        CanadianEnglishLocale => ("$", "English Canadian dollar"),
-        "1409" => ("$", "New Zealand dollar"),
-        "3C09" => ("HK$", "Hong Kong dollar"),
-        "2009" => ("J$", "Jamaican dollar"),
-        "2C09" => ("TT$", "Trinidad and Tobago dollar"),
+        CanadianEnglishLocale => ("$", "English Canadian dollar", false),
+        "1409" => ("$", "New Zealand dollar", false),
+        "3C09" => ("HK$", "Hong Kong dollar", false),
+        "2009" => ("J$", "Jamaican dollar", false),
+        "2C09" => ("TT$", "Trinidad and Tobago dollar", false),
+        "3801" => ("د.إ\u200f", "United Arab Emirates dirham", true),
+        "C01" => ("ج.م.\u200f", "Egyptian pound", true),
+        "1801" => ("د.م.\u200f", "Moroccan dirham", true),
         _ => null
     };
     internal const string TurkishLocale = "41F";
@@ -158,9 +161,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var regionalMixedFractionLocale = regionalSignLocale && locale != FrenchLocale;
         var regionalDecimalSignProfile = regionalSignLocale && scope == StyleScope.Named
             && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage);
-        var automaticDollar = !chart && kind == NumberFormatKind.Currency && scope == StyleScope.ContentAutomatic
-            ? AutomaticDollarSignProfile(locale) : null;
-        var regionalCurrencySymbol = automaticDollar?.Symbol ?? (kind == NumberFormatKind.Currency
+        var automaticCurrency = !chart && kind == NumberFormatKind.Currency && scope == StyleScope.ContentAutomatic
+            ? AutomaticCurrencySignProfile(locale) : null;
+        var regionalCurrencySymbol = automaticCurrency?.Symbol ?? (kind == NumberFormatKind.Currency
             && (scope == StyleScope.Named || locale is (IndonesianLocale or ChileanSpanishLocale or TurkishLocale or RussianLocale
                 or JapaneseLocale or MalayLocale or AustralianEnglishLocale or HebrewLocale or CzechLocale or SouthAfricanEnglishLocale
                 or MainlandChineseLocale or PolishLocale or ArgentineSpanishLocale or CanadianFrenchLocale)
@@ -1328,8 +1331,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     (RussianLocale or CzechLocale, "0" or "#,##0" or "0.00" or "#,##0.00")
                         when fill is null && parenthesisWidthDiagnostic is null
                         => $"{signMask}\" \"\"{regionalCurrencySymbol}\"",
-                    (_, "#,##0" or "#,##0.00") when automaticDollar is not null && fill is null && parenthesisWidthDiagnostic is null
-                        => $"\"{regionalCurrencySymbol}\"{signMask}",
+                    (_, "#,##0" or "#,##0.00") when automaticCurrency is { } profile && fill is null && parenthesisWidthDiagnostic is null
+                        => profile.TrailingMinus ? $"\"{profile.Symbol}\"\" \"{signMask}" : $"\"{profile.Symbol}\"{signMask}",
                     (CanadianEnglishLocale, "0" or "#,##0") when namedCanadianDollar && signMaps == 0 && fill is null => "\"$\"" + signMask,
                     (CanadianFrenchLocale, "#,##0" or "#,##0.00")
                         when automaticFrenchCanadianDollar && fill is null && parenthesisWidthDiagnostic is null => signMask + "\" \"\"$\"",
@@ -1368,7 +1371,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 && (locale is RussianLocale or IndonesianLocale or MalayLocale or AustralianEnglishLocale or NetherlandsDutchLocale or HebrewLocale
                     or CzechLocale or SouthAfricanEnglishLocale or MainlandChineseLocale or ArgentineSpanishLocale
                     || japaneseLeadingMinus || automaticPolishZloty || automaticFrenchCanadianDollar || namedUngroupedCurrencyPair
-                    || automaticDollar is not null);
+                    || automaticCurrency is not null);
             if (body is null || regionalCurrencySymbol is not null && (signMaps == 0 ? volatileDiagnostic is null
                 : sectionColor != NumberSectionColor.Red && !permitsUnpaintedNegative))
             { return null; }
@@ -1466,7 +1469,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             if (signMaps == 1 && signColors <= 1 && volatileDiagnostic is null
                 && ((kind, locale) switch
                 {
-                    (NumberFormatKind.Currency, _) when automaticDollar is not null => mainCode == "\"-\"" + body,
+                    (NumberFormatKind.Currency, _) when automaticCurrency is { TrailingMinus: true } => mainCode == body + "\" -\"",
+                    (NumberFormatKind.Currency, _) when automaticCurrency is not null => mainCode == "\"-\"" + body,
                     (NumberFormatKind.Currency, ChileanSpanishLocale) => mainCode == "\"$\"\" -\"" + signMask,
                     (NumberFormatKind.Currency, TurkishLocale or RussianLocale or MalayLocale or AustralianEnglishLocale or CzechLocale
                         or MainlandChineseLocale) => mainCode == "\"-\"" + body,
