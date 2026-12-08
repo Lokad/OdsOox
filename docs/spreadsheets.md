@@ -95,37 +95,39 @@ two-section profiles below unless a separate zero picture is specified. Grouped
 automatic sign pairs bind both sections in the same scope and need loss permission
 for editor separators.
 
-| Locale | Currency and section rules |
-| --- | --- |
-| en-GB, en-IE | Leading £ on ungrouped whole pounds or grouped or ungrouped cents. Leading € on Irish grouped or ungrouped cents. |
-| en-AU | Tight `$`, plain or red leading minus, whole amounts or cents. Matched sign sections in the same scope. Grouping or cents need loss permission for separators. |
-| en-CA, en-NZ, en-HK, en-JM, en-TT | Automatic grouped whole amounts or cents with a tight explicit local dollar prefix and a plain or red leading minus. |
-| en-PH, en-BZ, es-HN, zh-SG | Automatic grouped whole amounts or cents with tight `Php`, `BZ$`, `L` or `S$` and a plain or red leading minus. |
-| es-CO, es-UY, es-PY, es-GT | Automatic grouped whole amounts or cents with tight `$`, `₲` or `Q` and plain or red parentheses. |
-| es-PE, es-BO, es-CR, uk-UA | Automatic grouped whole amounts or cents with `S/-` on negative soles, a leading minus and spaced `Bs` or `₡` prefix, or a leading minus and spaced `грн.` suffix. Plain or red negatives. |
-| ar-AE AED, ar-EG EGP, ar-MA MAD | Automatic and named worksheet styles with grouped whole amounts or cents, a right-to-left-marked explicit prefix followed by an ordinary space, and an ordinary or red trailing space plus minus. Both sections require the same currency selector and precision. Loss permission covers editor separators and incorrect grouping or precision when saving and reopening XLSX in Calc with Arabic separators. |
-| en-CA, es-MX | Leading local dollar or peso sign on grouped or ungrouped cents. Named en-CA worksheet pairs also accept matched grouped or ungrouped whole amounts or cents with red parentheses and numeric zero or a dollar sign plus en dash. Cent pictures can reserve the closing width in positive and exact-zero sections. |
-| fr-CA | A space before trailing `$` in all profiles. Automatic worksheet styles keep matched grouped whole amounts or cents with plain or red leading minus and explicit fr-CA symbols. Named ungrouped pairs with matching local symbols and plain or red leading minus accept whole amounts or cents. Named red-parenthesis pairs keep ungrouped numeric zero or an en dash before `$` for whole amounts, or a bare en dash for cents. Grouped or cent minus pictures need loss permission for separators. The named cent dash needs it for Excel separators. |
-| de-CH | `CHF` plus a space and cents. Named red-parenthesis accounting pictures can group independently and show `CHF –` at exact zero. Grouping and the named dash profile require loss permission for separators. |
-| es-ES, el-GR, fi-FI, hr-HR, sk-SK, sl-SI, et-EE, lt-LT, fr-BE, pt-PT, de-LU | Named grouped cents with a spaced € suffix and red leading minus. Matched sections require explicit local euro symbols. Loss permission for editor separators. |
-| it-IT, lv-LV, nl-BE | Named grouped cents with a spaced € prefix, matched explicit local symbols and red negatives. The minus precedes € in it-IT and follows the space in lv-LV and nl-BE. Loss permission for editor separators. |
-| de-DE, de-AT | One space before trailing €. German grouped or ungrouped cents need loss permission for separators. Named Austrian worksheet pairs keep red parentheses and numeric zero or an en dash before €. Excel and Calc can use their configured separators. |
-| nl-NL | Named two-decimal euros with leading € and an ordinary space. Ordinary or red trailing minus with matched grouping and explicit nl-NL symbols. Loss permission for separators. |
-| cs-CZ | Spaced `Kč` suffix, plain or red leading minus, whole amounts or cents. Matched sign sections in the same scope. Grouping or cents need loss permission for separators. |
-| en-ZA | Automatic worksheet styles with grouped whole amounts or cents. A spaced `R` prefix in positives and tight `R-` in plain or red negatives. Loss permission for separators. |
-| pl-PL | Spaced `zł` suffix. Automatic grouped or named ungrouped worksheet pairs keep whole amounts or cents with plain or red leading minus. Named ungrouped sign pairs require matching local symbols. Named grouped or ungrouped cents also keep red parentheses and numeric zero or an en dash before `zł`. Grouping or cents need loss permission for separators. |
-| da-DK | Named grouped or ungrouped cents with spaced `kr.` prefix, red parentheses and `kr. –` at zero. Loss permission for separators. |
-| nb-NO | Named cents with spaced `kr` prefix, red leading minus and `kr –` at zero. Matching grouping. Loss permission for separators. |
-| pt-BR, sv-SE | Grouped or ungrouped cents with loss permission for separators. Brazilian leading `R$` takes matching ordinary or no-break space. Swedish trailing `kr` keeps red parentheses and independent grouping. Both accept an en dash or the nonnegative picture at zero. |
-| es-AR | Tight `$` and plain or red parentheses. Automatic grouped worksheet pairs require matching precision, grouping, explicit es-AR symbols and scope. Named ungrouped pairs require matched sections with explicit locale symbols. Whole amounts or cents in both scopes. Grouping or cents need loss permission for separators. |
-| es-CL, id-ID | Whole amounts with matching grouping and explicit CLP or IDR in the same scope. Tight Chilean `$` takes a space and minus on red negatives. Tight Indonesian `Rp` takes plain or red parentheses. Grouping needs loss permission for separators. |
-| tr-TR, ru-RU, ms-MY | Leading minus with tight `₺` (red only), spaced `₽` suffix or tight `RM` (plain or red). Whole amounts or cents with matched sign sections in the same scope. Grouping or cents need loss permission for separators. |
-| vi-VN | Named ungrouped whole amounts with red parentheses and a tight or spaced `₫` suffix. Use ordinary or no-break space. Zero can use the number or an en dash with a spaced suffix. Grouped whole amounts with an ordinary space and matching numeric zero need loss permission for separators. |
-| ja-JP, fr-FR | Grouped or ungrouped whole yen with leading ￥ (U+FFE5) and Western digits, or ungrouped whole euros with a space before €. Both allow an exact-zero en dash. Ungrouped euro cents also keep matching red parentheses and the spaced suffix with loss permission for Excel separators. Differential formats require loss permission. |
-| ja-JP leading minus | Whole amounts with tight ￥ (U+FFE5) and plain or red leading minus. Matched sign sections in the same scope. Grouping needs loss permission for separators. |
-| zh-CN | Automatic worksheet styles with grouped whole amounts or cents, tight ￥ (U+FFE5), plain or red leading minus and matched sign sections with explicit zh-CN symbols. Loss permission for separators. Calc zh-CN can substitute the font when resaving the column-default style. |
-| he-IL | Whole or two-decimal amounts with U+200E immediately before ₪ and one ordinary space after ₪. Minus after that space on plain or red negatives. Matched sign sections in the same scope. Grouping or cents need loss permission for separators. |
-| ko-KR | Named whole amounts with leading fullwidth won (U+FFE6) or narrow won (U+20A9), red parentheses and a zero en dash. Use a tight symbol, an ordinary space for ungrouped amounts, or NBSP for grouped amounts. Tight ungrouped pictures allow numeric zero. Excel uses configured grouping. Matching Calc narrow-won currency identifiers keep the glyph and record `KRW` in the source-value extension. Differential formats need loss permission. |
+The last column identifies pictures that require loss permission for editor separators.
+
+| Locale | Currency and section rules | Separators |
+| --- | --- | --- |
+| en-GB, en-IE | Leading £ on ungrouped whole pounds or grouped or ungrouped cents. Leading € on Irish grouped or ungrouped cents. | — |
+| en-AU | Tight `$`, plain or red leading minus, whole amounts or cents. Matched sign sections in the same scope. | Grouping or cents |
+| en-CA, en-NZ, en-HK, en-JM, en-TT | Automatic grouped whole amounts or cents with a tight explicit local dollar prefix and a plain or red leading minus. | — |
+| en-PH, en-BZ, es-HN, zh-SG | Automatic grouped whole amounts or cents with tight `Php`, `BZ$`, `L` or `S$` and a plain or red leading minus. | — |
+| es-CO, es-UY, es-PY, es-GT | Automatic grouped whole amounts or cents with tight `$`, `₲` or `Q` and plain or red parentheses. | — |
+| es-PE, es-BO, es-CR, uk-UA | Automatic grouped whole amounts or cents with `S/-` on negative soles, a leading minus and spaced `Bs` or `₡` prefix, or a leading minus and spaced `грн.` suffix. Plain or red negatives. | — |
+| ar-AE AED, ar-EG EGP, ar-MA MAD | Automatic and named worksheet styles with grouped whole amounts or cents, a right-to-left-marked explicit prefix followed by an ordinary space, and an ordinary or red trailing space plus minus. Both sections require the same currency selector and precision. Calc can change grouping or precision when saving and reopening XLSX with Arabic separators. | All |
+| en-CA, es-MX | Leading local dollar or peso sign on grouped or ungrouped cents. Named en-CA worksheet pairs also accept matched grouped or ungrouped whole amounts or cents with red parentheses and numeric zero or a dollar sign plus en dash. Cent pictures can reserve the closing width in positive and exact-zero sections. | — |
+| fr-CA | A space before trailing `$` in all profiles. Automatic worksheet styles keep matched grouped whole amounts or cents with plain or red leading minus and explicit fr-CA symbols. Named ungrouped pairs with matching local symbols and plain or red leading minus accept whole amounts or cents. Named red-parenthesis pairs keep ungrouped numeric zero or an en dash before `$` for whole amounts, or a bare en dash for cents. | Grouped or cent minus, or named cent dash in Excel |
+| de-CH | `CHF` plus a space and cents. Named red-parenthesis accounting pictures can group independently and show `CHF –` at exact zero. | Grouping or named dash |
+| es-ES, el-GR, fi-FI, hr-HR, sk-SK, sl-SI, et-EE, lt-LT, fr-BE, pt-PT, de-LU | Named grouped cents with a spaced € suffix and red leading minus. Matched sections require explicit local euro symbols. | All |
+| it-IT, lv-LV, nl-BE | Named grouped cents with a spaced € prefix, matched explicit local symbols and red negatives. The minus precedes € in it-IT and follows the space in lv-LV and nl-BE. | All |
+| de-DE, de-AT | One space before trailing €. Named Austrian worksheet pairs keep red parentheses and numeric zero or an en dash before €. Excel and Calc can use their configured separators. | German cents |
+| nl-NL | Named two-decimal euros with leading € and an ordinary space. Ordinary or red trailing minus with matched grouping and explicit nl-NL symbols. | All |
+| cs-CZ | Spaced `Kč` suffix, plain or red leading minus, whole amounts or cents. Matched sign sections in the same scope. | Grouping or cents |
+| en-ZA | Automatic worksheet styles with grouped whole amounts or cents. A spaced `R` prefix in positives and tight `R-` in plain or red negatives. | All |
+| pl-PL | Spaced `zł` suffix. Automatic grouped or named ungrouped worksheet pairs keep whole amounts or cents with plain or red leading minus. Named ungrouped sign pairs require matching local symbols. Named grouped or ungrouped cents also keep red parentheses and numeric zero or an en dash before `zł`. | Grouping or cents |
+| da-DK | Named grouped or ungrouped cents with spaced `kr.` prefix, red parentheses and `kr. –` at zero. | All |
+| nb-NO | Named cents with spaced `kr` prefix, red leading minus and `kr –` at zero. Matching grouping. | All |
+| pt-BR, sv-SE | Grouped or ungrouped cents. Brazilian leading `R$` takes matching ordinary or no-break space. Swedish trailing `kr` keeps red parentheses and independent grouping. Both accept an en dash or the nonnegative picture at zero. | All |
+| es-AR | Tight `$` and plain or red parentheses. Automatic grouped worksheet pairs require matching precision, grouping, explicit es-AR symbols and scope. Named ungrouped pairs require matched sections with explicit locale symbols. Whole amounts or cents in both scopes. | Grouping or cents |
+| es-CL, id-ID | Whole amounts with matching grouping and explicit CLP or IDR in the same scope. Tight Chilean `$` takes a space and minus on red negatives. Tight Indonesian `Rp` takes plain or red parentheses. | Grouping |
+| tr-TR, ru-RU, ms-MY | Leading minus with tight `₺` (red only), spaced `₽` suffix or tight `RM` (plain or red). Whole amounts or cents with matched sign sections in the same scope. | Grouping or cents |
+| vi-VN | Named ungrouped whole amounts with red parentheses and a tight or spaced `₫` suffix. Use ordinary or no-break space. Zero can use the number or an en dash with a spaced suffix. Grouped whole amounts need an ordinary space and matching numeric zero. | Grouping |
+| ja-JP, fr-FR | Grouped or ungrouped whole yen with leading ￥ (U+FFE5) and Western digits, or ungrouped whole euros with a space before €. Both allow an exact-zero en dash. Ungrouped euro cents also keep matching red parentheses and the spaced suffix. Differential formats require loss permission. | Euro cents in Excel |
+| ja-JP leading minus | Whole amounts with tight ￥ (U+FFE5) and plain or red leading minus. Matched sign sections in the same scope. | Grouping |
+| zh-CN | Automatic worksheet styles with grouped whole amounts or cents, tight ￥ (U+FFE5), plain or red leading minus and matched sign sections with explicit zh-CN symbols. Calc zh-CN can substitute the font when resaving the column-default style. | All |
+| he-IL | Whole or two-decimal amounts with U+200E immediately before ₪ and one ordinary space after ₪. Minus after that space on plain or red negatives. Matched sign sections in the same scope. | Grouping or cents |
+| ko-KR | Named whole amounts with leading fullwidth won (U+FFE6) or narrow won (U+20A9), red parentheses and a zero en dash. Use a tight symbol, an ordinary space for ungrouped amounts, or NBSP for grouped amounts. Tight ungrouped pictures allow numeric zero. Excel uses configured grouping. Matching Calc narrow-won currency identifiers keep the glyph and record `KRW` in the source-value extension. Differential formats need loss permission. | — |
 
 Other conditional or colored styles, unmapped locales, automatic ordering and implicit currency
 symbols require loss permission. Limits are 30 digit or decimal positions, seven fractional
@@ -1592,24 +1594,21 @@ and an opaque solid outline.
 ### Notes
 
 Notes retain authors, Unicode rich text, repeated attachments, geometry, visibility, alignment
-and shadows. Authors over 65,535 Unicode characters fail. Dates, initials, ranges, lists, links
-and unmapped effects or geometry need loss permission. Only the first note on each cell survives.
+and shadows. Authors over 65,535 Unicode characters fail. Dates, initials, ranges, lists, links,
+extra notes on a cell and unmapped effects or geometry need loss permission. Only the first note on each cell survives.
 
 - **Stroke and shadow.** Positive-width solid black outlines are supported. With loss permission,
   qualified Calc notes keep editable opaque RGB in a local solid stroke with a round or miter
-  join. Under the same conditions, RGB inherited directly from the named `Note` style becomes
-  editable per-note paint. Later style edits stop propagating. Other colors use the Excel default
-  with loss permission.
-  Opacity has a separate diagnostic. Disabled outlines leave visibility and shadows independent.
-  VML uses Cartesian points. Excel rounds shadow opacity to a 16-bit fraction, and Calc can ignore
-  shadows.
-- **Joins and dashes.** Existing Calc notes using the named `Note` style can keep local
-  round/bevel/miter or inherited bevel/miter joins with loss permission. This requires an
-  unmirrored solid stroke, positive local width, explicit 100% opacity, flat or implicit caps,
-  a local start-marker reset. End markers, visible shadows and corner radii are excluded.
-  Bevel and inherited joins require black. An inherited 8:3 dash needs a positive-width black
-  stroke and local start-marker reset. Inherited settings become per-note. Excel saves
-  `longDash`, which Calc reopens as solid.
+  join. RGB inherited directly from `Note` becomes per-note paint under the same conditions.
+  Other colors use the Excel default with loss permission. Opacity has a separate diagnostic.
+  Disabling outlines preserves visibility and shadows. VML uses Cartesian points. Excel rounds
+  shadow opacity to a 16-bit fraction, and Calc can ignore shadows.
+- **Joins and dashes.** With loss permission, existing Calc `Note` styles keep local round,
+  bevel or miter and inherited bevel or miter. The unmirrored solid stroke needs positive local
+  width, explicit 100% opacity, flat or implicit caps, a local start-marker reset, and no end
+  marker, visible shadow or corner radius. Bevel and inherited joins need black. An inherited
+  8:3 dash needs a positive-width black stroke and local start-marker reset. Inherited settings
+  become per-note. Excel saves `longDash`, which Calc reopens as solid.
 - **Markers.** Exclusive existing-note styles with solid black stroke support a 2.10 mm block
   or 3.50 mm diamond at 0 mm width, a 2.10 mm block at 0.35 mm, and a 2.40 mm block or 4.00 mm
   diamond at 0.80 mm. Blocks are uncentered and diamonds centered. Shared or default
@@ -1622,14 +1621,13 @@ and unmapped effects or geometry need loss permission. Only the first note on ea
   the first, vertical justification uses the native setting, positive bound padding uses default
   insets, and fixed height or automatic width keeps saved dimensions. Edits can grow height.
 
-With loss permission, an existing Calc note can keep the named `Note` owner's Western face and
-size above 10 pt in a plain continuation after an explicit ASCII Liberation Sans 10 pt prefix in
-the same paragraph. The continuation accepts precomposed Latin-1, Latin Extended-A and a soft
-break in a plain run. Explicit automatic color on the prefix allows inherited opaque RGB.
-Explicit regular resets on the prefix allow inherited bold and italic. Two interior spans can
-appear in either order with plain text around them. One can set opaque RGB and regular weight
-while keeping face, size and italic. The other can turn off italic while keeping bold and color.
-XLSX stores the continuation as run formatting. New notes use destination defaults.
+With loss permission, an existing Calc note's plain continuation keeps the named `Note`
+Western face and size above 10 pt after an explicit ASCII Liberation Sans 10 pt prefix in
+the same paragraph. Precomposed Latin-1, Latin Extended-A and a soft break in a plain run qualify.
+Automatic prefix color allows inherited opaque RGB. Explicit regular resets allow inherited
+bold and italic. With plain text around them, two spans can appear in either order. One
+overrides color with opaque RGB and resets weight. The other resets italic. Both retain
+the remaining properties. XLSX stores the continuation in runs. New notes use destination defaults.
 
 ## Validation and filters
 
@@ -1855,29 +1853,19 @@ Collation and coercion vary by editor. Structured tables are outside the profile
 
 ### Print layout
 
-Table, master and page styles inherit within their declaring part. Print areas
-keep absolute unions on one sheet. Native settings cover paper, orientation,
-margins, page order, first page, centering, grid, headings, end comments and
-contiguous top or left titles. Margins default to zero, or 2 cm for referenced
-Calc layouts without workbook defaults. Calc decimal-inch sizes include A2–A6,
-ISO B4/B5, JIS B5/B6, C3–C6, C65, DL and #9–#11 envelopes. Standard sizes also
-identify #9–#12 and #14.
+Table, master and page styles inherit within their part. Print areas keep absolute
+unions on one sheet. Paper, orientation, margins, page order, first page, centering,
+grid, headings, end comments and contiguous top or left titles stay native.
 
 | Layout | Support and limits |
 | --- | --- |
+| Paper and margins | Margins default to zero, or 2 cm for referenced Calc layouts without workbook defaults. Decimal-inch sizes include A2–A6, ISO B4/B5, JIS B5/B6, C3–C6, C65, DL and #9–#11 envelopes. Standard sizes also identify #9–#12 and #14. |
 | Breaks | Inherited and repeated `fo:break-before` and `fo:break-after`, reset by `auto`. Adjacent declarations share a full-axis break. Grid edges make no empty pages. Style edits leave the breaks fixed. Fitting can suppress them. Excel/XSD allow 1,024 per axis, the SDK 1,022 rows and 1,023 columns. Column-flow breaks need loss permission. |
 | Pagination | Integer scales 10–400%, independent fitting and one-page fitting, with first-page/fit counts through 32,767. Lossy total 2 maps to one wide by two tall for an explicit multirow column on portrait Letter without printed notes/headers/footers. Other totals use 100%. Rounded/clamped scales, side layouts, automatic master sequences, separate display/graphics policies and custom sizes require loss permission. Excel ignores custom sizes and validators disagree. |
-| Headers and footers | Aligned rich multiline, first/even, blank and ordinary fallback stories. Disabled empty variants share the ordinary story when neither role needs a variant. Fixed height includes gaps and reserves margins even for blanks. Scaling adjusts reserves. Fitting fixed height requires loss permission. Excel may display lines that Calc clips. |
+| Header and footer stories | Aligned rich multiline, first/even, blank and ordinary fallback stories. Disabled empty variants share the ordinary story when neither role needs a variant. Excel may display lines that Calc clips. |
+| Header and footer height | Fixed height reserves margins and gaps even for blanks. Scaling adjusts reserves. Fitting fixed height needs permission. Automatic height reserves the larger minimum or gap. At 100% without fitting, an ordinary single line reserves its largest font when both are zero. Edits can reflow. |
 | Fields | Live page number/count, sheet name, file name/path and plain date/time. Calc's generated two-decimal style stays live for canonical date or nanosecond time caches. A fitting generated title without leading `+`/`-` snapshots printable ASCII, Latin-1, Extended-A/B, Latin Extended Additional letters, en/em dashes, curly double quotes and ellipses. Other titles and fixed, adjusted, unknown, formatted or explicit fields use caches. Literal/cache fallback warns. |
-| Length | 255 UTF-16 units per encoded variant. Lossy truncation stops between commands and scalars. |
-
-Calc automatic header and footer styles keep `101% 58%` superscript,
-`-101% 58%` subscript and `0% 100%` baseline. Other positions, Latin fallback
-for live names and dates, fractional sizes, automatic color, images, tables,
-dynamic size or spacing, borders and painted backgrounds need permission.
-Transparent backgrounds and image resets survive. Automatic reserve takes the
-larger minimum or gap. At 100% without fitting, one ordinary line reserves its
-largest font when both are zero. Edits can reflow.
+| Header and footer formatting | Calc automatic styles keep `101% 58%`, `-101% 58%` and `0% 100%` positions, transparent backgrounds and image resets. Other positions, Latin fallback for live names and dates, fractional sizes, automatic color, images, tables, dynamic size/spacing, borders and painted backgrounds need permission. Each encoded variant allows 255 UTF-16 units. Lossy truncation stops between commands and scalars. |
 
 Printer defaults accept empty `PrinterName` and `PrinterSetup`, enabled
 `AllowPrintJobCancel` and disabled `PrinterPaperFromSetup`. Other values need permission.
