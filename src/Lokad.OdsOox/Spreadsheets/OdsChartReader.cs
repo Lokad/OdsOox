@@ -1662,7 +1662,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             context.Unsupported(grouping == ChartGrouping.Stacked
                 ? "A stacked area and line chart requires automatic layout, two or three stacked areas followed by one straight line, shared worksheet text categories and an automatic shared value axis, zero display for blanks, and no series annotations. Automatic right or wide bottom legends need uniform font size and either no fill or outline or a solid fill and opaque solid outline. The chart is omitted."
-                : "An area and line chart requires automatic layout, one overlapping area followed by straight lines, equally sized worksheet ranges with shared text categories, zero display for blanks, and no series annotations. Multiple lines require one shared automatic value axis. For one line, independent value axes can be automatic or have fixed bounds. Fixed axes require explicit major spacing unless both have positive lower bounds and no minor divisors. Positive lower bounds and paired scales spanning zero require explicitly enabled value-axis labels and the standard crossings. Paired scales spanning zero also require explicitly enabled category labels. A shared automatic value axis supports a plain automatic right or wide bottom legend. Qualified independent axes also support solid fill with an opaque solid outline in these docks. The chart is omitted.");
+                : "An area and line chart requires automatic layout, one overlapping area followed by straight lines, equally sized worksheet ranges with shared text categories, zero display for blanks, and no series annotations. Multiple lines require one shared automatic value axis. For one line, independent value axes can be automatic or have fixed bounds. Fixed axes require explicit major spacing unless both have positive lower bounds and no minor divisors. Positive lower bounds and paired scales spanning zero require explicitly enabled value-axis labels and the standard crossings. Paired scales spanning zero also require an explicit category label setting. A visible forward category axis can hide its labels. A shared automatic value axis supports a plain automatic right or wide bottom legend. Qualified independent axes also support solid fill with an opaque solid outline in these docks. The chart is omitted.");
             return null;
         }
         if (bubble && xAxis?.CategoriesSeen == true)
@@ -1873,7 +1873,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         static bool SupportsFloorCompanion(ChartStyle style) =>
             HasFixedAreaLineValueScale(style) || SupportsAutomaticAreaLineValueScale(style);
 
-        bool HasSignedAreaLineCategoryAxis() => xAxis?.Style is { ShowLabels: true } && HasZeroAreaLineCrossing(xAxis.Style);
+        bool HasSignedAreaLineCategoryAxis() => xAxis?.Style is { ShowLabels: true }
+            or { ShowLabels: false, Visible: not false, Reversed: not true } && HasZeroAreaLineCrossing(xAxis.Style);
 
         static bool HasIndependentAreaLineSignedScales(ChartStyle? primary, ChartStyle? secondary) =>
             HasSignedAreaLineValueScale(primary) && HasSignedAreaLineValueScale(secondary)
