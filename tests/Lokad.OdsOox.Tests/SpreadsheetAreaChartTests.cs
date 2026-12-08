@@ -54,6 +54,9 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [InlineData("fixed-shared-positive-fixed-minor-no-grid", false)]
     [InlineData("fixed-shared-positive-fixed-minor-nonzero-crossing", false)]
     [InlineData("fixed-shared-positive-nonzero-crossing", false)]
+    [InlineData("fixed-shared-signed-right-legend", true)]
+    [InlineData("fixed-shared-signed-bottom-legend", true)]
+    [InlineData("fixed-shared-signed-auto-major", false)]
     [InlineData("fixed-shared-signed-nonzero-crossing", false)]
     [InlineData("fixed-shared-auto-major-divisor", false)]
     public Task WorksheetAreaAndLineKeepSeparateLiveSeriesOnSharedAxes(string profile, bool supported)
@@ -81,6 +84,8 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
         var fixedShared = profile.StartsWith("fixed-shared-", StringComparison.Ordinal);
         var fixedSharedPlainLegend = profile == "fixed-shared-plain-legend";
         var positiveFloor = profile.StartsWith("fixed-shared-positive-", StringComparison.Ordinal);
+        var signedShared = profile.StartsWith("fixed-shared-signed-", StringComparison.Ordinal);
+        var fixedMinimum = positiveFloor ? "15" : signedShared ? "-15" : "0";
         var minorDivisor = profile.EndsWith("-auto-major-divisor", StringComparison.Ordinal);
         var fixedMinor = profile.StartsWith("fixed-shared-positive-fixed-minor-", StringComparison.Ordinal);
         var activeAutoMinor = profile == "fixed-shared-positive-active-auto-major-divisor";
@@ -88,9 +93,11 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
         var paintedMinor = profile is "fixed-shared-positive-fixed-minor-right" or "fixed-shared-positive-fixed-minor-bottom";
         var paintedLegend = paintedMinor || profile is "painted-right-legend" or "translucent-bottom-legend" or "translucent-outline-legend"
             or "fixed-shared-right-legend" or "fixed-shared-bottom-legend-auto-major"
-            or "fixed-shared-positive-right-legend" or "fixed-shared-positive-bottom-legend-auto-major";
+            or "fixed-shared-positive-right-legend" or "fixed-shared-positive-bottom-legend-auto-major"
+            or "fixed-shared-signed-right-legend" or "fixed-shared-signed-bottom-legend";
         var translucentLegend = profile is "fixed-shared-positive-fixed-minor-bottom" or "translucent-bottom-legend" or "translucent-outline-legend"
-            or "fixed-shared-bottom-legend-auto-major" or "fixed-shared-positive-bottom-legend-auto-major";
+            or "fixed-shared-bottom-legend-auto-major" or "fixed-shared-positive-bottom-legend-auto-major"
+            or "fixed-shared-signed-bottom-legend";
         using var source = await SpreadsheetChartTests.AlterAsync(zip =>
         {
             const string part = "Area1/content.xml";
@@ -172,7 +179,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 var valueAxis = Assert.Single(plot.Elements(Chart + "axis"), e => (string?)e.Attribute(Chart + "dimension") == "y");
                 valueAxis.SetAttributeValue(Chart + "style-name", null);
                 var axis = SpreadsheetChartTests.StyleProperties(chart, valueAxis, "FixedSharedAxis");
-                axis.SetAttributeValue(Chart + "minimum", positiveFloor ? "15" : profile == "fixed-shared-signed-nonzero-crossing" ? "-15" : "0");
+                axis.SetAttributeValue(Chart + "minimum", fixedMinimum);
                 axis.SetAttributeValue(Chart + "maximum", "50");
                 axis.SetAttributeValue(Chart + "display-label", "true");
                 axis.SetAttributeValue(Chart + "axis-position", "0");
@@ -189,7 +196,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                         valueAxis.Add(new XElement(Chart + "grid", new XAttribute(Chart + "class", "minor")));
                     }
                 }
-                if (positiveFloor || profile == "fixed-shared-signed-nonzero-crossing")
+                if (positiveFloor || signedShared)
                 {
                     var categoryAxis = Assert.Single(plot.Elements(Chart + "axis"), e => (string?)e.Attribute(Chart + "dimension") == "x");
                     var categoryScale = SpreadsheetChartTests.StyleProperties(chart, categoryAxis, "FixedSharedCategory");
@@ -203,6 +210,18 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 valueAxis.SetAttributeValue(Chart + "style-name", null);
                 var axis = SpreadsheetChartTests.StyleProperties(chart, valueAxis, "FixedAxis");
                 axis.SetAttributeValue(Chart + (profile == "fixed-value" ? "minimum" : "interval-major"), "1");
+            }
+            if (signedShared)
+            {
+                const string worksheetPart = "content.xml";
+                XNamespace table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+                XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+                var worksheet = SpreadsheetConversionTests.ReadXml(zip, worksheetPart);
+                var data = Assert.Single(worksheet.Descendants(table + "table"), sheet => (string?)sheet.Attribute(table + "name") == "Chart data");
+                var rows = data.Elements(table + "table-row").ToArray();
+                rows[1].Elements(table + "table-cell").ElementAt(1).SetAttributeValue(office + "value", "-10");
+                rows[2].Elements(table + "table-cell").ElementAt(2).SetAttributeValue(office + "value", "-13");
+                SpreadsheetChartTests.Write(zip, worksheetPart, worksheet);
             }
             SpreadsheetChartTests.Write(zip, part, chart);
         }, Source);
@@ -247,7 +266,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             if (fixedShared)
             {
                 var scale = Assert.Single(y.Elements(C + "scaling"));
-                Assert.Equal(positiveFloor ? "15" : "0", (string?)scale.Element(C + "min")?.Attribute("val"));
+                Assert.Equal(fixedMinimum, (string?)scale.Element(C + "min")?.Attribute("val"));
                 Assert.Equal("50", (string?)scale.Element(C + "max")?.Attribute("val"));
                 Assert.Equal(autoMajor ? null : "10", (string?)y.Element(C + "majorUnit")?.Attribute("val"));
                 Assert.Equal(fixedMinor ? "2.5" : null, (string?)y.Element(C + "minorUnit")?.Attribute("val"));
@@ -256,7 +275,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                     Assert.Single(y.Elements(C + "minorGridlines"));
                     Assert.Equal("out", (string?)y.Element(C + "minorTickMark")?.Attribute("val"));
                 }
-                if (positiveFloor)
+                if (positiveFloor || signedShared)
                 {
                     Assert.Equal("autoZero", (string?)x.Element(C + "crosses")?.Attribute("val"));
                     Assert.Equal("autoZero", (string?)y.Element(C + "crosses")?.Attribute("val"));
@@ -291,6 +310,16 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 Assert.Equal("1000", (string?)Assert.Single(legend.Descendants(A + "defRPr")).Attribute("sz"));
             }
             else { Assert.Empty(chart.Descendants(C + "legend")); }
+            if (signedShared)
+            {
+                XNamespace spreadsheet = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+                var worksheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml");
+                Assert.Equal("-10", SignedValue("B2"));
+                Assert.Equal("-13", SignedValue("C3"));
+
+                string? SignedValue(string reference) => (string?)Assert.Single(worksheet.Descendants(spreadsheet + "c"),
+                    cell => (string?)cell.Attribute("r") == reference).Element(spreadsheet + "v");
+            }
             var column = 'B';
             foreach (var group in new[] { areas, lines })
             {

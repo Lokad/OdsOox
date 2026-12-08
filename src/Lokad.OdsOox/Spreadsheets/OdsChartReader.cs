@@ -1576,7 +1576,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var sharedAreaLineFixedMinor = sharedAreaLine && yAxis?.Style is
             { Scale.Minimum: > 0, Ticks: { MajorInterval: > 0, MinorDivisor: > 1, Minor: ChartTickMark.Outside } } minorAxis
             && yAxis.Gridlines.Minor is not null && SupportsAreaLineMinorScale(minorAxis);
-        var sharedFixedAreaLine = sharedAreaLine && (HasNonnegativeAreaLineValueScale(yAxis?.Style) || sharedAreaLineFixedMinor);
+        var sharedAreaLineSigned = sharedAreaLine && HasSignedAreaLineValueScale(yAxis?.Style);
+        var sharedFixedAreaLine = sharedAreaLine
+            && (HasNonnegativeAreaLineValueScale(yAxis?.Style) || sharedAreaLineFixedMinor || sharedAreaLineSigned);
         var qualifiedWorksheetAreaLine = worksheetAreaLine && lineSeriesStart is { } firstWorksheetLine
             && SupportsAreaLineSeriesLayout(firstWorksheetLine) && HasAreaLineBindings()
             && (!automaticAreaLineMinorFifths || secondaryYAxis?.Gridlines.Minor is null)
@@ -1779,7 +1781,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             context.Unsupported("A chart minor interval divisor is replaced by the equivalent fixed minor spacing. Changing the major spacing in the target can change the original minor-to-major ratio.");
         }
-        if (positiveFloorLocalAreaLine || independentAreaLineSigned
+        if (positiveFloorLocalAreaLine || independentAreaLineSigned || sharedAreaLineSigned
             || (sharedFixedAreaLine || independentAreaLinePositiveFloor || independentAreaLineFixedMinor) && yAxis?.Style?.Scale.Minimum > 0)
         {
             // Calc expresses its zero-crossing mode as ODF axis-position="0", including outside the visible range.
