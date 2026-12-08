@@ -1274,6 +1274,18 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData("CA", "CAD", "$", "1009", "English Canadian dollar", "2", true)]
     public Task AutomaticRegionalDollarSignsKeepTheExplicitTightPrefix(string country, string currency,
         string symbol, string locale, string description, string scale, bool red)
+        => AssertAutomaticCurrencyWithLeadingMinus(country, currency, symbol, locale, description, scale, red);
+
+    [Theory]
+    [InlineData("0", false)]
+    [InlineData("2", false)]
+    [InlineData("0", true)]
+    [InlineData("2", true)]
+    public Task AutomaticPhilippinePesoSignsKeepTheExplicitPhpPrefix(string scale, bool red)
+        => AssertAutomaticCurrencyWithLeadingMinus("PH", "PHP", "Php", "3409", "Philippine peso", scale, red);
+
+    private static Task AssertAutomaticCurrencyWithLeadingMinus(string country, string currency,
+        string symbol, string locale, string description, string scale, bool red)
     {
         var mask = scale == "0" ? "#,##0" : "#,##0.00";
         var unit = "[$" + $"{symbol}-{locale}]";

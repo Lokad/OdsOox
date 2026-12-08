@@ -54,6 +54,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         "3C09" => ("HK$", "Hong Kong dollar", false),
         "2009" => ("J$", "Jamaican dollar", false),
         "2C09" => ("TT$", "Trinidad and Tobago dollar", false),
+        "3409" => ("Php", "Philippine peso", false),
         "3801" => ("د.إ\u200f", "United Arab Emirates dirham", true),
         "C01" => ("ج.م.\u200f", "Egyptian pound", true),
         "1801" => ("د.م.\u200f", "Moroccan dirham", true),
