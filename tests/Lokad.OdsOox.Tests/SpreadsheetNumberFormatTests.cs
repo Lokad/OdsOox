@@ -1364,6 +1364,39 @@ public sealed class SpreadsheetNumberFormatTests
         }
     }
 
+    [Theory]
+    [InlineData("es", "ES", "C0A")]
+    [InlineData("el", "GR", "408")]
+    [InlineData("fi", "FI", "40B")]
+    [InlineData("hr", "HR", "41A")]
+    [InlineData("sk", "SK", "41B")]
+    [InlineData("sl", "SI", "424")]
+    [InlineData("et", "EE", "425")]
+    [InlineData("lt", "LT", "427")]
+    [InlineData("fr", "BE", "80C")]
+    [InlineData("pt", "PT", "816")]
+    [InlineData("de", "LU", "1007")]
+    public Task RegionalEuroPictureKeepsGroupedCentsAndRedLeadingMinus(string language, string country, string locale)
+    {
+        const string separatorLoss = "Spreadsheet editors can use their configured grouping and decimal separators in this regional euro sign picture.";
+        var amount = $@"#,##0.00\ [$€-{locale}]";
+        return AssertCurrencySignPair(language, country, "EUR", "2", true, true, country, "€", language, country, "€",
+            true, $@"{amount};[RED]\-{amount}", (" ", " ", null), true, separatorLoss, (true, true), ("-", null));
+    }
+
+    [Theory]
+    [InlineData("0", true, true, "ES", "€", true, true)]
+    [InlineData("2", false, true, "ES", "€", true, true)]
+    [InlineData("2", true, false, "ES", "€", true, true)]
+    [InlineData("2", true, true, "ES", "€", false, false)]
+    [InlineData("2", true, true, "ES", "€", true, false)]
+    [InlineData("2", true, true, "AR", "€", true, true)]
+    [InlineData("2", true, true, "ES", "$", true, true)]
+    public Task RegionalEuroPictureRequiresMatchedNamedRedGroupedCentSections(string precision, bool grouped, bool red,
+        string positiveCountry, string positiveSymbol, bool positiveNamed, bool negativeNamed) =>
+        AssertCurrencySignPair("es", "ES", "EUR", precision, grouped, true, positiveCountry, positiveSymbol, "es", "ES", "€",
+            red, null, (" ", " ", null), true, null, (positiveNamed, negativeNamed), ("-", null));
+
     private const string RupiahGroupingLoss = "Spreadsheet editors can use their configured grouping separator in this Indonesian rupiah sign picture.";
 
     [Theory]
