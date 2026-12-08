@@ -44,7 +44,12 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [InlineData("fixed-shared-bottom-legend-auto-major", true)]
     [InlineData("fixed-shared-no-legend", true)]
     [InlineData("fixed-shared-plain-legend", true)]
-    [InlineData("fixed-shared-positive-floor", false)]
+    [InlineData("fixed-shared-positive-floor", true)]
+    [InlineData("fixed-shared-positive-right-legend", true)]
+    [InlineData("fixed-shared-positive-bottom-legend-auto-major", true)]
+    [InlineData("fixed-shared-positive-auto-major-divisor", false)]
+    [InlineData("fixed-shared-positive-nonzero-crossing", false)]
+    [InlineData("fixed-shared-signed-nonzero-crossing", false)]
     [InlineData("fixed-shared-auto-major-divisor", false)]
     public Task WorksheetAreaAndLineKeepSeparateLiveSeriesOnSharedAxes(string profile, bool supported)
         => AssertWorksheetAreaLineOnOneScaleAsync(profile, supported, 1);
@@ -70,11 +75,14 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             : profile.StartsWith("two-lines", StringComparison.Ordinal) ? 2 : 1;
         var fixedShared = profile.StartsWith("fixed-shared-", StringComparison.Ordinal);
         var fixedSharedPlainLegend = profile == "fixed-shared-plain-legend";
-        var autoMajor = profile.EndsWith("-auto-major", StringComparison.Ordinal) || profile == "fixed-shared-auto-major-divisor";
+        var positiveFloor = profile.StartsWith("fixed-shared-positive-", StringComparison.Ordinal);
+        var minorDivisor = profile.EndsWith("-auto-major-divisor", StringComparison.Ordinal);
+        var autoMajor = profile.EndsWith("-auto-major", StringComparison.Ordinal) || minorDivisor;
         var paintedLegend = profile is "painted-right-legend" or "translucent-bottom-legend" or "translucent-outline-legend"
-            or "fixed-shared-right-legend" or "fixed-shared-bottom-legend-auto-major";
+            or "fixed-shared-right-legend" or "fixed-shared-bottom-legend-auto-major"
+            or "fixed-shared-positive-right-legend" or "fixed-shared-positive-bottom-legend-auto-major";
         var translucentLegend = profile is "translucent-bottom-legend" or "translucent-outline-legend"
-            or "fixed-shared-bottom-legend-auto-major";
+            or "fixed-shared-bottom-legend-auto-major" or "fixed-shared-positive-bottom-legend-auto-major";
         using var source = await SpreadsheetChartTests.AlterAsync(zip =>
         {
             const string part = "Area1/content.xml";
@@ -156,12 +164,19 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 var valueAxis = Assert.Single(plot.Elements(Chart + "axis"), e => (string?)e.Attribute(Chart + "dimension") == "y");
                 valueAxis.SetAttributeValue(Chart + "style-name", null);
                 var axis = SpreadsheetChartTests.StyleProperties(chart, valueAxis, "FixedSharedAxis");
-                axis.SetAttributeValue(Chart + "minimum", profile == "fixed-shared-positive-floor" ? "15" : "0");
+                axis.SetAttributeValue(Chart + "minimum", positiveFloor ? "15" : profile == "fixed-shared-signed-nonzero-crossing" ? "-15" : "0");
                 axis.SetAttributeValue(Chart + "maximum", "50");
                 axis.SetAttributeValue(Chart + "display-label", "true");
                 axis.SetAttributeValue(Chart + "axis-position", "0");
                 axis.SetAttributeValue(Chart + "interval-major", autoMajor ? null : "10");
-                if (profile == "fixed-shared-auto-major-divisor") { axis.SetAttributeValue(Chart + "interval-minor-divisor", "5"); }
+                if (minorDivisor) { axis.SetAttributeValue(Chart + "interval-minor-divisor", "5"); }
+                if (positiveFloor || profile == "fixed-shared-signed-nonzero-crossing")
+                {
+                    var categoryAxis = Assert.Single(plot.Elements(Chart + "axis"), e => (string?)e.Attribute(Chart + "dimension") == "x");
+                    var categoryScale = SpreadsheetChartTests.StyleProperties(chart, categoryAxis, "FixedSharedCategory");
+                    categoryScale.SetAttributeValue(Chart + "axis-position",
+                        profile.EndsWith("-nonzero-crossing", StringComparison.Ordinal) ? "12" : "0");
+                }
             }
             if (profile is "fixed-value" or "fixed-interval" or "two-lines-fixed-spacing")
             {
@@ -195,10 +210,15 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             if (fixedShared)
             {
                 var scale = Assert.Single(y.Elements(C + "scaling"));
-                Assert.Equal("0", (string?)scale.Element(C + "min")?.Attribute("val"));
+                Assert.Equal(positiveFloor ? "15" : "0", (string?)scale.Element(C + "min")?.Attribute("val"));
                 Assert.Equal("50", (string?)scale.Element(C + "max")?.Attribute("val"));
                 Assert.Equal(autoMajor ? null : "10", (string?)y.Element(C + "majorUnit")?.Attribute("val"));
                 Assert.Null(y.Element(C + "minorUnit"));
+                if (positiveFloor)
+                {
+                    Assert.Equal("autoZero", (string?)x.Element(C + "crosses")?.Attribute("val"));
+                    Assert.Equal("autoZero", (string?)y.Element(C + "crosses")?.Attribute("val"));
+                }
             }
             if (profile is "transparent-legend" or "wide-bottom-legend" or "two-lines-right-legend" or "three-lines-bottom-legend"
                 || paintedLegend || fixedSharedPlainLegend)

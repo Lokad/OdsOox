@@ -1447,7 +1447,7 @@ line independently editable.
 
 | Data and area series | Scale and blanks |
 | --- | --- |
-| Linked text, one overlapping area | Shared automatic linear axis or separate right line axis. See the independent scales below. Explicit zero. |
+| Linked text, one overlapping area | Shared automatic or qualified fixed linear axis, or separate right line axis. Explicit zero. |
 | Linked categories, two or three stacked areas | Shared automatic linear range and ticks chosen by editor. Explicit zero. |
 | Local columns, one overlapping area | Shared automatic axis. |
 | Local columns, two or three stacked areas | Shared automatic or fixed nonnegative bounds with automatic or explicit majors. Positive floors accept zero or in-range value crossings and interior whole-category crossings. Fixed majors and zero crossings keep [initial minor spacing](#axes-and-layout) with loss permission. |
@@ -1551,9 +1551,10 @@ reserve plot space. Conflicting expansion needs loss permission.
 
 Linked overlaps with shared automatic axes support plain legends. One area and one
 straight line can use a painted automatic right or wide-bottom legend on a shared
-automatic scale or a fixed zero-to-positive scale. The fixed scale needs visible
-labels, zero crossings, and automatic minor spacing. Its major interval can be
-automatic or positive and explicit.
+automatic or fixed linear scale. Fixed bounds need a nonnegative lower bound
+below the upper bound, visible value labels, zero crossings and automatic minor
+spacing. The major interval can be automatic or positive and explicit. A zero
+from a blank line value can lie below a positive floor.
 
 Linked stacks,
 independent linked overlaps, and local combinations and stacks accept one point
