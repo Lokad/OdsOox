@@ -740,6 +740,76 @@ public sealed class DocumentKeepLinesTests
         Assert.Equal("192", Line(Style(definitions, "Deep")));
     }
 
+    [Theory]
+    [InlineData("18pt", -6, 4, false, false)]
+    [InlineData("minimum", 9, -4, false, false)]
+    [InlineData("125%", -6, 6, true, false)]
+    [InlineData("minimum", 9, -4, false, true)]
+    public async Task NamedWidowAndIndentOwnersKeepThreeIndependentBindings(
+        string spacing, int trailing, int firstLine, bool plainIntermediate, bool mixedIntermediate)
+    {
+        var line = spacing == "minimum"
+            ? """style:line-height-at-least="28pt" """ : $"""fo:line-height="{spacing}" """;
+        var mixedLeading = mixedIntermediate ? """fo:margin-left="10pt" """ : "";
+        var intermediate = plainIntermediate
+            ? """<style:style style:name="Intermediate" style:family="paragraph" style:parent-style-name="Trailing"/>""" : "";
+        var parent = plainIntermediate ? "Intermediate" : "Trailing";
+        using var source = Package("""
+            <text:p text:style-name="Used">first</text:p>
+            <text:p text:style-name="Deep">inherits</text:p>
+            """, "", Styles($"""
+            <style:style style:name="Base" style:family="paragraph"/>
+            <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="Base">
+              <style:paragraph-properties fo:keep-with-next="always" fo:orphans="2" fo:widows="2" fo:margin-left="12pt" {line}/>
+              <style:text-properties fo:font-size="19pt"/>
+            </style:style>
+            <style:style style:name="Trailing" style:family="paragraph" style:parent-style-name="Owner">
+              <style:paragraph-properties {mixedLeading}fo:margin-right="{trailing}pt"/>
+            </style:style>
+            {intermediate}
+            <style:style style:name="Used" style:family="paragraph" style:parent-style-name="{parent}">
+              <style:paragraph-properties fo:keep-together="always" fo:text-indent="{firstLine}pt" style:auto-text-indent="false"/>
+            </style:style>
+            <style:style style:name="Deep" style:family="paragraph" style:parent-style-name="Used">
+              <style:paragraph-properties fo:line-height="80%"/>
+            </style:style>
+            """));
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var definitions = Read(zip, "word/styles.xml");
+        var document = Read(zip, "word/document.xml");
+        var owner = Style(definitions, "Owner");
+        var trailingOwner = Style(definitions, "Trailing");
+        var firstLineOwner = Style(definitions, "Used");
+        Assert.Equal(240, (int?)Indent(owner)?.Attribute(W + "left"));
+        Assert.Equal("38", Size(owner));
+        Assert.Equal("1", Value(owner, "widowControl"));
+        Assert.Null(Indent(owner)?.Attribute(W + "right"));
+
+        Assert.Equal(trailing * 20, (int?)Indent(trailingOwner)?.Attribute(W + "right"));
+        Assert.Equal(mixedIntermediate ? 200 : null, (int?)Indent(trailingOwner)?.Attribute(W + "left"));
+        Assert.Equal(mixedIntermediate ? "38" : null, Size(trailingOwner));
+        Assert.Equal(Id(owner), BasedOn(trailingOwner));
+        if (plainIntermediate) { Assert.Equal(Id(trailingOwner), BasedOn(Style(definitions, "Intermediate"))); }
+
+        Assert.Equal(Id(Style(definitions, parent)), BasedOn(firstLineOwner));
+        Assert.Equal(mixedIntermediate ? trailing * 20 : null, (int?)Indent(firstLineOwner)?.Attribute(W + "right"));
+        Assert.Equal(Math.Abs(firstLine) * 20, (int?)Indent(firstLineOwner)?.Attribute(W + (firstLine < 0 ? "hanging" : "firstLine")));
+        Assert.Equal(mixedIntermediate ? "1" : null, Value(firstLineOwner, "widowControl"));
+        Assert.Equal(mixedIntermediate ? "38" : null, Size(firstLineOwner));
+        var first = Paragraph(document, "first");
+        if (!mixedIntermediate)
+        {
+            Assert.Null(Indent(first));
+            Assert.Null(Value(first, "widowControl"));
+            Assert.Null(Size(first.Elements(W + "r").Single()));
+        }
+        Assert.Equal("192", Line(Style(definitions, "Deep")));
+
+        static string? BasedOn(XElement node) => (string?)node.Element(W + "basedOn")?.Attribute(W + "val");
+    }
+
     private static async Task AssertDirectNamedWidowOwnership(bool attachChild, bool writerProfile, int ownerCount,
         int? trailing, (int? Left, int FirstLine)? hanging, string? contextualUse, string ownerLine, int? ownerLeading)
     {

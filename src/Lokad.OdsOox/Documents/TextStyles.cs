@@ -800,11 +800,11 @@ internal sealed class TextStyles : IDisposable
 
         static bool IsPlainChild(TextStyleDefinition? style)
             => style is { PlainNamedLineChild: true } && style.Patch == WordStyleFormat.Empty;
-
-        static bool IsTrailingIndentChild(TextStyleDefinition? style)
-            => style is { Parent: not null, Patch.Paragraph.Right: { } right }
-                && style.Patch == WordStyleFormat.Empty with { Paragraph = new() { Right = right } };
     }
+
+    private static bool IsTrailingIndentChild(TextStyleDefinition? style)
+        => style is { Parent: not null, Patch.Paragraph.Right: { } right }
+            && style.Patch == WordStyleFormat.Empty with { Paragraph = new() { Right = right } };
 
     private bool hasObservedWidowControlOwner;
     private bool hasWidowControlChildRequiringAuthoredContext;
@@ -829,6 +829,11 @@ internal sealed class TextStyles : IDisposable
         if (child.Patch.Paragraph.KeepLines != true) { return; }
         var parent = FindNamed(true, child.Parent);
         var owner = parent?.NearestFormattedNamedParagraph;
+        var trailingOwner = child is { FontAliases.Any: false, Patch.Paragraph.Right: null }
+            && owner is { FontAliases.Any: false, Patch.Paragraph.Right: not (null or 0) }
+            && IsTrailingIndentChild(owner) ? owner : null;
+        if (trailingOwner is not null) { owner = FindNamed(true, trailingOwner.Parent)?.NearestFormattedNamedParagraph; }
+        var inheritsTrailing = trailingOwner is not null;
         if (owner is not
             {
                 Parent: { } root,
@@ -838,10 +843,10 @@ internal sealed class TextStyles : IDisposable
                             HasCompetingLeading: false } line } layout } patch
             }
             || (owner != parent && layout.Left is not > 0)
-            || !UsesQualifiedChildIndents(child.Patch, layout.Left)
+            || !UsesQualifiedChildIndents(child.Patch, layout.Left, inheritsTrailing)
             || !(line.Rule == WordLineSpacingRule.Exact
                 || (line is { Rule: WordLineSpacingRule.Auto, RoundedPercent: > 100 } or { Rule: WordLineSpacingRule.AtLeast })
-                    && child.Patch.Paragraph.Right is not (null or 0))
+                    && (inheritsTrailing || child.Patch.Paragraph.Right is not (null or 0)))
             || layout.Orphans != layout.Widows
             || LookupNamed(true, root) is not { Parent: null, Patch: var basis } || basis != WordStyleFormat.Empty
             || patch != WordStyleFormat.Empty with
@@ -862,12 +867,13 @@ internal sealed class TextStyles : IDisposable
         hasObservedWidowControlOwner = true;
         hasWidowControlChildRequiringAuthoredContext |= RequiresAuthoredWidowContext(child, layout);
 
-        static bool UsesQualifiedChildIndents(WordStyleFormat patch, int? ownerLeft)
+        static bool UsesQualifiedChildIndents(WordStyleFormat patch, int? ownerLeft, bool inheritsTrailing)
         {
             var local = patch.Paragraph;
-            var inheritsLeading = ownerLeft > 0 && local.Left is null && local.Right is not (null or 0);
-            var ownsFixedFirstLine = local is
-                { Right: not (null or 0), FirstLine: { } first, AutomaticFirstLineIndent: false }
+            var hasTrailing = inheritsTrailing || local.Right is not (null or 0);
+            var inheritsLeading = ownerLeft > 0 && local.Left is null && hasTrailing;
+            var ownsFixedFirstLine = local is { FirstLine: { } first, AutomaticFirstLineIndent: false }
+                && hasTrailing
                 && (first >= 0 ? inheritsLeading : (local.Left ?? ownerLeft) is > 0 and { } left && first >= -left);
             return (ownerLeft is null || inheritsLeading)
                 && local.Right != 0 && patch == WordStyleFormat.Empty with
