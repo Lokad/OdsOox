@@ -651,7 +651,7 @@ Rejecting a once-used inline deletion restores content for separate review of an
 | Location | Content retained |
 | --- | --- |
 | Body or surviving note | Plain text, complete bookmark ranges, named spans, direct web and live bookmark links. A range can wrap one or two named spans. Mixed spans require nonblank text. One named note span can include word spaces or one inner manual break. |
-| Ordinary paragraph in an unmerged, unrepeated top-level body cell | Plain text or up to two adjacent nonblank named spans. |
+| Ordinary paragraph in an unmerged, unrepeated top-level body cell | Plain text or adjacent nonblank named text-only spans. |
 
 Other attachments need permission. A hyperlink containing only three revision markers keeps
 the deleted link and both attributions with permission when destinations/styles match.

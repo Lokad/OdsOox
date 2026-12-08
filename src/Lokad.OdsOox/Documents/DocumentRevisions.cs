@@ -1162,12 +1162,11 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         var depth = reader.Depth;
         if (reader.IsEmptyElement || !await xml.ReadAsync().ConfigureAwait(false)) { return false; }
         if (!IsNamedTextSpan(xml)) { return await ReadPlainDeletedTextBodyAsync(xml, depth).ConfigureAwait(false); }
-        for (var spans = 0; spans < 2; spans++)
+        while (IsNamedTextSpan(xml))
         {
             if (!await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false) || !await xml.ReadAsync().ConfigureAwait(false))
             { return false; }
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { return true; }
-            if (!IsNamedTextSpan(xml)) { return false; }
         }
         return false;
     }
