@@ -1488,18 +1488,18 @@ public sealed class SpreadsheetStyleTests
         var styles = Read(zip, "xl/styles.xml");
         var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
         var formats = cells.Select(cell => Format(styles, cell)).ToArray();
-        Assert.Equal(paired ? ["0", "0", "0", "1"] : new[] { "1", "1", "1", "1" },
+        Assert.Equal(new[] { "0", "0", "0", "1" },
             formats.Select(f => (string?)f.Attribute("applyBorder")));
-        Assert.Equal(paired ? ["0", "0", "0", "1"] : new[] { "0", "1", "1", "1" },
+        Assert.Equal(new[] { "0", "0", "0", "1" },
             formats.Select(f => (string?)f.Attribute("applyFont")));
-        Assert.Equal(paired ? ["0", "0", "1", "1"] : new[] { "1", "1", "1", "1" },
+        Assert.Equal(new[] { "0", "0", "1", "1" },
             formats.Select(f => (string?)f.Attribute("applyNumberFormat")));
         Assert.Equal("1", (string?)formats[1].Attribute("applyFill"));
         Assert.Equal("1", (string?)formats[2].Attribute("applyFill"));
         Assert.Equal("FF9CC2E5", FillColor(formats[1]));
         Assert.Equal("FFFFC580", FillColor(formats[2]));
         Assert.All(cells, cell => Assert.Equal("1234.5", cell.Element(Main + "v")?.Value));
-        Assert.Contains(paired ? "direct cell picture" : "later edits", sink.Diagnostics[0].Message);
+        Assert.Contains("direct cell picture", sink.Diagnostics[0].Message);
         Assert.Equal(0, budget.Current);
 
         string? FillColor(XElement format) => (string?)Indexed(styles, "fills", "fill", format, "fillId")

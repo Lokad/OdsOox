@@ -448,7 +448,7 @@ internal sealed class SpreadsheetStyles : IDisposable
                 parent.HasAmbiguousPaintChild = true;
             }
             else if ((local.Fill is not null || local.Top is not null || local.DataStyle is not null)
-                && IsNamedPaintChild(local, parent.Patch, ownerPaint))
+                && IsNamedPaintChild(local, ownerPaint))
             {
                 parent.HasIndependentPaintChild = true;
             }
@@ -491,14 +491,14 @@ internal sealed class SpreadsheetStyles : IDisposable
             : child.Top == owner.Top && child.Bottom == owner.Bottom;
     }
 
-    private static bool IsNamedPaintChild(StylePatch child, StylePatch owner, NamedPaint ownerPaint)
+    private static bool IsNamedPaintChild(StylePatch child, NamedPaint ownerPaint)
     {
         var allowed = Empty with { DataStyle = child.DataStyle };
         if (ownerPaint == NamedPaint.OwnerFill)
         { return child == (allowed with { Fill = child.Fill }); }
         return child == allowed || QualifiedNamedHorizontalBorders(child) && child == BorderPatch(allowed, child)
             || QualifiedNamedSideBorderChild(child)
-            || owner.Bottom != InitialBorder.Bottom && child.Fill is not (null or "none")
+            || child.Fill is not (null or "none")
                 && child == (allowed with { Fill = child.Fill });
     }
 
@@ -628,7 +628,7 @@ internal sealed class SpreadsheetStyles : IDisposable
                 && !Conditions.HasMaps(new(StyleFamily.Cell, StyleScope.Named, definition.Parent!)))
             {
                 var local = definition.Patch;
-                if (IsNamedPaintChild(local, parent.Patch, ownerPaint))
+                if (IsNamedPaintChild(local, ownerPaint))
                 {
                     namedPaint = NamedPaint.Qualified;
                     if (ownerPaint == NamedPaint.OwnerFill ? local.Fill is null : !HasLocalBorder(local)) { namedPaint |= ownerPaint; }

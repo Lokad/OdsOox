@@ -254,8 +254,8 @@ retain current display and live Western font with loss permission.
   must differ from the owner. A child can add a colored thin bottom edge with a distinct
   thin top when the owner has only a thin top. When the owner sets top and bottom borders, a
   complete local pair can add a colored thin right edge or both thin side edges.
-  With a named top and bottom pair, a local opaque fill keeps the borders and Western
-  font editable. The cell can also supply a distinct two-decimal picture.
+  A local opaque fill keeps a named thin top or horizontal pair and the Western font
+  editable. The cell can also supply a distinct two-decimal picture.
   A distinct horizontal pair can also add only a thin left edge. The XLSX keeps the
   right edge clear. Calc can display a subsequently added named right edge after it
   saves and reopens the edited ODS.
