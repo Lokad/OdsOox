@@ -979,11 +979,12 @@ public sealed class DocumentKeepLinesTests
     public Task NamedWidowAndIndentOwnersKeepThreeIndependentBindings(
         string spacing, int trailing, int firstLine, bool plainIntermediate, bool mixedIntermediate)
         => AssertNamedWidowAndIndentOwners(spacing, trailing, firstLine, plainIntermediate, mixedIntermediate ? 10 : null,
-            ownerHasLeading: true);
+            ownerHasLeading: true, intermediateFirstLine: null, expectLiveIndents: null);
 
     [Fact]
     public Task NamedWidowAndIndentOwnersKeepBothSidesWithoutARootIndent()
-        => AssertNamedWidowAndIndentOwners("minimum", 9, -4, plainIntermediate: false, mixedLeading: 10, ownerHasLeading: false);
+        => AssertNamedWidowAndIndentOwners("minimum", 9, -4, plainIntermediate: false, mixedLeading: 10, ownerHasLeading: false,
+            intermediateFirstLine: null, expectLiveIndents: null);
 
     [Theory]
     [InlineData(true, 5)]
@@ -992,17 +993,33 @@ public sealed class DocumentKeepLinesTests
     [InlineData(true, 0)]
     public Task NamedWidowOutdentRequiresAnIndentedFirstLine(
         bool ownerHasLeading, int firstLine)
-        => AssertNamedWidowAndIndentOwners("minimum", 9, firstLine, plainIntermediate: false, mixedLeading: -6, ownerHasLeading);
+        => AssertNamedWidowAndIndentOwners("minimum", 9, firstLine, plainIntermediate: false, mixedLeading: -6, ownerHasLeading,
+            intermediateFirstLine: null, expectLiveIndents: null);
 
-    private static async Task AssertNamedWidowAndIndentOwners(
-        string spacing, int trailing, int firstLine, bool plainIntermediate, int? mixedLeading, bool ownerHasLeading)
+    [Theory]
+    [InlineData(true, "minimum", 12, 0, true)]
+    [InlineData(false, "minimum", 12, 0, true)]
+    [InlineData(true, "minimum", 0, 0, false)]
+    [InlineData(true, "minimum", -12, 0, false)]
+    [InlineData(true, "minimum", 12, 4, false)]
+    [InlineData(true, "18pt", 12, 0, false)]
+    public Task NamedWidowOutdentKeepsAZeroResetOfAPositiveParentFirstLine(
+        bool ownerHasLeading, string spacing, int intermediateFirstLine, int firstLine, bool expectLiveIndents)
+        => AssertNamedWidowAndIndentOwners(spacing, 9, firstLine, plainIntermediate: false, mixedLeading: -6,
+            ownerHasLeading, intermediateFirstLine, expectLiveIndents);
+
+    private static async Task AssertNamedWidowAndIndentOwners(string spacing, int trailing, int firstLine,
+        bool plainIntermediate, int? mixedLeading, bool ownerHasLeading, int? intermediateFirstLine, bool? expectLiveIndents)
     {
         var ownerLeading = ownerHasLeading ? """fo:margin-left="12pt" """ : "";
         var line = spacing == "minimum"
             ? """style:line-height-at-least="28pt" """ : $"""fo:line-height="{spacing}" """;
         var intermediateLeading = mixedLeading is null ? "" : $"""fo:margin-left="{mixedLeading}pt" """;
-        var usesNamedIndents = mixedLeading is null || spacing == "minimum"
-            && (mixedLeading < 0 ? firstLine > 0 : firstLine >= -mixedLeading);
+        var intermediateOffset = intermediateFirstLine is { } offset
+            ? $"""fo:text-indent="{offset}pt" style:auto-text-indent="false" """
+            : "";
+        var usesNamedIndents = expectLiveIndents ?? (mixedLeading is null || spacing == "minimum"
+            && (mixedLeading < 0 ? firstLine > 0 : firstLine >= -mixedLeading));
         var intermediate = plainIntermediate
             ? """<style:style style:name="Intermediate" style:family="paragraph" style:parent-style-name="Trailing"/>""" : "";
         var parent = plainIntermediate ? "Intermediate" : "Trailing";
@@ -1016,7 +1033,7 @@ public sealed class DocumentKeepLinesTests
               <style:text-properties fo:font-size="19pt"/>
             </style:style>
             <style:style style:name="Trailing" style:family="paragraph" style:parent-style-name="Owner">
-              <style:paragraph-properties {intermediateLeading}fo:margin-right="{trailing}pt"/>
+              <style:paragraph-properties {intermediateLeading}{intermediateOffset}fo:margin-right="{trailing}pt"/>
             </style:style>
             {intermediate}
             <style:style style:name="Used" style:family="paragraph" style:parent-style-name="{parent}">
@@ -1041,6 +1058,9 @@ public sealed class DocumentKeepLinesTests
 
         Assert.Equal(trailing * 20, (int?)Indent(trailingOwner)?.Attribute(W + "right"));
         Assert.Equal(mixedLeading * 20, (int?)Indent(trailingOwner)?.Attribute(W + "left"));
+        var intermediateFirst = intermediateFirstLine < 0 ? "hanging" : "firstLine";
+        Assert.Equal(intermediateFirstLine is { } points ? Math.Abs(points) * 20 : (int?)null,
+            (int?)Indent(trailingOwner)?.Attribute(W + intermediateFirst));
         Assert.Equal(usesNamedIndents ? null : "38", Size(trailingOwner));
         Assert.Equal(Id(owner), BasedOn(trailingOwner));
         if (plainIntermediate) { Assert.Equal(Id(trailingOwner), BasedOn(Style(definitions, "Intermediate"))); }

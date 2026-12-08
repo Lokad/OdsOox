@@ -845,11 +845,12 @@ internal sealed class TextStyles : IDisposable
         var owner = parent?.NearestFormattedNamedParagraph;
         var trailingOwner = child is { FontAliases.Any: false, Patch.Paragraph.Right: null }
             && owner is { FontAliases.Any: false, Patch.Paragraph.Right: not (null or 0) }
-            && (IsTrailingIndentChild(owner) || IsPairedSideIndentChild(owner)) ? owner : null;
+            && (IsTrailingIndentChild(owner) || IsPairedSideIndentChild(owner, child.Patch.Paragraph)) ? owner : null;
         if (trailingOwner is not null) { owner = FindNamed(true, trailingOwner.Parent)?.NearestFormattedNamedParagraph; }
         var inheritsTrailing = trailingOwner is not null;
         var intermediateLeading = trailingOwner?.Patch.Paragraph.Left;
-        var hasSignedLeading = intermediateLeading is < 0 && child.Patch.Paragraph.FirstLine is > 0;
+        var hasSignedLeading = intermediateLeading is < 0
+            && (child.Patch.Paragraph.FirstLine is > 0 || trailingOwner?.Patch.Paragraph.FirstLine is > 0);
         if (owner is not
             {
                 Parent: { } root,
@@ -884,9 +885,22 @@ internal sealed class TextStyles : IDisposable
         hasObservedWidowControlOwner = true;
         hasWidowControlChildRequiringAuthoredContext |= RequiresAuthoredWidowContext(child, layout);
 
-        static bool IsPairedSideIndentChild(TextStyleDefinition style)
-            => style is { Parent: not null, Patch.Paragraph: { Left: not (null or 0) and { } left, Right: { } right } }
-                && style.Patch == WordStyleFormat.Empty with { Paragraph = new() { Left = left, Right = right } };
+        static bool IsPairedSideIndentChild(TextStyleDefinition style, WordParagraphFormat child)
+        {
+            if (style is not { Parent: not null, Patch.Paragraph: { Left: not (null or 0) and { } left, Right: { } right } local })
+            { return false; }
+            // Word drops an explicit zero on save when it equals the inherited first-line indent.
+            var resetsFirstLine = left < 0 && child is { FirstLine: 0, AutomaticFirstLineIndent: false }
+                && local is { FirstLine: > 0, AutomaticFirstLineIndent: false };
+            return style.Patch == WordStyleFormat.Empty with
+            {
+                Paragraph = new()
+                {
+                    Left = left, Right = right, FirstLine = resetsFirstLine ? local.FirstLine : null,
+                    AutomaticFirstLineIndent = resetsFirstLine ? false : null
+                }
+            };
+        }
 
         static bool UsesQualifiedChildIndents(WordStyleFormat patch, int? ownerLeft, bool inheritsTrailing, bool hasSignedLeading)
         {
