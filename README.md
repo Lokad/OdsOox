@@ -1,24 +1,24 @@
 # Lokad.OdsOox
 
-A managed library for **ODS → XLSX** and **ODT → DOCX** on .NET 10 and .NET 11.
-It uses only .NET framework libraries. Office and LibreOffice serve as optional development references.
+A managed .NET 10 and .NET 11 library for converting OpenDocument files to Office Open XML.
+It uses only .NET framework libraries. Office and LibreOffice are optional development references.
 
-- **ODS → XLSX** uses `SpreadsheetConverter.ConvertAsync`. [Spreadsheet support](docs/spreadsheets.md)
-- **ODT → DOCX** uses `TextDocumentConverter.ConvertAsync`. [Document support](docs/documents.md)
+| Conversion | API | Format support |
+| --- | --- | --- |
+| ODS → XLSX | `SpreadsheetConverter.ConvertAsync` | [Spreadsheets](docs/spreadsheets.md) |
+| ODT → DOCX | `TextDocumentConverter.ConvertAsync` | [Documents](docs/documents.md) |
 
-Both preserve [supported properties and theme colors](docs/properties.md).
+[Properties and theme colors](docs/properties.md) apply to both conversions.
 
 ## Use the library
 
-[Build and pack the library](#build-and-verify), then add the local package from
-your consuming project.
+[Build the local NuGet package](#build-and-verify), then install it in your project.
 
 ```powershell
 dotnet add package Lokad.OdsOox --version 0.1.0-dev --source "<checkout>/artifacts/nuget"
 ```
 
-Supply a memory budget and diagnostic sink from your application.
-[Host adapter contract](docs/memory.md#host-adapter-contract)
+Pass your application's memory budget and diagnostic sink. [Host adapter contract](docs/memory.md#host-adapter-contract)
 
 ```csharp
 using System.IO;
@@ -42,15 +42,16 @@ static async Task ConvertSpreadsheetAsync(
 ```
 
 For ODT, call `TextDocumentConverter.ConvertAsync` with `TextDocumentConversionOptions`.
-Use distinct streams, an empty destination, and position zero for seekable streams.
-Both streams stay open. Discard partial output after a failure or cancellation.
-[Stream positioning and buffering](docs/memory.md#streams-and-outcomes)
+Use distinct streams, an empty destination and position zero for seekable streams. Both streams stay open.
+Discard partial output after failure or cancellation. [Stream positioning and buffering](docs/memory.md#streams-and-outcomes)
 
 ### Loss handling
 
-`Strict` rejects unsupported content. `AllowLossy` reports permitted fallbacks.
-Invalid input and format limits can fail in either mode. Some converted formulas
-need Microsoft 365 to recalculate. [Formula support](docs/spreadsheets.md#formulas-and-names)
+- `Strict` rejects unsupported content.
+- `AllowLossy` permits documented fallbacks and reports warnings.
+
+Both policies still enforce input validity and format limits. Some formulas need Microsoft 365
+to recalculate. [Formula support](docs/spreadsheets.md#formulas-and-names)
 
 ## Build and verify
 

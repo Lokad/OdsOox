@@ -95,18 +95,19 @@ weight/posture and struck automatic list tabs need permission.
 
 ### Styles and fonts
 
-Named parents resolve by family and automatic styles and aliases by part. Font aliases in
-`styles.xml` can also resolve from `content.xml`. Missing references, duplicates and parent
-cycles fail.
+Named parents resolve by family. Automatic styles and aliases resolve by part, with
+`styles.xml` font aliases also visible in `content.xml`. Missing references, duplicates
+and parent cycles fail.
 
-- **Next paragraph.** Named links allow forward references, cycles and self-links. Omission
-  repeats the style. Automatic paragraphs use the common parent's link. Explicit automatic
-  or nonparagraph links need permission.
-- **Formatting.** Named paragraphs retain parents and vertical margins subject to local
-  overrides and resets. Other properties usually resolve at conversion.
-- **Names.** Word accepts 1–253 UTF-16 units without surrounding whitespace, tabs, carriage
-  returns or ASCII commas. With permission, invalid and colliding names get generated
-  labels. A matching key or first declaration reserves the original. Captions keep authored names.
+- **Next paragraph.** Named links can point forward, form cycles or point to themselves.
+  Omission repeats the style. Automatic styles inherit the common parent's link. Explicit
+  automatic or nonparagraph links need permission.
+- **Formatting.** Named paragraphs retain parents and vertical margins, including local
+  margin overrides and resets. Most other properties resolve during conversion.
+- **Names.** Word accepts 1–253 UTF-16 units, excluding surrounding whitespace, tabs,
+  carriage returns and ASCII commas. A matching key or first declaration reserves
+  the name. Invalid or colliding names use generated labels with permission. Captions
+  keep authored names.
 
 Canonical Writer Heading, List, Caption and Index use native identities. Qualified Text
 body based on Standard uses Body Text in paragraphs, next links and TOCs. Empty Standard
@@ -125,17 +126,16 @@ Competing names retain their roles.
 | Standard and immediate bold-only automatic child | Inherit Western face, absolute complex size and Standard's pair kerning through Normal. Ordinary Standard also inherits East Asian face. Writer can retain the original East Asian face and Latin size for Han typed within a Latin run. |
 | Caption, List, Numbering 123 | Caption follows parent face on existing and new paragraphs and keeps margins and line-number suppression. List follows Body Text face at first use and in unnumbered text. Numbering 123 follows it in first-level decimal paragraphs with numbering-only automatic styles. |
 
-- **Font names.** Explicit script faces and overrides stay independent. Named roman, swiss,
-  modern, script, decorative and fixed/variable pitch hints stay native. Equal names merge
-  hints. Conflicts retain the first with permission. System-family selection and unresolved
-  families need permission. Exact unbound Writer duplicates and matching Asian/complex
-  hints can share warnings.
-- **Embedded fonts.** Static TrueType and CFF OpenType retain bytes, aliases,
-  embedding/subset permissions and four regular, bold or italic variants. Valid fonts can
-  supply missing families, linking flags and maps. Descriptors, bounds and checksums must
-  agree. Equal files share bindings, conflicts warn and unused fonts stay unbound. Variable
-  and CFF2 fonts, collections, web fonts, unsupported descriptors and invalid families/maps
-  are omitted. Editors can rewrite fonts.
+- **Font names.** Explicit script faces and overrides stay independent. Roman, swiss,
+  modern, script, decorative and pitch hints map natively. Equal names merge hints.
+  Conflicts retain the first with permission. System selection and unresolved families
+  need permission. Exact unbound Writer duplicates and matching Asian/complex hints can share warnings.
+- **Embedded fonts.** Static TrueType and CFF OpenType keep bytes, aliases, embedding and
+  subset permissions, and up to four regular/bold/italic variants. Valid files can supply
+  missing families, linking flags and maps. Descriptors, bounds and checksums must agree.
+  Equal files share bindings, conflicts warn and unused fonts stay unbound. Variable and
+  CFF2 fonts, collections, web fonts, unsupported descriptors and invalid families/maps
+  are omitted. Editors can rewrite embedded fonts.
 
 ### Character and paragraph formatting
 
@@ -633,9 +633,10 @@ Acceptance drops contained comments and retains crossing ranges. Rejection resto
 
 ## Tracked changes
 
-Body/note insertions and paragraph deletions stay editable. Changed marks keep joins and breaks,
-including repeated cells. Deletions keep supported spans, links, fields and PNG/JPEG/SVG.
-Authors are required. Editors can add a caret paragraph to empty stories. [Author and date limits](#comments)
+Body and note insertions and paragraph deletions stay editable. Changed marks retain joins and
+breaks, including in repeated cells. Deletions keep supported spans, links, fields and
+PNG/JPEG/SVG. Authors are required. Editors can add a caret paragraph to empty stories.
+[Author and date limits](#comments)
 
 ### Stacked changes
 
@@ -644,7 +645,7 @@ Rejecting a once-used inline deletion restores content for separate review of an
 | Location | Content retained |
 | --- | --- |
 | Body or surviving note | Plain text, complete bookmark ranges, named spans, direct web and live bookmark links. A range can wrap one or two named spans. Mixed spans require nonblank text. One named note span can include word spaces or one inner manual break. |
-| Ordinary paragraph in an unmerged, unrepeated top-level body cell | Plain text and named spans of nonblank text can be mixed. Tabs and manual line breaks can sit between nonblank plain text segments when named spans also occur in the deletion. Within a named span, tabs, manual line breaks and explicit spaces need nonblank text on both sides. For mixed text or a qualified break or space, opaque color follows its parentless named character style and direct paint stays independent. |
+| Ordinary paragraph in an unmerged, unrepeated top-level body cell | Mixed nonblank plain text and named spans. Tabs and manual breaks can separate plain text segments when the deletion also has named spans. Inside a named span, tabs, breaks and explicit spaces need nonblank text on both sides. For mixed text or a qualified break or space, opaque color follows its parentless named style independently of direct paint. |
 
 Other attachments need permission. A hyperlink containing only three revision markers keeps
 the deleted link and both attributions with permission when destinations/styles match.
@@ -652,9 +653,9 @@ Plain text, spaces and sibling named spans survive. An interior deletion point c
 named spans at both edges and a direct historical tab/break. Word can split prior insertion review.
 Writer can extend links on acceptance, truncate destinations or flatten restored note styles.
 
-Formatting can retain an earlier insertion with a resolved prior text style. Missing styles fail.
-A once-used deletion can retain one styled fragment between adjacent reviews matching prior style,
-author and date. Writer rejection restores text with review pending. Other attachments need
+Formatting can retain an earlier insertion with a resolved prior style. A once-used deletion can
+retain one styled fragment between adjacent reviews with matching prior style, author and date.
+Writer rejection restores it with review pending. Missing styles fail. Other attachments need
 permission. Character formatting can create separate run and mark revisions.
 
 ### Structure and stories

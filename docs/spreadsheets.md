@@ -62,11 +62,11 @@ ISO-duration spelling. Native display and calculation use floating-point precisi
 
 #### Number pictures
 
-Explicit pictures resolve in the declaring part with common named fallback,
-inheritance and defaults. Typed fallbacks use ISO dates and clocks, elapsed
-hours with milliseconds, and two decimals for percentages and amounts with
-literal currency codes. Omitted decimal precision uses native General and
-can display differently.
+Number pictures resolve in the declaring part, with inherited values, common
+named styles and defaults.
+Typed fallbacks use ISO dates and clocks, elapsed hours with milliseconds, and
+two decimals for percentages and currency amounts with literal codes. Omitted
+decimal precision uses General and can display differently.
 
 | Field or profile | Support and limits |
 | --- | --- |
@@ -79,17 +79,14 @@ can display differently.
 | Units | Named Thai ` กก.` keeps two decimals, optional grouping, red parentheses and Thai digits or an exact-zero en dash. Grouped pictures with one required whole digit can add optional digits after the required fractional digit. Decimal pairs can share a space and ASCII letters, optionally preceded by a degree sign. German two-decimal pairs keep grouped ` m²` and ungrouped ` m³`. |
 | Paint and text | Qualified en-US/en-GB number and percent sections keep black, blue, cyan, green, magenta, red, white or yellow independently of the font. Palette and percent zero pictures need loss permission in differential formats. A fourth section accepts one text placeholder with literal affixes. Calc can omit these on formula text and typed numeric-looking strings. Named ungrouped French cents support a text prefix, red parentheses and a zero hyphen, with loss permission for separators and text display. |
 
-Named red-parenthesis pairs require equal explicit symbols. US and British cents
-can reserve the closing width in the nonnegative section. Named grouped British
-cents also reserve it at exact zero alongside a bare en dash.
+US and British cent pictures can reserve the closing parenthesis width in the
+nonnegative section. Named grouped British cents can reserve it beside a
+bare exact-zero en dash.
 
-Currency rows that call for matched sign sections require equal precision,
-grouping and explicit locale symbols. Zero uses the nonnegative picture in the
-two-section profiles below unless a separate zero picture is specified. Grouped
-automatic sign pairs bind both sections in the same scope and need loss permission
-for editor separators.
-
-The last column identifies pictures that require loss permission for editor separators.
+Matched sections share precision, grouping and explicit locale symbols. Named
+red-parenthesis pairs require equal explicit symbols. Zero uses the nonnegative
+section unless specified. Grouped automatic pairs share scope and require loss
+permission for editor separators, as do the other cases in the last column.
 
 | Locale | Currency and section rules | Separators |
 | --- | --- | --- |
@@ -123,9 +120,9 @@ The last column identifies pictures that require loss permission for editor sepa
 | he-IL | Whole or two-decimal amounts with U+200E immediately before ₪ and one ordinary space after ₪. Minus after that space on plain or red negatives. Matched sign sections in the same scope. | Grouping or cents |
 | ko-KR | Named whole amounts with leading fullwidth won (U+FFE6) or narrow won (U+20A9), red parentheses and a zero en dash. Use a tight symbol, an ordinary space for ungrouped amounts, or NBSP for grouped amounts. Tight ungrouped pictures allow numeric zero. Excel uses configured grouping. Matching Calc narrow-won currency identifiers keep the glyph and record `KRW` in the source-value extension. Differential formats need loss permission. | — |
 
-Other conditional or colored styles, unmapped locales, automatic ordering and implicit currency
-symbols require loss permission. Limits are 30 digit or decimal positions, seven fractional
-second digits, 255 characters per code and 200 distinct custom codes per workbook.
+Other conditional or colored styles, unmapped locales, automatic ordering and implicit
+currency symbols require loss permission. Limits are 30 digit or decimal positions, seven
+fractional second digits, 255 characters per code and 200 custom codes per workbook.
 [Excel number formats](https://support.microsoft.com/en-us/excel/get-started/available-number-formats-in-excel).
 
 #### Locales, calendars and numerals
@@ -389,21 +386,20 @@ scales and icon sets. Editor style assignment leaves ODF map bindings fixed.
 
 ## Formulas and names
 
-Formula prefixes resolve by namespace. Translation keeps grouping, strings, references
-(relative, absolute, qualified or whole-axis), unions and intersections. Repeated cells
-keep authored addresses. Literals preserve exact binary64 values where Excel would change
-them. Editors recalculate formulas, and Excel can flush subnormals to zero.
+Formula prefixes resolve by namespace. Translation preserves grouping, strings, unions,
+intersections and relative, absolute, qualified or whole-axis references. Repeated cells
+keep authored addresses. Literals preserve exact binary64 values where Excel would
+change them. Excel can flush subnormals when it recalculates.
 [Excel floating-point limits](https://learn.microsoft.com/en-us/troubleshoot/microsoft-365-apps/excel/floating-point-arithmetic-inaccurate-result).
 
-XLSX formulas permit up to 8,192 characters, 64 nested functions and 255 arguments per
-function, including generated syntax. Invalid grammar or bounds fail under either loss policy.
-Dynamic spills and label references require loss permission.
+With generated syntax, formulas allow 8,192 characters, 64 nested functions and 255
+arguments per function. Invalid grammar or bounds fail in either policy. Dynamic
+spills and label references require loss permission.
 
-Authored arrays with both dimensions keep their fixed rectangle, including a single cell.
-Supported expressions and typed constants keep evaluation context, type, position and saved
-values. Rectangles can crop results, repeat singleton axes or fill beyond them with `#N/A`.
-Overlapping repeated anchors, formulas or merges fail under either policy. Calc can display
-array logicals as numbers with numeric `TYPE`.
+Fixed arrays retain their rectangle, context, element types and cached values, including
+single-cell arrays. Results can be cropped, repeated on singleton axes or filled with
+`#N/A`. Overlapping repeated anchors, formulas or merges fail. Calc can display logicals
+as numbers with numeric `TYPE`.
 
 See the profiles for [finance](#finance), [text conversion](#text-conversion),
 [numerals and radices](#numerals-and-radices), [type and reference tests](#type-and-reference-tests),
@@ -1647,61 +1643,38 @@ require loss permission. Per-cell blank checks track copies and inserts within
 | First-day fraction or signed midnight with another literal or absolute sheet-qualified cell | Either. Calc treats `+0` and `-0` as explicit midnight. |
 
 Mixed DATE intervals need automatic Calc A1, a base below row 1 and right of
-column A, a fixed sheet-qualified cell and a fully relative cell. In 1904,
-adjacent same-row bounds qualify for single cells and single-column groups.
-With a fixed foreign cell and blanks denied, both calendars support farther
-same-row bounds. Default-calendar single cells also support adjacent bounds
-in that profile. A blank-denied 1904 single cell or single-column group can
-pair a fixed foreign cell with an earlier-row bound. Both operators track
-copies, axis inserts and renames using the authored sheet for relative geometry.
-A declaration that needs different tracking can leave singletons and 1904
-earlier-row bounds on ordinary mapping. A blank-denied 1904 `notBetween`
-singleton with a fixed foreign cell sorts adjacent live bounds in either
-authored order. Other adjacent 1904 `notBetween` profiles can accept in-range
-values in Excel when their bounds reverse. Default-calendar 0, 59, 60 and 61
-stay numeric.
+column A, one fixed sheet-qualified cell and one fully relative cell.
 
-With loss permission, one blank-denied 1904 DATE inclusion or exclusion
-cell can pair a fixed foreign endpoint with a relative endpoint one row
-below and two columns right. Both authored endpoint orders stay editable
-through copies, renames and axis inserts. At the 1904 calendar origin,
-Excel can reject logical TRUE and stored errors that Calc accepts for
-inclusion, or accept logical TRUE that Calc rejects for exclusion. Excel
-can also reject stored errors that Calc accepts outside an exclusion.
-A competing bound row-offset DATE declaration keeps the ordinary mapping.
+| Relative DATE bound | Eligible intervals |
+| --- | --- |
+| Same-row adjacent | 1904 single cells and single-column groups. The default calendar also accepts single cells with a fixed foreign bound and blanks denied. |
+| Farther along the same row | Either calendar with a fixed foreign bound and blanks denied. |
+| Earlier row | Blank-denied 1904 single cells and single-column groups with a fixed foreign bound. Both operators track copies, axis inserts and renames using the source sheet for relative geometry. |
+| One row below and two columns right | One blank-denied 1904 inclusion or exclusion cell with a fixed foreign bound. With loss permission, either bound order tracks copies, inserts and renames. A competing bound row-offset rule disables tracking. |
+
+Blank-denied 1904 `notBetween` singletons with a fixed foreign cell sort adjacent
+bounds in either order. Other adjacent 1904 exclusions can accept in-range values
+in Excel when their bounds reverse. At the 1904 origin in the later-row profile,
+Excel can reject logical TRUE inside an inclusion, accept it inside an exclusion,
+or reject stored errors that Calc accepts. Default-calendar 0, 59, 60 and 61 stay
+numeric. Competing declarations can keep singletons and 1904 earlier-row bounds
+on ordinary mapping.
 
 Absolute local singleton DATE and TIME comparisons keep the blank flag through
-cross-sheet copies and reopen. With blanks denied, a failing computed DATE
-bound such as `DATEVALUE([.B1])` counts as zero beside a fully relative cell in
-either order. Singleton TIME accepts fully relative local bounds on any row
-and can pair them with literals within native formula limits. In automatic
-Calc A1, blank-denied TIME singletons can pair a fully relative adjacent cell
-with a fixed foreign cell in either calendar. Both operators sort the live
-bounds as times of day and track axis edits, sheet renames and recipient
-copies. Reversed endpoints still describe the interval between the two
-times on the same day. Stored errors can differ between Excel and Calc,
-so this profile requires loss permission. Default-calendar TIME singletons
-can share a workbook with legacy DATE declarations. In 1904, an untracked DATE
-row-offset rule keeps TIME singletons on ordinary mapping when any worksheet
-uses the rule. Unused DATE declarations permit tracking. Mixed TIME declarations
-that need different tracking keep singletons on ordinary mapping.
+cross-sheet copies and reopen. A failing computed DATE bound counts as zero beside
+a fully relative cell in either order when blanks are denied. Singleton TIME accepts
+fully relative local bounds on any row and can pair them with literals within
+formula limits.
 
-With loss permission, multi-row TIME groups in automatic Calc A1 track
-copies, edits and renames in either calendar. Copied fixed bounds keep
-their sheets.
+In automatic Calc A1, the TIME intervals below track copies, axis edits and sheet
+renames in either calendar, with loss permission. Fixed foreign bounds keep their
+sheets. Stored-error handling can differ by editor.
 
-- Distinct sheet-qualified fixed bounds on other sheets accept either blank
-  policy.
-  Single-column groups also accept bounds above or below on the authored
-  sheet. Straddling `between` qualifies. Straddling `notBetween` uses ordinary
-  mapping and Calc can check a neighboring row after deletion. Same-sheet
-  bounds above follow native Excel copy and edit rules. Descending, blank,
-  error or deleted bounds can change decisions.
-- Blank-denied groups pair a fixed foreign cell with a fully relative
-  same-row bound in either order, outside any multi-column recipient.
-  Calc can differ before reopen and treats deleted fixed bounds as zero
-  afterward. Excel can reject stored errors. A wide `between` can accept
-  `FALSE` at zero beside a preceding blank and a numeric foreign bound.
+| TIME interval | Bounds and limits |
+| --- | --- |
+| Blank-denied singleton | A fully relative adjacent cell and a fixed foreign cell. Both operators sort times on the same day. Legacy DATE declarations can coexist in the default calendar. In 1904, an untracked DATE row offset disables tracking if bound on any sheet. Competing TIME declarations can also disable singleton tracking. |
+| Multi-row group with fixed bounds | Distinct fixed bounds on other sheets allow both blank policies. Single-column groups also accept bounds above or below on the authored sheet, and `between` can straddle the group. Straddling exclusions use ordinary mapping. Calc can check a neighboring row after deletion. Same-sheet bounds above follow native Excel edits. Descending, blank, error or deleted bounds can change results. |
+| Blank-denied multi-row group with a relative bound | A fixed foreign cell and fully relative same-row bound in either order, outside any multi-column recipient. Calc can differ before reopen and then treats deleted fixed bounds as zero. A wide inclusion can accept `FALSE` at zero beside a preceding blank and numeric foreign bound. |
 
 **Grouped relative intervals**
 
@@ -1909,15 +1882,14 @@ modes need permission.
 
 ## Properties
 
-Optional `meta.xml` follows the shared [document-property mappings and limits](properties.md).
-Core/application/custom values and saved statistics survive independently of cell values and caches.
+Optional `meta.xml` preserves core, application and custom properties and saved statistics
+independently of cell values and caches. [Property mappings](properties.md)
 
 ## Limits and evidence
 
-Unmapped drawings, charts, objects, parts and extensions require loss permission. Formula caches
-and supported surrounding content survive where described. Invalid merges, encryption,
-unsupported versions or scalar domains, and target bounds still fail. See
-[loss handling](../README.md#loss-handling).
+Unmapped drawings, charts, objects, parts and extensions require loss permission. The profiles
+above identify which caches and surrounding content survive. Invalid merges and unsupported scalar
+domains fail in either policy. [Loss handling](../README.md#loss-handling)
 
 See the shared [failure outcomes](memory.md#streams-and-outcomes),
 [working sets](memory.md#what-the-library-admits), [delivery checks](qualification.md)
