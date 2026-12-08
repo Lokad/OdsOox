@@ -1985,7 +1985,10 @@ public sealed class TemporalValidationTests
     [InlineData(".B5", "Other", true, true, true, "between", false, true)]
     [InlineData(".N5", "Other", true, true, true, "not-between", false, false)]
     [InlineData(".B5", "Entry", true, true, false, "between", false, true)]
-    [InlineData(".B5", "Other", false, true, false, "between", false, true)]
+    [InlineData(".B5", "Other", false, true, true, "between", false, true)]
+    [InlineData(".N5", "Other", false, true, true, "not-between", false, false)]
+    [InlineData(".B5", "Entry", false, true, false, "between", false, true)]
+    [InlineData(".N5", "Other", false, true, false, "not-between", true, false)]
     [InlineData(".B5", "Other", true, false, false, "between", false, true)]
     [InlineData(".B5", "Other", true, true, false, "between", true, true)]
     [InlineData(".N5", "Other", true, true, false, "not-between", true, false)]
@@ -2052,7 +2055,7 @@ public sealed class TemporalValidationTests
             Assert.Equal(date1904 ? "1" : "0", (string?)book.Descendants(ns + "workbookPr").Single().Attribute("date1904"));
             var names = book.Descendants(ns + "definedName").ToDictionary(element => (string?)element.Attribute("name") ?? "", element => element.Value);
             var firstFormula = Assert.Single(target.Elements(ns + "formula1")).Value;
-            var prefix = !date1904 && !grouped ? "_OO.K"
+            var prefix = !grouped ? date1904 ? "_OO.L" : "_OO.K"
                 : !date1904 && (relativeRef is ".C5" or ".E5") ? "_OO.V"
                 : "_OO.W";
             if (!tracked)
@@ -2157,7 +2160,10 @@ public sealed class TemporalValidationTests
         var earlier = Rule("Earlier", "date", "-is-between([.C5],[$Other.$B$1])", "true", "Entry.D6");
         var rows = """<table:table-row table:number-rows-repeated="4"><table:table-cell/></table:table-row>""" + BoundCell("Single", false);
         if (bindEarlierRow) { rows += BoundCell("Earlier", false) + BoundCell("Earlier", false); }
-        using var input = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + singleton + earlier
+        else { rows += """<table:table-row table:number-rows-repeated="2"/>"""; }
+        var wide = Rule("Wide", "date", "-is-not-between([.B8],[$Other.$B$1])", "false", "Entry.D8");
+        rows += BoundCell("Wide", false);
+        using var input = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + singleton + earlier + wide
             + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows) + other);
         MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
         using var output = await SpreadsheetFormulaTests.Convert(input);
@@ -2167,8 +2173,12 @@ public sealed class TemporalValidationTests
         Assert.Equal("D5", (string?)native.Attribute("sqref"));
         Assert.Equal("0", (string?)native.Attribute("allowBlank"));
         Assert.StartsWith("IF(ISBLANK(D5),0,INDEX(", native.Element(ns + "formula1")?.Value, StringComparison.Ordinal);
+        var wideNative = SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation").Last();
+        Assert.Equal("D8", (string?)wideNative.Attribute("sqref"));
+        Assert.StartsWith("IF(ISBLANK(D8),NA(),INDEX(", wideNative.Element(ns + "formula1")?.Value, StringComparison.Ordinal);
         Assert.DoesNotContain(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(ns + "definedName"),
-            name => ((string?)name.Attribute("name"))?.StartsWith("_OO.S", StringComparison.Ordinal) == true);
+            name => (string?)name.Attribute("name") is { } identifier
+                && (identifier.StartsWith("_OO.S", StringComparison.Ordinal) || identifier.StartsWith("_OO.L", StringComparison.Ordinal)));
     }
 
     [Theory]

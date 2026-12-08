@@ -1614,7 +1614,8 @@ accept adjacent bounds. Default-calendar single cells also accept a fixed foreig
 cell with a same-row relative cell and blanks denied. The default-calendar
 singleton uses ordinary mapping when the workbook also declares a DATE interval
 whose live bounds need a different tracking profile. Blank-denied single-column
-groups in either calendar accept farther bounds with a fixed foreign cell. Both operators
+groups and single cells in either calendar accept farther bounds with a fixed
+foreign cell. Both operators
 track copies, axis insertions and sheet renames, and relative bounds follow
 the authored sheet. Default-calendar 0, 59, 60 and 61 stay numeric. DATE
 formulas use the editor calendar and error behavior.
