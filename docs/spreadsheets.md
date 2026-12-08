@@ -1252,31 +1252,13 @@ Native `SEARCH` handles empty or BMP-only subjects, patterns over 4,679 Excel
 
 ### Defined names and saved results
 
-Names are case-insensitive within workbook or worksheet scope. Use letters, digits
-and underscores up to 255 characters. Reserved names, valid native addresses and
-same-scope duplicates are invalid. Unprefixed expressions use OpenFormula with an
-optional leading `=`. Worksheet formulas, aliases and validation lists can resolve
-declared Calc names that look like coordinates outside the Excel grid (e.g. `RowSourceStep001`).
-
-Relative names rebase from an existing sheet and cell. Fixed sheet qualifiers stay
-fixed, and omitted qualifiers follow the caller. Reference-form `INDEX` accepts cells,
-rectangles and whole axes. Guarded `INDEX` and `OFFSET` give `#REF!` outside the grid.
-Relative sheet displacements and relative 3-D areas are unsupported.
-
-An ordinary Calc worksheet formula can keep a local alias bound to an earlier local
-name for a fixed rectangle on another worksheet, even with a same-named workbook target.
-`OFFSET` accepts local and workbook names, including forward references. A hidden sheet
-can preserve a shadowed workbook name while retaining authored sheet counts and indices.
-Ambiguous workbook fallback from a qualified sheet and dependencies on omitted anchors
-need loss permission to drop the affected definitions.
-
-Caches preserve numbers, Booleans, strings, empty and missing states. Rich strings require loss
-permission. Formulas request automatic full recalculation. Calc's `AutoCalculate` manual mode
-clears load, full and save requests. Forced formulas still set the cell calculate flag.
-`calcext:value-type="error"` uses the nonempty scalar `office:string-value` or the cell paragraph.
-Lossy conversion maps `Err:502`, `Err:504`, `Err:508`–`Err:511` and `Err:522` to
-`#VALUE!`, `Err:518` to `#N/A`, and `#ADDIN?`/`#MACRO?` to `#NAME?`, with diagnostics.
-Unrecognized error tokens fail.
+| Feature | Mapping and limits |
+| --- | --- |
+| Syntax | Workbook and worksheet names are case-insensitive, up to 255 letters, digits and underscores. Reserved names, native addresses and same-scope duplicates fail. Unprefixed OpenFormula expressions allow leading `=`. Formulas, aliases and validation lists resolve declared Calc names resembling out-of-grid addresses such as `RowSourceStep001`. |
+| Relative references | Rebase from an existing sheet and cell. Fixed qualifiers stay fixed. Omitted qualifiers follow the caller. Reference-form `INDEX` accepts cells, rectangles and whole axes. Guarded `INDEX` and `OFFSET` give `#REF!` outside the grid. Relative sheet displacements and 3-D areas are unsupported. |
+| Scope | In ordinary Calc worksheet formulas, a local alias to an earlier local name for a fixed foreign rectangle outranks a same-named workbook target. `OFFSET` accepts local and workbook names and forward references. Hidden sheets preserve qualified shadowed workbook names, sheet counts and indices. Ambiguous workbook fallback from a qualified sheet or dependence on omitted anchors needs permission to drop the affected definitions. |
+| Cached results | Numbers, Booleans, strings, empty and missing states survive. Rich strings need permission. Formulas request full automatic recalculation. Calc's manual `AutoCalculate` clears load, full and save requests. Forced formulas set the cell calculate flag. |
+| Cached errors | `calcext:value-type="error"` uses nonempty `office:string-value` or the cell paragraph. Lossy conversion diagnoses and maps `Err:502`, `Err:504`, `Err:508`–`Err:511` and `Err:522` to `#VALUE!`, `Err:518` to `#N/A`, and `#ADDIN?` or `#MACRO?` to `#NAME?`. Unknown tokens fail. |
 
 ## Links, pictures and notes
 

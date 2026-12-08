@@ -1,7 +1,7 @@
 # Lokad.OdsOox
 
-A managed .NET 10 and .NET 11 library for converting OpenDocument files to Office Open XML.
-It uses only .NET framework libraries. Office and LibreOffice are optional development references.
+Convert ODS to XLSX and ODT to DOCX on .NET 10 or .NET 11.
+Conversion uses only .NET framework libraries. Office and LibreOffice support development comparisons.
 
 | Conversion | API | Format support |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ It uses only .NET framework libraries. Office and LibreOffice are optional devel
 
 ## Use the library
 
-[Build the local NuGet package](#build-and-verify), then install it in your project.
+[Build the package](#build-and-verify), then install from the local NuGet feed.
 
 ```powershell
 dotnet add package Lokad.OdsOox --version 0.1.0-dev --source "<checkout>/artifacts/nuget"
@@ -42,16 +42,15 @@ static async Task ConvertSpreadsheetAsync(
 ```
 
 For ODT, call `TextDocumentConverter.ConvertAsync` with `TextDocumentConversionOptions`.
-Use distinct streams, an empty destination and position zero for seekable streams. Both streams stay open.
-Discard partial output after failure or cancellation. [Stream positioning and buffering](docs/memory.md#streams-and-outcomes)
+Start seekable streams at position zero and supply a separate, empty destination.
+Both streams stay open. Discard output after failure or cancellation.
+[Stream contract and buffering](docs/memory.md#streams-and-outcomes)
 
 ### Loss handling
 
-- `Strict` rejects unsupported content.
-- `AllowLossy` permits documented fallbacks and reports warnings.
-
-Both policies still enforce input validity and format limits. Some formulas need Microsoft 365
-to recalculate. [Formula support](docs/spreadsheets.md#formulas-and-names)
+`Strict` rejects unsupported content. `AllowLossy` accepts documented fallbacks with warnings.
+Both enforce input validity and format limits.
+Some formulas need Microsoft 365 to recalculate. [Formula support](docs/spreadsheets.md#formulas-and-names)
 
 ## Build and verify
 

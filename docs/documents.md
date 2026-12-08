@@ -485,51 +485,35 @@ need permission. Unmapped object/display settings are diagnosed.
 
 Page dimensions, margins, orientation, alignment and numbering survive.
 
-- **Masters.** Layout precedence is explicit default, first-block master, Writer's last Standard.
-  Nonempty `style:display-name` wins. Paragraph and table masters start pages, including repeats.
-  Cell masters are inactive.
-- **Boundaries.** Sections carry geometry, masters, table boundaries and page-start numbering
-  restarts. Later master-bound restarts use odd/even sections with parity pages and shared stories
-  and margins. Ordinary breaks stay in their section. `auto` clears inherited breaks and restarts
-  and allows both `fo:break-before` and `fo:break-after`.
-- **Editable Page Before.** Plain children inherit the flag and `auto` reset in grid-free,
-  single-column body flow. Visible unprotected sections of matching geometry allow one three-level
-  chain or independent two-level chains. Shared owners or three or more chains each need an active
-  break. A later same-owner break can keep the first dormant. Incompatible descendants or stories,
-  tables, headings, section entry, active break-after, column breaks, masters and restarts use direct breaks
-  or sections.
-- **Grids.** Compatible horizontal metrics, explicit base height and zero ruby height. Snap off
-  clears inherited and cached flags. Ordinary paragraphs inherit directly or through one plain
-  intermediate. Unindented left-aligned children can own positive margins with contextual spacing
-  off. Word can drop parent-equal settings. Centering, ruby baselines, visible or printed rules, and
-  snapping exact, non-100% proportional or above-pitch minimum heights need permission.
-  `MsWordCompGridMetrics=false` also affects non-grid CJK.
-- **Column breaks.** Qualified later paragraph breaks stay dormant unless
-  `TreatSingleColumnBreakAsPageBreak=true`. This gives page breaks in one column and column
-  breaks after widening. Leading, body-boundary break-after and pre-table breaks need permission.
-- **Page sequences.** `text:page-sequence` keeps blanks, masters, ordered page drawings and frame
-  links. Flowing body blocks are incompatible. Unsupported anchors and drawings need permission.
+| Feature | Mapping and limits |
+| --- | --- |
+| Masters | Layout prefers explicit default, first-block master, then Writer's last Standard. Nonempty `style:display-name` wins. Paragraph and table masters start pages on each occurrence. Cell masters are inactive. |
+| Boundaries | Sections carry geometry, masters, table boundaries and page-start restarts. Later master-bound restarts use odd/even sections with parity pages, shared stories and shared margins. Ordinary breaks stay in their section. `auto` clears inherited breaks and restarts and allows both `fo:break-before` and `fo:break-after`. |
+| Editable Page Before | Plain children inherit the break and `auto` reset in grid-free, single-column body flow. Matching visible unprotected sections allow one three-level chain or independent two-level chains. Shared owners and groups of three or more chains each need an active break. A later same-owner break can keep the first dormant. Incompatible descendants or stories, tables, headings, section entry, active break-after, column breaks, masters and restarts use direct breaks or sections. |
+| Grids | Compatible horizontal metrics, explicit base height, zero ruby height. Snap off clears inherited and cached flags. Ordinary paragraphs inherit through at most one plain intermediate. Unindented left-aligned children can own positive margins with contextual spacing off. Word can drop parent-equal settings. Centering, ruby baselines, visible or printed rules and snap with exact, non-100% proportional or above-pitch minimum heights need permission. `MsWordCompGridMetrics=false` affects non-grid CJK too. |
+| Column breaks | Qualified later paragraph breaks stay dormant unless `TreatSingleColumnBreakAsPageBreak=true`, which uses page breaks in one column and column breaks after widening. Leading, body-boundary break-after and pre-table breaks need permission. |
+| Page sequences | `text:page-sequence` keeps blanks, masters, ordered page drawings and frame links. Flowing body blocks are incompatible. Unsupported anchors and drawings need permission. |
 
 #### Margins, gutters and borders
 
-Even pages mirror margins and gutters. Mixed policies use the first and mirrored top gutters fold
-into the margin, both with warnings. Separate gutters preserve body area and columns.
-`style:margin-gutter` and `loext:margin-gutter` inherit or reset at zero. `GutterAtTop` overrides
-binding. Top gutters default to zero. Nonnegative gutters must fit the binding margin. Geometry
-uses 22-inch and twip limits. Negative margins reset with warnings. Unsupported flow needs permission.
+Even pages mirror margins and gutters. With warnings, mixed policies use the first, mirrored
+top gutters fold into the margin and negative margins reset. Separate gutters preserve body
+area and columns. `style:margin-gutter` and `loext:margin-gutter` inherit or reset at zero.
+`GutterAtTop` overrides binding. Top gutters default to zero. Nonnegative gutters must fit
+the binding margin. Geometry uses the 22-inch and twip limits. Unsupported flow needs permission.
 
-Page insets include border strokes and padding. Word uses a single text or page origin. Incompatible
-offsets and unequal mirrored horizontal insets retain body insets with permission. Black lower-right
-shadows need equal offsets within half a twip of the strokes. Other shadows need permission. Inset
-from an omitted single unblurred shadow survives. [Stroke palette](#character-and-paragraph-formatting)
+Page insets include strokes and padding. Word uses one text or page origin. Incompatible offsets
+and unequal mirrored horizontal insets retain body insets with permission. Black lower-right
+shadows need equal offsets within half a twip of strokes. Other shadows need permission.
+A single omitted unblurred shadow retains its inset. [Stroke palette](#character-and-paragraph-formatting)
 
 #### Columns, sections and protection
 
-Sections become linked bookmarks. Columns use equal widths and gaps or positive weights with
-adjacent indents. Unstyled nested sections use one column, then restore enclosing columns.
+Sections become linked bookmarks. Columns use equal widths and gaps or positive weights
+with adjacent indents. Unstyled nested sections use one column and restore enclosing columns.
 Boundaries use paragraphs or one-twip carriers after tables. Final columns can restore directly.
-Limits are 32,767 columns in OOXML and 45 in Word. Unequal columns use fixed widths and can
-respond differently to margin and gutter edits.
+OOXML allows 32,767 columns and Word 45. Fixed unequal widths can respond differently to
+margin and gutter edits.
 [Word's explicit count requirement](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/ef7027d4-e05d-473b-8777-dcc2aee91935).
 
 With permission, centered black rules separate occupied columns. Asymmetry can change width,
@@ -547,12 +531,12 @@ and unrepresentable geometry fail.
 #### Page backgrounds
 
 Opaque full-page fills become editable page color. Master automatic drawing-page paint
-overrides local paint with a warning. Transparent/none/zero opacity or empty images without
-local fill clear the page. LibreOffice inputs or `PrintPageBackground` can use default paragraph shading.
-`PrintPageBackground` is inactive without paint and uses Word's preference with permission
-otherwise. With permission, a sole translucent full-page solid drawing fill blends against
-white. Other translucency becomes solid. Mixed colors, border-clipped fills, unqualified links
-and nonempty images need permission.
+overrides local paint with a warning. Transparency, none, zero opacity or empty images
+without local fill clear the page. LibreOffice inputs or `PrintPageBackground` can use default
+paragraph shading. With paint, `PrintPageBackground` uses Word's preference with permission.
+With permission, a sole translucent full-page solid drawing fill blends against white. Other
+translucency becomes solid. Mixed colors, border-clipped fills, unqualified links and nonempty images
+need permission.
 
 ### Headers and footers
 
