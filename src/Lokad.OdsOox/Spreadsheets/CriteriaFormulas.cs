@@ -1445,13 +1445,22 @@ internal sealed partial class OpenFormula
             => compactTextNumeric ? $"IF(IFERROR({test},0),{value},{ReferenceErrorFormula})" : GuardCriteriaReference(test, value);
     }
 
-    // The marker is already materialized for explicit singleton text projections.
-    // Use one address for corresponding singleton operands to bound saved formula growth.
+    // Matching endpoint anchors keep one cell when copied. Retain both endpoints
+    // when the area can change shape after copying.
+    private static bool CanCollapsePartialTextArea(FormulaArea area)
+    {
+        if (!IsSingleCell(area)) { return false; }
+        var first = area.First;
+        var last = area.Last;
+        return first.FixedColumn == last.FixedColumn && first.FixedRow == last.FixedRow
+            && (first.FixedSheet == last.FixedSheet || !first.FixedColumn && !first.FixedRow);
+    }
+
     private static string PartialTextRange(string reference, FormulaArea area)
-        => IsSingleCell(area) ? reference[..^(area.Last.Address.Length + 1)] : reference;
+        => CanCollapsePartialTextArea(area) ? reference[..^(area.Last.Address.Length + 1)] : reference;
 
     private string PartialTextCompanionRange((int Start, int End) argument, FormulaArea area)
-        => IsSingleCell(area) ? PartialTextRange(tokens[Unwrap(argument).Start].Text, area) : TokenText(argument);
+        => CanCollapsePartialTextArea(area) ? PartialTextRange(tokens[Unwrap(argument).Start].Text, area) : TokenText(argument);
 
     private const string BareTextExcelError = """VALUE("x")""";
     private const string BareTextCrossedDeletionDiagnostic =
@@ -1473,20 +1482,22 @@ internal sealed partial class OpenFormula
     {
         // Calc can save equal endpoints as a bare cell. Keep a matrix on
         // reopen and a non-range operand when the text reference was deleted.
-        return IsSingleCell(text.Bounds) ? $"IF(ISREF({text.Reference}),_xlfn.HSTACK({markers}),0)" : markers;
+        return CanCollapsePartialTextArea(text.Bounds) ? $"IF(ISREF({text.Reference}),_xlfn.HSTACK({markers}),0)" : markers;
     }
 
     private FormulaArea? PartialTextProjectionArea(int index)
-        => BoundedPartialTextArea((index, index + 1))
+        => BoundedPartialTextArea((index, index + 1), allowDifferentAnchors: true)
             ?? (!tokens[index].ExplicitRange && DirectCriteriaArea((index, index + 1)) is { } area
                 && IsSingleCell(area) ? area : null);
 
     private FormulaArea? BoundedPartialTextCompanionArea((int Start, int End) argument, PartialTextCriterion text)
-        => IsSingleCell(text.Bounds) ? BoundedPartialTextArea(argument) : BoundedForwardCriteriaArea(argument);
+        => IsSingleCell(text.Bounds)
+            ? BoundedPartialTextArea(argument, allowDifferentAnchors: !CanCollapsePartialTextArea(text.Bounds))
+            : BoundedForwardCriteriaArea(argument);
 
     // Calc evaluates an explicit one-cell range as an array here. The
     // equivalent bare cell can produce Err:504 on nontext or error edits.
-    private FormulaArea? BoundedPartialTextArea((int Start, int End) argument)
+    private FormulaArea? BoundedPartialTextArea((int Start, int End) argument, bool allowDifferentAnchors)
     {
         if (BoundedForwardCriteriaArea(argument) is { } forward) { return forward; }
         var (start, end) = Unwrap(argument);
@@ -1494,11 +1505,8 @@ internal sealed partial class OpenFormula
             || DirectCriteriaArea(argument) is not { } area || !IsSingleCell(area))
         { return null; }
 
-        // A copied one-cell range with different endpoint anchors can expand.
-        var first = area.First;
-        var last = area.Last;
-        return first.FixedColumn == last.FixedColumn && first.FixedRow == last.FixedRow
-            && (first.FixedSheet == last.FixedSheet || !first.FixedColumn && !first.FixedRow) ? area : null;
+        return CanCollapsePartialTextArea(area) || allowDifferentAnchors && area.First.FixedSheet == area.Last.FixedSheet
+            ? area : null;
     }
 
     private FormulaArea? BoundedForwardCriteriaArea((int Start, int End) argument)

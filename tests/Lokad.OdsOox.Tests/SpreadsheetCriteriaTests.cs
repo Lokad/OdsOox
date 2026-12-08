@@ -656,7 +656,11 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("$A2:.$A2", "D2:.D2", "C3:.C3", false, "20*")]
     [InlineData("$A$2:.$A$2", "$D$2:.$D$2", "$C$3:.$C$3", false, "20*")]
     [InlineData("$A$2", "D2:.D2", "C3:.C3", false, "20*")]
-    [InlineData("$A$2:.A2", "D2:.D2", "C3:.C3", false, null)]
+    [InlineData("$A$2:.A2", "D2:.D2", "C3:.C3", false, "20*")]
+    [InlineData("A2:.$A$2", "D2:.$D$2", "C3:.$C$3", false, "20*")]
+    [InlineData("A$2:.A2", "D$2:.D2", "C$3:.C3", true, "20*")]
+    [InlineData("$A$2:.$A$2", "$D$2:.D2", "C3:.C3", false, null)]
+    [InlineData("A2", "$D$2:.D2", "C3:.C3", false, null)]
     public Task CalcTypedPartialTextDistinguishesExplicitSingletonFromBareCell(string textArea, string lower,
         string upper, bool parenthesized, string? literal)
         => AssertCalcTypedPartialTextWithTwoThresholds("COUNTIFS", null, 2, textArea, lower, upper, "*20~**", matrix: true, parenthesized, literal);
@@ -726,7 +730,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         else { Assert.Contains($"{marker},\"x\"", translated.Value); }
         Assert.Contains("\">=\"&N(H2)", translated.Value);
         Assert.Contains("\"<\"&N(H3)", translated.Value);
-        var translatedUpperRange = singletonTextRange is not null
+        var oneCellProjection = singletonTextRange is not null || textArea is "$A$2:.A2" or "A2:.$A$2" or "A$2:.A2";
+        var translatedUpperRange = oneCellProjection
             ? upper switch { "C3:.C3" => "C3", "$C$3:.$C$3" => "$C$3", _ => upper.Replace(":.", ":", StringComparison.Ordinal) }
             : upper.Replace(":.", ":", StringComparison.Ordinal);
         Assert.Contains(translatedUpperRange, translated.Value);

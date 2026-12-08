@@ -1101,7 +1101,8 @@ blank or occupied test over bounded direct multi-cell areas. `""` and `"="` matc
 
 Single-cell matrices with these thresholds also accept case-sensitive regex substrings
 such as `(?-i:cat)` over `IF(ISTEXT(range);range;"")`, with identical references and
-bounded direct areas. One-cell text ranges require explicit endpoints with matching anchors.
+bounded direct areas. Differing anchors on a one-cell text range stay live, so a copy can
+change the range's dimensions. Those text ranges also accept differing companion anchors.
 A bare text projection gives Calc's invalid-range error or Excel's `#VALUE!` when the cell is
 blank or nontext, unless a later ordered threshold supplies an error. If a later criteria
 range is deleted while the bare cell is nontext, Calc can report a reference error before
