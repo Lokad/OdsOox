@@ -134,7 +134,7 @@ internal sealed partial class OpenFormula
         var canonical = scope.Bind("clean", $"SUBSTITUTE({normalized},\",\",\"\")");
         var (magnitude, significant, order) = BindNumberMagnitude(scope, canonical);
         var sign = scope.Bind("sign", $"IF(LEFT({canonical},1)=\"-\",-1,1)");
-        var within = BindWithinBinary64(scope, significant, out var padded);
+        var within = BindWithinBinary64(scope, significant, bindOverflowPrefix: false, out var padded);
         var significand = scope.Bind("mantissa", $"LEFT({padded},15)*1E-14+MID({padded},16,15)*1E-29");
         var legacy = $"SUBSTITUTE({magnitude},\"E+\",\"E\")=\"1.79769313486232E308\"";
         var maximum = scope.Bind("maximum", LargestBinary64);

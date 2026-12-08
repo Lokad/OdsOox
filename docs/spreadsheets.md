@@ -1143,10 +1143,9 @@ shifted anchor before reopening with `Err:504`.
 
 With loss permission, Calc `COUNTIFS` keeps `NUMBERVALUE(T(cell))` live with explicit
 comma decimal and narrow no-break space grouping or dot decimal and comma grouping.
-The parsed criterion can appear anywhere beside one or two ordered `N(cell)` thresholds.
-With dot decimal and comma grouping, it can also accompany three ordered thresholds in any position.
-That form requires unqualified references on the formula's sheet for all criteria
-inputs and all four rectangles.
+The parsed criterion can appear anywhere beside one, two or three ordered
+`N(cell)` thresholds. Direct ranges and input cells can refer to other sheets.
+The three-threshold form reserves formula space for sheet renames.
 All direct ranges must start as equally sized, bounded rectangles spanning multiple rows
 and columns. Excel checks the last ordered threshold first and parses the text once.
 Only numeric and logical keys can match. Criterion order sets reference and input

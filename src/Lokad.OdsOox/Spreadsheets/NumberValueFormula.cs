@@ -21,7 +21,7 @@ internal sealed partial class OpenFormula
         var decimalPoint = scope.Bind("d", TextValue(Operand(1)));
         var raw = scope.Bind("x", Operand(0), GeneratedLetOperand(call.Arguments[0]) ?? GeneratedLetArithmetic(call.Arguments[0]));
         var text = scope.Bind("t", TextValue(raw));
-        var parsed = BindNumberValueText(scope, text, decimalPoint, group, fixedLocalizedSeparators: false);
+        var parsed = BindNumberValueText(scope, text, decimalPoint, group, fixedLocalizedSeparators: false, bindOverflowPrefix: false);
         // Calc bypasses text conversion for numeric expressions, but dereferences a cell as text.
         var result = $"IF(ISERROR({raw}),{raw},IF(AND(ISNUMBER({raw}),NOT(ISREF({raw}))),{raw},{parsed}))";
         if (arity > 1)
@@ -45,7 +45,8 @@ internal sealed partial class OpenFormula
             => $"IF(ISBLANK({value}),\"\",IF(ISLOGICAL({value}),IF({value},\"1\",\"0\"),{value}&\"\"))";
     }
 
-    private static string BindNumberValueText(LetScope scope, string text, string decimalPoint, string group, bool fixedLocalizedSeparators)
+    private static string BindNumberValueText(LetScope scope, string text, string decimalPoint, string group, bool fixedLocalizedSeparators,
+        bool bindOverflowPrefix)
     {
         var pointFound = $"ISNUMBER(FIND({decimalPoint},{text}))";
         var hasPoint = scope.Bind("h", fixedLocalizedSeparators ? pointFound : $"AND({decimalPoint}<>\"\",{pointFound})");
@@ -70,7 +71,7 @@ internal sealed partial class OpenFormula
         var canonical = fixedDotDecimal ? body : scope.Bind("n", fixedLocalizedSeparators ? replacePoint
             : $"IF(OR({decimalPoint}=\"\",{decimalPoint}=\".\"),{body},{replacePoint})");
         var number = scope.Bind("v", $"_xlfn.NUMBERVALUE({canonical},\".\",\",\")");
-        var upperNumber = BindUpperNumberValue(scope, canonical);
+        var upperNumber = BindUpperNumberValue(scope, canonical, bindOverflowPrefix);
         var scaled = $"IFERROR({number},{upperNumber})*POWER(10,-2*(LEN({clean})-LEN({body})))";
         var valid = $"_xlfn.REGEXTEST({canonical},\"\\A[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[Ee][+-]?[0-9]+)?\\z\")";
         var pointInBody = $"ISNUMBER(FIND(\".\",{body}))";
@@ -82,14 +83,14 @@ internal sealed partial class OpenFormula
         static string EscapeQuote(string value) => $"SUBSTITUTE({value},\"\\E\",\"\\E\\\\E\\Q\")";
     }
 
-    private static string CompileLocalizedTextNumber(string reference, bool dotDecimal, Func<string>? allocateName)
+    private static string CompileLocalizedTextNumber(string reference, bool dotDecimal, Func<string>? allocateName, bool bindOverflowPrefix)
     {
         var scope = new LetScope(NumberValueBindingPrefix, nested: false, allocateName);
         var text = scope.Bind("t", $"T({reference})");
         var (decimalPoint, group) = dotDecimal
             ? (DotDecimalPoint, LocalizedTextDecimalPoint)
             : (LocalizedTextDecimalPoint, LocalizedTextGrouping);
-        var parsed = BindNumberValueText(scope, text, decimalPoint, group, fixedLocalizedSeparators: true);
+        var parsed = BindNumberValueText(scope, text, decimalPoint, group, fixedLocalizedSeparators: true, bindOverflowPrefix);
         return scope.Finish($"IF(ISERROR({text}),{text},{parsed})", logical: false, out _);
     }
 
@@ -180,10 +181,10 @@ internal sealed partial class OpenFormula
         return digits <= maxDigits;
     }
 
-    private static string BindUpperNumberValue(LetScope scope, string canonical)
+    private static string BindUpperNumberValue(LetScope scope, string canonical, bool bindOverflowPrefix)
     {
         var (magnitude, significant, order) = BindNumberMagnitude(scope, canonical);
-        var within = BindWithinBinary64(scope, significant, out _);
+        var within = BindWithinBinary64(scope, significant, bindOverflowPrefix, out _);
         // Calc accepts the historical 15-digit rendering of the largest double.
         var legacy = scope.Bind("max", $"SUBSTITUTE({magnitude},\"E+\",\"E\")=\"1.79769313486232E308\"");
         // Keep 15 significant digits before multiplying by the large power of ten.
@@ -203,13 +204,15 @@ internal sealed partial class OpenFormula
         return (magnitude, significant, order);
     }
 
-    private static string BindWithinBinary64(LetScope scope, string significant, out string padded)
+    private static string BindWithinBinary64(LetScope scope, string significant, bool bindOverflowPrefix, out string padded)
     {
         // The overflow midpoint is 2^1024 - 2^970. Split it to fit the XLSX string-token bound.
         const string head = "1797693134862315807937289714053034150799341327100378269361737789804449682927647509466490179775872070963302864166928879109465555478519404026306574886715058206819";
         const string tail = "08902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497792";
         padded = scope.Bind("z", $"LEFT(LEFT({significant},309)&REPT(\"0\",309),309)");
         var leading = scope.Bind("hi", $"LEFT({padded},160)");
-        return $"OR({leading}<\"{head}\",AND({leading}=\"{head}\",MID({padded},161,149)<\"{tail}\"))";
+        var bound = $"\"{head}\"";
+        if (bindOverflowPrefix) { bound = scope.Bind("mx", bound); }
+        return $"OR({leading}<{bound},AND({leading}={bound},MID({padded},161,149)<\"{tail}\"))";
     }
 }

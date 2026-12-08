@@ -2164,7 +2164,7 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData(2, "[.H2:.I4]", """NUMBERVALUE(T([.M5]);".";",")""", true)]
     [InlineData(3, "[.H2:.I3]", """NUMBERVALUE(T([.M5]);".";",")""", false)]
     [InlineData(3, "[.H2:.I4]", """NUMBERVALUE([.M5];".";",")""", false)]
-    [InlineData(3, "[.H2:.I4]", """NUMBERVALUE(T([.M5]);",";" ")""", false)]
+    [InlineData(3, "[.H2:.I4]", """NUMBERVALUE(T([.M5]);",";" ")""", true)]
     [InlineData(3, "[Sheet2.H2:.I4]", """NUMBERVALUE(T([.M5]);".";",")""", false)]
     public async Task CalcCountIfsKeepsLocalizedTextAfterThreeLocalThresholds(
         int exactIndex, string lastArea, string criterion, bool live)
@@ -2203,7 +2203,9 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Contains("three live ordered criteria", diagnostic, StringComparison.Ordinal);
         var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
         Assert.Equal("array", (string?)formula.Attribute("t"));
-        const string parsed = """B2:C4,_xlfn.NUMBERVALUE(T(M5),".",",")""";
+        var parsed = criterion.EndsWith(""";".";",")""", StringComparison.Ordinal)
+            ? """B2:C4,_xlfn.NUMBERVALUE(T(M5),".",",")"""
+            : """B2:C4,_xlfn.NUMBERVALUE(T(M5),","," ")""";
         List<string> native = [
             """D2:E4,">="&IF(IFERROR(ISREF(M2),FALSE()),N(M2),INDEX(0,2,1))""",
             """F2:G4,"<"&IF(IFERROR(ISREF(M3),FALSE()),N(M3),INDEX(0,2,1))""",
@@ -2222,6 +2224,60 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Equal(exactIndex >= 2, parse < second);
         Assert.Equal(exactIndex >= 1, parse < first);
         Assert.InRange(formula.Value.Length, 1, 8192);
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(2, false)]
+    [InlineData(3, true)]
+    [InlineData(3, false)]
+    public async Task CalcCountIfsKeepsLocalizedTextAcrossForeignRectangles(int exactIndex, bool dotDecimal)
+    {
+        const string lower = """['First keys'.D2:.E4];">="&N(['Order limits'.H2])""";
+        const string upper = """['Second keys'.D2:.E4];"<"&N(['Order limits'.H3])""";
+        const string last = """['Third keys'.D2:.E4];">="&N(['Order limits'.H4])""";
+        var parsed = dotDecimal
+            ? """['Text keys'.B2:.C4];NUMBERVALUE(T(['Order limits'.B5]);".";",")"""
+            : """['Text keys'.B2:.C4];NUMBERVALUE(T(['Order limits'.B6]);",";" ")""";
+        List<string> arguments = [lower, upper, last];
+        arguments.Insert(exactIndex, parsed);
+        var fixture = SpreadsheetFormulaTests.Cell($"of:=COUNTIFS({string.Join(';', arguments)})", "float", "999");
+        using var input = SpreadsheetFormulaTests.Input(fixture, "", "First keys", "Second keys", "Third keys", "Text keys", "Order limits");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        using var refused = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, refused,
+            new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(193, refused.Length);
+
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(Assert.Single(strict.Diagnostics).Message, Assert.Single(sink.Diagnostics).Message);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.Contains("COUNTIFS(", formula.Value, StringComparison.Ordinal);
+        Assert.Contains("NUMBERVALUE(T(", formula.Value, StringComparison.Ordinal);
+        string[] references = ["'First keys'!D2:E4", "'Second keys'!D2:E4", "'Third keys'!D2:E4", "'Text keys'!B2:C4",
+            "'Order limits'!H2", "'Order limits'!H3", "'Order limits'!H4", dotDecimal ? "'Order limits'!B5" : "'Order limits'!B6"];
+        var maximumLength = formula.Value.Length;
+        foreach (var reference in references)
+        {
+            var first = formula.Value.IndexOf(reference, StringComparison.Ordinal);
+            Assert.True(first >= 0);
+            Assert.Equal(first, formula.Value.LastIndexOf(reference, StringComparison.Ordinal));
+            maximumLength += 64 - reference.IndexOf('!');
+        }
+        Assert.InRange(maximumLength, 1, 8096);
     }
 
     [Theory]
