@@ -1162,6 +1162,35 @@ public sealed class SpreadsheetNumberFormatTests
         else { Assert.Equal(displayLoss, Assert.Single(sink.Diagnostics).Message); }
     }
 
+    [Theory]
+    [InlineData(true, true, "es", "AR", "$", "0", false, null, "(", ")", false, false, true)]
+    [InlineData(true, true, "es", "AR", "$", "2", false, null, "(", ")", false, false, true)]
+    [InlineData(true, true, "es", "AR", "$", "0", true, null, "(", ")", false, false, true)]
+    [InlineData(true, true, "es", "AR", "$", "2", true, null, "(", ")", false, false, true)]
+    [InlineData(true, true, "es", "UY", "$", "2", true, null, "(", ")", false, false, false)]
+    [InlineData(true, true, "en", "US", "$", "2", true, null, "(", ")", false, false, false)]
+    [InlineData(true, true, "es", "AR", "USD", "2", true, null, "(", ")", false, false, false)]
+    [InlineData(true, true, "es", "AR", "$", "2", true, " ", "(", ")", false, false, false)]
+    [InlineData(true, true, "es", "AR", "$", "2", true, null, "-", null, false, false, false)]
+    [InlineData(true, false, "es", "AR", "$", "2", true, null, "(", ")", false, false, false)]
+    [InlineData(false, false, "es", "AR", "$", "2", true, null, "(", ")", false, false, false)]
+    [InlineData(true, true, "es", "AR", "$", "3", true, null, "(", ")", false, false, false)]
+    [InlineData(true, true, "es", "AR", "$", "2", true, null, "(", ")", true, false, false)]
+    [InlineData(true, true, "es", "AR", "$", "2", true, null, "(", ")", true, true, false)]
+    public Task AutomaticArgentinePesosKeepGroupedParenthesesAndExplicitCurrency(bool positiveGrouped,
+        bool negativeGrouped, string negativeLanguage, string negativeCountry, string negativeSymbol, string precision,
+        bool red, string? space, string negativePrefix, string? negativeSuffix, bool positiveNamed, bool negativeNamed, bool qualified)
+    {
+        const string unit = "[$$-2C0A]";
+        var amount = unit + (precision == "0" ? "#,##0" : "#,##0.00");
+        var separator = precision == "0" ? "grouping separator" : "grouping and decimal separators";
+        return AssertCurrencySignPair("es", "AR", "ARS", precision, positiveGrouped, negativeGrouped, "AR", "$",
+            negativeLanguage, negativeCountry, negativeSymbol, red, qualified ? $"{amount};{(red ? "[RED]" : "")}\\({amount}\\)" : null,
+            (space, space, null), false,
+            qualified ? $"Spreadsheet editors can use their configured {separator} in this Argentine peso sign picture." : null,
+            (positiveNamed, negativeNamed), (negativePrefix, negativeSuffix));
+    }
+
     private const string RupiahGroupingLoss = "Spreadsheet editors can use their configured grouping separator in this Indonesian rupiah sign picture.";
 
     [Theory]

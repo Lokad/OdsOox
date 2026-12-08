@@ -198,6 +198,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             var chineseYuan = (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.MainlandChineseLocale);
             var sameScopeCurrency = leadingMinusSuffixCurrency || dutchEuro || israeliShekel || southAfricanRand || chineseYuan || sign.JapaneseLeadingMinus || (definition.Kind, sign.LocaleId)
                 is (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale or OdsNumberStyleReader.ChileanSpanishLocale
+                    or OdsNumberStyleReader.ArgentineSpanishLocale
                     or OdsNumberStyleReader.TurkishLocale or OdsNumberStyleReader.MalayLocale or OdsNumberStyleReader.AustralianEnglishLocale);
             var nonnegativeDefinition = sameScopeCurrency ? definitions.GetValueOrDefault(new(key.Scope, target)) : FindDefinition(reference);
             if (nonnegativeDefinition is not { Sign: { NonnegativeStyle: null, Section: NumberSignSection.None or NumberSignSection.Positive, Sections: null } nonnegative } partner
@@ -229,6 +230,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                     $"Spreadsheet editors can use their configured {(sign.Mask == "#,##0" ? "grouping separator" : "grouping and decimal separators")} in this Chinese yuan sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.PolishLocale, "#,##0" or "#,##0.00") =>
                     $"Spreadsheet editors can use their configured {(sign.Mask == "#,##0" ? "grouping separator" : "grouping and decimal separators")} in this Polish zloty sign picture.",
+                (NumberFormatKind.Currency, OdsNumberStyleReader.ArgentineSpanishLocale, "#,##0" or "#,##0.00") =>
+                    $"Spreadsheet editors can use their configured {(sign.Mask == "#,##0" ? "grouping separator" : "grouping and decimal separators")} in this Argentine peso sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.ChileanSpanishLocale, "#,##0") =>
                     "Spreadsheet editors can use their configured grouping separator in this Chilean peso sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.JapaneseLocale, "#,##0") when sign.JapaneseLeadingMinus =>
@@ -267,7 +270,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             var permitsUnpaintedNegative = sign.Color == NumberSectionColor.None
                 && (leadingMinusSuffixCurrency || dutchEuro || israeliShekel || southAfricanRand || chineseYuan || sign.JapaneseLeadingMinus
                     || (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale
-                        or OdsNumberStyleReader.MalayLocale or OdsNumberStyleReader.AustralianEnglishLocale));
+                        or OdsNumberStyleReader.MalayLocale or OdsNumberStyleReader.AustralianEnglishLocale or OdsNumberStyleReader.ArgentineSpanishLocale));
             if (displayLoss is not null && (differentMasks && !swedishMixedGrouping
                 || sign.Color != NumberSectionColor.Red && !permitsUnpaintedNegative
                 || nonnegative is not { Color: NumberSectionColor.None, VolatileDiagnostic: not null })) { continue; }
@@ -302,6 +305,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 (NumberFormatKind.Currency, OdsNumberStyleReader.IrishEnglishLocale) => ("[$€-1809]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.NetherlandsDutchLocale) => (@"[$€-413]\ ", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale) => ("[$Rp-421]", ""),
+                (NumberFormatKind.Currency, OdsNumberStyleReader.ArgentineSpanishLocale) => ("[$$-2C0A]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.ChileanSpanishLocale) => ("[$$-340A]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.SouthAfricanEnglishLocale) => ("[$R-1C09]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.MainlandChineseLocale) => ("[$￥-804]", ""),
