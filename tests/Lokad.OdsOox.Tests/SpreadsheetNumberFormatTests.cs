@@ -2157,12 +2157,28 @@ public sealed class SpreadsheetNumberFormatTests
         => AssertNamedTrailingEuroCentSections("DE", positiveGrouped, negativeGrouped, negativePrecision, negativeCountry,
             zero, zeroCountry, " ", expected);
 
+    [Theory]
+    [InlineData(true, true, 2, "FR", "dash", "FR", """#,##0.00\ [$€-40C];[RED]\(#,##0.00\ [$€-40C]\);"– "[$€-40C]""")]
+    [InlineData(false, false, 2, "FR", "dash", "FR", """0.00\ [$€-40C];[RED]\(0.00\ [$€-40C]\);"– "[$€-40C]""")]
+    [InlineData(true, true, 2, "FR", "number", "FR", """#,##0.00\ [$€-40C];[RED]\(#,##0.00\ [$€-40C]\);#,##0.00\ [$€-40C]""")]
+    [InlineData(false, false, 2, "FR", "number", "FR", """0.00\ [$€-40C];[RED]\(0.00\ [$€-40C]\);0.00\ [$€-40C]""")]
+    [InlineData(true, false, 2, "FR", "dash", "FR", null)]
+    [InlineData(true, true, 3, "FR", "dash", "FR", null)]
+    [InlineData(true, true, 2, "DE", "dash", "FR", null)]
+    [InlineData(true, true, 2, "FR", "dash", "DE", null)]
+    [InlineData(true, true, 2, "FR", "ungrouped-number", "FR", null)]
+    public Task NamedFrenchEuroCentSectionsKeepExactZeroAndMatchingExplicitSuffixedCurrency(bool positiveGrouped,
+        bool negativeGrouped, int negativePrecision, string negativeCountry, string zero, string zeroCountry, string? expected)
+        => AssertNamedTrailingEuroCentSections("FR", positiveGrouped, negativeGrouped, negativePrecision, negativeCountry,
+            zero, zeroCountry, " ", expected);
+
     private static Task AssertNamedTrailingEuroCentSections(string country, bool positiveGrouped, bool negativeGrouped,
         int negativePrecision, string negativeCountry, string zero, string zeroCountry, string space, string? expected)
     {
         const string separatorLoss = "Excel uses its configured decimal and grouping separators in this regional sign picture.";
+        static string EuroLanguage(string country) => country == "FR" ? "fr" : "de";
         static string Symbol(string country) =>
-            $"""<number:currency-symbol number:language="de" number:country="{country}">€</number:currency-symbol>""";
+            $"""<number:currency-symbol number:language="{EuroLanguage(country)}" number:country="{country}">€</number:currency-symbol>""";
         string Amount(bool grouped, int decimalPlaces, string symbolCountry) =>
             $"""<number:number number:decimal-places="{decimalPlaces}" number:grouping="{(grouped ? "true" : "false")}"/><number:text>{space}</number:text>{Symbol(symbolCountry)}""";
         var exactZero = zero switch
@@ -2172,7 +2188,7 @@ public sealed class SpreadsheetNumberFormatTests
             "em-dash" => $"<number:text>—{space}</number:text>" + Symbol(zeroCountry),
             _ => $"<number:text>–{space}</number:text>" + Symbol(zeroCountry)
         };
-        return AssertMappedZeroDash(("de", country, "EUR"), ("currency", exactZero), Amount(positiveGrouped, 2, country),
+        return AssertMappedZeroDash((EuroLanguage(country), country, "EUR"), ("currency", exactZero), Amount(positiveGrouped, 2, country),
             Amount(negativeGrouped, negativePrecision, negativeCountry), true, expected, separatorLoss);
     }
 

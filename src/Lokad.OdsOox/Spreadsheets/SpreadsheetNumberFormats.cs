@@ -468,7 +468,9 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         var korean = sign.LocaleId == OdsNumberStyleReader.KoreanLocale;
         var canadian = sign.LocaleId == OdsNumberStyleReader.CanadianEnglishLocale && positive.Kind == NumberFormatKind.Currency;
         var trailingEuro = positive.Kind == NumberFormatKind.Currency
-            && (sign.LocaleId == OdsNumberStyleReader.AustrianGermanLocale || named && sign.LocaleId == OdsNumberStyleReader.GermanLocale);
+            && (sign.LocaleId == OdsNumberStyleReader.AustrianGermanLocale
+                || named && (sign.LocaleId == OdsNumberStyleReader.GermanLocale
+                    || french && positiveSign.Mask is ("0.00" or "#,##0.00")));
         var frenchCanadian = sign.LocaleId == OdsNumberStyleReader.CanadianFrenchLocale && positive.Kind == NumberFormatKind.Currency;
         var vietnamese = sign.LocaleId == OdsNumberStyleReader.VietnameseLocale && positive.Kind == NumberFormatKind.Currency;
         var polish = sign.LocaleId == OdsNumberStyleReader.PolishLocale && positive.Kind == NumberFormatKind.Currency;
@@ -696,7 +698,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             negativePicture = @"\(" + amount + @"\)";
             Report(sign, RegionalSeparatorLoss);
         }
-        if (localeZeroDash)
+        if (localeZeroDash && !trailingEuro)
         {
             var mask = positiveSign.Mask;
             var frenchDecimal = french && positive.Kind == NumberFormatKind.Number;

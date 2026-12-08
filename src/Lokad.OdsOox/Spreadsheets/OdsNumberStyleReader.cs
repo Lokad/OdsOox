@@ -237,7 +237,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var automaticFrenchCanadianDollar = scope == StyleScope.ContentAutomatic && locale == CanadianFrenchLocale && regionalCurrencySymbol is not null;
         var namedTrailingCurrencyCents = scope == StyleScope.Named && locale is (AustrianGermanLocale or PolishLocale) && regionalCurrencySymbol is not null;
         var namedTrailingCurrencyZero = namedTrailingCurrencyCents
-            || scope == StyleScope.Named && locale == GermanLocale && regionalCurrencySymbol is not null;
+            || scope == StyleScope.Named && locale is (GermanLocale or FrenchLocale) && regionalCurrencySymbol is not null;
         var automaticPolishZloty = scope == StyleScope.ContentAutomatic && locale == PolishLocale && regionalCurrencySymbol is not null;
         var namedKoreanWon = locale == KoreanLocale && regionalCurrencySymbol is not null;
         var namedVietnameseDong = locale == VietnameseLocale && regionalCurrencySymbol is not null;
@@ -1390,7 +1390,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     (SwedishLocale, "0.00" or "#,##0.00") => signMask + "\" \"\"kr\"",
                     (BrazilianPortugueseLocale, "0.00" or "#,##0.00") => $"\"R$\"\"{currencyPrefixSpace}\"{signMask}",
                     (FrenchLocale, "0") or (GermanLocale, "0.00" or "#,##0.00") => signMask + "\" \"\"€\"",
-                    (FrenchLocale, "0.00") when fill is null && (signMaps == 0 ? signColors == 0 : signMaps == 1 && nonnegativeStyle is not null)
+                    (FrenchLocale, "0.00" or "#,##0.00") when fill is null && (namedTrailingCurrencyZero && signMaps == 0
+                        || signMask == "0.00" && (signMaps == 0 ? signColors == 0 : signMaps == 1 && nonnegativeStyle is not null))
                         => signMask + "\" \"\"€\"",
                     (AustrianGermanLocale or PolishLocale, "0.00" or "#,##0.00") when signMaps == 0 && fill is null
                         => $"{signMask}\" \"\"{regionalCurrencySymbol}\"",
