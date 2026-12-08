@@ -1565,8 +1565,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
         var independentAreaLineFixedMinor = worksheetAreaLine && HasIndependentAreaLineFixedMinor(yAxis?.Style, secondaryYAxis?.Style);
         var independentAreaLinePositiveFloor = worksheetAreaLine && HasIndependentAreaLinePositiveFloor(yAxis?.Style, secondaryYAxis?.Style);
-        var independentAreaLineSigned = worksheetAreaLine && HasSignedAreaLineCategoryAxis()
-            && HasIndependentAreaLineSignedScales(yAxis?.Style, secondaryYAxis?.Style);
+        var independentAreaLineSigned = worksheetAreaLine && HasIndependentAreaLineSignedScales(yAxis?.Style, secondaryYAxis?.Style);
         var qualifiedWorksheetAreaLine = worksheetAreaLine && lineSeriesStart is { } firstWorksheetLine
             && SupportsAreaLineSeriesLayout(firstWorksheetLine) && HasAreaLineBindings()
             && (!(independentAreaLineFixedMinor || independentAreaLinePositiveFloor) || HasZeroAreaLineCrossing(xAxis?.Style));
@@ -1876,9 +1875,18 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         bool HasSignedAreaLineCategoryAxis() => xAxis?.Style is { ShowLabels: true }
             or { ShowLabels: false, Visible: not false, Reversed: not true } && HasZeroAreaLineCrossing(xAxis.Style);
 
-        static bool HasIndependentAreaLineSignedScales(ChartStyle? primary, ChartStyle? secondary) =>
-            HasSignedAreaLineValueScale(primary) && HasSignedAreaLineValueScale(secondary)
-            && HasZeroAreaLineCrossing(primary) && secondary?.Crossing.Kind == ChartCrossingKind.Maximum;
+        bool HasIndependentAreaLineSignedScales(ChartStyle? primary, ChartStyle? secondary)
+        {
+            if (!HasZeroAreaLineCrossing(primary) || secondary?.Crossing.Kind != ChartCrossingKind.Maximum)
+            { return false; }
+            var signedPrimary = HasSignedAreaLineValueScale(primary);
+            var signedSecondary = HasSignedAreaLineValueScale(secondary);
+            if (signedPrimary && signedSecondary) { return HasSignedAreaLineCategoryAxis(); }
+            return xAxis?.Style is { ShowLabels: true, Visible: not false, Reversed: not true }
+                && HasZeroAreaLineCrossing(xAxis.Style)
+                && (signedPrimary && secondary is { ShowLabels: true } && SupportsAutomaticAreaLineValueScale(secondary)
+                    || signedSecondary && primary is { ShowLabels: true } && SupportsAutomaticAreaLineValueScale(primary));
+        }
 
         static bool HasSignedAreaLineValueScale(ChartStyle? style) => style is
         {
@@ -1912,7 +1920,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 || HasIndependentAreaLineFixedMinor(primary, secondary)
                     && (primary?.Scale.Minimum is not > 0 || HasZeroAreaLineCrossing(xAxis?.Style))
                 || HasIndependentAreaLinePositiveFloor(primary, secondary) && HasZeroAreaLineCrossing(xAxis?.Style)
-                || HasIndependentAreaLineSignedScales(primary, secondary) && HasSignedAreaLineCategoryAxis())
+                || HasIndependentAreaLineSignedScales(primary, secondary))
             { return true; }
             return SupportsAutomaticOrFixedAreaLineValueScale(primary) && SupportsAutomaticOrFixedAreaLineValueScale(secondary)
                 && primary?.Crossing is null or { Kind: ChartCrossingKind.Automatic } or { Kind: ChartCrossingKind.Value, Value: 0 }

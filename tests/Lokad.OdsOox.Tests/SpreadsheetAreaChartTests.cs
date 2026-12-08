@@ -280,6 +280,11 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [InlineData("signed-hidden-category-labels-painted-right", true)]
     [InlineData("signed-hidden-category-axis", false)]
     [InlineData("signed-reversed-hidden-category-labels", false)]
+    [InlineData("right-automatic-signed-painted", true)]
+    [InlineData("left-automatic-signed", true)]
+    [InlineData("right-automatic-signed-wrong-crossing", false)]
+    [InlineData("left-automatic-signed-hidden-axis", false)]
+    [InlineData("right-automatic-signed-minor-divisor", false)]
     [InlineData("fixed-right-minor-implicit-labels", false)]
     [InlineData("fixed-plain-right", true)]
     [InlineData("fixed-legend-height", false)]
@@ -326,7 +331,9 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
         var signed = profile is "signed" or "signed-painted-right" or "signed-translucent-bottom"
             or "signed-wrong-crossing" or "signed-auto-major" or "signed-minor" or "signed-implicit-category-labels"
             or "signed-hidden-category-labels" or "signed-hidden-category-labels-painted-right"
-            or "signed-hidden-category-axis" or "signed-reversed-hidden-category-labels";
+            or "signed-hidden-category-axis" or "signed-reversed-hidden-category-labels"
+            or "right-automatic-signed-painted" or "left-automatic-signed" or "right-automatic-signed-wrong-crossing"
+            or "left-automatic-signed-hidden-axis" or "right-automatic-signed-minor-divisor";
         var hiddenSignedCategoryLabels = profile is "signed-hidden-category-labels" or "signed-hidden-category-labels-painted-right"
             or "signed-hidden-category-axis" or "signed-reversed-hidden-category-labels";
         var positiveLeft = twoPositiveFloors || profile is "right-automatic-left-positive-floor" or "right-automatic-left-floor-crossing";
@@ -343,7 +350,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             or "left-automatic-fixed-right-minor-translucent-bottom" or "left-automatic-minor-divisor"
             or "two-positive-floors-both-minor-painted-right" or "two-positive-floors-right-minor-translucent-bottom"
             or "two-positive-floors-right-minor-automatic-major" or "two-positive-floors-right-minor-wrong-crossing"
-            or "two-positive-floors-right-minor-implicit-labels" or "signed-minor";
+            or "two-positive-floors-right-minor-implicit-labels" or "signed-minor" or "right-automatic-signed-minor-divisor";
         var painted = profile is "fixed-painted-right" or "fixed-translucent-bottom" or "right-automatic-painted"
             or "fixed-painted-right-both-minor" or "fixed-right-minor-translucent-bottom"
             or "fixed-axes-right-positive-floor-translucent-bottom" or "right-automatic-left-positive-floor"
@@ -353,7 +360,8 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             or "two-positive-floors-painted-right" or "two-positive-floors-translucent-bottom" or "two-positive-floors-bold-right"
             or "two-positive-floors-both-minor-painted-right" or "two-positive-floors-right-minor-translucent-bottom"
             or "two-positive-floors-right-auto-major-translucent-bottom" or "two-positive-floors-left-auto-major-painted-right"
-            or "signed-painted-right" or "signed-translucent-bottom" or "signed-hidden-category-labels-painted-right";
+            or "signed-painted-right" or "signed-translucent-bottom" or "signed-hidden-category-labels-painted-right"
+            or "right-automatic-signed-painted";
         var bottom = profile.EndsWith("translucent-bottom", StringComparison.Ordinal);
         var usesLegend = painted || profile is "fixed-plain-right" or "automatic-plain";
         using var source = await SpreadsheetChartTests.AlterAsync(zip =>
@@ -372,9 +380,9 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 var categoryScale = SpreadsheetChartTests.StyleProperties(chart, categoryAxis, "SignedCategory");
                 categoryScale.SetAttributeValue(Chart + "display-label", profile == "signed-implicit-category-labels"
                     ? null : hiddenSignedCategoryLabels ? "false" : "true");
-                if (profile == "signed-hidden-category-axis") { categoryScale.SetAttributeValue(Chart + "visible", "false"); }
+                if (profile is "signed-hidden-category-axis" or "left-automatic-signed-hidden-axis") { categoryScale.SetAttributeValue(Chart + "visible", "false"); }
                 if (profile == "signed-reversed-hidden-category-labels") { categoryScale.SetAttributeValue(Chart + "reverse-direction", "true"); }
-                if (profile == "signed-wrong-crossing") { categoryScale.SetAttributeValue(Chart + "axis-position", "40"); }
+                if (profile is "signed-wrong-crossing" or "right-automatic-signed-wrong-crossing") { categoryScale.SetAttributeValue(Chart + "axis-position", "40"); }
             }
             if (profile is "right-automatic-left-floor-crossing" or "two-positive-floors-wrong-crossing" or "two-positive-floors-right-minor-wrong-crossing")
             {
@@ -530,8 +538,8 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                     Assert.Null(scale.Element(C + "max"));
                     Assert.Null(axis.Element(C + "majorUnit"));
                     Assert.Null(axis.Element(C + "minorUnit"));
-                    if (j == 0) { Assert.Equal("0", (string?)axis.Element(C + "crossesAt")?.Attribute("val")); }
-                    else { Assert.Equal("max", (string?)axis.Element(C + "crosses")?.Attribute("val")); }
+                    if (j == 0 && !signed) { Assert.Equal("0", (string?)axis.Element(C + "crossesAt")?.Attribute("val")); }
+                    else { Assert.Equal(j == 0 ? "autoZero" : "max", (string?)axis.Element(C + "crosses")?.Attribute("val")); }
                 }
                 else
                 {
