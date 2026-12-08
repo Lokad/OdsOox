@@ -281,7 +281,9 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [InlineData("right-automatic-bold", false)]
     [InlineData("left-automatic-right-floor", false)]
     [InlineData("right-automatic-minor-divisor", false)]
-    [InlineData("right-automatic-fixed-left-minor", false)]
+    [InlineData("right-automatic-fixed-left-minor", true)]
+    [InlineData("left-automatic-fixed-right-minor-translucent-bottom", true)]
+    [InlineData("left-automatic-minor-divisor", false)]
     public Task WorksheetAreaAndSecondaryLineKeepOneFixedZeroValueScale(string profile, bool supported)
         => AssertWorksheetAreaLineValueAxesAsync(profile, supported);
 
@@ -290,11 +292,13 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
         var automaticPair = profile.StartsWith("automatic", StringComparison.Ordinal);
         var automaticLeft = automaticPair || profile.StartsWith("left-automatic", StringComparison.Ordinal);
         var automaticRight = automaticPair || profile.StartsWith("right-automatic", StringComparison.Ordinal);
-        var minorLeft = profile is "fixed-painted-right-both-minor" or "right-automatic-fixed-left-minor";
+        var minorLeft = profile is "fixed-painted-right-both-minor" or "right-automatic-fixed-left-minor" or "left-automatic-minor-divisor";
         var minorRight = profile is "fixed-painted-right-both-minor" or "fixed-right-minor-translucent-bottom"
-            or "fixed-right-minor-implicit-labels" or "right-automatic-minor-divisor";
+            or "fixed-right-minor-implicit-labels" or "right-automatic-minor-divisor"
+            or "left-automatic-fixed-right-minor-translucent-bottom" or "left-automatic-minor-divisor";
         var painted = profile is "fixed-painted-right" or "fixed-translucent-bottom" or "right-automatic-painted"
             or "fixed-painted-right-both-minor" or "fixed-right-minor-translucent-bottom"
+            or "left-automatic-fixed-right-minor-translucent-bottom" or "right-automatic-fixed-left-minor"
             or "left-automatic-translucent-bottom" or "right-automatic-bold" or "automatic-painted"
             or "automatic-translucent-bottom" or "automatic-bold" or "fixed-legend-height";
         var bottom = profile.EndsWith("translucent-bottom", StringComparison.Ordinal);
@@ -307,7 +311,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             SpreadsheetChartTests.StyleProperties(chart, plot, "AreaLinePlot").SetAttributeValue(Chart + "treat-empty-cells", "use-zero");
             var left = Assert.Single(plot.Elements(Chart + "axis"), node => (string?)node.Attribute(Chart + "dimension") == "y");
             left.SetAttributeValue(Chart + "name", "left");
-            if (automaticLeft) { ConfigureScale(left, "AreaScale", null, null, null, "0", null); }
+            if (automaticLeft) { ConfigureScale(left, "AreaScale", null, null, null, "0", minorLeft ? "3" : null); }
             else { ConfigureScale(left, "AreaScale", "0", "100", "25", null, minorLeft ? "2" : null); }
             var right = new XElement(Chart + "axis", new XAttribute(Chart + "name", "right"), new XAttribute(Chart + "dimension", "y"));
             left.AddAfterSelf(right);

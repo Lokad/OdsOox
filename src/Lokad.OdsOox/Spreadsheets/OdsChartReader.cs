@@ -1862,14 +1862,15 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             secondary is { Crossing.Kind: ChartCrossingKind.Maximum }
             && HasZeroAreaLineCrossing(primary)
             && (primary?.Ticks.MinorDivisor is not null || secondary.Ticks.MinorDivisor is not null)
-            && HasFixedMinorProjectionScale(primary) && HasFixedMinorProjectionScale(secondary);
+            && SupportsIndependentAreaLineMinorScale(primary) && SupportsIndependentAreaLineMinorScale(secondary);
 
-        static bool HasFixedMinorProjectionScale(ChartStyle? style) => style is
-        {
-            Scale: { Logarithmic: false, Minimum: 0, Maximum: > 0 },
-            Ticks: { MajorInterval: > 0 } ticks,
-            Visible: not false, ShowLabels: true, Reversed: not true
-        } && (ticks.MinorDivisor is null || ticks.MinorDivisor > 1 && ticks.MajorInterval / ticks.MinorDivisor > 0);
+        static bool SupportsIndependentAreaLineMinorScale(ChartStyle? style) =>
+            style is { ShowLabels: true } && (SupportsAutomaticAreaLineValueScale(style) || style is
+            {
+                Scale: { Logarithmic: false, Minimum: 0, Maximum: > 0 },
+                Ticks: { MajorInterval: > 0 } ticks,
+                Visible: not false, Reversed: not true
+            } && (ticks.MinorDivisor is null || ticks.MinorDivisor > 1 && ticks.MajorInterval / ticks.MinorDivisor > 0));
 
         bool SupportsAreaLineValueAxes(ChartStyle? primary, string? secondaryStyleName)
         {

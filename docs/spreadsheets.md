@@ -1417,7 +1417,7 @@ Automatic area and line combinations keep live names and values and an independe
 
 | Data and area series | Scale and blanks |
 | --- | --- |
-| Linked text categories, one overlapping area | Shared automatic linear or separate right line axis. Independent scales can be automatic or fixed zero-to-positive with explicit major spacing. When both axes are fixed and labels are enabled, loss permission keeps the initial minor spacing fixed through later Excel major edits. Explicit zero. |
+| Linked text categories, one overlapping area | Shared automatic linear axis or separate right line axis. Independent scales can be automatic or fixed zero-to-positive with explicit major spacing. With labels enabled on both axes, loss permission keeps initial minor spacing on a fixed axis through Excel major-spacing edits. Explicit zero. |
 | Linked categories, two or three stacked areas | Shared automatic linear range and ticks chosen by editor. Explicit zero. |
 | Local columns, one overlapping area | Shared automatic. Editable typed numeric blanks plot at zero, including endpoints and categories blank in both series. At least one series needs a numeric value. |
 | Local columns, two or three stacked areas | Shared automatic or fixed nonnegative bounds with automatic or explicit major spacing. Positive floors accept zero or in-range value crossings and interior whole-category crossings. Fixed major and zero crossings keep initial minor spacing with loss permission. Later major edits can change the ratio. Editable blanks, including all-blank series or endpoints, plot at zero. At least one number required. |
