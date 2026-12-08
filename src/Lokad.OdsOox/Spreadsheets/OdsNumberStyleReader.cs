@@ -54,6 +54,10 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             StyleScope.Named when locale is SpanishLocale or "408" or "40B" or "41A" or "41B"
                 or "424" or "425" or "427" or "80C" or "816" or "1007"
                 => ("€", "regional euro", CurrencySignLayout.LeadingMinusWithSpacedSuffix),
+            StyleScope.Named when locale == ItalianLocale
+                => ("€", "regional euro", CurrencySignLayout.LeadingMinusWithSpacedPrefix),
+            StyleScope.Named when locale is "426" or "813"
+                => ("€", "regional euro", CurrencySignLayout.MinusAfterSpacedPrefix),
             _ => null
         };
 
@@ -1359,7 +1363,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                          => profile.Layout switch
                          {
                              CurrencySignLayout.LeadingMinusWithSpacedPrefix or CurrencySignLayout.TrailingMinusWithSpacedPrefix
-                                 => $"\"{profile.Symbol}\"\" \"{signMask}",
+                                 or CurrencySignLayout.MinusAfterSpacedPrefix => $"\"{profile.Symbol}\"\" \"{signMask}",
                              CurrencySignLayout.LeadingMinusWithSpacedSuffix => $"{signMask}\" \"\"{profile.Symbol}\"",
                              _ => $"\"{profile.Symbol}\"{signMask}"
                          },
@@ -1503,6 +1507,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     {
                         CurrencySignLayout.TrailingMinusWithSpacedPrefix => mainCode == body + "\" -\"",
                         CurrencySignLayout.MinusAfterPrefix => mainCode == $"\"{profile.Symbol}\"\"-\"{signMask}",
+                        CurrencySignLayout.MinusAfterSpacedPrefix => mainCode == $"\"{profile.Symbol}\"\" -\"{signMask}",
                         CurrencySignLayout.Parentheses => mainCode == "\"(\"" + body + "\")\"",
                         _ => mainCode == "\"-\"" + body
                     },

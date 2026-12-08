@@ -9,6 +9,7 @@ internal enum CurrencySignLayout
     LeadingMinusWithSpacedSuffix,
     TrailingMinusWithSpacedPrefix,
     MinusAfterPrefix,
+    MinusAfterSpacedPrefix,
     Parentheses
 }
 
@@ -362,6 +363,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                     => $"{locale}{positiveBody};{negativeColor}{locale}{body}\" -\"",
                 _ when currencySignProfile is { Layout: CurrencySignLayout.MinusAfterPrefix }
                     => $@"{locale}{positiveBody};{negativeColor}{locale}\-{body}",
+                _ when currencySignProfile is { Layout: CurrencySignLayout.MinusAfterSpacedPrefix } spaced
+                    => $"{locale}{positiveBody};{negativeColor}[${spaced.Symbol}-{sign.LocaleId}]\" -\"{body}",
                 (NumberFormatKind.Currency, var currencyLocale) when sign.JapaneseLeadingMinus
                     || currencySignProfile is { Layout: CurrencySignLayout.LeadingMinus or CurrencySignLayout.LeadingMinusWithSpacedPrefix
                         or CurrencySignLayout.LeadingMinusWithSpacedSuffix }
@@ -412,7 +415,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         var unit = "[$" + $"{symbol}-{locale}]";
         return layout switch
         {
-            CurrencySignLayout.LeadingMinusWithSpacedPrefix or CurrencySignLayout.TrailingMinusWithSpacedPrefix => (unit + @"\ ", ""),
+            CurrencySignLayout.LeadingMinusWithSpacedPrefix or CurrencySignLayout.TrailingMinusWithSpacedPrefix
+                or CurrencySignLayout.MinusAfterSpacedPrefix => (unit + @"\ ", ""),
             CurrencySignLayout.LeadingMinusWithSpacedSuffix => ("", @"\ " + unit),
             _ => (unit, "")
         };

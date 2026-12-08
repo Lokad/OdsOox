@@ -1397,6 +1397,21 @@ public sealed class SpreadsheetNumberFormatTests
         AssertCurrencySignPair("es", "ES", "EUR", precision, grouped, true, positiveCountry, positiveSymbol, "es", "ES", "€",
             red, null, (" ", " ", null), true, null, (positiveNamed, negativeNamed), ("-", null));
 
+    [Theory]
+    [InlineData("it", "IT", "410", false)]
+    [InlineData("lv", "LV", "426", true)]
+    [InlineData("nl", "BE", "813", true)]
+    public Task RegionalEuroPrefixKeepsTheAuthoredRedMinus(string language, string country, string locale, bool minusAfterPrefix)
+    {
+        const string separatorLoss = "Spreadsheet editors can use their configured grouping and decimal separators in this regional euro sign picture.";
+        var unit = $"[$€-{locale}]";
+        var positive = $@"{unit}\ #,##0.00";
+        var negative = minusAfterPrefix ? $"{unit}\" -\"#,##0.00" : $@"\-{positive}";
+        return AssertCurrencySignPair(language, country, "EUR", "2", true, true, country, "€", language, country, "€",
+            true, $"{positive};[RED]{negative}", (" ", minusAfterPrefix ? " -" : " ", null), false, separatorLoss,
+            (true, true), (minusAfterPrefix ? null : "-", null));
+    }
+
     private const string RupiahGroupingLoss = "Spreadsheet editors can use their configured grouping separator in this Indonesian rupiah sign picture.";
 
     [Theory]
