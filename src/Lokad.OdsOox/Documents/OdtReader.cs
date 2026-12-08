@@ -975,8 +975,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var inheritsWidowPathIndents = inheritsNamedWidowControl && widowPathIndents
             && (format.Paragraph.Left, format.Paragraph.Right, format.Paragraph.FirstLine)
                 == (nativeBase.Left, nativeBase.Right, nativeBase.FirstLine);
+        var inheritsWidowPathLine = inheritsNamedWidowControl
+            && widowOwner?.Patch.Paragraph.LineSpacing is { Rule: WordLineSpacingRule.Auto }
+            && format.Paragraph.LineSpacing == nativeBase.LineSpacing;
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,
-            markFont, pageBreak && !styles.FollowsNamedPageBreak(definition), inheritsNamedLine || usesLocalNoteLine,
+            markFont, pageBreak && !styles.FollowsNamedPageBreak(definition), inheritsNamedLine || usesLocalNoteLine || inheritsWidowPathLine,
             usesStyleIndents || inheritsAlignmentIndents || inheritsTabIndents || inheritsWidowPathIndents,
             end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, PageWideFootnotes, false, context),
             xml.Is(OdfPackage.Text, "h"))

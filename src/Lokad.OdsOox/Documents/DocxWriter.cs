@@ -248,7 +248,9 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                             Direction = alignment == NamedAlignmentUse.AlignmentIndentsAndDirection
                                 || alignment is not (NamedAlignmentUse.None or NamedAlignmentUse.AlignmentWithLocalDirection) && paragraph.HasLogicalAlignment
                                 ? null : paragraph.Direction,
-                            LineSpacing = definition.InheritsNamedLine ? null : paragraph.LineSpacing,
+                            LineSpacing = definition.InheritsNamedLine ? null
+                                : widowOwner?.Patch.Paragraph.LineSpacing is { Rule: WordLineSpacingRule.Auto }
+                                    ? local.LineSpacing : paragraph.LineSpacing,
                             Left = useStyleIndents ? local.Left : paragraph.Left,
                             Right = useStyleIndents ? local.Right : paragraph.Right,
                             FirstLine = useStyleIndents ? local.FirstLine : paragraph.FirstLine

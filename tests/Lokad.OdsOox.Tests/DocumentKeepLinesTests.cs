@@ -616,8 +616,20 @@ public sealed class DocumentKeepLinesTests
         => AssertDirectNamedWidowOwnership(attachChild: true, writerProfile: true, ownerCount: 2,
             trailing: -120, hanging: (200, -80), contextualUse);
 
+    [Theory]
+    [InlineData(true, "125%", "authored")]
+    [InlineData(true, "125%", "automatic")]
+    [InlineData(true, "125%", "next")]
+    [InlineData(true, "125%", "unrelated")]
+    [InlineData(false, "125%", "authored")]
+    [InlineData(true, "100%", "authored")]
+    [InlineData(true, "80%", "authored")]
+    public Task DirectNamedWidowChildPreservesProportionalLineOwnership(bool attachChild, string ownerLine, string contextualUse)
+        => AssertDirectNamedWidowOwnership(attachChild, writerProfile: true, ownerCount: 2,
+            trailing: -120, hanging: null, contextualUse, ownerLine);
+
     private static async Task AssertDirectNamedWidowOwnership(bool attachChild, bool writerProfile, int ownerCount,
-        int? trailing, (int Left, int FirstLine)? hanging, string? contextualUse)
+        int? trailing, (int Left, int FirstLine)? hanging, string? contextualUse, string ownerLine = "18pt")
     {
         var right = trailing is { } twips
             ? FormattableString.Invariant($" fo:margin-right=\"{twips / 20}pt\"") : "";
@@ -629,7 +641,7 @@ public sealed class DocumentKeepLinesTests
         var styles = $"""
             <style:style style:name="Base" style:family="paragraph"/>
             <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="Base">
-              <style:paragraph-properties fo:keep-with-next="always" fo:orphans="{ownerCount}" fo:widows="{ownerCount}" fo:line-height="18pt"/>
+              <style:paragraph-properties fo:keep-with-next="always" fo:orphans="{ownerCount}" fo:widows="{ownerCount}" fo:line-height="{ownerLine}"/>
               <style:text-properties fo:font-size="19pt"/>
             </style:style>
             <style:style style:name="Used" style:family="paragraph" style:parent-style-name="Owner">
@@ -685,12 +697,19 @@ public sealed class DocumentKeepLinesTests
         var recipient = Paragraph(document, "inherits");
         var live = attachChild && writerProfile && ownerCount is 0 or 2 && trailing != 0
             && (hanging is not { } group || group.FirstLine >= -group.Left)
-            && contextualUse is not ("automatic" or "next");
+            && contextualUse is not ("automatic" or "next") && ownerLine is "18pt" or "125%";
         var ownerWidow = ownerCount == 2 ? "1" : "0";
         Assert.Equal(live ? null : ownerWidow, Value(child, "widowControl"));
         Assert.Equal(live ? null : ownerWidow, Value(deep, "widowControl"));
         Assert.Equal(live ? null : ownerWidow, Value(recipient, "widowControl"));
         Assert.Equal(ownerWidow, Value(Style(definitions, "Owner"), "widowControl"));
+        if (ownerLine == "125%")
+        {
+            Assert.Equal("300", Line(Style(definitions, "Owner")));
+            Assert.Equal(live ? null : "300", Line(child));
+            if (attachChild) { Assert.Equal(live ? null : "300", Line(Paragraph(document, "first"))); }
+            Assert.Equal("192", Line(Style(definitions, "LocalIndent")) ?? Line(deep));
+        }
         Assert.Equal(Id(deep), Value(recipient, "pStyle"));
         Assert.Equal("192", (string?)deep.Descendants(W + "spacing").Single().Attribute(W + "line"));
         Assert.Equal("288", (string?)deep.Descendants(W + "ind").Single().Attribute(W + "left"));
@@ -736,6 +755,7 @@ public sealed class DocumentKeepLinesTests
             }
         }
 
+        static string? Line(XElement node) => (string?)node.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "line");
         static XElement? Indent(XElement node) => node.Element(W + "pPr")?.Element(W + "ind");
         static string? Size(XElement node) => (string?)node.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val");
     }

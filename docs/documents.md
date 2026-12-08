@@ -276,7 +276,10 @@ Western size and widow control editable on an exact-height named parent with mat
 orphan counts of zero or two. The child can own a nonzero signed trailing indent and a fixed
 hanging offset within a positive leading indent. Qualified descendants retain local geometry,
 size and widow overrides. With contextual spacing, the hanging-indent path uses the authored
-styles directly on affected paragraphs.
+styles directly on affected paragraphs. A child with a signed trailing indent also supports an
+ancestor line height above 100%. The ancestor owns that ratio, Western size and widow control,
+while qualified descendants keep their own ratios. This path requires any contextual paragraphs
+in the chain to use their authored styles directly.
 
 With both pagination flags and a positive ancestor left indent, a named child can own signed
 side or fixed first-line/hanging indents, nonnegative paired margins, and contextual spacing.

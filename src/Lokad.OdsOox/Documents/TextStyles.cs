@@ -805,7 +805,7 @@ internal sealed class TextStyles : IDisposable
     }
 
     private bool hasDirectWidowControlChildUse;
-    private bool hasDirectHangingWidowControlChildUse;
+    private bool hasWidowControlChildRequiringAuthoredContext;
     public bool PreserveNamedWidowControl { get; set; }
 
     public void ObserveDirectWidowControlChild(string? name, bool nonemptyElement)
@@ -825,9 +825,12 @@ internal sealed class TextStyles : IDisposable
                 Parent: { } root,
                 Patch: { Run.Size: { Relative: false } size,
                     Paragraph: { KeepNext: true, Widows: 0 or 2, Before: null or 0, After: null or 0,
-                        ContextualSpacing: not true, LineSpacing: { Rule: WordLineSpacingRule.Exact, Value: > 0,
+                        ContextualSpacing: not true, LineSpacing: { Value: > 0,
                             HasCompetingLeading: false } line } layout } patch
             }
+            || !(line.Rule == WordLineSpacingRule.Exact
+                || line is { Rule: WordLineSpacingRule.Auto, RoundedPercent: > 100 }
+                    && child.Patch.Paragraph is { Right: not (null or 0), FirstLine: null })
             || layout.Orphans != layout.Widows
             || LookupNamed(true, root) is not { Parent: null, Patch: var basis } || basis != WordStyleFormat.Empty
             || patch != WordStyleFormat.Empty with
@@ -842,7 +845,7 @@ internal sealed class TextStyles : IDisposable
         { return; }
         child.HasDirectWidowControlChildUse = true;
         hasDirectWidowControlChildUse = true;
-        hasDirectHangingWidowControlChildUse |= child.Patch.Paragraph.FirstLine is < 0;
+        hasWidowControlChildRequiringAuthoredContext |= RequiresAuthoredWidowContext(child, line);
 
         static bool UsesQualifiedChildIndents(WordStyleFormat patch)
         {
@@ -862,9 +865,12 @@ internal sealed class TextStyles : IDisposable
         }
     }
 
+    private static bool RequiresAuthoredWidowContext(TextStyleDefinition child, WordLineSpacing? ownerLine)
+        => child.Patch.Paragraph.FirstLine is < 0 || ownerLine is { Rule: WordLineSpacingRule.Auto };
+
     public void PrepareWidowContextualGroups()
     {
-        if (!PreserveNamedWidowControl || !hasDirectHangingWidowControlChildUse || !HasContextualSpacing) { return; }
+        if (!PreserveNamedWidowControl || !hasWidowControlChildRequiringAuthoredContext || !HasContextualSpacing) { return; }
 
         foreach (var use in definitions.Values)
         {
@@ -877,8 +883,8 @@ internal sealed class TextStyles : IDisposable
             for (var item = CommonParagraphStyle(use); item is not null; item = FindNamed(true, item.Parent))
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                if (item.HasDirectWidowControlChildUse && item.Patch.Paragraph.FirstLine is < 0
-                    && FindNamed(true, item.Parent) is { } owner)
+                if (item.HasDirectWidowControlChildUse && FindNamed(true, item.Parent) is { } owner
+                    && RequiresAuthoredWidowContext(item, owner.Patch.Paragraph.LineSpacing))
                 {
                     owner.HasIncompatibleWidowContextualGroup = true;
                     break;
@@ -890,9 +896,9 @@ internal sealed class TextStyles : IDisposable
     public bool UsesAuthoredWidowContextualSpacing(TextStyleDefinition? definition)
         => definition is { Key.Scope: TextStyleScope.Named, Patch.Paragraph.ContextualSpacing: true,
             Next: null, RequiresContextualParagraphAlias: false }
-            && DirectChildWidowControlOwner(definition).ChildOwnsHangingIndent;
+            && DirectChildWidowControlOwner(definition).RequiresAuthoredContext;
 
-    public (TextStyleDefinition? Owner, bool UseStyleIndents, bool ChildOwnsHangingIndent) DirectChildWidowControlOwner(TextStyleDefinition? definition)
+    public (TextStyleDefinition? Owner, bool UseStyleIndents, bool RequiresAuthoredContext) DirectChildWidowControlOwner(TextStyleDefinition? definition)
     {
         if (!PreserveNamedWidowControl || !hasDirectWidowControlChildUse) { return default; }
 
@@ -906,9 +912,9 @@ internal sealed class TextStyles : IDisposable
                     { Left: null, Right: null, FirstLine: null, Borders: null, Tabs: null, AutomaticFirstLineIndent: not true })
                 { return default; }
                 var owner = FindNamed(true, item.Parent);
-                var ownsHangingIndent = item.Patch.Paragraph.FirstLine is < 0;
-                if (ownsHangingIndent && owner is { HasIncompatibleWidowContextualGroup: true }) { return default; }
-                return (owner, ownsTrailingIndent, ownsHangingIndent);
+                var requiresAuthoredContext = RequiresAuthoredWidowContext(item, owner?.Patch.Paragraph.LineSpacing);
+                if (requiresAuthoredContext && owner is { HasIncompatibleWidowContextualGroup: true }) { return default; }
+                return (owner, ownsTrailingIndent, requiresAuthoredContext);
             }
 
             // Keep each authored size and widow limit at its original owner. The named path may
