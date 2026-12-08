@@ -166,7 +166,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 DanishLocale => "kr.",
                 IndonesianLocale => "Rp",
                 ChileanSpanishLocale => "$",
-                ArgentineSpanishLocale when scope == StyleScope.ContentAutomatic => "$",
+                ArgentineSpanishLocale => "$",
                 TurkishLocale => "₺",
                 RussianLocale => "₽",
                 CzechLocale => "Kč",
@@ -1287,6 +1287,9 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 _ => '\0'
             };
             var canadianWholePartner = namedCanadianDollar && signMask is ("0" or "#,##0");
+            var namedUngroupedCurrencyPair = scope == StyleScope.Named && signMask is ("0" or "0.00")
+                && locale is (CanadianFrenchLocale or PolishLocale or ArgentineSpanishLocale)
+                && fill is null && parenthesisWidthDiagnostic is null;
             var body = kind switch
             {
                 NumberFormatKind.Currency when usdSymbols == 1 => "\"$\"" + signMask,
@@ -1297,8 +1300,11 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         => $"\"{regionalCurrencySymbol}\"{signMask}",
                     (TurkishLocale or MalayLocale or AustralianEnglishLocale, "0" or "#,##0" or "0.00" or "#,##0.00")
                         when fill is null && parenthesisWidthDiagnostic is null => $"\"{regionalCurrencySymbol}\"{signMask}",
-                    (ArgentineSpanishLocale, "#,##0" or "#,##0.00")
-                        when fill is null && parenthesisWidthDiagnostic is null => "\"$\"" + signMask,
+                    (ArgentineSpanishLocale, _) when namedUngroupedCurrencyPair
+                        || scope == StyleScope.ContentAutomatic && signMask is ("#,##0" or "#,##0.00")
+                            && fill is null && parenthesisWidthDiagnostic is null => "\"$\"" + signMask,
+                    (CanadianFrenchLocale or PolishLocale, _) when namedUngroupedCurrencyPair
+                        => $"{signMask}\" \"\"{regionalCurrencySymbol}\"",
                     (MainlandChineseLocale, "#,##0" or "#,##0.00")
                         when fill is null && parenthesisWidthDiagnostic is null => "\"￥\"" + signMask,
                     (SouthAfricanEnglishLocale, "#,##0" or "#,##0.00")
@@ -1346,7 +1352,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var permitsUnpaintedNegative = sectionColor == NumberSectionColor.None
                 && (locale is RussianLocale or IndonesianLocale or MalayLocale or AustralianEnglishLocale or NetherlandsDutchLocale or HebrewLocale
                     or CzechLocale or SouthAfricanEnglishLocale or MainlandChineseLocale or ArgentineSpanishLocale
-                    || japaneseLeadingMinus || automaticPolishZloty || automaticFrenchCanadianDollar);
+                    || japaneseLeadingMinus || automaticPolishZloty || automaticFrenchCanadianDollar || namedUngroupedCurrencyPair);
             if (body is null || regionalCurrencySymbol is not null && (signMaps == 0 ? volatileDiagnostic is null
                 : sectionColor != NumberSectionColor.Red && !permitsUnpaintedNegative))
             { return null; }
@@ -1401,7 +1407,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             {
                 return new(signMask, locale, nonnegativeStyle, sectionColor, context.Part, null, null) { RejectedPair = true };
             }
-            if (canadianWholePartner || namedTrailingCurrencyCents || namedFrenchCanadianDollar || namedVietnameseDong || namedDanishKrone || namedNorwegianKrone) { return null; }
+            if (canadianWholePartner || (namedTrailingCurrencyCents || namedFrenchCanadianDollar) && !namedUngroupedCurrencyPair
+                || namedVietnameseDong || namedDanishKrone || namedNorwegianKrone) { return null; }
             var britishGroupedEighthWithUnits = (locale, signMask, scope) is (BritishEnglishLocale, "#,##0 ?/8", StyleScope.Named)
                 && (signMaps == 0 ? volatileDiagnostic is not null : signMaps == 1 && sectionColor == NumberSectionColor.Red);
             var regionalGroupedFixedWithUnits = britishGroupedEighthWithUnits || fractionDisplayLoss
@@ -1447,8 +1454,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                     (NumberFormatKind.Currency, TurkishLocale or RussianLocale or MalayLocale or AustralianEnglishLocale or CzechLocale
                         or MainlandChineseLocale) => mainCode == "\"-\"" + body,
                     (NumberFormatKind.Currency, SouthAfricanEnglishLocale) => mainCode == "\"R\"\"-\"" + signMask,
-                    (NumberFormatKind.Currency, PolishLocale) when automaticPolishZloty => mainCode == "\"-\"" + body,
-                    (NumberFormatKind.Currency, CanadianFrenchLocale) when automaticFrenchCanadianDollar => mainCode == "\"-\"" + body,
+                    (NumberFormatKind.Currency, PolishLocale or CanadianFrenchLocale)
+                        when automaticPolishZloty || automaticFrenchCanadianDollar || namedUngroupedCurrencyPair => mainCode == "\"-\"" + body,
                     (NumberFormatKind.Currency, HebrewLocale) => mainCode == $"\"{regionalCurrencySymbol}\"\" -\"{signMask}",
                     (NumberFormatKind.Currency, NetherlandsDutchLocale) => mainCode == body + "\"-\"",
                     (NumberFormatKind.Currency, JapaneseLocale) => japaneseLeadingMinus

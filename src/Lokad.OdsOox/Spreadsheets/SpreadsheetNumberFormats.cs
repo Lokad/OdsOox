@@ -228,12 +228,18 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                     $"Spreadsheet editors can use their configured {(sign.Mask == "#,##0" ? "grouping separator" : "grouping and decimal separators")} in this South African rand sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.MainlandChineseLocale, "#,##0" or "#,##0.00") =>
                     $"Spreadsheet editors can use their configured {(sign.Mask == "#,##0" ? "grouping separator" : "grouping and decimal separators")} in this Chinese yuan sign picture.",
-                (NumberFormatKind.Currency, OdsNumberStyleReader.PolishLocale, "#,##0" or "#,##0.00") =>
-                    $"Spreadsheet editors can use their configured {(sign.Mask == "#,##0" ? "grouping separator" : "grouping and decimal separators")} in this Polish zloty sign picture.",
-                (NumberFormatKind.Currency, OdsNumberStyleReader.ArgentineSpanishLocale, "#,##0" or "#,##0.00") =>
-                    $"Spreadsheet editors can use their configured {(sign.Mask == "#,##0" ? "grouping separator" : "grouping and decimal separators")} in this Argentine peso sign picture.",
-                (NumberFormatKind.Currency, OdsNumberStyleReader.CanadianFrenchLocale, "#,##0" or "#,##0.00") =>
-                    $"Spreadsheet editors can use their configured {(sign.Mask == "#,##0" ? "grouping separator" : "grouping and decimal separators")} in this French-Canadian dollar sign picture.",
+                (NumberFormatKind.Currency, OdsNumberStyleReader.PolishLocale or OdsNumberStyleReader.ArgentineSpanishLocale
+                    or OdsNumberStyleReader.CanadianFrenchLocale, "#,##0" or "0.00" or "#,##0.00") => $"Spreadsheet editors can use their configured {sign.Mask switch
+                    {
+                        "#,##0" => "grouping separator",
+                        "0.00" => "decimal separator",
+                        _ => "grouping and decimal separators"
+                    }} in this {sign.LocaleId switch
+                    {
+                        OdsNumberStyleReader.PolishLocale => "Polish zloty",
+                        OdsNumberStyleReader.ArgentineSpanishLocale => "Argentine peso",
+                        _ => "French-Canadian dollar"
+                    }} sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.ChileanSpanishLocale, "#,##0") =>
                     "Spreadsheet editors can use their configured grouping separator in this Chilean peso sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.JapaneseLocale, "#,##0") when sign.JapaneseLeadingMinus =>

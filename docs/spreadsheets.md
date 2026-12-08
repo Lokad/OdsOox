@@ -91,6 +91,12 @@ Named red-parenthesis pairs require equal explicit symbols. US and British cents
 can reserve the closing width in the nonnegative section. Named grouped British
 cents also reserve it at exact zero alongside a bare en dash.
 
+Named ungrouped fr-CA and pl-PL pairs keep a spaced suffix and plain or red leading
+minus. Named ungrouped es-AR pairs keep a tight dollar prefix and plain or red
+parentheses. Both sign sections need explicit locale symbols and matching whole
+amounts or cents. Zero uses the nonnegative picture. Cents need permission for
+editor decimal separators.
+
 | Locale | Currency and section rules |
 | --- | --- |
 | en-GB, en-IE | Leading £ on ungrouped whole pounds or grouped or ungrouped cents. Leading € on Irish grouped or ungrouped cents. |

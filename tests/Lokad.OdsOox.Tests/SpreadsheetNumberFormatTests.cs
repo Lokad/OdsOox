@@ -1222,6 +1222,35 @@ public sealed class SpreadsheetNumberFormatTests
             (positiveNamed, negativeNamed), (negativePrefix, negativeSuffix));
     }
 
+    [Theory]
+    [InlineData("fr", "CA", "CAD", "$", "C0C", "French-Canadian dollar", "0", false)]
+    [InlineData("fr", "CA", "CAD", "$", "C0C", "French-Canadian dollar", "0", true)]
+    [InlineData("fr", "CA", "CAD", "$", "C0C", "French-Canadian dollar", "2", false)]
+    [InlineData("fr", "CA", "CAD", "$", "C0C", "French-Canadian dollar", "2", true)]
+    [InlineData("pl", "PL", "PLN", "zł", "415", "Polish zloty", "0", false)]
+    [InlineData("pl", "PL", "PLN", "zł", "415", "Polish zloty", "0", true)]
+    [InlineData("pl", "PL", "PLN", "zł", "415", "Polish zloty", "2", false)]
+    [InlineData("pl", "PL", "PLN", "zł", "415", "Polish zloty", "2", true)]
+    [InlineData("es", "AR", "ARS", "$", "2C0A", "Argentine peso", "0", false)]
+    [InlineData("es", "AR", "ARS", "$", "2C0A", "Argentine peso", "0", true)]
+    [InlineData("es", "AR", "ARS", "$", "2C0A", "Argentine peso", "2", false)]
+    [InlineData("es", "AR", "ARS", "$", "2C0A", "Argentine peso", "2", true)]
+    public Task NamedUngroupedCurrencySignPairsKeepBothEditableSections(string language, string country, string currency,
+        string symbol, string locale, string description, string scale, bool red)
+    {
+        var prefixCurrency = country == "AR";
+        var mask = scale == "0" ? "0" : "0.00";
+        var unit = "[$" + $"{symbol}-{locale}]";
+        var amount = prefixCurrency ? unit + mask : $@"{mask}\ {unit}";
+        var negative = prefixCurrency ? $@"\({amount}\)" : $@"\-{amount}";
+        var space = prefixCurrency ? null : " ";
+        return AssertCurrencySignPair(language, country, currency, scale, false, false, country, symbol,
+            language, country, symbol, red, $"{amount};{(red ? "[RED]" : "")}{negative}",
+            (space, space, null), !prefixCurrency,
+            scale == "0" ? null : $"Spreadsheet editors can use their configured decimal separator in this {description} sign picture.",
+            (true, true), prefixCurrency ? ("(", ")") : ("-", null));
+    }
+
     private const string RupiahGroupingLoss = "Spreadsheet editors can use their configured grouping separator in this Indonesian rupiah sign picture.";
 
     [Theory]
