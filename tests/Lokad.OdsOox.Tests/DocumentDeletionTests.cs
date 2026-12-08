@@ -541,6 +541,12 @@ public sealed class DocumentDeletionTests
         });
     }
 
+    private const string EarlierInsertionCellBody = """
+        <table:table table:name="History"><table:table-column table:number-columns-repeated="2"/>
+          <table:table-row><table:table-cell><text:p>before<text:change text:change-id="d"/>after</text:p></table:table-cell>
+            <table:table-cell><text:p>untouched</text:p></table:table-cell></table:table-row></table:table>
+        """;
+
     [Theory]
     [InlineData(2, false)]
     [InlineData(3, false)]
@@ -561,12 +567,7 @@ public sealed class DocumentDeletionTests
             .ToArray();
         var historical = string.Concat(runs.Select((run, index) =>
             $"<text:span text:style-name='{run.Name}'>{(tab && index == 1 ? "<text:tab/>" : "")}{run.Text}</text:span>"));
-        const string body = """
-            <table:table table:name="History"><table:table-column table:number-columns-repeated="2"/>
-              <table:table-row><table:table-cell><text:p>before<text:change text:change-id="d"/>after</text:p></table:table-cell>
-                <table:table-cell><text:p>untouched</text:p></table:table-cell></table:table-row></table:table>
-            """;
-        var content = Content(body, StackedDeletion("<text:p>" + historical + "</text:p>"), null);
+        var content = Content(EarlierInsertionCellBody, StackedDeletion("<text:p>" + historical + "</text:p>"), null);
         const string warning = "Earlier insertion history";
         if (tab)
         {
@@ -604,6 +605,53 @@ public sealed class DocumentDeletionTests
             Assert.Equal(runs.Select(run => run.Text), deletions.Descendants(W + "delText").Select(node => node.Value));
             Assert.Equal("untouched", Assert.Single(cells[1].Descendants(W + "t")).Value);
         });
+    }
+
+    [Theory]
+    [InlineData("first<text:tab/>middle", "first\tmiddle")]
+    [InlineData("first<text:tab/>middle<text:tab/>last", "first\tmiddle\tlast")]
+    [InlineData("first<text:tab/>middle</text:span><text:span text:style-name='Other'> last", "first\tmiddle last")]
+    public async Task EarlierInsertionInATableCellKeepsInteriorStyledTabs(string history, string reviewedText)
+    {
+        const string styles = """
+            <style:style style:name="Old" style:family="text"><style:text-properties fo:color="#284ab0"/></style:style>
+            <style:style style:name="Other" style:family="text"><style:text-properties fo:color="#246145"/></style:style>
+            """;
+        var historical = "<text:p><text:span text:style-name='Old'>" + history + "</text:span></text:p>";
+        using var source = Package(Content(EarlierInsertionCellBody, StackedDeletion(historical), null), styles, "");
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(source), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var cells = Read(zip, "word/document.xml").Descendants(W + "tc").ToArray();
+            Assert.Equal(2, cells.Length);
+            var deletion = Assert.Single(cells[0].Descendants(W + "del"));
+            Assert.Equal("Zoë 🧮", deletion.Attribute(W + "author")?.Value);
+            Assert.Equal("Alice", Assert.Single(deletion.Ancestors(W + "ins")).Attribute(W + "author")?.Value);
+            var payload = deletion.Descendants().Where(node => node.Name == W + "delText" || node.Name == W + "tab");
+            Assert.Equal(reviewedText, string.Concat(payload.Select(node => node.Name == W + "tab" ? "\t" : node.Value)));
+            Assert.All(deletion.Descendants(W + "tab"), tab => Assert.Equal("284AB0",
+                tab.Parent?.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val")?.Value));
+            Assert.Equal("untouched", Assert.Single(cells[1].Descendants(W + "t")).Value);
+        });
+    }
+
+    [Theory]
+    [InlineData("<text:span text:style-name='Old'>first<text:tab/></text:span>")]
+    [InlineData("<text:span text:style-name='Old'>first<text:tab/><text:tab/>last</text:span>")]
+    [InlineData("<text:span text:style-name='Old'>first</text:span><text:tab/><text:span text:style-name='Old'>last</text:span>")]
+    [InlineData("<text:span text:style-name='Old'>first<text:line-break/>last</text:span>")]
+    public async Task EarlierInsertionInATableCellRefusesOtherInlineControls(string history)
+    {
+        const string styles = """
+            <style:style style:name="Old" style:family="text"><style:text-properties fo:color="#284ab0"/></style:style>
+            """;
+        var content = Content(EarlierInsertionCellBody, StackedDeletion("<text:p>" + history + "</text:p>"), null);
+        using var source = Package(content, styles, "");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Contains("Earlier insertion history", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
     }
 
     [Theory]

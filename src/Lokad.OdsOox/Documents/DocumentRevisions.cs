@@ -859,7 +859,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                                 continue;
                             }
 
-                            styled = styled && await ReadPlainDeletedTextBodyAsync(replay, paragraphDepth).ConfigureAwait(false);
+                            styled = styled && await ReadDeletedTextBodyAsync(replay, paragraphDepth, allowInteriorTabs: false).ConfigureAwait(false);
                             if (!styled) { continue; }
                             switch (count)
                             {
@@ -1161,10 +1161,13 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         var reader = xml.Reader;
         var depth = reader.Depth;
         if (reader.IsEmptyElement || !await xml.ReadAsync().ConfigureAwait(false)) { return false; }
-        if (!IsNamedTextSpan(xml)) { return await ReadPlainDeletedTextBodyAsync(xml, depth).ConfigureAwait(false); }
+        if (!IsNamedTextSpan(xml)) { return await ReadDeletedTextBodyAsync(xml, depth, allowInteriorTabs: false).ConfigureAwait(false); }
         while (IsNamedTextSpan(xml))
         {
-            if (!await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false) || !await xml.ReadAsync().ConfigureAwait(false))
+            var spanDepth = reader.Depth;
+            if (!await xml.ReadAsync().ConfigureAwait(false)
+                || !await ReadDeletedTextBodyAsync(xml, spanDepth, allowInteriorTabs: true).ConfigureAwait(false)
+                || !await xml.ReadAsync().ConfigureAwait(false))
             { return false; }
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { return true; }
         }
@@ -1392,10 +1395,10 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         if (reader.IsEmptyElement) { return false; }
         var depth = reader.Depth;
         return await xml.ReadAsync().ConfigureAwait(false)
-            && await ReadPlainDeletedTextBodyAsync(xml, depth).ConfigureAwait(false);
+            && await ReadDeletedTextBodyAsync(xml, depth, allowInteriorTabs: false).ConfigureAwait(false);
     }
 
-    private static async Task<bool> ReadPlainDeletedTextBodyAsync(XmlPart xml, int depth)
+    private static async Task<bool> ReadDeletedTextBodyAsync(XmlPart xml, int depth, bool allowInteriorTabs)
     {
         var reader = xml.Reader;
         var plain = true;
@@ -1403,7 +1406,17 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         do
         {
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { break; }
-            if (reader.NodeType == XmlNodeType.Element) { plain = false; await xml.SkipElementAsync().ConfigureAwait(false); }
+            if (reader.NodeType == XmlNodeType.Element)
+            {
+                if (allowInteriorTabs && hasText && reader.IsEmptyElement && xml.Is(OdfPackage.Text, "tab")
+                    && xml.FirstUnsupportedAttribute() is null)
+                {
+                    hasText = false;
+                    continue;
+                }
+                plain = false;
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
             else if (plain && !hasText) { hasText = await ReadNonWhitespaceAsync(xml).ConfigureAwait(false); }
         } while (await xml.ReadAsync().ConfigureAwait(false));
         return plain && hasText;
