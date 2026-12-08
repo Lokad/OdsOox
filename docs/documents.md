@@ -282,9 +282,11 @@ values stay local.
 
 A used named widow-control child with paired nonnegative margins can keep its
 contextual spacing and fixed first-line offset while separate owners supply the
-leading and trailing indents. Automatic siblings and next-style bindings that
-need a shared contextual style use the existing fallback. Writer can save the
-terminal paragraph with direct spacing on DOCX resave.
+leading and trailing indents. A body automatic sibling with only paired
+nonnegative margins and explicit contextual spacing can share the named child
+identity, keeping its local margins and contextual flag. Competing siblings,
+resets in the same group and next-style bindings can require a separate contextual
+style. Writer can save the terminal paragraph with direct spacing on DOCX resave.
 
 See [editable cell indents](#tables) for the table profiles.
 

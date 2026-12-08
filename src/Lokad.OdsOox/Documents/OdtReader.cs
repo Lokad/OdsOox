@@ -859,7 +859,11 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var nativeDefinition = contextual ? styles.CommonParagraphStyle(definition) : definition;
         // A named style that owns its contextual flag can carry the paragraph directly
         // when no other paragraph or next-style binding needs the shared contextual alias.
-        var useContextualAlias = contextual && !styles.UsesAuthoredWidowContextualSpacing(definition);
+        var namedWidowBody = plannedLayout && xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "p")
+            && inherited == WordStyleFormat.Empty && !format.ControlsLayout
+            && end is null && !columnBreak && !pageBreak && list is null && deletionBody is null;
+        var sharedContextualStyle = contextual && namedWidowBody && styles.UsesSharedWidowContextualSpacing(definition, nativeDefinition);
+        var useContextualAlias = contextual && !sharedContextualStyle && !styles.UsesAuthoredWidowContextualSpacing(definition);
         var nativeStyle = useContextualAlias ? DocxWriter.ContextualStyleId(nativeDefinition?.Id) : nativeDefinition?.Id;
         var nativeFormat = nativeDefinition is null ? styles.Default : styles.ParagraphFormat(nativeDefinition);
         var nativeBase = nativeFormat.Paragraph;
@@ -872,7 +876,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var firstLineCharacters = TextStyles.AutomaticIndentOverride(automaticIndent, styles.AutomaticIndentCharacters(nativeFormat), false);
         var margins = DirectMargins(format.Paragraph, nativeStyle is not null, nativeBase, definition, nativeDefinition);
         format.ValidateTabDelimiters(context);
-        var directMark = inherited != WordStyleFormat.Empty || contextual && definition?.Key.Scope is TextStyleScope.ContentAutomatic or TextStyleScope.StylesAutomatic;
+        var directMark = inherited != WordStyleFormat.Empty
+            || contextual && !sharedContextualStyle && definition?.Key.Scope is TextStyleScope.ContentAutomatic or TextStyleScope.StylesAutomatic;
         var paragraphFont = styles.ParagraphSourceFont(definition, inherited.Run);
         if (finalPageStoryParagraph == xml.ParagraphPosition)
         { margins.After = PageStorySpacingAfter(format.Paragraph, paragraphFont.Size, margins.After); }
@@ -964,11 +969,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && layouts.Final?.Page.LinePitch is not null && !pages.HasUnqualifiedLineGrid
             && !pages.HasUnmappedPageWritingMode && styles.UseNamedGridSnap(definition, format, out inheritsNamedGridMargins);
         // Contextual spacing has its own native alias, based on the same named style.
-        var (widowOwner, widowPathIndents, _) = nativeDefinition == definition && definition is not null
-            && plannedLayout && xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "p")
-            && inherited == WordStyleFormat.Empty && markFont is null && !format.ControlsLayout
-            && end is null && !columnBreak && !pageBreak && list is null && deletionBody is null
-                ? styles.NamedWidowControlOwner(definition) : default;
+        var (widowOwner, widowPathIndents, _) = (nativeDefinition == definition || sharedContextualStyle)
+            && nativeDefinition is not null && namedWidowBody && markFont is null
+                ? styles.NamedWidowControlOwner(nativeDefinition) : default;
         var inheritsNamedWidowControl = widowOwner is not null && paragraphFont.Size == widowOwner.Patch.Run.Size;
         // A direct left or first-line value can make Writer materialize the whole indent group,
         // including the right side. Keep the complete group with its named owners.

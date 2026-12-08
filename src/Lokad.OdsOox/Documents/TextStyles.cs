@@ -326,6 +326,8 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public TextStyleDefinition? NearestFormattedNamedParagraph { get; set; }
     public TextStyleDefinition? ObservedWidowControlOwner { get; set; }
     public bool RequiresContextualParagraphAlias { get; set; }
+    public bool HasShareableContextualSibling { get; set; }
+    public bool HasContextualResetSibling { get; set; }
     public bool IsUsedByBodyParagraph { get; set; }
     public bool HasIncompatibleWidowContextualGroup { get; set; }
     public bool UsesInheritedNamedLatinSize { get; set; }
@@ -816,13 +818,24 @@ internal sealed class TextStyles : IDisposable
         child.IsUsedByBodyParagraph = true;
         if (child.Key.Scope != TextStyleScope.Named)
         {
-            if (child.Patch.Paragraph.ContextualSpacing != false && child.Parent is { } parentName
+            if (child.Parent is { } parentName
                 && LookupNamed(true, parentName) is { Patch.Paragraph.ContextualSpacing: true } namedParent)
-            { namedParent.RequiresContextualParagraphAlias = true; }
+            {
+                if (child.Patch.Paragraph.ContextualSpacing == false) { namedParent.HasContextualResetSibling = true; }
+                else if (IsShareableContextualSibling(child, namedParent)) { namedParent.HasShareableContextualSibling = true; }
+                else { namedParent.RequiresContextualParagraphAlias = true; }
+            }
             return;
         }
         child.IsUsedByNonemptyNamedBodyParagraph |= nonemptyElement;
     }
+
+    private static bool IsShareableContextualSibling(TextStyleDefinition child, TextStyleDefinition parent)
+        => child is { Key.Scope: TextStyleScope.ContentAutomatic, Next: null,
+            Patch.Paragraph: { Before: >= 0, After: >= 0, ContextualSpacing: true } local }
+            && parent.Patch.Paragraph is { KeepLines: true, Before: >= 0, After: >= 0, ContextualSpacing: true }
+            && child.Patch == WordStyleFormat.Empty with
+            { Paragraph = new() { Before = local.Before, After = local.After, ContextualSpacing = true } };
 
     private void BindObservedWidowControlOwner(TextStyleDefinition child)
     {
@@ -905,6 +918,8 @@ internal sealed class TextStyles : IDisposable
         foreach (var use in definitions.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
+            if (use.HasShareableContextualSibling && use.HasContextualResetSibling)
+            { use.RequiresContextualParagraphAlias = true; }
             if (use.IsUsedByNonemptyNamedBodyParagraph) { BindObservedWidowControlOwner(use); }
         }
         if (!hasWidowControlChildRequiringAuthoredContext || !HasContextualSpacing) { return; }
@@ -913,10 +928,12 @@ internal sealed class TextStyles : IDisposable
             context.CancellationToken.ThrowIfCancellationRequested();
             if (!use.IsUsedByBodyParagraph || ParagraphFormat(use).Paragraph.ContextualSpacing != true
                 || UsesAuthoredWidowContextualSpacing(use)) { continue; }
+            var common = CommonParagraphStyle(use);
+            if (UsesSharedWidowContextualSpacing(use, common)) { continue; }
 
             // An attached contextual alias can disrupt the inherited values of the deeper
             // branch in Word. Keep the existing mapping for this owner if any use needs one.
-            for (var item = CommonParagraphStyle(use); item is not null; item = FindNamed(true, item.Parent))
+            for (var item = common; item is not null; item = FindNamed(true, item.Parent))
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 if (item.ObservedWidowControlOwner is { } owner && RequiresAuthoredWidowContext(item, owner.Patch.Paragraph))
@@ -932,6 +949,10 @@ internal sealed class TextStyles : IDisposable
         => definition is { Key.Scope: TextStyleScope.Named, Patch.Paragraph.ContextualSpacing: true,
             Next: null, RequiresContextualParagraphAlias: false }
             && NamedWidowControlOwner(definition).RequiresAuthoredContext;
+
+    public bool UsesSharedWidowContextualSpacing(TextStyleDefinition? definition, TextStyleDefinition? common)
+        => definition is not null && common is { HasShareableContextualSibling: true }
+            && IsShareableContextualSibling(definition, common) && UsesAuthoredWidowContextualSpacing(common);
 
     public (TextStyleDefinition? Owner, bool UseStyleIndents, bool RequiresAuthoredContext) NamedWidowControlOwner(TextStyleDefinition? definition)
     {

@@ -728,6 +728,103 @@ public sealed class DocumentKeepLinesTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SharedContextualSiblingsKeepIndependentWidowAndIndentOwners(bool includeContextualReset)
+    {
+        const string body = """
+            <text:p text:style-name="FirstChild">first named</text:p>
+            <text:p text:style-name="FirstLocal">first automatic</text:p>
+            <text:p text:style-name="SecondChild">second named</text:p>
+            <text:p text:style-name="SecondLocal">second automatic</text:p>
+            """;
+        const string contextualReset = """
+            <text:p text:style-name="FirstReset">first reset</text:p>
+            """;
+        const string resetStyle = """
+            <style:style style:name="FirstReset" style:family="paragraph" style:parent-style-name="FirstChild">
+              <style:paragraph-properties fo:margin-top="8pt" fo:margin-bottom="5pt" style:contextual-spacing="false"/>
+            </style:style>
+            """;
+        using var source = Package(body + (includeContextualReset ? contextualReset : ""),
+            Local("First", 11, 5) + Local("Second", 10, 4) + (includeContextualReset ? resetStyle : ""),
+            Styles("""<style:style style:name="Base" style:family="paragraph"/>"""
+                + NamedChain("First", 21, 12, -6, 9, 5, 4)
+                + NamedChain("Second", 17, 10, 6, 7, 4, 3)));
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var definitions = Read(zip, "word/styles.xml");
+        var document = Read(zip, "word/document.xml");
+        CheckChain("Second", "second", 34, 200, 120, 60, 200, 80);
+        if (!includeContextualReset)
+        {
+            CheckChain("First", "first", 42, 240, -120, 80, 220, 100);
+        }
+        else
+        {
+            var named = Paragraph(document, "first named");
+            var automatic = Paragraph(document, "first automatic");
+            var reset = Paragraph(document, "first reset");
+            Assert.Equal(Value(named, "pStyle"), Value(automatic, "pStyle"));
+            Assert.NotEqual(Id(Style(definitions, "FirstChild")), Value(named, "pStyle"));
+            Assert.NotEqual(Value(named, "pStyle"), Value(reset, "pStyle"));
+            Assert.Equal("0", Value(reset, "contextualSpacing"));
+            Assert.Equal(240, (int?)Indent(named)?.Attribute(W + "left"));
+        }
+
+        void CheckChain(string prefix, string marker, int size, int leading, int trailing, int firstLine, int before, int after)
+        {
+            var owner = Style(definitions, prefix + "Owner");
+            var spacer = Style(definitions, prefix + "Spacer");
+            var child = Style(definitions, prefix + "Child");
+            Assert.Equal(size, (int?)owner.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val"));
+            Assert.Equal(leading, (int?)Indent(owner)?.Attribute(W + "left"));
+            Assert.Equal(Id(owner), (string?)spacer.Element(W + "basedOn")?.Attribute(W + "val"));
+            Assert.Equal(trailing, (int?)Indent(spacer)?.Attribute(W + "right"));
+            Assert.Equal(Id(spacer), (string?)child.Element(W + "basedOn")?.Attribute(W + "val"));
+            Assert.Equal(firstLine, (int?)Indent(child)?.Attribute(W + "firstLine"));
+            Assert.Equal("1", Value(child, "contextualSpacing"));
+            var named = Paragraph(document, marker + " named");
+            var automatic = Paragraph(document, marker + " automatic");
+            foreach (var paragraph in new[] { named, automatic })
+            {
+                Assert.Equal(Id(child), Value(paragraph, "pStyle"));
+                Assert.Null(Indent(paragraph));
+                Assert.Null(Value(paragraph, "widowControl"));
+                Assert.Null(Line(paragraph));
+                Assert.Empty(paragraph.Descendants(W + "sz"));
+            }
+            Assert.Null(Value(named, "contextualSpacing"));
+            Assert.Null(named.Element(W + "pPr")?.Element(W + "spacing"));
+            Assert.Equal("1", Value(automatic, "contextualSpacing"));
+            var margins = automatic.Element(W + "pPr")?.Element(W + "spacing");
+            Assert.Equal(before, (int?)margins?.Attribute(W + "before"));
+            Assert.Equal(after, (int?)margins?.Attribute(W + "after"));
+        }
+
+        static string Local(string prefix, int before, int after) => $"""
+            <style:style style:name="{prefix}Local" style:family="paragraph" style:parent-style-name="{prefix}Child">
+              <style:paragraph-properties fo:margin-top="{before}pt" fo:margin-bottom="{after}pt" style:contextual-spacing="true"/>
+            </style:style>
+            """;
+
+        static string NamedChain(string prefix, int size, int left, int right, int before, int after, int firstLine) => $"""
+            <style:style style:name="{prefix}Owner" style:family="paragraph" style:parent-style-name="Base">
+              <style:paragraph-properties fo:keep-with-next="always" fo:orphans="2" fo:widows="2" fo:margin-left="{left}pt" fo:line-height="24pt"/>
+              <style:text-properties fo:font-size="{size}pt"/>
+            </style:style>
+            <style:style style:name="{prefix}Spacer" style:family="paragraph" style:parent-style-name="{prefix}Owner">
+              <style:paragraph-properties fo:margin-right="{right}pt"/>
+            </style:style>
+            <style:style style:name="{prefix}Child" style:family="paragraph" style:parent-style-name="{prefix}Spacer">
+              <style:paragraph-properties fo:keep-together="always" fo:text-indent="{firstLine}pt" style:auto-text-indent="false"
+                fo:margin-top="{before}pt" fo:margin-bottom="{after}pt" style:contextual-spacing="true"/>
+            </style:style>
+            """;
+    }
+
     private static string? Size(XElement node) => (string?)node.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val");
 
     [Theory]
