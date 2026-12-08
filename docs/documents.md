@@ -278,8 +278,9 @@ In plain Writer body flow, a directly applied immediate child with its own keep-
 Western size and widow control editable on a named parent with matching widow and orphan counts of
 zero or two. The parent can keep exact line spacing, or a minimum height or ratio above 100% when
 the child owns a nonzero signed trailing indent. The child can keep a fixed hanging offset
-inside a positive leading indent supplied by either style. Qualified descendants retain local
-geometry, ratios, size and widow overrides. Contextual paragraphs in the hanging, minimum and
+inside a positive leading indent supplied by either style. When the parent owns the leading
+indent, the child can also own just the trailing indent or add a fixed first-line offset or
+a zero reset. Qualified descendants retain local geometry, ratios, size and widow overrides. Contextual paragraphs in the hanging, minimum and
 proportional paths use their authored styles directly.
 
 With both pagination flags and a positive ancestor left indent, a named child can own signed

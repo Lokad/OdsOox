@@ -846,22 +846,23 @@ internal sealed class TextStyles : IDisposable
         { return; }
         child.HasDirectWidowControlChildUse = true;
         hasDirectWidowControlChildUse = true;
-        hasWidowControlChildRequiringAuthoredContext |= RequiresAuthoredWidowContext(child, line);
+        hasWidowControlChildRequiringAuthoredContext |= RequiresAuthoredWidowContext(child, layout);
 
         static bool UsesQualifiedChildIndents(WordStyleFormat patch, int? ownerLeft)
         {
             var local = patch.Paragraph;
-            var ownsHangingIndent = local is
-                { Right: not (null or 0), FirstLine: < 0 and { } first, AutomaticFirstLineIndent: false }
-                && (local.Left ?? ownerLeft) is > 0 and { } left && first >= -left;
-            return (ownerLeft is null || ownerLeft > 0 && local.Left is null && ownsHangingIndent)
+            var inheritsLeading = ownerLeft > 0 && local.Left is null && local.Right is not (null or 0);
+            var ownsFixedFirstLine = local is
+                { Right: not (null or 0), FirstLine: { } first, AutomaticFirstLineIndent: false }
+                && (first >= 0 ? inheritsLeading : (local.Left ?? ownerLeft) is > 0 and { } left && first >= -left);
+            return (ownerLeft is null || inheritsLeading)
                 && local.Right != 0 && patch == WordStyleFormat.Empty with
             {
                 Paragraph = new()
                 {
-                    KeepLines = true, Right = local.Right, Left = ownsHangingIndent ? local.Left : null,
-                    FirstLine = ownsHangingIndent ? local.FirstLine : null,
-                    AutomaticFirstLineIndent = ownsHangingIndent ? false : null
+                    KeepLines = true, Right = local.Right, Left = ownsFixedFirstLine ? local.Left : null,
+                    FirstLine = ownsFixedFirstLine ? local.FirstLine : null,
+                    AutomaticFirstLineIndent = ownsFixedFirstLine ? false : null
                 }
             };
         }
@@ -871,8 +872,9 @@ internal sealed class TextStyles : IDisposable
         => owner?.Patch.Paragraph is { LineSpacing.Rule: WordLineSpacingRule.Auto or WordLineSpacingRule.AtLeast }
             or { Left: > 0, LineSpacing.Rule: WordLineSpacingRule.Exact };
 
-    private static bool RequiresAuthoredWidowContext(TextStyleDefinition child, WordLineSpacing? ownerLine)
-        => child.Patch.Paragraph.FirstLine is < 0 || ownerLine is { Rule: WordLineSpacingRule.Auto or WordLineSpacingRule.AtLeast };
+    private static bool RequiresAuthoredWidowContext(TextStyleDefinition child, WordParagraphFormat? owner)
+        => child.Patch.Paragraph.FirstLine is < 0
+            || owner is { Left: > 0 } or { LineSpacing.Rule: WordLineSpacingRule.Auto or WordLineSpacingRule.AtLeast };
 
     public void PrepareWidowContextualGroups()
     {
@@ -890,7 +892,7 @@ internal sealed class TextStyles : IDisposable
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 if (item.HasDirectWidowControlChildUse && FindNamed(true, item.Parent) is { } owner
-                    && RequiresAuthoredWidowContext(item, owner.Patch.Paragraph.LineSpacing))
+                    && RequiresAuthoredWidowContext(item, owner.Patch.Paragraph))
                 {
                     owner.HasIncompatibleWidowContextualGroup = true;
                     break;
@@ -918,7 +920,7 @@ internal sealed class TextStyles : IDisposable
                     { Left: null, Right: null, FirstLine: null, Borders: null, Tabs: null, AutomaticFirstLineIndent: not true })
                 { return default; }
                 var owner = FindNamed(true, item.Parent);
-                var requiresAuthoredContext = RequiresAuthoredWidowContext(item, owner?.Patch.Paragraph.LineSpacing);
+                var requiresAuthoredContext = RequiresAuthoredWidowContext(item, owner?.Patch.Paragraph);
                 if (requiresAuthoredContext && owner is { HasIncompatibleWidowContextualGroup: true }) { return default; }
                 return (owner, ownsTrailingIndent, requiresAuthoredContext);
             }

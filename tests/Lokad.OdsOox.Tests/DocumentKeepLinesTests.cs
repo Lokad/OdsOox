@@ -658,6 +658,16 @@ public sealed class DocumentKeepLinesTests
         => AssertDirectNamedWidowOwnership(attachChild: true, writerProfile: true, ownerCount: 2,
             trailing, hanging: (null, firstLine), contextualUse: "authored", ownerLine, ownerLeading);
 
+    [Theory]
+    [InlineData("18pt", -120, null)]
+    [InlineData("minimum", 160, 0)]
+    [InlineData("125%", -120, 120)]
+    public Task DirectNamedWidowChildKeepsLeadingIndentWithLocalFirstLine(
+        string ownerLine, int trailing, int? firstLine)
+        => AssertDirectNamedWidowOwnership(attachChild: true, writerProfile: true, ownerCount: 2,
+            trailing, firstLine is { } first ? (null, first) : null, contextualUse: "authored",
+            ownerLine, ownerLeading: 240);
+
     private static async Task AssertDirectNamedWidowOwnership(bool attachChild, bool writerProfile, int ownerCount,
         int? trailing, (int? Left, int FirstLine)? hanging, string? contextualUse, string ownerLine, int? ownerLeading)
     {
@@ -773,9 +783,11 @@ public sealed class DocumentKeepLinesTests
             if (hanging is { } local)
             {
                 Assert.Equal(local.Left ?? (live ? null : ownerLeading), (int?)Indent(child)?.Attribute(W + "left"));
-                Assert.Equal(-local.FirstLine, (int?)Indent(child)?.Attribute(W + "hanging"));
-                Assert.Equal(live ? null : -local.FirstLine, (int?)Indent(deep)?.Attribute(W + "hanging"));
-                Assert.Equal(live ? null : -local.FirstLine, (int?)Indent(recipient)?.Attribute(W + "hanging"));
+                var attribute = W + (local.FirstLine < 0 ? "hanging" : "firstLine");
+                var amount = Math.Abs(local.FirstLine);
+                Assert.Equal(amount, (int?)Indent(child)?.Attribute(attribute));
+                Assert.Equal(live ? null : amount, (int?)Indent(deep)?.Attribute(attribute));
+                Assert.Equal(live ? null : amount, (int?)Indent(recipient)?.Attribute(attribute));
             }
         }
 
