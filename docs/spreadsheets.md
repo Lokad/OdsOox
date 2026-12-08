@@ -1442,6 +1442,11 @@ divisors and an explicit category label setting. Each zero follows its scale.
 Hidden labels on a visible forward category axis stay editable and can be
 shown at primary zero with default placement.
 
+One fixed axis can also span zero with explicit major spacing while its
+companion stays automatic. Both value axes and the visible forward category
+axis need explicit labels and the usual zero and right-end crossings. The
+automatic axis can rescale after edits to its own worksheet series.
+
 Replacing Calc's data table can duplicate an overlapping line as an area.
 Unsupported legends, axes or annotations omit the plot with loss permission.
 
