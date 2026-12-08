@@ -539,13 +539,8 @@ Excel uses Microsoft 365 regex functions for these parsers.
 | Function | Live inputs and limits |
 | --- | --- |
 | `VALUE` | Qualified en-US numbers, currency, percentages, dates and clocks at the default epoch. Two-digit year window and array `MAP`. Excel gives `#NUM!` for nonzero subnormals. Editable text in names or validation, unions and multi-sheet references require loss permission. |
-| `NUMBERVALUE` | Editable text and separators, with Calc rules for omitted separators, pre-decimal grouping, XML whitespace and trailing percentages. Excel uses text functions and can give zero for subnormals, `#VALUE!` or 15-digit rounding for large values. |
+| `NUMBERVALUE` | Editable text and separators use Calc rules for omitted separators, pre-decimal grouping, XML whitespace and trailing percentages. Excel uses its native scalar for complete Calc calls with [qualified localized grouping](#criteria-and-lookup-formulas) and literal input and separators. Other supported forms use Excel text functions. Excel can round to 15 digits, flush subnormals to zero or give `#VALUE!` for large values. Qualified negative-zero literals need loss permission to retain their cache. Excel recalculates them as positive zero. |
 | `DATEVALUE`, `TIMEVALUE` | Scalar dates, clocks and date-times, with editor-local spellings. `DATEVALUE` requires the default epoch and applies the two-digit year window to short numeric and month-name dates. `TIMEVALUE` requires default date settings. |
-
-Complete Calc `NUMBERVALUE` calls use Excel's native scalar for [qualified localized
-grouping](#criteria-and-lookup-formulas) with literal input and separators.
-Qualified negative-zero literals retain their cache with loss permission. Excel
-recalculates them as positive zero. Other forms use the general conversion above.
 
 `FIXED` supports grouping and `DOLLAR` uses local currency and an en-US leading
 minus. Both use editor separators and floor editable scalar precision in −15 to 15.
@@ -563,27 +558,24 @@ pictures. Other format codes and arbitrary format text require loss permission.
 | Clock and elapsed time | Hours, minutes, seconds, AM/PM and up to nine fractional second digits. Standalone `[hh]:mm:ss` and similar pictures show signed elapsed time, with `#FMT` above 4,294,967,295 seconds. A full date can prefix a clock with a space or quoted or escaped `T`, with visible brackets. Date prefixes and potentially nonnumeric operands require the default epoch and qualified two-digit year window. |
 | Mixed fractions | One to three `?` positions on each side of `# ?/?`, or a fixed denominator 1–9999 without leading zeros. Calc padding and rounding, with `#FMT` at magnitude ≥2³². Editable date-text coercion needs the clock profile's date settings. Excel uses Microsoft 365 arrays for variable denominators. |
 
-`COM.MICROSOFT.TEXTJOIN` and `COM.MICROSOFT.CONCAT` accept scalars and
-rectangles. Unions and 3-D ranges require loss permission.
+`COM.MICROSOFT.CONCAT` and `COM.MICROSOFT.TEXTJOIN` accept scalars and rectangles.
+Unions and 3-D ranges need loss permission. `CONCAT` reads rows in order, treats omissions
+as empty text and accepts over 253 arguments. `TEXTJOIN` takes rectangular delimiters,
+a scalar skip-empty flag and up to 252 text arguments. Whole-cell Calc calls with a
+literal delimiter and `TRUE()` or `FALSE()` accept literals, direct local cells and ordered
+local ranges. Its single-cell array preserves edits, blanks, error order and logicals
+as 1/0. Other rectangular fields use native Boolean coercion. Over-limit multi-field
+translations keep native `TEXTJOIN` with loss permission.
 
-`TEXTJOIN` accepts rectangular delimiters, a scalar skip-empty flag and 252 text
-arguments. Whole-cell Calc calls with a literal delimiter and `TRUE()` or `FALSE()`
-accept literals, direct local cells and ordered local ranges. A single-cell array
-preserves editable ranges, blanks, error order and logicals as 1/0. Other rectangular
-fields use native Boolean coercion. Multiple-field translations over the formula
-limit keep native `TEXTJOIN` with loss permission.
+Whole-cell `IF` selects eligible `TEXTJOIN` or literal text when `ISBLANK`, `ISERROR` or `ISNA`
+tests a direct local cell. `IFERROR` and `IFNA` take an eligible `TEXTJOIN` first and
+accept the same fallback forms. Their direct local cell fallbacks need loss permission
+because deletion and reopen can change the result type. Combined formulas must fit the
+XLSX limit.
 
-Whole-cell `IF` selects eligible `TEXTJOIN` or literal text when `ISBLANK`, `ISERROR`
-or `ISNA` tests a direct local cell. `IFERROR` and `IFNA` take eligible `TEXTJOIN` as
-their first argument and accept the same fallbacks. A direct local fallback requires
-loss permission because deletion and reopen can change its type. The combined formula
-must fit the XLSX limit.
-
-`CONCAT` reads rows in order, treats omissions as empty text and accepts over 253
-arguments. `CONCAT`, `TEXTJOIN` and `CONCATENATE` preserve operand order. Editors
-control coercion and text length. Qualified conditional character offsets, joins and
-reductions (e.g. `SUM(LEN(...), LEN(...))`) stay live in one formula. `EXACT` returns
-an editable logical.
+Editors control coercion and text length for these joins and `CONCATENATE`. Qualified
+conditional character offsets, joins and reductions such as `SUM(LEN(...), LEN(...))`
+stay live. `EXACT` returns an editable logical.
 
 `ORG.LIBREOFFICE.REGEX` keeps worksheet text and match positions editable.
 General patterns use Microsoft 365 regex in Excel. Supported syntax includes
@@ -1077,9 +1069,9 @@ and `#REF!` on deletion within formula limits.
 
 `COUNTIFS`, `SUMIFS`, `AVERAGEIFS`, `COM.MICROSOFT.MINIFS` and
 `COM.MICROSOFT.MAXIFS` AND up to 127 equal-shaped pairs. Literal averages and extrema
-skip blanks/text and propagate selected errors. Averages skip logicals (Calc can count
-them) and return `#DIV/0!` with no numbers. Extrema count logicals as 1/0 and return
-zero if neither numbers nor logicals qualify.
+and live Calc value reductions skip blanks and text and propagate selected errors.
+Literal averages skip logicals (Calc can count them). Extrema and live Calc reductions
+count logicals as 1/0. With no eligible values, sums and extrema give zero and averages give `#DIV/0!`.
 
 **Live numeric criteria.** Bare `N(cell)` matches numbers and logicals. Ordered criteria
 join `"<"`, `"<="`, `">"` or `">="` to `N(cell)`. Blank/text thresholds become zero.
@@ -1151,25 +1143,21 @@ shifted anchor before reopening with `Err:504`.
 
 With loss permission, Calc `COUNTIFS` keeps `NUMBERVALUE(T(cell))` live with explicit
 comma decimal and narrow no-break space grouping or dot decimal and comma grouping.
-The parsed criterion may appear in any position beside one or two ordered thresholds
-built from `N(cell)`.
-The direct ranges must start as equally sized, bounded rectangles spanning multiple
-rows and columns. Excel checks the last ordered threshold first and parses the text
-once. Only numeric and logical keys can match the parsed number. Criterion order
-affects which reference and input errors take precedence. Calc can reopen a deleted
-range or input as `Err:504` or `Err:517` where Excel keeps `#REF!`. Excel can round long
-decimals or flush subnormal values to zero.
+The parsed criterion can appear anywhere beside one or two ordered `N(cell)` thresholds.
+All direct ranges must start as equally sized, bounded rectangles spanning multiple rows
+and columns. Excel checks the last ordered threshold first and parses the text once.
+Only numeric and logical keys can match. Criterion order sets reference and input
+error precedence. Calc can reopen a deleted range or input as `Err:504` or `Err:517`
+where Excel keeps `#REF!`. See [text conversion](#text-conversion) for precision limits.
 
 With a numeric or qualified quoted literal and one or two ordered thresholds, unequal
 bounded direct multi-cell areas recover when they align, including wildcard edits and
-sheet renames in Excel. Excel can narrow a partially deleted row reference that Calc
-retains. Excel returns `#VALUE!` when the remaining ranges have different dimensions.
+sheet renames in Excel. Excel can narrow a partially deleted row reference that Calc keeps.
 
-Live Calc reductions skip blanks and text, count logicals as 1/0 and propagate the first
-selected error in separate value areas in column order, even after shrinking to a row.
-Sums and averages limit accumulated rounding. No match gives zero for sums/extrema and
-`#DIV/0!` for averages. Single-criterion and aligned reductions give `#VALUE!` above
-1,048,576 positions per area.
+Live Calc reductions propagate the first selected error in separate value areas in
+column order, even after shrinking to a row. Sums and averages limit accumulated
+rounding. Single-criterion and aligned reductions give `#VALUE!` above 1,048,576
+positions per area.
 
 Sums, averages and extrema check thresholds in reverse criteria order before missing
 ranges. A single ordered threshold error precedes unequal ranges. With three ordered
