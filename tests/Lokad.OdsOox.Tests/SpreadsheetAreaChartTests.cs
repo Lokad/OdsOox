@@ -48,6 +48,11 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [InlineData("fixed-shared-positive-right-legend", true)]
     [InlineData("fixed-shared-positive-bottom-legend-auto-major", true)]
     [InlineData("fixed-shared-positive-auto-major-divisor", false)]
+    [InlineData("fixed-shared-positive-active-auto-major-divisor", false)]
+    [InlineData("fixed-shared-positive-fixed-minor-right", true)]
+    [InlineData("fixed-shared-positive-fixed-minor-bottom", true)]
+    [InlineData("fixed-shared-positive-fixed-minor-no-grid", false)]
+    [InlineData("fixed-shared-positive-fixed-minor-nonzero-crossing", false)]
     [InlineData("fixed-shared-positive-nonzero-crossing", false)]
     [InlineData("fixed-shared-signed-nonzero-crossing", false)]
     [InlineData("fixed-shared-auto-major-divisor", false)]
@@ -77,11 +82,14 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
         var fixedSharedPlainLegend = profile == "fixed-shared-plain-legend";
         var positiveFloor = profile.StartsWith("fixed-shared-positive-", StringComparison.Ordinal);
         var minorDivisor = profile.EndsWith("-auto-major-divisor", StringComparison.Ordinal);
+        var fixedMinor = profile.StartsWith("fixed-shared-positive-fixed-minor-", StringComparison.Ordinal);
+        var activeAutoMinor = profile == "fixed-shared-positive-active-auto-major-divisor";
         var autoMajor = profile.EndsWith("-auto-major", StringComparison.Ordinal) || minorDivisor;
-        var paintedLegend = profile is "painted-right-legend" or "translucent-bottom-legend" or "translucent-outline-legend"
+        var paintedMinor = profile is "fixed-shared-positive-fixed-minor-right" or "fixed-shared-positive-fixed-minor-bottom";
+        var paintedLegend = paintedMinor || profile is "painted-right-legend" or "translucent-bottom-legend" or "translucent-outline-legend"
             or "fixed-shared-right-legend" or "fixed-shared-bottom-legend-auto-major"
             or "fixed-shared-positive-right-legend" or "fixed-shared-positive-bottom-legend-auto-major";
-        var translucentLegend = profile is "translucent-bottom-legend" or "translucent-outline-legend"
+        var translucentLegend = profile is "fixed-shared-positive-fixed-minor-bottom" or "translucent-bottom-legend" or "translucent-outline-legend"
             or "fixed-shared-bottom-legend-auto-major" or "fixed-shared-positive-bottom-legend-auto-major";
         using var source = await SpreadsheetChartTests.AlterAsync(zip =>
         {
@@ -169,7 +177,18 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 axis.SetAttributeValue(Chart + "display-label", "true");
                 axis.SetAttributeValue(Chart + "axis-position", "0");
                 axis.SetAttributeValue(Chart + "interval-major", autoMajor ? null : "10");
-                if (minorDivisor) { axis.SetAttributeValue(Chart + "interval-minor-divisor", "5"); }
+                if (minorDivisor || fixedMinor)
+                {
+                    axis.SetAttributeValue(Chart + "interval-minor-divisor", fixedMinor || activeAutoMinor ? "4" : "5");
+                }
+                if (fixedMinor || activeAutoMinor)
+                {
+                    axis.SetAttributeValue(Chart + "tick-marks-minor-outer", "true");
+                    if (profile != "fixed-shared-positive-fixed-minor-no-grid")
+                    {
+                        valueAxis.Add(new XElement(Chart + "grid", new XAttribute(Chart + "class", "minor")));
+                    }
+                }
                 if (positiveFloor || profile == "fixed-shared-signed-nonzero-crossing")
                 {
                     var categoryAxis = Assert.Single(plot.Elements(Chart + "axis"), e => (string?)e.Attribute(Chart + "dimension") == "x");
@@ -193,8 +212,26 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         if (supported)
         {
-            await SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None);
-            Assert.Empty(sink.Diagnostics);
+            if (fixedMinor)
+            {
+                const string message = "A chart minor interval divisor is replaced by the equivalent fixed minor spacing. Changing the major spacing in the target can change the original minor-to-major ratio.";
+                var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+                    SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None));
+                Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+                Assert.Throws<InvalidDataException>(() => new ZipArchive(output, ZipArchiveMode.Read, leaveOpen: true));
+                Assert.Equal(message, Assert.Single(sink.Diagnostics).Message);
+
+                source.Position = 0;
+                output.SetLength(0);
+                sink.Diagnostics.Clear();
+                await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+                Assert.Equal(message, Assert.Single(sink.Diagnostics).Message);
+            }
+            else
+            {
+                await SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None);
+                Assert.Empty(sink.Diagnostics);
+            }
             await SpreadsheetFormulaTests.Validate(output);
             using var zip = new ZipArchive(output, ZipArchiveMode.Read);
             var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
@@ -213,7 +250,12 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 Assert.Equal(positiveFloor ? "15" : "0", (string?)scale.Element(C + "min")?.Attribute("val"));
                 Assert.Equal("50", (string?)scale.Element(C + "max")?.Attribute("val"));
                 Assert.Equal(autoMajor ? null : "10", (string?)y.Element(C + "majorUnit")?.Attribute("val"));
-                Assert.Null(y.Element(C + "minorUnit"));
+                Assert.Equal(fixedMinor ? "2.5" : null, (string?)y.Element(C + "minorUnit")?.Attribute("val"));
+                if (fixedMinor)
+                {
+                    Assert.Single(y.Elements(C + "minorGridlines"));
+                    Assert.Equal("out", (string?)y.Element(C + "minorTickMark")?.Attribute("val"));
+                }
                 if (positiveFloor)
                 {
                     Assert.Equal("autoZero", (string?)x.Element(C + "crosses")?.Attribute("val"));

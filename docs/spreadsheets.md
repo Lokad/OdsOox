@@ -1556,9 +1556,11 @@ reserve plot space. Conflicting expansion needs loss permission.
 Linked overlaps with shared automatic axes support plain legends. One area and one
 straight line can use a painted automatic right or wide-bottom legend on a shared
 automatic or fixed linear scale. Fixed bounds need a nonnegative lower bound
-below the upper bound, visible value labels, zero crossings and automatic minor
-spacing. The major interval can be automatic or positive and explicit. A zero
-from a blank line value can lie below a positive floor.
+below the upper bound, visible value labels and zero crossings. With a positive
+floor, an explicit major interval, outward minor marks and a minor grid, loss
+permission keeps the [initial minor interval](#axes-and-layout). A minor divisor
+with automatic majors causes chart omission with loss permission. A zero from a
+blank line value can lie below a positive floor.
 
 Linked stacks,
 independent linked overlaps, and local combinations and stacks accept one point
