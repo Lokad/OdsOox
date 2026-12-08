@@ -1191,6 +1191,37 @@ public sealed class SpreadsheetNumberFormatTests
             (positiveNamed, negativeNamed), (negativePrefix, negativeSuffix));
     }
 
+    [Theory]
+    [InlineData(true, true, "fr", "CA", "$", "0", false, " ", "-", null, false, false, true)]
+    [InlineData(true, true, "fr", "CA", "$", "2", false, " ", "-", null, false, false, true)]
+    [InlineData(true, true, "fr", "CA", "$", "0", true, " ", "-", null, false, false, true)]
+    [InlineData(true, true, "fr", "CA", "$", "2", true, " ", "-", null, false, false, true)]
+    [InlineData(true, true, "pt", "PT", "$", "2", true, " ", "-", null, false, false, false)]
+    [InlineData(true, true, "en", "CA", "$", "2", true, " ", "-", null, false, false, false)]
+    [InlineData(true, true, "en", "US", "$", "2", true, " ", "-", null, false, false, false)]
+    [InlineData(true, true, "fr", "CA", "USD", "2", true, " ", "-", null, false, false, false)]
+    [InlineData(true, true, "fr", "CA", "$", "2", true, "\u00a0", "-", null, false, false, false)]
+    [InlineData(true, true, "fr", "CA", "$", "2", true, null, "-", null, false, false, false)]
+    [InlineData(true, true, "fr", "CA", "$", "2", true, " ", "(", ")", false, false, false)]
+    [InlineData(true, false, "fr", "CA", "$", "2", true, " ", "-", null, false, false, false)]
+    [InlineData(false, false, "fr", "CA", "$", "2", true, " ", "-", null, false, false, false)]
+    [InlineData(true, true, "fr", "CA", "$", "3", true, " ", "-", null, false, false, false)]
+    [InlineData(true, true, "fr", "CA", "$", "2", true, " ", "-", null, true, false, false)]
+    [InlineData(true, true, "fr", "CA", "$", "2", true, " ", "-", null, true, true, false)]
+    public Task AutomaticFrenchCanadianDollarsKeepGroupedLeadingMinusAndExplicitCurrency(bool positiveGrouped,
+        bool negativeGrouped, string negativeLanguage, string negativeCountry, string negativeSymbol, string precision,
+        bool red, string? space, string negativePrefix, string? negativeSuffix, bool positiveNamed, bool negativeNamed, bool qualified)
+    {
+        const string suffix = @"\ [$$-C0C]";
+        var amount = (precision == "0" ? "#,##0" : "#,##0.00") + suffix;
+        var separator = precision == "0" ? "grouping separator" : "grouping and decimal separators";
+        return AssertCurrencySignPair("fr", "CA", "CAD", precision, positiveGrouped, negativeGrouped, "CA", "$",
+            negativeLanguage, negativeCountry, negativeSymbol, red, qualified ? $"{amount};{(red ? "[RED]" : "")}\\-{amount}" : null,
+            (space, space, null), true,
+            qualified ? $"Spreadsheet editors can use their configured {separator} in this French-Canadian dollar sign picture." : null,
+            (positiveNamed, negativeNamed), (negativePrefix, negativeSuffix));
+    }
+
     private const string RupiahGroupingLoss = "Spreadsheet editors can use their configured grouping separator in this Indonesian rupiah sign picture.";
 
     [Theory]

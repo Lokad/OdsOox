@@ -191,7 +191,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             var reference = new NumberStyleReference(sign.Part == "styles.xml", target);
             var leadingMinusSuffixCurrency = (definition.Kind, sign.LocaleId)
                 is (NumberFormatKind.Currency, OdsNumberStyleReader.RussianLocale or OdsNumberStyleReader.CzechLocale
-                    or OdsNumberStyleReader.PolishLocale);
+                    or OdsNumberStyleReader.PolishLocale or OdsNumberStyleReader.CanadianFrenchLocale);
             var dutchEuro = (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.NetherlandsDutchLocale);
             var israeliShekel = (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.HebrewLocale);
             var southAfricanRand = (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.SouthAfricanEnglishLocale);
@@ -232,6 +232,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                     $"Spreadsheet editors can use their configured {(sign.Mask == "#,##0" ? "grouping separator" : "grouping and decimal separators")} in this Polish zloty sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.ArgentineSpanishLocale, "#,##0" or "#,##0.00") =>
                     $"Spreadsheet editors can use their configured {(sign.Mask == "#,##0" ? "grouping separator" : "grouping and decimal separators")} in this Argentine peso sign picture.",
+                (NumberFormatKind.Currency, OdsNumberStyleReader.CanadianFrenchLocale, "#,##0" or "#,##0.00") =>
+                    $"Spreadsheet editors can use their configured {(sign.Mask == "#,##0" ? "grouping separator" : "grouping and decimal separators")} in this French-Canadian dollar sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.ChileanSpanishLocale, "#,##0") =>
                     "Spreadsheet editors can use their configured grouping separator in this Chilean peso sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.JapaneseLocale, "#,##0") when sign.JapaneseLeadingMinus =>
@@ -314,6 +316,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 (NumberFormatKind.Currency, OdsNumberStyleReader.RussianLocale) => ("", "\\ [$₽-419]"),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.CzechLocale) => ("", "\\ [$Kč-405]"),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.PolishLocale) => ("", "\\ [$zł-415]"),
+                (NumberFormatKind.Currency, OdsNumberStyleReader.CanadianFrenchLocale) => ("", "\\ [$$-C0C]"),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.FrenchLocale) => ("", FrenchEuroUnit),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.SwedishLocale) => ("", SwedishKronaUnit),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.GermanLocale) => ("", "\\ [$€-407]"),
