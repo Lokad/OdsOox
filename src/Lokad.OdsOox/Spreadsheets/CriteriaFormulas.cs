@@ -1251,6 +1251,44 @@ internal sealed partial class OpenFormula
         return expression;
     }
 
+    private string? TryCompileLocalizedTextNumericCount(MappedCall call)
+    {
+        if (call.Name != "COUNTIFS" || call.Arguments.Count != 4 || !IsCalcWorksheetFormula()
+            || call.LocalizedTextNumericCriterion is not { } exact
+            || Unwrap(call.Arguments[1]) != (exact.Opening, exact.Opening + 1)
+            || tokens[exact.Opening].Text != exact.Native
+            || ReadLiveOrderedCriterion(call, 3) is not { } ordered
+            || AlignedCriteriaArea(call.Arguments[0], call.Arguments[2], allowQualified: true) is not { } area
+            || area.First.Row == area.Last.Row || area.First.Column == area.Last.Column || !IsWithinCriteriaAreaLimit(area))
+        { return null; }
+
+        var exactRange = TokenText(call.Arguments[0]);
+        var orderedRange = TokenText(call.Arguments[2]);
+        const string number = "_xlpm.criteria.decimal";
+        var reduction = CompileMixedLiveNumericReduction(call.Name, exactRange, exactRange, number, quoted: null,
+            CriteriaPresence.None, textMatch: null, orderedRange, ordered, area,
+            compactBindings: false, shortNames: false, initiallyUnequal: false, singleTextCell: false);
+        var rows = $"ROWS({exactRange})";
+        var columns = $"COLUMNS({exactRange})";
+        var shape = $"AND({rows}=ROWS({orderedRange}),{columns}=COLUMNS({orderedRange}),"
+            + $"{rows}*{columns}<={Dimension(SheetGeometry.MaxRows)})";
+        var sized = $$"""IF({{shape}},{{reduction}},VALUE("range size"))""";
+        var guarded = GuardCriteriaReference($"AND(ISREF({exactRange}),ISREF({orderedRange}))", sized);
+        // Check the later ordered threshold before parsing the first criterion, and keep parsing outside MAP.
+        var parse = CompileLocalizedTextNumber(exact.Reference);
+        var excel = $"_xlfn.LET({number},{parse},IF(ISERROR({number}),{number},{guarded}))";
+        var native = NativeCall(call.Name, [exactRange, exact.Native, orderedRange, ordered.Text]);
+        var result = $"IF({CalcRegexAvailable},{native},{excel})";
+        var expression = GuardCriteriaReference($"ISREF({ordered.Reference})", $"IF(ISERROR({ordered.Input}),{ordered.Input},{result})");
+        if (expression.Length > MaxFormulaLength - CriteriaExcelSaveLengthAllowance || !FitsNesting(expression)) { return null; }
+        arrayFormula = true;
+        context.Unsupported("The XLSX COUNTIFS retains its parsed localized text criterion and its live ordered criterion. "
+            + "Excel can retain #REF! where Calc reopens a deleted criteria range with Err:504. "
+            + "Excel uses #VALUE! for unequal ranges or an area with more than 1,048,576 positions after an edit. "
+            + "Excel can round long decimals or flush subnormal numbers to zero.");
+        return expression;
+    }
+
     private static string MatchPartialText(string reference, PartialTextMatch match)
         => $"--IF(ISTEXT({reference}),{MatchPartialTextValue(reference, match)},FALSE())";
 
@@ -2056,6 +2094,7 @@ internal sealed partial class OpenFormula
             if (TryCompileMixedLiveNumericCriteria(call, first, basis.Value.Text) is { } mixed) { return mixed; }
             if (TryCompileSingleOrderedCriteria(call, basis.Value.Text) is { } singlePair) { return singlePair; }
             if (TryCompileThreeCriteriaWithOrderedThresholds(call, first, basis.Value.Text, partialTextOnly: false) is { } threeCriteria) { return threeCriteria; }
+            if (TryCompileLocalizedTextNumericCount(call) is { } localizedText) { return localizedText; }
             if (TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text, orderedText: null) is { } ordered) { return ordered; }
         }
         var bounds = CriteriaBounds(basis.Value.Area);

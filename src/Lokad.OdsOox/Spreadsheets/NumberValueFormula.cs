@@ -3,6 +3,8 @@ namespace Lokad.OdsOox;
 internal sealed partial class OpenFormula
 {
     private const string NumberValueBindingPrefix = "_xlpm.nv.";
+    private const string LocalizedTextDecimalPoint = "\",\"";
+    private const string LocalizedTextGrouping = "\"\u202f\"";
     internal const string CalcRegexAvailable = "IFERROR(_xlfn.ORG.LIBREOFFICE.REGEX(\"0\",\"0\",\"x\")=\"x\",FALSE())";
 
     private string? CompileNumberValue(MappedCall call, bool wholeCell)
@@ -18,26 +20,7 @@ internal sealed partial class OpenFormula
         var decimalPoint = scope.Bind("d", TextValue(Operand(1)));
         var raw = scope.Bind("x", Operand(0), GeneratedLetOperand(call.Arguments[0]) ?? GeneratedLetArithmetic(call.Arguments[0]));
         var text = scope.Bind("t", TextValue(raw));
-        var hasPoint = scope.Bind("h", $"AND({decimalPoint}<>\"\",ISNUMBER(FIND({decimalPoint},{text})))");
-        var integer = scope.Bind("i", $"IF({hasPoint},_xlfn.TEXTBEFORE({text},{decimalPoint}),{text})");
-        // Quoting the character class keeps grouping characters literal, including \E.
-        var groupPattern = scope.Bind("p", $"\"[\\Q\"&{EscapeQuote(group)}&\"\\E]\"");
-        var groupRemoved = $"IF({group}=\"\",{integer},IF(OR(LEN({group})=1,AND(LEN({group})=2,_xlfn.UNICODE({group})>65535)),"
-            + $"SUBSTITUTE({integer},{group},\"\"),_xlfn.REGEXREPLACE({integer},{groupPattern},\"\")))";
-        var ungrouped = scope.Bind("u", groupRemoved + $"&IF({hasPoint},{decimalPoint}&_xlfn.TEXTAFTER({text},{decimalPoint}),\"\")");
-        var clean = scope.Bind("c", $"_xlfn.REGEXREPLACE({ungrouped},\"[\\x09\\x0a\\x0d ]\",\"\")");
-        var body = scope.Bind("b", $"_xlfn.REGEXREPLACE({clean},\"%+\\z\",\"\")");
-        // A sign and the integer digits take precedence when the decimal separator
-        // is itself a sign, digit or exponent marker.
-        var decimalPattern = $"\"\\A([+-]?+[0-9]*+)\\Q\"&{EscapeQuote(decimalPoint)}&\"\\E\"";
-        var canonical = scope.Bind("n", $"IF(OR({decimalPoint}=\"\",{decimalPoint}=\".\"),{body},_xlfn.REGEXREPLACE({body},{decimalPattern},\"$1.\"))");
-        var number = scope.Bind("v", Native(canonical));
-        var upperNumber = BindUpperNumberValue(scope, canonical);
-        var scaled = $"IFERROR({number},{upperNumber})*POWER(10,-2*(LEN({clean})-LEN({body})))";
-        var valid = $"_xlfn.REGEXTEST({canonical},\"\\A[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[Ee][+-]?[0-9]+)?\\z\")";
-        var unexpectedPoint = $"AND({decimalPoint}<>\".\",ISNUMBER(FIND(\".\",{body})))";
-        var parsed = $"IF({text}=\"\",#VALUE!,IF({unexpectedPoint},#VALUE!,IF({canonical}=\"\",0,"
-            + $"IF(EXACT({body},\"NaN\"),#NUM!,IF({valid},{scaled},#VALUE!)))))";
+        var parsed = BindNumberValueText(scope, text, decimalPoint, group, fixedLocalizedSeparators: false);
         // Calc bypasses text conversion for numeric expressions, but dereferences a cell as text.
         var result = $"IF(ISERROR({raw}),{raw},IF(AND(ISNUMBER({raw}),NOT(ISREF({raw}))),{raw},{parsed}))";
         if (arity > 1)
@@ -59,8 +42,49 @@ internal sealed partial class OpenFormula
                 ? Argument(argument) : "\"\"";
         static string TextValue(string value)
             => $"IF(ISBLANK({value}),\"\",IF(ISLOGICAL({value}),IF({value},\"1\",\"0\"),{value}&\"\"))";
+    }
+
+    private static string BindNumberValueText(LetScope scope, string text, string decimalPoint, string group, bool fixedLocalizedSeparators)
+    {
+        var pointFound = $"ISNUMBER(FIND({decimalPoint},{text}))";
+        var hasPoint = scope.Bind("h", fixedLocalizedSeparators ? pointFound : $"AND({decimalPoint}<>\"\",{pointFound})");
+        var integer = scope.Bind("i", $"IF({hasPoint},_xlfn.TEXTBEFORE({text},{decimalPoint}),{text})");
+        var groupRemoved = $"SUBSTITUTE({integer},{group},\"\")";
+        if (!fixedLocalizedSeparators)
+        {
+            // Quoting the character class keeps grouping characters literal, including \E.
+            var groupPattern = scope.Bind("p", $"\"[\\Q\"&{EscapeQuote(group)}&\"\\E]\"");
+            groupRemoved = $"IF({group}=\"\",{integer},IF(OR(LEN({group})=1,AND(LEN({group})=2,_xlfn.UNICODE({group})>65535)),"
+                + $"{groupRemoved},_xlfn.REGEXREPLACE({integer},{groupPattern},\"\")))";
+        }
+        var ungrouped = scope.Bind("u", groupRemoved + $"&IF({hasPoint},{decimalPoint}&_xlfn.TEXTAFTER({text},{decimalPoint}),\"\")");
+        var clean = scope.Bind("c", $"_xlfn.REGEXREPLACE({ungrouped},\"[\\x09\\x0a\\x0d ]\",\"\")");
+        var body = scope.Bind("b", $"_xlfn.REGEXREPLACE({clean},\"%+\\z\",\"\")");
+        // A sign and the integer digits take precedence when the decimal separator
+        // is itself a sign, digit or exponent marker.
+        var decimalPattern = fixedLocalizedSeparators ? "\"\\A([+-]?+[0-9]*+),\""
+            : $"\"\\A([+-]?+[0-9]*+)\\Q\"&{EscapeQuote(decimalPoint)}&\"\\E\"";
+        var replacePoint = $"_xlfn.REGEXREPLACE({body},{decimalPattern},\"$1.\")";
+        var canonical = scope.Bind("n", fixedLocalizedSeparators ? replacePoint
+            : $"IF(OR({decimalPoint}=\"\",{decimalPoint}=\".\"),{body},{replacePoint})");
+        var number = scope.Bind("v", $"_xlfn.NUMBERVALUE({canonical},\".\",\",\")");
+        var upperNumber = BindUpperNumberValue(scope, canonical);
+        var scaled = $"IFERROR({number},{upperNumber})*POWER(10,-2*(LEN({clean})-LEN({body})))";
+        var valid = $"_xlfn.REGEXTEST({canonical},\"\\A[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[Ee][+-]?[0-9]+)?\\z\")";
+        var pointInBody = $"ISNUMBER(FIND(\".\",{body}))";
+        var unexpectedPoint = fixedLocalizedSeparators ? pointInBody : $"AND({decimalPoint}<>\".\",{pointInBody})";
+        return $"IF({text}=\"\",#VALUE!,IF({unexpectedPoint},#VALUE!,IF({canonical}=\"\",0,"
+            + $"IF(EXACT({body},\"NaN\"),#NUM!,IF({valid},{scaled},#VALUE!)))))";
+
         static string EscapeQuote(string value) => $"SUBSTITUTE({value},\"\\E\",\"\\E\\\\E\\Q\")";
-        static string Native(string value) => $"_xlfn.NUMBERVALUE({value},\".\",\",\")";
+    }
+
+    private static string CompileLocalizedTextNumber(string reference)
+    {
+        var scope = new LetScope(NumberValueBindingPrefix, nested: false);
+        var text = scope.Bind("t", $"T({reference})");
+        var parsed = BindNumberValueText(scope, text, LocalizedTextDecimalPoint, LocalizedTextGrouping, fixedLocalizedSeparators: true);
+        return scope.Finish($"IF(ISERROR({text}),{text},{parsed})", logical: false, out _);
     }
 
     private string? TryCompileExplicitDecimal(MappedCall call, bool wholeCell)
@@ -74,6 +98,15 @@ internal sealed partial class OpenFormula
 
         var separator = LiteralToken(point);
         var grouping = LiteralToken(group);
+        if (consumer is { Name: "COUNTIFS", Arguments.Count: 1 }
+            && separator == LocalizedTextDecimalPoint && grouping == LocalizedTextGrouping
+            && call.NumberValueTextInput is { } typed && Unwrap(input) == (typed.Opening, typed.Opening + 1)
+            && tokens[typed.Opening].Text == NativeCall("T", [typed.Reference]))
+        {
+            var native = FutureCall(call.Name, [TokenText(input), LocalizedTextDecimalPoint, LocalizedTextGrouping]);
+            consumer.LocalizedTextNumericCriterion = (call.Opening, typed.Reference, native);
+            return native;
+        }
         var text = LiteralToken(input);
         if (separator is not { Length: 3 } || grouping is not { Length: 3 } || text is not { Length: >= 5 })
         { return null; }

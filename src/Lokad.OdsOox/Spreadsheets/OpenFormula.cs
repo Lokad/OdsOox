@@ -470,6 +470,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         }
                         criteria.LiveNumericCriterion = (call.Opening, tokens[Unwrap(numeric).Start].Text);
                     }
+                    if (call.Name == "T" && call.Arguments is [var text] && IsLiveAuthoredCell(text)
+                        && InnermostMappedCall() is { Name: "NUMBERVALUE", Arguments.Count: 0 } numberValue)
+                    {
+                        numberValue.NumberValueTextInput = (call.Opening, tokens[Unwrap(text).Start].Text);
+                    }
                     if (countLogicalCondition is { } liveCondition && ReadWorksheetCountLogicalNumber(call, rendered) is { } liveNumber)
                     { countLogicalCondition = liveCondition with { LiveNumber = liveNumber }; }
                     var countPredicate = ReadWorksheetCountPredicate(call, rendered);

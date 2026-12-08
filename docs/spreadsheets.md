@@ -1143,6 +1143,13 @@ for `SUMIF` or `AVERAGEIF`.
 Deleting the projected value anchor gives Excel `#REF!`. Calc can calculate using the
 shifted anchor before reopening with `Err:504`.
 
+With loss permission, Calc `COUNTIFS` keeps an exact first criterion of
+`NUMBERVALUE(T(cell);",";" ")` live beside one ordered threshold built from `N(cell)`.
+The two direct ranges must start as equally sized, bounded rectangles spanning multiple
+rows and columns. Excel checks the threshold before parsing the text once. Only numeric
+and logical keys can match the parsed number. Excel can round long decimals or flush
+subnormal values to zero. A deleted range can reopen as `Err:504` in Calc and `#REF!` in Excel.
+
 With a numeric or qualified quoted literal and one or two ordered thresholds, unequal
 bounded direct multi-cell areas recover when they align, including wildcard edits and
 sheet renames in Excel. Excel can narrow a partially deleted row reference that Calc
