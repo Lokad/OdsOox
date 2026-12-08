@@ -335,7 +335,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         {
             hasUnfixedDefaultDateInterval = true;
             // Adding a singleton tracker can change how Calc rebases another relative interval on resave.
-            hasUntrackedDefaultDateInterval |= !defaultForeignRecipientDate || !IsSameRowDateNeighbor(relativeBound);
+            hasUntrackedDefaultDateInterval |= !defaultForeignRecipientDate;
         }
         return new(type, op, lower, upper)
         {

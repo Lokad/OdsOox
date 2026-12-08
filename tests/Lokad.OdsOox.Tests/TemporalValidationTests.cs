@@ -1998,7 +1998,10 @@ public sealed class TemporalValidationTests
     [InlineData(".B5", "Other", true, true, true, "between", false, true)]
     [InlineData(".N5", "Other", true, true, true, "not-between", false, false)]
     [InlineData(".B5", "Entry", true, true, false, "between", false, true)]
-    [InlineData(".B5", "Other", false, true, false, "not-between", false, true)]
+    [InlineData(".B5", "Other", false, true, true, "not-between", false, true)]
+    [InlineData(".N5", "Other", false, true, true, "between", false, false)]
+    [InlineData(".B5", "Entry", false, true, false, "between", false, false)]
+    [InlineData(".N5", "Other", false, true, false, "not-between", true, false)]
     [InlineData(".B5", "Other", true, false, false, "not-between", false, false)]
     [InlineData(".B5", "Other", true, true, false, "between", true, true)]
     public Task DefaultDateGroupSortsWiderBlankDeniedForeignBound(string relativeRef, string fixedOwner,
@@ -2049,8 +2052,8 @@ public sealed class TemporalValidationTests
             Assert.Equal(date1904 ? "1" : "0", (string?)book.Descendants(ns + "workbookPr").Single().Attribute("date1904"));
             var names = book.Descendants(ns + "definedName").ToDictionary(element => (string?)element.Attribute("name") ?? "", element => element.Value);
             var firstFormula = Assert.Single(target.Elements(ns + "formula1")).Value;
-            var prefix = !date1904 && (relativeRef is ".C5" or ".E5")
-                ? grouped ? "_OO.V" : "_OO.K"
+            var prefix = !date1904 && !grouped ? "_OO.K"
+                : !date1904 && (relativeRef is ".C5" or ".E5") ? "_OO.V"
                 : "_OO.W";
             if (!tracked)
             {
@@ -2079,7 +2082,7 @@ public sealed class TemporalValidationTests
 
     [Theory]
     [InlineData(".C6", "Other", false)]
-    [InlineData(".B7", "Other", false)]
+    [InlineData(".$B7", "Other", false)]
     [InlineData(".C7", "Entry", false)]
     [InlineData(".C7", "Other", true)]
     public async Task DefaultDateSingletonKeepsOrdinaryMappingBesideAnUntrackedInterval(string relative, string owner, bool allowBlank)
