@@ -1498,6 +1498,75 @@ public sealed class SpreadsheetStyleTests
             (ownerLeft, ownerRight), (childLeft, childRight), "Grouped", live);
 
     [Theory]
+    [InlineData("0.74pt solid #337399", "Grouped", true)]
+    [InlineData("0.74pt solid #337399", null, true)]
+    [InlineData("none", "Grouped", false)]
+    [InlineData("0.74pt solid #337399", "Fixed", false)]
+    public async Task CalcNamedFillFollowsTheOwnerWithACompleteLocalBox(string right, string? localPicture, bool live)
+    {
+        var picture = localPicture is null ? "" : $"style:data-style-name=\"{localPicture}\"";
+        using var source = Package("""
+            <office:styles>
+              <style:style style:name="Default" style:family="table-cell"/>
+              <number:number-style style:name="Fixed" number:language="en" number:country="US">
+                <number:number number:decimal-places="2" number:min-integer-digits="1"/>
+              </number:number-style>
+              <number:number-style style:name="Grouped" number:language="en" number:country="US">
+                <number:number number:decimal-places="2" number:min-integer-digits="1" number:grouping="true"/>
+              </number:number-style>
+              <style:style style:name="PaintOwner" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="Fixed">
+                <style:table-cell-properties fo:background-color="#9cc2e5"/>
+                <style:text-properties fo:font-family="FreeSerif" fo:font-size="17pt" fo:font-weight="bold" fo:font-style="italic"/>
+              </style:style>
+            </office:styles>
+            """, $$"""
+            <office:automatic-styles>
+              <style:style style:name="LocalBox" style:family="table-cell" style:parent-style-name="PaintOwner" {{picture}}>
+                <style:table-cell-properties fo:border-top="0.74pt solid #4c8a57" fo:border-bottom="0.74pt solid #b58363"
+                    fo:border-left="0.74pt solid #a04780" fo:border-right="{{right}}"/>
+              </style:style>
+            </office:automatic-styles>
+            """, """
+            <table:table table:name="Paint">
+              <table:table-row>
+                <table:table-cell office:value-type="float" office:value="1234.5" table:style-name="PaintOwner"/>
+                <table:table-cell office:value-type="float" office:value="-1234.5" table:style-name="LocalBox"/>
+              </table:table-row>
+            </table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var styles = Read(zip, "xl/styles.xml");
+        var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+        var owner = Format(styles, cells[0]);
+        var local = Format(styles, cells[1]);
+        var named = styles.Descendants(Main + "cellStyle").Single(style => (string?)style.Attribute("name") == "PaintOwner");
+        Assert.Equal((string?)named.Attribute("xfId"), (string?)owner.Attribute("xfId"));
+        Assert.Equal((string?)named.Attribute("xfId"), (string?)local.Attribute("xfId"));
+        Assert.Equal(live ? "0" : "1", (string?)local.Attribute("applyFont"));
+        Assert.Equal(live ? "0" : "1", (string?)local.Attribute("applyFill"));
+        Assert.Equal(live && localPicture is null ? "0" : "1", (string?)local.Attribute("applyNumberFormat"));
+        Assert.Equal("1", (string?)local.Attribute("applyBorder"));
+        var namedFormat = Indexed(styles, "cellStyleXfs", "xf", named, "xfId");
+        Assert.Equal((string?)namedFormat.Attribute("fillId"), (string?)local.Attribute("fillId"));
+        var border = Indexed(styles, "borders", "border", local, "borderId");
+        Assert.Equal("FF4C8A57", Color("top"));
+        Assert.Equal("FFB58363", Color("bottom"));
+        Assert.Equal("FFA04780", Color("left"));
+        Assert.Equal(right == "none" ? null : "FF337399", Color("right"));
+        Assert.Equal("-1234.5", cells[1].Element(Main + "v")?.Value);
+        Assert.Equal(live, sink.Diagnostics.Any(d => d.Message.Contains("Calc saves it as direct cell paint", StringComparison.Ordinal)));
+        Assert.Equal(0, budget.Current);
+
+        string? Color(string edge) => (string?)border.Element(Main + edge)?.Element(Main + "color")?.Attribute("rgb");
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task CalcNamedHorizontalBordersFollowTheOwnerWithLocalFills(bool paired)

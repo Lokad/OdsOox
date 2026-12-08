@@ -257,7 +257,9 @@ retain current display and live Western font with loss permission.
   thin top when the owner has only a thin top. When the owner sets top and bottom borders, a
   complete local pair can add a colored thin right edge or both thin side edges.
   A local opaque fill keeps a named thin top or horizontal pair and the Western font
-  editable. The cell can also supply a distinct two-decimal picture.
+  editable. A named opaque fill can also coexist with a complete local thin box.
+  Both profiles can keep a distinct local two-decimal picture. Calc follows the named
+  fill when it first opens the XLSX and can fix it as direct paint when it resaves.
   A distinct horizontal pair can also add only a thin left edge. The XLSX keeps the
   right edge clear. Calc can display a subsequently added named right edge after it
   saves and reopens the edited ODS.

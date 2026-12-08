@@ -495,7 +495,11 @@ internal sealed class SpreadsheetStyles : IDisposable
     {
         var allowed = Empty with { DataStyle = child.DataStyle };
         if (ownerPaint == NamedPaint.OwnerFill)
-        { return child == (allowed with { Fill = child.Fill }); }
+        {
+            return child == (allowed with { Fill = child.Fill })
+                || child.Left is { Style: "thin", Color: not null } && child.Right is { Style: "thin", Color: not null }
+                    && QualifiedNamedSideBorderChild(child);
+        }
         return child == allowed || QualifiedNamedHorizontalBorders(child) && child == BorderPatch(allowed, child)
             || QualifiedNamedSideBorderChild(child)
             || child.Fill is not (null or "none")
