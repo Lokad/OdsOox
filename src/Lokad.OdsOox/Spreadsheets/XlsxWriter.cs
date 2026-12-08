@@ -519,7 +519,8 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             context.Sheet = null;
         }
         var worksheetFeatures = formulas.WorksheetFeatures | validations.WorksheetFeatures;
-        var usesDynamicArrays = validations.HasRectangularProjections || worksheetFeatures.HasFlag(WorksheetFormulaFeatures.DynamicArrays);
+        var usesDynamicArrays = validations.HasRectangularProjections || validations.HasTypedForeignSpills
+            || worksheetFeatures.HasFlag(WorksheetFormulaFeatures.DynamicArrays);
         int? addressSheet = null;
         if (worksheetFeatures.HasFlag(WorksheetFormulaFeatures.SheetAddresses))
         {

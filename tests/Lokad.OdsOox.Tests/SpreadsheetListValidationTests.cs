@@ -311,7 +311,6 @@ public sealed class SpreadsheetListValidationTests
     [InlineData("no", "true", "stop", "Lookup", 1_024, true, true, true, false)]
     [InlineData("no", "true", "stop", "Lookup", 1_025, true, true, true, false)]
     [InlineData("no", "true", "stop", "Lookup", 16_384, true, true, true, false)]
-    [InlineData("no", "true", "stop", "Lookup", 16_385, true, true, false, false)]
     [InlineData("no", "true", "stop", "Lookup", 4, true, true, true, true)]
     [InlineData("no", "true", "stop", "Lookup", 49, true, true, true, true)]
     [InlineData("no", "false", "stop", "Lookup", 4, true, true, false, true)]
@@ -420,6 +419,75 @@ public sealed class SpreadsheetListValidationTests
         else { Assert.False(tracked.ContainsKey($"H{guard}")); }
         Assert.Contains($"reserves {reserve} live entries", Assert.Single(sink.Diagnostics,
             d => d.Message.Contains("rejects nonempty entries", StringComparison.Ordinal)).Message);
+    }
+
+    [Fact]
+    public async Task CalcTallForeignColumnsShareTypedSpillsBesideALegacyVector()
+    {
+        const string definitions = """
+            <table:content-validations>
+              <table:content-validation table:name="Tall" table:condition="of:cell-content-is-in-list([$Lookup.$A$2:.$A$16386])"
+                  table:display-list="no" table:base-cell-address="Entry.A1" table:allow-empty-cell="true">
+                <table:error-message table:display="true" table:message-type="stop"/>
+              </table:content-validation>
+              <table:content-validation table:name="Short" table:condition="of:cell-content-is-in-list([$Lookup.$B$2:.$B$49])"
+                  table:display-list="no" table:base-cell-address="Entry.C1" table:allow-empty-cell="true">
+                <table:error-message table:display="true" table:message-type="stop"/>
+              </table:content-validation>
+            </table:content-validations>
+            """;
+        const string bindings = """
+            <table:table-row>
+              <table:table-cell table:content-validation-name="Tall" table:number-columns-repeated="2"/>
+              <table:table-cell table:content-validation-name="Short"/>
+            </table:table-row>
+            """;
+        const string lookup = """
+            <table:table table:name="Lookup">
+              <table:table-row><table:table-cell office:value-type="float" office:value="1"/></table:table-row>
+            </table:table>
+            """;
+        using var input = SpreadsheetStyleTests.Package("", "", definitions + SpreadsheetValidationTests.Table(bindings) + lookup);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.NotNull(zip.GetEntry("xl/metadata.xml"));
+        var workbook = Read(zip, "xl/workbook.xml");
+        var helper = Assert.Single(workbook.Descendants(S + "sheet"), el => (string?)el.Attribute("state") == "veryHidden");
+        var helperName = (string?)helper.Attribute("name");
+        XNamespace extended = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
+        XNamespace excel = "http://schemas.microsoft.com/office/excel/2006/main";
+        var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(extended + "dataValidation")
+            .ToDictionary(rule => rule.Element(excel + "sqref")?.Value ?? "", rule => Assert.Single(rule.Descendants(excel + "f")).Value);
+        Assert.Equal(2, rules.Count);
+        Assert.Contains($"_xlfn.ANCHORARRAY('{helperName}'!$G$1)", rules["A1:B1"]);
+        Assert.Contains($"_xlfn.ANCHORARRAY('{helperName}'!$H$1)", rules["A1:B1"]);
+        Assert.Contains("!$I$1", rules["A1:B1"]);
+        Assert.Contains("!$J$1:$J$48", rules["C1"]);
+
+        var cells = Read(zip, "xl/worksheets/sheet3.xml").Descendants(S + "c")
+            .ToDictionary(cell => (string?)cell.Attribute("r") ?? "");
+        const string large = "'Lookup'!$A$2:$A$16386";
+        foreach (var column in new[] { "G", "H" })
+        {
+            var cell = cells[column + "1"];
+            Assert.Equal("1", (string?)cell.Attribute("cm"));
+            var formula = Assert.Single(cell.Elements(S + "f"));
+            Assert.Equal("array", (string?)formula.Attribute("t"));
+            Assert.Equal(column + "1:" + column + "16385", (string?)formula.Attribute("ref"));
+            Assert.Contains(large, formula.Value);
+            Assert.DoesNotContain(column + "2", cells.Keys);
+        }
+        Assert.Equal($"COUNTBLANK({large})>0", cells["I1"].Element(S + "f")?.Value);
+        Assert.DoesNotContain("I2", cells.Keys);
+        Assert.Equal("ROWS('Lookup'!$B$2:$B$49)>48", cells["J49"].Element(S + "f")?.Value);
+        Assert.Single(sink.Diagnostics, diagnostic => diagnostic.Message.Contains("needs dynamic arrays in Excel", StringComparison.Ordinal));
     }
 
     [Fact]
