@@ -791,9 +791,37 @@ public sealed class DocumentDeletionTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EarlierCellInsertionKeepsAdjacentPlainTabAndBreak(bool tabFirst)
+    {
+        var pair = tabFirst ? "<text:tab/><text:line-break/>" : "<text:line-break/><text:tab/>";
+        var deleted = $"<text:p><text:span text:style-name='Old'>first </text:span>left{pair}right</text:p>";
+        const string styles = """
+            <office:styles>
+              <style:style style:name="Old" style:family="text"><style:text-properties fo:color="#284ab0"/></style:style>
+            </office:styles>
+            """;
+        using var source = Package(Content(EarlierInsertionCellBody, StackedDeletion(deleted), null), "", styles);
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(source), path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var deletion = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "del"));
+            Assert.Equal("Alice", Assert.Single(deletion.Ancestors(W + "ins")).Attribute(W + "author")?.Value);
+            var payload = deletion.Descendants()
+                .Where(node => node.Name == W + "delText" || node.Name == W + "tab" || node.Name == W + "br").ToArray();
+            Assert.Equal(new[] { "first ", "left", tabFirst ? "tab" : "br", tabFirst ? "br" : "tab", "right" },
+                payload.Select(node => node.Name == W + "delText" ? node.Value : node.Name.LocalName));
+            Assert.NotNull(payload[0].Parent?.Element(W + "rPr")?.Element(W + "rStyle"));
+            Assert.All(payload[1..], part => Assert.Null(part.Parent?.Element(W + "rPr")?.Element(W + "rStyle")));
+        });
+    }
+
+    [Theory]
     [InlineData("<text:tab/>first<text:span text:style-name='Old'>last</text:span>")]
     [InlineData("<text:span text:style-name='Old'>first</text:span>middle<text:line-break/>")]
-    [InlineData("<text:span text:style-name='Old'>first</text:span>left<text:tab/><text:line-break/>right")]
+    [InlineData("<text:span text:style-name='Old'>first</text:span>left<text:tab/><text:line-break/><text:tab/>right")]
+    [InlineData("<text:span text:style-name='Old'>first</text:span>left<text:tab/><text:tab/>right")]
     [InlineData("<text:span text:style-name='Old'>first<text:tab/></text:span>")]
     [InlineData("<text:span text:style-name='Old'>first<text:tab/><text:tab/>last</text:span>")]
     [InlineData("<text:span text:style-name='Old'>first</text:span><text:tab/><text:span text:style-name='Old'>last</text:span>")]
