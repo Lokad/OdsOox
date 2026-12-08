@@ -652,7 +652,7 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("A2:.A2", "D2:.D3", "C3:.C4", false, "20*")]
     [InlineData("A2", "D2:.D2", "C3:.C3", false, "20*")]
     [InlineData("A2", "D2:.D3", "C3:.C4", false, "20*")]
-    [InlineData("A2:.A2", "D2", "C3:.C3", false, null)]
+    [InlineData("A2:.A2", "D2", "C3:.C3", false, "20*")]
     [InlineData("$A$2:.$A$2", "D2:.D2", "C3:.C3", false, "20*")]
     [InlineData("$A2:.$A2", "D2:.D2", "C3:.C3", false, "20*")]
     [InlineData("$A$2:.$A$2", "$D$2:.$D$2", "$C$3:.$C$3", false, "20*")]
@@ -678,6 +678,35 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         int position, string textArea, string projectedArea, string lower, string upper, string? literal)
         => AssertCalcTypedPartialTextWithTwoThresholds(function, values, position, textArea, projectedArea, lower,
             upper, "*20~**", matrix: true, parenthesized: false, literal);
+
+    [Theory]
+    [InlineData("SUMIFS", "G5", 0, "$A$2:.$A$2", "$D$2", "C3", "20*")]
+    [InlineData("AVERAGEIFS", "G5", 2, "$A$2", "D2", "$C$3", "20*")]
+    [InlineData("COM.MICROSOFT.MINIFS", "$G$5:.G5", 1, "$A$2", "D$2:.D2", "$C$3", "20*")]
+    [InlineData("COM.MICROSOFT.MAXIFS", "G5", 1, "$A$2:.$A$2", "$D$2", "C3:.$C$3", "20*")]
+    [InlineData("COUNTIFS", null, 2, "A2:.C4", "D2", "C3:.E5", null)]
+    public Task CalcTypedTextSingletonPreservesBareDirectCompanions(string function, string? values,
+        int position, string textArea, string lower, string upper, string? literal)
+        => AssertCalcTypedPartialTextWithTwoThresholds(function, values, position, textArea, textArea, lower,
+            upper, "*20~**", matrix: true, parenthesized: false, literal);
+
+    [Fact]
+    public async Task CalcTypedPartialTextWithOneThresholdPreservesBareDirectCompanions()
+    {
+        const string settings = """
+            <table:calculation-settings table:search-criteria-must-apply-to-whole-cell="false"
+                table:use-regular-expressions="false" table:use-wildcards="true"/>
+            """;
+        const string formula = """of:=SUMIFS([.G5];IF(ISTEXT([.$A$2]);[.$A$2];"");"*20~**";[.D2];">="&N([.H2]))""";
+        var (translated, diagnostics) = await ConvertCalcTypedPartialTextFixture(formula, settings, matrix: true);
+
+        Assert.NotNull(translated);
+        Assert.Contains("SUMIFS(G5,", translated.Value);
+        Assert.Contains("""D2,">="&N(H2))""", translated.Value);
+        Assert.Contains("ISREF(D2)", translated.Value);
+        Assert.Contains(diagnostics, diagnostic =>
+            diagnostic.Message.Contains("one live ordered criterion and a case-sensitive partial text criterion", StringComparison.Ordinal));
+    }
 
     [Theory]
     [InlineData(0)]
@@ -755,6 +784,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
             Assert.Contains(lower.Replace(":.", ":", StringComparison.Ordinal), translated.Value);
         }
         if (values is "$G$5:.G5") { Assert.Contains("$G$5:G5", translated.Value); }
+        if (values is "G5") { Assert.Contains("IFS(G5,", translated.Value); }
+        if (lower is "D2" or "$D$2") { Assert.Contains($$"""{{lower}},">="&N(H2)""", translated.Value); }
         Assert.InRange(translated.Value.Length, 1, 8096);
         Assert.Contains("ROWS(", translated.Value);
         Assert.Contains("COLUMNS(", translated.Value);

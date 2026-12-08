@@ -1475,7 +1475,11 @@ internal sealed partial class OpenFormula
         => CanCollapsePartialTextArea(area) ? reference[..^(area.Last.Address.Length + 1)] : reference;
 
     private string PartialTextCompanionRange((int Start, int End) argument, FormulaArea area)
-        => CanCollapsePartialTextArea(area) ? PartialTextRange(tokens[Unwrap(argument).Start].Text, area) : TokenText(argument);
+    {
+        var source = tokens[Unwrap(argument).Start];
+        return source.ExplicitRange && CanCollapsePartialTextArea(area)
+            ? PartialTextRange(source.Text, area) : TokenText(argument);
+    }
 
     private const string BareTextExcelError = """VALUE("x")""";
     private const string BareTextCrossedDeletionDiagnostic =
@@ -1501,23 +1505,19 @@ internal sealed partial class OpenFormula
     }
 
     private FormulaArea? PartialTextProjectionArea(int index)
-        => BoundedPartialTextArea((index, index + 1))
-            ?? (!tokens[index].ExplicitRange && DirectCriteriaArea((index, index + 1)) is { } area
-                && IsSingleCell(area) ? area : null);
+        => BoundedPartialTextArea((index, index + 1));
 
     private FormulaArea? BoundedPartialTextCompanionArea((int Start, int End) argument, PartialTextCriterion text)
         => IsSingleCell(text.Bounds)
             ? BoundedPartialTextArea(argument)
             : BoundedForwardCriteriaArea(argument);
 
-    // Calc evaluates an explicit one-cell range as an array here. The
-    // equivalent bare cell can produce Err:504 on nontext or error edits.
+    // A direct one-cell companion is a reference in either spelling.
+    // The computed text projection separately preserves its bare-cell behavior.
     private FormulaArea? BoundedPartialTextArea((int Start, int End) argument)
     {
         if (BoundedForwardCriteriaArea(argument) is { } forward) { return forward; }
-        var (start, end) = Unwrap(argument);
-        if (end != start + 1 || !tokens[start].ExplicitRange
-            || DirectCriteriaArea(argument) is not { } area || !IsSingleCell(area))
+        if (DirectCriteriaArea(argument) is not { } area || !IsSingleCell(area))
         { return null; }
 
         return CanCollapsePartialTextArea(area) || area.First.FixedSheet == area.Last.FixedSheet
