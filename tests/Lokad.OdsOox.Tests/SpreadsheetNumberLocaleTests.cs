@@ -605,7 +605,9 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     [InlineData(true, true, "ROC", "TW", true, "[$-404]yyyy\"年\"mm\"月\"dd\"日\"", false)]
     [InlineData(true, true, null, "TW", true, "[$-404]yyyy\"年\"mm\"月\"dd\"日\"", false)]
     [InlineData(true, true, "gregorian", "CN", true, "[$-404]yyyy\"年\"mm\"月\"dd\"日\"", false)]
-    [InlineData(true, false, "gregorian", "TW", false, "[$-404]yyyy\"年\"mm\"月\"d\"日\"", false)]
+    [InlineData(true, false, "gregorian", "TW", false, """[$-23000404]yyyy\年mm\月d\日""", true)]
+    [InlineData(false, true, "gregorian", "TW", true, """[$-23000404]yyyy\年m\月dd\日""", true)]
+    [InlineData(true, false, "ROC", "TW", true, "[$-404]yyyy\"年\"mm\"月\"d\"日\"", false)]
     public Task TaiwaneseFullwidthGregorianDateLiteralsKeepTypedDates(bool paddedMonth, bool paddedDay,
         string? monthCalendar, string transliterationCountry, bool named, string expected, bool qualified)
     {

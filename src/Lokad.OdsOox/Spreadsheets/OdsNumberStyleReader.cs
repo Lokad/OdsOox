@@ -925,7 +925,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 (JapaneseLocale, NumberFormatKind.Date, _) when japaneseWeekdayPicture && japaneseGregorianOnly => "1D000411",
                 (JapaneseLocale, NumberFormatKind.Date, _) when japaneseWeekdayPicture && japaneseGengouOnly => "1D030411",
                 (TaiwaneseLocale, NumberFormatKind.Date, "yyyy\"-\"mm\"-\"dd") when explicitGregorianOnly => "23000404",
-                (TaiwaneseLocale, NumberFormatKind.Date, paddedEastAsianDate or unpaddedEastAsianDate)
+                (TaiwaneseLocale, NumberFormatKind.Date, paddedEastAsianDate or unpaddedEastAsianDate
+                    or "yyyy\"年\"mm\"月\"d\"日\"" or "yyyy\"年\"m\"月\"dd\"日\"")
                     when !chart && explicitGregorianOnly && fill is null => "23000404",
                 (TaiwaneseLocale, NumberFormatKind.Time, taiwaneseElapsedClock) when fill is null => "23000404",
                 (TaiwaneseLocale, NumberFormatKind.Time, "hh\":\"mm\":\"ss" or "hh\":\"mm\":\"ss.000"
