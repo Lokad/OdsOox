@@ -300,10 +300,16 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var foreignGroup = !allowEmpty && localOrigin is { } relativeOrigin && relativeBound is LocalValidationOperand
             { Offset: { FixedRow: false, FixedColumn: false, Row: 0, Column: not 0 } }
             && !string.Equals(lowerOwner ?? upperOwner, relativeOrigin.Sheet, StringComparison.OrdinalIgnoreCase);
-        var recipientDate = date1904 && calcProducer && (IsSameRowDateNeighbor(relativeBound) || foreignGroup);
+        var earlierForeignDate = date1904 && calcA1 && !allowEmpty
+            && localOrigin is { Row: > 1, Column: > 1 } earlierOrigin
+            && relativeBound is LocalValidationOperand { Offset: { FixedRow: false, FixedColumn: false, Row: < 0 } earlier }
+            && earlierOrigin.Row + earlier.Row > 0
+            && earlierOrigin.Column + earlier.Column is >= 1 and <= SheetGeometry.MaxColumns
+            && !string.Equals(lowerOwner ?? upperOwner, earlierOrigin.Sheet, StringComparison.OrdinalIgnoreCase);
+        var recipientDate = date1904 && calcProducer && (IsSameRowDateNeighbor(relativeBound) || foreignGroup || earlierForeignDate);
         var defaultForeignRecipientDate = !date1904 && defaultDate && foreignGroup;
         var foreignRecipientTime = trackForeignTime && foreignGroup;
-        if (date1904 && calcProducer && relativeBound is LocalValidationOperand
+        if (date1904 && calcProducer && !earlierForeignDate && relativeBound is LocalValidationOperand
             { Offset: { FixedRow: false, FixedColumn: false, Row: not 0 } })
         {
             hasUntrackedDateIntervalRowOffset = true;

@@ -2150,6 +2150,50 @@ public sealed class TemporalValidationTests
     }
 
     [Theory]
+    [InlineData(".B5", "Other", false, false, "between", false, true)]
+    [InlineData(".F4", "Other", false, true, "not-between", false, true)]
+    [InlineData(".D3", "Other", true, false, "between", false, true)]
+    [InlineData(".B5", "Other", true, true, "not-between", false, true)]
+    [InlineData(".C5", "Entry", false, false, "between", false, false)]
+    [InlineData(".F7", "Other", false, false, "not-between", false, false)]
+    [InlineData(".B5", "Other", true, false, "between", true, false)]
+    public async Task Native1904EarlierForeignBoundsTrackBothRecipientAxes(
+        string relativeRef, string fixedOwner, bool grouped, bool relativeFirst, string operation, bool otherInterval, bool tracked)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        const string other = """<table:table table:name="Other"><table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table>""";
+        var first = relativeFirst ? relativeRef : $"${fixedOwner}.$B$1";
+        var second = relativeFirst ? $"${fixedOwner}.$B$1" : relativeRef;
+        var prefix = """<table:table-row table:number-rows-repeated="5"><table:table-cell/></table:table-row>""";
+        var rows = prefix + BoundCell("Earlier", false);
+        if (grouped) { rows += BoundCell("Earlier", false); }
+        var rule = Rule("Earlier", "date", $"-is-{operation}([{first}],[{second}])", "false", "Entry.D6");
+        var controls = otherInterval
+            ? Rule("Below", "date", "-is-between([.B11],[$Other.$B$1])", "true", "Entry.D10") : "";
+        using var input = SpreadsheetStyleTests.Package("", "", epoch + "<table:content-validations>" + rule + controls
+            + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows) + other);
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var validation = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation"));
+        Assert.Equal(grouped ? "D6:D7" : "D6", (string?)validation.Attribute("sqref"));
+        Assert.Equal("date", (string?)validation.Attribute("type"));
+        var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(ns + "definedName")
+            .Where(name => (string?)name.Attribute("name") is { } identifier && identifier.StartsWith("_OO.E", StringComparison.Ordinal))
+            .ToDictionary(name => (string)name.Attribute("name")!, name => name.Value, StringComparer.Ordinal);
+        if (!tracked) { Assert.Empty(names); return; }
+        Assert.Equal(9, names.Count);
+        Assert.Equal($"'Entry'!${relativeRef[1]}${relativeRef[2..]}", names["_OO.EB1"]);
+        Assert.StartsWith("ROW(_OO.EB1)-", names["_OO.EDR1"], StringComparison.Ordinal);
+        Assert.StartsWith("COLUMN(_OO.EB1)-", names["_OO.EDC1"], StringComparison.Ordinal);
+        Assert.Contains("MIN(IFERROR(0+INDIRECT(_OO.EA1,0),0),IFERROR(0+_OO.EF1,0))",
+            validation.Element(ns + "formula1")?.Value, StringComparison.Ordinal);
+        Assert.Contains("MAX(IFERROR(0+INDIRECT(_OO.EA1,0),0),IFERROR(0+_OO.EF1,0))",
+            validation.Element(ns + "formula2")?.Value, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task Native1904MixedDateSingletonKeepsLegacyMappingWithAnEarlierRowDeclaration(bool bindEarlierRow)

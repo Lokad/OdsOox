@@ -111,6 +111,7 @@ internal sealed partial class SpreadsheetValidations
     private int defaultAdjacentRecipientDateCount;
     private int defaultSingletonRecipientDateCount;
     private int wide1904SingletonRecipientDateCount;
+    private int earlierRowRecipientDateCount;
     private int singletonRecipientDateCount;
     private int foreignRecipientTimeCount;
     private int wideForeignRecipientTimeCount;
@@ -415,7 +416,9 @@ internal sealed partial class SpreadsheetValidations
             || !string.Equals(origin.Sheet, sheet, StringComparison.OrdinalIgnoreCase)) { return null; }
 
         var local = condition.First as LocalValidationOperand ?? condition.Second as LocalValidationOperand;
-        if (local is not { Offset: { FixedRow: false, FixedColumn: false, Row: 0, Column: not 0 } }) { return null; }
+        if (local is not { Offset: { FixedRow: false, FixedColumn: false } }) { return null; }
+        var earlierDate = date && formulas.Date1904 && local.Offset.Row < 0;
+        if (!earlierDate && (local.Offset.Row != 0 || local.Offset.Column == 0)) { return null; }
         var boundColumn = origin.Column + local.Offset.Column;
         if (boundColumn < 1 || boundColumn > SheetGeometry.MaxColumns) { return null; }
 
@@ -426,22 +429,23 @@ internal sealed partial class SpreadsheetValidations
 
         var grouped = binding.FirstRow != binding.LastRow;
         var adjacent = local.Offset.Column is -1 or 1;
-        var nativeNeighbor = date && adjacent && formulas.Date1904;
+        var nativeNeighbor = date && !earlierDate && adjacent && formulas.Date1904;
         if (!grouped && (time || !formulas.Date1904 && hasUntrackedDefaultDateInterval)) { return null; }
         // Calc can rebase an earlier-row interval differently after a copy
         // when live singleton rules are added to the same workbook.
-        if (!grouped && hasUntrackedDateIntervalRowOffset
+        if ((!grouped || earlierDate) && hasUntrackedDateIntervalRowOffset
             || !adjacent && binding.Rule.AllowEmpty) { return null; }
 
         // Keep separate name sequences so adding a new shape preserves existing validation formulas.
         var defaultSingleton = date && !grouped && !formulas.Date1904;
-        ref var count = ref (time ? ref (wide ? ref wideForeignRecipientTimeCount : ref foreignRecipientTimeCount)
+        ref var count = ref (earlierDate ? ref earlierRowRecipientDateCount
+            : ref (time ? ref (wide ? ref wideForeignRecipientTimeCount : ref foreignRecipientTimeCount)
             : ref (defaultSingleton ? ref defaultSingletonRecipientDateCount
                 : ref (!adjacent ? ref (grouped ? ref wideRecipientDateCount : ref wide1904SingletonRecipientDateCount)
                     : ref (!nativeNeighbor ? ref defaultAdjacentRecipientDateCount
-                        : ref (grouped ? ref groupedRecipientDateCount : ref singletonRecipientDateCount)))));
+                        : ref (grouped ? ref groupedRecipientDateCount : ref singletonRecipientDateCount))))));
         var id = (count + 1).ToString(CultureInfo.InvariantCulture);
-        var names = time ? (wide ? "_OO.J" : "_OO.H") : defaultSingleton ? "_OO.K"
+        var names = earlierDate ? "_OO.E" : time ? (wide ? "_OO.J" : "_OO.H") : defaultSingleton ? "_OO.K"
             : !adjacent ? (grouped ? "_OO.W" : "_OO.L") : !nativeNeighbor ? "_OO.V" : grouped ? "_OO.M" : "_OO.S";
         var target = names + "B" + id;
         var rowDelta = names + "DR" + id;
@@ -449,7 +453,8 @@ internal sealed partial class SpreadsheetValidations
         var guardLength = CurrentValidationCell.Length + blankBound.Length
             + (grouped ? "IF(ISBLANK(INDEX(,1,1)),,)".Length : "IF(ISBLANK(),,)".Length);
         var sheetPrefix = OpenFormula.QuoteSheet(origin.Sheet) + "!";
-        var destination = sheetPrefix + "$" + XlsxWriter.ColumnName(boundColumn) + "$" + origin.Row.ToString(CultureInfo.InvariantCulture);
+        var destination = sheetPrefix + "$" + XlsxWriter.ColumnName(boundColumn) + "$"
+            + (origin.Row + local.Offset.Row).ToString(CultureInfo.InvariantCulture);
         var anchors = new List<ValidationGeometryName>(nativeNeighbor ? 7 : 9) { new(target, destination) };
         string relative;
         (string Lower, string Upper)? sorted = null;
