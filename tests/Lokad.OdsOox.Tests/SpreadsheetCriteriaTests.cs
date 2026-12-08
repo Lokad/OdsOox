@@ -2404,6 +2404,51 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("MINIFS", true, "C4", true)]
+    [InlineData("MAXIFS", false, "C4", true)]
+    [InlineData("MINIFS", true, "C5", false)]
+    public async Task CalcLocalizedTextExtremaKeepSeparateValueArea(string function, bool parsedFirst, string end, bool editable)
+    {
+        const string parsed = """['Amount keys'.A2:.C4];NUMBERVALUE(T(['Inputs'.B2]);".";"'")""";
+        const string ordered = """['Order keys'.A2:.C4];">="&N(['Inputs'.D2])""";
+        var criteria = parsedFirst ? $"{parsed};{ordered}" : $"{ordered};{parsed}";
+        var source = $"of:=COM.MICROSOFT.{function}(['Values'.A2:.{end}];{criteria})";
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(source, "float", "-4"), "",
+            "Values", "Amount keys", "Order keys", "Inputs");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("-4", cell.Element(S + "v")?.Value);
+        if (!editable)
+        {
+            Assert.Null(cell.Element(S + "f"));
+            Assert.Contains("identical row and column counts", Assert.Single(sink.Diagnostics).Message);
+            return;
+        }
+
+        Assert.Contains($"XLSX {function} retains its parsed localized text criterion", Assert.Single(sink.Diagnostics).Message);
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal("A1", (string?)formula.Attribute("ref"));
+        Assert.Contains($"_xlfn.{function}(", formula.Value);
+        Assert.Contains("_xlfn.NUMBERVALUE(T(", formula.Value);
+        Assert.Contains("_xlfn.MAP(", formula.Value);
+        Assert.Contains("MATCH(1,--ISERROR(", formula.Value);
+        const string valueReference = "'Values'!A2:C4";
+        Assert.Contains(valueReference, formula.Value);
+        Assert.Equal(formula.Value.IndexOf(valueReference, StringComparison.Ordinal),
+            formula.Value.LastIndexOf(valueReference, StringComparison.Ordinal));
+        Assert.InRange(formula.Value.Length, 1, 8192);
+    }
+
+    [Theory]
     [InlineData("""COUNTIFS([.A2:.C2];N([.H2]);[.A3:.C3];">="&N([.H3]))""", "COLUMNS")]
     [InlineData("""COUNTIFS([.A4:.C5];"<"&N([.H3]);[.A2:.C3];N([.H2]))""", "ROWS")]
     [InlineData("""COUNTIFS([.$A$10002:.$C$10003];N([.$H$10002]);[.$A$10004:.$C$10005];"<="&N([.$H$10003]))""", "ROWS")]
