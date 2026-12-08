@@ -1565,11 +1565,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
         var independentAreaLineFixedMinor = worksheetAreaLine && HasIndependentAreaLineFixedMinor(yAxis?.Style, secondaryYAxis?.Style);
         var independentAreaLinePositiveFloor = worksheetAreaLine && HasIndependentAreaLinePositiveFloor(yAxis?.Style, secondaryYAxis?.Style);
+        var independentAreaLineSigned = worksheetAreaLine && HasSignedAreaLineCategoryAxis()
+            && HasIndependentAreaLineSignedScales(yAxis?.Style, secondaryYAxis?.Style);
         var qualifiedWorksheetAreaLine = worksheetAreaLine && lineSeriesStart is { } firstWorksheetLine
             && SupportsAreaLineSeriesLayout(firstWorksheetLine) && HasAreaLineBindings()
             && (!(independentAreaLineFixedMinor || independentAreaLinePositiveFloor) || HasZeroAreaLineCrossing(xAxis?.Style));
         var qualifiedIndependentAreaLineLegend = qualifiedWorksheetAreaLine && grouping == ChartGrouping.Standard && secondarySeriesStart == 1
-            && (independentAreaLineFixedMinor || independentAreaLinePositiveFloor
+            && (independentAreaLineFixedMinor || independentAreaLinePositiveFloor || independentAreaLineSigned
                 || (HasFixedAreaLineValueScale(yAxis?.Style) || SupportsAutomaticAreaLineValueScale(yAxis?.Style))
                     && (HasFixedAreaLineValueScale(secondaryYAxis?.Style) || SupportsAutomaticAreaLineValueScale(secondaryYAxis?.Style)))
             && HasZeroAreaLineCrossing(xAxis?.Style) && HasZeroAreaLineCrossing(yAxis?.Style)
@@ -1660,7 +1662,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             context.Unsupported(grouping == ChartGrouping.Stacked
                 ? "A stacked area and line chart requires automatic layout, two or three stacked areas followed by one straight line, shared worksheet text categories and an automatic shared value axis, zero display for blanks, and no series annotations. Automatic right or wide bottom legends need uniform font size and either no fill or outline or a solid fill and opaque solid outline. The chart is omitted."
-                : "An area and line chart requires automatic layout, one overlapping area followed by straight lines, equally sized worksheet ranges with shared text categories, zero display for blanks, and no series annotations. Multiple lines require one shared automatic value axis. For one line, independent value axes can be automatic or have fixed bounds. Fixed axes require explicit major spacing unless both have positive lower bounds and no minor divisors. Positive lower bounds require explicitly enabled labels on both axes and the standard crossings. A shared automatic value axis supports a plain automatic right or wide bottom legend. Qualified independent axes also support solid fill with an opaque solid outline in these docks. The chart is omitted.");
+                : "An area and line chart requires automatic layout, one overlapping area followed by straight lines, equally sized worksheet ranges with shared text categories, zero display for blanks, and no series annotations. Multiple lines require one shared automatic value axis. For one line, independent value axes can be automatic or have fixed bounds. Fixed axes require explicit major spacing unless both have positive lower bounds and no minor divisors. Positive lower bounds and paired scales spanning zero require explicitly enabled value-axis labels and the standard crossings. Paired scales spanning zero also require explicitly enabled category labels. A shared automatic value axis supports a plain automatic right or wide bottom legend. Qualified independent axes also support solid fill with an opaque solid outline in these docks. The chart is omitted.");
             return null;
         }
         if (bubble && xAxis?.CategoriesSeen == true)
@@ -1763,9 +1765,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             context.Unsupported("A chart minor interval divisor is replaced by the equivalent fixed minor spacing. Changing the major spacing in the target can change the original minor-to-major ratio.");
         }
-        if (positiveFloorLocalAreaLine || (independentAreaLinePositiveFloor || independentAreaLineFixedMinor) && yAxis?.Style?.Scale.Minimum > 0)
+        if (positiveFloorLocalAreaLine || independentAreaLineSigned || (independentAreaLinePositiveFloor || independentAreaLineFixedMinor) && yAxis?.Style?.Scale.Minimum > 0)
         {
-            // Calc expresses its zero-crossing mode as ODF axis-position="0", even when zero is outside the visible range.
+            // Calc expresses its zero-crossing mode as ODF axis-position="0", including outside the visible range.
             primaryX = primaryX with { Crossing = NormalizeZeroCrossing(primaryX.Crossing) };
             primaryY = primaryY with { Crossing = NormalizeZeroCrossing(primaryY.Crossing) };
         }
@@ -1871,6 +1873,19 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         static bool SupportsFloorCompanion(ChartStyle style) =>
             HasFixedAreaLineValueScale(style) || SupportsAutomaticAreaLineValueScale(style);
 
+        bool HasSignedAreaLineCategoryAxis() => xAxis?.Style is { ShowLabels: true } && HasZeroAreaLineCrossing(xAxis.Style);
+
+        static bool HasIndependentAreaLineSignedScales(ChartStyle? primary, ChartStyle? secondary) =>
+            HasSignedAreaLineValueScale(primary) && HasSignedAreaLineValueScale(secondary)
+            && HasZeroAreaLineCrossing(primary) && secondary?.Crossing.Kind == ChartCrossingKind.Maximum;
+
+        static bool HasSignedAreaLineValueScale(ChartStyle? style) => style is
+        {
+            Scale: { Logarithmic: false, Minimum: < 0, Maximum: > 0 },
+            Ticks: { MajorInterval: > 0, MinorDivisor: null },
+            Visible: not false, ShowLabels: true, Reversed: not true
+        };
+
         static bool HasIndependentAreaLineFixedMinor(ChartStyle? primary, ChartStyle? secondary) =>
             secondary is { Crossing.Kind: ChartCrossingKind.Maximum }
             && HasZeroAreaLineCrossing(primary)
@@ -1895,7 +1910,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if (HasFixedAreaLineValueScale(primary) && HasFixedAreaLineValueScale(secondary)
                 || HasIndependentAreaLineFixedMinor(primary, secondary)
                     && (primary?.Scale.Minimum is not > 0 || HasZeroAreaLineCrossing(xAxis?.Style))
-                || HasIndependentAreaLinePositiveFloor(primary, secondary) && HasZeroAreaLineCrossing(xAxis?.Style))
+                || HasIndependentAreaLinePositiveFloor(primary, secondary) && HasZeroAreaLineCrossing(xAxis?.Style)
+                || HasIndependentAreaLineSignedScales(primary, secondary) && HasSignedAreaLineCategoryAxis())
             { return true; }
             return SupportsAutomaticOrFixedAreaLineValueScale(primary) && SupportsAutomaticOrFixedAreaLineValueScale(secondary)
                 && primary?.Crossing is null or { Kind: ChartCrossingKind.Automatic } or { Kind: ChartCrossingKind.Value, Value: 0 }
