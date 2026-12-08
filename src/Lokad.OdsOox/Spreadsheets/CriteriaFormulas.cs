@@ -1339,7 +1339,7 @@ internal sealed partial class OpenFormula
         if (TryNumericLiteral(argument, out _)) { return new(TokenText(argument), null, false, CriteriaPresence.None); }
         if (!allowQuoted) { return null; }
         var (start, end) = Unwrap(argument);
-        if (end == start + 1 && call.ExplicitDecimalCriterionOpening == start)
+        if (end == start + 1 && call.ExplicitDecimalCriterion is { Opening: var opening } && opening == start)
         { return new(tokens[start].Text, null, true, CriteriaPresence.None); }
         if (end != start + 1 || tokens[start].Text is not { Length: >= 3 } token
             || token[0] != '"' || token[^1] != '"')
@@ -1415,8 +1415,9 @@ internal sealed partial class OpenFormula
         var compactReferenceChecks = compactTextNumeric && typedText is { Bounds: var textBounds } && IsSingleCell(textBounds);
         // Use the short invalid number to retain Calc's Err:502 alongside
         // Excel's #VALUE! even when deletion selects the other branch.
-        var shapeError = compactTextNumeric ? """VALUE("x")""" : """VALUE("range size")""";
-        var guardFalse = compactTextNumeric ? "0" : "FALSE()";
+        var groupedDecimal = literal.Criterion.ExplicitDecimal && call.ExplicitDecimalCriterion is { Grouped: true };
+        var shapeError = compactTextNumeric || groupedDecimal ? """VALUE("x")""" : """VALUE("range size")""";
+        var guardFalse = compactTextNumeric || groupedDecimal ? "0" : "FALSE()";
         var criteriaAligned = SameCriteriaAreaExtents(firstArea, secondArea) && SameCriteriaAreaExtents(firstArea, thirdArea);
         var checkCriteriaBeforeValues = valueArea is { } valueBounds
             && (literal.Criterion.Quoted is not null || hasPresence || typedText is not null
@@ -1535,7 +1536,8 @@ internal sealed partial class OpenFormula
             var overLimit = $"IFERROR(ROWS({firstRange})*COLUMNS({firstRange})>{Dimension(SheetGeometry.MaxRows)},{guardFalse})";
             native = $$"""IF({{overLimit}},{{shapeError}},{{native}})""";
         }
-        var calc = $"IFERROR(AND({CalcRegexAvailable},ISREF({first.Reference}){valueReference}),{guardFalse})";
+        var nativeReferences = $"AND({CalcRegexAvailable},ISREF({first.Reference}){valueReference})";
+        var calc = groupedDecimal ? nativeReferences : $"IFERROR({nativeReferences},{guardFalse})";
         // When the literal is last, Calc's XLSX native call can give its
         // missing range priority over the last dynamic threshold's error.
         var combined = $"IF({calc},{native},{excel})";
@@ -1624,11 +1626,11 @@ internal sealed partial class OpenFormula
 
         string GuardReference(string test, string value)
         {
-            if (!compactTextNumeric) { return GuardCriteriaReference(test, value); }
+            if (!compactTextNumeric && !groupedDecimal) { return GuardCriteriaReference(test, value); }
 
             // These predicates contain only scalar ISREF tests. Even a deleted
-            // reference yields false, so this path needs no extra error wrapper.
-            var predicate = compactReferenceChecks ? test : $"IFERROR({test},0)";
+            // reference yields false, so compact checks need no extra error wrapper.
+            var predicate = compactReferenceChecks || groupedDecimal ? test : $"IFERROR({test},0)";
             return $"IF({predicate},{value},{ReferenceErrorFormula})";
         }
     }

@@ -394,7 +394,13 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         """COUNTIFS('Left keys'!D5:F7,">="&N('Order limits'!H2),'Right keys'!B9:D10,_xlfn.NUMBERVALUE("1,5",",","."))""", "COLUMNS(")]
     [InlineData("""SUMIFS(['Values'.G5:.I7];['Right keys'.B9:.D11];NUMBERVALUE("-01.50";".";",");['Left keys'.D5:.F7];"<"&N(['Order limits'.H2]))""",
         """SUMIFS('Values'!G5:I7,'Right keys'!B9:D11,_xlfn.NUMBERVALUE("-01.50",".",","),'Left keys'!D5:F7,"<"&N('Order limits'!H2))""", "_xlfn.REDUCE(")]
-    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE("1.234,5";",";"."))""", null, null)]
+    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE("1.234,5";",";"."))""",
+        """COUNTIFS('Left keys'!D5:F7,">="&N('Order limits'!H2),'Right keys'!B9:D11,_xlfn.NUMBERVALUE("1.234,5",",","."))""", "COLUMNS(")]
+    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE("1.234";",";"."))""",
+        """COUNTIFS('Left keys'!D5:F7,">="&N('Order limits'!H2),'Right keys'!B9:D11,_xlfn.NUMBERVALUE("1.234",",","."))""", "COLUMNS(")]
+    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE("12.34,5";",";"."))""", null, null)]
+    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE("1.234,5.0";",";"."))""", null, null)]
+    [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE("1.234.,5";",";"."))""", null, null)]
     [InlineData("""COUNTIFS(['Left keys'.D5:.F7];">="&N(['Order limits'.H2]);['Right keys'.B9:.D11];NUMBERVALUE([.A8];",";"."))""", null, null)]
     public async Task CalcKeepsOrderedThresholdAndLiteralLiveAcrossAlignedAreas(string source, string? native, string? reducer)
     {
@@ -979,6 +985,9 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("COUNTIFS", null, 2, "D11", "\"100%\"", false, "SUM(_xlfn.MAP(")]
     [InlineData("COUNTIFS", null, 2, "D11", "\"0000000000000033%\"", false, null)]
     [InlineData("AVERAGEIFS", "G5:.I7", 1, "D11", "NUMBERVALUE(\"0,125\";\",\";\".\")", false, "_xlfn.REDUCE(")]
+    [InlineData("SUMIFS", "G5:.I7", 1, "D11", "NUMBERVALUE(\"-001,234.50\";\".\";\",\")", false, "_xlfn.REDUCE(")]
+    [InlineData("AVERAGEIFS", "G5:.I7", 2, "C11", "NUMBERVALUE(\"123,456,789,012.345\";\".\";\",\")", false, "_xlfn.REDUCE(")]
+    [InlineData("COUNTIFS", null, 2, "D11", "NUMBERVALUE(\"123,456,789,012.3456\";\".\";\",\")", false, null)]
     [InlineData("COUNTIFS", null, 2, "D11", "NUMBERVALUE(\"1,5\";\",\";\",\")", false, null)]
     [InlineData("COUNTIFS", null, 2, "D11", "NUMBERVALUE(\"123456789012345,6\";\",\";\".\")", false, null)]
     public async Task CalcKeepsTwoOrderedThresholdsAndOneNumericLiteralLiveAcrossAlignedAreas(

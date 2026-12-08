@@ -78,14 +78,9 @@ internal sealed partial class OpenFormula
         { return null; }
 
         var content = text.AsSpan(1, text.Length - 2);
-        if (content[0] is '+' or '-') { content = content[1..]; }
-        var split = content.IndexOf(separator[1]);
-        if (content.Length > 16 || split <= 0 || split == content.Length - 1
-            || content[..split].IndexOfAnyExceptInRange('0', '9') >= 0
-            || content[(split + 1)..].IndexOfAnyExceptInRange('0', '9') >= 0)
-        { return null; }
+        if (!IsBoundedExplicitDecimal(content, separator[1], grouping[1])) { return null; }
 
-        consumer.ExplicitDecimalCriterionOpening = call.Opening;
+        consumer.ExplicitDecimalCriterion = (call.Opening, content.Contains(grouping[1]));
         return FutureCall(call.Name, [text, separator, grouping]);
 
         string? LiteralToken((int Start, int End) argument)
@@ -94,6 +89,38 @@ internal sealed partial class OpenFormula
             return end == start + 1 && tokens[start].Text is { Length: >= 2 } token
                 && token[0] == '"' && token[^1] == '"' ? token : null;
         }
+    }
+
+    private static bool IsBoundedExplicitDecimal(ReadOnlySpan<char> text, char decimalPoint, char group)
+    {
+        const int maxDigits = 15;
+        if (text[0] is '+' or '-') { text = text[1..]; }
+        // Fifteen digits can carry at most four grouping separators and one decimal point.
+        if (text.IsEmpty || text.Length > maxDigits + (maxDigits - 1) / 3 + 1) { return false; }
+        var point = text.IndexOf(decimalPoint);
+        var whole = point < 0 ? text : text[..point];
+        var fraction = point < 0 ? default : text[(point + 1)..];
+        if (whole.IsEmpty || point >= 0 && (fraction.IsEmpty || fraction.IndexOfAnyExceptInRange('0', '9') >= 0))
+        { return false; }
+
+        var firstGroup = whole.IndexOf(group);
+        var digits = whole.Length + fraction.Length;
+        if (firstGroup < 0)
+        {
+            return point >= 0 && digits <= maxDigits && whole.IndexOfAnyExceptInRange('0', '9') < 0;
+        }
+        if (firstGroup is < 1 or > 3 || whole[..firstGroup].IndexOfAnyExceptInRange('0', '9') >= 0)
+        { return false; }
+
+        // Restrict grouping to explicit three-digit groups before the decimal point.
+        var remaining = whole[(firstGroup + 1)..];
+        foreach (var range in remaining.Split(group))
+        {
+            var part = remaining[range];
+            if (part.Length != 3 || part.IndexOfAnyExceptInRange('0', '9') >= 0) { return false; }
+            digits--;
+        }
+        return digits <= maxDigits;
     }
 
     private static string BindUpperNumberValue(LetScope scope, string canonical)

@@ -1146,9 +1146,12 @@ With one or two ordered thresholds, quoted integers or percentages allow signs, 
 and up to 15 ASCII digits, with a trailing `%` for percentages. Numbers and logicals compare
 numerically. Text matches the authored spelling in all whole-cell modes. Other quoted numeric
 spellings use caches. Direct `NUMBERVALUE` compares numerically with distinct literal `.` and `,`
-separators and an ungrouped signed decimal of up to 15 ASCII digits. With a numeric or qualified
+separators and a signed decimal of up to 15 ASCII digits. Grouped integers and decimals
+use three-digit groups after the leading one to three digits. With a numeric or qualified
 quoted literal and one or two ordered thresholds, unequal bounded direct multi-cell areas recover
 when they align, including wildcard edits and sheet renames in Excel.
+Excel can narrow a partially deleted row reference that Calc retains. Excel returns
+`#VALUE!` when the remaining ranges have different dimensions.
 
 Live Calc reductions skip blanks and text and count logicals as 1/0. Separate value
 areas propagate the first selected error in column order, even after shrinking to a row.
