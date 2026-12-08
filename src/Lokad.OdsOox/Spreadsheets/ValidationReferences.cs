@@ -436,7 +436,8 @@ internal sealed partial class SpreadsheetValidations
         if (singletonTime && (!adjacent || hasUntrackedMixedTimeInterval)
             || date && !grouped && !formulas.Date1904 && hasUntrackedDefaultDateInterval) { return null; }
         // Calc can rebase a legacy 1904 DATE interval after a copy when live singleton rules coexist.
-        if ((!grouped || earlierDate) && hasUntrackedDateIntervalRowOffset
+        if ((!grouped || earlierDate)
+                && (singletonTime ? hasPossiblyBoundUntrackedDateIntervalRowOffset : hasUntrackedDateIntervalRowOffset)
             || !adjacent && binding.Rule.AllowEmpty) { return null; }
 
         // Keep separate name sequences so adding a new shape preserves existing validation formulas.

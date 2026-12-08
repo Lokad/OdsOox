@@ -2,7 +2,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext context) : IDisposable
+internal sealed class SpreadsheetFilters(bool calcProducer, IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private const string Office = OdfPackage.Office;
     private const string Table = OdfPackage.Table;
@@ -14,12 +14,18 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
     private readonly HashSet<string> targets = new(StringComparer.Ordinal);
     private readonly HashSet<string> matched = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<HiddenRows>> hiddenRows = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string>? unusedDateValidationNames;
+    private IMemoryReservation? dateValidationNamesReservation;
     private IMemoryReservation? retained;
     private long characters;
     private long criteria;
     private long hiddenSpans;
+    private bool dateValidationScanComplete;
     public bool MayUseContentFontFaces { get; private set; }
     public bool CanPreserveDate1904 { get; private set; }
+
+    public bool IsUnusedDateValidation(string name)
+        => dateValidationScanComplete && unusedDateValidationNames?.Contains(name) == true;
 
     public async Task ReadAsync(OdfPackage package, LookupRangeNames lookupNames, SheetNames sheets,
         ShapeTabIntervals tabIntervals, ShapeUnderlinePlan underlines, ShapeDecorations decorations, NoteStartMarkers noteMarkers)
@@ -34,6 +40,8 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
         var temporalRules = false;
         var temporalNamesDone = false;
         var date1904Done = package.HasUnreadCharts;
+        var dateValidationDeclarationsSeen = false;
+        var readingDateValidationDeclarations = false;
         xml.ObserveElementsUntil(reader =>
         {
             if (!decorationsDone) { decorationsDone = decorations.Observe(reader); }
@@ -45,7 +53,11 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
                 if (underlines.WaitingForFrameText) { xml.ObserveNextText(underlines.RecordFrameText); }
             }
             if (!temporalNamesDone) { temporalNamesDone = ObserveTemporalNames(reader, sheets, ref temporalRules); }
-            if (!date1904Done) { date1904Done = ObserveDate1904(reader); }
+            if (!date1904Done)
+            {
+                date1904Done = ObserveDate1904(reader);
+                if (calcProducer && CanPreserveDate1904) { ObserveDateValidationUse(reader, readingDateValidationDeclarations); }
+            }
             return (MayUseContentFontFaces || ObserveFontFaceUse(reader)) && tabIntervalsDone && underlinesDone
                 && decorationsDone && noteMarkersDone && temporalNamesDone && date1904Done;
         });
@@ -62,6 +74,14 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
             else if (r.Depth == 1 && xml.Is(Office, "body") || r.Depth == 2 && xml.Is(Office, "spreadsheet")) { }
             else if (r.Depth == 3 && xml.Is(Table, "table")) { await ReadSheetPlanAsync(xml, lookupNames).ConfigureAwait(false); }
             else if (r.Depth == 3 && xml.Is(Table, "named-expressions")) { await lookupNames.ReadAsync(xml, null).ConfigureAwait(false); }
+            else if (calcProducer && CanPreserveDate1904 && !dateValidationDeclarationsSeen
+                && r.Depth == 3 && xml.Is(Table, "content-validations"))
+            {
+                dateValidationDeclarationsSeen = true;
+                readingDateValidationDeclarations = true;
+                await xml.SkipElementAsync().ConfigureAwait(false);
+                readingDateValidationDeclarations = false;
+            }
             else if (r.Depth == 3 && xml.Is(Table, "database-ranges"))
             {
                 if (++collections != 1) { context.Invalid("The database-range collection is duplicated."); }
@@ -79,7 +99,38 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
         }
         lookupNames.ResolveDependencies();
         RetainAmbiguousRows();
+        // A still-viable 1904 plan keeps the element observer active through EOF.
+        dateValidationScanComplete = calcProducer && CanPreserveDate1904 && !date1904Done;
+        if (!dateValidationScanComplete || unusedDateValidationNames is { Count: 0 }) { ReleaseDateValidationNames(); }
         context.Sheet = null;
+    }
+
+    public void ReleaseDateValidationNames()
+    {
+        unusedDateValidationNames = null;
+        dateValidationNamesReservation?.Dispose();
+        dateValidationNamesReservation = null;
+    }
+
+    private void ObserveDateValidationUse(XmlReader reader, bool inDeclarations)
+    {
+        if (reader.NamespaceURI != Table) { return; }
+        if (inDeclarations && reader.Depth == 4 && reader.LocalName == "content-validation"
+            && reader.GetAttribute("condition", Table)?.Contains("cell-content-is-date()", StringComparison.Ordinal) == true
+            && reader.GetAttribute("name", Table) is { } name && unusedDateValidationNames?.Contains(name) != true)
+        {
+            // Retain admission after removal because the set keeps its capacity.
+            var bytes = checked((dateValidationNamesReservation?.Bytes ?? 256) + 128 + name.Length * 2L);
+            if (dateValidationNamesReservation is null) { dateValidationNamesReservation = context.Reserve(budget, bytes); }
+            else { context.Grow(dateValidationNamesReservation, bytes); }
+            (unusedDateValidationNames ??= new(StringComparer.Ordinal)).Add(name);
+        }
+        else if (unusedDateValidationNames is { Count: > 0 }
+            && reader.LocalName is "table-cell" or "covered-table-cell"
+            && reader.GetAttribute("content-validation-name", Table) is { } used)
+        {
+            unusedDateValidationNames.Remove(used);
+        }
     }
 
     private bool ObserveDate1904(XmlReader reader)
@@ -422,7 +473,11 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
         else { context.Grow(retained, bytes); }
     }
 
-    public void Dispose() => retained?.Dispose();
+    public void Dispose()
+    {
+        ReleaseDateValidationNames();
+        retained?.Dispose();
+    }
 
     private readonly record struct HiddenRows(int First, int Last, bool Filtered);
 }

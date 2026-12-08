@@ -2568,22 +2568,46 @@ public sealed class TemporalValidationTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public async Task CalcAdjacentTimeSingletonTracksDefaultCalendarBoundsBesideLegacyDateDeclarations(
+    public Task CalcAdjacentTimeSingletonTracksDefaultCalendarBoundsBesideLegacyDateDeclarations(
         bool date1904, bool bindDates)
+        => AssertCalcAdjacentTimeSingletonBounds(date1904, bindDates, null);
+
+    [Theory]
+    [InlineData("covered")]
+    [InlineData("repeated")]
+    public Task Calc1904AdjacentTimeSingletonHoldsForLegacyDateBoundOnALaterSheet(string laterDateBinding)
+        => AssertCalcAdjacentTimeSingletonBounds(true, false, laterDateBinding);
+
+    private static async Task AssertCalcAdjacentTimeSingletonBounds(
+        bool date1904, bool bindDates, string? laterDateBinding)
     {
         const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
-        const string clock = """<table:table table:name="Clock"><table:table-row><table:table-cell/></table:table-row></table:table>""";
         const string prefix = """<table:table-row table:number-rows-repeated="4"><table:table-cell/></table:table-row>""";
         const string gap = """<table:table-row><table:table-cell/></table:table-row>""";
+        var clockRows = laterDateBinding switch
+        {
+            "covered" => """
+                <table:table-row><table:table-cell table:number-columns-spanned="2"/>
+                <table:covered-table-cell table:content-validation-name="OffsetDate"/></table:table-row>
+                """,
+            "repeated" => """
+                <table:table-row table:number-rows-repeated="2">
+                <table:table-cell table:number-columns-repeated="2" table:content-validation-name="OffsetDate"/>
+                </table:table-row>
+                """,
+            _ => gap
+        };
+        var clock = $"""<table:table table:name="Clock">{clockRows}</table:table>""";
         var first = Rule("Inside", "time", "-is-between([$Clock.$B$4],[.C5])", "false", "Entry.D5");
         var nearest = Rule("NearestDate", "date", "-is-not-between([$Clock.$B$7],[.E7])", "true", "Entry.D7");
         var offset = Rule("OffsetDate", "date", "-is-between([.F9],[$Clock.$B$8])", "true", "Entry.D8");
+        var unused = Rule("UnusedDate", "date", "-is-between([.F11],[$Clock.$B$9])", "true", "Entry.D9");
         var group = Rule("Group", "time", "-is-between([.C10],[$Clock.$B$4])", "false", "Entry.D10");
         var dates = bindDates ? BoundCell("NearestDate", false) + BoundCell("OffsetDate", false) : gap + gap;
         var rows = prefix + BoundCell("Inside", false) + gap + dates + gap
             + BoundCell("Group", false) + BoundCell("Group", false);
         using var source = SpreadsheetStyleTests.Package("", "", (date1904 ? epoch : "") + "<table:content-validations>"
-            + first + nearest + offset + group + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows) + clock);
+            + first + nearest + unused + offset + group + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows) + clock);
         MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         using var budget = new TrackingBudget(8 * 1024 * 1024);
@@ -2597,7 +2621,8 @@ public sealed class TemporalValidationTests
             rules.Select(rule => (string?)rule.Attribute("sqref")));
         Assert.Equal("time", (string?)rules[0].Attribute("type"));
         var singleton = rules[0].Element(ns + "formula1")!.Value;
-        if (date1904)
+        var tracked = !date1904 || !bindDates && laterDateBinding is null;
+        if (!tracked)
         {
             Assert.DoesNotContain("_OO.U", singleton, StringComparison.Ordinal);
         }
@@ -2605,6 +2630,13 @@ public sealed class TemporalValidationTests
         {
             Assert.Contains("MIN(IFERROR(0+INDIRECT(_OO.UA1,0),0),IFERROR(0+_OO.UF1,0))",
                 singleton, StringComparison.Ordinal);
+        }
+        if (laterDateBinding is not null)
+        {
+            var laterRules = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet2.xml").Descendants(ns + "dataValidation");
+            var laterRule = Assert.Single(laterRules);
+            Assert.Equal("date", (string?)laterRule.Attribute("type"));
+            Assert.Equal(laterDateBinding == "covered" ? "B1" : "A1:B2", (string?)laterRule.Attribute("sqref"));
         }
         Assert.Contains("MIN(IFERROR(0+INDIRECT(_OO.HA1,0),0),IFERROR(0+_OO.HF1,0))",
             rules[^1].Element(ns + "formula1")?.Value, StringComparison.Ordinal);
@@ -2625,9 +2657,11 @@ public sealed class TemporalValidationTests
         var named = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(ns + "definedName")
             .ToDictionary(name => (string)name.Attribute("name")!, name => name.Value, StringComparer.Ordinal);
         Assert.Equal("'Entry'!$C$10", named["_OO.HB1"]);
-        if (date1904)
+        if (!tracked)
         {
             Assert.DoesNotContain(named.Keys, name => name.StartsWith("_OO.U", StringComparison.Ordinal));
+            Assert.DoesNotContain(sink.Diagnostics, diagnostic => diagnostic.Cell == "D5"
+                && diagnostic.Message.Contains("stored error", StringComparison.Ordinal));
         }
         else
         {

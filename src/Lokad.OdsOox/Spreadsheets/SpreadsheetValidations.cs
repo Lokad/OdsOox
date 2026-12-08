@@ -37,7 +37,8 @@ internal sealed record ValidationRule(ValidationCondition? Condition, bool Allow
 
 // Definitions precede tables in ODF. Native references remain live; source cells
 // are not evaluated or snapshotted into replacement criteria or lists.
-internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formulas, SheetNames workbook, bool calcProducer, IMemoryBudget budget, ConversionContext context) : IDisposable
+internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formulas, SheetNames workbook, SpreadsheetFilters filters,
+    bool calcProducer, IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private const string Table = OdfPackage.Table;
     private const string Text = OdfPackage.Text;
@@ -45,6 +46,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
     private IMemoryReservation? reservation;
     private long characters;
     private bool hasUntrackedDateIntervalRowOffset;
+    private bool hasPossiblyBoundUntrackedDateIntervalRowOffset;
     private bool hasUntrackedMixedTimeInterval;
     private bool hasUnfixedDefaultDateInterval;
     private bool hasUntrackedDefaultDateInterval;
@@ -75,7 +77,11 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var depth = xml.Reader.Depth;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
-            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth)
+            {
+                filters.ReleaseDateValidationNames();
+                return;
+            }
             if (xml.Is(Table, "content-validation") && xml.Reader.Depth == depth + 1)
             { await ReadRuleAsync(xml).ConfigureAwait(false); }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
@@ -96,7 +102,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         using var scratch = context.Reserve(budget, checked(65536 + (name.Length + (long)(source?.Length ?? 0) + (basis?.Length ?? 0)) * 8));
         var allowEmpty = Boolean(reader.GetAttribute("allow-empty-cell", Table), true);
         var displayList = reader.GetAttribute("display-list", Table)?.Trim();
-        var condition = Compile(source, basis, reader, allowEmpty, displayList);
+        var condition = Compile(name, source, basis, reader, allowEmpty, displayList);
         var typedForeignVector = calcProducer && allowEmpty && displayList == "no" && !formulas.UsesR1C1StringReferences
             && IsDirectTypedListCondition(source);
         // Calc writes "no" for a hidden dropdown, including in its ODF 1.3 save.
@@ -174,7 +180,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         };
     }
 
-    private ValidationCondition? Compile(string? source, string? basis, XmlReader reader, bool allowEmpty, string? displayList)
+    private ValidationCondition? Compile(string name, string? source, string? basis, XmlReader reader, bool allowEmpty, string? displayList)
     {
         if (string.IsNullOrWhiteSpace(source)) { return new("none", "between", null, null); }
         var expression = source.AsSpan().Trim();
@@ -320,6 +326,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             { Offset: { FixedRow: false, FixedColumn: false, Row: not 0 } })
         {
             hasUntrackedDateIntervalRowOffset = true;
+            hasPossiblyBoundUntrackedDateIntervalRowOffset |= !filters.IsUnusedDateValidation(name);
         }
         var trackTemporal = type == "time" || type == "date" && formulas.DateCalendarSupported;
         var trackedDate1904 = date1904 && calcProducer && !formulas.UsesR1C1StringReferences
