@@ -1573,6 +1573,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && secondaryYAxis is null
             && yAxis?.Style is { ShowLabels: true } && HasZeroAreaLineCrossing(yAxis.Style)
             && xAxis?.Style?.Visible != false && xAxis?.Style?.Reversed != true && HasZeroAreaLineCrossing(xAxis?.Style);
+        var sharedAreaLineAutomaticMinorFifths = sharedAreaLine && series.Count == 2
+            && yAxis?.Gridlines.Minor is { Visible: not false } && HasAutomaticAreaLineMinorFifths(yAxis.Style);
         var sharedAreaLineFixedMinor = sharedAreaLine && yAxis?.Style is
             { Ticks: { MajorInterval: > 0, MinorDivisor: > 1, Minor: ChartTickMark.Outside } ticks } minorAxis
             && yAxis.Gridlines.Minor is not null
@@ -1581,7 +1583,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     && yAxis.Gridlines.Minor is { Visible: not false } && ticks.MajorInterval / ticks.MinorDivisor > 0);
         var sharedAreaLineSigned = sharedAreaLine && series.Count is 2 or 3
             && (HasSignedAreaLineValueScale(yAxis?.Style) || sharedAreaLineFixedMinor && yAxis?.Style?.Scale.Minimum < 0);
-        var sharedFixedAreaLine = sharedAreaLineSigned || sharedAreaLineFixedMinor
+        var sharedFixedAreaLine = sharedAreaLineSigned || sharedAreaLineFixedMinor || sharedAreaLineAutomaticMinorFifths
             || sharedAreaLine && series.Count == 2 && HasNonnegativeAreaLineValueScale(yAxis?.Style);
         var qualifiedWorksheetAreaLine = worksheetAreaLine && lineSeriesStart is { } firstWorksheetLine
             && SupportsAreaLineSeriesLayout(firstWorksheetLine) && HasAreaLineBindings()
@@ -1773,13 +1775,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         }
         var xFormat = numericX ? AxisFormat(xAxis?.Style, null) : dateCategoryFormat;
         var yFormat = circular ? null : AxisFormat(yAxis?.Style, grouping == ChartGrouping.PercentStacked ? "0%" : null);
-        var primaryX = BuildAxis(xAxis, numericX || dateCategoryFormat is not null, xFormat, false) with
+        var primaryX = BuildAxis(xAxis, numericX || dateCategoryFormat is not null, xFormat, false, false) with
         {
             IsDate = dateCategoryFormat is not null,
             NumberFormatSourceLinked = dateCategoryFormat is not null && xAxis?.Style?.LinkNumberFormat == true,
             DateIntervals = dateCategoryFormat is not null ? dateIntervals : null
         };
-        var primaryY = BuildAxis(yAxis, true, yFormat, false);
+        var primaryY = BuildAxis(yAxis, true, yFormat, false, sharedAreaLineAutomaticMinorFifths);
         if (independentAreaLineFixedMinor || sharedAreaLineFixedMinor
             || positiveFloorLocalAreaLine && yAxis?.Style?.Ticks.MinorDivisor is not null)
         {
@@ -1795,7 +1797,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         SecondaryChartAxis? alternate = null;
         if (secondarySeriesStart is { } first && secondaryYAxis is { } secondaryValue)
         {
-            alternate = new(BuildAxis(secondaryValue, true, AxisFormat(secondaryValue.Style, null), true), first);
+            alternate = new(BuildAxis(secondaryValue, true, AxisFormat(secondaryValue.Style, null), true, automaticAreaLineMinorFifths), first);
         }
         return new(kind.Value, categories, series, title, legend, primaryX, primaryY, holeSize, firstSliceAngle,
             grouping, new(horizontalBars, yAxis?.Style?.GapWidth, yAxis?.Style?.Overlap), includeHiddenCells, blankMode, retainedBytes)
@@ -1936,13 +1938,15 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && HasZeroAreaLineCrossing(xAxis.Style) && HasZeroAreaLineCrossing(primary)
             && primary is { Scale.Minimum: > 0, Ticks: { MinorDivisor: 2, Minor: ChartTickMark.Outside } }
             && SupportsAreaLineMinorScale(primary)
-            && secondary is
-            {
-                Crossing.Kind: ChartCrossingKind.Maximum,
-                Scale: { Logarithmic: false, Minimum: > 0, Maximum: not null } scale,
-                Ticks: { MajorInterval: null, MinorDivisor: 5, Minor: ChartTickMark.Outside },
-                ShowLabels: true, Visible: not false, Reversed: not true
-            } && scale.Minimum < scale.Maximum;
+            && secondary is { Crossing.Kind: ChartCrossingKind.Maximum }
+            && HasAutomaticAreaLineMinorFifths(secondary);
+
+        static bool HasAutomaticAreaLineMinorFifths(ChartStyle? style) => style is
+        {
+            Scale: { Logarithmic: false, Minimum: > 0, Maximum: not null } scale,
+            Ticks: { MajorInterval: null, MinorDivisor: 5, Minor: ChartTickMark.Outside },
+            ShowLabels: true, Visible: not false, Reversed: not true
+        } && scale.Minimum < scale.Maximum;
 
         static bool SupportsAreaLineMinorScale(ChartStyle? style) =>
             style is { ShowLabels: true } && (SupportsAutomaticAreaLineValueScale(style) || style is
@@ -2031,7 +2035,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 && value == Math.Truncate(value.Value);
         }
 
-        ChartAxis BuildAxis(ChartAxisSource? source, bool numeric, string? format, bool secondary)
+        ChartAxis BuildAxis(ChartAxisSource? source, bool numeric, string? format, bool secondary, bool automaticMinorFifths)
         {
             var style = source?.Style;
             var crossing = style?.Crossing ?? default;
@@ -2041,7 +2045,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 numeric ? style?.Scale ?? default : default, crossing)
             {
                 NumberFormat = format, Title = source?.Title, LabelText = style?.LabelText ?? default,
-                Ticks = AxisTicks(style, numeric, secondary && automaticAreaLineMinorFifths), Hidden = style?.Visible == false
+                Ticks = AxisTicks(style, numeric, automaticMinorFifths), Hidden = style?.Visible == false
             };
         }
 

@@ -1434,6 +1434,11 @@ Right and wide-bottom docks retain qualified legend paint. With two lines, outwa
 minor ticks and a visible minor grid retain the [initial minor interval](#axes-and-layout)
 with permission.
 
+With permission, one linked area and one straight line sharing a labeled positive floor
+keep outward minor ticks and the visible minor grid when the major is automatic and the
+minor divisor is five. The target uses automatic minor spacing and reports the omitted
+divisor. Calc and Excel used fifths in the tested bound edits and reopens.
+
 | Independent linked axes | Bounds, crossings and edit limits |
 | --- | --- |
 | Positive floors | Labeled fixed scales keep their crossings. Either major can be automatic if both floors are positive and neither axis has a divisor. Eligible labeled fixed scales keep [initial minor spacing](#axes-and-layout) with permission. A fixed left major with divisor two can accompany an automatic right major with divisor five if both have outward minor ticks. The right uses automatic minor spacing and reports the omitted divisor. |

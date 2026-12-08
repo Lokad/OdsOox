@@ -49,6 +49,10 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [InlineData("fixed-shared-positive-bottom-legend-auto-major", true)]
     [InlineData("fixed-shared-positive-auto-major-divisor", false)]
     [InlineData("fixed-shared-positive-active-auto-major-divisor", false)]
+    [InlineData("fixed-shared-positive-auto-fifths-right", true)]
+    [InlineData("fixed-shared-positive-auto-fifths-bottom", true)]
+    [InlineData("fixed-shared-positive-auto-fifths-no-grid", false)]
+    [InlineData("fixed-shared-positive-auto-fifths-nonzero-crossing", false)]
     [InlineData("fixed-shared-positive-fixed-minor-right", true)]
     [InlineData("fixed-shared-positive-fixed-minor-bottom", true)]
     [InlineData("fixed-shared-positive-fixed-minor-no-grid", false)]
@@ -97,14 +101,15 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
         var minorDivisor = profile.EndsWith("-auto-major-divisor", StringComparison.Ordinal);
         var fixedMinor = fixedShared && profile.Contains("-fixed-minor-", StringComparison.Ordinal);
         var activeAutoMinor = profile == "fixed-shared-positive-active-auto-major-divisor";
-        var autoMajor = profile.EndsWith("-auto-major", StringComparison.Ordinal) || minorDivisor;
-        var paintedMinor = fixedMinor && (profile.EndsWith("-right", StringComparison.Ordinal) || profile.EndsWith("-bottom", StringComparison.Ordinal));
+        var automaticMinorFifths = profile.StartsWith("fixed-shared-positive-auto-fifths-", StringComparison.Ordinal);
+        var autoMajor = profile.EndsWith("-auto-major", StringComparison.Ordinal) || minorDivisor || automaticMinorFifths;
+        var paintedMinor = (fixedMinor || automaticMinorFifths) && (profile.EndsWith("-right", StringComparison.Ordinal) || profile.EndsWith("-bottom", StringComparison.Ordinal));
         var paintedLegend = paintedMinor || profile is "painted-right-legend" or "translucent-bottom-legend" or "translucent-outline-legend"
             or "fixed-shared-right-legend" or "fixed-shared-bottom-legend-auto-major"
             or "fixed-shared-positive-right-legend" or "fixed-shared-positive-bottom-legend-auto-major"
             or "fixed-shared-signed-right-legend" or "fixed-shared-signed-bottom-legend"
             or "fixed-shared-signed-two-lines-right-legend" or "fixed-shared-signed-two-lines-bottom-legend";
-        var translucentLegend = fixedMinor && profile.EndsWith("-bottom", StringComparison.Ordinal)
+        var translucentLegend = (fixedMinor || automaticMinorFifths) && profile.EndsWith("-bottom", StringComparison.Ordinal)
             || profile is "translucent-bottom-legend" or "translucent-outline-legend"
             or "fixed-shared-bottom-legend-auto-major" or "fixed-shared-positive-bottom-legend-auto-major"
             or "fixed-shared-signed-bottom-legend" or "fixed-shared-signed-two-lines-bottom-legend";
@@ -194,11 +199,11 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 axis.SetAttributeValue(Chart + "display-label", "true");
                 axis.SetAttributeValue(Chart + "axis-position", "0");
                 axis.SetAttributeValue(Chart + "interval-major", autoMajor ? null : "10");
-                if (minorDivisor || fixedMinor)
+                if (minorDivisor || fixedMinor || automaticMinorFifths)
                 {
                     axis.SetAttributeValue(Chart + "interval-minor-divisor", fixedMinor || activeAutoMinor ? "4" : "5");
                 }
-                if (fixedMinor || activeAutoMinor)
+                if (fixedMinor || activeAutoMinor || automaticMinorFifths)
                 {
                     axis.SetAttributeValue(Chart + "tick-marks-minor-outer", "true");
                     if (!profile.EndsWith("-no-grid", StringComparison.Ordinal))
@@ -241,9 +246,11 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         if (supported)
         {
-            if (fixedMinor)
+            if (fixedMinor || automaticMinorFifths)
             {
-                const string message = "A chart minor interval divisor is replaced by the equivalent fixed minor spacing. Changing the major spacing in the target can change the original minor-to-major ratio.";
+                var message = automaticMinorFifths
+                    ? "The authored minor divisor of five is omitted. The target uses automatic minor spacing."
+                    : "A chart minor interval divisor is replaced by the equivalent fixed minor spacing. Changing the major spacing in the target can change the original minor-to-major ratio.";
                 var failure = await Assert.ThrowsAsync<ConversionException>(() =>
                     SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None));
                 Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
@@ -280,7 +287,7 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
                 Assert.Equal("50", (string?)scale.Element(C + "max")?.Attribute("val"));
                 Assert.Equal(autoMajor ? null : "10", (string?)y.Element(C + "majorUnit")?.Attribute("val"));
                 Assert.Equal(fixedMinor ? "2.5" : null, (string?)y.Element(C + "minorUnit")?.Attribute("val"));
-                if (fixedMinor)
+                if (fixedMinor || automaticMinorFifths)
                 {
                     Assert.Single(y.Elements(C + "minorGridlines"));
                     Assert.Equal("out", (string?)y.Element(C + "minorTickMark")?.Attribute("val"));
