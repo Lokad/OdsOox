@@ -114,6 +114,7 @@ internal sealed partial class SpreadsheetValidations
     private int earlierRowRecipientDateCount;
     private int singletonRecipientDateCount;
     private int foreignRecipientTimeCount;
+    private int singletonForeignRecipientTimeCount;
     private int wideForeignRecipientTimeCount;
     public bool UsesNumberCodePoints => references.Any(reference => reference.Used && reference.UsesNumberCodePoints);
     public WorksheetFormulaFeatures WorksheetFeatures
@@ -431,7 +432,9 @@ internal sealed partial class SpreadsheetValidations
         var adjacent = local.Offset.Column is -1 or 1;
         var adjacentDate1904 = date && !earlierDate && adjacent && formulas.Date1904;
         var nativeNeighbor = adjacentDate1904 && (grouped || !condition.UseSortedAdjacentForeignDate1904);
-        if (!grouped && (time || !formulas.Date1904 && hasUntrackedDefaultDateInterval)) { return null; }
+        var singletonTime = time && !grouped;
+        if (singletonTime && (!adjacent || hasUntrackedMixedTimeInterval)
+            || !grouped && !formulas.Date1904 && hasUntrackedDefaultDateInterval) { return null; }
         // Calc can rebase an earlier-row interval differently after a copy
         // when live singleton rules are added to the same workbook.
         if ((!grouped || earlierDate) && hasUntrackedDateIntervalRowOffset
@@ -440,13 +443,15 @@ internal sealed partial class SpreadsheetValidations
         // Keep separate name sequences so adding a new shape preserves existing validation formulas.
         var defaultSingleton = date && !grouped && !formulas.Date1904;
         ref var count = ref (earlierDate ? ref earlierRowRecipientDateCount
-            : ref (time ? ref (wide ? ref wideForeignRecipientTimeCount : ref foreignRecipientTimeCount)
+            : ref (time ? ref (singletonTime ? ref singletonForeignRecipientTimeCount
+                : ref (wide ? ref wideForeignRecipientTimeCount : ref foreignRecipientTimeCount))
             : ref (defaultSingleton ? ref defaultSingletonRecipientDateCount
                 : ref (!adjacent ? ref (grouped ? ref wideRecipientDateCount : ref wide1904SingletonRecipientDateCount)
                     : ref (!adjacentDate1904 ? ref defaultAdjacentRecipientDateCount
                         : ref (grouped ? ref groupedRecipientDateCount : ref singletonRecipientDateCount))))));
         var id = (count + 1).ToString(CultureInfo.InvariantCulture);
-        var names = earlierDate ? "_OO.E" : time ? (wide ? "_OO.J" : "_OO.H") : defaultSingleton ? "_OO.K"
+        var names = earlierDate ? "_OO.E" : time ? (singletonTime ? "_OO.U" : wide ? "_OO.J" : "_OO.H")
+            : defaultSingleton ? "_OO.K"
             : !adjacent ? (grouped ? "_OO.W" : "_OO.L") : !adjacentDate1904 ? "_OO.V" : grouped ? "_OO.M" : "_OO.S";
         var target = names + "B" + id;
         var rowDelta = names + "DR" + id;

@@ -2511,6 +2511,59 @@ public sealed class TemporalValidationTests
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task CalcAdjacentForeignTimeSingletonSortsOnlyWithCompatibleDeclarations(bool date1904, bool mixed)
+    {
+        const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
+        const string clock = """<table:table table:name="Clock"><table:table-row><table:table-cell/></table:table-row></table:table>""";
+        const string prefix = """<table:table-row table:number-rows-repeated="4"><table:table-cell/></table:table-row>""";
+        const string gap = """<table:table-row><table:table-cell/></table:table-row>""";
+        var first = Rule("Inside", "time", "-is-between([$Clock.$B$4],[.C5])", "false", "Entry.D5");
+        var second = Rule("Outside", "time", "-is-not-between([.E6],[$Clock.$B$4])", "false", "Entry.D6");
+        var group = Rule("Group", "time", "-is-between([.C8],[$Clock.$B$4])", "false", "Entry.D8");
+        var held = mixed ? Rule("Held", "time", "-is-between([.F10],[$Clock.$B$4])", "true", "Entry.D10") : "";
+        var rows = prefix + BoundCell("Inside", false) + BoundCell("Outside", false) + gap
+            + BoundCell("Group", false) + BoundCell("Group", false) + (mixed ? BoundCell("Held", false) : "");
+        using var source = SpreadsheetStyleTests.Package("", "", (date1904 ? epoch : "") + "<table:content-validations>"
+            + first + second + group + held + "</table:content-validations>" + SpreadsheetValidationTests.Table(rows) + clock);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(mixed ? ["D8"] : new[] { "D5", "D6", "D8" }, sink.Diagnostics.Select(warning => warning.Cell));
+        Assert.All(sink.Diagnostics, warning => Assert.Equal(
+            "Excel and Calc can disagree on whether a stored error is allowed in a recipient cell of this TIME validation.", warning.Message));
+
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var ns = SpreadsheetPrintTests.S;
+        var validations = SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation").ToArray();
+        Assert.Equal(mixed ? ["D5", "D6", "D8:D9", "D10"] : new[] { "D5", "D6", "D8:D9" },
+            validations.Select(rule => (string?)rule.Attribute("sqref")));
+        Assert.All(validations, rule => Assert.Equal("time", (string?)rule.Attribute("type")));
+        var named = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(ns + "definedName")
+            .ToDictionary(name => (string)name.Attribute("name")!, name => name.Value, StringComparer.Ordinal);
+        Assert.Equal("'Entry'!$C$8", named["_OO.HB1"]);
+        if (mixed)
+        {
+            Assert.DoesNotContain(named.Keys, key => key.StartsWith("_OO.U", StringComparison.Ordinal));
+            return;
+        }
+
+        Assert.Equal("'Entry'!$C$5", named["_OO.UB1"]);
+        Assert.Equal("'Entry'!$E$6", named["_OO.UB2"]);
+        Assert.Equal("'Clock'!$B$4", named[named["_OO.UF1"]]);
+        Assert.Equal("'Clock'!$B$4", named[named["_OO.UF2"]]);
+        Assert.Contains("MIN(IFERROR(0+INDIRECT(_OO.UA1,0),0),IFERROR(0+_OO.UF1,0))",
+            validations[0].Element(ns + "formula1")?.Value, StringComparison.Ordinal);
+        Assert.Contains("MAX(IFERROR(0+INDIRECT(_OO.UA2,0),0),IFERROR(0+_OO.UF2,0))",
+            validations[1].Element(ns + "formula2")?.Value, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(false, true)]
     [InlineData(true, true)]
     [InlineData(false, false)]

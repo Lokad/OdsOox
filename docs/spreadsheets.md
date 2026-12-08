@@ -1652,7 +1652,15 @@ Absolute local singleton DATE and TIME comparisons keep the blank flag through
 cross-sheet copies and reopen. With blanks denied, a failing computed DATE
 bound such as `DATEVALUE([.B1])` counts as zero beside a fully relative cell in
 either order. Singleton TIME accepts fully relative local bounds on any row
-and can pair them with literals within native formula limits.
+and can pair them with literals within native formula limits. In automatic
+Calc A1, blank-denied TIME singletons can pair a fully relative adjacent cell
+with a fixed foreign cell in either calendar. Both operators sort the live
+bounds as times of day and track axis edits, sheet renames and recipient
+copies. Reversed endpoints still describe the interval between the two
+times on the same day. Stored errors can differ between Excel and Calc,
+so this profile requires loss permission. A mixed TIME declaration
+needing a different tracking profile keeps singleton intervals on
+ordinary mapping.
 
 With loss permission, multi-row TIME groups in automatic Calc A1 track
 copies, edits and renames in either calendar. Copied fixed bounds keep

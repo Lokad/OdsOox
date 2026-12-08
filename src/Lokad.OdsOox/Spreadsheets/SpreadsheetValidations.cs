@@ -45,6 +45,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
     private IMemoryReservation? reservation;
     private long characters;
     private bool hasUntrackedDateIntervalRowOffset;
+    private bool hasUntrackedMixedTimeInterval;
     private bool hasUnfixedDefaultDateInterval;
     private bool hasUntrackedDefaultDateInterval;
 
@@ -310,6 +311,11 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var recipientDate = date1904 && calcProducer && (IsSameRowDateNeighbor(relativeBound) || foreignGroup || earlierForeignDate);
         var defaultForeignRecipientDate = !date1904 && defaultDate && foreignGroup;
         var foreignRecipientTime = trackForeignTime && foreignGroup;
+        // An edited Calc resave can move a legacy interval's caller when generated singleton bindings coexist.
+        if (trackForeignTime && relativeBound is LocalValidationOperand timeBound)
+        {
+            hasUntrackedMixedTimeInterval |= !foreignRecipientTime || timeBound.Offset.Column is not (-1 or 1);
+        }
         if (date1904 && calcProducer && !earlierForeignDate && relativeBound is LocalValidationOperand
             { Offset: { FixedRow: false, FixedColumn: false, Row: not 0 } })
         {
