@@ -82,9 +82,9 @@ internal sealed partial class OpenFormula
         static string EscapeQuote(string value) => $"SUBSTITUTE({value},\"\\E\",\"\\E\\\\E\\Q\")";
     }
 
-    private static string CompileLocalizedTextNumber(string reference, bool dotDecimal)
+    private static string CompileLocalizedTextNumber(string reference, bool dotDecimal, Func<string>? allocateName)
     {
-        var scope = new LetScope(NumberValueBindingPrefix, nested: false);
+        var scope = new LetScope(NumberValueBindingPrefix, nested: false, allocateName);
         var text = scope.Bind("t", $"T({reference})");
         var (decimalPoint, group) = dotDecimal
             ? (DotDecimalPoint, LocalizedTextDecimalPoint)
@@ -105,7 +105,7 @@ internal sealed partial class OpenFormula
         var separator = LiteralToken(point);
         var grouping = LiteralToken(group);
         var dotDecimal = separator == DotDecimalPoint && grouping == LocalizedTextDecimalPoint;
-        if (consumer is { Name: "COUNTIFS", Arguments.Count: 1 or 3 or 5 }
+        if (consumer is { Name: "COUNTIFS", Arguments.Count: 1 or 3 or 5 or 7 }
             && (dotDecimal || separator == LocalizedTextDecimalPoint && grouping == LocalizedTextGrouping)
             && call.NumberValueTextInput is { } typed && Unwrap(input) == (typed.Opening, typed.Opening + 1)
             && tokens[typed.Opening].Text == NativeCall("T", [typed.Reference]))

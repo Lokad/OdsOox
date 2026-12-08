@@ -2158,6 +2158,62 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData(3, "[.H2:.I4]", """NUMBERVALUE(T([.M5]);".";",")""", true)]
+    [InlineData(0, "[.H2:.I4]", """NUMBERVALUE(T([.M5]);".";",")""", false)]
+    [InlineData(1, "[.H2:.I4]", """NUMBERVALUE(T([.M5]);".";",")""", false)]
+    [InlineData(2, "[.H2:.I4]", """NUMBERVALUE(T([.M5]);".";",")""", false)]
+    [InlineData(3, "[.H2:.I3]", """NUMBERVALUE(T([.M5]);".";",")""", false)]
+    [InlineData(3, "[.H2:.I4]", """NUMBERVALUE([.M5];".";",")""", false)]
+    [InlineData(3, "[.H2:.I4]", """NUMBERVALUE(T([.M5]);",";" ")""", false)]
+    [InlineData(3, "[Sheet2.H2:.I4]", """NUMBERVALUE(T([.M5]);".";",")""", false)]
+    public async Task CalcCountIfsKeepsLocalizedTextAfterThreeLocalThresholds(
+        int exactIndex, string lastArea, string criterion, bool live)
+    {
+        List<string> arguments = ["""[.D2:.E4];">="&N([.M2])""", """[.F2:.G4];"<"&N([.M3])""",
+            $"""{lastArea};">="&N([.M4])"""];
+        arguments.Insert(exactIndex, $"[.B2:.C4];{criterion}");
+        using var input = Input($"COUNTIFS({string.Join(';', arguments)})");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        using var refused = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, refused,
+            new(UnsupportedContentHandling.Strict), budget, strict, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(193, refused.Length);
+
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        var diagnostic = Assert.Single(sink.Diagnostics).Message;
+        Assert.Equal(Assert.Single(strict.Diagnostics).Message, diagnostic);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+        if (!live)
+        {
+            Assert.Null(cell.Element(S + "f"));
+            Assert.Contains("dynamic criteria are omitted", diagnostic, StringComparison.Ordinal);
+            return;
+        }
+
+        Assert.Contains("three live ordered criteria", diagnostic, StringComparison.Ordinal);
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains("""H2:I4,">="&N(M4),B2:C4,_xlfn.NUMBERVALUE(T(M5),".",","))""", formula.Value, StringComparison.Ordinal);
+        var third = formula.Value.IndexOf("IF(ISERROR(N(M4)),N(M4),", StringComparison.Ordinal);
+        var parse = formula.Value.LastIndexOf(",T(M5),", StringComparison.Ordinal);
+        var rightShape = formula.Value.IndexOf("ISREF(H2:I4)", StringComparison.Ordinal);
+        var second = formula.Value.IndexOf("IF(ISERROR(N(M3)),N(M3),", StringComparison.Ordinal);
+        var first = formula.Value.IndexOf("IF(ISERROR(N(M2)),N(M2),", StringComparison.Ordinal);
+        Assert.True(third >= 0 && third < parse && parse < rightShape && rightShape < second && second < first);
+        Assert.InRange(formula.Value.Length, 1, 8192);
+    }
+
+    [Theory]
     [InlineData("""COUNTIFS([.A2:.C2];N([.H2]);[.A3:.C3];">="&N([.H3]))""", "COLUMNS")]
     [InlineData("""COUNTIFS([.A4:.C5];"<"&N([.H3]);[.A2:.C3];N([.H2]))""", "ROWS")]
     [InlineData("""COUNTIFS([.$A$10002:.$C$10003];N([.$H$10002]);[.$A$10004:.$C$10005];"<="&N([.$H$10003]))""", "ROWS")]

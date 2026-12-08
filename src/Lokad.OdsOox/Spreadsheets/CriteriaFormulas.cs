@@ -763,7 +763,7 @@ internal sealed partial class OpenFormula
     private bool IsOrderedCriterionPosition(MappedCall call) => call.Name switch
     {
         "COUNTIF" or "SUMIF" or "AVERAGEIF" => call.Arguments.Count == 1,
-        "COUNTIFS" => call.Arguments.Count is 1 or 3 || calcProducer && call.Arguments.Count == 5,
+        "COUNTIFS" => call.Arguments.Count is 1 or 3 || calcProducer && call.Arguments.Count is 5 or 7,
         "SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs => call.Arguments.Count is 2 or 4 || calcProducer && call.Arguments.Count == 6,
         _ => false
     };
@@ -1281,7 +1281,7 @@ internal sealed partial class OpenFormula
         var areaReferences = exactFirst ? $"ISREF({exactRange})" : $"AND(ISREF({exactRange}),{orderedRangeReference})";
         var guarded = GuardCriteriaReference(areaReferences, sized);
         // The ordered threshold can supply the dominant error in either order. Keep parsing outside MAP.
-        var parse = CompileLocalizedTextNumber(exact.Reference, exact.DotDecimal);
+        var parse = CompileLocalizedTextNumber(exact.Reference, exact.DotDecimal, allocateName: null);
         var excel = $"_xlfn.LET({number},{parse},IF(ISERROR({number}),{number},{guarded}))";
         // An exact-first formula observes deletion of the ordered range before a parse error.
         if (exactFirst) { excel = GuardCriteriaReference(orderedRangeReference, excel); }
@@ -1339,7 +1339,7 @@ internal sealed partial class OpenFormula
         const string shapeError = """VALUE("x")""";
         var size = $"AND({SameExtent(left)},{SameExtent(right)},{rows}*{columns}<={Dimension(SheetGeometry.MaxRows)})";
         var count = scope.Finish($"IF({size},{MapCriteriaAreaCount(key, area, MatchAt)},{shapeError})", logical: false, out _);
-        var parse = CompileLocalizedTextNumber(exact.Reference, exact.DotDecimal);
+        var parse = CompileLocalizedTextNumber(exact.Reference, exact.DotDecimal, allocateName: null);
         var guardFirst = Threshold(first, Reference(firstRange, count));
         var laterExtent = $"AND(ROWS({secondRange})=ROWS({exactRange}),COLUMNS({secondRange})=COLUMNS({exactRange}))";
         var beforeFirst = Reference(exactRange, $"IF({laterExtent},{guardFirst},{shapeError})");
@@ -1384,6 +1384,104 @@ internal sealed partial class OpenFormula
             => Reference(criterion.Reference, ThresholdValue(criterion, value));
         static string ThresholdValue(LiveOrderedCriterion criterion, string value)
             => $"IF(ISERROR({criterion.Input}),{criterion.Input},{value})";
+    }
+
+    private string? TryCompileLocalizedTextNumericCountWithThreeThresholds(MappedCall call)
+    {
+        const int parsedIndex = 3;
+        const int lastOrderedIndex = 2;
+        if (call.Name != "COUNTIFS" || call.Arguments.Count != 8 || !IsCalcWorksheetFormula()
+            || call.LocalizedTextNumericCriterion is not { DotDecimal: true } exact || tokens[exact.Opening].Text != exact.Native
+            || Unwrap(call.Arguments[^1]) != (exact.Opening, exact.Opening + 1) || exact.Reference.Contains('!'))
+        { return null; }
+
+        var basis = call.Arguments[0];
+        if (BoundedForwardCriteriaArea(basis) is not { } area
+            || area.First.Row == area.Last.Row || area.First.Column == area.Last.Column)
+        { return null; }
+
+        var pairs = new (string Range, LiveOrderedCriterion? Ordered)[4];
+        for (var index = 0; index < pairs.Length; index++)
+        {
+            var range = call.Arguments[2 * index];
+            var reference = TokenText(range);
+            if (reference.Contains('!') || index != 0 && !IsBoundedAlignedCriteriaArea(basis, range, allowQualified: false))
+            { return null; }
+            if (index == parsedIndex)
+            {
+                pairs[index] = (reference, null);
+                continue;
+            }
+
+            if (ReadLiveOrderedCriterion(call, 2 * index + 1) is not { } ordered || ordered.Reference.Contains('!'))
+            { return null; }
+            pairs[index] = (reference, ordered);
+        }
+
+        var binding = 0;
+        var number = Name();
+        var rows = Name();
+        var columns = Name();
+        var reduction = new LetScope("_xlpm.", nested: false, Name);
+        var ranges = pairs.Select(pair => reduction.Bind("area", pair.Range)).ToArray();
+        var operands = pairs.Select(pair => pair.Ordered is { } ordered ? reduction.Bind("threshold", ordered.Input) : number).ToArray();
+        var matcher = reduction.Bind("matcher", OrderedGroupMatcher(new LetScope("_xlpm.", nested: true, Name),
+            Name(), Name(), Name(), Name(), Name(), includesLiteral: true));
+        const string shapeError = """VALUE("x")""";
+        var count = reduction.Finish(MapCriteriaAreaCount(ranges[0], area, MatchAt), logical: false, out _);
+        var parse = CompileLocalizedTextNumber(exact.Reference, exact.DotDecimal, Name);
+        var excel = $"IF({rows}*{columns}<={Dimension(SheetGeometry.MaxRows)},{count},{shapeError})";
+        // Discover the common extent from the rightmost pair, and check each
+        // earlier extent before evaluating the next criterion to its left.
+        for (var index = 0; index < pairs.Length; index++)
+        {
+            var (range, ordered) = pairs[index];
+            excel = index == pairs.Length - 1
+                ? $"_xlfn.LET({rows},ROWS({range}),{columns},COLUMNS({range}),{excel})"
+                : $"IF(AND(ROWS({range})={rows},COLUMNS({range})={columns}),{excel},{shapeError})";
+            excel = GuardCriteriaReference($"ISREF({range})", excel);
+            if (index == parsedIndex)
+            {
+                excel = $"_xlfn.LET({number},{parse},IF(ISERROR({number}),{number},{excel}))";
+            }
+            else if (index != lastOrderedIndex && ordered is { } criterion)
+            {
+                excel = GuardThreshold(criterion, excel);
+            }
+        }
+
+        List<string> nativeArguments = [];
+        for (var index = 0; index < pairs.Length; index++)
+        {
+            var (range, ordered) = pairs[index];
+            nativeArguments.Add(range);
+            if (ordered is not { } criterion) { nativeArguments.Add(exact.Native); }
+            else if (index == lastOrderedIndex) { nativeArguments.Add(criterion.Text); }
+            else
+            {
+                var validInput = GuardCriteriaReference($"ISREF({criterion.Reference})", criterion.Input);
+                nativeArguments.Add($"\"{criterion.Comparison}\"&{validInput}");
+            }
+        }
+        var native = NativeCall(call.Name, nativeArguments);
+        var latest = pairs[lastOrderedIndex].Ordered;
+        if (latest is not { } last) { return null; }
+        var expression = GuardThreshold(last, $"IF({CalcRegexAvailable},{native},{excel})");
+        if (expression.Length > MaxFormulaLength - CriteriaExcelSaveLengthAllowance || !FitsNesting(expression)) { return null; }
+        arrayFormula = true;
+        context.Unsupported("The XLSX COUNTIFS retains its parsed localized text criterion and three live ordered criteria. "
+            + "Excel can retain #REF! where Calc reopens a deleted input with Err:504 or Err:517. "
+            + "Excel uses #VALUE! for unequal ranges or an area with more than 1,048,576 positions after an edit. "
+            + "Excel can round long decimals or flush subnormal numbers to zero.");
+        return expression;
+
+        string Name() => CompactCriteriaBinding(binding++, extended: true);
+        string MatchAt(string indices)
+            => string.Join('*', pairs.Select((pair, index) => OrderedGroupMatch(matcher, ranges[index], indices, operands[index],
+                pair.Ordered is { } ordered ? ordered.Comparison[0] == '>' ? "1" : "-1" : "0",
+                pair.Ordered is { Comparison.Length: 1 } ? "1" : "0", quoted: null)));
+        static string GuardThreshold(LiveOrderedCriterion criterion, string value)
+            => GuardCriteriaReference($"ISREF({criterion.Reference})", $"IF(ISERROR({criterion.Input}),{criterion.Input},{value})");
     }
 
     private static string MatchPartialText(string reference, PartialTextMatch match)
@@ -2193,6 +2291,7 @@ internal sealed partial class OpenFormula
             if (TryCompileThreeCriteriaWithOrderedThresholds(call, first, basis.Value.Text, partialTextOnly: false) is { } threeCriteria) { return threeCriteria; }
             if (TryCompileLocalizedTextNumericCount(call) is { } localizedText) { return localizedText; }
             if (TryCompileLocalizedTextNumericCountWithTwoThresholds(call) is { } localizedThree) { return localizedThree; }
+            if (TryCompileLocalizedTextNumericCountWithThreeThresholds(call) is { } localizedFour) { return localizedFour; }
             if (TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text, orderedText: null) is { } ordered) { return ordered; }
         }
         var bounds = CriteriaBounds(basis.Value.Area);
