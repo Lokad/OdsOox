@@ -1,19 +1,13 @@
 # Spreadsheet conversion: ODS → XLSX
 
-See the [usage example](../README.md#use-the-library) and
-[stream and memory contract](memory.md) for `SpreadsheetConverter.ConvertAsync`.
+Use `SpreadsheetConverter.ConvertAsync` for ODS.
+[Usage](../README.md#use-the-library) · [Package and stream contract](memory.md#streams-and-outcomes)
 
 [Values](#packages-and-values) · [Formats](#calendar-and-number-formats) ·
 [Styles](#styles-and-geometry) · [Formulas](#formulas-and-names) · [Charts](#charts) ·
 [Validation and filters](#validation-and-filters) · [Printing and views](#printing-and-views)
 
 ## Packages and values
-
-ODF 1.2–1.4 input requires single-disk ZIP32, UTF-8 part names and stored or
-deflate compression. The first entry is the stored mimetype, with no local extra
-field and a matching manifest entry. The reader checks package identities, paths,
-headers, manifest references and consumed CRCs. Encryption, ZIP64, DTDs and external
-entities fail. Nonempty script and event registries need loss permission.
 
 Output is Transitional SpreadsheetML with fixed ZIP timestamps and entry order.
 It allows 65,534 parts below the ZIP64 size and offset limits. Sheet names must
@@ -1287,11 +1281,11 @@ Unrecognized error tokens fail.
 ### Hyperlinks
 
 Whole-cell links keep URI, cell, range and name targets, titles, labels, supported
-formatting and numeric or formula values. Relative URIs rebase to the outer document.
-Targets stay unopened. Valid unnested anchors can omit the simple-link type. Repeats
-share ranges within the 65,530-record sheet limit. Lossy conversion uses the first
-usable target for partial or differing anchors and keeps labels for unmapped targets,
-including package-member links, self-queries and XML base overrides.
+formatting and numeric/formula values. Relative URIs rebase to the outer document without opening
+targets. Valid unnested anchors can omit the simple-link type. Repeats share ranges
+within 65,530 records per sheet. Lossy conversion uses the first usable target for
+partial or differing anchors and keeps labels for unmapped package-member links,
+self-queries, XML base overrides and other unmapped targets.
 
 ### Pictures
 
@@ -1305,15 +1299,15 @@ including package-member links, self-queries and XML base overrides.
 
 ### Shapes and groups
 
-Groups with positive extents retain nesting, order, geometry and metadata
-under one sheet, fixed-cell or resizing-cell anchor. Empty or collapsed
-groups, group effects and independent child anchors require loss permission.
-With loss permission, Calc's `drawooo:display="none"` preserves fixed
-top-level groups, direct rectangular members and fixed ungrouped rectangles
-as hidden and editable. Showing a group leaves separately hidden members
-hidden. Ungrouped rectangles stay nonprinting, although a Calc
-visibility edit and resave can lose that flag. Screen-only and printer-only
-shapes also require loss permission.
+Groups with positive extents retain nesting, order, geometry and metadata under one
+sheet, fixed-cell or resizing-cell anchor. Empty or collapsed groups, group effects
+and independent child anchors need loss permission.
+
+With permission, Calc's `drawooo:display="none"` keeps fixed top-level groups,
+direct rectangular members and fixed ungrouped rectangles hidden and editable.
+Showing a group keeps individually hidden members hidden. Ungrouped rectangles
+remain nonprinting, though Calc can drop the flag after a visibility edit and
+resave. Screen-only and printer-only shapes also need permission.
 
 **Geometry and paint**
 
@@ -1340,13 +1334,15 @@ fixed. Calc can fix automatic color on resave.
 
 | Text setting | Editable range and limits |
 | --- | --- |
-| Wrapping | `fo:wrap-option` inherits and resets, including empty shapes. Graphic and paragraph `style:punctuation-wrap` includes empty insertion. It requires loss permission in cells, notes and print stories. Calc can drop wrapping on save. |
-| Flow | Horizontal LTR/RTL, Asian vertical (`tb-rl`/`tb`, `tb-lr`) and sideways. Paragraph direction controls start/end. `page` follows shape or anchor. Uniform vertical paragraphs can orient the body. Mixed and editing-time automatic directions require loss permission. Unsupported flow elsewhere is diagnosed. Calc can misrender Mongolian or lose horizontal column direction. |
-| Tabs | Up to 32 left, center or right stops, with inheritance and resets. Fixed sheet-anchored boxes accept positive physical intervals on direct Calc automatic paragraphs, including two-paragraph boxes with both intervals explicit. Character alignment, leaders and other intervals require loss permission. Editors can differ after the last stop. |
-| Language | Latin, East Asian and complex languages inherit with span overrides, and empty insertion keeps one. Conflicting insertion languages or languages in cells, notes and print stories require loss permission. |
-| Height and kerning | Automatic height uses font metrics. Horizontal LTR boxes keep direct fixed spacing to 0.01 pt, whole percentages and normal resets. Minimum, additive and font-independent spacing require loss permission. Excel applies explicit kerning and resets. Calc can ignore them on import. |
-| Letter spacing | Physical spacing and `normal` in direct spans and plain paragraphs of dimensioned, ungrouped sheet-anchored boxes with exclusive automatic label styles. Other tracking, drawing/insertion styles and automatic inter-script spacing require loss permission. |
+| Wrapping | `fo:wrap-option` inherits and resets even on empty shapes. Graphic and paragraph `style:punctuation-wrap` includes empty insertion. Punctuation wrapping in cells, notes and print stories needs permission. Calc can drop wrapping on save. |
+| Flow | Horizontal LTR/RTL, Asian vertical (`tb-rl`/`tb`, `tb-lr`) and sideways. Start/end follow paragraph direction, and `page` follows shape or anchor. Uniform vertical paragraphs can orient the body. Mixed and editing-time automatic directions need permission. Unsupported flow elsewhere is diagnosed. Calc can misrender Mongolian or lose horizontal column direction. |
+| Tabs | Up to 32 left, center or right stops with inheritance and resets. Fixed sheet-anchored boxes accept positive physical intervals on direct Calc automatic paragraphs, including two paragraphs with explicit intervals. Character alignment, leaders and other intervals need permission. Editors can differ past the last stop. |
+| Language | Latin, East Asian and complex languages inherit with span overrides. Empty insertion keeps one. Conflicting insertion languages or languages in cells, notes and print stories need permission. |
+| Line height and kerning | Automatic height uses font metrics. Horizontal LTR boxes keep direct fixed spacing to 0.01 pt, whole percentages and normal resets. Minimum, additive and font-independent spacing need permission. Excel applies explicit kerning and resets. Calc can ignore them on import. |
+| Letter spacing | Direct spans and plain paragraphs in dimensioned ungrouped sheet-anchored boxes keep physical spacing and `normal` with exclusive automatic label styles. Other tracking, drawing/insertion styles and automatic inter-script spacing need permission. |
 | Paragraph geometry | Exclusive direct automatic styles on fixed ungrouped horizontal LTR boxes keep physical left margins separate from insets, plus first-line/hanging indents starting inside the body with positive left margins. Before/after spacing keeps 0.01 pt. Calc uses the larger adjoining margin. Positive right margins and first-line indents at zero left margin can be lost on resave and need loss permission. |
+| Box height | With permission, a fixed-width ungrouped sheet-anchored box with one wrapping LTR paragraph and no size bounds retains automatic height and can shrink below the saved minimum. Other growth settings keep saved size. Linked boxes, nested lists or tables, and size constraints need permission. Calc can lose box flags and empty insertion defaults. |
+| Decorative boxes | A fixed ordinary worksheet box with an exclusive automatic graphic style keeps the decorative flag. False keeps titles and descriptions. True with alternatives needs permission. Excel clears alternatives when marking a shape decorative. |
 
 Solid single/double underlines keep fixed paint and local text-color resets.
 Bold single lines also work with an exclusive direct automatic span with
@@ -1360,32 +1356,19 @@ of inherited double lines can require loss permission. Other automatic
 text color becomes fixed with a warning. Links and unsupported layout or
 paint effects require loss permission.
 
-With loss permission, fixed-width ungrouped sheet-anchored boxes with one
-wrapping LTR paragraph and no size bounds retain automatic height and can
-shrink below the saved minimum. Other growth settings keep saved size.
-Linked boxes, nested lists or tables, and size constraints require loss
-permission. Calc can lose box flags and empty insertion defaults.
-
-A fixed ordinary worksheet box with an exclusive automatic graphic style
-keeps its decorative flag. False keeps titles and descriptions. True with
-alternatives requires loss permission. Excel clears alternatives when
-marking the shape decorative.
-
 **Connectors and shadows**
 
-Connectors retain straight lines, orthogonal routes of two to five segments,
-and one to four open cubics fitting a DrawingML preset. Tolerances are
-0.01 mm at bends and 0.02 mm per axis at cubic controls. Attachments use
-matching side midpoints on ordinary same-sheet rectangles. With loss
-permission, one other open cubic stays an editable freeform without routing
-or attachments, and an unresolved attachment keeps the saved route. Other
-routes warn and are omitted. Excel can recompute bends. Calc can drop links
-or drawings.
-
-Shape, picture and note shadows inherit visibility, RGB, opacity and signed
-physical offsets. Visible shadows need color and both offsets. Hidden
-shadows omit inactive parameters. DrawingML uses EMUs and 1/60000 degree.
-Resizing keeps the physical offset. Blur is unsupported.
+- **Routes.** Straight lines, two to five orthogonal segments or one to four
+  open cubics fitting a DrawingML preset. Tolerances are 0.01 mm at bends and
+  0.02 mm per axis at cubic controls. Attachments use matching side midpoints on
+  same-sheet ordinary rectangles. With permission, another open cubic stays an
+  editable freeform without routing or attachments, and unresolved attachments
+  keep the saved route. Other routes warn and are omitted. Excel can recompute
+  bends. Calc can drop links or drawings.
+- **Shadows.** Shapes, pictures and notes inherit visibility, RGB, opacity and
+  signed physical offsets. Visible shadows need color and both offsets. Hidden
+  shadows omit inactive parameters. DrawingML uses EMUs and 1/60000 degree.
+  Resizing keeps the physical offset. Blur is unsupported.
 
 ### Charts
 

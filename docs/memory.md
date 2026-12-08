@@ -6,6 +6,12 @@ converter state. Callers must serialize access to shared streams and diagnostic 
 
 ## Streams and outcomes
 
+Both converters read ODF 1.2–1.4 in single-disk ZIP32 with UTF-8 part names and
+stored or deflate compression. The first entry is the stored mimetype without a
+local extra field. The reader checks identities, paths, headers, manifest
+references, XML and consumed CRCs. Encryption, ZIP64, DTDs and external entities
+fail. Nonempty script and event registries require loss permission.
+
 Input must be readable from the document beginning. Seekable input starts at zero and takes the
 direct path. Non-seekable input defaults to `UnsupportedInput` before reads or admission. Pass
 `NonSeekableInputHandling.Buffer` as the second options argument to read to EOF into admitted

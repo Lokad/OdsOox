@@ -1,9 +1,7 @@
 # Text-document conversion: ODT → DOCX
 
-`TextDocumentConverter.ConvertAsync` reads ODF 1.2–1.4 ZIP32 with matching mimetype and manifest
-identities and valid XML, paths and CRCs. Encryption and ZIP64 fail. Nonempty script and event
-registries need permission. In this guide, permission means using `AllowLossy`.
-[Usage](../README.md#use-the-library) · [Loss handling](../README.md#loss-handling) · [Streams and memory](memory.md)
+Use `TextDocumentConverter.ConvertAsync` for ODT. Permission means using `AllowLossy`.
+[Usage](../README.md#use-the-library) · [Loss handling](../README.md#loss-handling) · [Package and stream contract](memory.md#streams-and-outcomes)
 
 [Settings](#document-settings) · [Text and styles](#text-styles-and-navigation) ·
 [Tables](#tables) · [Pages and stories](#pages-and-sections) · [Comments](#comments) ·
@@ -324,38 +322,34 @@ Breaks, whitespace, formatting and hidden marks stay editable.
 
 ### Links and bookmarks
 
-Links retain labels, formatting, whitespace, tooltips, frames and supported on-request, new and
-replace behavior. Relative links leaving the package rebase to the target location without opening
-targets. Word's Hyperlink style takes opaque color and single underline on ordinary Writer
-Internet Link body links. Explicit paint stays local.
-
-Point/range bookmarks support forward links and overlapping or cross-paragraph ranges in one
-story. Safe ASCII names up to 40 characters survive. Other names and collisions are renamed
-and internal links updated. External deep links need the converted name. Self-links target
-document start. Duplicate or unbalanced IDs fail.
-
-Unmapped package/object/heading fragments, XML-ID/RDF semantics, named anchors, automatic
-activation and visited styles need permission and keep labels. Tooltips over 260 characters
-and frame names over 255 warn and are omitted.
+- **Links.** Keep labels, formatting, whitespace, tooltips, frames and supported on-request,
+  new and replace behavior. Relative links leaving the package rebase without opening targets.
+  Word's Hyperlink style carries opaque color and single underline for ordinary Writer Internet
+  Link body links. Explicit paint stays local. Tooltips over 260 characters and frames over 255 warn
+  and are omitted.
+- **Bookmarks.** Points and ranges support forward links, overlaps and cross-paragraph ranges
+  in one story. Safe unique ASCII names up to 40 characters survive. Other names are replaced and
+  internal links updated. External deep links need the new name. Self-links target document start.
+  Duplicate or unbalanced IDs fail.
+- **Label fallback.** Unmapped package/object/heading fragments, XML-ID/RDF semantics, named
+  anchors, automatic activation and visited styles keep labels with permission.
 
 ## Lists, headings and tables
 
 ### Lists
 
-Nine levels retain starts, restarts, headers, continuations and multi-paragraph items.
-The first direct paragraph advances numbering. Sublists retain implicit ancestors and
-explicit continuations cross gaps. Named/automatic scopes, inheritance and local font
-aliases survive. Active levels above nine and counter overflow fail. Extra definitions
-and names longer than 253 UTF-16 units need permission. Shortening preserves bindings,
-counters, commas and character boundaries.
+Nine levels keep starts, restarts, headers, continuations, multi-paragraph items, implicit
+ancestors and explicit continuations across gaps. The first direct paragraph advances numbering.
+Named and automatic scopes retain inheritance and local font aliases. Active levels above nine
+and counter overflow fail. Extra definitions and names over 253 UTF-16 units need permission.
+Shortening preserves bindings, counters, commas and character boundaries.
 
-Decimals, repeated Latin letters (a…z, aa, bb…), Roman numerals, suppression and Unicode
-bullets keep modern alignment, indents, margins, tabs, separators and fonts, or legacy
-minimum distance. Mixed-direction physical alignment and first-line offsets with
-reserved label space need permission. `NoNumberingShowFollowBy` keeps separators for empty
-labels. `TabAtLeftIndentForParagraphsInList=true` enables hanging indent and list stop.
-Later stops skipped by Writer but used in Word mode 15, and tabs between inner/list
-stops with the indent stop off, need permission. Authored tabs survive.
+Decimals, repeated Latin letters (a…z, aa, bb…), Roman numerals, suppressed labels and Unicode
+bullets keep modern alignment, indents, margins, tabs, separators and fonts, or legacy minimum distance.
+Mixed-direction physical alignment and first-line offsets with reserved label space need permission.
+`NoNumberingShowFollowBy` keeps empty-label separators. `TabAtLeftIndentForParagraphsInList=true`
+enables hanging indent and the list stop. Writer-skipped stops used in Word mode 15 and tabs
+between inner/list stops with the indent stop off need permission. Authored tabs survive.
 
 | Format | Mapping and limits |
 | --- | --- |
@@ -576,17 +570,19 @@ margins, borders, background, padding, page/column controls, notes and variable 
 
 ### Footnotes and endnotes
 
-Body notes retain live references, cross-story links, separate parts and custom marks.
-Decimal footnotes start at one at the page bottom and can restart per page. Lower-Roman
-endnotes start at one at the end. LibreOffice `meta:generator` uses zero-based offsets.
-Other generators declare the first number. Repeats receive distinct IDs/bodies. Custom
-marks leave counters unchanged. Continuous nondefault Roman/decimal settings without active
-endnotes need permission. Writer can drop them before first insertion. Word uses continuous
-endnote flow. `ContinuousEndnotes=false` needs permission when endnotes are present.
+Body notes keep live references, cross-story links, separate parts and custom marks,
+with distinct IDs and bodies for repeats. Decimal footnotes start at one at the page bottom
+and can restart per page. Lower-Roman endnotes start at one at the end. LibreOffice
+`meta:generator` uses zero-based offsets. Other generators declare the first number.
+Custom marks leave counters unchanged.
 
-`text:citation-body-style-name` formats references. `text:citation-style-name` formats marks.
-A qualified `text:default-style-name` makes new paragraphs use Footnote Text or Endnote Text.
-Existing Writer note styles stay distinct. Conflicting names or parents use native insertion.
+Word uses continuous endnote flow. Active endnotes with `ContinuousEndnotes=false`
+need permission. Dormant nondefault Roman/decimal settings also need permission because
+Writer can drop them before first insertion.
+
+`text:citation-body-style-name` formats references and `text:citation-style-name` formats
+marks. Qualified `text:default-style-name` selects Footnote Text or Endnote Text for new
+paragraphs. Existing Writer styles stay distinct. Conflicts use native insertion.
 
 | Editable note style | Requirements and limits |
 | --- | --- |
@@ -716,45 +712,39 @@ empty or unattached changes, and unqualified formatting or histories need permis
 
 ### Fields
 
-Fixed fields lock. Other fields request recalculation. Invalid flags, types and character-only
+Fixed fields lock. Other fields request recalculation. Invalid flags, types or character-only
 markup fail. Manual `FieldAutoUpdate` keeps body caches for bookmark text, simple variables,
-sequences and references, and is inactive without eligible fields. Automatic editing refresh,
+sequences and references. It is inactive without eligible fields. Automatic editing refresh,
 secondary stories and manual refresh with live pagination or metadata need permission.
 
 | Source | Mapping and limits |
 | --- | --- |
-| Pages | `PAGE`, `NUMPAGES` and numbering switches. Adjacent/adjusted pages use diagnosed caches. |
-| Bookmark and note references | `REF`, `PAGEREF`, `NOTEREF` bind text, citation, page or direction, including forward references. Missing targets and unsupported formats use diagnosed caches. |
-| Date and time | `DATE` and `TIME` retain scoped Gregorian pictures, language and color. |
+| Pages | `PAGE`, `NUMPAGES` and numbering switches. Adjacent/adjusted pages use diagnosed caches. Page and reference fields work in body and secondary stories, spans, links, lists, cells and notes. |
+| Bookmark and note references | `REF`, `PAGEREF`, `NOTEREF` bind text, citation, page or direction, including forward references. Repeated IDs warn and use the first. Missing targets and unsupported formats use diagnosed caches. |
+| Date and time | `DATE` and `TIME` keep typed values separate from caches. Scoped Gregorian pictures retain color, language, two/four-digit years, numeric/named months, days/weekdays, hours, minutes, seconds and AM/PM. Adjustments, non-Gregorian calendars, elapsed/fractional seconds, automatic ordering, conditional styles and apostrophes use caches. |
 | Metadata | Built-ins or `DOCPROPERTY` retain fixed/live state and caches even without `meta.xml`. [Document properties](properties.md) |
-| String variables | Body literal `SET` binds display and getter `REF` through edits. Static user strings use `docVars` with cross-story `DOCVARIABLE` getters. |
+| String variables | Body literal `SET` binds display and getter `REF` through edits. Static user strings use `docVars` with cross-story `DOCVARIABLE` getters. Hidden setters and case-safe aliases bind. |
 | Sequence | `SEQ` supports ODF/OpenOffice increments, repeats and nonnegative Arabic/Roman/Latin resets. Bookmarks, `REF` and `PAGEREF` bind named value, page and direction. |
 
-Page/reference fields work in body and secondary stories, spans, links, lists, cells and notes.
-Repeated IDs warn and use the first. Gregorian pictures cover two/four-digit years, numeric/named
-months, days/weekdays, hours, minutes, seconds and AM/PM. Typed values and caches remain separate.
-Adjustments, non-Gregorian calendars, elapsed/fractional seconds, automatic ordering,
-conditional styles and apostrophes use caches.
-
-Hidden setters and case-safe aliases bind. Updates in omitted structures/outside the body
-invalidate definitions. Missing/duplicate declarations and type conflicts fail. Computed,
-numeric/temporal variables, chapter sequences/projections, caption projections, interactive
-inputs and simple getters before assignment/outside the body use caches.
+Updates in omitted structures or outside the body invalidate definitions. Missing/duplicate
+declarations and type conflicts fail. Computed or numeric/temporal variables, chapter
+sequences/projections, caption projections, interactive inputs and simple getters before
+assignment or outside the body use caches.
 
 ### Tables of contents
 
-- **Selection.** Document-wide TOCs select headings, styles or both. Heading fields retain
-  bounds and links. Style selection includes automatic/contextual variants. Mixed selection
-  needs matching native levels within depth. A heading selected twice uses outline level.
-  Disabled selectors are inactive. Word's 255-character argument uses its list separator.
+- **Selection.** Document-wide TOCs select headings, styles or both, including automatic
+  and contextual style variants. Heading bounds and links survive. Mixed selection
+  needs matching native levels within depth. Outline level wins when a heading is selected
+  twice. Disabled selectors are inactive. Word uses its list separator in the 255-character argument.
 - **Templates.** Retain links, dotted right-edge numbers and one contiguous number-free range.
-  Compatible outlines allow decimal chapter numbers plus space. Generated styles inherit formatting
-  and tabs. Custom stops need one dotted right tab in the first saved entry to regenerate numbers.
-  Unsaved Contents styles derive from Writer Index in 5 mm steps. Unsaved Index Link is a plain link.
-  Declared styles keep formatting.
-- **Saved content.** Titles sit outside clean unlocked fields. Text, styles, tabs, links,
-  nested fields and stale entries stay editable. Nested fields start clean. Empty caches use
-  one-twip carriers. Indexes follow section protection.
+  Compatible outlines allow decimal chapter numbers plus space. Generated styles inherit
+  formatting and tabs. Regenerating numbers with custom stops needs one dotted right tab
+  in the first saved entry. Unsaved Contents styles derive from Writer Index in 5 mm steps.
+  Unsaved Index Link is a plain link. Declared styles retain formatting.
+- **Saved content.** Titles sit outside clean unlocked fields. Text, styles, tabs,
+  links, nested fields and stale entries stay editable. Nested fields start clean and
+  empty caches use one-twip carriers. Indexes follow section protection.
 - **Loss policy.** Unknown templates/types, style classes, ambiguous names, Normal, unstyled
   paragraphs, secondary-story styles, marks, chapter scope, margin-relative tabs, conflicting
   styles and levels beyond depth/nine need permission. So do nested/secondary-story/cell indexes,
