@@ -91,14 +91,17 @@ cents also reserve it at exact zero alongside a bare en dash.
 
 Currency rows that call for matched sign sections require equal precision,
 grouping and explicit locale symbols. Zero uses the nonnegative picture in the
-two-section profiles below unless a separate zero picture is specified.
+two-section profiles below unless a separate zero picture is specified. The
+grouped automatic sign pairs need loss permission for editor separators.
 
 | Locale | Currency and section rules |
 | --- | --- |
 | en-GB, en-IE | Leading £ on ungrouped whole pounds or grouped or ungrouped cents. Leading € on Irish grouped or ungrouped cents. |
 | en-AU | Tight `$`, plain or red leading minus, whole amounts or cents. Matched sign sections in the same scope. Grouping or cents need loss permission for separators. |
 | en-CA, en-NZ, en-HK, en-JM, en-TT | Automatic worksheet styles with a tight explicit local dollar prefix on grouped whole amounts or cents and plain or red leading minus. Matched sign sections in the same scope. Loss permission for separators. |
-| en-PH PHP | Automatic worksheet styles with the explicit tight Php prefix on grouped whole amounts or cents and plain or red leading minus. Matched sign sections in the same scope. Loss permission for editor separators. |
+| en-PH, en-BZ, es-HN, zh-SG | Automatic grouped whole amounts or cents with tight `Php`, `BZ$`, `L` or `S$` and a plain or red leading minus. |
+| es-CO, es-UY, es-PY, es-GT | Automatic grouped whole amounts or cents with tight `$`, `₲` or `Q` and plain or red parentheses. |
+| es-PE, es-BO, es-CR, uk-UA | Automatic grouped whole amounts or cents with `S/-` on negative soles, a leading minus and spaced `Bs` or `₡` prefix, or a leading minus and spaced `грн.` suffix. Plain or red negatives. |
 | ar-AE AED, ar-EG EGP, ar-MA MAD | Automatic worksheet styles with grouped whole amounts or cents, a right-to-left-marked explicit prefix followed by an ordinary space, and an ordinary or red trailing space plus minus. Both sections require the same currency selector and precision. Loss permission covers editor separators and incorrect grouping or precision when saving and reopening XLSX in Calc with Arabic separators. |
 | en-CA, es-MX | Leading local dollar or peso sign on grouped or ungrouped cents. Named en-CA worksheet pairs also accept matched grouped or ungrouped whole amounts or cents with red parentheses and numeric zero or a dollar sign plus en dash. Cent pictures can reserve the closing width in positive and exact-zero sections. |
 | fr-CA | A space before trailing `$` in all profiles. Automatic worksheet styles keep matched grouped whole amounts or cents with plain or red leading minus and explicit fr-CA symbols. Named ungrouped pairs with matching local symbols and plain or red leading minus accept whole amounts or cents. Named red-parenthesis pairs keep ungrouped numeric zero or an en dash before `$` for whole amounts, or a bare en dash for cents. Grouped or cent minus pictures need loss permission for separators. The named cent dash needs it for Excel separators. |

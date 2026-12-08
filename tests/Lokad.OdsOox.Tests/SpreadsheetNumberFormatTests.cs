@@ -1324,6 +1324,46 @@ public sealed class SpreadsheetNumberFormatTests
             (false, false), (null, " -"));
     }
 
+    [Theory]
+    [InlineData("es", "CO", "COP", "$", "240A", "Colombian peso", "parentheses")]
+    [InlineData("es", "PE", "PEN", "S/", "280A", "Peruvian sol", "interior minus")]
+    [InlineData("es", "UY", "UYU", "$", "380A", "Uruguayan peso", "parentheses")]
+    [InlineData("es", "BO", "BOB", "Bs", "400A", "Bolivian boliviano", "spaced prefix")]
+    [InlineData("es", "CR", "CRC", "₡", "140A", "Costa Rican colón", "spaced prefix")]
+    [InlineData("es", "HN", "HNL", "L", "480A", "Honduran lempira", "tight prefix")]
+    [InlineData("es", "PY", "PYG", "₲", "3C0A", "Paraguayan guaraní", "parentheses")]
+    [InlineData("es", "GT", "GTQ", "Q", "100A", "Guatemalan quetzal", "parentheses")]
+    [InlineData("uk", "UA", "UAH", "грн.", "422", "Ukrainian hryvnia", "spaced suffix")]
+    [InlineData("en", "BZ", "BZD", "BZ$", "2809", "Belize dollar", "tight prefix")]
+    [InlineData("zh", "SG", "SGD", "S$", "1004", "Singapore dollar", "tight prefix")]
+    public async Task AutomaticRegionalCurrenciesPreserveTheAuthoredSignPlacement(string language, string country,
+        string currency, string symbol, string locale, string description, string layout)
+    {
+        var unit = "[$" + $"{symbol}-{locale}]";
+        foreach (var precision in new[] { "0", "2" })
+        {
+            var mask = precision == "0" ? "#,##0" : "#,##0.00";
+            (string Positive, string Negative, string? Space, string? NegativeSpace, string? Prefix, string? Suffix) picture = layout switch
+            {
+                "parentheses" => (unit + mask, $@"\({unit}{mask}\)", null, null, "(", ")"),
+                "interior minus" => (unit + mask, $@"{unit}\-{mask}", null, "-", null, null),
+                "spaced prefix" => ($@"{unit}\ {mask}", $@"\-{unit}\ {mask}", " ", " ", "-", null),
+                "spaced suffix" => ($@"{mask}\ {unit}", $@"\-{mask}\ {unit}", " ", " ", "-", null),
+                "tight prefix" => (unit + mask, $@"\-{unit}{mask}", null, null, "-", null),
+                _ => throw new ArgumentOutOfRangeException(nameof(layout))
+            };
+            var separator = precision == "0" ? "grouping separator" : "grouping and decimal separators";
+            foreach (var paint in new[] { "", "[RED]" })
+            {
+                await AssertCurrencySignPair(language, country, currency, precision, true, true, country, symbol,
+                    language, country, symbol, paint.Length != 0, $"{picture.Positive};{paint}{picture.Negative}",
+                    (picture.Space, picture.NegativeSpace, null), layout == "spaced suffix",
+                    $"Spreadsheet editors can use their configured {separator} in this {description} sign picture.",
+                    (false, false), (picture.Prefix, picture.Suffix));
+            }
+        }
+    }
+
     private const string RupiahGroupingLoss = "Spreadsheet editors can use their configured grouping separator in this Indonesian rupiah sign picture.";
 
     [Theory]

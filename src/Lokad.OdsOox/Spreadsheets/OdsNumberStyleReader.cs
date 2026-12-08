@@ -47,17 +47,28 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     internal const string ArgentineSpanishLocale = "2C0A";
     internal const string ChileanSpanishLocale = "340A";
 
-    internal static (string Symbol, string Name, bool TrailingMinus)? AutomaticCurrencySignProfile(string? locale) => locale switch
+    internal static (string Symbol, string Name, CurrencySignLayout Layout)? AutomaticCurrencySignProfile(string? locale) => locale switch
     {
-        CanadianEnglishLocale => ("$", "English Canadian dollar", false),
-        "1409" => ("$", "New Zealand dollar", false),
-        "3C09" => ("HK$", "Hong Kong dollar", false),
-        "2009" => ("J$", "Jamaican dollar", false),
-        "2C09" => ("TT$", "Trinidad and Tobago dollar", false),
-        "3409" => ("Php", "Philippine peso", false),
-        "3801" => ("د.إ\u200f", "United Arab Emirates dirham", true),
-        "C01" => ("ج.م.\u200f", "Egyptian pound", true),
-        "1801" => ("د.م.\u200f", "Moroccan dirham", true),
+        CanadianEnglishLocale => ("$", "English Canadian dollar", CurrencySignLayout.LeadingMinus),
+        "1409" => ("$", "New Zealand dollar", CurrencySignLayout.LeadingMinus),
+        "3C09" => ("HK$", "Hong Kong dollar", CurrencySignLayout.LeadingMinus),
+        "2009" => ("J$", "Jamaican dollar", CurrencySignLayout.LeadingMinus),
+        "2C09" => ("TT$", "Trinidad and Tobago dollar", CurrencySignLayout.LeadingMinus),
+        "3409" => ("Php", "Philippine peso", CurrencySignLayout.LeadingMinus),
+        "2809" => ("BZ$", "Belize dollar", CurrencySignLayout.LeadingMinus),
+        "480A" => ("L", "Honduran lempira", CurrencySignLayout.LeadingMinus),
+        "1004" => ("S$", "Singapore dollar", CurrencySignLayout.LeadingMinus),
+        "400A" => ("Bs", "Bolivian boliviano", CurrencySignLayout.LeadingMinusWithSpacedPrefix),
+        "140A" => ("₡", "Costa Rican colón", CurrencySignLayout.LeadingMinusWithSpacedPrefix),
+        "422" => ("грн.", "Ukrainian hryvnia", CurrencySignLayout.LeadingMinusWithSpacedSuffix),
+        "3801" => ("د.إ\u200f", "United Arab Emirates dirham", CurrencySignLayout.TrailingMinusWithSpacedPrefix),
+        "C01" => ("ج.م.\u200f", "Egyptian pound", CurrencySignLayout.TrailingMinusWithSpacedPrefix),
+        "1801" => ("د.م.\u200f", "Moroccan dirham", CurrencySignLayout.TrailingMinusWithSpacedPrefix),
+        "280A" => ("S/", "Peruvian sol", CurrencySignLayout.MinusAfterPrefix),
+        "240A" => ("$", "Colombian peso", CurrencySignLayout.Parentheses),
+        "380A" => ("$", "Uruguayan peso", CurrencySignLayout.Parentheses),
+        "3C0A" => ("₲", "Paraguayan guaraní", CurrencySignLayout.Parentheses),
+        "100A" => ("Q", "Guatemalan quetzal", CurrencySignLayout.Parentheses),
         _ => null
     };
     internal const string TurkishLocale = "41F";
@@ -1333,7 +1344,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         when fill is null && parenthesisWidthDiagnostic is null
                         => $"{signMask}\" \"\"{regionalCurrencySymbol}\"",
                     (_, "#,##0" or "#,##0.00") when automaticCurrency is { } profile && fill is null && parenthesisWidthDiagnostic is null
-                        => profile.TrailingMinus ? $"\"{profile.Symbol}\"\" \"{signMask}" : $"\"{profile.Symbol}\"{signMask}",
+                         => profile.Layout switch
+                         {
+                             CurrencySignLayout.LeadingMinusWithSpacedPrefix or CurrencySignLayout.TrailingMinusWithSpacedPrefix
+                                 => $"\"{profile.Symbol}\"\" \"{signMask}",
+                             CurrencySignLayout.LeadingMinusWithSpacedSuffix => $"{signMask}\" \"\"{profile.Symbol}\"",
+                             _ => $"\"{profile.Symbol}\"{signMask}"
+                         },
                     (CanadianEnglishLocale, "0" or "#,##0") when namedCanadianDollar && signMaps == 0 && fill is null => "\"$\"" + signMask,
                     (CanadianFrenchLocale, "#,##0" or "#,##0.00")
                         when automaticFrenchCanadianDollar && fill is null && parenthesisWidthDiagnostic is null => signMask + "\" \"\"$\"",
@@ -1470,8 +1487,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             if (signMaps == 1 && signColors <= 1 && volatileDiagnostic is null
                 && ((kind, locale) switch
                 {
-                    (NumberFormatKind.Currency, _) when automaticCurrency is { TrailingMinus: true } => mainCode == body + "\" -\"",
-                    (NumberFormatKind.Currency, _) when automaticCurrency is not null => mainCode == "\"-\"" + body,
+                    (NumberFormatKind.Currency, _) when automaticCurrency is { } profile => profile.Layout switch
+                    {
+                        CurrencySignLayout.TrailingMinusWithSpacedPrefix => mainCode == body + "\" -\"",
+                        CurrencySignLayout.MinusAfterPrefix => mainCode == $"\"{profile.Symbol}\"\"-\"{signMask}",
+                        CurrencySignLayout.Parentheses => mainCode == "\"(\"" + body + "\")\"",
+                        _ => mainCode == "\"-\"" + body
+                    },
                     (NumberFormatKind.Currency, ChileanSpanishLocale) => mainCode == "\"$\"\" -\"" + signMask,
                     (NumberFormatKind.Currency, TurkishLocale or RussianLocale or MalayLocale or AustralianEnglishLocale or CzechLocale
                         or MainlandChineseLocale) => mainCode == "\"-\"" + body,

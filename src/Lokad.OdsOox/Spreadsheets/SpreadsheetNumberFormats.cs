@@ -2,6 +2,16 @@ namespace Lokad.OdsOox;
 
 internal enum NumberFormatKind { Number, Date, Time, ElapsedTime, Percentage, Currency, Text, Literal }
 internal enum NumberSignSection { None, Positive, Negative, Zero }
+internal enum CurrencySignLayout
+{
+    LeadingMinus,
+    LeadingMinusWithSpacedPrefix,
+    LeadingMinusWithSpacedSuffix,
+    TrailingMinusWithSpacedPrefix,
+    MinusAfterPrefix,
+    Parentheses
+}
+
 internal readonly record struct NumberStyleKey(StyleScope Scope, string Name);
 internal readonly record struct NumberStyleReference(bool StylesDocument, string Name);
 internal readonly record struct NumberFormatSpec(int Id, NumberFormatKind Kind, bool UsesMinguoEra)
@@ -217,7 +227,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             {
                 (_, _, "#,##0" or "#,##0.00") when automaticCurrency is { } currency =>
                     $"Spreadsheet editors can use their configured {(sign.Mask == "#,##0" ? "grouping separator" : "grouping and decimal separators")} in this {currency.Name} sign picture."
-                    + (currency.TrailingMinus ? " Saving and reopening the XLSX in Calc with Arabic separators can misplace grouping or change the displayed precision." : ""),
+                    + (currency.Layout == CurrencySignLayout.TrailingMinusWithSpacedPrefix
+                        ? " Saving and reopening the XLSX in Calc with Arabic separators can misplace grouping or change the displayed precision." : ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.BrazilianPortugueseLocale, _) => RegionalSeparatorLoss,
                 (NumberFormatKind.Currency, OdsNumberStyleReader.SwedishLocale, "0.00" or "#,##0.00") =>
                     sign.Mask == "#,##0.00" || swedishMixedGrouping
@@ -310,7 +321,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             }
             var (unit, trailingUnit) = (definition.Kind, sign.LocaleId) switch
             {
-                (_, _) when automaticCurrency is { } currency => ("[$" + currency.Symbol + "-" + sign.LocaleId + "]", ""),
+                (_, _) when automaticCurrency is { } currency => AutomaticCurrencyUnits(currency.Symbol, sign.LocaleId, currency.Layout),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.BritishEnglishLocale) => ("[$£-809]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.AustralianEnglishLocale) => ("[$$-C09]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.HebrewLocale) => ("[$" + IsraeliShekelSymbol + "-40D]", ""),
@@ -347,9 +358,14 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             var composite = (definition.Kind, sign.LocaleId) switch
             {
                 (NumberFormatKind.Currency, OdsNumberStyleReader.ChileanSpanishLocale) => $"{locale}{positiveBody};{negativeColor}{locale}\" -\"{body}",
-                _ when automaticCurrency is { TrailingMinus: true } => $"{locale}\\ {positiveBody};{negativeColor}{locale}\\ {body}\" -\"",
+                _ when automaticCurrency is { Layout: CurrencySignLayout.TrailingMinusWithSpacedPrefix }
+                    => $"{locale}{positiveBody};{negativeColor}{locale}{body}\" -\"",
+                _ when automaticCurrency is { Layout: CurrencySignLayout.MinusAfterPrefix }
+                    => $@"{locale}{positiveBody};{negativeColor}{locale}\-{body}",
                 (NumberFormatKind.Currency, var currencyLocale) when sign.JapaneseLeadingMinus
-                    || automaticCurrency is not null || leadingMinusSuffixCurrency || chineseYuan || currencyLocale is OdsNumberStyleReader.TurkishLocale
+                    || automaticCurrency is { Layout: CurrencySignLayout.LeadingMinus or CurrencySignLayout.LeadingMinusWithSpacedPrefix
+                        or CurrencySignLayout.LeadingMinusWithSpacedSuffix }
+                    || leadingMinusSuffixCurrency || chineseYuan || currencyLocale is OdsNumberStyleReader.TurkishLocale
                         or OdsNumberStyleReader.MalayLocale or OdsNumberStyleReader.AustralianEnglishLocale
                     => $"{locale}{positiveBody};{negativeColor}\\-{locale}{body}",
                 _ when southAfricanRand => $"{locale}\\ {positiveBody};{negativeColor}{locale}\\-{body}",
@@ -389,6 +405,17 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             if (sign.Color != NumberSectionColor.None) { Report(sign, UnsupportedFormatProperty); }
             Report(sign, UnsupportedFormatProperty);
         }
+    }
+
+    private static (string Prefix, string Suffix) AutomaticCurrencyUnits(string symbol, string locale, CurrencySignLayout layout)
+    {
+        var unit = "[$" + $"{symbol}-{locale}]";
+        return layout switch
+        {
+            CurrencySignLayout.LeadingMinusWithSpacedPrefix or CurrencySignLayout.TrailingMinusWithSpacedPrefix => (unit + @"\ ", ""),
+            CurrencySignLayout.LeadingMinusWithSpacedSuffix => ("", @"\ " + unit),
+            _ => (unit, "")
+        };
     }
 
     private void BindSections(NumberStyleDefinition definition, NumberSignStyle sign, NumberSectionMap sections)
