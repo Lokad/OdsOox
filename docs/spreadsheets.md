@@ -1146,8 +1146,9 @@ for `SUMIF` or `AVERAGEIF`.
 Deleting the projected value anchor gives Excel `#REF!`. Calc can calculate using the
 shifted anchor before reopening with `Err:504`.
 
-With loss permission, Calc `COUNTIFS` keeps `NUMBERVALUE(T(cell);",";" ")`
-live beside one ordered threshold built from `N(cell)`, in either criterion order.
+With loss permission, Calc `COUNTIFS` keeps `NUMBERVALUE(T(cell))` live with explicit
+comma decimal and narrow no-break space grouping or dot decimal and comma grouping.
+Either criterion can come first beside one ordered threshold built from `N(cell)`.
 The two direct ranges must start as equally sized, bounded rectangles spanning multiple
 rows and columns. Excel checks the threshold first and parses the text once. Only
 numeric and logical keys can match the parsed number. When the exact criterion comes

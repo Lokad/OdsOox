@@ -2030,6 +2030,10 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("""NUMBERVALUE(T([.H2]);",";" ")""", "[.D2:.E4]", false, true, false)]
     [InlineData("""NUMBERVALUE(T([.H2]);",";" ")""", "[.D2:.E4]", true, false, true)]
     [InlineData("""NUMBERVALUE(T([.H2]);[.H4];" ")""", "[.D2:.E4]", true, false, false)]
+    [InlineData("""NUMBERVALUE(T([.H2]);".";",")""", "[.D2:.E4]", true, true, true)]
+    [InlineData("""NUMBERVALUE(T([.H2]);".";",")""", "[.D2:.E4]", true, false, true)]
+    [InlineData("""NUMBERVALUE([.H2];".";",")""", "[.D2:.E4]", true, true, false)]
+    [InlineData("""NUMBERVALUE(T([.H2]);".";" ")""", "[.D2:.E4]", true, false, false)]
     public async Task CalcCountIfsKeepsLocalizedTextCriterionLiveWithTypedRectangularKeys(
         string criterion, string orderedRange, bool calc, bool exactFirst, bool live)
     {
@@ -2065,9 +2069,13 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Contains("parsed localized text criterion", diagnostic);
         var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
         Assert.Equal("array", (string?)formula.Attribute("t"));
+        var dotDecimal = criterion.EndsWith(""";".";",")""", StringComparison.Ordinal);
+        var nativeCriterion = dotDecimal ? """_xlfn.NUMBERVALUE(T(H2),".",",")""" : """_xlfn.NUMBERVALUE(T(H2),","," ")""";
         var native = exactFirst
-            ? """COUNTIFS(B2:C4,_xlfn.NUMBERVALUE(T(H2),","," "),D2:E4,">="&N(H3))"""
-            : """COUNTIFS(D2:E4,">="&N(H3),B2:C4,_xlfn.NUMBERVALUE(T(H2),","," "))""";
+            ? $"""COUNTIFS(B2:C4,{nativeCriterion},D2:E4,">="&N(H3))"""
+            : $"""COUNTIFS(D2:E4,">="&N(H3),B2:C4,{nativeCriterion})""";
+        var grouping = dotDecimal ? "," : " ";
+        Assert.Contains($"""SUBSTITUTE(_xlpm.nv.i,"{grouping}","")""", formula.Value, StringComparison.Ordinal);
         Assert.Contains(native, formula.Value, StringComparison.Ordinal);
         const string parser = "_xlfn.LET(_xlpm.criteria.decimal,";
         var parse = formula.Value.IndexOf(parser, StringComparison.Ordinal);

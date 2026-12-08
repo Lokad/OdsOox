@@ -1281,7 +1281,7 @@ internal sealed partial class OpenFormula
         var areaReferences = exactFirst ? $"ISREF({exactRange})" : $"AND(ISREF({exactRange}),{orderedRangeReference})";
         var guarded = GuardCriteriaReference(areaReferences, sized);
         // The ordered threshold can supply the dominant error in either order. Keep parsing outside MAP.
-        var parse = CompileLocalizedTextNumber(exact.Reference);
+        var parse = CompileLocalizedTextNumber(exact.Reference, exact.DotDecimal);
         var excel = $"_xlfn.LET({number},{parse},IF(ISERROR({number}),{number},{guarded}))";
         // An exact-first formula observes deletion of the ordered range before a parse error.
         if (exactFirst) { excel = GuardCriteriaReference(orderedRangeReference, excel); }

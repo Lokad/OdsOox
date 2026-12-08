@@ -17,7 +17,7 @@ internal sealed partial class OpenFormula
         public (int Opening, string Reference)? FirstLiveNumericCriterion { get; set; }
         public (int Opening, bool Grouped)? ExplicitDecimalCriterion { get; set; }
         public (int Opening, string Reference)? NumberValueTextInput { get; set; }
-        public (int Opening, string Reference, string Native)? LocalizedTextNumericCriterion { get; set; }
+        public (int Opening, string Reference, string Native, bool DotDecimal)? LocalizedTextNumericCriterion { get; set; }
         public int? StackEagerFrom { get; set; }
         public bool LaterLogicalErrorInspector { get; init; }
         public bool FinanceIndex { get; init; }

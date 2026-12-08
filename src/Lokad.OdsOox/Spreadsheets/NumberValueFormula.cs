@@ -5,6 +5,7 @@ internal sealed partial class OpenFormula
     private const string NumberValueBindingPrefix = "_xlpm.nv.";
     private const string LocalizedTextDecimalPoint = "\",\"";
     private const string LocalizedTextGrouping = "\"\u202f\"";
+    private const string DotDecimalPoint = "\".\"";
     internal const string CalcRegexAvailable = "IFERROR(_xlfn.ORG.LIBREOFFICE.REGEX(\"0\",\"0\",\"x\")=\"x\",FALSE())";
 
     private string? CompileNumberValue(MappedCall call, bool wholeCell)
@@ -65,7 +66,8 @@ internal sealed partial class OpenFormula
         var decimalPattern = fixedLocalizedSeparators ? "\"\\A([+-]?+[0-9]*+),\""
             : $"\"\\A([+-]?+[0-9]*+)\\Q\"&{EscapeQuote(decimalPoint)}&\"\\E\"";
         var replacePoint = $"_xlfn.REGEXREPLACE({body},{decimalPattern},\"$1.\")";
-        var canonical = scope.Bind("n", fixedLocalizedSeparators ? replacePoint
+        var fixedDotDecimal = fixedLocalizedSeparators && decimalPoint == DotDecimalPoint;
+        var canonical = fixedDotDecimal ? body : scope.Bind("n", fixedLocalizedSeparators ? replacePoint
             : $"IF(OR({decimalPoint}=\"\",{decimalPoint}=\".\"),{body},{replacePoint})");
         var number = scope.Bind("v", $"_xlfn.NUMBERVALUE({canonical},\".\",\",\")");
         var upperNumber = BindUpperNumberValue(scope, canonical);
@@ -73,17 +75,21 @@ internal sealed partial class OpenFormula
         var valid = $"_xlfn.REGEXTEST({canonical},\"\\A[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[Ee][+-]?[0-9]+)?\\z\")";
         var pointInBody = $"ISNUMBER(FIND(\".\",{body}))";
         var unexpectedPoint = fixedLocalizedSeparators ? pointInBody : $"AND({decimalPoint}<>\".\",{pointInBody})";
-        return $"IF({text}=\"\",#VALUE!,IF({unexpectedPoint},#VALUE!,IF({canonical}=\"\",0,"
-            + $"IF(EXACT({body},\"NaN\"),#NUM!,IF({valid},{scaled},#VALUE!)))))";
+        var validated = $"IF({canonical}=\"\",0,IF(EXACT({body},\"NaN\"),#NUM!,IF({valid},{scaled},#VALUE!)))";
+        var value = fixedDotDecimal ? validated : $"IF({unexpectedPoint},#VALUE!,{validated})";
+        return $"IF({text}=\"\",#VALUE!,{value})";
 
         static string EscapeQuote(string value) => $"SUBSTITUTE({value},\"\\E\",\"\\E\\\\E\\Q\")";
     }
 
-    private static string CompileLocalizedTextNumber(string reference)
+    private static string CompileLocalizedTextNumber(string reference, bool dotDecimal)
     {
         var scope = new LetScope(NumberValueBindingPrefix, nested: false);
         var text = scope.Bind("t", $"T({reference})");
-        var parsed = BindNumberValueText(scope, text, LocalizedTextDecimalPoint, LocalizedTextGrouping, fixedLocalizedSeparators: true);
+        var (decimalPoint, group) = dotDecimal
+            ? (DotDecimalPoint, LocalizedTextDecimalPoint)
+            : (LocalizedTextDecimalPoint, LocalizedTextGrouping);
+        var parsed = BindNumberValueText(scope, text, decimalPoint, group, fixedLocalizedSeparators: true);
         return scope.Finish($"IF(ISERROR({text}),{text},{parsed})", logical: false, out _);
     }
 
@@ -98,13 +104,15 @@ internal sealed partial class OpenFormula
 
         var separator = LiteralToken(point);
         var grouping = LiteralToken(group);
+        var dotDecimal = separator == DotDecimalPoint && grouping == LocalizedTextDecimalPoint;
         if (consumer is { Name: "COUNTIFS", Arguments.Count: 1 or 3 }
-            && separator == LocalizedTextDecimalPoint && grouping == LocalizedTextGrouping
+            && (dotDecimal || separator == LocalizedTextDecimalPoint && grouping == LocalizedTextGrouping)
             && call.NumberValueTextInput is { } typed && Unwrap(input) == (typed.Opening, typed.Opening + 1)
             && tokens[typed.Opening].Text == NativeCall("T", [typed.Reference]))
         {
-            var native = FutureCall(call.Name, [TokenText(input), LocalizedTextDecimalPoint, LocalizedTextGrouping]);
-            consumer.LocalizedTextNumericCriterion = (call.Opening, typed.Reference, native);
+            var native = FutureCall(call.Name, [TokenText(input), dotDecimal ? DotDecimalPoint : LocalizedTextDecimalPoint,
+                dotDecimal ? LocalizedTextDecimalPoint : LocalizedTextGrouping]);
+            consumer.LocalizedTextNumericCriterion = (call.Opening, typed.Reference, native, dotDecimal);
             return native;
         }
         var text = LiteralToken(input);
