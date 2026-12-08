@@ -47,10 +47,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     internal const string ArgentineSpanishLocale = "2C0A";
     internal const string ChileanSpanishLocale = "340A";
 
-    internal static (string Symbol, string Name, CurrencySignLayout Layout)? CurrencySignProfile(string? locale, StyleScope scope) =>
-        scope switch
+    internal static (string Symbol, string Name, CurrencySignLayout Layout)? CurrencySignProfile(string? locale, StyleScope scope)
+    {
+        var regional = RegionalCurrencySignProfile(locale);
+        return scope switch
         {
-            StyleScope.ContentAutomatic => AutomaticCurrencySignProfile(locale),
+            StyleScope.ContentAutomatic => regional,
+            StyleScope.Named when regional is { Layout: CurrencySignLayout.TrailingMinusWithSpacedPrefix } => regional,
             StyleScope.Named when locale is SpanishLocale or "408" or "40B" or "41A" or "41B"
                 or "424" or "425" or "427" or "80C" or "816" or "1007"
                 => ("€", "regional euro", CurrencySignLayout.LeadingMinusWithSpacedSuffix),
@@ -60,8 +63,12 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 => ("€", "regional euro", CurrencySignLayout.MinusAfterSpacedPrefix),
             _ => null
         };
+    }
 
-    private static (string Symbol, string Name, CurrencySignLayout Layout)? AutomaticCurrencySignProfile(string? locale) => locale switch
+    internal static bool AllowsUnpaintedCurrencySign(StyleScope scope, CurrencySignLayout? layout) =>
+        layout == CurrencySignLayout.TrailingMinusWithSpacedPrefix || scope == StyleScope.ContentAutomatic && layout is not null;
+
+    private static (string Symbol, string Name, CurrencySignLayout Layout)? RegionalCurrencySignProfile(string? locale) => locale switch
     {
         CanadianEnglishLocale => ("$", "English Canadian dollar", CurrencySignLayout.LeadingMinus),
         "1409" => ("$", "New Zealand dollar", CurrencySignLayout.LeadingMinus),
@@ -189,7 +196,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             && kind is (NumberFormatKind.Number or NumberFormatKind.Percentage);
         var currencySignProfile = !chart && kind == NumberFormatKind.Currency
             ? CurrencySignProfile(locale, scope) : null;
-        var namedGroupedEuro = scope == StyleScope.Named && currencySignProfile is not null;
+        var namedGroupedEuro = scope == StyleScope.Named && currencySignProfile is { Symbol: "€" };
         var regionalCurrencySymbol = currencySignProfile?.Symbol ?? (kind == NumberFormatKind.Currency
             && (scope == StyleScope.Named || locale is (IndonesianLocale or ChileanSpanishLocale or TurkishLocale or RussianLocale
                 or JapaneseLocale or MalayLocale or AustralianEnglishLocale or HebrewLocale or CzechLocale or SouthAfricanEnglishLocale
@@ -1405,7 +1412,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 && (locale is RussianLocale or IndonesianLocale or MalayLocale or AustralianEnglishLocale or NetherlandsDutchLocale or HebrewLocale
                     or CzechLocale or SouthAfricanEnglishLocale or MainlandChineseLocale or ArgentineSpanishLocale
                     || japaneseLeadingMinus || automaticPolishZloty || automaticFrenchCanadianDollar || namedUngroupedCurrencyPair
-                    || scope == StyleScope.ContentAutomatic && currencySignProfile is not null);
+                    || AllowsUnpaintedCurrencySign(scope, currencySignProfile?.Layout));
             if (body is null || regionalCurrencySymbol is not null && (signMaps == 0 ? volatileDiagnostic is null
                 : sectionColor != NumberSectionColor.Red && !permitsUnpaintedNegative))
             { return null; }

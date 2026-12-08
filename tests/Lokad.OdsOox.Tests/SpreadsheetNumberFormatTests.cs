@@ -1312,7 +1312,29 @@ public sealed class SpreadsheetNumberFormatTests
     [InlineData("MA", "MAD", "د.م.\u200f", "1801", "Moroccan dirham", "0", true)]
     [InlineData("MA", "MAD", "د.م.\u200f", "1801", "Moroccan dirham", "2", true)]
     public Task AutomaticArabicCurrencySignsKeepTheExplicitMarkedPrefixAndTrailingMinus(string country, string currency,
-        string symbol, string locale, string description, string scale, bool red)
+        string symbol, string locale, string description, string scale, bool red) =>
+        AssertArabicCurrencySignPair(country, currency, symbol, locale, description, scale, red, (false, false));
+
+    [Theory]
+    [InlineData("AE", "AED", "د.إ\u200f", "3801", "United Arab Emirates dirham", "0", false)]
+    [InlineData("EG", "EGP", "ج.م.\u200f", "C01", "Egyptian pound", "2", true)]
+    [InlineData("MA", "MAD", "د.م.\u200f", "1801", "Moroccan dirham", "2", false)]
+    public Task NamedArabicCurrencySignsKeepTheMarkedPrefixAndTrailingMinus(string country, string currency,
+        string symbol, string locale, string description, string scale, bool red) =>
+        AssertArabicCurrencySignPair(country, currency, symbol, locale, description, scale, red, (true, true));
+
+    [Theory]
+    [InlineData("د.إ", true, true, true)]
+    [InlineData("د.إ\u200f", false, true, true)]
+    [InlineData("د.إ\u200f", true, true, false)]
+    public Task NamedArabicCurrencySignsRequireTheMarkedSymbolAndMatchedSameScopeSections(string positiveSymbol,
+        bool negativeGrouped, bool positiveNamed, bool negativeNamed) =>
+        AssertCurrencySignPair("ar", "AE", "AED", "2", true, negativeGrouped, "AE", positiveSymbol,
+            "ar", "AE", "د.إ\u200f", true, null, (" ", " ", null), false, null,
+            (positiveNamed, negativeNamed), (null, " -"));
+
+    private static Task AssertArabicCurrencySignPair(string country, string currency, string symbol, string locale,
+        string description, string scale, bool red, (bool PositiveNamed, bool NegativeNamed) scopes)
     {
         var mask = scale == "0" ? "#,##0" : "#,##0.00";
         var amount = "[$" + $"{symbol}-{locale}]" + @"\ " + mask;
@@ -1321,7 +1343,7 @@ public sealed class SpreadsheetNumberFormatTests
             "ar", country, symbol, red, $"{amount};{(red ? "[RED]" : "")}{amount}\" -\"",
             (" ", " ", null), false,
             $"Spreadsheet editors can use their configured {separator} in this {description} sign picture. Saving and reopening the XLSX in Calc with Arabic separators can misplace grouping or change the displayed precision.",
-            (false, false), (null, " -"));
+            scopes, (null, " -"));
     }
 
     [Theory]

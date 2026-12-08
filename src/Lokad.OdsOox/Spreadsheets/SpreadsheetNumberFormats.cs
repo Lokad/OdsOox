@@ -293,7 +293,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 { displayLoss = RegionalSeparatorLoss; }
             }
             var permitsUnpaintedNegative = sign.Color == NumberSectionColor.None
-                && (key.Scope == StyleScope.ContentAutomatic && currencySignProfile is not null || leadingMinusSuffixCurrency || dutchEuro || israeliShekel || southAfricanRand || chineseYuan || sign.JapaneseLeadingMinus
+                && (OdsNumberStyleReader.AllowsUnpaintedCurrencySign(key.Scope, currencySignProfile?.Layout)
+                    || leadingMinusSuffixCurrency || dutchEuro || israeliShekel || southAfricanRand || chineseYuan || sign.JapaneseLeadingMinus
                     || (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale
                         or OdsNumberStyleReader.MalayLocale or OdsNumberStyleReader.AustralianEnglishLocale or OdsNumberStyleReader.ArgentineSpanishLocale));
             if (displayLoss is not null && (differentMasks && !swedishMixedGrouping
