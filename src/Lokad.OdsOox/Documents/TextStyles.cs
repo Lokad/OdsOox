@@ -955,18 +955,20 @@ internal sealed class TextStyles : IDisposable
         => definition is not null && common is { HasShareableContextualSibling: true }
             && IsShareableContextualSibling(definition, common) && UsesAuthoredWidowContextualSpacing(common);
 
-    public TextStyleDefinition? NamedDirectBeforeMarginParent(TextStyleDefinition? definition)
+    public TextStyleDefinition? NamedDirectMarginParent(TextStyleDefinition? definition)
     {
         if (definition is not { Key.Scope: TextStyleScope.ContentAutomatic, Next: null,
-                Patch.Paragraph: { Before: > 0 and { } before, After: 0, ContextualSpacing: false } }
+                Patch.Paragraph: { Before: >= 0 and { } before, After: >= 0 and { } after, ContextualSpacing: false } }
             || definition.Patch != WordStyleFormat.Empty with
-            { Paragraph = new() { Before = before, After = 0, ContextualSpacing = false } }
+            { Paragraph = new() { Before = before, After = after, ContextualSpacing = false } }
             || FindNamed(true, definition.Parent) is not { Patch.Paragraph:
-                { KeepLines: true, Before: > 0 and { } namedBefore, After: 0, ContextualSpacing: false } } parent
-            || before == namedBefore || NamedWidowControlOwner(parent) is not { Owner: not null, UseStyleIndents: true })
+                { KeepLines: true, Before: >= 0 and { } namedBefore, After: >= 0 and { } namedAfter, ContextualSpacing: false } } parent)
         { return null; }
 
-        return parent;
+        var differentBefore = before > 0 && namedBefore > 0 && before != namedBefore && after == 0 && namedAfter == 0;
+        var differentAfter = after > 0 && namedAfter > 0 && after != namedAfter && before == 0 && namedBefore == 0;
+        return (differentBefore || differentAfter) && NamedWidowControlOwner(parent) is { Owner: not null, UseStyleIndents: true }
+            ? parent : null;
     }
 
     public (TextStyleDefinition? Owner, bool UseStyleIndents, bool RequiresAuthoredContext) NamedWidowControlOwner(TextStyleDefinition? definition)

@@ -732,7 +732,17 @@ public sealed class DocumentKeepLinesTests
     [InlineData(18, 0, true)]
     [InlineData(7, 0, false)]
     [InlineData(18, 5, false)]
-    public async Task DirectBeforeMarginCanShareNamedWidowAndIndentOwners(int before, int after, bool sharesOwner)
+    public Task DirectBeforeMarginCanShareNamedWidowAndIndentOwners(int before, int after, bool sharesOwner)
+        => AssertDirectMarginWithNamedWidowOwners(before, after, namedBefore: 7, namedAfter: after, sharesOwner);
+
+    [Theory]
+    [InlineData(0, 18, true)]
+    [InlineData(0, 7, false)]
+    [InlineData(5, 18, false)]
+    public Task DirectAfterMarginCanShareNamedWidowAndIndentOwners(int before, int after, bool sharesOwner)
+        => AssertDirectMarginWithNamedWidowOwners(before, after, namedBefore: before, namedAfter: 7, sharesOwner);
+
+    private static async Task AssertDirectMarginWithNamedWidowOwners(int before, int after, int namedBefore, int namedAfter, bool sharesOwner)
     {
         using var source = Package("""
             <text:p text:style-name="Child">named</text:p>
@@ -751,7 +761,7 @@ public sealed class DocumentKeepLinesTests
               <style:paragraph-properties fo:margin-right="-6pt"/>
             </style:style>
             <style:style style:name="Child" style:family="paragraph" style:parent-style-name="Trailing">
-              <style:paragraph-properties fo:keep-together="always" fo:margin-top="7pt" fo:margin-bottom="{after}pt"
+              <style:paragraph-properties fo:keep-together="always" fo:margin-top="{namedBefore}pt" fo:margin-bottom="{namedAfter}pt"
                 style:contextual-spacing="false"/>
             </style:style>
             """));
@@ -769,8 +779,8 @@ public sealed class DocumentKeepLinesTests
         {
             Assert.Equal(Id(child), Value(direct, "pStyle"));
             var spacing = direct.Element(W + "pPr")?.Element(W + "spacing");
-            Assert.Equal(360, (int?)spacing?.Attribute(W + "before"));
-            Assert.Equal(0, (int?)spacing?.Attribute(W + "after"));
+            Assert.Equal(20 * before, (int?)spacing?.Attribute(W + "before"));
+            Assert.Equal(20 * after, (int?)spacing?.Attribute(W + "after"));
             Assert.Null(Line(direct));
             Assert.Null(Indent(direct));
             Assert.Null(Value(direct, "widowControl"));

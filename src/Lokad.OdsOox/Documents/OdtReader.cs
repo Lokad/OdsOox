@@ -861,8 +861,8 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var namedWidowBody = plannedLayout && xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "p")
             && inherited == WordStyleFormat.Empty && !format.ControlsLayout
             && end is null && !columnBreak && !pageBreak && list is null && deletionBody is null;
-        var directBeforeParent = !contextual && namedWidowBody ? styles.NamedDirectBeforeMarginParent(definition) : null;
-        var nativeDefinition = contextual ? styles.CommonParagraphStyle(definition) : directBeforeParent ?? definition;
+        var directMarginParent = !contextual && namedWidowBody ? styles.NamedDirectMarginParent(definition) : null;
+        var nativeDefinition = contextual ? styles.CommonParagraphStyle(definition) : directMarginParent ?? definition;
         var sharedContextualStyle = contextual && namedWidowBody && styles.UsesSharedWidowContextualSpacing(definition, nativeDefinition);
         var useContextualAlias = contextual && !sharedContextualStyle && !styles.UsesAuthoredWidowContextualSpacing(definition);
         var nativeStyle = useContextualAlias ? DocxWriter.ContextualStyleId(nativeDefinition?.Id) : nativeDefinition?.Id;
@@ -970,7 +970,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && layouts.Final?.Page.LinePitch is not null && !pages.HasUnqualifiedLineGrid
             && !pages.HasUnmappedPageWritingMode && styles.UseNamedGridSnap(definition, format, out inheritsNamedGridMargins);
         // Contextual spacing has its own native alias, based on the same named style.
-        var (widowOwner, widowPathIndents, _) = (nativeDefinition == definition || sharedContextualStyle || directBeforeParent is not null)
+        var (widowOwner, widowPathIndents, _) = (nativeDefinition == definition || sharedContextualStyle || directMarginParent is not null)
             && nativeDefinition is not null && namedWidowBody && markFont is null
                 ? styles.NamedWidowControlOwner(nativeDefinition) : default;
         var inheritsNamedWidowControl = widowOwner is not null && paragraphFont.Size == widowOwner.Patch.Run.Size;
