@@ -1450,7 +1450,9 @@ majors. Labeled fixed axes can have positive floors with the established
 crossings. With two positive floors and no minor divisors, either or both
 majors can be automatic. With both axes labeled, eligible fixed scales keep
 [initial minor spacing](#axes-and-layout) with loss permission, including two
-positive floors.
+positive floors. With outward minor ticks, a fixed left major with a divisor
+of two can accompany an automatic right major with a divisor of five. The
+right axis uses automatic minor spacing and reports the omitted divisor.
 
 Both fixed axes can span zero with explicit value labels and majors, no minor
 divisors and an explicit category label setting. Each zero follows its scale.

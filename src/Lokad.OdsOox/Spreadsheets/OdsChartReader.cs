@@ -1563,11 +1563,15 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             CompleteLegendPaint((plainLegendPlot || HasDeferredStackedAreaLegendPaint()) && manualLayout is null && qualifiedLocalTable,
                 standaloneStack: stackedLocalAreaByColumns);
         }
-        var independentAreaLineFixedMinor = worksheetAreaLine && HasIndependentAreaLineFixedMinor(yAxis?.Style, secondaryYAxis?.Style);
+        var automaticAreaLineMinorFifths = worksheetAreaLine
+            && HasIndependentAreaLineAutomaticMinorFifths(yAxis?.Style, secondaryYAxis?.Style);
+        var independentAreaLineFixedMinor = worksheetAreaLine
+            && (automaticAreaLineMinorFifths || HasIndependentAreaLineFixedMinor(yAxis?.Style, secondaryYAxis?.Style));
         var independentAreaLinePositiveFloor = worksheetAreaLine && HasIndependentAreaLinePositiveFloor(yAxis?.Style, secondaryYAxis?.Style);
         var independentAreaLineSigned = worksheetAreaLine && HasIndependentAreaLineSignedScales(yAxis?.Style, secondaryYAxis?.Style);
         var qualifiedWorksheetAreaLine = worksheetAreaLine && lineSeriesStart is { } firstWorksheetLine
             && SupportsAreaLineSeriesLayout(firstWorksheetLine) && HasAreaLineBindings()
+            && (!automaticAreaLineMinorFifths || secondaryYAxis?.Gridlines.Minor is null)
             && (!(independentAreaLineFixedMinor || independentAreaLinePositiveFloor) || HasZeroAreaLineCrossing(xAxis?.Style));
         var qualifiedIndependentAreaLineLegend = qualifiedWorksheetAreaLine && grouping == ChartGrouping.Standard && secondarySeriesStart == 1
             && (independentAreaLineFixedMinor || independentAreaLinePositiveFloor || independentAreaLineSigned
@@ -1906,6 +1910,19 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             && SupportsIndependentAreaLineMinorScale(primary) && SupportsIndependentAreaLineMinorScale(secondary)
             && (primary?.Scale.Minimum > 0) == (secondary.Scale.Minimum > 0);
 
+        bool HasIndependentAreaLineAutomaticMinorFifths(ChartStyle? primary, ChartStyle? secondary) =>
+            xAxis?.Style is { ShowLabels: true, Visible: not false, Reversed: not true }
+            && HasZeroAreaLineCrossing(xAxis.Style) && HasZeroAreaLineCrossing(primary)
+            && primary is { Scale.Minimum: > 0, Ticks: { MinorDivisor: 2, Minor: ChartTickMark.Outside } }
+            && SupportsIndependentAreaLineMinorScale(primary)
+            && secondary is
+            {
+                Crossing.Kind: ChartCrossingKind.Maximum,
+                Scale: { Logarithmic: false, Minimum: > 0, Maximum: not null } scale,
+                Ticks: { MajorInterval: null, MinorDivisor: 5, Minor: ChartTickMark.Outside },
+                ShowLabels: true, Visible: not false, Reversed: not true
+            } && scale.Minimum < scale.Maximum;
+
         static bool SupportsIndependentAreaLineMinorScale(ChartStyle? style) =>
             style is { ShowLabels: true } && (SupportsAutomaticAreaLineValueScale(style) || style is
             {
@@ -1924,7 +1941,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 || HasIndependentAreaLineFixedMinor(primary, secondary)
                     && (primary?.Scale.Minimum is not > 0 || HasZeroAreaLineCrossing(xAxis?.Style))
                 || HasIndependentAreaLinePositiveFloor(primary, secondary) && HasZeroAreaLineCrossing(xAxis?.Style)
-                || HasIndependentAreaLineSignedScales(primary, secondary))
+                || HasIndependentAreaLineSignedScales(primary, secondary)
+                || HasIndependentAreaLineAutomaticMinorFifths(primary, secondary))
             { return true; }
             return SupportsAutomaticOrFixedAreaLineValueScale(primary) && SupportsAutomaticOrFixedAreaLineValueScale(secondary)
                 && primary?.Crossing is null or { Kind: ChartCrossingKind.Automatic } or { Kind: ChartCrossingKind.Value, Value: 0 }
@@ -2002,7 +2020,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 numeric ? style?.Scale ?? default : default, crossing)
             {
                 NumberFormat = format, Title = source?.Title, LabelText = style?.LabelText ?? default,
-                Ticks = AxisTicks(style, numeric), Hidden = style?.Visible == false
+                Ticks = AxisTicks(style, numeric, secondary && automaticAreaLineMinorFifths), Hidden = style?.Visible == false
             };
         }
 
@@ -2450,7 +2468,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             return position;
         }
 
-        ChartTicks AxisTicks(ChartStyle? style, bool numeric)
+        ChartTicks AxisTicks(ChartStyle? style, bool numeric, bool automaticMinorFifths)
         {
             var ticks = style?.Ticks ?? default;
             // The native default can show cross marks for both intervals.
@@ -2469,7 +2487,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if (ticks.MinorDivisor is not { } divisor) { return marks with { MajorUnit = ticks.MajorInterval }; }
             if (ticks.MajorInterval is not { } interval)
             {
-                context.Unsupported("A chart minor interval divisor requires a fixed major interval. Automatic spacing is used.");
+                context.Unsupported(automaticMinorFifths
+                    ? "The authored minor divisor of five is omitted. The target uses automatic minor spacing."
+                    : "A chart minor interval divisor requires a fixed major interval. Automatic spacing is used.");
                 return marks;
             }
             var minor = interval / divisor;
