@@ -189,13 +189,14 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             }
             if (sign.NonnegativeStyle is not { } target) { continue; }
             var reference = new NumberStyleReference(sign.Part == "styles.xml", target);
-            var rubleOrKoruna = (definition.Kind, sign.LocaleId)
-                is (NumberFormatKind.Currency, OdsNumberStyleReader.RussianLocale or OdsNumberStyleReader.CzechLocale);
+            var leadingMinusSuffixCurrency = (definition.Kind, sign.LocaleId)
+                is (NumberFormatKind.Currency, OdsNumberStyleReader.RussianLocale or OdsNumberStyleReader.CzechLocale
+                    or OdsNumberStyleReader.PolishLocale);
             var dutchEuro = (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.NetherlandsDutchLocale);
             var israeliShekel = (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.HebrewLocale);
             var southAfricanRand = (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.SouthAfricanEnglishLocale);
             var chineseYuan = (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.MainlandChineseLocale);
-            var sameScopeCurrency = rubleOrKoruna || dutchEuro || israeliShekel || southAfricanRand || chineseYuan || sign.JapaneseLeadingMinus || (definition.Kind, sign.LocaleId)
+            var sameScopeCurrency = leadingMinusSuffixCurrency || dutchEuro || israeliShekel || southAfricanRand || chineseYuan || sign.JapaneseLeadingMinus || (definition.Kind, sign.LocaleId)
                 is (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale or OdsNumberStyleReader.ChileanSpanishLocale
                     or OdsNumberStyleReader.TurkishLocale or OdsNumberStyleReader.MalayLocale or OdsNumberStyleReader.AustralianEnglishLocale);
             var nonnegativeDefinition = sameScopeCurrency ? definitions.GetValueOrDefault(new(key.Scope, target)) : FindDefinition(reference);
@@ -226,6 +227,8 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                     $"Spreadsheet editors can use their configured {(sign.Mask == "#,##0" ? "grouping separator" : "grouping and decimal separators")} in this South African rand sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.MainlandChineseLocale, "#,##0" or "#,##0.00") =>
                     $"Spreadsheet editors can use their configured {(sign.Mask == "#,##0" ? "grouping separator" : "grouping and decimal separators")} in this Chinese yuan sign picture.",
+                (NumberFormatKind.Currency, OdsNumberStyleReader.PolishLocale, "#,##0" or "#,##0.00") =>
+                    $"Spreadsheet editors can use their configured {(sign.Mask == "#,##0" ? "grouping separator" : "grouping and decimal separators")} in this Polish zloty sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.ChileanSpanishLocale, "#,##0") =>
                     "Spreadsheet editors can use their configured grouping separator in this Chilean peso sign picture.",
                 (NumberFormatKind.Currency, OdsNumberStyleReader.JapaneseLocale, "#,##0") when sign.JapaneseLeadingMinus =>
@@ -262,7 +265,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 { displayLoss = RegionalSeparatorLoss; }
             }
             var permitsUnpaintedNegative = sign.Color == NumberSectionColor.None
-                && (rubleOrKoruna || dutchEuro || israeliShekel || southAfricanRand || chineseYuan || sign.JapaneseLeadingMinus
+                && (leadingMinusSuffixCurrency || dutchEuro || israeliShekel || southAfricanRand || chineseYuan || sign.JapaneseLeadingMinus
                     || (definition.Kind, sign.LocaleId) is (NumberFormatKind.Currency, OdsNumberStyleReader.IndonesianLocale
                         or OdsNumberStyleReader.MalayLocale or OdsNumberStyleReader.AustralianEnglishLocale));
             if (displayLoss is not null && (differentMasks && !swedishMixedGrouping
@@ -306,6 +309,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
                 (NumberFormatKind.Currency, OdsNumberStyleReader.MalayLocale) => ("[$RM-43E]", ""),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.RussianLocale) => ("", "\\ [$₽-419]"),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.CzechLocale) => ("", "\\ [$Kč-405]"),
+                (NumberFormatKind.Currency, OdsNumberStyleReader.PolishLocale) => ("", "\\ [$zł-415]"),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.FrenchLocale) => ("", FrenchEuroUnit),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.SwedishLocale) => ("", SwedishKronaUnit),
                 (NumberFormatKind.Currency, OdsNumberStyleReader.GermanLocale) => ("", "\\ [$€-407]"),
@@ -325,7 +329,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             {
                 (NumberFormatKind.Currency, OdsNumberStyleReader.ChileanSpanishLocale) => $"{locale}{positiveBody};{negativeColor}{locale}\" -\"{body}",
                 (NumberFormatKind.Currency, var currencyLocale) when sign.JapaneseLeadingMinus
-                    || rubleOrKoruna || chineseYuan || currencyLocale is OdsNumberStyleReader.TurkishLocale
+                    || leadingMinusSuffixCurrency || chineseYuan || currencyLocale is OdsNumberStyleReader.TurkishLocale
                         or OdsNumberStyleReader.MalayLocale or OdsNumberStyleReader.AustralianEnglishLocale
                     => $"{locale}{positiveBody};{negativeColor}\\-{locale}{body}",
                 _ when southAfricanRand => $"{locale}\\ {positiveBody};{negativeColor}{locale}\\-{body}",

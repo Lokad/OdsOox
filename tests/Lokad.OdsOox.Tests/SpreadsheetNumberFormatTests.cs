@@ -1545,6 +1545,34 @@ public sealed class SpreadsheetNumberFormatTests
     }
 
     [Theory]
+    [InlineData(true, true, "pl", "PL", "zł", "0", false, " ", "-", false, false, true)]
+    [InlineData(true, true, "pl", "PL", "zł", "2", false, " ", "-", false, false, true)]
+    [InlineData(true, true, "pl", "PL", "zł", "0", true, " ", "-", false, false, true)]
+    [InlineData(true, true, "pl", "PL", "zł", "2", true, " ", "-", false, false, true)]
+    [InlineData(true, true, "cs", "CZ", "zł", "2", true, " ", "-", false, false, false)]
+    [InlineData(true, true, "pl", "PL", "USD", "2", true, " ", "-", false, false, false)]
+    [InlineData(true, true, "pl", "PL", "zł", "2", true, "\u00a0", "-", false, false, false)]
+    [InlineData(true, true, "pl", "PL", "zł", "2", true, "", "-", false, false, false)]
+    [InlineData(true, false, "pl", "PL", "zł", "2", true, " ", "-", false, false, false)]
+    [InlineData(false, false, "pl", "PL", "zł", "2", true, " ", "-", false, false, false)]
+    [InlineData(true, true, "pl", "PL", "zł", "3", true, " ", "-", false, false, false)]
+    [InlineData(true, true, "pl", "PL", "zł", "2", true, " ", "-", true, false, false)]
+    [InlineData(true, true, "pl", "PL", "zł", "2", true, " ", "-", true, true, false)]
+    public Task PolishZlotyKeepsLeadingMinusAndSpacedSuffix(bool positiveGrouped, bool negativeGrouped,
+        string negativeLanguage, string negativeCountry, string negativeSymbol, string precision, bool red,
+        string spacing, string negativePrefix, bool positiveNamed, bool negativeNamed, bool qualified)
+    {
+        const string suffix = @"\ [$zł-415]";
+        var amount = (precision == "0" ? "#,##0" : "#,##0.00") + suffix;
+        var separator = precision == "0" ? "grouping separator" : "grouping and decimal separators";
+        return AssertCurrencySignPair("pl", "PL", "PLN", precision, positiveGrouped, negativeGrouped, "PL", "zł",
+            negativeLanguage, negativeCountry, negativeSymbol, red, qualified ? $"{amount};{(red ? "[RED]" : "")}\\-{amount}" : null,
+            (spacing, spacing, null), true,
+            qualified ? $"Spreadsheet editors can use their configured {separator} in this Polish zloty sign picture." : null,
+            (positiveNamed, negativeNamed), (negativePrefix, null));
+    }
+
+    [Theory]
     [InlineData(" ", 0, "fr", "FR", "€", true)]
     [InlineData("\u00a0", 0, "fr", "FR", "€", false)]
     [InlineData("", 0, "fr", "FR", "€", false)]
