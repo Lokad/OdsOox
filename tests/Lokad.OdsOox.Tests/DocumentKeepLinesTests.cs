@@ -582,14 +582,14 @@ public sealed class DocumentKeepLinesTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     public Task DirectNamedChildKeepsLiveWidowAndWesternSizeOwnership(bool attachChild, bool writerProfile)
-        => AssertDirectNamedWidowOwnership(attachChild, writerProfile, ownerCount: 0, trailing: null, hanging: null, contextualUse: null);
+        => AssertDirectNamedWidowOwnership(attachChild, writerProfile, ownerCount: 0, trailing: null, hanging: null, contextualUse: null, ownerLine: "18pt", ownerLeading: null);
 
     [Theory]
     [InlineData(true, 2)]
     [InlineData(false, 2)]
     [InlineData(true, 1)]
     public Task DirectNamedChildKeepsQualifiedPairedWidowCountsEditable(bool attachChild, int ownerCount)
-        => AssertDirectNamedWidowOwnership(attachChild, writerProfile: true, ownerCount, trailing: null, hanging: null, contextualUse: null);
+        => AssertDirectNamedWidowOwnership(attachChild, writerProfile: true, ownerCount, trailing: null, hanging: null, contextualUse: null, ownerLine: "18pt", ownerLeading: null);
 
     [Theory]
     [InlineData(true, -120)]
@@ -597,7 +597,7 @@ public sealed class DocumentKeepLinesTests
     [InlineData(false, -120)]
     [InlineData(true, 0)]
     public Task DirectNamedWidowChildKeepsTheEntireIndentGroupWithNamedOwners(bool attachChild, int trailing)
-        => AssertDirectNamedWidowOwnership(attachChild, writerProfile: true, ownerCount: 2, trailing, hanging: null, contextualUse: null);
+        => AssertDirectNamedWidowOwnership(attachChild, writerProfile: true, ownerCount: 2, trailing, hanging: null, contextualUse: null, ownerLine: "18pt", ownerLeading: null);
 
     [Theory]
     [InlineData(true, -120, 200, -80)]
@@ -605,7 +605,7 @@ public sealed class DocumentKeepLinesTests
     [InlineData(false, -120, 200, -80)]
     [InlineData(true, -120, 200, -240)]
     public Task DirectNamedWidowChildKeepsLocalLeadingAndHangingIndents(bool attachChild, int trailing, int left, int firstLine)
-        => AssertDirectNamedWidowOwnership(attachChild, writerProfile: true, ownerCount: 2, trailing, (left, firstLine), contextualUse: null);
+        => AssertDirectNamedWidowOwnership(attachChild, writerProfile: true, ownerCount: 2, trailing, (left, firstLine), contextualUse: null, ownerLine: "18pt", ownerLeading: null);
 
     [Theory]
     [InlineData("authored")]
@@ -614,7 +614,7 @@ public sealed class DocumentKeepLinesTests
     [InlineData("unrelated")]
     public Task DirectNamedWidowChildPreservesContextualGrouping(string contextualUse)
         => AssertDirectNamedWidowOwnership(attachChild: true, writerProfile: true, ownerCount: 2,
-            trailing: -120, hanging: (200, -80), contextualUse);
+            trailing: -120, hanging: (200, -80), contextualUse, ownerLine: "18pt", ownerLeading: null);
 
     [Theory]
     [InlineData(true, "125%", "authored")]
@@ -626,7 +626,7 @@ public sealed class DocumentKeepLinesTests
     [InlineData(true, "80%", "authored")]
     public Task DirectNamedWidowChildPreservesProportionalLineOwnership(bool attachChild, string ownerLine, string contextualUse)
         => AssertDirectNamedWidowOwnership(attachChild, writerProfile: true, ownerCount: 2,
-            trailing: -120, hanging: null, contextualUse, ownerLine);
+            trailing: -120, hanging: null, contextualUse, ownerLine, ownerLeading: null);
 
     [Theory]
     [InlineData(true, "authored")]
@@ -636,7 +636,7 @@ public sealed class DocumentKeepLinesTests
     [InlineData(false, "authored")]
     public Task DirectNamedWidowChildPreservesMinimumLineOwnership(bool attachChild, string contextualUse)
         => AssertDirectNamedWidowOwnership(attachChild, writerProfile: true, ownerCount: 2,
-            trailing: -120, hanging: null, contextualUse, ownerLine: "minimum");
+            trailing: -120, hanging: null, contextualUse, ownerLine: "minimum", ownerLeading: null);
 
     [Theory]
     [InlineData("minimum", -120, 240, -80, "authored")]
@@ -646,15 +646,26 @@ public sealed class DocumentKeepLinesTests
     public Task DirectNamedWidowChildPreservesLineSpacingWithLocalHangingIndents(
         string ownerLine, int trailing, int left, int firstLine, string contextualUse)
         => AssertDirectNamedWidowOwnership(attachChild: true, writerProfile: true, ownerCount: 2,
-            trailing, hanging: (left, firstLine), contextualUse, ownerLine);
+            trailing, hanging: (left, firstLine), contextualUse, ownerLine, ownerLeading: null);
+
+    [Theory]
+    [InlineData("18pt", -120, 240, -80)]
+    [InlineData("minimum", -120, 240, -80)]
+    [InlineData("125%", -120, 240, -80)]
+    [InlineData("minimum", -120, 240, -280)]
+    public Task DirectNamedWidowChildPreservesHangingIndentWithInheritedLeadingIndent(
+        string ownerLine, int trailing, int ownerLeading, int firstLine)
+        => AssertDirectNamedWidowOwnership(attachChild: true, writerProfile: true, ownerCount: 2,
+            trailing, hanging: (null, firstLine), contextualUse: "authored", ownerLine, ownerLeading);
 
     private static async Task AssertDirectNamedWidowOwnership(bool attachChild, bool writerProfile, int ownerCount,
-        int? trailing, (int Left, int FirstLine)? hanging, string? contextualUse, string ownerLine = "18pt")
+        int? trailing, (int? Left, int FirstLine)? hanging, string? contextualUse, string ownerLine, int? ownerLeading)
     {
         var right = trailing is { } twips
             ? FormattableString.Invariant($" fo:margin-right=\"{twips / 20}pt\"") : "";
+        var ownerIndent = Leading(ownerLeading);
         var fixedGeometry = hanging is { } own
-            ? FormattableString.Invariant($" fo:margin-left=\"{own.Left / 20}pt\" fo:text-indent=\"{own.FirstLine / 20}pt\" style:auto-text-indent=\"false\"") : "";
+            ? Leading(own.Left) + FormattableString.Invariant($" fo:text-indent=\"{own.FirstLine / 20}pt\" style:auto-text-indent=\"false\"") : "";
         var context = contextualUse is null ? "" : """ style:contextual-spacing="true" """;
         var next = contextualUse == "next" ? """ style:next-style-name="LocalIndent" """ : "";
         var peerContextual = contextualUse == "unrelated" ? context : "";
@@ -663,7 +674,7 @@ public sealed class DocumentKeepLinesTests
         var styles = $"""
             <style:style style:name="Base" style:family="paragraph"/>
             <style:style style:name="Owner" style:family="paragraph" style:parent-style-name="Base">
-              <style:paragraph-properties fo:keep-with-next="always" fo:orphans="{ownerCount}" fo:widows="{ownerCount}" {ownerLineAttribute}/>
+              <style:paragraph-properties fo:keep-with-next="always" fo:orphans="{ownerCount}" fo:widows="{ownerCount}"{ownerIndent} {ownerLineAttribute}/>
               <style:text-properties fo:font-size="19pt"/>
             </style:style>
             <style:style style:name="Used" style:family="paragraph" style:parent-style-name="Owner">
@@ -718,18 +729,28 @@ public sealed class DocumentKeepLinesTests
         var deep = Style(definitions, "Deep");
         var recipient = Paragraph(document, "inherits");
         var live = attachChild && writerProfile && ownerCount is 0 or 2 && trailing != 0
-            && (hanging is not { } group || group.FirstLine >= -group.Left)
+            && (hanging is not { } group || group.FirstLine >= -(group.Left ?? ownerLeading))
             && contextualUse is not ("automatic" or "next") && ownerLine is "18pt" or "125%" or "minimum";
         var ownerWidow = ownerCount == 2 ? "1" : "0";
         Assert.Equal(live ? null : ownerWidow, Value(child, "widowControl"));
         Assert.Equal(live ? null : ownerWidow, Value(deep, "widowControl"));
         Assert.Equal(live ? null : ownerWidow, Value(recipient, "widowControl"));
         Assert.Equal(ownerWidow, Value(Style(definitions, "Owner"), "widowControl"));
-        if (ownerLine is "125%" or "minimum")
+        if (ownerLeading is { } leading)
         {
-            var ownerSpacing = ownerLine == "minimum" ? "560" : "300";
+            Assert.Equal(leading, (int?)Indent(Style(definitions, "Owner"))?.Attribute(W + "left"));
+            Assert.Equal(live ? null : leading, (int?)Indent(Paragraph(document, "first"))?.Attribute(W + "left"));
+        }
+        if (ownerLeading is not null || ownerLine is "125%" or "minimum")
+        {
+            var (ownerSpacing, lineRule) = ownerLine switch
+            {
+                "minimum" => ("560", "atLeast"),
+                "18pt" => ("360", "exact"),
+                _ => ("300", "auto")
+            };
             Assert.Equal(ownerSpacing, Line(Style(definitions, "Owner")));
-            Assert.Equal(ownerLine == "minimum" ? "atLeast" : "auto",
+            Assert.Equal(lineRule,
                 (string?)Style(definitions, "Owner").Descendants(W + "spacing").Single().Attribute(W + "lineRule"));
             Assert.Equal(live ? null : ownerSpacing, Line(child));
             if (attachChild) { Assert.Equal(live ? null : ownerSpacing, Line(Paragraph(document, "first"))); }
@@ -751,7 +772,7 @@ public sealed class DocumentKeepLinesTests
             Assert.Equal(live ? null : -360, (int?)Indent(Paragraph(document, "local geometry"))?.Attribute(W + "right"));
             if (hanging is { } local)
             {
-                Assert.Equal(local.Left, (int?)Indent(child)?.Attribute(W + "left"));
+                Assert.Equal(local.Left ?? (live ? null : ownerLeading), (int?)Indent(child)?.Attribute(W + "left"));
                 Assert.Equal(-local.FirstLine, (int?)Indent(child)?.Attribute(W + "hanging"));
                 Assert.Equal(live ? null : -local.FirstLine, (int?)Indent(deep)?.Attribute(W + "hanging"));
                 Assert.Equal(live ? null : -local.FirstLine, (int?)Indent(recipient)?.Attribute(W + "hanging"));
@@ -780,6 +801,8 @@ public sealed class DocumentKeepLinesTests
             }
         }
 
+        static string Leading(int? twips) => twips is { } value
+            ? FormattableString.Invariant($" fo:margin-left=\"{value / 20}pt\"") : "";
         static string? Line(XElement node) => (string?)node.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "line");
         static XElement? Indent(XElement node) => node.Element(W + "pPr")?.Element(W + "ind");
         static string? Size(XElement node) => (string?)node.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val");

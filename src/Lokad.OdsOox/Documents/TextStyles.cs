@@ -819,7 +819,7 @@ internal sealed class TextStyles : IDisposable
             { namedParent.RequiresContextualParagraphAlias = true; }
             return;
         }
-        if (!nonemptyElement || !UsesQualifiedChildIndents(child.Patch)
+        if (!nonemptyElement
             || child.Parent is not { } parent || LookupNamed(true, parent) is not
             {
                 Parent: { } root,
@@ -828,6 +828,7 @@ internal sealed class TextStyles : IDisposable
                         ContextualSpacing: not true, LineSpacing: { Value: > 0,
                             HasCompetingLeading: false } line } layout } patch
             }
+            || !UsesQualifiedChildIndents(child.Patch, layout.Left)
             || !(line.Rule == WordLineSpacingRule.Exact
                 || (line is { Rule: WordLineSpacingRule.Auto, RoundedPercent: > 100 } or { Rule: WordLineSpacingRule.AtLeast })
                     && child.Patch.Paragraph.Right is not (null or 0))
@@ -838,7 +839,7 @@ internal sealed class TextStyles : IDisposable
                 Paragraph = new()
                 {
                     KeepNext = true, Orphans = layout.Orphans, Widows = layout.Widows, LineSpacing = line,
-                    Before = layout.Before, After = layout.After, ContextualSpacing = layout.ContextualSpacing
+                    Before = layout.Before, After = layout.After, ContextualSpacing = layout.ContextualSpacing, Left = layout.Left
                 },
                 Run = WordStyleFormat.Empty.Run with { Font = patch.Run.Font, Size = size }
             })
@@ -847,13 +848,14 @@ internal sealed class TextStyles : IDisposable
         hasDirectWidowControlChildUse = true;
         hasWidowControlChildRequiringAuthoredContext |= RequiresAuthoredWidowContext(child, line);
 
-        static bool UsesQualifiedChildIndents(WordStyleFormat patch)
+        static bool UsesQualifiedChildIndents(WordStyleFormat patch, int? ownerLeft)
         {
             var local = patch.Paragraph;
             var ownsHangingIndent = local is
-                { Right: not (null or 0), Left: > 0 and { } left, FirstLine: < 0 and { } first, AutomaticFirstLineIndent: false }
-                && first >= -left;
-            return local.Right != 0 && patch == WordStyleFormat.Empty with
+                { Right: not (null or 0), FirstLine: < 0 and { } first, AutomaticFirstLineIndent: false }
+                && (local.Left ?? ownerLeft) is > 0 and { } left && first >= -left;
+            return (ownerLeft is null || ownerLeft > 0 && local.Left is null && ownsHangingIndent)
+                && local.Right != 0 && patch == WordStyleFormat.Empty with
             {
                 Paragraph = new()
                 {
@@ -864,6 +866,10 @@ internal sealed class TextStyles : IDisposable
             };
         }
     }
+
+    public static bool UsesLiveWidowPathLineSpacing(TextStyleDefinition? owner)
+        => owner?.Patch.Paragraph is { LineSpacing.Rule: WordLineSpacingRule.Auto or WordLineSpacingRule.AtLeast }
+            or { Left: > 0, LineSpacing.Rule: WordLineSpacingRule.Exact };
 
     private static bool RequiresAuthoredWidowContext(TextStyleDefinition child, WordLineSpacing? ownerLine)
         => child.Patch.Paragraph.FirstLine is < 0 || ownerLine is { Rule: WordLineSpacingRule.Auto or WordLineSpacingRule.AtLeast };

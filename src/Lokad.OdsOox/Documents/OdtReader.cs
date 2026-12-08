@@ -976,7 +976,7 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
             && (format.Paragraph.Left, format.Paragraph.Right, format.Paragraph.FirstLine)
                 == (nativeBase.Left, nativeBase.Right, nativeBase.FirstLine);
         var inheritsWidowPathLine = inheritsNamedWidowControl
-            && widowOwner?.Patch.Paragraph.LineSpacing is { Rule: WordLineSpacingRule.Auto or WordLineSpacingRule.AtLeast }
+            && TextStyles.UsesLiveWidowPathLineSpacing(widowOwner)
             && format.Paragraph.LineSpacing == nativeBase.LineSpacing;
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, firstLineCharacters, styles.RelativeTabs,
             markFont, pageBreak && !styles.FollowsNamedPageBreak(definition), inheritsNamedLine || usesLocalNoteLine || inheritsWidowPathLine,
