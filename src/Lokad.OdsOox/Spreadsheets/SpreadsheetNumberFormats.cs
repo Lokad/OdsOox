@@ -775,6 +775,18 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         return format with { TextAffixes = sign.TextAffixes, LegacyKoreanWon = sign.LegacyKoreanWon };
     }
 
+    public bool TryQualifiedNamedDecimal(NumberStyleReference reference, out bool grouped)
+    {
+        const string us = "[$-" + OdsNumberStyleReader.UsEnglishLocale + "]";
+        var definition = Find(reference);
+        grouped = definition.Picture.StandardCode == us + "#,##0.00";
+        return definition is { Kind: NumberFormatKind.Number, UsesMinguoEra: false, ZeroFilledWorksheetDenominator: false,
+            Picture.ExtendedCode: null } && (grouped || definition.Picture.StandardCode == us + "0.00")
+            && definition.Sign is null or { Composite: null, Sections: null, IsVolatilePartner: false,
+                NonnegativeStyle: null, Color: NumberSectionColor.None, VolatileDiagnostic: null,
+                TextAffixes: null, ClosingParenthesisWidthDiagnostic: null };
+    }
+
     public void ValidateReference(NumberStyleReference reference) => _ = Find(reference);
 
     // A compatible definition pair can remain unused. Wait for streamed cells and other native styles to bind the composite.

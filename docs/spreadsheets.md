@@ -244,9 +244,15 @@ or a colored thin top border, alone or combined. An automatic child of an owner 
 complete Western font can instead hold
 either picture with optional opaque fill, fixed centered alignment and a colored thin top border
 with the other edges cleared. Local picture, fill, alignment and border edits stay independent of
-the named font. The same local properties can accompany an eligible three-script owner with loss
-permission. Western font edits stay live. The Asian and complex-script fonts cannot follow
-independent named edits in XLSX.
+the named font. With loss permission, literal numbers can follow a complete Western-only owner
+that defines an opaque fill and a supported en-US two-decimal picture. A direct automatic child
+may retain a distinct opaque fill, a different supported two-decimal picture or both. An owner
+with an equal or clear local fill, an equal picture or a named descendant stays outside this
+scope. Excel keeps later named fill and picture edits. Calc materializes them on XLSX resave.
+Later edits that make a named fill or picture match a local override are outside the qualified scope.
+The same local properties can accompany an eligible three-script owner with loss permission.
+Western font edits stay live. The Asian and complex-script fonts cannot follow independent named
+edits in XLSX.
 
 A typed civil date can keep an independent local en-US `yyyy-mm-dd` picture and the same optional
 fill, alignment and top border while following edits to a complete Western-only named font.

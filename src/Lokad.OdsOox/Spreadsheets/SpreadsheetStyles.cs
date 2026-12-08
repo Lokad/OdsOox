@@ -18,6 +18,8 @@ internal sealed record CellFormat(int Font, int Fill, int Border, AlignmentSpec 
     public bool ValueTypeAlignment { get; init; }
     public bool InheritNormalFont { get; init; }
     public bool InheritNamedFont { get; init; }
+    public bool InheritNamedFill { get; init; }
+    public bool InheritNamedPicture { get; init; }
 }
 internal readonly record struct CellStyleReference(int Id);
 internal readonly record struct NamedCellStyle(string Name, int Format);
@@ -125,6 +127,8 @@ internal sealed class SpreadsheetStyles : IDisposable
     private bool reportedLinearEllipseGradient;
     private bool reportedNamedCellWeightInheritance;
     private bool reportedNamedNumberPictureInheritance;
+    private bool reportedNamedPaintPictureInheritance;
+    private bool reportedNamedFillInheritance;
     private bool reportedNamedNumberScriptFonts;
     private bool reportedPartialNamedNumberFont;
     private readonly IMemoryReservation reservation;
@@ -414,12 +418,49 @@ internal sealed class SpreadsheetStyles : IDisposable
         {
             // Calc's empty named Default gets its font from the sheet's built-in default.
             calcDefaultFontOwner = calcDefault;
+            IndexNamedPaintOwners();
         }
         foreach (var (key, definition) in definitions)
         {
             if (definition.NamedId is not { } id) { continue; }
             namedStyles[id] = new(definition.DisplayName ?? key.Name, OwnFormat(CellStyle(key, definition)));
         }
+    }
+
+    private void IndexNamedPaintOwners()
+    {
+        foreach (var (key, definition) in definitions)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (key.Family != StyleFamily.Cell || definition.Parent is not { } ancestor
+                || !definitions.TryGetValue(new(StyleFamily.Cell, StyleScope.Named, ancestor), out var parent)
+                || !IsNamedPaintOwner(parent, out var ownerPicture)) { continue; }
+            var local = definition.Patch;
+            if (key.Scope != StyleScope.ContentAutomatic || local.Fill == "none" || local.Fill == parent.Patch.Fill
+                || local.DataStyle is { } picture
+                    && (!Numbers.TryQualifiedNamedDecimal(picture, out var grouped) || grouped == ownerPicture))
+            {
+                // Both editors can merge some equal-looking or explicitly clear fills with the owner.
+                // Keep the entire owner on the preceding path when a child requires that distinction.
+                parent.HasAmbiguousPaintChild = true;
+            }
+            else if ((local.Fill is not null || local.DataStyle is not null)
+                && local == (Empty with { Fill = local.Fill, DataStyle = local.DataStyle }))
+            {
+                parent.HasIndependentPaintChild = true;
+            }
+        }
+    }
+
+    private bool IsNamedPaintOwner(Definition owner, out bool grouped)
+    {
+        var patch = owner.Patch;
+        grouped = false;
+        return owner is { NamedId: > 0, Parent: "Default", HasAmbiguousPaintChild: false }
+            && patch.Fill is { } fill && fill != "none" && patch.DataStyle is { } picture
+            && patch == (Empty with { Fill = fill, DataStyle = picture, Font = patch.Font })
+            && !patch.Font.HasScriptProfiles && CompleteFont(patch.Font.Latin)
+            && Numbers.TryQualifiedNamedDecimal(picture, out grouped);
     }
 
     public StylePatch Layout(StyleFamily family, string? name) => Layout(family, name, out _);
@@ -510,7 +551,24 @@ internal sealed class SpreadsheetStyles : IDisposable
                 }
             }
         }
-        id = new(bindings.Intern(new(declared, format, basis, conditional, namedNumberFont)));
+        var namedPaint = NamedPaint.None;
+        if (calcDefaultFontOwner is not null && conditional is null)
+        {
+            if (key.Scope == StyleScope.Named && definition.HasIndependentPaintChild && IsNamedPaintOwner(definition, out _))
+            { namedPaint = NamedPaint.Qualified | NamedPaint.OwnerFill | NamedPaint.OwnerPicture; }
+            else if (key.Scope == StyleScope.ContentAutomatic && parent is { HasIndependentPaintChild: true } && IsNamedPaintOwner(parent, out _)
+                && !Conditions.HasMaps(new(StyleFamily.Cell, StyleScope.Named, definition.Parent!)))
+            {
+                var local = definition.Patch;
+                if (local == (Empty with { Fill = local.Fill, DataStyle = local.DataStyle }))
+                {
+                    namedPaint = NamedPaint.Qualified;
+                    if (local.Fill is null) { namedPaint |= NamedPaint.OwnerFill; }
+                    if (local.DataStyle is null) { namedPaint |= NamedPaint.OwnerPicture; }
+                }
+            }
+        }
+        id = new(bindings.Intern(new(declared, format, basis, conditional, namedNumberFont, namedPaint)));
         Retain(0);
         cellIds.Add(key, id);
         return id;
@@ -540,7 +598,28 @@ internal sealed class SpreadsheetStyles : IDisposable
     public int ExplicitNamedNumberFont(CellStyleReference style, int format, CellKind kind, bool arithmeticFormula)
     {
         var binding = bindings.Values[style.Id];
-        if (binding is not { NamedNumberFont: not NamedNumberFont.None, NamedBase: { } basis }) { return format; }
+        if (binding.NamedBase is not { } basis) { return format; }
+        if (binding.NamedPaint != NamedPaint.None && format == binding.Format && kind == CellKind.Number && !arithmeticFormula)
+        {
+            var named = UseNamedFont(basis, format);
+            if (named != format)
+            {
+                var inheritFill = (binding.NamedPaint & NamedPaint.OwnerFill) != 0;
+                var inheritPicture = (binding.NamedPaint & NamedPaint.OwnerPicture) != 0;
+                if (inheritFill && !reportedNamedFillInheritance)
+                {
+                    context.Unsupported("The named cell fill follows the editable style in Excel, but Calc saves it as direct cell paint and later named fill edits do not update the cell.");
+                    reportedNamedFillInheritance = true;
+                }
+                if (inheritPicture && !reportedNamedPaintPictureInheritance)
+                {
+                    context.Unsupported("The named cell number picture follows the editable style in Excel, but Calc saves it as a direct cell picture and later named picture edits do not update the cell.");
+                    reportedNamedPaintPictureInheritance = true;
+                }
+                return InternFormat(formats.Values[named] with { InheritNamedFill = inheritFill, InheritNamedPicture = inheritPicture });
+            }
+        }
+        if (binding.NamedNumberFont == NamedNumberFont.None) { return format; }
         var number = formats.Values[format].NumberFormat;
         var declared = binding.Declared.Font;
         if (arithmeticFormula && declared.HasScriptProfiles) { return format; }
@@ -581,12 +660,15 @@ internal sealed class SpreadsheetStyles : IDisposable
         { return format; }
 
         var inherited = UseNamedFont(basis, format);
-        if (inherited != format && !reportedNamedNumberPictureInheritance)
-        {
-            context.Unsupported("The fixed decimal display and live Western font are preserved, but later edits to the named cell style's number picture do not update this XLSX cell.");
-            reportedNamedNumberPictureInheritance = true;
-        }
+        if (inherited != format) { ReportNamedNumberPictureInheritance(); }
         return inherited;
+    }
+
+    private void ReportNamedNumberPictureInheritance()
+    {
+        if (reportedNamedNumberPictureInheritance) { return; }
+        context.Unsupported("The fixed decimal display and live Western font are preserved, but later edits to the named cell style's number picture do not update this XLSX cell.");
+        reportedNamedNumberPictureInheritance = true;
     }
 
     private int UseNamedNumericFont(int basis, int format, bool hasScriptProfiles, string displayKind)
@@ -1136,11 +1218,17 @@ internal sealed class SpreadsheetStyles : IDisposable
         public StylePatch? Resolved { get; set; }
         public StylePatch? Declared { get; set; }
         public bool Visiting { get; set; }
+        public bool HasAmbiguousPaintChild { get; set; }
+        public bool HasIndependentPaintChild { get; set; }
     }
 
     private enum NamedNumberFont { None, Direct, Partial, LocalAppearance, LocalPicture, InheritedPicture }
 
-    private sealed record CellBinding(StylePatch Declared, int Format, int? NamedBase, StyleKey? Conditional, NamedNumberFont NamedNumberFont);
+    [Flags]
+    private enum NamedPaint { None = 0, Qualified = 1, OwnerFill = 2, OwnerPicture = 4 }
+
+    private sealed record CellBinding(StylePatch Declared, int Format, int? NamedBase, StyleKey? Conditional,
+        NamedNumberFont NamedNumberFont, NamedPaint NamedPaint);
 
     private sealed class StyleTable<T>(SpreadsheetStyles owner) where T : notnull
     {
