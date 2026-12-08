@@ -1792,8 +1792,12 @@ extra source cell reject nonblank entries. Named `FILTER` is unsupported.
 Sorting keeps a one-cell dropdown live for a direct cell or up to 64
 unshadowed workbook aliases to an absolute cell on an explicit sheet.
 Name edits stay live while the terminal binding stays one cell. A physically
-blank alias can display zero in Calc and an empty caption in Excel. Other
-sorted lists retain authored order with a warning.
+blank alias can display zero in Calc and an empty caption in Excel. With loss
+permission, one worksheet scope can bind a fixed cell directly or through
+up to three aliases in that same scope. Calc can accept zero and stored errors
+with a blank source cell where Excel rejects them. Calc can strip worksheet
+qualifiers when resaving XLSX, causing Excel to reject valid choices after
+reopening. Other sorted lists retain authored order with a warning.
 
 Rich messages and macros require loss permission. UTF-16 limits are 32 for
 titles, 255 for prompts and numeric operands, 224 for errors and 8,192 for

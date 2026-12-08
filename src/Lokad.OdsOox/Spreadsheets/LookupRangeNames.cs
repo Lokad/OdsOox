@@ -21,7 +21,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
 {
     private const string Table = OdfPackage.Table;
     public const int MaximumHiddenValidationAliasHops = 64;
-    private const int MaximumScopedHiddenVectorAliasHops = 3;
+    private const int MaximumScopedValidationAliasHops = 3;
     private sealed class NameScope(int index, string name)
     {
         public int Index { get; } = index;
@@ -163,8 +163,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
                 basis = OpenFormula.ReadNameAliasBasis(origin);
                 if (basis is null) { target = null; branches = null; }
             }
-            if (range.Bounds is not ({ Rows: > 1, Columns: > 1 } or { Rows: 1, Columns: > 1 } or { Rows: > 1, Columns: 1 })
-                && (sheet is not null || range.Bounds is not { Rows: 1, Columns: 1 }))
+            if (range.Bounds is not { Rows: > 0, Columns: > 0 })
             { fixedRangeSheet = null; }
             Record(sheet, name, range, target, basis, branches, fixedRangeSheet);
         }
@@ -257,12 +256,27 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         return entries?.GetValueOrDefault(name).Dependency;
     }
 
-    public bool IsUnshadowedFixedValidationCell(string name)
-        => global.TryGetValue(name, out var binding) && !HasLocalName(name)
+    public bool BindSortedValidationCell(string name, string? caller, out bool worksheetLocal)
+    {
+        worksheetLocal = false;
+        if (caller is not null && local.TryGetValue(caller, out var scope)
+            && scope.Names is { } names && names.TryGetValue(name, out var scoped))
+        {
+            worksheetLocal = true;
+            if (ResolveScopedValidationAliases(scoped, names, MaximumScopedValidationAliasHops) is not { } entry
+                || !IsFixedCell(entry.Source)) { return false; }
+            Use(scoped);
+            return true;
+        }
+
+        return global.TryGetValue(name, out var binding) && !HasLocalName(name)
             && ResolveWorkbookValidationAliases(binding, MaximumHiddenValidationAliasHops) is { } alias
-            && alias.Source.FixedRangeSheet is { } sheet
-            && alias.Source.Range.Bounds is { Rows: 1, Columns: 1 } && ContainsWorksheet(sheet)
+            && IsFixedCell(alias.Source)
             && !HasShadowedWorkbookValidationAlias(binding, alias.Hops, firstHop: 1);
+
+        bool IsFixedCell(NameEntry entry) => entry.FixedRangeSheet is { } sheet
+            && entry.Range.Bounds is { Rows: 1, Columns: 1 } && ContainsWorksheet(sheet);
+    }
 
     public bool IsUnshadowedFixedValidationVector(string name, string? caller)
     {
@@ -296,19 +310,9 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         local.TryGetValue(caller, out var scope);
         if (scope?.Names is { } scopedNames && scopedNames.TryGetValue(name, out var scoped))
         {
-            var resolved = scoped;
-            var scopedHops = 0;
-            var maximumHops = vectorCaller is null ? 1 : MaximumScopedHiddenVectorAliasHops;
-            while (resolved.Dependency is { Selector: false, Targets: [var anchor] } dependency)
-            {
-                if (scopedHops == maximumHops) { return null; }
-                // Follow the authored lookup rather than assuming an identically
-                // named workbook or peer-sheet definition has the same owner.
-                resolved = DependencyTarget(dependency, anchor);
-                if (!scopedNames.TryGetValue(anchor.Name, out var localTarget)
-                    || resolved.Order != localTarget.Order) { return null; }
-                scopedHops++;
-            }
+            var maximumHops = vectorCaller is null ? 1 : MaximumScopedValidationAliasHops;
+            if (ResolveScopedValidationAliases(scoped, scopedNames, maximumHops) is not { } entry) { return null; }
+            var (resolved, scopedHops) = entry;
             if (vectorCaller is not null && ForeignFixedValidationVector(resolved, vectorCaller) is { } scopedVector)
             { return ValidationVector(scoped.Name, scopedVector, scope.Name); }
             return scopedHops <= 1 ? ValidationRectangle(scoped, resolved, scope.Name) : null;
@@ -340,6 +344,24 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         static NamedValidationRange ValidationVector(string name, (string Sheet, LookupRangeBounds Bounds) vector, string? scope)
             => new(name, (long)vector.Bounds.Rows * vector.Bounds.Columns, LocalProjectionBox: false, Scope: scope,
                 FixedSourceSheet: vector.Sheet, WorksheetAlias: false) { Vector = true };
+    }
+
+    private (NameEntry Source, int Hops)? ResolveScopedValidationAliases(NameEntry binding,
+        Dictionary<string, NameEntry> names, int maximumHops)
+    {
+        var source = binding;
+        var hops = 0;
+        while (source.Dependency is { Selector: false, Targets: [var anchor] } dependency)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (hops == maximumHops) { return null; }
+            // Follow the authored lookup rather than assuming an identically
+            // named workbook or peer-sheet definition has the same owner.
+            source = DependencyTarget(dependency, anchor);
+            if (!names.TryGetValue(anchor.Name, out var localTarget) || source.Order != localTarget.Order) { return null; }
+            hops++;
+        }
+        return (source, hops);
     }
 
     private (NameEntry Source, int Hops)? ResolveWorkbookValidationAliases(NameEntry binding, int maximumHops)

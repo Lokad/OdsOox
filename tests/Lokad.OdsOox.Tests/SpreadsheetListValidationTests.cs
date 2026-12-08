@@ -316,6 +316,84 @@ public sealed class SpreadsheetListValidationTests
     }
 
     [Theory]
+    [InlineData(0, "$Source.$B$2", "local", true)]
+    [InlineData(1, "$Entry.$B$2", "local", true)]
+    [InlineData(3, "$Source.$B$2", "local", true)]
+    [InlineData(4, "$Source.$B$2", "local", false)]
+    [InlineData(1, "$Source.$B$2:.$B$3", "local", false)]
+    [InlineData(1, "$Source.B2", "local", false)]
+    [InlineData(2, "$Source.$B$2", "forward", false)]
+    [InlineData(2, "$Source.$B$2", "workbook-hop", false)]
+    [InlineData(2, "$Source.$B$2", "peer-hop", false)]
+    public async Task SortedWorksheetNameKeepsAnEditableSingleCell(int hops, string address, string ownership, bool supported)
+    {
+        const string origin = "$Entry.$A$1";
+        var choice = hops == 0 ? "Anchor" : $"Offer{hops}";
+        var names = Enumerable.Range(1, hops).Select(index =>
+        {
+            var next = index == 1 ? "Anchor" : $"Offer{index - 1}";
+            if (ownership == "peer-hop" && index == 1) { next = "$Peer.Anchor"; }
+            return $"""<table:named-expression table:name="Offer{index}" table:base-cell-address="{origin}" table:expression="{next}"/>""";
+        }).ToArray();
+        var anchor = $"""<table:named-range table:name="Anchor" table:base-cell-address="{origin}" table:cell-range-address="{address}"/>""";
+        var local = ownership switch
+        {
+            "forward" => string.Concat(names.Reverse()) + anchor,
+            "workbook-hop" => string.Concat(names),
+            _ => anchor + string.Concat(names)
+        };
+        var rule = Rule($"of:cell-content-is-in-list({choice})",
+            """table:base-cell-address="$Entry.$A$1" table:display-list="sort-ascending" """, "");
+        using var source = SpreadsheetStyleTests.Package("", "", $$"""
+            <table:content-validations>{{rule}}</table:content-validations>
+            <table:table table:name="Entry"><table:table-row>{{Cell}}</table:table-row>
+              <table:named-expressions>{{local}}</table:named-expressions>
+            </table:table>
+            <table:table table:name="Source"><table:table-row><table:table-cell/></table:table-row></table:table>
+            <table:table table:name="Peer"><table:table-row><table:table-cell/></table:table-row>
+              <table:named-expressions>
+                <table:named-range table:name="Anchor" table:base-cell-address="$Peer.$A$1" table:cell-range-address="$Source.$E$2"/>
+              </table:named-expressions>
+            </table:table>
+            <table:named-expressions>
+              <table:named-range table:name="Anchor" table:base-cell-address="{{origin}}" table:cell-range-address="$Source.$C$2"/>
+              <table:named-range table:name="Offer1" table:base-cell-address="{{origin}}" table:cell-range-address="$Source.$D$2"/>
+            </table:named-expressions>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        const string worksheetWarning = "A worksheet-local sorted list retains its single-cell binding. Calc can accept numeric zero and existing errors with a blank source cell where Excel rejects them. Calc can remove worksheet qualifiers on XLSX save, causing Excel to reject valid choices after reopening.";
+        var refusal = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(source));
+        Assert.Equal(ConversionFailure.UnsupportedContent, refusal.Failure);
+        Assert.Equal(supported ? worksheetWarning :
+            "Sorted validation-list presentation is not mapped; original list order is retained.", refusal.Diagnostic.Message);
+        if (!supported) { return; }
+
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(worksheetWarning, Assert.Single(sink.Diagnostics).Message);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var validation = SpreadsheetValidationTests.Single(zip);
+        Assert.Equal("0", (string?)validation.Attribute("showDropDown"));
+        Assert.Equal("'Entry'!_OdsOox.ValidationRange1", validation.Element(S + "formula1")?.Value);
+        var definitions = Read(zip, "xl/workbook.xml").Descendants(S + "definedName");
+        var entry = definitions.Where(name => (string?)name.Attribute("localSheetId") == "0")
+            .ToDictionary(name => (string)name.Attribute("name")!, name => name.Value);
+        Assert.Equal($"'Entry'!{choice}", entry["_OdsOox.ValidationRange1"]);
+        Assert.Equal(address.StartsWith("$Entry", StringComparison.Ordinal) ? "'Entry'!$B$2" : "'Source'!$B$2", entry["Anchor"]);
+        for (var index = 1; index <= hops; index++)
+        {
+            Assert.Equal(index == 1 ? "'Entry'!Anchor" : $"'Entry'!Offer{index - 1}", entry[$"Offer{index}"]);
+        }
+        Assert.Contains(definitions, name => (string?)name.Attribute("name") == "Anchor"
+            && name.Attribute("localSheetId") is null && name.Value == "'Source'!$C$2");
+    }
+
+
+    [Theory]
     [InlineData("[.$E$1:.$E$6]", "")]
     [InlineData("[.$E1:.$E$1]", "table:base-cell-address=\"$Entry.$A$1\"")]
     [InlineData("[.$E1:.$E$1]", "")]
