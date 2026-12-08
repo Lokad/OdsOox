@@ -302,24 +302,30 @@ public sealed class SpreadsheetListValidationTests
     }
 
     [Theory]
-    [InlineData("no", "true", "stop", "Lookup", 48, true, true, true)]
-    [InlineData("no", "true", "stop", "Lookup", 49, true, true, true)]
-    [InlineData("no", "true", "stop", "Lookup", 96, true, true, true)]
-    [InlineData("no", "true", "stop", "Lookup", 97, true, true, true)]
-    [InlineData("no", "true", "stop", "Lookup", 256, true, true, true)]
-    [InlineData("no", "true", "stop", "Lookup", 257, true, true, true)]
-    [InlineData("no", "true", "stop", "Lookup", 1_024, true, true, true)]
-    [InlineData("no", "true", "stop", "Lookup", 1_025, true, true, false)]
-    [InlineData("none", "true", "stop", "Lookup", 3, true, true, false)]
-    [InlineData("no", "false", "stop", "Lookup", 3, true, true, false)]
-    [InlineData("no", "true", "warning", "Lookup", 3, true, true, false)]
-    [InlineData("no", "true", "stop", "Entry", 3, true, true, false)]
-    [InlineData("no", "true", "stop", "Lookup", 3, false, true, false)]
-    [InlineData("none", "true", "stop", "Lookup", 3, true, false, false)]
-    public async Task CalcHiddenForeignColumnKeepsTypedMembershipOnlyWithinItsReserve(
-        string visibility, string allowEmpty, string alert, string owner, int count, bool automatic, bool calc, bool projected)
+    [InlineData("no", "true", "stop", "Lookup", 48, true, true, true, false)]
+    [InlineData("no", "true", "stop", "Lookup", 49, true, true, true, false)]
+    [InlineData("no", "true", "stop", "Lookup", 96, true, true, true, false)]
+    [InlineData("no", "true", "stop", "Lookup", 97, true, true, true, false)]
+    [InlineData("no", "true", "stop", "Lookup", 256, true, true, true, false)]
+    [InlineData("no", "true", "stop", "Lookup", 257, true, true, true, false)]
+    [InlineData("no", "true", "stop", "Lookup", 1_024, true, true, true, false)]
+    [InlineData("no", "true", "stop", "Lookup", 1_025, true, true, true, false)]
+    [InlineData("no", "true", "stop", "Lookup", 16_384, true, true, true, false)]
+    [InlineData("no", "true", "stop", "Lookup", 16_385, true, true, false, false)]
+    [InlineData("no", "true", "stop", "Lookup", 4, true, true, true, true)]
+    [InlineData("no", "true", "stop", "Lookup", 49, true, true, true, true)]
+    [InlineData("no", "false", "stop", "Lookup", 4, true, true, false, true)]
+    [InlineData("none", "true", "stop", "Lookup", 3, true, true, false, false)]
+    [InlineData("no", "false", "stop", "Lookup", 3, true, true, false, false)]
+    [InlineData("no", "true", "warning", "Lookup", 3, true, true, false, false)]
+    [InlineData("no", "true", "stop", "Entry", 3, true, true, false, false)]
+    [InlineData("no", "true", "stop", "Lookup", 3, false, true, false, false)]
+    [InlineData("none", "true", "stop", "Lookup", 3, true, false, false, false)]
+    public async Task CalcHiddenForeignVectorKeepsTypedMembershipOnlyWithinItsReserve(
+        string visibility, string allowEmpty, string alert, string owner, int count, bool automatic, bool calc, bool projected, bool horizontal)
     {
-        var definition = Rule($"of:cell-content-is-in-list([${owner}.$A$2:.$A${count + 1}])",
+        var last = horizontal ? count == 4 ? "$D$2" : "$AW$2" : $"$A${count + 1}";
+        var definition = Rule($"of:cell-content-is-in-list([${owner}.$A$2:.{last}])",
             $"""table:display-list="{visibility}" table:base-cell-address="Entry.A1" table:allow-empty-cell="{allowEmpty}" """,
             $"""<table:error-message table:display="true" table:message-type="{alert}" table:title="Entry"><text:p>Rejected</text:p></table:error-message>""");
         const string bindings = """
@@ -387,20 +393,31 @@ public sealed class SpreadsheetListValidationTests
             <= 48 => 48,
             <= 96 => 96,
             <= 256 => 256,
-            _ => 1_024
+            <= 1_024 => 1_024,
+            _ => 16_384
         };
         var guard = reserve + 1;
         Assert.StartsWith("IF(ISBLANK(INDEX($1:$1048576,ROW(),COLUMN())),TRUE(),", formula, StringComparison.Ordinal);
         Assert.Contains($"INDEX('{helperName}'!$G$1:$G${reserve},0,1)", formula);
         Assert.Contains($"INDEX('{helperName}'!$H$1:$H${reserve},0,1)", formula);
-        Assert.Contains($"NOT(ISERROR('{helperName}'!$G${guard}))", formula);
+        var tracksEmptyMembers = horizontal || reserve > 1_024;
+        Assert.Contains(tracksEmptyMembers ? $"'{helperName}'!$H${guard}" : $"NOT(ISERROR('{helperName}'!$G${guard}))",
+            formula);
         Assert.Contains($"IF('{helperName}'!$G${guard},FALSE()", formula);
         Assert.Empty(book.Descendants(S + "definedName"));
         var tracked = Read(zip, "xl/worksheets/sheet3.xml").Descendants(S + "c").ToDictionary(c => (string)c.Attribute("r")!);
-        Assert.Equal(2 * reserve + 1, tracked.Count);
-        Assert.Contains($"ISTEXT(INDEX('Lookup'!$A$2:$A${count + 1},{reserve},1))", tracked[$"G{reserve}"].Element(S + "f")?.Value ?? "");
-        Assert.Contains($"ISLOGICAL(INDEX('Lookup'!$A$2:$A${count + 1},{reserve},1))", tracked[$"H{reserve}"].Element(S + "f")?.Value ?? "");
-        Assert.Equal($"ROWS('Lookup'!$A$2:$A${count + 1})>{reserve}", tracked[$"G{guard}"].Element(S + "f")?.Value);
+        Assert.Equal(2 * reserve + (tracksEmptyMembers ? 2 : 1), tracked.Count);
+        var coordinates = horizontal ? $"1,{reserve}" : $"{reserve},1";
+        var address = $"'Lookup'!$A$2:{last}";
+        var span = horizontal ? "COLUMNS" : "ROWS";
+        Assert.Contains($"ISTEXT(INDEX({address},{coordinates}))", tracked[$"G{reserve}"].Element(S + "f")?.Value ?? "");
+        Assert.Contains($"ISLOGICAL(INDEX({address},{coordinates}))", tracked[$"H{reserve}"].Element(S + "f")?.Value ?? "");
+        Assert.Equal($"{span}({address})>{reserve}", tracked[$"G{guard}"].Element(S + "f")?.Value);
+        if (tracksEmptyMembers)
+        {
+            Assert.Equal($"COUNTBLANK({address})>0", tracked[$"H{guard}"].Element(S + "f")?.Value);
+        }
+        else { Assert.False(tracked.ContainsKey($"H{guard}")); }
         Assert.Contains($"reserves {reserve} live entries", Assert.Single(sink.Diagnostics,
             d => d.Message.Contains("rejects nonempty entries", StringComparison.Ordinal)).Message);
     }
