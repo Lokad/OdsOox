@@ -1388,12 +1388,19 @@ internal sealed partial class OpenFormula
 
     private string? TryCompileLocalizedTextNumericCountWithThreeThresholds(MappedCall call)
     {
-        const int parsedIndex = 3;
-        const int lastOrderedIndex = 2;
+        const int lastIndex = 3;
         if (call.Name != "COUNTIFS" || call.Arguments.Count != 8 || !IsCalcWorksheetFormula()
             || call.LocalizedTextNumericCriterion is not { DotDecimal: true } exact || tokens[exact.Opening].Text != exact.Native
-            || Unwrap(call.Arguments[^1]) != (exact.Opening, exact.Opening + 1) || exact.Reference.Contains('!'))
+            || exact.Reference.Contains('!'))
         { return null; }
+
+        var site = (exact.Opening, exact.Opening + 1);
+        var parsedIndex = Unwrap(call.Arguments[1]) == site ? 0
+            : Unwrap(call.Arguments[3]) == site ? 1
+            : Unwrap(call.Arguments[5]) == site ? 2
+            : Unwrap(call.Arguments[7]) == site ? lastIndex : -1;
+        if (parsedIndex < 0) { return null; }
+        var lastOrderedIndex = parsedIndex == lastIndex ? lastIndex - 1 : lastIndex;
 
         var basis = call.Arguments[0];
         if (BoundedForwardCriteriaArea(basis) is not { } area
@@ -1431,23 +1438,29 @@ internal sealed partial class OpenFormula
         var count = reduction.Finish(MapCriteriaAreaCount(ranges[0], area, MatchAt), logical: false, out _);
         var parse = CompileLocalizedTextNumber(exact.Reference, exact.DotDecimal, Name);
         var excel = $"IF({rows}*{columns}<={Dimension(SheetGeometry.MaxRows)},{count},{shapeError})";
-        // Discover the common extent from the rightmost pair, and check each
-        // earlier extent before evaluating the next criterion to its left.
-        for (var index = 0; index < pairs.Length; index++)
+        // Read pairs from right to left. The latest ordered input gets the outer
+        // error guard even when the parsed criterion is the final pair.
+        for (var index = 0; index <= parsedIndex; index++)
         {
-            var (range, ordered) = pairs[index];
-            excel = index == pairs.Length - 1
-                ? $"_xlfn.LET({rows},ROWS({range}),{columns},COLUMNS({range}),{excel})"
-                : $"IF(AND(ROWS({range})={rows},COLUMNS({range})={columns}),{excel},{shapeError})";
-            excel = GuardCriteriaReference($"ISREF({range})", excel);
-            if (index == parsedIndex)
+            excel = GuardPair(index, excel, bindExtent: index == lastIndex);
+        }
+        if (parsedIndex == lastIndex)
+        {
+            excel = $"_xlfn.LET({number},{parse},IF(ISERROR({number}),{number},{excel}))";
+        }
+        else
+        {
+            // Complete the guards to the right of the parsed pair before
+            // evaluating the parser. A separate LET binding keeps those
+            // guards off the parser's nesting path when Calc reads the XLSX.
+            var status = Name();
+            var preceding = "0";
+            for (var index = parsedIndex + 1; index <= lastIndex; index++)
             {
-                excel = $"_xlfn.LET({number},{parse},IF(ISERROR({number}),{number},{excel}))";
+                preceding = GuardPair(index, preceding, bindExtent: false);
             }
-            else if (index != lastOrderedIndex && ordered is { } criterion)
-            {
-                excel = GuardThreshold(criterion, excel);
-            }
+            excel = $"_xlfn.LET({Extent(pairs[lastIndex].Range)},{status},{preceding},"
+                + $"{number},IF(ISERROR({status}),{status},{parse}),IF(ISERROR({number}),{number},{excel}))";
         }
 
         List<string> nativeArguments = [];
@@ -1475,6 +1488,22 @@ internal sealed partial class OpenFormula
             + "Excel can round long decimals or flush subnormal numbers to zero.");
         return expression;
 
+        string GuardPair(int index, string value, bool bindExtent)
+        {
+            var (range, ordered) = pairs[index];
+            if (index == lastIndex)
+            {
+                if (bindExtent) { value = $"_xlfn.LET({Extent(range)},{value})"; }
+            }
+            else
+            {
+                value = $"IF(AND(ROWS({range})={rows},COLUMNS({range})={columns}),{value},{shapeError})";
+            }
+            value = GuardCriteriaReference($"ISREF({range})", value);
+            return index != lastOrderedIndex && ordered is { } criterion ? GuardThreshold(criterion, value) : value;
+        }
+
+        string Extent(string range) => $"{rows},ROWS({range}),{columns},COLUMNS({range})";
         string Name() => CompactCriteriaBinding(binding++, extended: true);
         string MatchAt(string indices)
             => string.Join('*', pairs.Select((pair, index) => OrderedGroupMatch(matcher, ranges[index], indices, operands[index],

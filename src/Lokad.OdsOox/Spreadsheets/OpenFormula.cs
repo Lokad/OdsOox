@@ -464,7 +464,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     {
                         if (calcProducer && criteria.Name is "COUNTIFS" or "SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs)
                         {
-                            if (criteria.Arguments.Count is 5 or 6)
+                            if (criteria.Arguments.Count is 5 or 6 || criteria is { Name: "COUNTIFS", Arguments.Count: 7 })
                             { criteria.FirstLiveNumericCriterion = criteria.EarlierLiveNumericCriterion; }
                             criteria.EarlierLiveNumericCriterion = criteria.LiveNumericCriterion;
                         }

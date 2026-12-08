@@ -2159,9 +2159,9 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
 
     [Theory]
     [InlineData(3, "[.H2:.I4]", """NUMBERVALUE(T([.M5]);".";",")""", true)]
-    [InlineData(0, "[.H2:.I4]", """NUMBERVALUE(T([.M5]);".";",")""", false)]
-    [InlineData(1, "[.H2:.I4]", """NUMBERVALUE(T([.M5]);".";",")""", false)]
-    [InlineData(2, "[.H2:.I4]", """NUMBERVALUE(T([.M5]);".";",")""", false)]
+    [InlineData(0, "[.H2:.I4]", """NUMBERVALUE(T([.M5]);".";",")""", true)]
+    [InlineData(1, "[.H2:.I4]", """NUMBERVALUE(T([.M5]);".";",")""", true)]
+    [InlineData(2, "[.H2:.I4]", """NUMBERVALUE(T([.M5]);".";",")""", true)]
     [InlineData(3, "[.H2:.I3]", """NUMBERVALUE(T([.M5]);".";",")""", false)]
     [InlineData(3, "[.H2:.I4]", """NUMBERVALUE([.M5];".";",")""", false)]
     [InlineData(3, "[.H2:.I4]", """NUMBERVALUE(T([.M5]);",";" ")""", false)]
@@ -2203,13 +2203,24 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Contains("three live ordered criteria", diagnostic, StringComparison.Ordinal);
         var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
         Assert.Equal("array", (string?)formula.Attribute("t"));
-        Assert.Contains("""H2:I4,">="&N(M4),B2:C4,_xlfn.NUMBERVALUE(T(M5),".",","))""", formula.Value, StringComparison.Ordinal);
+        const string parsed = """B2:C4,_xlfn.NUMBERVALUE(T(M5),".",",")""";
+        List<string> native = [
+            """D2:E4,">="&IF(IFERROR(ISREF(M2),FALSE()),N(M2),INDEX(0,2,1))""",
+            """F2:G4,"<"&IF(IFERROR(ISREF(M3),FALSE()),N(M3),INDEX(0,2,1))""",
+            """H2:I4,">="&N(M4)"""
+        ];
+        native.Insert(exactIndex, parsed);
+        Assert.Contains($"COUNTIFS({string.Join(',', native)})", formula.Value, StringComparison.Ordinal);
+
         var third = formula.Value.IndexOf("IF(ISERROR(N(M4)),N(M4),", StringComparison.Ordinal);
         var parse = formula.Value.LastIndexOf(",T(M5),", StringComparison.Ordinal);
         var rightShape = formula.Value.IndexOf("ISREF(H2:I4)", StringComparison.Ordinal);
         var second = formula.Value.IndexOf("IF(ISERROR(N(M3)),N(M3),", StringComparison.Ordinal);
         var first = formula.Value.IndexOf("IF(ISERROR(N(M2)),N(M2),", StringComparison.Ordinal);
-        Assert.True(third >= 0 && third < parse && parse < rightShape && rightShape < second && second < first);
+        Assert.True(third >= 0 && third < rightShape && third < parse && second < first);
+        Assert.Equal(exactIndex == 3, parse < rightShape);
+        Assert.Equal(exactIndex >= 2, parse < second);
+        Assert.Equal(exactIndex >= 1, parse < first);
         Assert.InRange(formula.Value.Length, 1, 8192);
     }
 
