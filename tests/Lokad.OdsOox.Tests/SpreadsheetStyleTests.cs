@@ -1009,9 +1009,9 @@ public sealed class SpreadsheetStyleTests
         var styles = Read(zip, "xl/styles.xml");
         var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
         var formats = cells.Select(cell => Format(styles, cell)).ToArray();
-        Assert.Equal(new[] { "0", "0", "1", "1", "1", "1", "0", "0", "0", "1", "0", "0", "0", "0", "1", "1" }, formats.Select(f => (string?)f.Attribute("applyFont")));
+        Assert.Equal(new[] { "0", "0", "1", "1", "1", "0", "0", "0", "0", "1", "0", "0", "0", "0", "1", "1" }, formats.Select(f => (string?)f.Attribute("applyFont")));
         var pictures = styles.Descendants(Main + "numFmt").ToDictionary(n => (string)n.Attribute("numFmtId")!);
-        foreach (var (index, grouped) in new[] { (0, false), (1, true), (6, false), (7, true), (8, true), (10, false), (11, false), (12, true), (13, true) })
+        foreach (var (index, grouped) in new[] { (0, false), (1, true), (5, false), (6, false), (7, true), (8, true), (10, false), (11, false), (12, true), (13, true) })
         {
             var format = formats[index];
             var owner = Indexed(styles, "cellStyleXfs", "xf", format, "xfId");
@@ -1057,7 +1057,14 @@ public sealed class SpreadsheetStyleTests
               <number:number-style style:name="Fixed" number:language="en" number:country="US">
                 <number:number number:decimal-places="2" number:min-integer-digits="1"/>
               </number:number-style>
+              <number:number-style style:name="Grouped" number:language="en" number:country="US">
+                <number:number number:decimal-places="2" number:min-integer-digits="1" number:grouping="true"/>
+              </number:number-style>
+              <number:number-style style:name="Thousandths" number:language="en" number:country="US">
+                <number:number number:decimal-places="3" number:min-integer-digits="1"/>
+              </number:number-style>
               <style:style style:name="Owner" style:family="table-cell" style:parent-style-name="Default">{{font}}</style:style>
+              <style:style style:name="PictureOwner" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="Fixed">{{font}}</style:style>
             </office:styles>
             """, """
             <office:automatic-styles>
@@ -1069,6 +1076,15 @@ public sealed class SpreadsheetStyleTests
                 <style:text-properties fo:font-size="17pt"/>
               </style:style>
               <style:style style:name="LocalPicture" style:family="table-cell" style:parent-style-name="Owner" style:data-style-name="Fixed"/>
+              <style:style style:name="LocalGrouped" style:family="table-cell" style:parent-style-name="Owner" style:data-style-name="Grouped">
+                <style:table-cell-properties fo:background-color="#e9a598" style:text-align-source="fix"
+                  fo:border-top="0.74pt solid #337399" fo:border-bottom="none" fo:border-left="none" fo:border-right="none"/>
+                <style:paragraph-properties fo:text-align="center"/>
+              </style:style>
+              <style:style style:name="OtherPicture" style:family="table-cell" style:parent-style-name="Owner" style:data-style-name="Thousandths"/>
+              <style:style style:name="InheritedWithFill" style:family="table-cell" style:parent-style-name="PictureOwner">
+                <style:table-cell-properties fo:background-color="#e9a598"/>
+              </style:style>
             </office:automatic-styles>
             """, """
             <table:table table:name="Computed">
@@ -1084,6 +1100,10 @@ public sealed class SpreadsheetStyleTests
                 <table:table-cell table:style-name="Owner" table:formula="of:=[Other.A1]+3" office:value-type="float" office:value="10"/>
                 <table:table-cell table:style-name="Owner" table:formula="of:=IF([.A1]&gt;0;[.A1];&quot;hold&quot;)" office:value-type="float" office:value="12"/>
                 <table:table-cell table:style-name="Owner" table:formula="of:=[.A1]-3" office:value-type="float" office:value="9"/>
+                <table:table-cell table:style-name="LocalGrouped" table:formula="of:=24/[.A1]" office:value-type="float" office:value="2"/>
+                <table:table-cell table:style-name="OtherPicture" table:formula="of:=[.A1]-3" office:value-type="float" office:value="9"/>
+                <table:table-cell table:style-name="PictureOwner" table:formula="of:=[.A1]-3" office:value-type="float" office:value="9"/>
+                <table:table-cell table:style-name="InheritedWithFill" table:formula="of:=[.A1]-3" office:value-type="float" office:value="9"/>
               </table:table-row>
             </table:table>
             <table:table table:name="Other">
@@ -1101,7 +1121,7 @@ public sealed class SpreadsheetStyleTests
         var styles = Read(zip, "xl/styles.xml");
         var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
         var formats = cells.Skip(1).Select(c => Format(styles, c)).ToArray();
-        Assert.Equal(new[] { "0", "0", "0", "1", "1", "1", "1", "1", "1", "0" },
+        Assert.Equal(new[] { "0", "0", "0", "1", "1", "1", "0", "1", "1", "0", "0", "1", "1", "1" },
             formats.Select(format => (string?)format.Attribute("applyFont")));
         foreach (var index in new[] { 0, 1, 2, 9 })
         {
@@ -1116,6 +1136,24 @@ public sealed class SpreadsheetStyleTests
         Assert.Equal("A1/10", cells[1].Element(Main + "f")?.Value);
         Assert.Equal("1.2", cells[1].Element(Main + "v")?.Value);
         Assert.Equal("A1+A1", cells[3].Element(Main + "f")?.Value);
+        var pictures = styles.Descendants(Main + "numFmt").ToDictionary(n => (string)n.Attribute("numFmtId")!);
+        foreach (var (index, picture) in new[] { (6, "[$-409]0.00"), (10, "[$-409]#,##0.00") })
+        {
+            var format = formats[index];
+            var owner = Indexed(styles, "cellStyleXfs", "xf", format, "xfId");
+            Assert.Equal((string?)owner.Attribute("fontId"), (string?)format.Attribute("fontId"));
+            Assert.Equal("0", (string?)owner.Attribute("numFmtId"));
+            Assert.Equal("1", (string?)format.Attribute("applyNumberFormat"));
+            Assert.Equal(picture, (string?)pictures[(string)format.Attribute("numFmtId")!].Attribute("formatCode"));
+        }
+        var grouped = formats[10];
+        var groupedFill = Indexed(styles, "fills", "fill", grouped, "fillId");
+        var groupedBorder = Indexed(styles, "borders", "border", grouped, "borderId");
+        Assert.Equal("FFE9A598", (string?)groupedFill.Descendants(Main + "fgColor").Single().Attribute("rgb"));
+        Assert.Equal("FF337399", (string?)groupedBorder.Element(Main + "top")?.Element(Main + "color")?.Attribute("rgb"));
+        Assert.Equal("center", (string?)grouped.Element(Main + "alignment")?.Attribute("horizontal"));
+        Assert.Equal("24/A1", cells[11].Element(Main + "f")?.Value);
+        Assert.Equal("2", cells[11].Element(Main + "v")?.Value);
     }
 
     [Theory]

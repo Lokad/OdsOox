@@ -259,9 +259,11 @@ from empty Default.
 A General number can derive directly from either eligible font-only owner and keep independent
 opaque fill, fixed centered alignment, both, or a colored thin top border with other edges cleared.
 A complete Western-only owner also allows the border to combine with either or both settings.
-A General formula with a saved numeric result can follow that same complete Western-only
-owner, including with those local appearances. The formula must add, subtract, multiply or
-divide two local cell references, or one local reference and a numeric literal. Other formula
+A formula with a saved numeric result can follow that same complete Western-only owner
+with General or an independent local en-US `0.00` or `#,##0.00` picture. Local fill, fixed centered
+alignment and a thin colored top border with the other edges cleared can also stay independent.
+The formula must add, subtract, multiply or divide two local cell references, or one local
+reference and a numeric literal. Other formula
 shapes, direct font overrides and cells with row styles keep resolved formatting.
 
 Roman, swiss, modern, script and decorative hints share matching face names within scope. Direct

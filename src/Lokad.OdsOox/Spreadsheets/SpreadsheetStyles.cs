@@ -536,9 +536,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         if (binding is not { NamedNumberFont: not NamedNumberFont.None, NamedBase: { } basis }) { return format; }
         var number = formats.Values[format].NumberFormat;
         var declared = binding.Declared.Font;
-        if (arithmeticFormula && (number is not null || declared.HasScriptProfiles
-            || binding.NamedNumberFont is not (NamedNumberFont.Direct or NamedNumberFont.LocalAppearance)))
-        { return format; }
+        if (arithmeticFormula && declared.HasScriptProfiles) { return format; }
         if (binding.NamedNumberFont == NamedNumberFont.LocalPicture)
         {
             // The child owns the picture. Only the complete Western font follows the named style.
@@ -552,6 +550,9 @@ internal sealed class SpreadsheetStyles : IDisposable
                 _ => format
             };
         }
+        if (arithmeticFormula && (number is not null
+            || binding.NamedNumberFont is not (NamedNumberFont.Direct or NamedNumberFont.LocalAppearance)))
+        { return format; }
         if (kind != CellKind.Number) { return format; }
         if (number is null)
         {
