@@ -1135,9 +1135,22 @@ public sealed class SpreadsheetStyleTests
     [InlineData("0.74pt solid #337399", "Grouped", false)]
     [InlineData("none", "Grouped", false)]
     [InlineData("0.74pt solid #4c8a57", "Fixed", false)]
-    public async Task CalcNamedTopBorderAndPictureRetainOnlyUnambiguousOwnerBindings(string childBorder, string localPicture, bool live)
+    public Task CalcNamedTopBorderAndPictureRetainOnlyUnambiguousOwnerBindings(string childBorder, string localPicture, bool live)
+        => AssertNamedBorderAndPicture(childBorder, "none", "none", localPicture, live);
+
+    [Theory]
+    [InlineData("0.74pt solid #b58363", true)]
+    [InlineData(null, false)]
+    [InlineData("none", false)]
+    [InlineData("0.74pt solid #8e4b31", false)]
+    public Task CalcNamedThinBorderPairKeepsWholeLocalOverrides(string? childBottom, bool live)
+        => AssertNamedBorderAndPicture("0.74pt solid #4c8a57", "0.74pt solid #8e4b31", childBottom, "Grouped", live);
+
+    private static async Task AssertNamedBorderAndPicture(
+        string childBorder, string ownerBottom, string? childBottom, string localPicture, bool live)
     {
-        using var source = Package("""
+        var localBottom = childBottom is null ? string.Empty : $" fo:border-bottom=\"{childBottom}\"";
+        using var source = Package($$"""
             <office:styles>
               <style:style style:name="Default" style:family="table-cell"/>
               <number:number-style style:name="Fixed" number:language="en" number:country="US">
@@ -1147,7 +1160,7 @@ public sealed class SpreadsheetStyleTests
                 <number:number number:decimal-places="2" number:min-integer-digits="1" number:grouping="true"/>
               </number:number-style>
               <style:style style:name="EdgeOwner" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="Fixed">
-                <style:table-cell-properties fo:border-top="0.74pt solid #337399" fo:border-left="none" fo:border-right="none" fo:border-bottom="none"/>
+                <style:table-cell-properties fo:border-top="0.74pt solid #337399" fo:border-left="none" fo:border-right="none" fo:border-bottom="{{ownerBottom}}"/>
                 <style:text-properties fo:font-family="FreeSerif" fo:font-size="17pt" fo:font-weight="bold" fo:font-style="italic"/>
               </style:style>
               <style:style style:name="PeerOwner" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="Fixed">
@@ -1157,11 +1170,11 @@ public sealed class SpreadsheetStyleTests
             """, $$"""
             <office:automatic-styles>
               <style:style style:name="LocalEdge" style:family="table-cell" style:parent-style-name="EdgeOwner">
-                <style:table-cell-properties fo:border-top="{{childBorder}}" fo:border-left="none" fo:border-right="none" fo:border-bottom="none"/>
+                <style:table-cell-properties fo:border-top="{{childBorder}}" fo:border-left="none" fo:border-right="none"{{localBottom}}/>
               </style:style>
               <style:style style:name="LocalPicture" style:family="table-cell" style:parent-style-name="EdgeOwner" style:data-style-name="{{localPicture}}"/>
               <style:style style:name="Both" style:family="table-cell" style:parent-style-name="EdgeOwner" style:data-style-name="{{localPicture}}">
-                <style:table-cell-properties fo:border-top="{{childBorder}}" fo:border-left="none" fo:border-right="none" fo:border-bottom="none"/>
+                <style:table-cell-properties fo:border-top="{{childBorder}}" fo:border-left="none" fo:border-right="none"{{localBottom}}/>
               </style:style>
             </office:automatic-styles>
             """, """
@@ -1203,6 +1216,21 @@ public sealed class SpreadsheetStyleTests
         var top = originalBorder.Element(Main + "top");
         Assert.Equal("thin", (string?)top?.Attribute("style"));
         Assert.Equal("FF337399", (string?)top?.Element(Main + "color")?.Attribute("rgb"));
+        var bottom = originalBorder.Element(Main + "bottom");
+        Assert.Equal(ownerBottom == "none" ? null : "FF8E4B31", (string?)bottom?.Element(Main + "color")?.Attribute("rgb"));
+        if (ownerBottom != "none")
+        {
+            var localBorder = Indexed(styles, "borders", "border", formats[1], "borderId");
+            var expectedBottom = childBottom switch
+            {
+                null => "FF8E4B31",
+                "none" => null,
+                "0.74pt solid #b58363" => "FFB58363",
+                _ => "FF8E4B31"
+            };
+            Assert.Equal(expectedBottom, (string?)localBorder.Element(Main + "bottom")?.Element(Main + "color")?.Attribute("rgb"));
+        }
+
         Assert.Equal("127.5", cells[0].Element(Main + "v")?.Value);
         Assert.Equal("A1+1", cells[4].Element(Main + "f")?.Value);
 

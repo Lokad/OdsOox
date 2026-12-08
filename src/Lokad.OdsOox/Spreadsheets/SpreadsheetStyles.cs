@@ -464,30 +464,41 @@ internal sealed class SpreadsheetStyles : IDisposable
         var allowed = Empty with { DataStyle = picture, Font = patch.Font };
         if (patch.Fill is { } fill && fill != "none" && patch == (allowed with { Fill = fill }))
         { return NamedPaint.OwnerFill; }
-        return QualifiedNamedTopBorder(patch) && patch == BorderPatch(allowed, patch)
+        return QualifiedNamedHorizontalBorders(patch) && patch == BorderPatch(allowed, patch)
             ? NamedPaint.OwnerBorder : NamedPaint.None;
     }
 
     private static bool HasAmbiguousLocalPaint(StylePatch child, StylePatch owner, NamedPaint ownerPaint)
         => ownerPaint == NamedPaint.OwnerFill
             ? child.Fill == "none" || child.Fill == owner.Fill
-            : HasLocalBorder(child) && (!QualifiedNamedTopBorder(child) || child.Top == owner.Top);
+            : HasAmbiguousLocalBorder(child, owner);
+
+    private static bool HasAmbiguousLocalBorder(StylePatch child, StylePatch owner)
+    {
+        if (!HasLocalBorder(child)) { return false; }
+        if (!QualifiedNamedHorizontalBorders(child) || child.Top == owner.Top) { return true; }
+        // XLSX applies both edges as one border. A partial override would also freeze the other edge.
+        var ownerHasBottom = owner.Bottom != InitialBorder.Bottom;
+        var childHasBottom = child.Bottom != InitialBorder.Bottom;
+        return ownerHasBottom != childHasBottom || ownerHasBottom && child.Bottom == owner.Bottom;
+    }
 
     private static bool IsNamedPaintChild(StylePatch child, NamedPaint ownerPaint)
     {
         var allowed = Empty with { DataStyle = child.DataStyle };
         if (ownerPaint == NamedPaint.OwnerFill)
         { return child == (allowed with { Fill = child.Fill }); }
-        return child == allowed || QualifiedNamedTopBorder(child) && child == BorderPatch(allowed, child);
+        return child == allowed || QualifiedNamedHorizontalBorders(child) && child == BorderPatch(allowed, child);
     }
 
     private static bool HasLocalBorder(StylePatch patch)
         => patch.Top is not null || patch.Left is not null || patch.Right is not null || patch.Bottom is not null
             || patch.DiagonalUp is not null || patch.DiagonalDown is not null;
 
-    private static bool QualifiedNamedTopBorder(StylePatch patch)
+    private static bool QualifiedNamedHorizontalBorders(StylePatch patch)
         => patch.Top is { Style: "thin", Color: not null }
-            && patch.Left == InitialBorder.Left && patch.Right == InitialBorder.Right && patch.Bottom == InitialBorder.Bottom;
+            && patch.Left == InitialBorder.Left && patch.Right == InitialBorder.Right
+            && (patch.Bottom == InitialBorder.Bottom || patch.Bottom is { Style: "thin", Color: not null });
 
     private static StylePatch BorderPatch(StylePatch basis, StylePatch local)
         => basis with { Top = local.Top, Left = local.Left, Right = local.Right, Bottom = local.Bottom };

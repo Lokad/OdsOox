@@ -241,14 +241,16 @@ retain current display and live Western font with loss permission.
   top border, alone or combined. A font-only owner also allows either local two-decimal
   picture with that optional appearance. Thin top borders require cleared side and bottom
   edges. Local properties stay independently editable.
-- **Named fill or top border.** With loss permission, literal numbers can follow a complete
-  Western-only owner that sets a supported two-decimal picture and either opaque fill or a
-  colored thin top border with the other edges cleared. A direct automatic child can keep a
-  distinct opaque fill or thin top color, a different supported picture, or both. At least
-  one such child is required. A local top border must clear the other edges. Equal or clear local paint,
-  equal pictures, named descendants and later edits that make owner and local values match
-  stay outside the scope. Excel follows later named picture and fill edits after reopening.
-  Calc materializes them on XLSX resave. Thin top color edits stay live after resaving.
+- **Named fill or border.** With loss permission, literal numbers can follow a complete
+  Western-only owner that sets a supported two-decimal picture and either opaque fill, a
+  colored thin top border, or colored thin top and bottom borders. Other edges must be
+  cleared. A direct automatic child can hold a different supported picture, a distinct
+  opaque fill or a whole border with the same active edges and distinct color on each,
+  or combine the local picture with either appearance. At least one such child is required.
+  Partial, equal or clear local borders, equal or clear local fills, equal pictures and
+  named descendants stay outside the scope, as do later edits that make owner and local
+  values match. Excel follows later named picture and fill edits after reopening. Calc
+  materializes them on XLSX resave. Thin border color edits stay live after resaving.
   Changes to the line class, width or other edges are outside the border scope.
 - **Other font owners.** With loss permission, General numbers can follow the Western font
   of an owner defining face, size, weight and posture in all three scripts. XLSX freezes the
