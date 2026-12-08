@@ -5,9 +5,9 @@
 
 ## Verify before timing
 
-Workloads cover 100 or 10,000 records with typed cells, rich text, styles,
-formulas, repeats, paragraphs and tables. Other cases cover notes, lists,
-images, navigation and a million-row sheet with six values.
+Workloads cover typed cells, rich text, styles, formulas, repeats, paragraphs
+and tables at 100 or 10,000 records. Other cases cover notes, lists, images,
+navigation and a million-row sheet with six values.
 
 After a locked restore and Release build, run preflight in a fresh directory.
 
@@ -15,9 +15,9 @@ After a locked restore and Release build, run preflight in a fresh directory.
 pwsh -File tools/verify-benchmarks.ps1 -OutputDirectory artifacts/benchmarks/qualification
 ```
 
-Preflight checks content, bindings, SDK/OPC validity and both admission modes.
-Schema-valid mutations must fail intent checks. Receipts identify inputs, checker,
-converter and runtime. CI covers both frameworks on Windows and Linux.
+Preflight checks content, bindings and SDK/OPC validity in both admission modes.
+Schema-valid mutations must fail intent checks. Receipts identify inputs, tools
+and runtime. Windows and Linux CI cover both frameworks.
 
 ## BenchmarkDotNet and memory probes
 
@@ -29,13 +29,11 @@ dotnet $tool benchmark $workloads $verified typed-small --filter "*" --job short
 dotnet $tool probe $workloads $verified typed-large Cap64MiB artifacts/benchmarks/probe-net11-typed
 ```
 
-Match the tool and receipt to the framework. Pass `all` or a manifest scenario,
-select `dotnet` with `--cli`, and use `--job Dry` to check execution. Run memory
-probes in fresh processes.
-
-Setup checks intent, exact output and executable identities. Timing includes stream
-opening, adapter creation, conversion, ZIP finalization, flushing and disposal.
-Streams use ordinary buffering. OS caches can be warm.
+Match the tool and receipt to the framework. Pass `all` or a manifest scenario.
+Use `--cli` to select `dotnet` and `--job Dry` to check execution. Run memory probes
+in fresh processes. Setup checks intent, exact output and executable identities.
+Timing covers opening streams, creating the adapter, conversion, ZIP finalization,
+flushing and disposal. Streams use ordinary buffering and OS caches can be warm.
 
 | Measure | Meaning / limit |
 | --- | --- |
@@ -62,13 +60,11 @@ pwsh -File tools/measure-conversions.ps1 -Soffice $soffice -Distribution $distri
 ```
 
 Follow the [reference policy](conversion-baseline.md). Check SDK validity and live
-bindings for each repeat. Keep warmup records.
-
-Cold timing includes startup, JIT, conversion, reporting and shutdown with OS
-caches intact. Resident timing starts after startup, profile and timeout setup,
-validation and one warmup per scenario and policy. Native timing covers API
-conversion and cleanup. Reference timing covers UNO load, export and close with
-macros and link updates disabled.
+bindings per repeat and keep warmup records. Cold timing includes startup, JIT,
+conversion, reporting and shutdown with OS caches intact. Resident timing starts
+after startup, profile and timeout setup, validation and one warmup per scenario
+and policy. Native timing covers API conversion and cleanup. Reference timing
+covers UNO load, export and close with macros and link updates disabled.
 
 The Windows 10+ resident driver assigns the server tree to a Job Object at creation.
 `-ShutdownTimeoutSeconds` defaults to 15 seconds each for graceful shutdown and final cleanup,
@@ -76,5 +72,4 @@ outside timing. See `cleanup.json` for termination and `failure.json` for failur
 Run lifecycle controls with Python 3.13 and `python -m unittest discover -s tools/tests -v`.
 
 Report reference import, layout, recalculation and IPC alongside native cache
-preservation. Repeat with equivalent inputs, options and sinks on a quiet
-machine.
+preservation. Repeat on a quiet machine with equivalent inputs, options and sinks.
