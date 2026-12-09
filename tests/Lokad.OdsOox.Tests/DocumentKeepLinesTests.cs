@@ -1012,12 +1012,20 @@ public sealed class DocumentKeepLinesTests
     [InlineData(true, "minimum", 36, true)]
     [InlineData(false, "minimum", 36, true)]
     [InlineData(true, "minimum", 28, false)]
-    [InlineData(true, "fixed", 36, false)]
     public Task NamedWidowOutdentKeepsADistinctLocalMinimum(bool ownerHasLeading, string rule, int points, bool live)
         => AssertNamedWidowAndIndentOwners("minimum", 9, 5, plainIntermediate: false, mixedLeading: -6,
             ownerHasLeading, intermediateFirstLine: null, expectLiveIndents: live,
             localLine: rule == "minimum" ? $"""style:line-height-at-least="{points}pt" """ : $"""fo:line-height="{points}pt" """,
             localLineValue: points * 20);
+
+    [Theory]
+    [InlineData(true, 36, true)]
+    [InlineData(false, 36, true)]
+    [InlineData(true, 28, false)]
+    public Task NamedWidowOutdentKeepsADistinctLocalFixedHeight(bool ownerHasLeading, int points, bool live)
+        => AssertNamedWidowAndIndentOwners("minimum", 9, 5, plainIntermediate: false, mixedLeading: -6,
+            ownerHasLeading, intermediateFirstLine: null, expectLiveIndents: live,
+            localLine: $"""fo:line-height="{points}pt" """, localLineValue: points * 20);
 
     private static async Task AssertNamedWidowAndIndentOwners(string spacing, int trailing, int firstLine,
         bool plainIntermediate, int? mixedLeading, bool ownerHasLeading, int? intermediateFirstLine, bool? expectLiveIndents,
@@ -1088,7 +1096,8 @@ public sealed class DocumentKeepLinesTests
         {
             if (localLineValue is not null)
             {
-                Assert.Equal("atLeast", (string?)firstLineOwner.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "lineRule"));
+                var rule = localLine.StartsWith("style:line-height-at-least", StringComparison.Ordinal) ? "atLeast" : "exact";
+                Assert.Equal(rule, (string?)firstLineOwner.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "lineRule"));
                 Assert.Null(Line(trailingOwner));
                 Assert.Null(Line(first));
             }

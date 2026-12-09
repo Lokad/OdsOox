@@ -913,10 +913,11 @@ internal sealed class TextStyles : IDisposable
                 && (first >= 0 ? inheritsLeading : (local.Left ?? ownerLeft) is > 0 and { } left && first >= -left);
             var hasContextualMargins = ownerLeft > 0 && inheritsLeading
                 && local is { Before: >= 0, After: >= 0, ContextualSpacing: not null };
-            var ownsMinimum = hasSignedLeading && inheritsTrailing && local.FirstLine > 0
+            var ownsLocalHeight = hasSignedLeading && inheritsTrailing && local.FirstLine > 0
                 && ownerLine.Rule == WordLineSpacingRule.AtLeast
-                && local.LineSpacing is { Rule: WordLineSpacingRule.AtLeast, Value: > 0, HasCompetingLeading: false } minimum
-                && minimum.Value != ownerLine.Value;
+                && local.LineSpacing is { Rule: WordLineSpacingRule.AtLeast or WordLineSpacingRule.Exact,
+                    Value: > 0, HasCompetingLeading: false } height
+                && height.Value != ownerLine.Value;
             return (ownerLeft is null || inheritsLeading)
                 && local.Right != 0 && patch == WordStyleFormat.Empty with
             {
@@ -927,7 +928,7 @@ internal sealed class TextStyles : IDisposable
                     AutomaticFirstLineIndent = ownsFixedFirstLine ? false : null,
                     Before = hasContextualMargins ? local.Before : null, After = hasContextualMargins ? local.After : null,
                     ContextualSpacing = hasContextualMargins ? local.ContextualSpacing : null,
-                    LineSpacing = ownsMinimum ? local.LineSpacing : null
+                    LineSpacing = ownsLocalHeight ? local.LineSpacing : null
                 }
             };
         }
