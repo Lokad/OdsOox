@@ -2308,21 +2308,51 @@ public sealed class TemporalValidationTests
         else { Assert.Empty(sink.Diagnostics); }
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var ns = SpreadsheetPrintTests.S;
-        var validation = SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation").First();
+        var entryValidations = SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation").ToArray();
+        string[] entryRanges = shape switch
+        {
+            "repeated-recipient-row" => ["D8:D9"],
+            "other-row-offset" => ["D8", "D10"],
+            _ => ["D8"]
+        };
+        Assert.Equal(entryRanges, entryValidations.Select(rule => (string?)rule.Attribute("sqref")));
+        var validation = entryValidations[0];
+        var definedNames = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(ns + "definedName")
+            .ToDictionary(name => (string)name.Attribute("name")!, name => name.Value, StringComparer.Ordinal);
+        var trackerNameCount = definedNames.Keys.Count(name => name.StartsWith("_OO.Q", StringComparison.Ordinal));
+        var otherValidations = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet2.xml")
+            .Descendants(ns + "dataValidation");
+
+        if (shape == "second-bound-recipient")
+        {
+            var otherValidation = Assert.Single(otherValidations);
+            Assert.Equal("D1", (string?)otherValidation.Attribute("sqref"));
+            AssertOrdinaryInterval(otherValidation, "D1", "+1", "+2", false);
+        }
+        else { Assert.Empty(otherValidations); }
+
+        if (!tracked)
+        {
+            Assert.Equal(0, trackerNameCount);
+            var (rowOffset, columnOffset) = shape switch
+            {
+                "three-rows-left-local-first" => ("+3", "-2"),
+                "two-rows-one-column-left-local-first" => ("+2", "-1"),
+                _ => ("+1", "+2")
+            };
+            AssertOrdinaryInterval(validation, "D8", rowOffset, columnOffset, allowsBlank);
+            if (shape == "other-row-offset")
+            { AssertOrdinaryInterval(entryValidations[1], "D10", "+1", "+2", false); }
+            return;
+        }
+
         Assert.Equal("date", (string?)validation.Attribute("type"));
         Assert.Equal(exclusion ? "notBetween" : "between", (string?)validation.Attribute("operator"));
-        Assert.Equal(allowsBlank && tracked ? "1" : "0", (string?)validation.Attribute("allowBlank"));
-        var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(ns + "definedName")
-            .Where(name => (string?)name.Attribute("name") is { } identifier && identifier.StartsWith("_OO.Q", StringComparison.Ordinal))
-            .ToDictionary(name => (string)name.Attribute("name")!, name => name.Value, StringComparer.Ordinal);
+        Assert.Equal(allowsBlank ? "1" : "0", (string?)validation.Attribute("allowBlank"));
+
         if (allowsBlank)
         {
-            Assert.Empty(names);
-            if (!tracked)
-            {
-                Assert.StartsWith("IF(ISBLANK(D8),0,", validation.Element(ns + "formula1")?.Value, StringComparison.Ordinal);
-                return;
-            }
+            Assert.Equal(0, trackerNameCount);
             var mirrored = relative[0] == 'B';
             var rectangle = mirrored ? $"'Entry'!$B$8:$D${relative[1..]}" : "'Entry'!$D$8:$F$9";
             var delta = mirrored ? $"1-COLUMNS({rectangle})" : $"COLUMNS({rectangle})-1";
@@ -2337,16 +2367,36 @@ public sealed class TemporalValidationTests
             Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
             return;
         }
-        if (!tracked) { Assert.Empty(names); return; }
-        Assert.Equal("D8", (string?)validation.Attribute("sqref"));
-        Assert.Equal(9, names.Count);
-        Assert.Equal($"'Entry'!${relative[0]}${relative[1..]}", names["_OO.QB1"]);
+        Assert.Equal(9, trackerNameCount);
+        Assert.Equal($"'Entry'!${relative[0]}${relative[1..]}", definedNames["_OO.QB1"]);
         Assert.Contains("MIN(IFERROR(0+INDIRECT(_OO.QA1,0),0),IFERROR(0+_OO.QF1,0))",
             validation.Element(ns + "formula1")?.Value, StringComparison.Ordinal);
         Assert.Contains("MAX(IFERROR(0+INDIRECT(_OO.QA1,0),0),IFERROR(0+_OO.QF1,0))",
             validation.Element(ns + "formula2")?.Value, StringComparison.Ordinal);
         Assert.StartsWith("IF(ISBLANK(INDIRECT(ADDRESS(ROW(),COLUMN(),4))),NA(),", validation.Element(ns + "formula1")?.Value,
             StringComparison.Ordinal);
+
+        void AssertOrdinaryInterval(XElement actual, string recipient, string rowOffset, string columnOffset,
+            bool allowBlank)
+        {
+            Assert.Equal("date", (string?)actual.Attribute("type"));
+            Assert.Equal("between", (string?)actual.Attribute("operator"));
+            Assert.Equal("0", (string?)actual.Attribute("allowBlank"));
+            var lower = Assert.Single(actual.Elements(ns + "formula1")).Value;
+            var upper = Assert.Single(actual.Elements(ns + "formula2")).Value;
+            var guard = $"IF(ISBLANK({recipient}),{(allowBlank ? "0" : "NA()")},";
+            Assert.StartsWith(guard + "INDEX(", lower, StringComparison.Ordinal);
+            Assert.Contains($"ROW({recipient}){rowOffset}", lower, StringComparison.Ordinal);
+            Assert.Contains($"COLUMN({recipient}){columnOffset}", lower, StringComparison.Ordinal);
+            if (allowBlank)
+            {
+                Assert.StartsWith(guard, upper, StringComparison.Ordinal);
+                Assert.EndsWith(")", upper, StringComparison.Ordinal);
+                upper = upper[guard.Length..^1];
+            }
+            Assert.True(definedNames.TryGetValue(upper, out var fixedAddress), $"Missing fixed DATE bound {upper}.");
+            Assert.Equal("'Other'!$B$1", fixedAddress);
+        }
     }
 
     [Theory]
