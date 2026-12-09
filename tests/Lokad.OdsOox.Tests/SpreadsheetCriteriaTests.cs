@@ -2449,6 +2449,54 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("MINIFS", 0, "C4", true)]
+    [InlineData("MAXIFS", 1, "C4", true)]
+    [InlineData("MINIFS", 2, "C4", true)]
+    [InlineData("MAXIFS", 1, "C5", false)]
+    public async Task CalcLocalizedTextExtremaKeepBothOrderedThresholds(string function, int parsedIndex, string upperEnd, bool editable)
+    {
+        const string parsed = """['Amount keys'.A2:.C4];NUMBERVALUE(T(['Inputs'.$B$2]);".";"'")""";
+        const string lower = """['Lower keys'.A2:.C4];">="&N(['Inputs'.$D$2])""";
+        var upper = $$"""['Upper keys'.A2:.{{upperEnd}}];"<"&N(['Inputs'.$E$2])""";
+        var criteria = new List<string> { lower, upper };
+        criteria.Insert(parsedIndex, parsed);
+        var source = $"of:=COM.MICROSOFT.{function}(['Values'.A2:.C4];{string.Join(';', criteria)})";
+        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell(source, "float", "-4"), "",
+            "Values", "Amount keys", "Lower keys", "Upper keys", "Inputs");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("-4", cell.Element(S + "v")?.Value);
+        if (!editable)
+        {
+            Assert.Null(cell.Element(S + "f"));
+            Assert.Contains("Criteria expressions require a literal", Assert.Single(sink.Diagnostics).Message);
+            return;
+        }
+
+        Assert.Contains("its parsed localized text criterion and two live ordered criteria", Assert.Single(sink.Diagnostics).Message);
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains($"_xlfn.{function}(", formula.Value);
+        Assert.Contains("_xlfn.NUMBERVALUE(T(", formula.Value);
+        Assert.Contains("MATCH(1,--ISERROR(", formula.Value);
+        foreach (var reference in new[] { "'Values'!A2:C4", "'Lower keys'!A2:C4", "'Upper keys'!A2:C4", "'Inputs'!$D$2", "'Inputs'!$E$2" })
+        {
+            Assert.Contains(reference, formula.Value);
+            Assert.Equal(formula.Value.IndexOf(reference, StringComparison.Ordinal),
+                formula.Value.LastIndexOf(reference, StringComparison.Ordinal));
+        }
+        Assert.InRange(formula.Value.Length, 1, 8192);
+    }
+
+    [Theory]
     [InlineData("""COUNTIFS([.A2:.C2];N([.H2]);[.A3:.C3];">="&N([.H3]))""", "COLUMNS")]
     [InlineData("""COUNTIFS([.A4:.C5];"<"&N([.H3]);[.A2:.C3];N([.H2]))""", "ROWS")]
     [InlineData("""COUNTIFS([.$A$10002:.$C$10003];N([.$H$10002]);[.$A$10004:.$C$10005];"<="&N([.$H$10003]))""", "ROWS")]

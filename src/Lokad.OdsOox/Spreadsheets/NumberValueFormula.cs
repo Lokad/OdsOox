@@ -109,7 +109,7 @@ internal sealed partial class OpenFormula
         var localizedText = (separator, grouping) is (DotDecimalPoint, LocalizedTextDecimalPoint or StraightApostropheGrouping or CurlyApostropheGrouping)
             or (LocalizedTextDecimalPoint, DotDecimalPoint or NarrowNoBreakGrouping or NoBreakGrouping);
         if ((consumer is { Name: "COUNTIFS", Arguments.Count: 1 or 3 or 5 or 7 }
-                or { Name: MinIfs or MaxIfs, Arguments.Count: 2 or 4 })
+                or { Name: MinIfs or MaxIfs, Arguments.Count: 2 or 4 or 6 })
             && localizedText && separator is not null && grouping is not null
             && call.NumberValueTextInput is { } typed && Unwrap(input) == (typed.Opening, typed.Opening + 1)
             && tokens[typed.Opening].Text == NativeCall("T", [typed.Reference]))

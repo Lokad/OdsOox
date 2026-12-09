@@ -1398,7 +1398,7 @@ internal sealed partial class OpenFormula
         var countOnly = call.Name == "COUNTIFS";
         var offset = countOnly ? 0 : 1;
         if (!(countOnly && call.Arguments.Count is 4 or 6 or 8
-                || call.Name is MinIfs or MaxIfs && call.Arguments.Count == 5)
+                || call.Name is MinIfs or MaxIfs && call.Arguments.Count is 5 or 7)
             || !IsCalcWorksheetFormula()
             || call.LocalizedTextNumericCriterion is not { } exact || tokens[exact.Opening].Text != exact.Native)
         { return null; }
@@ -2401,7 +2401,7 @@ internal sealed partial class OpenFormula
             if (TryCompileThreeCriteriaWithOrderedThresholds(call, first, basis.Value.Text, partialTextOnly: false) is { } threeCriteria) { return threeCriteria; }
             if (TryCompileLocalizedTextNumericCount(call) is { } localizedText) { return localizedText; }
             if (TryCompileLocalizedTextNumericCountWithTwoThresholds(call) is { } localizedThree) { return localizedThree; }
-            if (call.Arguments.Count is 5 or 8 && TryCompileCompactLocalizedTextCriteria(call) is { } compactLocalized) { return compactLocalized; }
+            if (call.Arguments.Count is 5 or 7 or 8 && TryCompileCompactLocalizedTextCriteria(call) is { } compactLocalized) { return compactLocalized; }
             if (TryCompileCombinedOrderedCriteria(call, first, basis.Value.Text, orderedText: null) is { } ordered) { return ordered; }
         }
         var bounds = CriteriaBounds(basis.Value.Area);
