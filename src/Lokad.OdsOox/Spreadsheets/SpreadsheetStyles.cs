@@ -466,8 +466,8 @@ internal sealed class SpreadsheetStyles : IDisposable
         var allowed = Empty with { DataStyle = picture, Font = patch.Font };
         if (patch.Fill is { } fill && fill != "none" && patch == (allowed with { Fill = fill }))
         { return NamedPaint.OwnerFill; }
-        return QualifiedNamedHorizontalBorders(patch) && patch == BorderPatch(allowed, patch)
-            ? NamedPaint.OwnerBorder : NamedPaint.None;
+        return (QualifiedNamedHorizontalBorders(patch) || QualifiedNamedBottomBorder(patch))
+            && patch == BorderPatch(allowed, patch) ? NamedPaint.OwnerBorder : NamedPaint.None;
     }
 
     private static bool HasAmbiguousLocalPaint(StylePatch child, StylePatch owner, NamedPaint ownerPaint)
@@ -478,6 +478,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private static bool HasAmbiguousLocalBorder(StylePatch child, StylePatch owner)
     {
         if (!HasLocalBorder(child)) { return false; }
+        if (QualifiedNamedBottomBorder(owner)) { return true; }
         if (!QualifiedNamedHorizontalBorders(child))
         {
             // The left-only addition uses a distinct local horizontal pair.
@@ -515,6 +516,10 @@ internal sealed class SpreadsheetStyles : IDisposable
         => patch.Top is { Style: "thin", Color: not null }
             && patch.Left == InitialBorder.Left && patch.Right == InitialBorder.Right
             && (patch.Bottom == InitialBorder.Bottom || patch.Bottom is { Style: "thin", Color: not null });
+
+    private static bool QualifiedNamedBottomBorder(StylePatch patch)
+        => patch.Bottom is { Style: "thin", Color: not null } && patch.Top == InitialBorder.Top
+            && patch.Left == InitialBorder.Left && patch.Right == InitialBorder.Right;
 
     private static bool QualifiedNamedSideBorderChild(StylePatch patch)
     {

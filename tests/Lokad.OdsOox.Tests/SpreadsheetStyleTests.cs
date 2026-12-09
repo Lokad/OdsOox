@@ -1648,9 +1648,18 @@ public sealed class SpreadsheetStyleTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task CalcNamedHorizontalBordersFollowTheOwnerWithLocalFills(bool paired)
+    public Task CalcNamedHorizontalBordersFollowTheOwnerWithLocalFills(bool paired) =>
+        AssertNamedBorderWithLocalFills("0.74pt solid #337399", paired ? "0.74pt solid #8e4b31" : "none", false);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task CalcNamedBottomBorderFollowsTheOwnerWithLocalFills(bool competingEdge) =>
+        AssertNamedBorderWithLocalFills("none", "0.74pt solid #8e4b31", competingEdge);
+
+    private static async Task AssertNamedBorderWithLocalFills(string top, string bottom, bool competingEdge)
     {
-        var bottom = paired ? "0.74pt solid #8e4b31" : "none";
+        var otherPaint = competingEdge ? """fo:border-top="0.74pt solid #6d8caf" """ : """fo:background-color="transparent" """;
         using var source = Package($$"""
             <office:styles>
               <style:style style:name="Default" style:family="table-cell"/>
@@ -1661,11 +1670,11 @@ public sealed class SpreadsheetStyleTests
                 <number:number number:decimal-places="2" number:min-integer-digits="1" number:grouping="true"/>
               </number:number-style>
               <style:style style:name="EdgeOwner" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="Fixed">
-                <style:table-cell-properties fo:border-top="0.74pt solid #337399" fo:border-bottom="{{bottom}}" fo:border-left="none" fo:border-right="none"/>
+                <style:table-cell-properties fo:border-top="{{top}}" fo:border-bottom="{{bottom}}" fo:border-left="none" fo:border-right="none"/>
                 <style:text-properties fo:font-family="FreeSerif" fo:font-size="17pt" fo:font-weight="bold" fo:font-style="italic"/>
               </style:style>
             </office:styles>
-            """, """
+            """, $$"""
             <office:automatic-styles>
               <style:style style:name="LocalFill" style:family="table-cell" style:parent-style-name="EdgeOwner">
                 <style:table-cell-properties fo:background-color="#9cc2e5"/>
@@ -1674,7 +1683,7 @@ public sealed class SpreadsheetStyleTests
                 <style:table-cell-properties fo:background-color="#ffc580"/>
               </style:style>
               <style:style style:name="Clear" style:family="table-cell" style:parent-style-name="EdgeOwner">
-                <style:table-cell-properties fo:background-color="transparent"/>
+                <style:table-cell-properties {{otherPaint}}/>
               </style:style>
             </office:automatic-styles>
             """, """
@@ -1698,18 +1707,25 @@ public sealed class SpreadsheetStyleTests
         var styles = Read(zip, "xl/styles.xml");
         var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
         var formats = cells.Select(cell => Format(styles, cell)).ToArray();
-        Assert.Equal(new[] { "0", "0", "0", "1" },
+        Assert.Equal(competingEdge ? ["1", "1", "1", "1"] : new[] { "0", "0", "0", "1" },
             formats.Select(f => (string?)f.Attribute("applyBorder")));
-        Assert.Equal(new[] { "0", "0", "0", "1" },
-            formats.Select(f => (string?)f.Attribute("applyFont")));
-        Assert.Equal(new[] { "0", "0", "1", "1" },
-            formats.Select(f => (string?)f.Attribute("applyNumberFormat")));
+        if (!competingEdge)
+        {
+            Assert.Equal(new[] { "0", "0", "0", "1" }, formats.Select(f => (string?)f.Attribute("applyFont")));
+            Assert.Equal(new[] { "0", "0", "1", "1" }, formats.Select(f => (string?)f.Attribute("applyNumberFormat")));
+        }
         Assert.Equal("1", (string?)formats[1].Attribute("applyFill"));
         Assert.Equal("1", (string?)formats[2].Attribute("applyFill"));
         Assert.Equal("FF9CC2E5", FillColor(formats[1]));
         Assert.Equal("FFFFC580", FillColor(formats[2]));
         Assert.All(cells, cell => Assert.Equal("1234.5", cell.Element(Main + "v")?.Value));
-        Assert.Contains("direct cell picture", sink.Diagnostics[0].Message);
+        Assert.Equal(!competingEdge, sink.Diagnostics.Any(d => d.Message.Contains("direct cell picture", StringComparison.Ordinal)));
+        if (bottom != "none")
+        {
+            var border = Indexed(styles, "borders", "border", formats[0], "borderId");
+            Assert.Equal("FF8E4B31", (string?)border.Element(Main + "bottom")?.Element(Main + "color")?.Attribute("rgb"));
+            if (top == "none") { Assert.Null(border.Element(Main + "top")?.Attribute("style")); }
+        }
         Assert.Equal(0, budget.Current);
 
         string? FillColor(XElement format) => (string?)Indexed(styles, "fills", "fill", format, "fillId")

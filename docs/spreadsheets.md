@@ -234,14 +234,15 @@ retain current display and live Western font with loss permission.
   amount can keep the grouped en-US dollar-and-cents picture when it is the only local style change.
 - **Named fill or border.** With loss permission, literal numbers can follow a complete
   Western-only owner that sets a supported two-decimal picture and either opaque fill, a
-  colored thin top border, or colored thin top and bottom borders. Other edges must be
-  cleared. A direct automatic child can hold a different supported picture, a distinct
+  colored thin top or bottom border, or colored thin top and bottom borders. Other edges
+  must be cleared. A direct automatic child can hold a different supported picture, a distinct
   opaque fill or a whole border with the same active edges. At least one active edge color
   must differ from the owner. A child can add a colored thin bottom edge with a distinct
   thin top when the owner has only a thin top. When the owner sets top and bottom borders, a
   complete local pair can add a colored thin right edge or both thin side edges.
-  A local opaque fill keeps a named thin top or horizontal pair and the Western font
-  editable. A named opaque fill can also coexist with a complete local thin box.
+  A local opaque fill keeps the named Western font and a thin top, bottom or horizontal
+  pair editable. A bottom-only owner qualifies when its children have no direct border
+  overrides. A named opaque fill can coexist with a complete local thin box.
   Both profiles can keep a distinct local two-decimal picture. Calc follows the named
   fill when it first opens the XLSX and can fix it as direct paint when it resaves.
   A distinct horizontal pair can also add only a thin left edge. The XLSX keeps the
