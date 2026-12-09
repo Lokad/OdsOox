@@ -327,36 +327,207 @@ public sealed class CollapsedBorderConversionTests
     [InlineData("tables.odt.xml")] [InlineData("table-cascade.odt.xml")]
     public async Task RowBufferingPreservesFieldHistoryAndAttachmentsWithoutReplayingConversion(string fixture)
     {
-        var source = await FeatureFixtureSource.CreateAsync(fixture); using var input = new MemoryStream(source.Input.Length * 2); input.Write(source.Input);
-        using (var zip = new ZipArchive(input, ZipArchiveMode.Update, true))
+        var caption = fixture switch
         {
-            XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0", style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0", table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
-            var xml = zip.GetEntry("styles.xml") is null ? new XDocument(new XElement(office + "document-styles", new XAttribute(office + "version", "1.3"), new XElement(office + "styles"))) : TextDocumentConversionTests.Read(zip, "styles.xml");
-            var groups = xml.Root?.Element(office + "styles") ?? throw new InvalidDataException();
-            var defaults = groups.Elements(style + "default-style").SingleOrDefault(n => (string?)n.Attribute(style + "family") == "table");
-            if (defaults is null) { defaults = new XElement(style + "default-style", new XAttribute(style + "family", "table")); groups.AddFirst(defaults); }
-            var properties = defaults.Element(style + "table-properties"); if (properties is null) { properties = new XElement(style + "table-properties"); defaults.Add(properties); }
-            properties.SetAttributeValue(table + "border-model", "collapsing"); Write("styles.xml", xml);
-            XNamespace m = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"; var manifest = TextDocumentConversionTests.Read(zip, "META-INF/manifest.xml");
-            if (!manifest.Descendants(m + "file-entry").Any(n => (string?)n.Attribute(m + "full-path") == "styles.xml"))
-            { manifest.Root?.Add(new XElement(m + "file-entry", new XAttribute(m + "full-path", "styles.xml"), new XAttribute(m + "media-type", "text/xml"))); Write("META-INF/manifest.xml", manifest); }
-            void Write(string part, XDocument value) { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); value.Save(stream); }
+            "document-insertions.odt.xml" => "Repeated insertions",
+            "document-deletions.odt.xml" => "Repeated deletions",
+            "fields.odt.xml" => "Buffered fields",
+            "variables.odt.xml" => "Values",
+            "document-comments.odt.xml" => "Repeated comments",
+            _ => null
+        };
+        var source = await FeatureFixtureSource.CreateAsync(fixture);
+        using var bufferedInput = RowBufferingInput(source.Input, caption, collapsing: true);
+        var buffered = await TextDocumentConversionTests.ConvertBytes(bufferedInput);
+        var baseline = source.Output;
+        if (caption is not null)
+        {
+            using var directInput = RowBufferingInput(source.Input, caption, collapsing: false);
+            baseline = await TextDocumentConversionTests.ConvertBytes(directInput);
         }
-        input.Position = 0; var output = await TextDocumentConversionTests.ConvertBytes(input);
-        var before = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".docx"); var after = Path.ChangeExtension(before, "after.docx");
+
+        var before = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".docx");
+        var after = Path.ChangeExtension(before, "after.docx");
+        var authored = Path.ChangeExtension(before, "authored.docx");
         try
         {
-            await File.WriteAllBytesAsync(before, source.Output); await File.WriteAllBytesAsync(after, output); Assert.Empty(TargetValidation.Validate(after));
-            Assert.Equal(System.Text.Json.JsonSerializer.Serialize(DocumentFields.Read(before)), System.Text.Json.JsonSerializer.Serialize(DocumentFields.Read(after)));
-            Assert.Equal(System.Text.Json.JsonSerializer.Serialize(DocumentRevisionHistory.Read(before)), System.Text.Json.JsonSerializer.Serialize(DocumentRevisionHistory.Read(after)));
-            using var a = ZipFile.OpenRead(before); using var b = ZipFile.OpenRead(after);
-            Assert.Equal(a.Entries.Select(e => e.FullName), b.Entries.Select(e => e.FullName));
-            foreach (var entry in a.Entries.Where(e => e.FullName != "word/document.xml"))
+            await File.WriteAllBytesAsync(before, baseline);
+            await File.WriteAllBytesAsync(after, buffered);
+            Assert.Empty(TargetValidation.Validate(after));
+            AssertSameReports(before, after, fixture == "document-comments.odt.xml");
+            using var direct = ZipFile.OpenRead(before);
+            using var collapsed = ZipFile.OpenRead(after);
+            if (caption is not null)
             {
-                using var left = entry.Open(); using var right = (b.GetEntry(entry.FullName) ?? throw new InvalidDataException()).Open(); using var x = new MemoryStream(); using var y = new MemoryStream(); left.CopyTo(x); right.CopyTo(y); Assert.Equal(x.ToArray(), y.ToArray());
+                Assert.Empty(TargetValidation.Validate(before));
+                AssertBufferedRow(direct, caption, fixture, collapsing: false);
+                AssertBufferedRow(collapsed, caption, fixture, collapsing: true);
+                await File.WriteAllBytesAsync(authored, source.Output);
+                AssertSameReports(authored, before, fixture == "document-comments.odt.xml");
+            }
+            Assert.Equal(direct.Entries.Select(e => e.FullName), collapsed.Entries.Select(e => e.FullName));
+            foreach (var entry in direct.Entries.Where(e => e.FullName != "word/document.xml"))
+            {
+                using var left = entry.Open();
+                using var right = (collapsed.GetEntry(entry.FullName) ?? throw new InvalidDataException()).Open();
+                using var x = new MemoryStream();
+                using var y = new MemoryStream();
+                left.CopyTo(x);
+                right.CopyTo(y);
+                Assert.Equal(x.ToArray(), y.ToArray());
             }
         }
-        finally { File.Delete(before); File.Delete(after); }
+        finally { File.Delete(authored); File.Delete(before); File.Delete(after); }
+
+        static void AssertSameReports(string before, string after, bool comments)
+        {
+            Assert.Equal(JsonSerializer.Serialize(DocumentFields.Read(before)), JsonSerializer.Serialize(DocumentFields.Read(after)));
+            Assert.Equal(JsonSerializer.Serialize(DocumentRevisionHistory.Read(before)), JsonSerializer.Serialize(DocumentRevisionHistory.Read(after)));
+            if (comments)
+            {
+                var original = DocumentAnnotations.Read(before);
+                var actual = DocumentAnnotations.Read(after);
+                Assert.Empty(original.Errors);
+                Assert.Empty(actual.Errors);
+                Assert.Equal(JsonSerializer.Serialize(original), JsonSerializer.Serialize(actual));
+            }
+        }
+    }
+
+    private static MemoryStream RowBufferingInput(byte[] bytes, string? caption, bool collapsing)
+    {
+        var input = new MemoryStream(bytes.Length * 2);
+        try
+        {
+            input.Write(bytes);
+            using (var zip = new ZipArchive(input, ZipArchiveMode.Update, true))
+            {
+                XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+                XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+                XNamespace table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+                XNamespace text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+                XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+                XNamespace manifest = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0";
+                var styles = zip.GetEntry("styles.xml") is null
+                    ? new XDocument(new XElement(office + "document-styles", new XAttribute(office + "version", "1.3"), new XElement(office + "styles")))
+                    : TextDocumentConversionTests.Read(zip, "styles.xml");
+                var groups = styles.Root?.Element(office + "styles") ?? throw new InvalidDataException();
+                if (caption is null)
+                {
+                    var defaults = groups.Elements(style + "default-style").SingleOrDefault(n => (string?)n.Attribute(style + "family") == "table");
+                    if (defaults is null)
+                    {
+                        defaults = new XElement(style + "default-style", new XAttribute(style + "family", "table"));
+                        groups.AddFirst(defaults);
+                    }
+                    var properties = defaults.Element(style + "table-properties");
+                    if (properties is null) { properties = new XElement(style + "table-properties"); defaults.Add(properties); }
+                    properties.SetAttributeValue(table + "border-model", "collapsing");
+                }
+                else
+                {
+                    const string tableStyle = "BufferedTable";
+                    const string cellStyle = "BufferedCell";
+                    var properties = new XElement(style + "table-properties");
+                    if (collapsing) { properties.SetAttributeValue(table + "border-model", "collapsing"); }
+                    groups.Add(new XElement(style + "style", new XAttribute(style + "name", tableStyle),
+                        new XAttribute(style + "family", "table"), properties));
+                    groups.Add(new XElement(style + "style", new XAttribute(style + "name", cellStyle),
+                        new XAttribute(style + "family", "table-cell"), new XElement(style + "table-cell-properties",
+                            new XAttribute(fo + "border-top", "2pt solid #0000ff"), new XAttribute(fo + "border-left", "2pt solid #0000ff"),
+                            new XAttribute(fo + "border-bottom", "6pt dotted #ff0000"), new XAttribute(fo + "border-right", "6pt dotted #ff0000"))));
+
+                    XDocument content;
+                    using (var stream = (zip.GetEntry("content.xml") ?? throw new InvalidDataException()).Open())
+                    { content = XDocument.Load(stream, LoadOptions.PreserveWhitespace); }
+                    var body = content.Root?.Element(office + "body")?.Element(office + "text") ?? throw new InvalidDataException();
+                    XElement selected;
+                    if (caption == "Buffered fields")
+                    {
+                        // Move the existing field paragraphs in place, keeping their indexes, targets and caches.
+                        var paragraphs = body.Elements(text + "p").Take(2).ToArray();
+                        Assert.Equal(2, paragraphs.Length);
+                        Assert.Same(paragraphs[1], paragraphs[0].ElementsAfterSelf().First());
+                        selected = new XElement(table + "table", new XAttribute(table + "name", caption), new XElement(table + "table-column"));
+                        paragraphs[0].AddBeforeSelf(selected);
+                        foreach (var paragraph in paragraphs)
+                        {
+                            paragraph.Remove();
+                            selected.Add(new XElement(table + "table-row", new XElement(table + "table-cell", paragraph)));
+                        }
+                    }
+                    else
+                    {
+                        selected = body.Elements(table + "table").Single(t => (string?)t.Attribute(table + "name") == caption);
+                    }
+                    Assert.Null(selected.Attribute(table + "style-name"));
+                    selected.SetAttributeValue(table + "style-name", tableStyle);
+                    foreach (var cell in selected.Elements(table + "table-row").Elements(table + "table-cell"))
+                    {
+                        Assert.Null(cell.Attribute(table + "style-name"));
+                        cell.SetAttributeValue(table + "style-name", cellStyle);
+                    }
+                    Write("content.xml", content);
+                }
+                Write("styles.xml", styles);
+                var inventory = TextDocumentConversionTests.Read(zip, "META-INF/manifest.xml");
+                if (!inventory.Descendants(manifest + "file-entry").Any(n => (string?)n.Attribute(manifest + "full-path") == "styles.xml"))
+                {
+                    inventory.Root?.Add(new XElement(manifest + "file-entry", new XAttribute(manifest + "full-path", "styles.xml"),
+                        new XAttribute(manifest + "media-type", "text/xml")));
+                    Write("META-INF/manifest.xml", inventory);
+                }
+
+                void Write(string part, XDocument value)
+                {
+                    zip.GetEntry(part)?.Delete();
+                    using var stream = zip.CreateEntry(part).Open();
+                    value.Save(stream, SaveOptions.DisableFormatting);
+                }
+            }
+            input.Position = 0;
+            return input;
+        }
+        catch { input.Dispose(); throw; }
+    }
+
+    private static void AssertBufferedRow(ZipArchive zip, string caption, string fixture, bool collapsing)
+    {
+        var w = TextDocumentConversionTests.W;
+        var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+        var table = document.Descendants(w + "tbl").Single(t =>
+            (string?)t.Element(w + "tblPr")?.Element(w + "tblCaption")?.Attribute(w + "val") == caption);
+        var cells = table.Elements(w + "tr").SelectMany(r => r.Elements(w + "tc")).ToArray();
+        Assert.Equal(2, cells.Length);
+        var horizontal = caption == "Values";
+        var first = Border(cells[0], horizontal ? "right" : "bottom");
+        var second = Border(cells[1], horizontal ? "left" : "top");
+        Assert.Equal(collapsing ? ("none", null, null) : ("dotted", "48", "FF0000"), first);
+        Assert.Equal(collapsing ? ("dotted", "48", "FF0000") : ("single", "16", "0000FF"), second);
+        switch (fixture)
+        {
+            case "document-insertions.odt.xml":
+                Assert.Contains(cells[0].Descendants(w + "ins"), n => TextDocumentConversionTests.Text(n) == "b");
+                break;
+            case "document-deletions.odt.xml":
+                Assert.Contains(cells[0].Descendants(w + "del"), n => n.Descendants(w + "delText").Any(t => t.Value.Contains("old", StringComparison.Ordinal)));
+                break;
+            case "document-comments.odt.xml":
+                Assert.Equal(2, cells[0].Descendants(w + "commentReference").Count());
+                break;
+            case "variables.odt.xml":
+                Assert.Contains(cells[0].Descendants(w + "instrText"), n => n.Value.TrimStart().StartsWith("DOCVARIABLE ", StringComparison.Ordinal));
+                break;
+            case "fields.odt.xml":
+                Assert.Contains(cells[0].Descendants(w + "instrText"), n => n.Value.TrimStart().StartsWith("PAGE ", StringComparison.Ordinal));
+                break;
+        }
+
+        (string? Style, string? Size, string? Color) Border(XElement cell, string side)
+        {
+            var edge = cell.Element(w + "tcPr")?.Element(w + "tcBorders")?.Element(w + side);
+            return ((string?)edge?.Attribute(w + "val"), (string?)edge?.Attribute(w + "sz"), (string?)edge?.Attribute(w + "color"));
+        }
     }
 
     [Fact]
