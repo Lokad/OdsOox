@@ -1281,38 +1281,38 @@ self-queries, XML base overrides and other unmapped targets.
 
 ### Shapes and groups
 
-Groups with positive extents retain nesting, order, geometry and metadata under one
+Groups with positive extents retain nesting, order, geometry and metadata under a
 sheet, fixed-cell or resizing-cell anchor. Empty or collapsed groups, group effects
-and independent child anchors need loss permission.
+and independent child anchors require loss permission.
 
-With permission, Calc's `drawooo:display="none"` keeps fixed top-level groups,
-direct rectangular members and fixed ungrouped rectangles hidden and editable.
-Showing a group keeps individually hidden members hidden. Ungrouped rectangles
-remain nonprinting, though Calc can drop the flag after a visibility edit and
-resave. Screen-only and printer-only shapes also need permission.
+With permission, `drawooo:display="none"` preserves editable hidden fixed top-level groups,
+direct rectangular members and fixed ungrouped rectangles. Showing a group leaves
+its individually hidden members hidden. Calc can lose nonprinting on ungrouped
+rectangles after a visibility edit and resave. Screen-only and printer-only shapes
+also require permission.
 
 **Geometry and paint**
 
 | Profile | Support and limits |
 | --- | --- |
-| Rectangles, circles, ellipses, lines | Plain or circular-corner rectangles and editable center/radius or bounds. Bounds round to EMUs and allow zero size and negative positions. Shapes share picture anchors and repeats. Solid/absent paint keeps RGB, opacity and width. Unqualified default paint and elliptical corners require loss permission. Excel keeps editable corner guides. Calc can render them differently. |
-| Fixed unlabeled Calc shapes | Sheet-anchored diamonds, right triangles and upright centered isosceles triangles keep native contours, text areas and connection sites. Right triangles keep either flip. Calc can lose a vertically flipped shape moved above or left of the sheet. Custom contours, adjustments, labels, attached connectors and other mirroring are outside the profile. |
+| Rectangles, circles, ellipses, lines | Plain or circular corners and editable center/radius or bounds. Bounds round to EMUs and allow zero size and negative positions. Picture anchors and repeats apply. Solid or absent paint retains RGB, opacity and width. Unqualified default paint and elliptical corners require permission. Excel keeps editable corner guides. Calc rendering can differ. |
+| Fixed unlabeled Calc shapes | Sheet-anchored diamonds, right triangles and upright centered isosceles triangles keep contours, text areas and connection sites. Both right-triangle flips qualify. Calc can lose a vertical flip after movement above or left of the sheet. Custom contours, adjustments, labels, attached connectors and other mirroring fall outside this profile. |
 | Rotation | LTR fixed unlabeled rectangles or full noncircular ellipses keep rotation then translation up to 45° counterclockwise or below 45° clockwise. Other angles and skew require loss permission. Calc can lose rotated shapes moved above the sheet on resave. |
-| Gradients | Fixed plain rectangles and unlabeled full fixed ellipses keep editable two-color linear gradients with matching Calc drawing and insertion paint, with loss permission. Rectangle flat fill borders below 100% in whole percents set the first stop. Independent border, named palette and reusable insertion paint are omitted with warnings. |
-| Open arcs, chords, sectors | Two angles in degrees, grads or radians. Equal means zero sweep. Missing angles omit shape and label with loss permission. Known collapsed bounds or distinct ends collapsing at 1/60000° fail with `UnsupportedInput`. Guides survive unequal resizing. |
-| Polygons, polylines, paths | Editable view-box scaling. SVG paths take absolute or relative moves, lines, cubic and quadratic curves, smooth reflection and closure. Unrepresentable precision fails. Untransformed standalone worksheet paths with absolute anchors can join cardinal points with one or two positive-radii axis-aligned elliptical arcs, lines and a final close. One contour needs a tight view box and explicit no fill if open. Signed sweeps and following lines stay native on movement and resizing. Calc keeps tail-point and radius edits for qualified two-arc paths. |
-| Regular polygons and stars | Corner count, concavity and signed sharpness on a 2^30-unit axis grid. Round, bevel and miter joins and butt, round and square caps inherit. Miter limit 4 and viewport dimensions up to 2,147,483,647. Degenerate models, deprecated or unspecified joins and omitted zero-view-box paths require loss permission. |
+| Gradients | With permission, fixed plain rectangles and unlabeled full fixed ellipses keep two-color linear gradients with matching Calc drawing and insertion paint. A whole-percent rectangle fill border below 100% sets the first stop. Independent border, named palette and reusable insertion paint are omitted with warnings. |
+| Open arcs, chords, sectors | Angles use degrees, grads or radians. Equal angles give zero sweep. Missing angles omit shape and label with permission. Collapsed bounds or distinct ends collapsing at 1/60000° fail with `UnsupportedInput`. Guides survive unequal resizing. |
+| Polygons, polylines, paths | Editable view-box scaling, absolute or relative moves, lines, cubic/quadratic curves, smooth reflection and closure. Unrepresentable precision fails. An untransformed standalone worksheet path with an absolute anchor can join cardinal points with one or two axis-aligned positive-radii elliptical arcs, lines and closure. Use one contour, a tight view box and explicit no fill if open. Signed sweeps and following lines survive movement and resizing. Calc keeps qualified two-arc tail-point and radius edits. |
+| Regular polygons and stars | Corner count, concavity and signed sharpness on a 2^30-unit axis grid. Inherited round/bevel/miter joins and butt/round/square caps. Miter limit 4, viewport dimensions up to 2,147,483,647. Degeneracy, deprecated or unspecified joins and omitted zero-view-box paths require permission. |
 
 Other elliptical path arcs, mixed open/closed filled paths, empty paths and
 path groups are unsupported.
 
 **Labels and text boxes**
 
-Labels keep styled paragraphs, script fonts, spaces, tabs, breaks, alignment
-and insets. Boxes share shape anchors, paint and shadows and need fixed
-dimensions or cell endpoints. Fixed opaque ungrouped rectangles can keep
-native fill-dependent label color with loss permission. Explicit RGB stays
-fixed. Calc can fix automatic color on resave.
+Labels preserve styled paragraphs, script fonts, spaces, tabs, breaks, alignment
+and insets. Boxes share shape anchors, paint and shadows and require fixed
+dimensions or cell endpoints. With permission, fixed opaque ungrouped rectangles
+keep fill-dependent label color. Explicit RGB stays fixed. Calc can fix automatic
+color on resave.
 
 | Text setting | Editable range and limits |
 | --- | --- |
@@ -1326,27 +1326,26 @@ fixed. Calc can fix automatic color on resave.
 | Box height | With permission, a fixed-width ungrouped sheet-anchored box with one wrapping LTR paragraph and no size bounds retains automatic height and can shrink below the saved minimum. Other growth settings keep saved size. Linked boxes, nested lists or tables, and size constraints need permission. Calc can lose box flags and empty insertion defaults. |
 | Decorative boxes | A fixed ordinary worksheet box with an exclusive automatic graphic style keeps the decorative flag. False keeps titles and descriptions. True with alternatives needs permission. Excel clears alternatives when marking a shape decorative. |
 
-Solid single/double underlines keep fixed paint and local text-color resets.
-Bold single lines also work with an exclusive direct automatic span with
-its own color selector in an ungrouped box, a fixed ordinary box with
-matching automatic graphic/insertion styles (including explicit ordinary
-paragraph overrides), or a named graphic style with fixed RGB or
-text-following paint and one exclusive automatic child on fixed plain
-labels. A separate color selector without type uses one line in direct
-automatic spans/paragraphs or child graphic styles. Other untyped overrides
-of inherited double lines can require loss permission. Other automatic
-text color becomes fixed with a warning. Links and unsupported layout or
-paint effects require loss permission.
+Solid single and double underlines keep fixed paint and local text-color resets.
+Bold single lines also qualify in these styles:
+
+- An exclusive direct automatic span with its own color selector in an ungrouped box.
+- Matching automatic graphic and insertion styles in a fixed ordinary box, including paragraph overrides.
+- A named graphic style with fixed RGB or text-following paint and one exclusive automatic child on fixed plain labels.
+
+A color selector without a type uses one line in direct automatic spans or
+paragraphs and child graphic styles. Other untyped overrides of inherited double
+lines can require permission. Other automatic text color becomes fixed with a
+warning. Links and unsupported layout or paint effects require permission.
 
 **Connectors and shadows**
 
 - **Routes.** Straight lines, two to five orthogonal segments or one to four
   open cubics fitting a DrawingML preset. Tolerances are 0.01 mm at bends and
   0.02 mm per axis at cubic controls. Attachments use matching side midpoints on
-  same-sheet ordinary rectangles. With permission, another open cubic stays an
-  editable freeform without routing or attachments, and unresolved attachments
-  keep the saved route. Other routes warn and are omitted. Excel can recompute
-  bends. Calc can drop links or drawings.
+  same-sheet ordinary rectangles. With permission, other open cubics stay editable freeforms without routing
+  or attachments. Unresolved attachments keep the saved route. Other routes warn
+  and are omitted. Excel can recompute bends. Calc can drop links or drawings.
 - **Shadows.** Shapes, pictures and notes inherit visibility, RGB, opacity and
   signed physical offsets. Visible shadows need color and both offsets. Hidden
   shadows omit inactive parameters. DrawingML uses EMUs and 1/60000 degree.
@@ -1355,41 +1354,41 @@ paint effects require loss permission.
 ### Charts
 
 Inline and manifest-declared charts link names and values across sheets. Hidden
-cells plot by default, and errors stay in cells.
+cells plot by default. Errors stay in cells.
 
-Automatic worksheet OHLC uses four series without a legend. Text or linked dates,
-labels and opaque rise, fall and high-low paint stay editable. A volume overlay
-uses one column on the left and a fixed linear price scale on the right. Calc can
-switch to a category axis after rebinding. High-low-close, local stock data,
-other overlays, automatic overlay price scales and legends require loss permission.
+Automatic worksheet OHLC uses four series without a legend. Text or linked dates, labels and
+opaque rise, fall and high-low paint stay editable. A supported volume overlay uses
+one left column and a fixed linear right price scale. Calc can switch to a category
+axis after rebinding. High-low-close, local stock data, other overlays, automatic
+overlay price scales and legends require loss permission.
 
 Chart-local tables use text labels, General numbers and dotted ranges such as
-`local-table.A2:.A4`. Row tables put categories across the top and names down the
-first column. Editors choose orientation. Supported manifest plots include bars,
-columns, automatic lines, areas, scatter, bubble, radar and clockwise single-series
-pies and doughnuts. Automatic clockwise doughnuts also allow two column rings
-without a legend, with the first series outside.
+`local-table.A2:.A4`. Row tables put categories on top and names in the first
+column. Editors choose orientation. Local plots include bars, columns, automatic
+lines, areas, scatter, bubble, radar and clockwise single-series pies or doughnuts.
+Automatic clockwise doughnuts also allow two column rings without a legend, first
+series outside.
 
 | Chart-local plot | Data and formatting limits |
 | --- | --- |
 | Bars and columns | Automatic horizontal, row-oriented or stacked plots. Explicit gaps for sparse column clusters and explicit zero for stacks. |
-| Scatter | Automatic unlinked axes. Editable names and independent row or column X/Y literals with one complete pair. Gaps, zeros and spans keep missing coordinates and markers. Generated headings stay implicit. Axis formats are General or default/en-US fixed decimals and percentages with one required integer digit. en-US/de-DE grouping needs a fractional digit. Opaque lines and marker-only plots keep markers with loss permission. |
-| Lines | Opaque strokes. Gaps, spans and zeros when unstacked. Unmarked stacks need explicit zero and keep blanks and all-zero categories. Unlinked axes accept General or default/en-US/en-GB with one required integer digit. Unstacked en-US/de-DE grouping needs a fractional digit. All-optional fractional digits and French/German percent with a required fractional digit need loss permission for separators. Solid and qualified dashed lines keep markers with loss permission. |
+| Scatter | Automatic unlinked axes. Editable names and independent row/column X/Y literals with one complete pair. Gaps, zeros and spans preserve missing coordinates and markers. Generated headings stay implicit. Axes use General or default/en-US fixed decimals and percentages with one required integer digit. en-US/de-DE grouping needs a fractional digit. Opaque lines and marker-only plots keep markers with permission. |
+| Lines | Opaque strokes. Unstacked gaps, spans or zeros. Unmarked stacks require explicit zero and keep blank and all-zero categories. Unlinked axes use General or default/en-US/en-GB with one required integer digit. Unstacked en-US/de-DE grouping requires a fractional digit. All-optional decimals and French/German percent with a required fractional digit need permission for separators. Solid and qualified dashed lines keep markers with permission. |
 | Radar | Complete column categories. Qualified opaque paint on automatic unmarked/filled plots. Equal square or diamond markers on automatic lines and marker-only plots. Solid lines start with marker paint and can be edited independently. Series recoloring updates both in Calc. Excel can leave markers unchanged. |
 
-Two connected, marked local radar series can have independent or wholly blank
+Two marked, connected local radar series can have independent or wholly blank
 values with a value axis, at least four categories and explicit gaps. Zero mode
-needs an automatic or fixed zero-to-positive scale. Excel can save `#N/A` after
-array reassignment. Calc can reverse spokes on save, which requires loss permission.
+requires an automatic or fixed zero-to-positive scale. Excel can save `#N/A` after
+array reassignment. Calc can reverse spokes on save with loss permission.
 
-Local percentage stacks need nonnegative data, automatic range, 20% ticks and an
-independent `0%` axis. Default format works for all four plots. Bars, columns and lines also accept en-US.
-Chart-space `draw:stroke="none"` alone removes the white outline. Local bars, columns and
-automatic unmarked lines keep solid RGB walls without outlines, including qualified
-manual column clusters. Empty style sections qualify. The application property
-keeps embedded chart generators. Other walls, floor paint, local formulas or
-formatting, escape-like text, unqualified circular directions or series counts,
-external workbooks, replacement images, 3-D and unlisted content require loss permission.
+Local percentage stacks require nonnegative data, automatic range, 20% ticks and
+an independent `0%` axis. All four plots accept the default format. Bars, columns
+and lines also accept en-US. Chart-space `draw:stroke="none"` removes the outline.
+Local bars, columns and automatic unmarked lines keep solid RGB walls without
+outlines, including qualified manual column clusters. Empty style sections
+qualify. The application property keeps embedded chart generators. Other walls, floor paint, local formulas or formatting,
+escape-like text, unqualified circular directions or series counts, external
+workbooks, replacement images, 3-D and unlisted content require permission.
 
 #### Plot types and series
 
@@ -1397,41 +1396,32 @@ external workbooks, replacement images, 3-D and unlisted content require loss pe
 | --- | --- |
 | Bars and columns | Equal category/value counts. Automatic orientation. Percent stack takes precedence over stack and cluster. Local gaps 0–500% (default 100%), overlap −100% to 100%. Blanks leave gaps. Negative values keep series paint (default light blue/black). Rectangular category levels need one value direction and equal counts. Automatic linked clusters with default spacing can overlap one series per independent scale, primary first, with shared text or [date categories](#axes-and-layout). Layout and titles affect ticks. Side-by-side separation and other dual axes require loss permission. |
 | Areas | Categories at ticks, solid paint and outline, overlap or (percent) stack. Blanks default to zero, with gaps allowed for overlap. Local blanks and all-zero categories plot at zero. Local row stacks need `chart:treat-empty-cells="use-zero"`. Rotation, stack gaps and spanning blanks require loss permission. |
-| Lines and XY scatter | Unequal lengths and unstacked gaps, spans or zeros. Lines can number categories and default to gaps. Scatter defaults to spans and numeric axes, with optional X reuse across separate X/Y ranges. Two dual-scale linked scatter series use shared or independent X. Automatic layout hides X. Visible forward linear X accepts automatic or fixed bounds and majors. Forward log X needs base 10, fixed positive bounds and automatic spacing. |
+| Lines and XY scatter | Unequal lengths and unstacked gaps, spans or zeros. Lines can number categories and default to gaps. Scatter defaults to spans and numeric axes, with optional X reuse across separate X/Y ranges. Two linked scatter series with separate scales can share X or have independent X. Automatic layout hides X. Visible forward linear X uses automatic or fixed bounds and majors. Forward log X requires base 10, fixed positive bounds and automatic spacing. |
 | Linked lines | Automatic unstacked lines can use two value axes, primary first. See [shared categories and cubic splines](#axes-and-layout). Stacks need `chart:treat-empty-cells="use-zero"`. Lossy mapping converts other stack policies to zero and rotates lines to horizontal categories. |
 | Columns with lines | Clusters or stacks followed by ordinary lines keep ranges, paint and markers. For [linked dates](#axes-and-layout), automatic clusters and straight lines share a value axis or use one primary column and one secondary line. Secondary scale, ticks, title and format stay independent. Rectangular category levels can be shared with equal counts in one direction. Hierarchical stacks, horizontal plots, percent stacks and interleaving are omitted with loss permission. |
 | Local columns with lines | Automatic clusters then lines keep column data, scales and formats editable. Solid or qualified dashed lines keep matching-fill square/diamond markers with editor outlines and one point shape/size override with series paint per line. Explicit gaps preserve blank points or series. Loss permission keeps one rectangular dash's width-relative length and spacing but separates preset edits. |
 | Radar | Equal category/value counts, solid outlines, fill/opacity, marker and point overrides, independent directions. Blank gaps, zero or spans. Stacks and axis titles need loss permission. |
-| 2-D bubbles | Equal X/Y/size lengths, reusable first domains, solid fill and outlines. Points need both coordinates and positive size. Automatic local columns allow independent ranges with at least one number each. Blanks and nonpositive sizes stay editable. Titles use size columns. One of two local Y ranges can be wholly blank given complete X/size and a point in the other series. Excel keeps blanks on reopen and can save `#N/A` after Y array reassignment. Title-only labels sit above or at center. Other fields, captions, positions, paint, categories and blank policies require loss permission. |
+| 2-D bubbles | Equal X/Y/size lengths, reusable first domains, solid fill and outlines. Points need both coordinates and positive size. Local automatic columns use independent ranges with at least one number each. Blanks and nonpositive sizes stay editable. Titles use size columns. One of two Y ranges can be wholly blank with complete X/size and a point in the other series. Excel keeps blanks on reopen and can save `#N/A` after reassignment. Title-only labels sit above or at center. Other fields, captions, positions, paint, categories and blank policies require permission. |
 | Pies and doughnuts | Optional categories and gaps. One value range per pie/ring, including `chart:circle` in `chart:ring`. Automatic holes accept 10–90%, default one band rounded to whole percent. Smaller defaults need loss permission. Clockwise slices and ring direction choose the outside series. Angles accept degrees, gradians and radians. Counterclockwise and fractional degrees need loss permission. Angles round to degrees, clockwise at a tie. |
 
-Local column area stacks use two or three nonnegative series with at least one number.
-Automatic shared scales qualify. Fixed scales need rising nonnegative bounds, visible
-labels, zero crossings and automatic or positive explicit majors. With a positive
-floor and fixed major, loss permission keeps the [initial minor interval](#axes-and-layout).
-An automatic-major divisor omits the chart with permission.
+Standalone local column area stacks need two or three nonnegative series and at
+least one number. Shared scales can be automatic or have rising nonnegative fixed
+bounds, visible labels, zero crossings and automatic or positive explicit majors.
+See [minor spacing](#axes-and-layout).
 
-Area and line combinations keep live names and values and independent straight lines.
+Area and line combinations keep live names, values and independent straight lines.
 
-| Data and area series | Shared scale and blanks |
+| Data and area series | Axis and blanks |
 | --- | --- |
 | Linked text, one overlapping area | Automatic or qualified fixed linear scale, or a separate right line axis. Explicit zero. |
 | Linked categories, two or three stacked areas | Automatic linear bounds and ticks. Explicit zero. |
 | Local columns, one overlapping area | Automatic. |
-| Local columns, two or three stacked areas | Automatic or fixed nonnegative bounds with automatic or explicit majors. Positive floors accept zero or in-range value crossings and interior whole-category crossings. Fixed majors and zero crossings keep [initial minor spacing](#axes-and-layout) with permission. |
+| Local columns, two or three stacked areas | Automatic or fixed nonnegative bounds and automatic or explicit majors. Positive floors accept zero or in-range value crossings and interior whole-category crossings. |
 
-Local combinations need at least one number. All typed blanks plot at zero, including blank
-endpoints, series and categories. One linked area and one or two lines can share a
-fixed scale spanning zero with visible value labels, zero crossings and a positive major.
-Right and wide-bottom docks retain qualified legend paint. With two lines, outward
-minor ticks and a visible minor grid retain the [initial minor interval](#axes-and-layout)
-with permission.
-
-With permission, one linked area or two or three chart-local stacked areas can share a
-labeled positive-floor scale with one straight line, automatic majors, outward minor
-ticks and a visible minor grid. Conversion omits the authored divisor of five, leaves
-minor spacing automatic and reports the loss. Calc and Excel used fifths in the
-tested bound edits and reopens.
+Local combinations need at least one number and plot typed blanks at zero, including
+endpoints, series and categories. One linked area and one or two lines can share
+fixed bounds spanning zero with visible labels, zero crossings and a positive major.
+Right and wide-bottom legends retain qualified paint.
 
 | Independent linked axes | Bounds, crossings and edit limits |
 | --- | --- |
@@ -1442,16 +1432,16 @@ tested bound edits and reopens.
 Replacing Calc's data table can duplicate an overlapping line as an area.
 Unsupported legends, axes or annotations omit the plot with permission.
 
-Cartesian strokes keep solid RGB, width, opacity and no stroke, with a default
-blue hairline. Bars and columns also keep RGB fill with opacity or no fill.
-Complex paint needs permission. Local dashes use one segment or two groups of one
+Cartesian strokes preserve RGB, width, opacity and no stroke. The default is a
+blue hairline. Bars and columns preserve RGB fill, opacity and no fill. Complex
+paint requires permission. Local dashes use one segment or two groups of one
 or two with whole-percent lengths and gaps. Rectangular presets default to flat
-caps. Both shapes accept square caps, or round caps for gaps over 198% of width.
-Shared presets become independent.
+caps. Square caps qualify, and round caps require gaps over 198% of width. Shared
+presets become independent.
 
-Line and scatter markers default to hidden. Plots, series and points choose named
+Line and scatter markers default to hidden. Plots, series and points use named
 or automatic symbols. Points can hide or recolor markers. Independent markers
-inherit line color and accept 2–72 whole points. Local square, diamond, circle,
+inherit line color and use 2–72 whole points. Local square, diamond, circle,
 cross, plus, up-arrow and horizontal bar markers need equal sides in whole points
 or equivalent Calc hundredth millimeters. Inherited-paint square, diamond and
 circle overrides retain index, glyph and size across in-range repeats. Marker paint
@@ -1477,7 +1467,20 @@ Calc can render multi-ring offsets on the outer ring.
 | Formats | Local number, currency or percent formats, or worksheet-linked formats. Linked percent scales use the plot. |
 | Labels | Near-axis or outside either perpendicular endpoint, including reversed axes. Hidden by default on bars and columns. `near-axis-other-side` uses the usual side and hidden labels lose alternate positions with loss permission. Hidden orientation survives. Whole turns normalize. ±90° round to 1/60000°. Larger angles or nonzero stacked angles need loss permission. Stacked direction survives. |
 | Grids and ticks | Major and minor grids keep solid RGB, width, opacity and no stroke. Ticks can face in or out, cross, or be absent. Scatter keeps both major grids. With loss permission, dashed grids become solid, detached ticks move to the axis and eligible fixed-major linear axes convert the Calc divisor to an initial fixed minor interval. Excel keeps the interval after major edits and Calc can recalculate it. Where supported, automatic-major divisors and fixed category or log intervals use automatic spacing with loss permission. |
-| Layout | Complete in-viewport manual rectangle or automatic layout. Automatic layout ignores cached geometry and requires loss permission for partial/out-of-viewport rectangles. Inner `chart:coordinate-region` overrides outer `chart:plot-area`. Drawing anchors survive. |
+| Layout | Complete in-viewport manual rectangle or automatic layout. Automatic layout ignores cached geometry and requires loss permission for partial or out-of-viewport rectangles. Inner `chart:coordinate-region` overrides outer `chart:plot-area`. Drawing anchors survive. |
+
+With loss permission, fixed majors retain initial minor intervals on qualified
+shared scales. Standalone local column stacks and local stacks with a line need
+a positive floor and zero crossings. For linked plots, one line qualifies with a positive floor and two lines qualify
+on fixed bounds spanning zero. Both forms need outward minor ticks and a visible
+minor grid.
+
+With loss permission, one linked area or two or three local stacked areas with one
+straight line can use automatic minor spacing. The shared scale needs a positive
+floor, visible labels, zero crossings, automatic majors, outward minor ticks, a
+visible minor grid and an authored divisor of five. Conversion drops the divisor
+and reports the loss. Calc and Excel use fifths through qualified bound edits and reopening. A standalone local column stack with a divisor and automatic majors is
+omitted with permission.
 
 Dual-scale linked lines and date plots share an equal-length category range with
 a hidden mirror. Separate visible category axes on linked lines need loss permission.
@@ -1511,24 +1514,21 @@ disables paint.
 | Linked filled, unmarked or marker-only radar | Both | Automatic, gaps and no point overrides |
 | Local clustered columns, unstacked/row-stacked areas, single-series clockwise pie/doughnut or clustered columns with unmarked lines | Both | Automatic |
 
-Standalone local column area stacks and automatic area/line combinations use right
-or wide-bottom legends. Right reverses stacked bands. Wide bottom follows series
-order and needs explicit expansion on linked stacks. Standalone local stacks
-reserve plot space. Conflicting expansion needs loss permission.
+Standalone local column area stacks and automatic area/line combinations use
+right or wide-bottom legends. Right reverses stacked bands. Wide bottom follows
+series order and needs explicit expansion on linked stacks. Standalone local
+stacks reserve plot space. Conflicting expansion requires permission.
 
-Linked overlaps with shared automatic axes support plain legends. One area and one
-straight line can use a painted automatic right or wide-bottom legend on a shared
-automatic or fixed linear scale. Fixed bounds need a nonnegative lower bound
-below the upper bound, visible value labels and zero crossings. With a positive
-floor, an explicit major interval, outward minor marks and a minor grid, loss
-permission keeps the [initial minor interval](#axes-and-layout). A minor divisor
-with automatic majors causes chart omission with loss permission. A zero from a
-blank line value can lie below a positive floor.
+Linked overlaps with shared automatic axes support plain legends. One linked
+area and one straight line can use a painted automatic right or wide-bottom
+legend on a shared automatic or fixed linear scale. Fixed bounds need a
+nonnegative lower bound below the upper bound, visible labels and zero
+crossings. See [minor spacing](#axes-and-layout) for the qualified intervals.
+A blank line value plots at zero and can lie below a positive floor.
 
-Linked stacks,
-independent linked overlaps, and local combinations and stacks accept one point
-size across scripts, no paint or solid fill with 1–100% whole-percent opacity,
-and an opaque solid outline.
+Linked stacks, independent linked overlaps, and local combinations and stacks
+accept one point size across scripts, no paint or solid fill with 1–100%
+whole-percent opacity, and an opaque solid outline.
 
 #### Labels, trendlines and error bars
 
@@ -1783,8 +1783,8 @@ Collation and coercion vary by editor. Structured tables are outside the profile
 
 ### Print layout
 
-Table, master and page styles inherit within a part. Native settings include absolute
-single-sheet print-area unions, paper, orientation, margins, page order, first page,
+Table, master and page styles inherit within a part. Print settings keep absolute
+single-sheet area unions, paper, orientation, margins, page order, first page,
 centering, grid, headings, end comments and contiguous top or left titles.
 
 | Layout | Support and limits |
@@ -1797,12 +1797,14 @@ centering, grid, headings, end comments and contiguous top or left titles.
 | Fields | Live page number/count, sheet name, file name/path and plain date/time. Calc's generated two-decimal style stays live with canonical date or nanosecond time caches. Fixed, adjusted, unknown, formatted or explicit fields keep caches with a warning. |
 | Header and footer formatting | Calc automatic styles keep `101% 58%`, `-101% 58%`, `0% 100%`, transparent backgrounds and image resets. Other positions, Latin fallback for live names and dates, fractional sizes, automatic color, images, tables, dynamic size/spacing, borders and painted backgrounds need permission. Encoded variants allow 255 UTF-16 units, with truncation at command or scalar boundaries. |
 
-Calc print titles use a diagnosed literal snapshot when they fit and start without `+` or `-`.
-The snapshot accepts printable ASCII, Latin-1 and Latin Extended A/B/Additional letters, en/em
-dashes, curly double quotes and ellipses. Other titles keep diagnosed literal or cached values.
+Calc print titles use a diagnosed snapshot if they fit and start without `+` or
+`-`. Supported characters are printable ASCII, Latin-1, Latin Extended A/B/Additional
+letters, en/em dashes, curly double quotes and ellipses. Other titles retain
+diagnosed literal or cached values.
 
-Printer defaults accept empty `PrinterName` and `PrinterSetup`, enabled `AllowPrintJobCancel`
-and disabled `PrinterPaperFromSetup`. Other values need permission.
+Printer defaults accept empty `PrinterName` and `PrinterSetup`, enabled
+`AllowPrintJobCancel` and disabled `PrinterPaperFromSetup`. Other values require
+permission.
 
 ### Saved views
 

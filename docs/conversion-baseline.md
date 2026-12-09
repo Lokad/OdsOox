@@ -1,9 +1,9 @@
 # Reference and fidelity policy
 
-Use pinned LibreOffice for development comparisons. Record its version and build, executable and
-distribution hashes, OS, filter, locale, timezone, fonts and settings. Keep original inputs,
-provenance, raw outputs, logs and hashes. Use separate temporary profiles and output directories,
-set timeouts and clean up only the process tree created by the run.
+For development comparisons, record the pinned LibreOffice version, build,
+executable and distribution hashes, OS, filter, locale, timezone, fonts and
+settings. Keep original inputs, provenance, raw outputs, logs and hashes. Give
+each run a private profile, output directory and timeout. Clean up its own process tree.
 
 Verify the `xlsx:Calc Office Open XML` and `docx:Office Open XML Text` export filters against the
 pinned build. Use `soffice.com` for Windows console runs. See the [filter list](https://help.libreoffice.org/latest/en-US/text/shared/guide/convertfilters.html)
@@ -13,32 +13,32 @@ and [startup arguments](https://help.libreoffice.org/latest/en-US/text/shared/gu
 
 | Level | Required comparison |
 | --- | --- |
-| Raw bytes | Whole ZIP hashes and first differences. Repeat the reference to measure its nondeterminism. |
-| Entry payloads | Entry identities and exact uncompressed bytes. Report ZIP order, timestamps and compression separately. |
-| Normalized package | Only explicitly allowlisted, proven volatile generated metadata. The allowlist is empty. |
-| Semantic fidelity | Independent expectations from the original content, checked through live OPC relationships, styles and bindings. |
-| Editor and visual behavior | Editor operations or rendered source and target pages in a pinned environment, with explicit tolerances. |
+| Raw bytes | ZIP hashes and first differences. Repeat the reference to measure nondeterminism. |
+| Entry payloads | Names and exact uncompressed bytes. Report order, timestamps and compression separately. |
+| Normalized package | Proven volatile generated metadata in the explicit allowlist. The allowlist is empty. |
+| Semantic fidelity | Original content expectations checked through live OPC relationships, styles and bindings. |
+| Editor and visual behavior | Editor operations or source and target renders in a pinned environment, with explicit tolerances. |
 
-Check source and target structure independently of semantics and rendering. Record validators,
-versions and any XSD versus SDK disagreement. Preserve content when resolving validation findings.
+Validate source and target structure separately from semantics and rendering.
+Record validators, versions and XSD or SDK disagreements. Preserve content when
+resolving findings. Report changes in namespace spelling, attribute order,
+relationship IDs, style indexes and string representation even if semantics match.
 
-Report package differences even when semantics match. Namespace spelling, attribute order,
-relationship IDs, style indexes and shared or inline strings are representation differences.
-Confirm live dependencies beyond part presence, equal lengths and matching cached displays.
-
-Never normalize away source text or whitespace, formulas or caches, date systems, units, formatting,
-geometry, relationships, media or authored metadata. A schema-valid mutation must fail the relevant
-intent check, including a binding change that leaves the old destination part intact.
+Check live dependencies beyond part presence, equal lengths and cached displays.
+Require schema-valid mutations, including a changed binding with the original
+part still present, to fail the relevant intent check. Keep source text and
+whitespace, formulas and caches, date systems, units, formatting, geometry,
+relationships, media and authored metadata outside normalization.
 
 ## Determinism and disagreements
 
-Fixed inputs, options and runtime must yield deterministic output with fixed ZIP timestamps,
-stable ordering and independence from the ambient locale and clock. Test repeated and concurrent
-conversion. Compare compressed bytes and uncompressed payloads separately across runtimes.
+Fixed inputs, options and runtime yield deterministic output with fixed ZIP
+timestamps and stable ordering, independent of ambient locale and clock. Test
+repeated and concurrent runs. Compare ZIP bytes and entry payloads across runtimes.
 
-Resolve disagreements against the original document, the format standards and independent
-expectations. Keep raw mismatches and their explanations. Record missing evidence as unavailable
-and failed processes as failed even when their outputs can be inspected.
+Resolve disagreements against the original document, standards and independent
+expectations. Keep raw mismatches and explanations. Record missing evidence and
+failed runs separately, including failures with inspectable output.
 [ODF 1.4](https://docs.oasis-open.org/office/OpenDocument/v1.4/os/) ·
 [ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/)
 
