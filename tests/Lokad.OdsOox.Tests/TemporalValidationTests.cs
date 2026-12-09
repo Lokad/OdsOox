@@ -2250,6 +2250,10 @@ public sealed class TemporalValidationTests
     [Theory]
     [InlineData("two-rows-left-local-first", true)]
     [InlineData("two-rows-left-foreign-first", true)]
+    [InlineData("two-rows-right-local-first", true)]
+    [InlineData("two-rows-right-foreign-first", true)]
+    [InlineData("three-rows-right-local-first", false)]
+    [InlineData("two-rows-one-column-right-local-first", false)]
     [InlineData("three-rows-left-local-first", false)]
     [InlineData("two-rows-one-column-left-local-first", false)]
     public Task Calc1904DateKeepsNativeBlanksForQualifiedTwoRowOffset(string shape, bool tracked)
@@ -2268,6 +2272,9 @@ public sealed class TemporalValidationTests
             ["mirrored", ..] or ["exclusion", "mirrored", ..] => "B9",
             ["two", "rows", "left", ..] => "B10",
             ["three", "rows", "left", ..] => "B11",
+            ["two", "rows", "right", ..] => "F10",
+            ["three", "rows", "right", ..] => "F11",
+            ["two", "rows", "one", "column", "right", ..] => "E10",
             ["two", "rows", "one", ..] => "C10",
             _ => "F9"
         };
@@ -2338,6 +2345,8 @@ public sealed class TemporalValidationTests
             {
                 "three-rows-left-local-first" => ("+3", "-2"),
                 "two-rows-one-column-left-local-first" => ("+2", "-1"),
+                "three-rows-right-local-first" => ("+3", "+2"),
+                "two-rows-one-column-right-local-first" => ("+2", "+1"),
                 _ => ("+1", "+2")
             };
             AssertOrdinaryInterval(validation, "D8", rowOffset, columnOffset, allowsBlank);
@@ -2354,7 +2363,7 @@ public sealed class TemporalValidationTests
         {
             Assert.Equal(0, trackerNameCount);
             var mirrored = relative[0] == 'B';
-            var rectangle = mirrored ? $"'Entry'!$B$8:$D${relative[1..]}" : "'Entry'!$D$8:$F$9";
+            var rectangle = mirrored ? $"'Entry'!$B$8:$D${relative[1..]}" : $"'Entry'!$D$8:$F${relative[1..]}";
             var delta = mirrored ? $"1-COLUMNS({rectangle})" : $"COLUMNS({rectangle})-1";
             var bounds = $"IFERROR(N(INDIRECT(\"R[\"&(ROWS({rectangle})-1)&\"]C[\"&({delta})&\"]\",0)),0),"
                 + "IFERROR(N('Other'!$B$1),0)";
