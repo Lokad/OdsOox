@@ -253,7 +253,8 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         var referencedBound = condition.First is ReferencedValidationOperand or LocalValidationOperand
             || condition.Second is ReferencedValidationOperand or LocalValidationOperand;
         var directTime = automaticCalculation ? definitions.DirectOwnerTimeIntervalBounds(condition, range, sheet) : null;
-        var explicitBlank = directTime is null && typed && (!rule.AllowEmpty || referencedBound);
+        var blankAllowedDate = automaticCalculation ? definitions.BlankAllowedLaterDateBounds(condition, range, sheet) : null;
+        var explicitBlank = blankAllowedDate is null && directTime is null && typed && (!rule.AllowEmpty || referencedBound);
         var blankBound = !rule.AllowEmpty ? "NA()" : condition.Operator switch
         { "notEqual" or "lessThan" or "notBetween" => "1", "greaterThan" => "-1", _ => "0" };
         var cell = XlsxWriter.Address(range.FirstColumn, range.FirstRow);
@@ -336,7 +337,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             finally { context.Cell = previous; }
         }
         string? groupedTemporalWarning = null;
-        if (condition.UseLaterRowDate1904 && recipientTemporal is not null)
+        if (blankAllowedDate is not null || condition.UseLaterRowDate1904 && recipientTemporal is not null)
         {
             var laterBound = condition.First as LocalValidationOperand ?? condition.Second as LocalValidationOperand;
             // Keep the established diagnostic for the original below-right profile.
@@ -345,7 +346,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
                 ? $"Excel can reject stored errors that Calc accepts outside this DATE interval, and can accept {logical} that Calc rejects when the bounds include the first day of the 1904 date system."
                 : $"Excel can reject {logical} and stored errors that Calc accepts in this DATE validation when the bounds include the first day of the 1904 date system.";
         }
-        var groupedTemporal = directTime ?? fixedTimeInterval ?? recipientTemporal?.SortedBounds ?? mixedAxisTime
+        var groupedTemporal = blankAllowedDate ?? directTime ?? fixedTimeInterval ?? recipientTemporal?.SortedBounds ?? mixedAxisTime
             ?? (recipientTemporal is null && automaticCalculation && !sameSideDateConflict && condition.GroupedTemporalOrigin is not null
                 ? definitions.GroupedTemporalBounds(condition, range, sheet, blankBound, out groupedTemporalWarning) : null);
         if (groupedTemporalWarning is not null)

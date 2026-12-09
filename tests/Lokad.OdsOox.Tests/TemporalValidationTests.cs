@@ -2229,7 +2229,6 @@ public sealed class TemporalValidationTests
     [InlineData("foreign-first", true)]
     [InlineData("exclusion-local-first", true)]
     [InlineData("exclusion-foreign-first", true)]
-    [InlineData("blanks-allowed", false)]
     [InlineData("second-bound-recipient", false)]
     [InlineData("repeated-recipient-row", false)]
     [InlineData("other-row-offset", false)]
@@ -2237,7 +2236,16 @@ public sealed class TemporalValidationTests
     [InlineData("exclusion-vertical-foreign-first", true)]
     [InlineData("mirrored-foreign-first", true)]
     [InlineData("exclusion-mirrored-local-first", true)]
-    public async Task Calc1904DateTracksOneBoundBlankDeniedLaterRowInterval(string shape, bool tracked)
+    public Task Calc1904DateTracksOneBoundBlankDeniedLaterRowInterval(string shape, bool tracked)
+        => Assert1904DateLaterRowInterval(shape, tracked, false);
+
+    [Theory]
+    [InlineData("inclusion-local-first")]
+    [InlineData("inclusion-foreign-first")]
+    public Task Calc1904DateKeepsNativeBlanksForOneBoundLaterRowInterval(string shape)
+        => Assert1904DateLaterRowInterval(shape, true, true);
+
+    private static async Task Assert1904DateLaterRowInterval(string shape, bool tracked, bool allowsBlank)
     {
         const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
         const string blank = "<table:table-row><table:table-cell/></table:table-row>";
@@ -2249,8 +2257,7 @@ public sealed class TemporalValidationTests
         var endpoints = shape.EndsWith("foreign-first", StringComparison.Ordinal)
             ? $"[$Other.$B$1],[.{relative}]" : $"[.{relative}],[$Other.$B$1]";
         var formula = $"-{operation}({endpoints})";
-        var allowsBlank = shape == "blanks-allowed" ? "true" : "false";
-        var target = Rule("Target", "date", formula, allowsBlank, "Entry.D8");
+        var target = Rule("Target", "date", formula, allowsBlank ? "true" : "false", "Entry.D8");
         var competing = Rule("Competing", "date", "-is-between([.F11],[$Other.$B$1])", "false", "Entry.D10");
         var recipient = BoundCell("Target", false);
         if (shape == "repeated-recipient-row")
@@ -2286,10 +2293,25 @@ public sealed class TemporalValidationTests
         var validation = SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation").First();
         Assert.Equal("date", (string?)validation.Attribute("type"));
         Assert.Equal(exclusion ? "notBetween" : "between", (string?)validation.Attribute("operator"));
-        Assert.Equal("0", (string?)validation.Attribute("allowBlank"));
+        Assert.Equal(allowsBlank ? "1" : "0", (string?)validation.Attribute("allowBlank"));
         var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(ns + "definedName")
             .Where(name => (string?)name.Attribute("name") is { } identifier && identifier.StartsWith("_OO.Q", StringComparison.Ordinal))
             .ToDictionary(name => (string)name.Attribute("name")!, name => name.Value, StringComparer.Ordinal);
+        if (allowsBlank)
+        {
+            Assert.Empty(names);
+            const string rectangle = "'Entry'!$D$8:$F$9";
+            var bounds = $"IFERROR(N(INDIRECT(\"R[\"&(ROWS({rectangle})-1)&\"]C[\"&(COLUMNS({rectangle})-1)&\"]\",0)),0),"
+                + "IFERROR(N('Other'!$B$1),0)";
+            Assert.Equal($"MIN({bounds})", validation.Element(ns + "formula1")?.Value);
+            Assert.Equal($"MAX({bounds})", validation.Element(ns + "formula2")?.Value);
+            input.Position = 0;
+            using var strictOutput = new MemoryStream();
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(
+                input, strictOutput, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            return;
+        }
         if (!tracked) { Assert.Empty(names); return; }
         Assert.Equal("D8", (string?)validation.Attribute("sqref"));
         Assert.Equal(9, names.Count);
@@ -2731,15 +2753,42 @@ public sealed class TemporalValidationTests
             rules[^1].Element(ns + "formula1")?.Value, StringComparison.Ordinal);
         if (bindDates)
         {
-            Assert.All(rules.Skip(1).Take(2), rule =>
+            var adjacentDate = rules[1];
+            var laterDate = rules[2];
+            Assert.Equal("date", (string?)adjacentDate.Attribute("type"));
+            Assert.Equal("notBetween", (string?)adjacentDate.Attribute("operator"));
+            Assert.Equal("date", (string?)laterDate.Attribute("type"));
+            Assert.Equal("between", (string?)laterDate.Attribute("operator"));
+            AssertFallbackDate(adjacentDate);
+            if (date1904)
             {
-                Assert.Equal("date", (string?)rule.Attribute("type"));
-                Assert.Equal("0", (string?)rule.Attribute("allowBlank"));
-                Assert.All(rule.Elements(), formula =>
-                {
-                    Assert.StartsWith("IF(ISBLANK(", formula.Value, StringComparison.Ordinal);
-                    Assert.DoesNotContain("_OO.U", formula.Value, StringComparison.Ordinal);
-                });
+                Assert.Equal("1", (string?)laterDate.Attribute("allowBlank"));
+                const string rectangle = "'Entry'!$D$8:$F$9";
+                var bounds = $"IFERROR(N(INDIRECT(\"R[\"&(ROWS({rectangle})-1)&\"]C[\"&(COLUMNS({rectangle})-1)&\"]\",0)),0),"
+                    + "IFERROR(N('Clock'!$B$8),0)";
+                Assert.Equal($"MIN({bounds})", laterDate.Element(ns + "formula1")?.Value);
+                Assert.Equal($"MAX({bounds})", laterDate.Element(ns + "formula2")?.Value);
+            }
+            else { AssertFallbackDate(laterDate); }
+        }
+        var dateWarnings = sink.Diagnostics.Where(diagnostic => diagnostic.Cell is "D7" or "D8");
+        if (date1904 && bindDates)
+        {
+            var warning = Assert.Single(dateWarnings);
+            Assert.Equal(ConversionDiagnosticCode.UnsupportedContent, warning.Code);
+            Assert.Equal("D8", warning.Cell);
+            Assert.Contains("logical TRUE and stored errors", warning.Message, StringComparison.Ordinal);
+            Assert.Contains("first day of the 1904 date system", warning.Message, StringComparison.Ordinal);
+        }
+        else { Assert.Empty(dateWarnings); }
+
+        static void AssertFallbackDate(XElement rule)
+        {
+            Assert.Equal("0", (string?)rule.Attribute("allowBlank"));
+            Assert.All(rule.Elements(), formula =>
+            {
+                Assert.StartsWith("IF(ISBLANK(", formula.Value, StringComparison.Ordinal);
+                Assert.DoesNotContain("_OO.U", formula.Value, StringComparison.Ordinal);
             });
         }
 

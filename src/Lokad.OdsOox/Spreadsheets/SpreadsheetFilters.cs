@@ -132,10 +132,10 @@ internal sealed class SpreadsheetFilters(bool calcProducer, IMemoryBudget budget
             var bytes = checked((dateValidationNamesReservation?.Bytes ?? 256) + 128 + name.Length * 2L);
             if (dateValidationNamesReservation is null) { dateValidationNamesReservation = context.Reserve(budget, bytes); }
             else { context.Grow(dateValidationNamesReservation, bytes); }
-            // Only a blank-denied interval with both reference shapes can use the singleton proof.
-            var possibleSingleton = reader.GetAttribute("allow-empty-cell", Table)?.Trim() is "false" or "0"
-                && (condition.Contains("cell-content-is-between", StringComparison.Ordinal)
-                    || condition.Contains("cell-content-is-not-between", StringComparison.Ordinal))
+            // The interval parser checks the blank policy and relative geometry after this usage scan.
+            var possibleSingleton = (condition.Contains("cell-content-is-between", StringComparison.Ordinal)
+                || reader.GetAttribute("allow-empty-cell", Table)?.Trim() is "false" or "0"
+                    && condition.Contains("cell-content-is-not-between", StringComparison.Ordinal))
                 && condition.Contains("[.", StringComparison.Ordinal) && condition.Contains("[$", StringComparison.Ordinal);
             var use = possibleSingleton ? DateValidationUse.PossibleSingleton : DateValidationUse.Unused;
             (dateValidationCellReferences ??= new(StringComparer.Ordinal)).Add(name, use);

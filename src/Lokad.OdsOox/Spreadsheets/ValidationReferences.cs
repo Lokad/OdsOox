@@ -406,6 +406,31 @@ internal sealed partial class SpreadsheetValidations
     public string CurrentValidationCell => formulas.UsesR1C1StringReferences
         ? "INDIRECT(ADDRESS(ROW(),COLUMN(),1,0),0)" : "INDIRECT(ADDRESS(ROW(),COLUMN(),4))";
 
+    public (string Lower, string Upper)? BlankAllowedLaterDateBounds(
+        ValidationCondition condition, ValidationRange binding, string sheet)
+    {
+        if (!condition.UseBlankAllowedLaterRowDate1904 || !hasBoundLaterRowDateInterval || hasOtherBoundDateIntervalRowOffset
+            || condition.GroupedTemporalOrigin is not { } origin
+            || origin.Row != binding.FirstRow || origin.Row != binding.LastRow
+            || origin.Column != binding.FirstColumn || origin.Column != binding.LastColumn
+            || !string.Equals(origin.Sheet, sheet, StringComparison.OrdinalIgnoreCase)) { return null; }
+
+        var local = condition.First as LocalValidationOperand ?? condition.Second as LocalValidationOperand;
+        var foreign = condition.First as ReferencedValidationOperand ?? condition.Second as ReferencedValidationOperand;
+        if (local is null || foreign?.ResolvedSource is not ReferencedValidationSource
+            { Kind: ValidationFormulaKind.CellReference, Scoped: false, Expression: { } fixedCell }) { return null; }
+
+        // The tracked rectangle supplies the edited offset from the current validation recipient.
+        var rectangle = OpenFormula.QuoteSheet(origin.Sheet) + "!" + Address(origin.Column, origin.Row)
+            + ":" + Address(origin.Column + local.Offset.Column, origin.Row + local.Offset.Row);
+        var relative = $"INDIRECT(\"R[\"&(ROWS({rectangle})-1)&\"]C[\"&(COLUMNS({rectangle})-1)&\"]\",0)";
+        var bounds = $"IFERROR(N({relative}),0),IFERROR(N({fixedCell}),0)";
+        return bounds.Length + "MIN()".Length <= 255 ? ($"MIN({bounds})", $"MAX({bounds})") : null;
+
+        static string Address(int column, int row)
+            => "$" + XlsxWriter.ColumnName(column) + "$" + row.ToString(CultureInfo.InvariantCulture);
+    }
+
     public (string Relative, (string Lower, string Upper)? SortedBounds)? RecipientTemporalOperand(
         ValidationCondition condition, ValidationRange binding, string sheet, string blankBound)
     {
