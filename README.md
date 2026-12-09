@@ -12,7 +12,8 @@ Conversion uses only .NET framework libraries. Office and LibreOffice support de
 
 ## Use the library
 
-[Build the package](#build-and-verify). Run this command in the project that will use the library.
+Build the local package, then add it from the project that will use the library.
+[Build commands](#build-and-verify)
 
 ```powershell
 dotnet add package Lokad.OdsOox --version 0.1.0-dev --source "<checkout>/artifacts/nuget"
@@ -54,14 +55,16 @@ Some formulas need Microsoft 365 to recalculate. [Formula support](docs/spreadsh
 ## Build and verify
 
 Install the prerelease .NET 11 SDK `11.0.100-rc.3.26522.148` pinned in `global.json`
-and the .NET 10 SDK. Run from the checkout root.
+and the .NET 10 SDK. In PowerShell, run from the checkout root. Use the full path
+to the `dotnet` executable in both examples if you installed the SDK in a private directory.
 
 ```powershell
-dotnet restore Lokad.OdsOox.slnx --locked-mode
-dotnet build Lokad.OdsOox.slnx -c Release --no-restore
-dotnet test Lokad.OdsOox.slnx -c Release --no-build --no-restore
-dotnet pack src/Lokad.OdsOox/Lokad.OdsOox.csproj -c Release --no-build --no-restore
-pwsh -File tools/verify-package.ps1
+$dotnet = 'dotnet'
+& $dotnet restore Lokad.OdsOox.slnx --locked-mode
+& $dotnet build Lokad.OdsOox.slnx -c Release --no-restore
+& $dotnet test Lokad.OdsOox.slnx -c Release --no-build --no-restore
+& $dotnet pack src/Lokad.OdsOox/Lokad.OdsOox.csproj -c Release --no-build --no-restore
+./tools/verify-package.ps1 -DotNet $dotnet
 ```
 
 Packages and symbols go to `artifacts/nuget/`.
