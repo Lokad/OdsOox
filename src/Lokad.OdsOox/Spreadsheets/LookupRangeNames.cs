@@ -263,7 +263,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
             && scope.Names is { } names && names.TryGetValue(name, out var scoped))
         {
             worksheetLocal = true;
-            if (ResolveScopedValidationAliases(scoped, names, MaximumScopedValidationAliasHops) is not { } entry
+            if (ResolveScopedValidationAliases(scoped, names, MaximumScopedValidationAliasHops, null) is not { } entry
                 || !IsFixedCell(entry.Source)) { return false; }
             Use(scoped);
             return true;
@@ -311,7 +311,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
         if (scope?.Names is { } scopedNames && scopedNames.TryGetValue(name, out var scoped))
         {
             var maximumHops = vectorCaller is null ? 1 : MaximumScopedValidationAliasHops;
-            if (ResolveScopedValidationAliases(scoped, scopedNames, maximumHops) is not { } entry) { return null; }
+            if (ResolveScopedValidationAliases(scoped, scopedNames, maximumHops, vectorCaller) is not { } entry) { return null; }
             var (resolved, scopedHops) = entry;
             if (vectorCaller is not null && ForeignFixedValidationVector(resolved, vectorCaller) is { } scopedVector)
             { return ValidationVector(scoped.Name, scopedVector, scope.Name); }
@@ -347,7 +347,7 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
     }
 
     private (NameEntry Source, int Hops)? ResolveScopedValidationAliases(NameEntry binding,
-        Dictionary<string, NameEntry> names, int maximumHops)
+        Dictionary<string, NameEntry> names, int maximumHops, string? vectorCaller)
     {
         var source = binding;
         var hops = 0;
@@ -358,8 +358,13 @@ internal sealed class LookupRangeNames(IMemoryBudget budget, ConversionContext c
             // Follow the authored lookup rather than assuming an identically
             // named workbook or peer-sheet definition has the same owner.
             source = DependencyTarget(dependency, anchor);
-            if (!names.TryGetValue(anchor.Name, out var localTarget) || source.Order != localTarget.Order) { return null; }
             hops++;
+            if (names.TryGetValue(anchor.Name, out var localTarget) && source.Order == localTarget.Order) { continue; }
+            if (vectorCaller is not null && anchor.Sheet is null
+                && global.TryGetValue(anchor.Name, out var workbookTarget) && source.Order == workbookTarget.Order
+                && !HasLocalName(anchor.Name) && ForeignFixedValidationVector(workbookTarget, vectorCaller) is not null)
+            { return (workbookTarget, hops); }
+            return null;
         }
         return (source, hops);
     }

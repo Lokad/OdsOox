@@ -1824,19 +1824,24 @@ public sealed class SpreadsheetValidationSourceTests
     [InlineData(2, "denied", false)]
     [InlineData(2, "shown", false)]
     [InlineData(2, "workbook-hop", false)]
+    [InlineData(1, "workbook-terminal-column", true)]
+    [InlineData(2, "workbook-terminal-row", true)]
+    [InlineData(2, "workbook-terminal-shadowed", false)]
+    [InlineData(2, "workbook-terminal-rectangle", false)]
     [InlineData(2, "forward-shadow", false)]
     public async Task HiddenCalcBlankAllowedVectorUsesOnlyQualifiedWorksheetAliasChains(int depth, string shape, bool projected)
     {
         const string entry = "$Entry.$A$1";
+        var workbookTerminal = shape.StartsWith("workbook-terminal-", StringComparison.Ordinal);
         var address = shape switch
         {
-            "row" => "$Data.$B$2:.$G$2",
-            "rectangle" => "$Data.$B$2:.$D$5",
+            "row" or "workbook-terminal-row" => "$Data.$B$2:.$G$2",
+            "rectangle" or "workbook-terminal-rectangle" => "$Data.$B$2:.$D$5",
             _ => "$Data.$B$2:.$B$7"
         };
         var aliases = Enumerable.Range(1, depth).Select(hop =>
         {
-            var next = hop == 1 ? "Items" : $"ListHop_{hop - 1:D2}";
+            var next = hop == 1 ? workbookTerminal ? "SharedItems" : "Items" : $"ListHop_{hop - 1:D2}";
             return $"""<table:named-expression table:name="ListHop_{hop:D2}" table:base-cell-address="{entry}" table:expression="{next}"/>""";
         }).ToArray();
         var local = shape switch
@@ -1847,6 +1852,11 @@ public sealed class SpreadsheetValidationSourceTests
         };
         var workbook = shape == "workbook-hop" ? aliases[0]
             : """<table:named-range table:name="ListHop_01" table:cell-range-address="$Data.$L$2:.$L$7"/>""";
+        if (workbookTerminal)
+        { workbook += $"""<table:named-range table:name="SharedItems" table:cell-range-address="{address}"/>"""; }
+        var peerShadow = shape == "workbook-terminal-shadowed"
+            ? """<table:named-range table:name="SharedItems" table:cell-range-address="$Data.$K$3:.$K$8"/>"""
+            : "";
         var choice = $"ListHop_{depth:D2}";
         var display = shape == "shown" ? "sort-ascending" : "no";
         var blanks = shape == "denied" ? "false" : "true";
@@ -1860,7 +1870,7 @@ public sealed class SpreadsheetValidationSourceTests
             </table:table>
             <table:table table:name="Data"><table:table-row><table:table-cell/></table:table-row></table:table>
             <table:table table:name="Peer"><table:table-row><table:table-cell/></table:table-row>
-              <table:named-expressions><table:named-range table:name="ListHop_02" table:cell-range-address="$Data.$K$2:.$K$7"/></table:named-expressions>
+              <table:named-expressions><table:named-range table:name="ListHop_02" table:cell-range-address="$Data.$K$2:.$K$7"/>{{peerShadow}}</table:named-expressions>
             </table:table>
             <table:named-expressions>{{workbook}}<table:named-range table:name="Items" table:cell-range-address="$Data.$H$2:.$H$7"/></table:named-expressions>
             """);
@@ -1887,10 +1897,17 @@ public sealed class SpreadsheetValidationSourceTests
             .ToDictionary(n => (string)n.Attribute("name")!, n => n.Value);
         for (var hop = 1; hop <= depth; hop++)
         {
-            var next = hop == 1 ? "Items" : $"ListHop_{hop - 1:D2}";
-            Assert.Equal($"'Entry'!{next}", localNames[$"ListHop_{hop:D2}"]);
+            var next = hop == 1 ? workbookTerminal ? "SharedItems" : "Items" : $"ListHop_{hop - 1:D2}";
+            Assert.Equal(workbookTerminal && hop == 1 ? next : $"'Entry'!{next}", localNames[$"ListHop_{hop:D2}"]);
         }
-        Assert.Equal(shape == "row" ? "'Data'!$B$2:$G$2" : "'Data'!$B$2:$B$7", localNames["Items"]);
+        var nativeAddress = shape is "row" or "workbook-terminal-row" ? "'Data'!$B$2:$G$2" : "'Data'!$B$2:$B$7";
+        Assert.Equal(nativeAddress, localNames["Items"]);
+        if (workbookTerminal)
+        {
+            var terminal = Assert.Single(native, n => (string?)n.Attribute("name") == "SharedItems");
+            Assert.Null(terminal.Attribute("localSheetId"));
+            Assert.Equal(nativeAddress, terminal.Value);
+        }
         var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(X14 + "dataValidation"));
         Assert.Equal("1", (string?)rule.Attribute("allowBlank"));
         Assert.Equal("1", (string?)rule.Attribute("showDropDown"));
