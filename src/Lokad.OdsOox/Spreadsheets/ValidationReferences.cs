@@ -420,10 +420,13 @@ internal sealed partial class SpreadsheetValidations
         if (local is null || foreign?.ResolvedSource is not ReferencedValidationSource
             { Kind: ValidationFormulaKind.CellReference, Scoped: false, Expression: { } fixedCell }) { return null; }
 
-        // The tracked rectangle supplies the edited offset from the current validation recipient.
-        var rectangle = OpenFormula.QuoteSheet(origin.Sheet) + "!" + Address(origin.Column, origin.Row)
-            + ":" + Address(origin.Column + local.Offset.Column, origin.Row + local.Offset.Row);
-        var relative = $"INDIRECT(\"R[\"&(ROWS({rectangle})-1)&\"]C[\"&(COLUMNS({rectangle})-1)&\"]\",0)";
+        // The rectangle tracks insertions between the anchors. Its column span has
+        // no direction, so the authored offset determines the sign.
+        var boundColumn = origin.Column + local.Offset.Column;
+        var rectangle = OpenFormula.QuoteSheet(origin.Sheet) + "!" + Address(Math.Min(origin.Column, boundColumn), origin.Row)
+            + ":" + Address(Math.Max(origin.Column, boundColumn), origin.Row + local.Offset.Row);
+        var columnOffset = local.Offset.Column < 0 ? $"1-COLUMNS({rectangle})" : $"COLUMNS({rectangle})-1";
+        var relative = $"INDIRECT(\"R[\"&(ROWS({rectangle})-1)&\"]C[\"&({columnOffset})&\"]\",0)";
         var bounds = $"IFERROR(N({relative}),0),IFERROR(N({fixedCell}),0)";
         return bounds.Length + "MIN()".Length <= 255 ? ($"MIN({bounds})", $"MAX({bounds})") : null;
 

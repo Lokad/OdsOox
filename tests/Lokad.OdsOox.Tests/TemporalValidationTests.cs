@@ -2242,6 +2242,8 @@ public sealed class TemporalValidationTests
     [Theory]
     [InlineData("inclusion-local-first")]
     [InlineData("inclusion-foreign-first")]
+    [InlineData("mirrored-local-first")]
+    [InlineData("mirrored-foreign-first")]
     public Task Calc1904DateKeepsNativeBlanksForOneBoundLaterRowInterval(string shape)
         => Assert1904DateLaterRowInterval(shape, true, true);
 
@@ -2285,7 +2287,8 @@ public sealed class TemporalValidationTests
                 ? "reject stored errors that Calc accepts outside this DATE interval"
                 : "stored errors that Calc accepts in this DATE validation";
             Assert.Contains(limit, diagnostic.Message, StringComparison.Ordinal);
-            Assert.Contains(relative == "F9" ? "logical TRUE" : "logical values", diagnostic.Message, StringComparison.Ordinal);
+            Assert.Contains(allowsBlank || relative == "F9" ? "logical TRUE" : "logical values",
+                diagnostic.Message, StringComparison.Ordinal);
         }
         else { Assert.Empty(sink.Diagnostics); }
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
@@ -2300,8 +2303,10 @@ public sealed class TemporalValidationTests
         if (allowsBlank)
         {
             Assert.Empty(names);
-            const string rectangle = "'Entry'!$D$8:$F$9";
-            var bounds = $"IFERROR(N(INDIRECT(\"R[\"&(ROWS({rectangle})-1)&\"]C[\"&(COLUMNS({rectangle})-1)&\"]\",0)),0),"
+            var mirrored = relative == "B9";
+            var rectangle = mirrored ? "'Entry'!$B$8:$D$9" : "'Entry'!$D$8:$F$9";
+            var delta = mirrored ? $"1-COLUMNS({rectangle})" : $"COLUMNS({rectangle})-1";
+            var bounds = $"IFERROR(N(INDIRECT(\"R[\"&(ROWS({rectangle})-1)&\"]C[\"&({delta})&\"]\",0)),0),"
                 + "IFERROR(N('Other'!$B$1),0)";
             Assert.Equal($"MIN({bounds})", validation.Element(ns + "formula1")?.Value);
             Assert.Equal($"MAX({bounds})", validation.Element(ns + "formula2")?.Value);

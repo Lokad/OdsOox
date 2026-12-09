@@ -330,7 +330,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             && laterOrigin.Column + later.Column is >= 1 and <= SheetGeometry.MaxColumns
             && !string.Equals(lowerOwner ?? upperOwner, laterOrigin.Sheet, StringComparison.OrdinalIgnoreCase);
         var blankAllowedLaterDate = laterForeignDate && allowEmpty && op == "between"
-            && relativeBound is LocalValidationOperand { Offset: { Row: 1, Column: 2 } };
+            && relativeBound is LocalValidationOperand { Offset: { Row: 1, Column: 2 or -2 } };
         laterForeignDate &= !allowEmpty;
         var recipientDate = date1904 && calcProducer && (IsSameRowDateNeighbor(relativeBound) || foreignGroup || earlierForeignDate || laterForeignDate);
         var defaultForeignRecipientDate = !date1904 && defaultDate && foreignGroup;
