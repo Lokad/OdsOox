@@ -1,6 +1,6 @@
 # Spreadsheet conversion: ODS → XLSX
 
-Use `SpreadsheetConverter.ConvertAsync` for ODS.
+Use `SpreadsheetConverter.ConvertAsync` for ODS. Permission means using `AllowLossy`.
 [Usage](../README.md#use-the-library) · [Package and stream contract](memory.md#streams-and-outcomes)
 
 [Values](#packages-and-values) · [Formats](#calendar-and-number-formats) ·
@@ -9,9 +9,8 @@ Use `SpreadsheetConverter.ConvertAsync` for ODS.
 
 ## Packages and values
 
-Output is Transitional SpreadsheetML with fixed ZIP timestamps and entry order.
-It allows 65,534 parts below the ZIP64 size and offset limits. Sheet names must
-be representable and unique without regard to case.
+Output is Transitional SpreadsheetML with fixed ZIP timestamps and entry order, up to 65,534
+parts within ZIP32 size and offset limits. Sheet names must be representable and case-insensitively unique.
 
 | Source | Mapping |
 | --- | --- |
@@ -30,12 +29,12 @@ ODF 1.4 errors (`office:value-type="error"` and nonempty `office:string-value`)
 and legacy Calc caches support `#DIV/0!`, `#NAME?`, `#N/A`, `#NULL!`,
 `#NUM!`, `#REF!` and `#VALUE!`. Ordinary strings stay text. `office:error`,
 unknown codes and display-only errors fail. Unsupported captions or rich error
-formatting require loss permission.
+formatting require permission.
 
 Raw paragraph tabs, CR and LF collapse to spaces and trim across spans.
 Explicit spaces, tabs, line breaks, NBSP and scalar whitespace survive. Without
 `office:string-value`, a space-only paragraph in multiline text or one trailing
-ASCII space needs loss permission. Paragraph breaks, hard breaks and scalar LF
+ASCII space needs permission. Paragraph breaks, hard breaks and scalar LF
 enable wrapping. Conflicting no-wrap needs permission. Fixed row heights can clip.
 
 ### Calendar and number formats
@@ -45,14 +44,14 @@ enable wrapping. Conflicting no-wrap needs permission. Fixed row heights can cli
 | Epoch | Mapping |
 | --- | --- |
 | 1900 | January 1 → 1, February 28 → 59, March 1 → 61. February 29 has no mapping. Before March, Excel can show the previous weekday and Calc the previous day. Calendar-formatted numbers start on March 1. Earlier typed dates fail with numeric or elapsed formats, formulas or used value-validation predicates. Prompt-only controls and unused rules are exempt. |
-| 1904 | Native with no charts, a January 1, 1904 epoch, typed dates from that day and calendar-formatted numbers from serial 1. Stored numbers stay unchanged. Other 1904 workbooks or epochs use 1900 with loss permission. |
+| 1904 | Native with no charts, a January 1, 1904 epoch, typed dates from that day and calendar-formatted numbers from serial 1. Stored numbers stay unchanged. Other 1904 workbooks or epochs use 1900 with permission. |
 
 Years 1900–9999, unzoned clocks and XML `24:00:00` use 100 ns resolution.
 Rounding across days, zoned or earlier dates, negative durations and durations
 with months or years fail. Fixed durations stay below 2,958,466 days.
 
 Calendar algorithms, dependent matching formulas, displayed precision,
-partial-cell matching and iteration require loss permission. See
+partial-cell matching and iteration require permission. See
 [saved results](#defined-names-and-saved-results) for calculation mode.
 
 Typed date, time, percentage and currency cells store ODF `office:*` type,
@@ -62,45 +61,41 @@ ISO-duration spelling. Native display and calculation use floating-point precisi
 
 #### Number pictures
 
-Number pictures resolve in the declaring part, with inherited values, common
-named styles and defaults.
-Typed fallbacks use ISO dates and clocks, elapsed hours with milliseconds, and
-two decimals for percentages and currency amounts with literal codes. Omitted
-decimal precision uses General and can display differently.
+Number pictures resolve in the declaring part with inheritance, common styles and defaults.
+Typed fallbacks use ISO dates and clocks, elapsed hours with milliseconds, and two decimals
+for percentages and amounts with literal currency codes. Omitted precision uses General.
 
 | Field or profile | Support and limits |
 | --- | --- |
-| Native fields | Padding, grouping, optional decimals, scientific notation, quoted literals, Gregorian fields and localized names, clocks, elapsed fields, AM/PM, percentage scaling and text placeholders. One UTF-16 spacing `number:fill-character` in an explicit worksheet field. Chart, extra and General fills need loss permission. |
-| Scaling | Powers of 1,000 through divisor exponent 128 plus decimal slots and two more for percentages. Engineering intervals 2–30 preserve mantissa padding at any value. Other factors, grouped padding wider than the interval and overlength zero sections require loss permission. |
-| Embedded text | Ungrouped decimals accept `number:embedded-text` at explicit positions 1–30 from the right, or before shorter numbers. One space aligns optional digits. Other active replacements require loss permission. With an empty replacement and only optional digits, Excel displays the decimal point on whole values. |
+| Native fields | Padding, grouping, optional decimals, scientific notation, quoted literals, Gregorian fields and localized names, clocks, elapsed fields, AM/PM, percentage scaling and text placeholders. One UTF-16 spacing `number:fill-character` in an explicit worksheet field. Chart, extra and General fills need permission. |
+| Scaling | Powers of 1,000 through divisor exponent 128 plus decimal slots and two more for percentages. Engineering intervals 2–30 preserve mantissa padding at any value. Other factors, grouped padding wider than the interval and overlength zero sections require permission. |
+| Embedded text | Ungrouped decimals accept `number:embedded-text` at explicit positions 1–30 from the right, or before shorter numbers. One space aligns optional digits. Other active replacements require permission. With an empty replacement and only optional digits, Excel displays the decimal point on whole values. |
 | English signs and zero | Fixed-precision en-US/en-GB numbers and percentages and en-US USD keep optionally red parentheses and matching `value()>=0`. Matching locale tags and volatile sign branches allow literal exact-zero text and an optional fixed-precision decimal or percentage field. A percent zero field needs percentage sign sections. US decimal signs accept a literal dollar prefix. |
 | Signed percentages | Named en-US and en-GB pictures with matching two-decimal sections keep positive plus, red minus and an exact-zero en dash. en-US also accepts numeric zero with red minus, or red parentheses with a zero dash. |
-| European decimal signs | Matching fixed-precision de-DE, es-ES, fr-FR, it-IT and nl-NL numeric and percent pairs keep red parentheses with loss permission for Excel separators. Named ungrouped French cents allow an exact-zero hyphen. Ungrouped French two-decimal percentages allow an exact-zero en dash and one ordinary space before `%` in both sign sections. |
+| European decimal signs | Matching fixed-precision de-DE, es-ES, fr-FR, it-IT and nl-NL numeric and percent pairs keep red parentheses with permission for Excel separators. Named ungrouped French cents allow an exact-zero hyphen. Ungrouped French two-decimal percentages allow an exact-zero en dash and one ordinary space before `%` in both sign sections. |
 | Units | Named Thai ` กก.` keeps two decimals, optional grouping, red parentheses and Thai digits or an exact-zero en dash. Grouped pictures with one required whole digit can add optional digits after the required fractional digit. Decimal pairs can share a space and ASCII letters, optionally preceded by a degree sign. German two-decimal pairs keep grouped ` m²` and ungrouped ` m³`. |
-| Paint and text | Qualified en-US/en-GB number and percent sections keep black, blue, cyan, green, magenta, red, white or yellow independently of the font. Palette and percent zero pictures need loss permission in differential formats. A fourth section accepts one text placeholder with literal affixes. Calc can omit these on formula text and typed numeric-looking strings. Named ungrouped French cents support a text prefix, red parentheses and a zero hyphen, with loss permission for separators and text display. |
+| Paint and text | Qualified en-US/en-GB number and percent sections keep black, blue, cyan, green, magenta, red, white or yellow independently of the font. Palette and percent zero pictures need permission in differential formats. A fourth section accepts one text placeholder with literal affixes. Calc can omit these on formula text and typed numeric-looking strings. Named ungrouped French cents support a text prefix, red parentheses and a zero hyphen, with permission for separators and text display. |
 
-US and British cent pictures can reserve the closing parenthesis width in the
-nonnegative section. Named grouped British cents can reserve it beside a
-bare exact-zero en dash.
+US and British cent pictures can reserve the closing parenthesis width in the nonnegative
+section. Named grouped British cents also allow it alongside a bare exact-zero en dash.
 
-Matched sections share precision, grouping and explicit locale symbols. Named
-red-parenthesis pairs require equal explicit symbols. Zero uses the nonnegative
-section unless specified. Grouped automatic pairs share scope and require loss
-permission for editor separators, as do the other cases in the last column.
+Matching sign sections share precision, grouping and explicit locale symbols. Named red parentheses
+require equal explicit symbols. Zero follows the nonnegative section unless specified. Grouped
+automatic pairs share scope and need permission for separators. The last column lists other cases.
 
-| Locale | Currency and section rules | Separators |
+| Locale | Currency and section rules | Separator loss |
 | --- | --- | --- |
 | en-GB, en-IE | Leading £ on ungrouped whole pounds or grouped or ungrouped cents. Leading € on Irish grouped or ungrouped cents. | — |
 | en-AU | Tight `$`, plain or red leading minus, whole amounts or cents. Matched sign sections in the same scope. | Grouping or cents |
-| en-CA, en-NZ, en-HK, en-JM, en-TT | Automatic grouped whole amounts or cents with a tight explicit local dollar prefix and a plain or red leading minus. | — |
-| en-PH, en-BZ, es-HN, zh-SG | Automatic grouped whole amounts or cents with tight `Php`, `BZ$`, `L` or `S$` and a plain or red leading minus. | — |
-| es-CO, es-UY, es-PY, es-GT | Automatic grouped whole amounts or cents with tight `$`, `₲` or `Q` and plain or red parentheses. | — |
-| es-PE, es-BO, es-CR, uk-UA | Automatic grouped whole amounts or cents with `S/-` on negative soles, a leading minus and spaced `Bs` or `₡` prefix, or a leading minus and spaced `грн.` suffix. Plain or red negatives. | — |
-| ar-AE AED, ar-EG EGP, ar-MA MAD | Automatic and named worksheet styles with grouped whole amounts or cents, a right-to-left-marked explicit prefix followed by an ordinary space, and an ordinary or red trailing space plus minus. Both sections require the same currency selector and precision. Calc can change grouping or precision when saving and reopening XLSX with Arabic separators. | All |
+| en-CA, en-NZ, en-HK, en-JM, en-TT | Automatic grouped whole amounts or cents with an explicit unspaced dollar prefix and plain or red leading minus. | — |
+| en-PH, en-BZ, es-HN, zh-SG | Matching grouped automatic pairs take unspaced `Php`, `BZ$`, `L` or `S$` and plain or red leading minus. Whole amounts or cents. | — |
+| es-CO, es-UY, es-PY, es-GT | Grouped automatic whole amounts or cents with unspaced `$`, `₲` or `Q` and plain or red parentheses. | — |
+| es-PE, es-BO, es-CR, uk-UA | Grouped automatic whole amounts or cents with plain or red negatives. Use `S/-` for soles, leading minus and spaced `Bs` or `₡` prefixes, or leading minus and spaced `грн.` suffix. | — |
+| ar-AE AED, ar-EG EGP, ar-MA MAD | Grouped automatic or named worksheet pairs, whole amounts or cents, with matching currency selectors and precision. An RTL-marked prefix takes an ordinary space. A trailing space and minus can be red. Calc XLSX resaves can change Arabic grouping or precision. | All |
 | en-CA, es-MX | Leading local dollar or peso sign on grouped or ungrouped cents. Named en-CA worksheet pairs also accept matched grouped or ungrouped whole amounts or cents with red parentheses and numeric zero or a dollar sign plus en dash. Cent pictures can reserve the closing width in positive and exact-zero sections. | — |
-| fr-CA | A space before trailing `$` in all profiles. Automatic worksheet styles keep matched grouped whole amounts or cents with plain or red leading minus and explicit fr-CA symbols. Named ungrouped pairs with matching local symbols and plain or red leading minus accept whole amounts or cents. Named red-parenthesis pairs keep ungrouped numeric zero or an en dash before `$` for whole amounts, or a bare en dash for cents. | Grouped or cent minus, or named cent dash in Excel |
+| fr-CA | Spaced `$` suffix. Grouped automatic and ungrouped named pairs keep whole amounts or cents with plain or red leading minus and matching local symbols. Ungrouped named red-parenthesis pairs keep numeric zero or an en dash before `$` for whole amounts, or a bare en dash for cents. | Grouped or cent minus, or named cent dash in Excel |
 | de-CH | `CHF` plus a space and cents. Named red-parenthesis accounting pictures can group independently and show `CHF –` at exact zero. | Grouping or named dash |
-| es-ES, el-GR, fi-FI, hr-HR, sk-SK, sl-SI, et-EE, lt-LT, fr-BE, pt-PT, de-LU | Named grouped cents with a spaced € suffix and red leading minus. Exact zero can show the number or an en dash with the same suffix. Matched sections require explicit local euro symbols. | All |
+| es-ES, el-GR, fi-FI, hr-HR, sk-SK, sl-SI, et-EE, lt-LT, fr-BE, pt-PT, de-LU | Named grouped cents with red leading minus and a spaced explicit local € suffix, including numeric zero or an en dash at exact zero. | All |
 | it-IT, lv-LV, nl-BE | Named grouped cents with a spaced € prefix, matched explicit local symbols and red negatives. The minus precedes € in it-IT and follows the space in lv-LV and nl-BE. | All |
 | de-DE, de-AT | One space before trailing €. Named cent pictures with matching sign and currency locales keep red parentheses and numeric zero or an en dash before €. | German cents and named Austrian cents |
 | nl-NL | Named two-decimal euros with leading € and an ordinary space. Ordinary or red trailing minus with matched grouping and explicit nl-NL symbols. | All |
@@ -110,19 +105,19 @@ permission for editor separators, as do the other cases in the last column.
 | da-DK | Named grouped or ungrouped cents with spaced `kr.` prefix, red parentheses and `kr. –` at zero. | All |
 | nb-NO | Named cents with spaced `kr` prefix, red leading minus and `kr –` at zero. Matching grouping. | All |
 | pt-BR, sv-SE | Grouped or ungrouped cents. Brazilian leading `R$` takes matching ordinary or no-break space. Swedish trailing `kr` keeps red parentheses and independent grouping. Both accept an en dash or the nonnegative picture at zero. | All |
-| es-AR | Tight `$` and plain or red parentheses. Automatic grouped worksheet pairs require matching precision, grouping, explicit es-AR symbols and scope. Named ungrouped pairs require matched sections with explicit locale symbols. Whole amounts or cents in both scopes. | Grouping or cents |
+| es-AR | Unspaced `$` with plain or red parentheses. Grouped automatic and ungrouped named worksheet pairs keep whole amounts or cents and require matching explicit es-AR symbols. | Grouping or cents |
 | es-CL, id-ID | Whole amounts with matching grouping and explicit CLP or IDR in the same scope. Tight Chilean `$` takes a space and minus on red negatives. Tight Indonesian `Rp` takes plain or red parentheses. | Grouping |
 | tr-TR, ru-RU, ms-MY | Leading minus with tight `₺` (red only), spaced `₽` suffix or tight `RM` (plain or red). Whole amounts or cents with matched sign sections in the same scope. | Grouping or cents |
 | vi-VN | Named ungrouped whole amounts with red parentheses and a tight or spaced `₫` suffix. Use ordinary or no-break space. Zero can use the number or an en dash with a spaced suffix. Grouped whole amounts need an ordinary space and matching numeric zero. | Grouping |
-| fr-FR | Ungrouped whole euros allow a bare exact-zero en dash. Ungrouped euro cents keep matching red parentheses and a spaced € suffix. Named grouped or ungrouped cent pictures also keep numeric zero or an en dash with the spaced suffix. Differential formats require loss permission. | Euro cents in Excel |
-| ja-JP | Grouped or ungrouped whole yen with leading ￥ (U+FFE5) and Western digits, including an exact-zero en dash. Differential formats require loss permission. | — |
+| fr-FR | Ungrouped whole euros allow a bare exact-zero en dash. Ungrouped euro cents keep matching red parentheses and a spaced € suffix. Named grouped or ungrouped cent pictures also keep numeric zero or an en dash with the spaced suffix. Differential formats require permission. | Euro cents in Excel |
+| ja-JP | Grouped or ungrouped whole yen with leading ￥ (U+FFE5) and Western digits, including an exact-zero en dash. Differential formats require permission. | — |
 | ja-JP leading minus | Whole amounts with tight ￥ (U+FFE5) and plain or red leading minus. Matched sign sections in the same scope. | Grouping |
 | zh-CN | Automatic worksheet styles with grouped whole amounts or cents, tight ￥ (U+FFE5), plain or red leading minus and matched sign sections with explicit zh-CN symbols. Calc zh-CN can substitute the font when resaving the column-default style. | All |
 | he-IL | Whole or two-decimal amounts with U+200E immediately before ₪ and one ordinary space after ₪. Minus after that space on plain or red negatives. Matched sign sections in the same scope. | Grouping or cents |
-| ko-KR | Named whole amounts with leading fullwidth won (U+FFE6) or narrow won (U+20A9), red parentheses and a zero en dash. Use a tight symbol, an ordinary space for ungrouped amounts, or NBSP for grouped amounts. Tight ungrouped pictures allow numeric zero. Excel uses configured grouping. Matching Calc narrow-won currency identifiers keep the glyph and record `KRW` in the source-value extension. Differential formats need loss permission. | — |
+| ko-KR | Named whole amounts with leading fullwidth won (U+FFE6) or narrow won (U+20A9), red parentheses and a zero en dash. Use a tight symbol, an ordinary space for ungrouped amounts, or NBSP for grouped amounts. Tight ungrouped pictures allow numeric zero. Excel uses configured grouping. Matching Calc narrow-won currency identifiers keep the glyph and record `KRW` in the source-value extension. Differential formats need permission. | — |
 
 Other conditional or colored styles, unmapped locales, automatic ordering and implicit
-currency symbols require loss permission. Limits are 30 digit or decimal positions, seven
+currency symbols require permission. Limits are 30 digit or decimal positions, seven
 fractional second digits, 255 characters per code and 200 custom codes per workbook.
 [Excel number formats](https://support.microsoft.com/en-us/excel/get-started/available-number-formats-in-excel).
 
@@ -137,22 +132,22 @@ fallbacks are fr-DZ → fr-FR, sw-TZ → sw-KE, gsw-CH → de-CH, en-KE → en-G
 | Profile | Supported fields and editor limits |
 | --- | --- |
 | ja-JP | Explicit `gengou` supports short and long era names, padded era years and mixed Gregorian years. Short fullwidth digits cover HH:MM:SS with optional milliseconds, Gregorian YYYY-MM-DD, YYYY年MM月DD日 and YYYY年M月D日, and long era names with year/MM/DD or year年MM月DD日 when every date field uses `gengou`. Gregorian weekdays include unpadded dates with a short weekday or padded dates with a long weekday in fullwidth parentheses, and YYYY-MM-DD plus a space and a short weekday. Padded dates with all fields in `gengou` accept both weekday widths in fullwidth parentheses. |
-| zh-TW | Explicit `ROC` supports Minguo years, era names and mixed Gregorian years. Before 1912, Minguo year or era fields need loss permission. en-US Excel can show Gregorian years in ROC era-year pictures. Short fullwidth digits cover explicit Gregorian YYYY-MM-DD and worksheet YYYY年M月D日 with independent month/day padding. HH:MM:SS accepts optional milliseconds with or without a preceding AM/PM marker. Padded fullwidth [HH]:MM:SS needs loss permission because Excel can use Chinese numeral units, such as ２十３ for ２３. |
+| zh-TW | Explicit `ROC` supports Minguo years, era names and mixed Gregorian years. Before 1912, Minguo year or era fields need permission. en-US Excel can show Gregorian years in ROC era-year pictures. Short fullwidth digits cover explicit Gregorian YYYY-MM-DD and worksheet YYYY年M月D日 with independent month/day padding. HH:MM:SS accepts optional milliseconds with or without a preceding AM/PM marker. Padded fullwidth [HH]:MM:SS needs permission because Excel can use Chinese numeral units, such as ２十３ for ２３. |
 | Thai | Gregorian or Buddhist fields with Western or Thai digits. Mixed years need diagnosed Gregorian fallback. Qualified leading era names use literal captions with editable dates and clocks. Short Thai digits cover worksheet HH:MM:SS with optional milliseconds and AM/PM before or after, elapsed [HH]:MM:SS and [MM]:SS with optional milliseconds, [SS].000, whole numbers with optional standard grouping, decimals, percentages, mixed `# ??/??` and amounts with an explicit baht prefix. Split script fonts on integers use the Western face with a diagnostic. Calc can drop a separate Thai locale tag when the baht format switches to Western digits. |
-| fa-IR | Persian dates require `persian` on every field. Mixed calendars need loss permission. Short Persian digits apply to dates and numbers. Calc displays Gregorian dates and Western digits in scientific notation. |
+| fa-IR | Persian dates require `persian` on every field. Mixed calendars need permission. Short Persian digits apply to dates and numbers. Calc displays Gregorian dates and Western digits in scientific notation. |
 | Arabic and Hebrew | Gregorian dates. Saudi Arabic Hijri weekdays with Western digits keep their names alone or beside Gregorian dates. Short Arabic-Indic digits apply to Arabic Gregorian dates and numbers. |
 | hi-IN, mr-IN, ne-NP, bn-IN, bn-BD | Short Devanagari or Bengali digits for two-decimal numbers and percentages, HH:MM:SS clocks with optional milliseconds, and YYYY-MM-DD with all fields explicitly Gregorian. |
-| hi-IN, bn-BD | Padded 12-hour HH:MM uses short native digits. Different Calc and Excel AM/PM labels require loss permission. hi-IN accepts AM/PM before or after. bn-BD accepts it after. |
+| hi-IN, bn-BD | Padded 12-hour HH:MM uses short native digits. Different Calc and Excel AM/PM labels require permission. hi-IN accepts AM/PM before or after. bn-BD accepts it after. |
 | hi-IN, bn-IN, bn-BD, gu-IN | Short native digits for worksheet elapsed [HH]:MM:SS in hi-IN, bn-BD and gu-IN, [HH]:MM:SS.000 in hi-IN and bn-IN, and [MM]:SS.000 in bn-BD. |
 | hi-IN, mr-IN, bn-IN, bn-BD | Ungrouped cents use ₹ in the Indian locales and ৳ in bn-BD, with an immediate prefix, one-space prefix, or one-space suffix. |
 | bn-BD | Three-digit grouping for two-decimal numbers and percentages. Matching grouped two- and three-decimal signs keep red parentheses and en dash or localized digits at zero. Grouped taka cents keep immediate ৳ or a one-space suffix. Matching cent sign pairs keep red parentheses and a zero en dash for grouped prefix, grouped suffix and ungrouped prefix. Grouped prefix also works with numeric zero. |
 | hi-IN, bn-IN | Matched ungrouped whole rupees or cents keep red parentheses, a zero en dash and immediate ₹ or a one-space suffix. The prefix also works with numeric zero. |
-| gu-IN | Short Gujarati digits in ungrouped two-decimal numbers and percentages, HH:MM:SS.000 and fully Gregorian YYYY-MM-DD. Indian lakh/crore grouping needs diagnosed fallback. Worksheet D MMMM YYYY and named D MMM YYYY require explicit Gregorian fields and loss permission for month captions. |
-| hi-IN, bn-IN, gu-IN, bn-BD | Short native digits in Gregorian DD/MM/YYYY for hi-IN and bn-IN and D/M/YYYY for gu-IN and bn-BD. Worksheet Hindi D MMMM YYYY requires explicit Gregorian fields and loss permission for month-name spelling. |
+| gu-IN | Short Gujarati digits in ungrouped two-decimal numbers and percentages, HH:MM:SS.000 and fully Gregorian YYYY-MM-DD. Indian lakh/crore grouping needs diagnosed fallback. Worksheet D MMMM YYYY and named D MMM YYYY require explicit Gregorian fields and permission for month captions. |
+| hi-IN, bn-IN, gu-IN, bn-BD | Short native digits in Gregorian DD/MM/YYYY for hi-IN and bn-IN and D/M/YYYY for gu-IN and bn-BD. Worksheet Hindi D MMMM YYYY requires explicit Gregorian fields and permission for month-name spelling. |
 | my-MM | Short Burmese digits in dates, currency, numbers, padded worksheet HH:MM and elapsed [HH]:MM with optional seconds and milliseconds. Wrapped padded clocks accept trailing Burmese AM/PM. Worksheet percentages accept short Burmese digits in `0%`, `0.0%`, `0.00%` and `#,##0.00%`. Omitted transliteration uses Western digits. Calc can substitute its default percentage picture on ODS import and can change currency or fraction display. |
 
 Short Thai and Burmese digits keep padded, wrapping `HH:MM:SS.00 AM/PM`
-editable with loss permission for differing Excel and Calc hundredth-second rounding.
+editable with permission for differing Excel and Calc hundredth-second rounding.
 
 Other calendars and numeral systems require diagnosed fallback. Excel
 uses configured separators and can save placeholders for fallback locales.
@@ -173,28 +168,27 @@ Sign pairs share picture and locale unless specified.
 | en-US, en-GB, fr-FR | `# ??/??`, `??/??`, `# ???/???`, `???/???`, `# ?/8`, `# ?/16`, `# ??/32`. British and French `# ??/??` pairs can share ` ft`. |
 | de-DE, es-ES, it-IT, nl-NL | Ungrouped mixed `# ??/??` and `# ?/16`, plus `# ???/???` in es-ES. |
 | en-US, en-GB grouped | `#,##0 ??/??` and `#,##0 ???/???` with optional matching ` ft`, plus fixed `#,##0 ?/8` and `#,##0 ???/100`. |
-| en-US worksheet | `# ??/??` capped at 99 supports blue negative parentheses. Matching named pictures support `value()>=1` with red parentheses below 1. The threshold requires loss permission in differential formats. |
-| ar-SA worksheets with loss permission | Named Arabic-Indic `# ??/??` pictures keep red parenthesized negatives with matching widths or one digit each for the negative numerator and denominator. Excel can show Western zero or change fraction alignment or rounding. |
+| en-US worksheet | `# ??/??` capped at 99 supports blue negative parentheses. Matching named pictures support `value()>=1` with red parentheses below 1. The threshold requires permission in differential formats. |
+| ar-SA worksheets with permission | Named Arabic-Indic `# ??/??` pictures keep red parenthesized negatives with matching widths or one digit each for the negative numerator and denominator. Excel can show Western zero or change fraction alignment or rounding. |
 | en-US, nl-NL worksheets | Cap 99 for nonnegative values and 999 for red negatives. Loss permission in differential formats. |
 | Fully zero-filled numerators | Two or three digits in mixed and improper en-US, en-GB and fr-FR, or grouped en-US and en-GB. Matching ` ft` in two-digit grouped English or ungrouped mixed British and French pictures. |
-| Worksheet pairs with loss permission | Red parentheses in it-IT improper `??/??` and de-DE grouped `#,##0 ??/??` capped at 99. Named en-US pairs use fixed sixteenths for nonnegative values and red thirty-seconds for negatives. Matching named en-US mixed sixteenths can require two zero-filled numerator positions. Excel can change zero padding and midpoint rounding. |
-| Named grouped variable worksheet pairs with loss permission | Caps 99 and 999 with red negatives. In de-DE and fr-FR, optional or zero-filled numerators can share ` ft` or ` m`. In en-GB the shared suffix is ` m`, plus ` ft` with three zero-filled digits. In es-ES, it-IT and nl-NL, optional numerators can share ` m`. |
-| Named grouped fixed worksheet pairs with loss permission | In de-DE, en-GB, es-ES, fr-FR, it-IT and nl-NL, `#,##0 ?/16`, `#,##0 ??/32`, `#,##0 ??/64` and `#,##0 ?/8` keep red negatives and optional matching ` ft` or ` m`. British red grouped eighths require a suffix. `#,##0 ?/4` keeps matching sections in de-DE without a suffix and in en-GB with optional matching ` ft` or ` m`. |
+| Worksheet pairs with permission | Red parentheses in it-IT improper `??/??` and de-DE grouped `#,##0 ??/??` capped at 99. Named en-US pairs use fixed sixteenths for nonnegative values and red thirty-seconds for negatives. Matching named en-US mixed sixteenths can require two zero-filled numerator positions. Excel can change zero padding and midpoint rounding. |
+| Named grouped variable worksheet pairs with permission | Caps 99 and 999 with red negatives. In de-DE and fr-FR, optional or zero-filled numerators can share ` ft` or ` m`. In en-GB the shared suffix is ` m`, plus ` ft` with three zero-filled digits. In es-ES, it-IT and nl-NL, optional numerators can share ` m`. |
+| Named grouped fixed worksheet pairs with permission | In de-DE, en-GB, es-ES, fr-FR, it-IT and nl-NL, `#,##0 ?/16`, `#,##0 ??/32`, `#,##0 ??/64` and `#,##0 ?/8` keep red negatives and optional matching ` ft` or ` m`. British red grouped eighths require a suffix. `#,##0 ?/4` keeps matching sections in de-DE without a suffix and in en-GB with optional matching ` ft` or ` m`. |
 
-Named en-GB `# ?/4` and pt-BR `# ?/16` keep matching red parentheses with loss
-permission for Excel blank padding and Brazilian midpoint rounding. Excel
+Named en-GB `# ?/4` and pt-BR `# ?/16` keep matching red parentheses with permission for Excel blank padding and Brazilian midpoint rounding. Excel
 midpoint behavior for ungrouped British quarters is unverified.
 
 Ungrouped en-US worksheets keep two blank whole slots, alone or with
 matching signs. Fixed sixteenths accept two optional numerator slots.
 Red negatives in `?? ??/??` and `?? ???/???` and blank-whole differential
-pairs need loss permission for near-zero rounding. In Calc fixed fractions,
+pairs need permission for near-zero rounding. In Calc fixed fractions,
 a maximum numerator width equal to its explicit minimum is redundant.
 
 Extended zero-filled numerators require explicit minima and worksheet
 caps 99 or 999, with optional leading slots for wider maxima up to 30.
 Other zero-filled denominators, grouped sign pictures and suffixes require
-loss permission, including en-US `# ??/00` capped at 99.
+permission, including en-US `# ??/00` capped at 99.
 
 | Lossy fallback | Result |
 | --- | --- |
@@ -202,20 +196,10 @@ loss permission, including en-US `# ??/00` capped at 99.
 | Omitted maximum, explicit numerator minimum 0–30 and denominator minimum 0–8 | Report a finite maximum from 9 to 99,999,999. Zero denominator minimum keeps one optional slot. |
 | Other unsupported maxima or padding | General or, for fixed denominators, omit excess padding. |
 
-Rounding preserves values, caches and units. Blank padding can differ in grouped
-fixed pictures. Midpoint rounding can differ for either sign of en-US fixed and
-grouped fixed pictures. At `±0.0625`, Excel shows signed British grouped
-eighths with the unit, and Calc shows zero. Capped Italian improper and grouped
-German/French optional pictures can round small values to zero. Grouped Spanish,
-Italian and Dutch variable pairs can also differ near zero. Excel normalizes
-entered negative zero and can trim one zero from rounded-zero mixed numerators.
-
-Excel hides the fraction in `# ??/00`. Calc shows `0/01`. At `±0.0625` with
-a one-digit denominator, Excel hides the mixed fraction and shows improper
-`0/1`. Calc shows `±1/9`. Excel can suppress `±1/99999999`. With sufficient width
-it keeps 8–30 all-nine digits with zero or full denominator padding. Calc
-uses General at 9–18 digits and at 19–30 in XLSX, and one-digit fractions
-at 19–30 in ODS. Other editors can ignore large maxima or style scope.
+Editor rounding and padding affect display independently of numeric values, caches and units.
+Grouped fixed pictures, midpoint ties, near-zero fractions, negative zero and large improper
+numerators can display differently in Excel and Calc. Calc uses General at 9–18 digits and at
+19–30 in XLSX, and one-digit fractions at 19–30 in ODS. Editors can also ignore style scope.
 
 ## Styles and geometry
 

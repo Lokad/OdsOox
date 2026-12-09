@@ -11,7 +11,7 @@ Use `TextDocumentConverter.ConvertAsync` for ODT. Permission means using `AllowL
 
 `settings.xml` rejects malformed or duplicate values. Flags are Booleans.
 `PrinterIndependentLayout` is a string and `CharacterCompressionType` is a short. Signed
-32-bit revision IDs sort as unsigned.
+32-bit revision IDs sort as unsigned. Changing a required setting value needs permission.
 
 ### Editing, view and saved state
 
@@ -19,7 +19,7 @@ Use `TextDocumentConverter.ConvertAsync` for ODT. Permission means using `AllowL
 | --- | --- |
 | `InBrowseMode`, `ShowRedlineChanges`, `LoadReadonly` | Web/print view, revision visibility independent of recording/comments, and read-only recommendation. |
 | `ProtectForm`, `ProtectBookmarks`, `ProtectFields` | Form and section protection, with other sections editable. Disabling protected sections or enabling separate bookmark/field protection needs permission. |
-| `EmbedFonts`, `EmbedSystemFonts` | Independent preferences. `EmbedOnlyUsedFonts` must be false and `EmbedLatinScriptFonts`, `EmbedAsianScriptFonts` and `EmbedComplexScriptFonts` true. Other values need permission. See the [font profile](#text-styles-and-navigation). |
+| `EmbedFonts`, `EmbedSystemFonts` | Independent preferences. `EmbedOnlyUsedFonts` must be false and `EmbedLatinScriptFonts`, `EmbedAsianScriptFonts` and `EmbedComplexScriptFonts` true. See the [font profile](#text-styles-and-navigation). |
 | `RsidRoot`, `Rsid`, view area | Root/session IDs and four signed 64-bit zeros. Zero IDs, sessions before root, Writer run/paragraph markers and nonzero/incomplete rectangles need permission. |
 | Labels, master documents, database | Ordinary editing with `IsLabelDocument=false` and inactive `SaveGlobalDocumentLinks`. Synchronized labels and enabled `text:global` need permission. Master packages fail. Database names/commands are empty and command type zero. `EmptyDbFieldHidesPara` needs display fields to take effect. Lossy output keeps caches and paragraphs. |
 
@@ -35,7 +35,7 @@ See [editor identity and save versions](properties.md#editor-save-settings).
 | `UseVariableWidthNBSP`, `IsKernAsianPunctuation`, `CharacterCompressionType`, `BalanceSpacesAndIdeographicSpaces` | Variable NBSP width needs permission. Punctuation kerning needs run kerning. Compression 0–2 selects none, punctuation, or punctuation and kana. Half/full-width balancing is native. Writer ignores the kerning and compression controls. |
 | `AddParaTableSpacing`, `HeaderSpacingBelowLastPara` | Sum adjacent margins or use the larger. The second flag adds leading above 100% to the final non-table header/footer's after-margin. Otherwise clear it. Direct spacing preserves named margins. Unresolved leading needs permission. |
 | `AddParaTableSpacingAtStart`, `AddParaSpacingToTableCells`, `AddParaLineSpacingToTableCells` | True at supported page, column and story starts or, for cell flags, cell bottoms. False needs permission. |
-| `UseFormerLineSpacing`, `PropLineSpacingShrinksFirstLine` | False/true uses native proportions. Other values need permission. |
+| `UseFormerLineSpacing`, `PropLineSpacingShrinksFirstLine` | False/true uses native proportions. |
 | `IgnoreTabsAndBlanksForLineCalculation` | Inactive on uniform Latin lines or without affected whitespace. Breaks separate checks. Objects or opaque content need permission. Whitespace and formatting survive. |
 | `IgnoreHiddenCharsForLineCalculation` | True for ordinary mixed lines. Either value if hidden metrics fit visible or blank lines. Other metrics and fully hidden paragraphs need permission. |
 | `TabsRelativeToIndent`, `AlignTabStopPosition` | Legacy origin if no ODF default. Native center/right tabs need the second flag true. False needs permission. |
@@ -52,7 +52,7 @@ See [editor identity and save versions](properties.md#editor-save-settings).
 | Setting | Mapping and limits |
 | --- | --- |
 | `PrinterIndependentLayout` | `disabled` uses printer metrics. `high-resolution` and `low-resolution` use device independence. Low warns. |
-| Printer defaults | Empty `PrinterName`, `PrinterSetup`, `PrintFaxName`. True `AllowPrintJobCancel`, `PrintTables`, `PrintLeftPages`, `PrintRightPages`. False `PrinterPaperFromSetup`, `PrintPaperFromSetup`, `PrintReversed`, `PrintProspect`, `PrintProspectRTL`. Other values need permission. |
+| Printer defaults | Empty `PrinterName`, `PrinterSetup`, `PrintFaxName`. True `AllowPrintJobCancel`, `PrintTables`, `PrintLeftPages`, `PrintRightPages`. False `PrinterPaperFromSetup`, `PrintPaperFromSetup`, `PrintReversed`, `PrintProspect`, `PrintProspectRTL`. |
 | `PrintDrawings`, `PrintGraphics`, `PrintAnnotationMode` | Later drawing alias wins. False keeps editable objects with permission. Modes 0–3 are inactive without comments. Other modes or comments use Word markup preferences with permission. |
 | `PrintHiddenText`, `PrintEmptyPages` | Defaults false/true. Hidden printing with relevant styles/fields or suppressing parity/restart blanks needs permission. |
 | `PrintBlackFonts`, `PrintControls`, `PrintTextPlaceholder` | Defaults false/true/false. Forced black, form controls and placeholders need permission. Opposite control or placeholder flags need permission when that content occurs. |
@@ -491,9 +491,9 @@ Page dimensions, margins, orientation, alignment and numbering survive.
 
 #### Margins, gutters and borders
 
-Even pages mirror margins and gutters. With warnings, mixed policies use the first, mirrored
-top gutters fold into the margin and negative margins reset. Separate gutters preserve body
-area and columns. `style:margin-gutter` and `loext:margin-gutter` inherit or reset at zero.
+Even pages mirror margins and gutters. Diagnosed fallbacks use the first mixed policy,
+fold mirrored top gutters into the margin and reset negative margins. Separate gutters
+preserve body area and columns. `style:margin-gutter` and `loext:margin-gutter` inherit or reset at zero.
 `GutterAtTop` overrides binding. Top gutters default to zero. Nonnegative gutters must fit
 the binding margin. Geometry uses the 22-inch and twip limits. Unsupported flow needs permission.
 
@@ -535,16 +535,15 @@ need permission.
 
 ### Headers and footers
 
-Ordinary, left and first stories keep paragraphs, lists, tables, links, images, headings,
-navigation, part-local styles and counters. An absent variant uses the ordinary story.
-Absent or disabled stories clear inheritance. Disabled content stays in unused parts.
-Masters govern first pages and require matching stories across transitions. Continuous
-column sections inherit stories.
+Ordinary, left and first stories retain paragraphs, lists, tables, links, images, headings,
+navigation, part-local styles and counters. Missing variants use the ordinary story. Absent or
+disabled stories clear inheritance, with disabled content in unused parts. Masters govern first
+pages and require matching stories at transitions. Continuous column sections inherit stories.
 
-Margins, borderless tables and one-twip carriers preserve fixed/minimum heights, gaps,
-indents and dynamic spacing. Auto-height Writer stories without a body gap can use Header/Footer
-for center/right stops. Competing children keep direct tabs. Nonzero outer margins, borders,
-background, padding, page/column controls, notes and variable updates need permission.
+Margins, borderless tables and one-twip carriers keep fixed/minimum heights, gaps, indents and
+dynamic spacing. Auto-height Writer stories without a body gap can use Header/Footer center/right
+stops, with direct tabs on competing children. Nonzero outer margins, borders, background,
+padding, page/column controls, notes and variable updates need permission.
 
 ### Footnotes and endnotes
 

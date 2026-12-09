@@ -49,6 +49,28 @@ combining early typed dates with used value predicates or cell formulas until de
 exists. Prompt-only and unused rules do not trigger that guard. Conditional temporal picture changes
 also require diagnosed loss; fixed-format scalar checks cannot be bypassed.
 
+Fraction pictures retain numeric values and source units separately. Source importers can collapse
+number-style scope or misread valid signed/zero-padded attributes; Excel also changes optional
+fraction padding. Calc can ignore large variable limits. Excel can show hashes for large improper
+numerators even with ample width. Raw editor resaves can respell or round numeric caches. Excel
+retains the converter's original scalar records in the controls; Calc and direct ODS exports omit
+them. These outcomes remain distinct from native picture retention and rendered quantities.
+
+Rounding preserves values, caches and units. Blank padding can differ in grouped
+fixed pictures. Midpoint rounding can differ for either sign of en-US fixed and
+grouped fixed pictures. At `±0.0625`, Excel shows signed British grouped
+eighths with the unit, and Calc shows zero. Capped Italian improper and grouped
+German/French optional pictures can round small values to zero. Grouped Spanish,
+Italian and Dutch variable pairs can also differ near zero. Excel normalizes
+entered negative zero and can trim one zero from rounded-zero mixed numerators.
+
+Excel hides the fraction in `# ??/00`. Calc shows `0/01`. At `±0.0625` with
+a one-digit denominator, Excel hides the mixed fraction and shows improper
+`0/1`. Calc shows `±1/9`. Excel can suppress `±1/99999999`. With sufficient width
+it keeps 8–30 all-nine digits with zero or full denominator padding. Calc
+uses General at 9–18 digits and at 19–30 in XLSX, and one-digit fractions
+at 19–30 in ODS. Other editors can ignore large maxima or style scope.
+
 ## Text-document observations
 
 Word and pinned Writer render native emphasis on Asian text, preserve unmarked Latin runs and
@@ -95,13 +117,6 @@ import. Native hidden text retains characters, nested resets and real visibility
 editors. Word can export source-derived visible child styles as false over hidden parents; standard
 toggle checks and Word's own display then disagree. Converter-generated targets retain explicit
 run states and agree with independent checks and Word readback.
-
-Fraction pictures retain numeric values and source units separately. Source importers can collapse
-number-style scope or misread valid signed/zero-padded attributes; Excel also changes optional
-fraction padding. Calc can ignore large variable limits. Excel can show hashes for large improper
-numerators even with ample width. Raw editor resaves can respell or round numeric caches. Excel
-retains the converter's original scalar records in the controls; Calc and direct ODS exports omit
-them. These outcomes remain distinct from native picture retention and rendered quantities.
 
 Consecutive-hyphen limits and capital-word permissions have different scopes: ODT declares
 paragraph policies, while Word stores document policies. The converter retains uniform used values
