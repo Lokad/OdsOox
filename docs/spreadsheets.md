@@ -1410,7 +1410,7 @@ column A, one fixed sheet-qualified cell and one fully relative cell.
 | Same-row adjacent | 1904 single cells and single-column groups. The default calendar also accepts single cells with a fixed foreign bound and blanks denied. |
 | Farther along the same row | Either calendar with a fixed foreign bound and blanks denied. |
 | Earlier row | Blank-denied 1904 single cells and single-column groups with a fixed foreign bound. Both operators track copies, axis inserts and renames using the source sheet for relative geometry. |
-| Later row | One 1904 cell with a fixed foreign bound and no competing row-offset interval. Blank-denied inclusion and exclusion track a same-column or diagonal bound. Blank-allowed inclusion tracks a bound one row down and two columns left or right. Both bound orders track copies, inserts and renames with loss permission. |
+| Later row | One 1904 cell with a fixed foreign bound and no competing row-offset interval. Blank-denied inclusion and exclusion track a same-column or diagonal bound. Blank-allowed inclusion tracks a bound two columns left and one or two rows down, or two columns right and one row down. Either bound order supports copies, source-axis inserts and renames with loss permission. A copied rule keeps using the source geometry to measure its offsets. |
 
 Blank-denied 1904 `notBetween` singletons with a fixed foreign cell sort adjacent
 bounds in either order. Other adjacent 1904 exclusions can accept in-range values

@@ -2247,6 +2247,14 @@ public sealed class TemporalValidationTests
     public Task Calc1904DateKeepsNativeBlanksForOneBoundLaterRowInterval(string shape)
         => Assert1904DateLaterRowInterval(shape, true, true);
 
+    [Theory]
+    [InlineData("two-rows-left-local-first", true)]
+    [InlineData("two-rows-left-foreign-first", true)]
+    [InlineData("three-rows-left-local-first", false)]
+    [InlineData("two-rows-one-column-left-local-first", false)]
+    public Task Calc1904DateKeepsNativeBlanksForQualifiedTwoRowOffset(string shape, bool tracked)
+        => Assert1904DateLaterRowInterval(shape, tracked, true);
+
     private static async Task Assert1904DateLaterRowInterval(string shape, bool tracked, bool allowsBlank)
     {
         const string epoch = """<table:calculation-settings><table:null-date table:date-value="1904-01-01"/></table:calculation-settings>""";
@@ -2254,8 +2262,15 @@ public sealed class TemporalValidationTests
         const string prefix = """<table:table-row table:number-rows-repeated="7"><table:table-cell/></table:table-row>""";
         var exclusion = shape.StartsWith("exclusion-", StringComparison.Ordinal);
         var operation = exclusion ? "is-not-between" : "is-between";
-        var relative = shape.Contains("vertical", StringComparison.Ordinal) ? "D10"
-            : shape.Contains("mirrored", StringComparison.Ordinal) ? "B9" : "F9";
+        var relative = shape.Split('-') switch
+        {
+            ["vertical", ..] or ["exclusion", "vertical", ..] => "D10",
+            ["mirrored", ..] or ["exclusion", "mirrored", ..] => "B9",
+            ["two", "rows", "left", ..] => "B10",
+            ["three", "rows", "left", ..] => "B11",
+            ["two", "rows", "one", ..] => "C10",
+            _ => "F9"
+        };
         var endpoints = shape.EndsWith("foreign-first", StringComparison.Ordinal)
             ? $"[$Other.$B$1],[.{relative}]" : $"[.{relative}],[$Other.$B$1]";
         var formula = $"-{operation}({endpoints})";
@@ -2296,15 +2311,20 @@ public sealed class TemporalValidationTests
         var validation = SpreadsheetPrintTests.Sheet(zip).Descendants(ns + "dataValidation").First();
         Assert.Equal("date", (string?)validation.Attribute("type"));
         Assert.Equal(exclusion ? "notBetween" : "between", (string?)validation.Attribute("operator"));
-        Assert.Equal(allowsBlank ? "1" : "0", (string?)validation.Attribute("allowBlank"));
+        Assert.Equal(allowsBlank && tracked ? "1" : "0", (string?)validation.Attribute("allowBlank"));
         var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(ns + "definedName")
             .Where(name => (string?)name.Attribute("name") is { } identifier && identifier.StartsWith("_OO.Q", StringComparison.Ordinal))
             .ToDictionary(name => (string)name.Attribute("name")!, name => name.Value, StringComparer.Ordinal);
         if (allowsBlank)
         {
             Assert.Empty(names);
-            var mirrored = relative == "B9";
-            var rectangle = mirrored ? "'Entry'!$B$8:$D$9" : "'Entry'!$D$8:$F$9";
+            if (!tracked)
+            {
+                Assert.StartsWith("IF(ISBLANK(D8),0,", validation.Element(ns + "formula1")?.Value, StringComparison.Ordinal);
+                return;
+            }
+            var mirrored = relative[0] == 'B';
+            var rectangle = mirrored ? $"'Entry'!$B$8:$D${relative[1..]}" : "'Entry'!$D$8:$F$9";
             var delta = mirrored ? $"1-COLUMNS({rectangle})" : $"COLUMNS({rectangle})-1";
             var bounds = $"IFERROR(N(INDIRECT(\"R[\"&(ROWS({rectangle})-1)&\"]C[\"&({delta})&\"]\",0)),0),"
                 + "IFERROR(N('Other'!$B$1),0)";
