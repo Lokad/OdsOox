@@ -487,6 +487,85 @@ public sealed class SpreadsheetStyleTests
     }
 
     [Fact]
+    public async Task CalcNamedDecimalColumnKeepsItsFontSeparateFromLocalPicturesAndFill()
+    {
+        using var source = Package("""
+            <office:styles>
+              <style:style style:name="Default" style:family="table-cell"/>
+              <number:number-style style:name="Decimal" number:language="en" number:country="US">
+                <number:number number:decimal-places="2" number:min-integer-digits="1"/>
+              </number:number-style>
+              <style:style style:name="ColumnOwner" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="Decimal">
+                <style:text-properties fo:font-family="FreeSerif" fo:font-size="17pt" fo:font-weight="bold" fo:font-style="italic"/>
+              </style:style>
+            </office:styles>
+            """, """
+            <office:automatic-styles>
+              <number:number-style style:name="Grouped" number:language="en" number:country="US">
+                <number:number number:decimal-places="2" number:min-integer-digits="1" number:grouping="true"/>
+              </number:number-style>
+              <style:style style:name="LocalGroup" style:family="table-cell" style:parent-style-name="ColumnOwner" style:data-style-name="Grouped"/>
+              <style:style style:name="LocalFill" style:family="table-cell" style:parent-style-name="ColumnOwner" style:data-style-name="Grouped">
+                <style:table-cell-properties fo:background-color="#9cc2e5"/>
+              </style:style>
+              <style:style style:name="LocalFont" style:family="table-cell" style:parent-style-name="ColumnOwner" style:data-style-name="Grouped">
+                <style:text-properties fo:font-size="13pt"/>
+              </style:style>
+            </office:automatic-styles>
+            """, """
+            <table:table table:name="DecimalColumn">
+              <table:table-column table:default-cell-style-name="ColumnOwner"/>
+              <table:table-column/>
+              <table:table-row>
+                <table:table-cell office:value-type="float" office:value="1234.5"/>
+                <table:table-cell table:style-name="LocalGroup" office:value-type="float" office:value="1234.5"/>
+              </table:table-row>
+              <table:table-row><table:table-cell table:style-name="LocalGroup" office:value-type="float" office:value="1234.5"/></table:table-row>
+              <table:table-row><table:table-cell table:style-name="LocalFill" office:value-type="float" office:value="-2345.75"/></table:table-row>
+              <table:table-row><table:table-cell table:style-name="LocalFont" office:value-type="float" office:value="1234.5"/></table:table-row>
+            </table:table>
+            """);
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(8 * 1024 * 1024);
+        using var strict = new MemoryStream();
+        var strictSink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+            source, strict, new(UnsupportedContentHandling.Strict), budget, strictSink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Equal(0, budget.Current);
+
+        source.Position = 0;
+        using var output = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        var warning = Assert.Single(sink.Diagnostics);
+        Assert.Equal(Assert.Single(strictSink.Diagnostics).Message, warning.Message);
+        Assert.Contains("later named picture edits", warning.Message);
+        await SpreadsheetFormulaTests.Validate(output);
+
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var styles = Read(zip, "xl/styles.xml");
+        var sheet = Read(zip, "xl/worksheets/sheet1.xml");
+        var column = Assert.Single(sheet.Descendants(Main + "col"), e => (string?)e.Attribute("min") == "1");
+        var columnFormat = Indexed(styles, "cellXfs", "xf", column, "style");
+        var cells = sheet.Descendants(Main + "c").ToArray();
+        Assert.Equal(new[] { "A1", "B1", "A2", "A3", "A4" }, cells.Select(c => (string?)c.Attribute("r")));
+        Assert.Equal(new[] { "1234.5", "1234.5", "1234.5", "-2345.75", "1234.5" }, cells.Select(c => c.Element(Main + "v")?.Value));
+        var formats = cells.Select(c => Format(styles, c)).ToArray();
+        Assert.Same(columnFormat, formats[0]);
+        Assert.Equal(new[] { "0", "1", "0", "0", "1" }, formats.Select(f => (string?)f.Attribute("applyFont")));
+        Assert.Equal(new[] { "0", "1", "1", "1", "1" }, formats.Select(f => (string?)f.Attribute("applyNumberFormat")));
+        var pictures = styles.Descendants(Main + "numFmt").ToDictionary(e => (string)e.Attribute("numFmtId")!,
+            e => (string?)e.Attribute("formatCode"));
+        Assert.Equal("[$-409]0.00", pictures[(string)columnFormat.Attribute("numFmtId")!]);
+        Assert.All(formats[1..], f => Assert.Equal("[$-409]#,##0.00", pictures[(string)f.Attribute("numFmtId")!]));
+        Assert.Equal("1", (string?)formats[3].Attribute("applyFill"));
+        var fill = Indexed(styles, "fills", "fill", formats[3], "fillId");
+        Assert.Equal("FF9CC2E5", (string?)fill.Descendants(Main + "fgColor").Single().Attribute("rgb"));
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
     public async Task CalcGeneralNumberFollowsPartialNamedFontWithLossForTheSeparateDefault()
     {
         const string definition = """

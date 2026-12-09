@@ -128,6 +128,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private bool reportedLinearEllipseGradient;
     private bool reportedNamedCellWeightInheritance;
     private bool reportedNamedNumberPictureInheritance;
+    private bool reportedNamedColumnPictureInheritance;
     private bool reportedNamedPaintPictureInheritance;
     private bool reportedNamedFillInheritance;
     private bool reportedNamedLeftBorderBoundary;
@@ -605,6 +606,10 @@ internal sealed class SpreadsheetStyles : IDisposable
                     if (!owner.Font.HasScriptProfiles && HasLocalNumberAppearance(local, Empty, combineBorderAndAppearance: true)
                         && IsQualifiedFixedDecimal(formats.Values[format].NumberFormat))
                     { namedNumberFont = NamedNumberFont.InheritedPicture; }
+                    else if (!owner.Font.HasScriptProfiles && local.DataStyle is not null
+                        && local == (Empty with { DataStyle = local.DataStyle, Fill = local.Fill })
+                        && local.Fill != "none" && FixedDecimalCode(formats.Values[format].NumberFormat) == "#,##0.00")
+                    { namedNumberFont = NamedNumberFont.ColumnLocalPicture; }
                 }
                 else if (!owner.Font.HasScriptProfiles && HasLocalBoxWithAppearance(local))
                 { namedNumberFont = NamedNumberFont.LocalBox; }
@@ -659,11 +664,26 @@ internal sealed class SpreadsheetStyles : IDisposable
     {
         if (style is not { } value) { return 0; }
         var binding = bindings.Values[value.Id];
-        return binding is { NamedNumberFont: NamedNumberFont.Direct, NamedBase: { } basis, Conditional: null }
-            && !binding.Declared.Font.HasScriptProfiles
-            && binding.Declared == Empty with { Font = binding.Declared.Font }
-            ? UseNamedFont(basis, binding.Format) : binding.Format;
+        if (binding is not { NamedNumberFont: NamedNumberFont.Direct, NamedBase: { } basis, Conditional: null }
+            || binding.Declared.Font.HasScriptProfiles) { return binding.Format; }
+        if (binding.Declared == (Empty with { Font = binding.Declared.Font }))
+        { return UseNamedFont(basis, binding.Format); }
+        if (!OwnsColumnPicture(binding)) { return binding.Format; }
+        var format = UseNamedFont(basis, binding.Format);
+        if (format == binding.Format) { return format; }
+        if (!reportedNamedColumnPictureInheritance)
+        {
+            context.Unsupported("The editable named column picture survives the first save in Calc, but Calc saves it as a direct cell picture and later named picture edits no longer update the saved cells.");
+            reportedNamedColumnPictureInheritance = true;
+        }
+        return InternFormat(formats.Values[format] with { InheritNamedPicture = true });
     }
+
+    private bool OwnsColumnPicture(CellBinding binding) =>
+        binding is { NamedNumberFont: NamedNumberFont.Direct, NamedBase: > 0, Conditional: null }
+        && !binding.Declared.Font.HasScriptProfiles && binding.Declared.DataStyle is not null
+        && binding.Declared == (Empty with { Font = binding.Declared.Font, DataStyle = binding.Declared.DataStyle })
+        && FixedDecimalCode(formats.Values[binding.Format].NumberFormat) == "0.00";
 
     public int? RowFormat(CellStyleReference? style)
     {
@@ -679,7 +699,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         return CompleteFont(binding.Declared.Font.Latin) ? UseNamedFont(basis, format) : format;
     }
 
-    public int ExplicitNamedNumberFont(CellStyleReference style, int format, CellKind kind, bool arithmeticFormula)
+    public int ExplicitNamedNumberFont(CellStyleReference style, CellStyleReference? column, int format, CellKind kind, bool arithmeticFormula)
     {
         var binding = bindings.Values[style.Id];
         if (binding.NamedBase is not { } basis) { return format; }
@@ -712,6 +732,13 @@ internal sealed class SpreadsheetStyles : IDisposable
                     InheritNamedPicture = inheritPicture
                 });
             }
+        }
+        if (binding.NamedNumberFont == NamedNumberFont.ColumnLocalPicture)
+        {
+            if (kind != CellKind.Number || arithmeticFormula || format != binding.Format || column is not { } col)
+            { return format; }
+            var columnBinding = bindings.Values[col.Id];
+            return columnBinding.NamedBase == basis && OwnsColumnPicture(columnBinding) ? UseNamedFont(basis, format) : format;
         }
         if (binding.NamedNumberFont == NamedNumberFont.None) { return format; }
         var number = formats.Values[format].NumberFormat;
@@ -788,12 +815,18 @@ internal sealed class SpreadsheetStyles : IDisposable
         return named;
     }
 
-    private bool IsQualifiedFixedDecimal(NumberFormatSpec? number)
+    private bool IsQualifiedFixedDecimal(NumberFormatSpec? number) => FixedDecimalCode(number) is not null;
+
+    private string? FixedDecimalCode(NumberFormatSpec? number)
     {
-        if (number is not { Id: >= 164, Kind: NumberFormatKind.Number, TextAffixes: null } fixedDecimal) { return false; }
+        if (number is not { Id: >= 164, Kind: NumberFormatKind.Number, TextAffixes: null } fixedDecimal) { return null; }
         const string us = "[$-" + OdsNumberStyleReader.UsEnglishLocale + "]";
-        return Numbers.Pictures[fixedDecimal.Id - 164] is
-            { StandardCode: us + "0.00" or us + "#,##0.00", ExtendedCode: null };
+        return Numbers.Pictures[fixedDecimal.Id - 164] switch
+        {
+            { StandardCode: us + "0.00", ExtendedCode: null } => "0.00",
+            { StandardCode: us + "#,##0.00", ExtendedCode: null } => "#,##0.00",
+            _ => null
+        };
     }
 
     private bool IsQualifiedLocalScalarPicture(NumberFormatSpec? number)
@@ -869,7 +902,8 @@ internal sealed class SpreadsheetStyles : IDisposable
     public int CellFormat(CellStyleReference? cell, CellStyleReference? row, CellStyleReference? column)
     {
         cell = Contributor(cell); row = Contributor(row); column = Contributor(column);
-        if (cell is null && row is null) { return ColumnFormat(column); }
+        if (row is null && (cell is null || cell == column && OwnsColumnPicture(bindings.Values[cell.Value.Id])))
+        { return ColumnFormat(column); }
         if (row is null && column is null) { return OwnFormat(cell); }
         if (cell is null && column is null && row is { } onlyRow) { return UseNamedRowFont(onlyRow, OwnFormat(onlyRow)); }
         var key = (cell, row, column);
@@ -1347,7 +1381,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         public bool HasIndependentPaintChild { get; set; }
     }
 
-    private enum NamedNumberFont { None, Direct, Partial, LocalAppearance, LocalPicture, LocalScalarPicture, LocalBox, InheritedPicture }
+    private enum NamedNumberFont { None, Direct, Partial, LocalAppearance, LocalPicture, LocalScalarPicture, LocalBox, InheritedPicture, ColumnLocalPicture }
 
     [Flags]
     private enum NamedPaint { None = 0, Qualified = 1, OwnerFill = 2, OwnerPicture = 4, OwnerBorder = 8, LocalLeftBorder = 16 }

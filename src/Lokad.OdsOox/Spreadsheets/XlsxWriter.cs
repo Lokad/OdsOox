@@ -373,7 +373,8 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await writer.WriteAttributeStringAsync(null, "r", null, address).ConfigureAwait(false);
                 if (cell.Formula is { } formulaMetadata && formulaMetadata.WorksheetFeatures.HasFlag(WorksheetFormulaFeatures.DynamicArrays))
                 { await writer.WriteAttributeStringAsync(null, "cm", null, "1").ConfigureAwait(false); }
-                var style = styles.CellFormat(cell.Style, format.Style, geometry.ColumnStyle(cell.Column + repeat));
+                var columnStyle = geometry.ColumnStyle(cell.Column + repeat);
+                var style = styles.CellFormat(cell.Style, format.Style, columnStyle);
                 style = styles.AlignmentStyle(style, cell.Kind, cell.Formula is not null);
                 style = styles.ValueStyle(style, cell.Kind, cell.Currency, cell.Value, formulas.Date1904);
                 style = styles.ScalarFontStyle(style, cell.Kind, cell.Formula is not null);
@@ -381,7 +382,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                     && (cell.Formula is null && (cell.Kind is CellKind.Number or CellKind.Date or CellKind.Percentage
                             || cell.Kind == CellKind.Currency && cell.Currency == "USD")
                         || cell.Kind == CellKind.Number && cell.Formula is { LocalReferenceArithmetic: true }))
-                { style = styles.ExplicitNamedNumberFont(own, style, cell.Kind, cell.Formula is not null); }
+                { style = styles.ExplicitNamedNumberFont(own, columnStyle, style, cell.Kind, cell.Formula is not null); }
                 if (multiline) { style = styles.MultilineStyle(style); }
                 // The complete property cascade is serialized as a native cell format.
                 await writer.WriteAttributeStringAsync(null, "s", null, Invariant(styles.NativeFormat(style))).ConfigureAwait(false);
