@@ -252,7 +252,7 @@ picture can combine with either appearance.
 | Named border or fill | Additional local edits |
 | --- | --- |
 | Thin top | Add a colored thin bottom with a distinct thin top. |
-| Thin bottom | Change the bottom with other edges explicitly clear. An initially equal local bottom can stay independent through an indexed color. |
+| Thin bottom | Change the bottom with other edges explicitly clear, or pair a distinct bottom color with a local thin top. An initially equal local bottom can stay independent through an indexed color. |
 | Thin horizontal pair | A distinct pair can add a colored thin right edge, thin left edge or both thin sides. A left-only addition keeps the right edge clear in XLSX. Calc can display a subsequently added named right edge after ODS save/reopen. |
 | Thin top, bottom or horizontal pair | Local opaque fill keeps named font and border editable. |
 | Opaque fill | Full local thin box. Calc follows the named fill on first XLSX open and can fix it as direct paint on resave. |

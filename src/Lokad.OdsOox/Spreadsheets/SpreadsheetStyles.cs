@@ -497,8 +497,12 @@ internal sealed class SpreadsheetStyles : IDisposable
         if (!HasLocalBorder(child)) { return false; }
         if (QualifiedNamedBottomBorder(owner))
         {
-            return !QualifiedNamedBottomBorder(child)
-                || child.Bottom == owner.Bottom && !IsNamedPaintChild(child, owner, NamedPaint.OwnerBorder);
+            if (QualifiedNamedBottomBorder(child))
+            {
+                return child.Bottom == owner.Bottom && !IsNamedPaintChild(child, owner, NamedPaint.OwnerBorder);
+            }
+            return !QualifiedNamedHorizontalBorders(child) || child.Bottom == InitialBorder.Bottom
+                || child.Bottom == owner.Bottom || !IsNamedPaintChild(child, owner, NamedPaint.OwnerBorder);
         }
         if (!QualifiedNamedHorizontalBorders(child))
         {

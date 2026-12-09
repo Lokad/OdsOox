@@ -1742,6 +1742,15 @@ public sealed class SpreadsheetStyleTests
             localBottom == "0.74pt solid #8e4b31" ? new(null, false, Enumerable.Range(0x110000, 64).ToArray(), false, false) : null);
 
     [Theory]
+    [InlineData("0.74pt solid #b58363", true)]
+    [InlineData("0.74pt solid #8e4b31", false)]
+    [InlineData("none", false)]
+    [InlineData(null, false)]
+    public Task CalcNamedBottomBorderKeepsAddedLocalTopWithDistinctBottom(string? localBottom, bool live) =>
+        AssertNamedBorderAndPicture("none", "0.74pt solid #4c8a57", "0.74pt solid #8e4b31", localBottom,
+            ("none", "none"), ("none", "none"), "Grouped", live);
+
+    [Theory]
     [InlineData("337399", "no-grid", 63, true, true)]
     [InlineData("337399", "other-grid", 63, true, false)]
     [InlineData("FF0000", "no-grid", 2, false, false)]
@@ -1906,6 +1915,7 @@ public sealed class SpreadsheetStyleTests
         AssertSide(originalBorder, "left", ownerSides.Left);
         AssertSide(originalBorder, "right", ownerSides.Right);
         var localBorder = Indexed(styles, "borders", "border", formats[1], "borderId");
+        AssertSide(localBorder, "top", childBorder);
         AssertSide(localBorder, "left", childSides.Left);
         AssertSide(localBorder, "right", childSides.Right);
         if (indexed?.Slot is { } slot)
