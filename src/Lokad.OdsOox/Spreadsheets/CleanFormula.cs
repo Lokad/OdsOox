@@ -40,6 +40,10 @@ internal sealed partial class OpenFormula
         => BindCalcNumberText(scope, stem, raw, pointwise, out _);
 
     private static string BindCalcNumberText(LetScope scope, string stem, string raw, bool pointwise, out string exactInteger)
+        => BindCalcNumberText(scope, stem, raw, pointwise, forOrderedThreshold: false, out exactInteger);
+
+    private static string BindCalcNumberText(LetScope scope, string stem, string raw, bool pointwise, bool forOrderedThreshold,
+        out string exactInteger)
     {
         const string integerLimit = "POWER(2,53)";
         var number = scope.Bind(stem + "number", $"IF(ISNUMBER({raw}),{raw},0)");
@@ -48,8 +52,8 @@ internal sealed partial class OpenFormula
             ? $"IF({Difference(magnitude, integerLimit)}<0,{magnitude},{integerLimit})"
             : $"MIN({magnitude},{integerLimit})");
         var floor = BindExactFloor(scope, stem + "n", bounded, pointwise);
-        var (leading, tail) = BindIntegerTextChunks(scope, stem, "blocks", bounded, pointwise);
-        var sign = scope.Bind(stem + "sign", $"IF({number}<0,\"-\",\"\")");
+        var (leading, tail) = forOrderedThreshold ? ("", "") : BindIntegerTextChunks(scope, stem, "blocks", bounded, pointwise);
+        var sign = forOrderedThreshold ? "" : scope.Bind(stem + "sign", $"IF({number}<0,\"-\",\"\")");
         var separator = "MID(TEXT(1.5,\"0.0\"),2,1)";
         var scientific = scope.Bind(stem + "sci", $"SUBSTITUTE(TEXT({number},\"0.##############E+000\"),{separator}&\"E\",\"E\")");
 
@@ -61,6 +65,10 @@ internal sealed partial class OpenFormula
         var belowScientific = $"{Difference(magnitude, "1E-14")}<0";
         var aboveScientific = $"{Difference(magnitude, "1E15")}>=0";
         var useScientific = pointwise ? $"({belowScientific})+({aboveScientific})" : $"OR({belowScientific},{aboveScientific})";
+
+        // Ordered criteria consume exact integers and the upper decimal decade
+        // directly, so their text path only needs the remaining numbers.
+        if (forOrderedThreshold) { return $"IF({useScientific},{scientific},{number}&\"\")"; }
 
         // The largest five doubles use their round-trip text so rounding cannot turn them into overflow.
         var upperText = "\"" + LargestNumberTexts[^1] + "\"";

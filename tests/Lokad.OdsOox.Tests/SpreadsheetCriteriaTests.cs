@@ -2497,6 +2497,67 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Theory]
+    [InlineData("SUMIFS", 0, "C4", true, true)]
+    [InlineData("AVERAGEIFS", 1, "C4", true, true)]
+    [InlineData("AVERAGEIFS", 2, "C4", true, true)]
+    [InlineData("SUMIFS", 0, "C4", false, true)]
+    [InlineData("AVERAGEIFS", 1, "C4", false, true)]
+    [InlineData("SUMIFS", 1, "C5", true, false)]
+    public async Task CalcLocalizedTextNumericReductionsKeepOrderedThresholds(
+        string function, int parsedIndex, string upperEnd, bool useUpper, bool editable)
+    {
+        const string values = "['Values'.A2:.C4]";
+        const string parsed = """['Amount keys'.A2:.C4];NUMBERVALUE(T(['Inputs'.$B$2]);",";" ")""";
+        const string lower = """['Lower keys'.A2:.C4];">="&N(['Inputs'.$D$2])""";
+        var criteria = new List<string> { lower };
+        if (useUpper) { criteria.Add($$"""['Upper keys'.A2:.{{upperEnd}}];"<"&N(['Inputs'.$E$2])"""); }
+        criteria.Insert(parsedIndex, parsed);
+        using var input = SpreadsheetFormulaTests.Input(
+            SpreadsheetFormulaTests.Cell($"of:={function}({values};{string.Join(';', criteria)})", "float", "-4"), "",
+            "Values", "Amount keys", "Lower keys", "Upper keys", "Inputs");
+        MetadataTestPackages.WithMetadata(input, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var output = new MemoryStream();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetFormulaTests.Validate(output);
+        Assert.Equal(0, budget.Current);
+
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("-4", cell.Element(S + "v")?.Value);
+        var diagnostic = Assert.Single(sink.Diagnostics).Message;
+        if (!editable)
+        {
+            Assert.Null(cell.Element(S + "f"));
+            Assert.Contains("Criteria expressions require a literal", diagnostic);
+            return;
+        }
+
+        Assert.Contains(useUpper ? "two live ordered criteria" : "one live ordered criterion", diagnostic);
+        var formula = Assert.IsType<XElement>(cell.Element(S + "f"));
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Contains($"{function}(", formula.Value);
+        Assert.Contains("_xlfn.NUMBERVALUE(T(", formula.Value);
+        Assert.Contains("_xlfn.TOCOL(", formula.Value);
+        Assert.Contains("_xlfn.REDUCE(", formula.Value);
+        Assert.Contains("MATCH(1,--ISERROR(", formula.Value);
+        string[] references = useUpper
+            ? ["'Values'!A2:C4", "'Amount keys'!A2:C4", "'Lower keys'!A2:C4", "'Inputs'!$B$2",
+                "'Inputs'!$D$2", "'Upper keys'!A2:C4", "'Inputs'!$E$2"]
+            : ["'Values'!A2:C4", "'Amount keys'!A2:C4", "'Lower keys'!A2:C4", "'Inputs'!$B$2", "'Inputs'!$D$2"];
+        var renameGrowth = 0;
+        foreach (var reference in references)
+        {
+            Assert.Contains(reference, formula.Value);
+            Assert.Equal(formula.Value.IndexOf(reference, StringComparison.Ordinal),
+                formula.Value.LastIndexOf(reference, StringComparison.Ordinal));
+            renameGrowth += 64 - reference.IndexOf('!');
+        }
+        Assert.InRange(formula.Value.Length + renameGrowth + 96, 1, 8192);
+    }
+
+    [Theory]
     [InlineData("""COUNTIFS([.A2:.C2];N([.H2]);[.A3:.C3];">="&N([.H3]))""", "COLUMNS")]
     [InlineData("""COUNTIFS([.A4:.C5];"<"&N([.H3]);[.A2:.C3];N([.H2]))""", "ROWS")]
     [InlineData("""COUNTIFS([.$A$10002:.$C$10003];N([.$H$10002]);[.$A$10004:.$C$10005];"<="&N([.$H$10003]))""", "ROWS")]

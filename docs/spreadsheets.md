@@ -1143,10 +1143,10 @@ The parsed criterion can appear anywhere beside one, two or three ordered
 The three-threshold form, qualified rows and columns, and the shorter comma-decimal
 forms with period or no-break space grouping and dot-decimal forms with apostrophe
 grouping reserve formula space for sheet renames.
-Calc `MINIFS` and `MAXIFS` accept the same parsed criterion in any position
-with one or two ordered thresholds and a separate value range. All direct ranges must start as
-equally sized, bounded rows, columns or rectangles, and the extrema reserve formula
-space for sheet renames. Excel checks the last ordered threshold first and parses the text once.
+Calc `SUMIFS`, `AVERAGEIFS`, `MINIFS` and `MAXIFS` accept the same parsed criterion
+in any position with one or two ordered thresholds and a separate value range. Direct ranges
+must start as equally sized, bounded rows, columns or rectangles. Formulas reserve space
+for sheet renames. Excel checks the last ordered threshold first and parses the text once.
 Only numeric and logical keys can match. Criterion order sets reference and input
 error precedence. Calc can reopen a deleted range or input as `Err:504` or `Err:517`
 where Excel keeps `#REF!`. See [text conversion](#text-conversion) for precision limits.

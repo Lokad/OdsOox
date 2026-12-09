@@ -21,6 +21,10 @@ internal sealed partial class OpenFormula
         => CompensatedNumericReduction(reference, prefix, average, columnVector, allocateName: null);
 
     private static string CompensatedNumericReduction(string reference, string prefix, bool average, bool columnVector, Func<string>? allocateName)
+        => CompensatedNumericReduction(reference, prefix, average, columnVector, allocateName, sharedDifference: null);
+
+    private static string CompensatedNumericReduction(string reference, string prefix, bool average, bool columnVector,
+        Func<string>? allocateName, string? sharedDifference)
     {
         var extent = new LetScope(prefix, nested: false, allocateName);
         var rows = extent.Bind("rows", $"ROWS({reference})");
@@ -53,7 +57,7 @@ internal sealed partial class OpenFormula
         (total, error, last, count) = BindState(result, state);
         var snap = new LetScope(prefix, nested: false, allocateName);
         var corrected = snap.Bind("corrected", AverageAdd(total, error));
-        var close = $"IF(SIGN({corrected})*SIGN({last})<0,{AggregateAverageCloseOpposites(prefix, corrected, last, allocateName)},FALSE())";
+        var close = $"IF(SIGN({corrected})*SIGN({last})<0,{AggregateAverageCloseOpposites(prefix, corrected, last, allocateName, sharedDifference)},FALSE())";
         var (final, sum, residual) = AggregateAverageAddition(prefix, "final", total, error, last, allocateName);
         var reduced = AverageAdd(sum, residual);
         if (average) { reduced += $"/{count}"; }
@@ -80,8 +84,10 @@ internal sealed partial class OpenFormula
         return (scope, merged, AverageAdd(error, correction));
     }
 
-    private static string AggregateAverageCloseOpposites(string prefix, string total, string last, Func<string>? allocateName)
+    private static string AggregateAverageCloseOpposites(string prefix, string total, string last, Func<string>? allocateName,
+        string? sharedDifference)
     {
+        if (sharedDifference is not null) { return $"SIGN({sharedDifference}(ABS({total}),ABS({last})))=0"; }
         var scope = new LetScope(prefix, nested: false, allocateName);
         var left = scope.Bind("a", $"ABS({total})");
         var right = scope.Bind("b", $"ABS({last})");

@@ -665,9 +665,13 @@ internal sealed partial class OpenFormula
 
     private static string CompileSelectedCriteriaAreaReduction(
         string function, string data, bool compactVector, Func<string>? allocateName, string firstError)
+        => CompileSelectedCriteriaAreaReduction(function, data, compactVector, allocateName, firstError, sharedDifference: null);
+
+    private static string CompileSelectedCriteriaAreaReduction(
+        string function, string data, bool compactVector, Func<string>? allocateName, string firstError, string? sharedDifference)
         => function is MinIfs or MaxIfs
             ? CompileSelectedExtremum(function, data, data, "_xlpm.firsterr")
-            : $"_xlfn.LET({CompileSelectedCriteriaSumOrAverage(function, data, data, columnVector: compactVector, allocateName, firstError)})";
+            : $"_xlfn.LET({CompileSelectedCriteriaSumOrAverage(function, data, data, columnVector: compactVector, allocateName, firstError, sharedDifference)})";
 
     private static void BindSelectedCriteriaArea(LetScope scope, string values, string data, Func<string, string> predicate,
         bool bindCoordinates)
@@ -1336,7 +1340,7 @@ internal sealed partial class OpenFormula
         var rows = scope.Bind("rows", $"ROWS({key})");
         var columns = scope.Bind("columns", $"COLUMNS({key})");
         var matcher = scope.Bind("matcher", OrderedGroupMatcher(new LetScope("_xlpm.c.", nested: true, Name),
-            Name(), Name(), Name(), Name(), Name(), includesLiteral: true));
+            Name(), Name(), Name(), Name(), Name(), includesLiteral: true, sharedDifference: null));
         const string shapeError = """VALUE("x")""";
         var size = $"AND({SameExtent(left)},{SameExtent(right)},{rows}*{columns}<={Dimension(SheetGeometry.MaxRows)})";
         var count = scope.Finish($"IF({size},{MapCriteriaAreaCount(key, area, MatchAt)},{shapeError})", logical: false, out _);
@@ -1396,9 +1400,10 @@ internal sealed partial class OpenFormula
     private string? TryCompileCompactLocalizedTextCriteria(MappedCall call)
     {
         var countOnly = call.Name == "COUNTIFS";
+        var numericFold = call.Name is "SUMIFS" or "AVERAGEIFS";
         var offset = countOnly ? 0 : 1;
         if (!(countOnly && call.Arguments.Count is 4 or 6 or 8
-                || call.Name is MinIfs or MaxIfs && call.Arguments.Count is 5 or 7)
+                || (numericFold || call.Name is MinIfs or MaxIfs) && call.Arguments.Count is 5 or 7)
             || !IsCalcWorksheetFormula()
             || call.LocalizedTextNumericCriterion is not { } exact || tokens[exact.Opening].Text != exact.Native)
         { return null; }
@@ -1473,17 +1478,41 @@ internal sealed partial class OpenFormula
 
         var reduction = new LetScope("_xlpm.", nested: false, Name);
         var editor = new LetScope("_xlpm.", nested: false, Name);
-        var ranges = pairs.Select(pair => (qualified ? editor : reduction).Bind("area", pair.Range)).ToArray();
+        var ranges = pairs.Select(pair => numericFold && qualified ? pair.Range
+            : (qualified ? editor : reduction).Bind("area", pair.Range)).ToArray();
         var operands = pairs.Select((pair, index) => pair.Ordered is { } ordered ? BindOperand(ordered, index) : number).ToArray();
+        string? sharedDifference = null;
+        if (numericFold)
+        {
+            // The criteria comparison and compensated fold compare the same
+            // positive magnitudes. Share that calculation to leave room for renames.
+            var left = Name();
+            var right = Name();
+            var difference = new LetScope("_xlpm.", nested: false, Name);
+            var approximate = BindCalcApproximateDifference(difference, left, right, approximate: null, comparison: true);
+            sharedDifference = reduction.Bind("difference",
+                FutureCall("LAMBDA", [left, right, difference.Finish(approximate, logical: false, out _)]));
+        }
         var matcher = reduction.Bind("matcher", OrderedGroupMatcher(new LetScope("_xlpm.", nested: true, Name),
-            Name(), Name(), Name(), Name(), Name(), includesLiteral: true));
+            Name(), Name(), Name(), Name(), Name(), includesLiteral: true, sharedDifference));
         const string shapeError = """VALUE("x")""";
         string result;
         if (values is { } data)
         {
             var samples = Name();
-            BindSelectedCriteriaArea(reduction, data, samples, MatchAt, bindCoordinates: true, Name, (rows, columns));
-            var selected = CompileSelectedCriteriaAreaReduction(call.Name, samples, compactVector: false);
+            if (numericFold)
+            {
+                // Flatten in Calc's column-first order for both selected errors and summation.
+                var selectedArea = SelectedCriteriaValues(MatchAt(null), data);
+                reduction.BindName(samples, $"_xlfn.TOCOL({selectedArea},0,TRUE())");
+            }
+            else
+            {
+                BindSelectedCriteriaArea(reduction, data, samples, MatchAt, bindCoordinates: true, Name, (rows, columns));
+            }
+            var selected = numericFold
+                ? CompileSelectedCriteriaAreaReduction(call.Name, samples, compactVector: true, Name, Name(), sharedDifference)
+                : CompileSelectedCriteriaAreaReduction(call.Name, samples, compactVector: false);
             var evaluated = reduction.Finish(selected, logical: false, out _);
             result = GuardCriteriaReference($"ISREF({data})",
                 $"IF(AND(ROWS({data})={rows},COLUMNS({data})={columns}),{evaluated},{shapeError})");
@@ -1543,7 +1572,7 @@ internal sealed partial class OpenFormula
         if (expression.Length + renameGrowth > MaxFormulaLength - CriteriaExcelSaveLengthAllowance || !FitsNesting(expression)) { return null; }
         arrayFormula = true;
         var thresholds = lastIndex switch { 1 => "one live ordered criterion", 2 => "two live ordered criteria", _ => "three live ordered criteria" };
-        var function = countOnly ? call.Name : nativeName[6..];
+        var function = countOnly || numericFold ? call.Name : nativeName[6..];
         context.Unsupported($"The XLSX {function} retains its parsed localized text criterion and {thresholds}. "
             + "Excel can retain #REF! where Calc reopens a deleted input with Err:504 or Err:517. "
             + "Excel uses #VALUE! for unequal ranges or an area with more than 1,048,576 positions after an edit. "
@@ -1586,7 +1615,7 @@ internal sealed partial class OpenFormula
 
         string Extent(string range) => $"{rows},ROWS({range}),{columns},COLUMNS({range})";
         string Name() => CompactCriteriaBinding(binding++, extended: true);
-        string MatchAt(string indices)
+        string MatchAt(string? indices)
             => string.Join('*', pairs.Select((pair, index) => OrderedGroupMatch(matcher, ranges[index], indices, operands[index],
                 pair.Ordered is { } ordered ? ordered.Comparison[0] == '>' ? "1" : "-1" : "0",
                 pair.Ordered is { Comparison.Length: 1 } ? "1" : "0", quoted: null)));
@@ -1830,7 +1859,7 @@ internal sealed partial class OpenFormula
         var calculation = new LetScope("_xlpm.", nested: false, Name);
         if (checkCriteriaBeforeValues) { calculation.BindName(data, values); }
         var matcher = calculation.Bind("matcher", OrderedGroupMatcher(new LetScope("_xlpm.c.", nested: true, Name),
-            Name(), Name(), Name(), Name(), Name(), includesLiteral: !hasPresence && typedText is null));
+            Name(), Name(), Name(), Name(), Name(), includesLiteral: !hasPresence && typedText is null, sharedDifference: null));
         string reduced;
         if (bareText) { reduced = CompileSingleCriteriaReduction(call.Name, data, MatchAt("1"), calculation); }
         else if (count) { reduced = MapCriteriaAreaCount(left, criteriaAligned && !hasPresence && typedText is null ? firstArea : null, MatchAt); }
@@ -2074,14 +2103,15 @@ internal sealed partial class OpenFormula
             && SameWorksheet(area) && IsWithinCriteriaAreaLimit(area) ? area : null;
 
     private static string OrderedGroupMatcher(LetScope scope, string valid, string key, string rawParameter, string direction,
-        string inclusive, bool includesLiteral)
+        string inclusive, bool includesLiteral, string? sharedDifference)
     {
         var raw = scope.Bind("raw", rawParameter);
-        var rendered = scope.Bind("t.text", BindCalcNumberText(scope, "t.", raw, pointwise: false, out var integral));
+        var rendered = scope.Bind("t.text", BindCalcNumberText(scope, "t.", raw, pointwise: false,
+            forOrderedThreshold: sharedDifference is not null, out var integral));
         var threshold = scope.Bind("threshold", BindOrderedCriteriaThreshold(scope, raw, rendered, integral));
         // A numeric literal bypasses the decimal rounding of a live ordered threshold.
         if (includesLiteral) { threshold = scope.Bind("bound", $"IF({direction}=0,{raw},{threshold})"); }
-        var (available, difference) = BindComparisonDifference(scope, key, threshold);
+        var (available, difference) = BindComparisonDifference(scope, key, threshold, unscaledComparison: false, sharedDifference, out _);
         var compare = $"IF({available},SIGN({difference}),SIGN({key})-SIGN({threshold}))";
         if (includesLiteral) { compare = scope.Bind("comparison", compare); }
         var qualified = includesLiteral ? $"IF({direction}=0,{compare}=0,{direction}*{compare}>={inclusive})"
@@ -2130,7 +2160,7 @@ internal sealed partial class OpenFormula
         var prefix = third is null ? CalendarPrefix(call, "_xlpm.c.", nested: true) : "_xlpm.c.";
         Func<string>? allocateName = compactArea ? AllocateAreaBinding : null;
         var predicate = OrderedGroupMatcher(new LetScope(prefix, nested: true, allocateName), valid, key, rawParameter,
-            direction, inclusive, includesLiteral: false);
+            direction, inclusive, includesLiteral: false, sharedDifference: null);
         var data = call.Name is MinIfs or MaxIfs ? prefix + "samples" : "_xlpm.val";
         var reduction = hasValues
             ? CompileCriteriaGroupReduction(call.Name, selected, values, data)
@@ -2314,9 +2344,13 @@ internal sealed partial class OpenFormula
 
     private static string CompileSelectedCriteriaSumOrAverage(
         string function, string values, string data, bool columnVector, Func<string>? allocateName, string firstError)
+        => CompileSelectedCriteriaSumOrAverage(function, values, data, columnVector, allocateName, firstError, sharedDifference: null);
+
+    private static string CompileSelectedCriteriaSumOrAverage(
+        string function, string values, string data, bool columnVector, Func<string>? allocateName, string firstError, string? sharedDifference)
     {
         var position = SelectedErrorPosition(data, values);
-        var reduction = CompensatedNumericReduction(data, "_xlpm.a", average: function is "AVERAGEIF" or "AVERAGEIFS", columnVector, allocateName);
+        var reduction = CompensatedNumericReduction(data, "_xlpm.a", average: function is "AVERAGEIF" or "AVERAGEIFS", columnVector, allocateName, sharedDifference);
         return $"{firstError},{position},IF(ISNA({firstError}),{reduction},INDEX({data},{firstError},1))";
     }
 

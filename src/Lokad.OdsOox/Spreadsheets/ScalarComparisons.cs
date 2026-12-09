@@ -241,12 +241,18 @@ internal sealed partial class OpenFormula
 
     private static (string Available, string Difference) BindComparisonDifference(LetScope scope, string lhs, string rhs,
         bool unscaledComparison, out string sign)
+        => BindComparisonDifference(scope, lhs, rhs, unscaledComparison, sharedDifference: null, out sign);
+
+    private static (string Available, string Difference) BindComparisonDifference(LetScope scope, string lhs, string rhs,
+        bool unscaledComparison, string? sharedDifference, out string sign)
     {
         sign = scope.Bind("p", $"SIGN({lhs})");
         var magnitudeLeft = scope.Bind("m", $"ABS({lhs})");
         var magnitudeRight = scope.Bind("n", $"ABS({rhs})");
         // Comparing magnitudes avoids overflow for large operands of opposite signs.
-        var difference = BindCalcApproximateDifference(scope, magnitudeLeft, magnitudeRight, null, comparison: true, unscaledComparison);
+        var difference = sharedDifference is null
+            ? BindCalcApproximateDifference(scope, magnitudeLeft, magnitudeRight, null, comparison: true, unscaledComparison)
+            : $"{sharedDifference}({magnitudeLeft},{magnitudeRight})";
         return ($"{sign}*SIGN({rhs})>0", $"{difference}*{sign}");
     }
 
