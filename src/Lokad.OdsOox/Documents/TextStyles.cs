@@ -327,6 +327,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public TextStyleDefinition? ObservedWidowControlOwner { get; set; }
     public bool HasDerivedParagraphStyle { get; set; }
     public bool RequiresContextualParagraphAlias { get; set; }
+    public bool UsesIndependentAuthoredContextualSpacing { get; set; }
     public bool HasShareableContextualSibling { get; set; }
     public bool HasContextualResetSibling { get; set; }
     public bool IsUsedByBodyParagraph { get; set; }
@@ -957,11 +958,13 @@ internal sealed class TextStyles : IDisposable
             { use.RequiresContextualParagraphAlias = true; }
             if (use.IsUsedByNonemptyNamedBodyParagraph) { BindObservedWidowControlOwner(use); }
         }
-        if (!hasWidowControlChildRequiringAuthoredContext || !HasContextualSpacing) { return; }
+        if (!HasContextualSpacing) { return; }
         foreach (var use in definitions.Values)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (!use.IsUsedByBodyParagraph || ParagraphFormat(use).Paragraph.ContextualSpacing != true
+            if (!use.IsUsedByBodyParagraph || ParagraphFormat(use).Paragraph.ContextualSpacing != true) { continue; }
+            use.UsesIndependentAuthoredContextualSpacing = HasIndependentContextualOwner(use);
+            if (use.UsesIndependentAuthoredContextualSpacing || !hasWidowControlChildRequiringAuthoredContext
                 || UsesAuthoredWidowContextualSpacing(use)) { continue; }
             var common = CommonParagraphStyle(use);
             if (UsesSharedWidowContextualSpacing(use, common)) { continue; }
@@ -979,6 +982,31 @@ internal sealed class TextStyles : IDisposable
             }
         }
     }
+
+    // Word can lose inherited fixed layout on reopen when a contextual paragraph uses a synthetic style.
+    // Use the authored identity only when it has its own margins and no other style needs its alias.
+    private bool HasIndependentContextualOwner(TextStyleDefinition definition)
+        => definition is
+            {
+                Key.Scope: TextStyleScope.Named, Next: null, IsUsedByNonemptyNamedBodyParagraph: true,
+                RequiresContextualParagraphAlias: false, HasDerivedParagraphStyle: false,
+                Patch.Paragraph: { Before: > 0, After: > 0, ContextualSpacing: true, Right: < 0, FirstLine: < 0,
+                    AutomaticFirstLineIndent: false, LineSpacing: { Rule: WordLineSpacingRule.Auto,
+                        Value: 240, HasCompetingLeading: false } line } local
+            }
+            && SourceDefault.Paragraph.ContextualSpacing != true
+            && definition.Patch == WordStyleFormat.Empty with
+            {
+                Paragraph = new()
+                {
+                    Before = local.Before, After = local.After, ContextualSpacing = true, Right = local.Right,
+                    FirstLine = local.FirstLine, AutomaticFirstLineIndent = false, LineSpacing = line
+                }
+            }
+            && FindNamed(true, definition.Parent) is { IsUsedByNonemptyNamedBodyParagraph: true } parent
+            && parent.Patch == WordStyleFormat.Empty && NamedWidowControlOwner(parent).Owner is null
+            && ParagraphFormat(parent).Paragraph.LineSpacing is
+                { Rule: WordLineSpacingRule.Exact, Value: > 0, HasCompetingLeading: false };
 
     public bool UsesAuthoredWidowContextualSpacing(TextStyleDefinition? definition)
         => definition is { Key.Scope: TextStyleScope.Named, Patch.Paragraph.ContextualSpacing: true,
@@ -1662,7 +1690,9 @@ internal sealed class TextStyles : IDisposable
         : repairedWordNames?.GetValueOrDefault(DocxWriter.AsianStyleId(value.Id)) ?? value.DisplayName + WordStyleNames.AsianSuffix;
     public string WordContextualName(TextStyleDefinition? value) => value is null ? "Default" + WordStyleNames.ContextualSuffix
         : repairedWordNames?.GetValueOrDefault(DocxWriter.ContextualStyleId(value.Id)) ?? value.DisplayName + WordStyleNames.ContextualSuffix;
-    public bool HasContextualVariant(TextStyleDefinition value) => HasContextualSpacing && value.Key.Paragraph && value.Key.Scope == TextStyleScope.Named;
+    public bool HasContextualVariant(TextStyleDefinition value)
+        => HasContextualSpacing && value.Key.Paragraph && value.Key.Scope == TextStyleScope.Named
+            && !value.UsesIndependentAuthoredContextualSpacing;
 
     public void PrepareWordNames(IMemoryBudget budget)
     {

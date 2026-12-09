@@ -1354,6 +1354,76 @@ public sealed class DocumentKeepLinesTests
     private static string WithBothKeeps(string named)
         => named.Replace("fo:keep-with-next=\"auto\"", "fo:keep-with-next=\"always\"", StringComparison.Ordinal);
 
+    [Theory]
+    [InlineData("independent", true)]
+    [InlineData("automatic reset", false)]
+    [InlineData("next style", false)]
+    [InlineData("proportional parent", false)]
+    public async Task IsolatedContextualParagraphKeepsItsOwnIdentity(string scenario, bool usesAuthoredStyle)
+    {
+        const string body = """
+            <text:p text:style-name="Fixed">fixed owner</text:p>
+            <text:p text:style-name="Deep">inherits fixed height</text:p>
+            <text:p text:style-name="Context">first contextual</text:p>
+            <text:p text:style-name="Plain">noncontextual sibling</text:p>
+            <text:p text:style-name="Context">second contextual</text:p>
+            """;
+        const string reset = """
+            <style:style style:name="Reset" style:family="paragraph" style:parent-style-name="Context">
+              <style:paragraph-properties fo:margin-top="8pt" fo:margin-bottom="5pt" style:contextual-spacing="false"/>
+            </style:style>
+            """;
+        var usesReset = scenario == "automatic reset";
+        var next = scenario == "next style" ? " style:next-style-name=\"Context\"" : "";
+        var height = scenario == "proportional parent" ? "125%" : "36pt";
+        using var source = Package(body + (usesReset ? """<text:p text:style-name="Reset">automatic reset</text:p>""" : ""),
+            usesReset ? reset : "", Styles($"""
+            <style:style style:name="Base" style:family="paragraph"/>
+            <style:style style:name="Fixed" style:family="paragraph" style:parent-style-name="Base">
+              <style:paragraph-properties fo:keep-together="always" fo:margin-left="15pt" fo:margin-right="9pt"
+                fo:line-height="{height}" fo:text-indent="-5pt" style:auto-text-indent="false"/>
+            </style:style>
+            <style:style style:name="Bridge" style:family="paragraph" style:parent-style-name="Fixed"/>
+            <style:style style:name="Deep" style:family="paragraph" style:parent-style-name="Bridge"/>
+            <style:style style:name="Context" style:family="paragraph" style:parent-style-name="Deep">
+              <style:paragraph-properties fo:margin-top="5pt" fo:margin-bottom="7pt" style:contextual-spacing="true"
+                fo:margin-right="-18pt" fo:text-indent="-4pt" style:auto-text-indent="false" fo:line-height="100%"/>
+            </style:style>
+            <style:style style:name="Plain" style:family="paragraph" style:parent-style-name="Deep"{next}>
+              <style:paragraph-properties fo:margin-top="3pt" fo:margin-bottom="6pt" style:contextual-spacing="false"/>
+            </style:style>
+            """));
+        MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        using var zip = new ZipArchive(new MemoryStream(await ConvertBytes(source)));
+        var definitions = Read(zip, "word/styles.xml");
+        var document = Read(zip, "word/document.xml");
+        var context = Style(definitions, "Context");
+        var plain = Style(definitions, "Plain");
+        var contextId = Id(context);
+        var alias = definitions.Descendants(W + "style").SingleOrDefault(s => Id(s) == "C" + contextId);
+        Assert.Equal(usesAuthoredStyle, alias is null);
+        var nativeId = alias is null ? contextId : Id(alias);
+        Assert.Equal(nativeId, Value(Paragraph(document, "first contextual"), "pStyle"));
+        Assert.Equal(nativeId, Value(Paragraph(document, "second contextual"), "pStyle"));
+        Assert.Equal(Id(plain), Value(Paragraph(document, "noncontextual sibling"), "pStyle"));
+        Assert.Equal("1", Value(context, "contextualSpacing"));
+        Assert.Equal("0", Value(plain, "contextualSpacing"));
+        Assert.Equal("100", Before(context));
+        Assert.Equal("60", Before(plain));
+        Assert.Equal(Id(Style(definitions, "Deep")), (string?)context.Element(W + "basedOn")?.Attribute(W + "val"));
+        Assert.Equal(Id(Style(definitions, "Deep")), Value(Paragraph(document, "inherits fixed height"), "pStyle"));
+        if (usesReset)
+        {
+            var paragraph = Paragraph(document, "automatic reset");
+            Assert.NotEqual(nativeId, Value(paragraph, "pStyle"));
+            Assert.Equal("0", Value(paragraph, "contextualSpacing"));
+        }
+        if (scenario == "next style")
+        { Assert.Equal(nativeId, (string?)plain.Element(W + "next")?.Attribute(W + "val")); }
+
+        static string? Before(XElement style) => (string?)style.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "before");
+    }
+
     private static string Styles(string named) => "<office:styles>" + named + "</office:styles><office:master-styles/>";
     private static XElement Style(XDocument styles, string name) =>
         styles.Root!.Elements(W + "style").Single(s => (string?)s.Element(W + "name")?.Attribute(W + "val") == name);

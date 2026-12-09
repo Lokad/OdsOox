@@ -864,7 +864,9 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
         var directMarginParent = !contextual && namedWidowBody ? styles.NamedDirectMarginParent(definition) : null;
         var nativeDefinition = contextual ? styles.CommonParagraphStyle(definition) : directMarginParent ?? definition;
         var sharedContextualStyle = contextual && namedWidowBody && styles.UsesSharedWidowContextualSpacing(definition, nativeDefinition);
-        var useContextualAlias = contextual && !sharedContextualStyle && !styles.UsesAuthoredWidowContextualSpacing(definition);
+        var useContextualAlias = contextual && !sharedContextualStyle
+            && definition is not { UsesIndependentAuthoredContextualSpacing: true }
+            && !styles.UsesAuthoredWidowContextualSpacing(definition);
         var nativeStyle = useContextualAlias ? DocxWriter.ContextualStyleId(nativeDefinition?.Id) : nativeDefinition?.Id;
         var nativeFormat = nativeDefinition is null ? styles.Default : styles.ParagraphFormat(nativeDefinition);
         var nativeBase = nativeFormat.Paragraph;
