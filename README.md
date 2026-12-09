@@ -12,13 +12,13 @@ Conversion uses only .NET framework libraries. Office and LibreOffice support de
 
 ## Use the library
 
-[Build the package](#build-and-verify), then install from the local NuGet feed.
+[Build the package](#build-and-verify). Run this command in the project that will use the library.
 
 ```powershell
 dotnet add package Lokad.OdsOox --version 0.1.0-dev --source "<checkout>/artifacts/nuget"
 ```
 
-Pass your application's memory budget and diagnostic sink. [Host adapter contract](docs/memory.md#host-adapter-contract)
+Supply a memory budget and diagnostic sink when calling the converter. [Host adapter contract](docs/memory.md#host-adapter-contract)
 
 ```csharp
 using System.IO;
@@ -42,8 +42,7 @@ static async Task ConvertSpreadsheetAsync(
 ```
 
 For ODT, call `TextDocumentConverter.ConvertAsync` with `TextDocumentConversionOptions`.
-Start seekable streams at position zero and supply a separate, empty destination.
-Both streams stay open. Discard output after failure or cancellation.
+Start seekable streams at position zero. Use a separate, empty destination and discard it after failure or cancellation. Both streams stay open.
 [Stream contract and buffering](docs/memory.md#streams-and-outcomes)
 
 ### Loss handling

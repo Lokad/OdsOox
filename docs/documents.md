@@ -146,25 +146,28 @@ Competing names retain their roles.
 | Paragraphs | LTR/RTL, alignment, spacing, indents, mixed-script autospace, keeps, paired widow/orphan counts and tabs. |
 | Lengths | pt, in, cm, mm and pc, rounded to half-points or twips. |
 
-Underlines use RGB or font color. Automatic or bold single lines support solid, dot, dash,
-long dash, dot-dash, dot-dot-dash and wave. Double lines support solid/wave. Single solid
-can skip spaces. Other widths fall back to automatic. Fixed colors bind at use, and named
-patterns/weights survive color resets. Other combinations need permission.
+Underlines use RGB or font color and bind fixed colors at use. Automatic and
+bold single lines support solid, dot, dash, long dash, dot-dash, dot-dot-dash and
+wave. Single solid can skip spaces. Double lines support solid and wave. Other
+widths fall back to automatic. Named patterns and weights survive color resets.
+Other combinations require permission.
 
-Single or double solid strike uses automatic weight, continuous spacing and font color.
-It inherits into runs and labels. Other patterns, colors, widths, word-only lines and
-replacement glyphs need permission. Text and line count survive.
+Single or double solid strike inherits into runs and labels with automatic
+weight, continuous spacing and font color. Other patterns, colors, widths,
+word-only lines and replacement glyphs require permission. Text and line count
+survive.
 
-RGB paragraph borders support solid, dotted, dashed and double strokes and resets.
-Word rounds strokes to eighth-points and offsets to points. Insets above 31 pt,
-independent adjacent edges, different partial boxes and unbound vertical padding need
-permission. Paragraph, cell and page double borders support explicit inner/gap/outer
-widths and equal/thin/thick presets. Other components approximate equal widths, or
-generic width for pixels, with permission. Other strokes ignore components. Physical
-components also set paragraph insets.
+Paragraph borders support RGB solid, dotted, dashed and double strokes and
+resets. Word rounds strokes to eighth-points and offsets to points. Insets over
+31 pt, independent adjacent edges, different partial boxes and unbound vertical
+padding require permission. Paragraph, cell and page double borders accept
+explicit inner, gap and outer widths or equal/thin/thick presets. Physical
+components set paragraph insets. Other double widths approximate equal widths
+or generic width for pixels, with permission. Single strokes ignore components.
 
-Black unblurred lower-right shadows need both offsets to match all four single strokes.
-Other shadows are omitted with permission. Unsupported editor widths keep their stored size with permission.
+Black unblurred lower-right shadows require both offsets to match all four
+single strokes. Other shadows are omitted with permission. Unsupported editor
+widths retain their stored size with permission.
 
 ### Text flow
 
@@ -332,11 +335,12 @@ Breaks, whitespace, formatting and hidden marks stay editable.
 
 ### Lists
 
-Nine levels keep starts, restarts, headers, multi-paragraph items, implicit ancestors
-and explicit continuation across gaps. The first direct paragraph advances numbering.
-Named and automatic scopes keep inheritance and local font aliases. Active levels above
-nine and counter overflow fail. Extra definitions and names over 253 UTF-16 units need
-permission. Shortening preserves bindings, counters, commas and character boundaries.
+Nine levels retain starts, restarts, headers, multi-paragraph items, implicit
+ancestors and explicit continuations across gaps. The first direct paragraph
+advances numbering. Named and automatic scopes retain inheritance and local
+font aliases. Active levels above nine and counter overflow fail. Extra
+definitions and names over 253 UTF-16 units require permission. Shortening
+preserves bindings, counters, commas and character boundaries.
 
 Decimals, repeated Latin letters (a…z, aa, bb…), Roman numerals, suppressed labels
 and Unicode bullets keep modern alignment, indents, margins, tabs, separators and
@@ -350,57 +354,64 @@ offsets with reserved label space need permission.
 | `number:num-list-format` | Literals and reordered or repeated placeholders. `style:num-list-format-name` overrides legacy affixes and display level. Declaring part wins. Suppressed counters and references above the current level contribute no number. Numeric bullet placeholders and literal percent-digit sequences need permission. |
 | `loext:num-list-format` | `%1%`–`%9%` replaces affixes. Suppression keeps inferred outer affixes and drops ancestor literals through the next percent sign. Missing levels warn and stay literal. Trailing suppressed references, conflicting names and inline bullet formats need permission. Named format or bullet wins. Word can drop repeated current-level placeholders. |
 
-Literals can replace missing ancestors while the current counter stays live. Word
-can truncate after 31 UTF-16 positions (one per placeholder), treat references
-above nine literally or drop line feeds. These cases and breakable bound labels
-(`UnbreakableNumberings=false`) need permission. Writer can wrap by default.
+Literals can replace missing ancestors and leave the current counter live.
+Word can truncate after 31 UTF-16 positions (one per placeholder), read
+references above nine literally or drop line feeds. These cases and
+`UnbreakableNumberings=false` require permission. Writer can wrap by default.
 
 Affixed and supplementary-plane bullets use constant templates. Sized embedded
-PNG/JPEG bullets stay editable with permission. Other images, synchronized letters
-(aa, ab, …), cross-level consecutive counters, item overrides, numbered paragraphs,
-bullet sizes other than 100% and percent affixes need permission. Item text survives.
+PNG/JPEG bullets stay editable with permission. Other images, synchronized
+letters (aa, ab, …), consecutive counters across levels, item overrides,
+numbered paragraphs, non-100% bullet sizes and percent affixes require
+permission. Item text survives.
 
 ### Headings
 
-Levels 1–9 share outline and heading-style counters. When Writer omits
-`UseOldNumbering` or sets it to `true`, missing ancestors display start minus one
-and first headings use start. Otherwise missing ancestors consume initial values. Higher headings
-reset lower levels. Suppression preserves counts. Restarts use the specified value
-or zero. Nested headings leave list counts intact.
+Levels 1–9 share outline and heading-style counters. With `UseOldNumbering`
+omitted or true, missing ancestors display start minus one and first headings
+use start. Otherwise missing ancestors consume initial values. Higher headings
+reset lower levels. Suppression preserves counts, restarts use the specified
+value or zero, and nested headings leave list counts intact.
 
 Defaults keep outline metadata while existing body paragraphs suppress inherited
-levels. Unused canonical Writer 26.8 Heading 10 may retain named formatting at
-body-text level with permission. Active or inherited use and headings above nine
-fail. Extra definitions need permission. Heading IDs, conditional styles and
+levels. With permission, unused canonical Writer 26.8 Heading 10 keeps its named
+formatting at body-text level. Active or inherited use and headings above nine
+fail. Extra definitions require permission. Heading IDs, conditional styles and
 broader heading references are outside the profile.
 
 ### Tables
 
-- **Structure.** Up to 63 columns, rectangular merges, unmerged repeats, nesting, paragraphs
-  and lists. Overlaps, out-of-grid merges, missing covered cells and vertical merges in repeats
-  fail. Missing trailing cells become empty. Duplicate XML IDs warn and use the first.
-- **Styles and layout.** Resolve parent, row, column and family styles. Local text wins. Names
-  become captions. Widths, weighted fixed columns, both alignment axes, indents, heights, splits,
-  contiguous leading headers, fills, padding and borders stay editable. Fixed/minimum heights
-  inherit separately. Optimal rows grow from minima. Heights max out at 31,680 twips and fixed
-  heights round to at least one.
-- **Named tabs and indents.** Fitting tabs stay live in left-aligned fixed-width body cells or
-  centered tables with multiple absolute columns that fit the body. Immediate children can keep
-  bold, italic or opaque color. Editable indents need top-level fixed-width tables, nonnegative
-  left and zero right insets. One column allows left/center. Multiple positive absolute columns
-  allow center, or left/right in single-column flow. Fallback, repeats, headers, merges,
-  explicit row heights and vertical center/bottom alignment keep direct formatting.
-- **Vertical text.** Direct `tb-rl` maps to editable `tbRlV` with permission in unmerged, unrepeated
-  top-aligned cells of fixed-height rows in left-aligned fixed-width body tables with multiple
-  absolute columns and collapsed borders. Geometry can differ. Other cases lose direction.
-  Writer can save `tbRl` instead, changing glyph orientation in Word.
-- **Borders.** The wider exact-decimal edge owns a collapsed pair before rounding. Excess precision
-  fails. Explicit sides override shorthand. Generic [double borders](#character-and-paragraph-formatting)
-  split into strokes/gap of 0.25–12 pt unless components are set. Word can draw competing partial
-  borders separately. Merge segments without an owner keep source borders with permission.
+- **Structure.** Up to 63 columns, rectangular merges, unmerged repeats, nesting,
+  paragraphs and lists. Overlaps, out-of-grid merges, missing covered cells and
+  vertical merges in repeats fail. Missing trailing cells become empty. Duplicate
+  XML IDs warn and use the first.
+- **Styles and layout.** Resolve parent, row, column and family styles. Local
+  text wins and names become captions. Editable layout includes widths, weighted
+  fixed columns, both alignment axes, indents, heights, splits, contiguous leading
+  headers, fills, padding and borders. Fixed and minimum heights inherit separately.
+  Optimal rows grow from minima. Heights max out at 31,680 twips and fixed heights
+  round to at least one.
+- **Named tabs and indents.** Fitting tabs stay live in fixed-width, left-aligned
+  body cells or centered tables with multiple absolute columns that fit the body.
+  Immediate children can keep bold, italic or opaque color. Editable indents
+  require top-level fixed-width tables, nonnegative left and zero right insets.
+  One column allows left or center alignment. Multiple positive absolute columns
+  allow center, or left/right in single-column flow. Fallback, repeats, headers,
+  merges, explicit row heights and vertical center/bottom alignment keep direct
+  formatting.
+- **Vertical text.** With permission, direct `tb-rl` maps to editable `tbRlV` in
+  unmerged, unrepeated, top-aligned cells with fixed row heights. The body table
+  must be left-aligned with fixed width, multiple absolute columns and collapsed
+  borders. Geometry can differ and Writer can save `tbRl`, changing glyph
+  orientation in Word. Other cases lose direction.
+- **Borders.** The wider exact-decimal edge owns a collapsed pair before rounding.
+  Excess precision fails. Explicit sides override shorthand. Generic
+  [double borders](#character-and-paragraph-formatting) use 0.25–12 pt strokes and
+  gaps unless components are set. Word can draw competing partial borders
+  separately. Ownerless merge segments keep source borders with permission.
 
-Separate borders, formulas and types, covered-cell content/styles, noncontiguous headers and
-weights without total width need permission.
+Separate borders, formulas and types, covered-cell content and styles,
+noncontiguous headers and weights without total width require permission.
 
 ## Pictures, pages and stories
 
@@ -547,19 +558,20 @@ padding, page/column controls, notes and variable updates need permission.
 
 ### Footnotes and endnotes
 
-Body notes keep live references, cross-story links, separate parts and custom marks.
-Repeats keep distinct IDs and bodies. Decimal footnotes start at one at the page bottom
-and can restart per page. Lower-Roman endnotes start at one at the end. LibreOffice
-`meta:generator` uses zero-based offsets. Other generators declare the first number.
-Custom marks leave counters unchanged.
+Body notes keep live references, cross-story links, separate parts and custom
+marks. Repeats keep distinct IDs and bodies. Decimal footnotes start at one at
+the page bottom and can restart per page. Lower-Roman endnotes start at one
+at the end. LibreOffice `meta:generator` uses zero-based offsets. Other
+generators declare the first number. Custom marks leave counters unchanged.
 
-Word uses continuous endnote flow. Active endnotes with `ContinuousEndnotes=false` and
-dormant nondefault Roman/decimal settings need permission. Writer can drop dormant settings
-before first insertion.
+Word uses continuous endnote flow. `ContinuousEndnotes=false` for active notes
+and dormant nondefault Roman/decimal settings require permission. Writer can
+drop dormant settings before first insertion.
 
-`text:citation-body-style-name` styles references, and `text:citation-style-name` styles marks.
-Qualified `text:default-style-name` selects Footnote Text or Endnote Text for new paragraphs.
-Existing Writer styles stay distinct. Conflicts use native insertion.
+`text:citation-body-style-name` styles references and `text:citation-style-name`
+styles marks. Qualified `text:default-style-name` selects Footnote Text or
+Endnote Text for new paragraphs. Existing Writer styles stay distinct.
+Conflicts use native insertion.
 
 | Editable note style | Requirements and limits |
 | --- | --- |
