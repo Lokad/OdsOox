@@ -96,6 +96,9 @@ public static class ContentExpectations
         else if (Path.GetExtension(packagePath) == ".docx")
         {
             var intent = expected.GetProperty("documents").GetProperty(fixture);
+            (string? Part, List<string> Errors)? mainRelationship = null;
+            XDocument? sharedDocument = null;
+            XDocument? tableDocument = null;
             var hasFeature = false;
             Feature("sourceInventory", value => PackageInventory.Check(packagePath, value));
             Feature("fontFaces", _ => FontExpectations.Check(packagePath, intent, true));
@@ -105,7 +108,7 @@ public static class ContentExpectations
             Feature("hyphenation", value => DocumentHyphenation.Check(packagePath, value));
             Feature("revisions", value => DocumentRevisionHistory.Check(packagePath, value));
             Feature("documentSettings", value => DocumentSettingExpectations.Check(packagePath, value));
-            Feature("collapsedBorders", value => CollapsedBorderExpectations.Check(packagePath, value));
+            Feature("collapsedBorders", value => CheckTable(value, CollapsedBorderExpectations.Check));
             Feature("gutterGeometry", value => PageGutterExpectations.Check(packagePath, value));
             Feature("languages", value => LanguageExpectations.Check(packagePath, value));
             Feature("runFormatting", value => RunFormattingExpectations.Check(packagePath, value));
@@ -119,7 +122,7 @@ public static class ContentExpectations
             Feature("footnoteSeparator", value => FootnoteSeparatorExpectations.Check(packagePath, value));
             Feature("fields", _ => FieldExpectations.Check(packagePath, intent));
             Feature("indexes", _ => IndexExpectations.Check(packagePath, intent));
-            Feature("tableCellFormatting", _ => TableCellExpectations.Check(packagePath, intent));
+            Feature("tableCellFormatting", _ => CheckTable(intent, TableCellExpectations.Check));
             Feature("variableFields", _ => VariableExpectations.Check(packagePath, intent));
             Feature("properties", _ => PropertyExpectations.Check(packagePath, intent));
             Feature("images", _ => DocumentPictures.Check(packagePath, intent));
@@ -133,7 +136,47 @@ public static class ContentExpectations
             Feature("themePalette", value => ThemePaletteExpectations.Check(packagePath, value));
             Feature("labels", value => DocumentNumbering.Labels(packagePath).SequenceEqual(value.EnumerateArray().Select(l => l.GetString()))
                 ? [] : ["Native list labels/counters/levels differ."]);
-            CheckDocument(intent, hasFeature);
+            if (MainPart(errors) is { } main)
+            {
+                // Keep the common reader's DTD prohibition at the original check boundary.
+                var document = sharedDocument is { DocumentType: null } ? sharedDocument : ReadXml(main);
+                CheckDocument(intent, hasFeature, main, document);
+            }
+
+            string? MainPart(List<string> destination)
+            {
+                if (mainRelationship is null)
+                {
+                    List<string> diagnostics = [];
+                    var part = DocumentPackage.RelatedPart(zip, "", "officeDocument", diagnostics, true);
+                    mainRelationship = (part, diagnostics);
+                }
+                var (related, diagnosticsForPart) = mainRelationship.Value;
+                // Each intent still reports the failed relationship at its original position.
+                destination.AddRange(diagnosticsForPart);
+                return related;
+            }
+
+            IReadOnlyList<string> CheckTable(JsonElement value,
+                Func<ZipArchive, string, XDocument, JsonElement, List<string>, IReadOnlyList<string>> check)
+            {
+                List<string> diagnostics = [];
+                if (MainPart(diagnostics) is not { } part) { return diagnostics; }
+                if (sharedDocument is null)
+                {
+                    using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException()).Open();
+                    sharedDocument = XDocument.Load(stream, LoadOptions.PreserveWhitespace);
+                    tableDocument = sharedDocument;
+                    if (TableReaderNeedsOwnWhitespace(sharedDocument))
+                    {
+                        // Only the text readers observe this whitespace difference.
+                        using var tableStream = (zip.GetEntry(part) ?? throw new InvalidDataException()).Open();
+                        tableDocument = XDocument.Load(tableStream);
+                    }
+                }
+                return check(zip, part, tableDocument ?? sharedDocument, value, diagnostics);
+            }
+
             void Feature(string name, Func<JsonElement, IReadOnlyList<string>> check)
             {
                 if (!intent.TryGetProperty(name, out var value)) { return; }
@@ -433,12 +476,9 @@ public static class ContentExpectations
             return (column, int.Parse(address[index..], CultureInfo.InvariantCulture));
         }
 
-        void CheckDocument(JsonElement intent, bool hasFeature)
+        void CheckDocument(JsonElement intent, bool hasFeature, string main, XDocument document)
         {
             XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-            var main = DocumentPackage.RelatedPart(zip, "", "officeDocument", errors, true);
-            if (main is null) { return; }
-            var document = ReadXml(main);
             if (intent.TryGetProperty("storedParagraphs", out var storedParagraphs))
             {
                 var actual = document.Descendants(w + "p").Select(p => string.Concat(p.Descendants()
@@ -595,6 +635,15 @@ public static class ContentExpectations
             using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
             return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
         }
+    }
+
+    private static bool TableReaderNeedsOwnWhitespace(XDocument document)
+    {
+        XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        return document.Descendants().Where(node => node.Name == w + "t" || node.Name == w + "instrText")
+            .SelectMany(node => node.DescendantNodes().OfType<XText>())
+            .Any(text => text is not XCData && text.Value.All(character => character is ' ' or '\t' or '\r' or '\n')
+                && text.Parent?.AncestorsAndSelf().Attributes(XNamespace.Xml + "space").FirstOrDefault()?.Value != "preserve");
     }
 
     private static IReadOnlyList<string> CheckFormulaBindings(ZipArchive zip, JsonElement intent)

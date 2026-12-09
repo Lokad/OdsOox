@@ -11,11 +11,16 @@ public static class TableCellExpectations
 {
     public static IReadOnlyList<string> Check(string path, JsonElement intent)
     {
-        XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
         var errors = new List<string>(); using var zip = ZipFile.OpenRead(path);
         var main = DocumentPackage.RelatedPart(zip, "", "officeDocument", errors, true); if (main is null) { return errors; }
-        var document = Read(main); var stylePart = DocumentPackage.RelatedPart(zip, main, "styles", errors, false);
-        var styles = stylePart is null ? new XDocument() : Read(stylePart); var runs = new NativeRunProperties(styles);
+        return Check(zip, main, Read(zip, main), intent, errors);
+    }
+
+    internal static IReadOnlyList<string> Check(ZipArchive zip, string main, XDocument document, JsonElement intent, List<string> errors)
+    {
+        XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        var stylePart = DocumentPackage.RelatedPart(zip, main, "styles", errors, false);
+        var styles = stylePart is null ? new XDocument() : Read(zip, stylePart); var runs = new NativeRunProperties(styles);
         Require(document.Descendants(w + "p").Select(DocumentText.Read).SequenceEqual(intent.GetProperty("paragraphs").EnumerateArray().Select(p => p.GetString())), "Live table-fixture paragraphs differ.");
         Require(!document.Descendants(w + "fldChar").Any() && !document.Descendants(w + "fldSimple").Any(), "Unexpected field behavior in table-fixture text.");
         var tables = document.Descendants(w + "tbl").ToArray(); Require(tables.Length == 1, "Table-format fixture table count differs."); if (tables.Length != 1) { return errors; }
@@ -46,8 +51,9 @@ public static class TableCellExpectations
         }
         return errors;
 
-        XDocument Read(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing live table-fixture part.")).Open(); return XDocument.Load(stream); }
         void Require(bool condition, string message) { if (!condition) { errors.Add(message); } }
         static bool Equal(string? left, string? right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
     }
+
+    private static XDocument Read(ZipArchive zip, string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing live table-fixture part.")).Open(); return XDocument.Load(stream); }
 }

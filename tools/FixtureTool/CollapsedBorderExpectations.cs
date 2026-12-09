@@ -22,8 +22,13 @@ public static class CollapsedBorderExpectations
     {
         var errors = new List<string>(); using var zip = ZipFile.OpenRead(path);
         var main = DocumentPackage.RelatedPart(zip, "", "officeDocument", errors, true); if (main is null) { return errors; }
-        var document = Read(main); var stylePart = DocumentPackage.RelatedPart(zip, main, "styles", errors, false);
-        var styles = stylePart is null ? new XDocument() : Read(stylePart);
+        return Check(zip, main, Read(zip, main), intent, errors);
+    }
+
+    internal static IReadOnlyList<string> Check(ZipArchive zip, string main, XDocument document, JsonElement intent, List<string> errors)
+    {
+        var stylePart = DocumentPackage.RelatedPart(zip, main, "styles", errors, false);
+        var styles = stylePart is null ? new XDocument() : Read(zip, stylePart);
         foreach (var spec in intent.EnumerateArray())
         {
             var caption = spec.GetProperty("caption").GetString();
@@ -128,7 +133,6 @@ public static class CollapsedBorderExpectations
         }
         return errors;
 
-        XDocument Read(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException()).Open(); return XDocument.Load(stream); }
         Border Winner(Border a, Border b)
         {
             if (a.Style == "nil" || b.Style == "nil") { return None; }
@@ -144,6 +148,8 @@ public static class CollapsedBorderExpectations
             return first > second ? a : b;
         }
     }
+
+    private static XDocument Read(ZipArchive zip, string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException()).Open(); return XDocument.Load(stream); }
 
     private static bool Matches(Border actual, JsonElement wanted)
     {
