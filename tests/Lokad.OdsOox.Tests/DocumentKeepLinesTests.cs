@@ -979,12 +979,12 @@ public sealed class DocumentKeepLinesTests
     public Task NamedWidowAndIndentOwnersKeepThreeIndependentBindings(
         string spacing, int trailing, int firstLine, bool plainIntermediate, bool mixedIntermediate)
         => AssertNamedWidowAndIndentOwners(spacing, trailing, firstLine, plainIntermediate, mixedIntermediate ? 10 : null,
-            ownerHasLeading: true, intermediateFirstLine: null, expectLiveIndents: null, localLine: "", localLineValue: null);
+            ownerHasLeading: true, intermediateFirstLine: null, expectLiveIndents: null, hasNamedDescendant: true, localLine: "", localLineValue: null);
 
     [Fact]
     public Task NamedWidowAndIndentOwnersKeepBothSidesWithoutARootIndent()
         => AssertNamedWidowAndIndentOwners("minimum", 9, -4, plainIntermediate: false, mixedLeading: 10, ownerHasLeading: false,
-            intermediateFirstLine: null, expectLiveIndents: null, localLine: "", localLineValue: null);
+            intermediateFirstLine: null, expectLiveIndents: null, hasNamedDescendant: true, localLine: "", localLineValue: null);
 
     [Theory]
     [InlineData(true, 5)]
@@ -994,7 +994,7 @@ public sealed class DocumentKeepLinesTests
     public Task NamedWidowOutdentRequiresAnIndentedFirstLine(
         bool ownerHasLeading, int firstLine)
         => AssertNamedWidowAndIndentOwners("minimum", 9, firstLine, plainIntermediate: false, mixedLeading: -6, ownerHasLeading,
-            intermediateFirstLine: null, expectLiveIndents: null, localLine: "", localLineValue: null);
+            intermediateFirstLine: null, expectLiveIndents: null, hasNamedDescendant: true, localLine: "", localLineValue: null);
 
     [Theory]
     [InlineData(true, "minimum", 12, 0, true)]
@@ -1006,7 +1006,7 @@ public sealed class DocumentKeepLinesTests
     public Task NamedWidowOutdentKeepsAZeroResetOfAPositiveParentFirstLine(
         bool ownerHasLeading, string spacing, int intermediateFirstLine, int firstLine, bool expectLiveIndents)
         => AssertNamedWidowAndIndentOwners(spacing, 9, firstLine, plainIntermediate: false, mixedLeading: -6,
-            ownerHasLeading, intermediateFirstLine, expectLiveIndents, localLine: "", localLineValue: null);
+            ownerHasLeading, intermediateFirstLine, expectLiveIndents, hasNamedDescendant: true, localLine: "", localLineValue: null);
 
     [Theory]
     [InlineData(true, "minimum", 36, true)]
@@ -1014,7 +1014,7 @@ public sealed class DocumentKeepLinesTests
     [InlineData(true, "minimum", 28, false)]
     public Task NamedWidowOutdentKeepsADistinctLocalMinimum(bool ownerHasLeading, string rule, int points, bool live)
         => AssertNamedWidowAndIndentOwners("minimum", 9, 5, plainIntermediate: false, mixedLeading: -6,
-            ownerHasLeading, intermediateFirstLine: null, expectLiveIndents: live,
+            ownerHasLeading, intermediateFirstLine: null, expectLiveIndents: live, hasNamedDescendant: true,
             localLine: rule == "minimum" ? $"""style:line-height-at-least="{points}pt" """ : $"""fo:line-height="{points}pt" """,
             localLineValue: points * 20);
 
@@ -1024,12 +1024,24 @@ public sealed class DocumentKeepLinesTests
     [InlineData(true, 28, false)]
     public Task NamedWidowOutdentKeepsADistinctLocalFixedHeight(bool ownerHasLeading, int points, bool live)
         => AssertNamedWidowAndIndentOwners("minimum", 9, 5, plainIntermediate: false, mixedLeading: -6,
-            ownerHasLeading, intermediateFirstLine: null, expectLiveIndents: live,
+            ownerHasLeading, intermediateFirstLine: null, expectLiveIndents: live, hasNamedDescendant: true,
+            localLine: $"""fo:line-height="{points}pt" """, localLineValue: points * 20);
+
+    [Theory]
+    [InlineData(true, -5, 36, false, true)]
+    [InlineData(false, -5, 36, false, true)]
+    [InlineData(true, -5, 28, false, false)]
+    [InlineData(true, -16, 36, false, false)]
+    [InlineData(true, -5, 36, true, false)]
+    public Task NamedWidowHangingIndentKeepsADistinctLocalFixedHeight(
+        bool ownerHasLeading, int firstLine, int points, bool hasNamedDescendant, bool live)
+        => AssertNamedWidowAndIndentOwners("minimum", 9, firstLine, plainIntermediate: false, mixedLeading: 15,
+            ownerHasLeading, intermediateFirstLine: null, expectLiveIndents: live, hasNamedDescendant,
             localLine: $"""fo:line-height="{points}pt" """, localLineValue: points * 20);
 
     private static async Task AssertNamedWidowAndIndentOwners(string spacing, int trailing, int firstLine,
         bool plainIntermediate, int? mixedLeading, bool ownerHasLeading, int? intermediateFirstLine, bool? expectLiveIndents,
-        string localLine, int? localLineValue)
+        bool hasNamedDescendant, string localLine, int? localLineValue)
     {
         var ownerLeading = ownerHasLeading ? """fo:margin-left="12pt" """ : "";
         var line = spacing == "minimum"
@@ -1043,6 +1055,7 @@ public sealed class DocumentKeepLinesTests
         var intermediate = plainIntermediate
             ? """<style:style style:name="Intermediate" style:family="paragraph" style:parent-style-name="Trailing"/>""" : "";
         var parent = plainIntermediate ? "Intermediate" : "Trailing";
+        var ratioParent = hasNamedDescendant ? "Used" : parent;
         using var source = Package("""
             <text:p text:style-name="Used">first</text:p>
             <text:p text:style-name="Deep">inherits</text:p>
@@ -1059,7 +1072,7 @@ public sealed class DocumentKeepLinesTests
             <style:style style:name="Used" style:family="paragraph" style:parent-style-name="{parent}">
               <style:paragraph-properties fo:keep-together="always" fo:text-indent="{firstLine}pt" style:auto-text-indent="false" {localLine}/>
             </style:style>
-            <style:style style:name="Deep" style:family="paragraph" style:parent-style-name="Used">
+            <style:style style:name="Deep" style:family="paragraph" style:parent-style-name="{ratioParent}">
               <style:paragraph-properties fo:line-height="80%"/>
             </style:style>
             """));

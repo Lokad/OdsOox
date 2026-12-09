@@ -325,6 +325,7 @@ internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, stri
     public bool IsUsedByNonemptyNamedBodyParagraph { get; set; }
     public TextStyleDefinition? NearestFormattedNamedParagraph { get; set; }
     public TextStyleDefinition? ObservedWidowControlOwner { get; set; }
+    public bool HasDerivedParagraphStyle { get; set; }
     public bool RequiresContextualParagraphAlias { get; set; }
     public bool HasShareableContextualSibling { get; set; }
     public bool HasContextualResetSibling { get; set; }
@@ -861,7 +862,7 @@ internal sealed class TextStyles : IDisposable
             }
             || (owner != parent && !hasSignedLeading && (intermediateLeading ?? layout.Left) is not > 0)
             || intermediateLeading is not null && line.Rule != WordLineSpacingRule.AtLeast
-            || !UsesQualifiedChildIndents(child.Patch, intermediateLeading ?? layout.Left, inheritsTrailing, hasSignedLeading, line)
+            || !UsesQualifiedChildIndents(child, layout.Left, intermediateLeading, inheritsTrailing, hasSignedLeading, line)
             || !(line.Rule == WordLineSpacingRule.Exact
                 || (line is { Rule: WordLineSpacingRule.Auto, RoundedPercent: > 100 } or { Rule: WordLineSpacingRule.AtLeast })
                     && (inheritsTrailing || child.Patch.Paragraph.Right is not (null or 0)))
@@ -902,10 +903,12 @@ internal sealed class TextStyles : IDisposable
             };
         }
 
-        static bool UsesQualifiedChildIndents(WordStyleFormat patch, int? ownerLeft, bool inheritsTrailing,
-            bool hasSignedLeading, WordLineSpacing ownerLine)
+        static bool UsesQualifiedChildIndents(TextStyleDefinition child, int? inheritedLeft, int? intermediateLeading,
+            bool inheritsTrailing, bool hasSignedLeading, WordLineSpacing ownerLine)
         {
+            var patch = child.Patch;
             var local = patch.Paragraph;
+            var ownerLeft = intermediateLeading ?? inheritedLeft;
             var hasTrailing = inheritsTrailing || local.Right is not (null or 0);
             var inheritsLeading = (ownerLeft > 0 || hasSignedLeading) && local.Left is null && hasTrailing;
             var ownsFixedFirstLine = local is { FirstLine: { } first, AutomaticFirstLineIndent: false }
@@ -913,11 +916,13 @@ internal sealed class TextStyles : IDisposable
                 && (first >= 0 ? inheritsLeading : (local.Left ?? ownerLeft) is > 0 and { } left && first >= -left);
             var hasContextualMargins = ownerLeft > 0 && inheritsLeading
                 && local is { Before: >= 0, After: >= 0, ContextualSpacing: not null };
-            var ownsLocalHeight = hasSignedLeading && inheritsTrailing && local.FirstLine > 0
-                && ownerLine.Rule == WordLineSpacingRule.AtLeast
-                && local.LineSpacing is { Rule: WordLineSpacingRule.AtLeast or WordLineSpacingRule.Exact,
-                    Value: > 0, HasCompetingLeading: false } height
-                && height.Value != ownerLine.Value;
+            var ownsLocalHeight = inheritsTrailing && ownerLine.Rule == WordLineSpacingRule.AtLeast
+                && local.LineSpacing is { Value: > 0, HasCompetingLeading: false } height
+                && height.Value != ownerLine.Value
+                && (hasSignedLeading && local.FirstLine > 0
+                    && height.Rule is WordLineSpacingRule.AtLeast or WordLineSpacingRule.Exact
+                    || intermediateLeading is > 0 && ownsFixedFirstLine && local.FirstLine < 0
+                        && height.Rule == WordLineSpacingRule.Exact && !child.HasDerivedParagraphStyle);
             return (ownerLeft is null || inheritsLeading)
                 && local.Right != 0 && patch == WordStyleFormat.Empty with
             {
@@ -1872,6 +1877,8 @@ internal sealed class TextStyles : IDisposable
         {
             var item = path[index];
             var patch = item.Patch;
+            if (item.Key.Paragraph && FindNamed(true, item.Parent) is { } paragraphParent)
+            { paragraphParent.HasDerivedParagraphStyle = true; }
             if (item.Key is { Paragraph: true, Scope: TextStyleScope.Named })
             {
                 item.NearestFormattedNamedParagraph = patch == WordStyleFormat.Empty && !item.FontAliases.Any
