@@ -3,23 +3,11 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, IReadOnlyList<int> gridColors, ConversionContext context)
+internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, ConversionContext context)
 {
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private const string MarkupCompatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
     private const string ExtendedNumberFormat = "http://schemas.microsoft.com/office/spreadsheetml/2015/02/main";
-    private static ReadOnlySpan<int> DefaultPalette =>
-    [
-        0x000000, 0xFFFFFF, 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0xFF00FF, 0x00FFFF,
-        0x000000, 0xFFFFFF, 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0xFF00FF, 0x00FFFF,
-        0x800000, 0x008000, 0x000080, 0x808000, 0x800080, 0x008080, 0xC0C0C0, 0x808080,
-        0x9999FF, 0x993366, 0xFFFFCC, 0xCCFFFF, 0x660066, 0xFF8080, 0x0066CC, 0xCCCCFF,
-        0x000080, 0xFF00FF, 0xFFFF00, 0x00FFFF, 0x800080, 0x800000, 0x008080, 0x0000FF,
-        0x00CCFF, 0xCCFFFF, 0xCCFFCC, 0xFFFF99, 0x99CCFF, 0xFF99CC, 0xCC99FF, 0xFFCC99,
-        0x3366FF, 0x33CCCC, 0x99CC00, 0xFFCC00, 0xFF9900, 0xFF6600, 0x666699, 0x969696,
-        0x003366, 0x339966, 0x003300, 0x333300, 0x993300, 0x993366, 0x333399, 0x333333
-    ];
-
     public async Task WriteAsync(XmlWriter writer)
     {
         await writer.WriteStartElementAsync(null, "styleSheet", Main).ConfigureAwait(false);
@@ -66,20 +54,19 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, IReadOnlyList<in
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
-        await StartTable("borders", styles.Borders.Count).ConfigureAwait(false);
-        foreach (var border in styles.Borders)
+        // A qualified indexed bottom has one complete border shape per palette color.
+        // Appending native variants leaves all earlier literal border IDs intact.
+        var indexedBorders = new Dictionary<(int Border, int Index), int>();
+        foreach (var format in styles.Formats)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            await writer.WriteStartElementAsync(null, "border", Main).ConfigureAwait(false);
-            if (border.DiagonalUp) { await Attribute(writer, "diagonalUp", "1").ConfigureAwait(false); }
-            if (border.DiagonalDown) { await Attribute(writer, "diagonalDown", "1").ConfigureAwait(false); }
-            await Side("left", border.Left).ConfigureAwait(false);
-            await Side("right", border.Right).ConfigureAwait(false);
-            await Side("top", border.Top).ConfigureAwait(false);
-            await Side("bottom", border.Bottom).ConfigureAwait(false);
-            await Side("diagonal", border.Diagonal).ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
+            if (format.IndexedBottom is { } index)
+            { indexedBorders.TryAdd((format.Border, index), styles.Borders.Count + indexedBorders.Count); }
         }
+        await StartTable("borders", styles.Borders.Count + indexedBorders.Count).ConfigureAwait(false);
+        foreach (var border in styles.Borders) { await Border(border, null).ConfigureAwait(false); }
+        foreach (var (border, index) in indexedBorders.Keys)
+        { await Border(styles.Borders[border], index).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await StartTable("cellStyleXfs", styles.NamedStyles.Count).ConfigureAwait(false);
         foreach (var style in styles.NamedStyles)
@@ -113,15 +100,15 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, IReadOnlyList<in
             { context.CancellationToken.ThrowIfCancellationRequested(); await Differential(format).ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
-        if (gridColors.Count != 0)
+        if (styles.IndexedColors.ShouldWrite)
         {
             await writer.WriteStartElementAsync(null, "colors", Main).ConfigureAwait(false);
             await writer.WriteStartElementAsync(null, "indexedColors", Main).ConfigureAwait(false);
-            for (var index = 0; index < 64; index++)
+            for (var index = 0; index < XlsxIndexedColors.Count; index++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 await writer.WriteStartElementAsync(null, "rgbColor", Main).ConfigureAwait(false);
-                var rgb = index < gridColors.Count ? gridColors[index] : DefaultPalette[index];
+                var rgb = styles.IndexedColors[index];
                 // Indexed colors use a zero high byte, independently of direct cell ARGB colors.
                 await Attribute(writer, "rgb", "00" + rgb.ToString("X6", CultureInfo.InvariantCulture)).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -146,11 +133,31 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, IReadOnlyList<in
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
 
-        async Task Side(string name, BorderSide side)
+        async Task Border(BorderSpec border, int? bottomIndex)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            await writer.WriteStartElementAsync(null, "border", Main).ConfigureAwait(false);
+            if (border.DiagonalUp) { await Attribute(writer, "diagonalUp", "1").ConfigureAwait(false); }
+            if (border.DiagonalDown) { await Attribute(writer, "diagonalDown", "1").ConfigureAwait(false); }
+            await Side("left", border.Left, null).ConfigureAwait(false);
+            await Side("right", border.Right, null).ConfigureAwait(false);
+            await Side("top", border.Top, null).ConfigureAwait(false);
+            await Side("bottom", border.Bottom, bottomIndex).ConfigureAwait(false);
+            await Side("diagonal", border.Diagonal, null).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+
+        async Task Side(string name, BorderSide side, int? paletteIndex)
         {
             await writer.WriteStartElementAsync(null, name, Main).ConfigureAwait(false);
             if (side.Style != "none") { await Attribute(writer, "style", side.Style).ConfigureAwait(false); }
-            if (side.Color is { } color) { await Color(writer, "color", color).ConfigureAwait(false); }
+            if (paletteIndex is { } index)
+            {
+                await writer.WriteStartElementAsync(null, "color", Main).ConfigureAwait(false);
+                await Attribute(writer, "indexed", Invariant(index)).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            else if (side.Color is { } color) { await Color(writer, "color", color).ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
 
@@ -231,7 +238,8 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, IReadOnlyList<in
             await Attribute(writer, "numFmtId", Invariant(format.NumberFormat?.Id ?? 0)).ConfigureAwait(false);
             await Attribute(writer, "fontId", Invariant(format.Font)).ConfigureAwait(false);
             await Attribute(writer, "fillId", Invariant(format.Fill)).ConfigureAwait(false);
-            await Attribute(writer, "borderId", Invariant(format.Border)).ConfigureAwait(false);
+            var border = format.IndexedBottom is { } index ? indexedBorders[(format.Border, index)] : format.Border;
+            await Attribute(writer, "borderId", Invariant(border)).ConfigureAwait(false);
             if (cell)
             {
                 var inheritNormalFont = format.InheritNormalFont && format.Font == styles.Formats[0].Font;

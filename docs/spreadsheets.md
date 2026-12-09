@@ -245,24 +245,31 @@ those two formats.
 
 With permission, literal numbers can follow a complete Western-only owner with
 a supported two-decimal picture and either opaque fill or colored thin top,
-bottom or horizontal-pair borders. Other edges must be clear. At least one direct automatic child keeps a distinct
-qualified local picture, fill or border. If a local whole border retains the same
-active edges, at least one edge color must differ. A distinct picture can combine
-with either appearance.
+bottom or horizontal-pair borders. Other edges must be clear. At least one direct
+automatic child keeps a qualified local picture, fill or border. A distinct
+picture can combine with either appearance.
 
 | Named border or fill | Additional local edits |
 | --- | --- |
 | Thin top | Add a colored thin bottom with a distinct thin top. |
-| Thin bottom | Change the bottom with other edges explicitly clear. |
+| Thin bottom | Change the bottom with other edges explicitly clear. An initially equal local bottom can stay independent through an indexed color. |
 | Thin horizontal pair | A distinct pair can add a colored thin right edge, thin left edge or both thin sides. A left-only addition keeps the right edge clear in XLSX. Calc can display a subsequently added named right edge after ODS save/reopen. |
 | Thin top, bottom or horizontal pair | Local opaque fill keeps named font and border editable. |
 | Opaque fill | Full local thin box. Calc follows the named fill on first XLSX open and can fix it as direct paint on resave. |
 
-Partial/clear local borders, identical whole borders, equal/clear fills, equal
-pictures and named descendants fall outside this scope, including edits that make
-the values wholly equal. Excel can merge a wholly equal direct border into its
-named owner. Named picture/fill edits follow through Excel reopen and can become
-direct formatting on Calc XLSX save. Thin border colors stay live after resave.
+An initially equal thin bottom reuses an exact workbook palette color when
+available. When the last legacy swatch is unused, the workbook can set it to the
+authored border color, with a diagnostic for the palette change. Authored grid
+colors retain their palette positions. With no available color,
+the cell keeps resolved formatting. A Calc save before a named edit can turn the
+indexed color into literal RGB. Excel can then merge the direct border into its
+named owner.
+
+Partial/clear local borders, equal top-only borders or horizontal pairs, equal/clear
+fills, equal pictures and named descendants fall outside this scope. The
+indexed-bottom profile covers colors that start equal. Named picture/fill edits
+follow through Excel reopen and can become direct formatting
+on Calc XLSX save. Thin border colors stay live through the qualified named edits.
 Changes to line class, width or other edges are outside the profile.
 
 Roman, swiss, modern, script and decorative hints share matching scoped faces.

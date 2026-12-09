@@ -1738,7 +1738,36 @@ public sealed class SpreadsheetStyleTests
     [InlineData("none", false)]
     public Task CalcNamedBottomBorderKeepsDistinctCompleteLocalBottom(string localBottom, bool live) =>
         AssertNamedBorderAndPicture("none", "none", "0.74pt solid #8e4b31", localBottom,
-            ("none", "none"), ("none", "none"), "Grouped", live);
+            ("none", "none"), ("none", "none"), "Grouped", live,
+            localBottom == "0.74pt solid #8e4b31" ? new(null, false, Enumerable.Range(0x110000, 64).ToArray(), false, false) : null);
+
+    [Theory]
+    [InlineData("337399", "no-grid", 63, true, true)]
+    [InlineData("337399", "other-grid", 63, true, false)]
+    [InlineData("FF0000", "no-grid", 2, false, false)]
+    [InlineData("337399", "matching-grid", 0, false, false)]
+    [InlineData("337399", "full-grid", null, false, false)]
+    [InlineData("337399", "full-matching-grid", 63, false, false)]
+    [InlineData("337399", "nonorthogonal", null, false, false)]
+    public Task CalcEqualBottomBorderUsesOnlyAnAvailablePaletteEntry(
+        string rgb, string scope, int? slot, bool reservesSwatch, bool competingOwner)
+    {
+        IReadOnlyList<int> gridColors = scope switch
+        {
+            "matching-grid" => [0x337399],
+            "other-grid" => [0x112233],
+            "full-grid" => Enumerable.Range(0x110000, 64).ToArray(),
+            "full-matching-grid" => [.. Enumerable.Range(0x110000, 63), 0x337399],
+            _ => []
+        };
+        var border = "0.74pt solid #" + rgb;
+        return AssertNamedBorderAndPicture("none", "none", border, border, ("none", "none"),
+            ("none", "none"), "Grouped", slot is not null,
+            new(slot, reservesSwatch, gridColors, competingOwner, scope == "nonorthogonal"));
+    }
+
+    private sealed record IndexedBottomCase(int? Slot, bool ReservesSwatch, IReadOnlyList<int> GridColors,
+        bool CompetingOwner, bool Nonorthogonal);
 
     private static Task AssertNamedBorderAndPicture(
         string childTop, string ownerBottom, string? childBottom, (string Left, string Right) ownerSides,
@@ -1746,11 +1775,41 @@ public sealed class SpreadsheetStyleTests
         AssertNamedBorderAndPicture("0.74pt solid #337399", childTop, ownerBottom, childBottom,
             ownerSides, childSides, localPicture, live);
 
-    private static async Task AssertNamedBorderAndPicture(
+    private static Task AssertNamedBorderAndPicture(
         string ownerTop, string childBorder, string ownerBottom, string? childBottom, (string Left, string Right) ownerSides,
         (string Left, string Right) childSides, string localPicture, bool live)
+        => AssertNamedBorderAndPicture(ownerTop, childBorder, ownerBottom, childBottom, ownerSides, childSides,
+            localPicture, live, null);
+
+    private static async Task AssertNamedBorderAndPicture(
+        string ownerTop, string childBorder, string ownerBottom, string? childBottom, (string Left, string Right) ownerSides,
+        (string Left, string Right) childSides, string localPicture, bool live, IndexedBottomCase? indexed)
     {
         var localBottom = childBottom is null ? string.Empty : $" fo:border-bottom=\"{childBottom}\"";
+        var extraPaint = indexed?.Nonorthogonal == true ? " fo:background-color=\"#9cc2e5\"" : string.Empty;
+        var competingOwner = indexed?.CompetingOwner == true ? """
+            <number:number-style style:name="LiteralColor">
+              <number:text>[Color56]</number:text>
+              <number:number number:decimal-places="0" number:min-integer-digits="1"/>
+            </number:number-style>
+            <style:style style:name="LaterOwner" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="Fixed">
+              <style:table-cell-properties fo:border-top="none" fo:border-left="none" fo:border-right="none" fo:border-bottom="0.74pt solid #456789"/>
+              <style:text-properties fo:font-family="FreeSerif" fo:font-size="17pt" fo:font-weight="bold" fo:font-style="italic"/>
+            </style:style>
+            """ : string.Empty;
+        var competingStyle = indexed?.CompetingOwner == true ? """
+            <style:style style:name="LaterLocal" style:family="table-cell" style:parent-style-name="LaterOwner" style:data-style-name="Grouped">
+              <style:table-cell-properties fo:border-top="none" fo:border-left="none" fo:border-right="none" fo:border-bottom="0.74pt solid #456789"/>
+            </style:style>
+            <style:style style:name="LaterLiteral" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="LiteralColor"/>
+            """ : string.Empty;
+        var competingCells = indexed?.CompetingOwner == true ? """
+            <table:table-row>
+              <table:table-cell office:value-type="float" office:value="127.5" table:style-name="LaterOwner"/>
+              <table:table-cell office:value-type="float" office:value="127.5" table:style-name="LaterLocal"/>
+              <table:table-cell office:value-type="float" office:value="127.5" table:style-name="LaterLiteral"/>
+            </table:table-row>
+            """ : string.Empty;
         using var source = Package($$"""
             <office:styles>
               <style:style style:name="Default" style:family="table-cell"/>
@@ -1764,6 +1823,7 @@ public sealed class SpreadsheetStyleTests
                 <style:table-cell-properties fo:border-top="{{ownerTop}}" fo:border-left="{{ownerSides.Left}}" fo:border-right="{{ownerSides.Right}}" fo:border-bottom="{{ownerBottom}}"/>
                 <style:text-properties fo:font-family="FreeSerif" fo:font-size="17pt" fo:font-weight="bold" fo:font-style="italic"/>
               </style:style>
+              {{competingOwner}}
               <style:style style:name="PeerOwner" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="Fixed">
                 <style:text-properties fo:font-family="FreeSerif" fo:font-size="17pt" fo:font-weight="bold" fo:font-style="italic"/>
               </style:style>
@@ -1775,10 +1835,11 @@ public sealed class SpreadsheetStyleTests
               </style:style>
               <style:style style:name="LocalPicture" style:family="table-cell" style:parent-style-name="EdgeOwner" style:data-style-name="{{localPicture}}"/>
               <style:style style:name="Both" style:family="table-cell" style:parent-style-name="EdgeOwner" style:data-style-name="{{localPicture}}">
-                <style:table-cell-properties fo:border-top="{{childBorder}}" fo:border-left="{{childSides.Left}}" fo:border-right="{{childSides.Right}}"{{localBottom}}/>
+                <style:table-cell-properties fo:border-top="{{childBorder}}" fo:border-left="{{childSides.Left}}" fo:border-right="{{childSides.Right}}"{{localBottom}}{{extraPaint}}/>
               </style:style>
+              {{competingStyle}}
             </office:automatic-styles>
-            """, """
+            """, $$"""
             <table:table table:name="Paint">
               <table:table-row>
                 <table:table-cell office:value-type="float" office:value="127.5" table:style-name="EdgeOwner"/>
@@ -1789,15 +1850,31 @@ public sealed class SpreadsheetStyleTests
                 <table:table-cell office:value-type="string" table:style-name="EdgeOwner"><text:p>Text control</text:p></table:table-cell>
                 <table:table-cell office:value-type="float" office:value="127.5" table:style-name="PeerOwner"/>
               </table:table-row>
+              {{competingCells}}
             </table:table>
             """);
         MetadataTestPackages.WithMetadata(source, "<meta:generator>LibreOffice/26.8.2.2</meta:generator>");
+        if (indexed?.GridColors is { Count: > 0 } colorList)
+        {
+            var views = string.Concat(colorList.Select(color => "<c:config-item-map-entry>"
+                + DocumentSettingsTests.Item("GridColor", "int", color.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                + "</c:config-item-map-entry>"));
+            DocumentSettingsTests.AddSettings(source, DocumentSettingsTests.Group("view-settings",
+                "<c:config-item-map-indexed c:name=\"Views\">" + views + "</c:config-item-map-indexed>"));
+        }
         using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
         await SpreadsheetFormulaTests.Validate(output);
         var leftBoundary = live && childSides is (not "none", "none");
-        Assert.Equal(leftBoundary ? 3 : live ? 2 : 1, sink.Diagnostics.Count);
+        var indexedDiagnostics = indexed?.Slot is null ? 0 : indexed.ReservesSwatch ? 2 : 1;
+        Assert.Equal((leftBoundary ? 3 : live ? 2 : 1) + indexedDiagnostics, sink.Diagnostics.Count);
+        if (indexed?.Slot is not null)
+        {
+            var neutralSave = Assert.Single(sink.Diagnostics, d => d.Message.Contains("on an unedited save", StringComparison.Ordinal));
+            Assert.Equal("B1", neutralSave.Cell);
+            Assert.Equal(indexed.ReservesSwatch, sink.Diagnostics.Any(d => d.Message.Contains("unused legacy workbook color swatch", StringComparison.Ordinal)));
+        }
         if (live)
         {
             Assert.Contains("Calc saves it as a direct cell picture", sink.Diagnostics[0].Message);
@@ -1812,7 +1889,7 @@ public sealed class SpreadsheetStyleTests
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var styles = Read(zip, "xl/styles.xml");
         var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
-        var formats = cells.Select(cell => Format(styles, cell)).ToArray();
+        var formats = cells.Take(7).Select(cell => Format(styles, cell)).ToArray();
         Assert.Equal(live ? new[] { "0", "0", "0", "0", "1", "1", "0" } : new[] { "0", "1", "1", "1", "1", "1", "0" },
             formats.Select(f => (string?)f.Attribute("applyFont")));
         Assert.Equal(live ? new[] { "0", "1", "0", "1", "1", "1", "1" } : new[] { "1", "1", "1", "1", "1", "1", "1" },
@@ -1824,22 +1901,58 @@ public sealed class SpreadsheetStyleTests
         Assert.Equal(ownerTop == "none" ? null : "thin", (string?)top?.Attribute("style"));
         Assert.Equal(ownerTop == "none" ? null : "FF337399", (string?)top?.Element(Main + "color")?.Attribute("rgb"));
         var bottom = originalBorder.Element(Main + "bottom");
-        Assert.Equal(ownerBottom == "none" ? null : "FF8E4B31", (string?)bottom?.Element(Main + "color")?.Attribute("rgb"));
+        Assert.Equal(ownerBottom == "none" ? null : "FF" + ownerBottom[^6..].ToUpperInvariant(),
+            (string?)bottom?.Element(Main + "color")?.Attribute("rgb"));
         AssertSide(originalBorder, "left", ownerSides.Left);
         AssertSide(originalBorder, "right", ownerSides.Right);
         var localBorder = Indexed(styles, "borders", "border", formats[1], "borderId");
         AssertSide(localBorder, "left", childSides.Left);
         AssertSide(localBorder, "right", childSides.Right);
-        if (ownerBottom != "none")
+        if (indexed?.Slot is { } slot)
         {
-            var expectedBottom = childBottom switch
+            foreach (var format in new[] { formats[1], formats[3] })
             {
-                null => "FF8E4B31",
-                "none" => null,
-                "0.74pt solid #b58363" => "FFB58363",
-                _ => "FF8E4B31"
-            };
+                Assert.Equal((string?)formats[0].Attribute("xfId"), (string?)format.Attribute("xfId"));
+                Assert.NotEqual((string?)formats[0].Attribute("borderId"), (string?)format.Attribute("borderId"));
+                var edge = Indexed(styles, "borders", "border", format, "borderId").Element(Main + "bottom");
+                Assert.Equal(slot, (int?)edge?.Element(Main + "color")?.Attribute("indexed"));
+                Assert.Null(edge?.Element(Main + "color")?.Attribute("rgb"));
+            }
+            Assert.NotEqual((string?)formats[0].Attribute("numFmtId"), (string?)formats[3].Attribute("numFmtId"));
+        }
+        else if (ownerBottom != "none")
+        {
+            var expectedBottom = childBottom == "none" ? null : "FF" + (childBottom ?? ownerBottom)[^6..].ToUpperInvariant();
             Assert.Equal(expectedBottom, (string?)localBorder.Element(Main + "bottom")?.Element(Main + "color")?.Attribute("rgb"));
+        }
+        if (indexed is not null)
+        {
+            var palette = styles.Descendants(Main + "indexedColors").SingleOrDefault();
+            if (indexed.GridColors.Count == 0 && !indexed.ReservesSwatch) { Assert.Null(palette); }
+            else
+            {
+                var entries = Assert.IsType<XElement>(palette).Elements(Main + "rgbColor").ToArray();
+                Assert.Equal(64, entries.Length);
+                for (var i = 0; i < indexed.GridColors.Count; i++)
+                { Assert.Equal("00" + indexed.GridColors[i].ToString("X6"), (string?)entries[i].Attribute("rgb")); }
+                if (indexed.ReservesSwatch)
+                { Assert.Equal("00" + ownerBottom[^6..].ToUpperInvariant(), (string?)entries[63].Attribute("rgb")); }
+            }
+            if (indexed.CompetingOwner)
+            {
+                Assert.Equal(10, cells.Length);
+                foreach (var cell in cells.Skip(7).Take(2))
+                {
+                    var format = Format(styles, cell);
+                    Assert.Equal("1", (string?)format.Attribute("applyBorder"));
+                    var edge = Indexed(styles, "borders", "border", format, "borderId").Element(Main + "bottom");
+                    Assert.Equal("FF456789", (string?)edge?.Element(Main + "color")?.Attribute("rgb"));
+                }
+                var literalId = (string?)Format(styles, cells[9]).Attribute("numFmtId");
+                var literal = Assert.Single(styles.Descendants(Main + "numFmt"),
+                    entry => (string?)entry.Attribute("numFmtId") == literalId);
+                Assert.Contains("\"[Color56]\"", (string?)literal.Attribute("formatCode"));
+            }
         }
 
         Assert.Equal("127.5", cells[0].Element(Main + "v")?.Value);

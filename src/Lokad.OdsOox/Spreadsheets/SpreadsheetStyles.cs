@@ -21,6 +21,7 @@ internal sealed record CellFormat(int Font, int Fill, int Border, AlignmentSpec 
     public bool InheritNamedFill { get; init; }
     public bool InheritNamedBorder { get; init; }
     public bool InheritNamedPicture { get; init; }
+    public int? IndexedBottom { get; init; }
 }
 internal readonly record struct CellStyleReference(int Id);
 internal readonly record struct NamedCellStyle(string Name, int Format);
@@ -120,6 +121,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private readonly ConversionContext context;
     private readonly bool calcProducer;
     private Definition? calcDefaultFontOwner;
+    private XlsxIndexedColors? indexedColors;
     private Dictionary<string, DrawingLinearGradient?>? linearGradients;
     private string? noteOutlineDash;
     private bool sawOutlineDashDeclaration;
@@ -132,6 +134,8 @@ internal sealed class SpreadsheetStyles : IDisposable
     private bool reportedNamedPaintPictureInheritance;
     private bool reportedNamedFillInheritance;
     private bool reportedNamedLeftBorderBoundary;
+    private bool reportedEqualBottomInheritance;
+    private bool reportedEqualBottomSwatch;
     private bool reportedNamedNumberScriptFonts;
     private bool reportedPartialNamedNumberFont;
     private readonly IMemoryReservation reservation;
@@ -161,6 +165,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private int entries;
     private int capacity;
     private bool frozen;
+    public XlsxIndexedColors IndexedColors => indexedColors ?? throw new InvalidOperationException("Resolve styles before use.");
     public IReadOnlyList<FontSpec> Fonts => fonts.Values;
     public IReadOnlyList<string> Fills => fills.Values;
     public IReadOnlyList<BorderSpec> Borders => borders.Values;
@@ -377,10 +382,11 @@ internal sealed class SpreadsheetStyles : IDisposable
         if (family == StyleFamily.Graphic) { defaultHasActiveRasterColor = activeRasterColor; }
     }
 
-    public void Freeze()
+    public void Freeze(IReadOnlyList<int> gridColors)
     {
         if (frozen) { return; }
         frozen = true;
+        indexedColors = new(gridColors);
         Numbers.Freeze();
         Printing.Freeze();
         HasFixedRowHeights = Default(StyleFamily.Row).FixedRowHeight is not null;
@@ -452,7 +458,18 @@ internal sealed class SpreadsheetStyles : IDisposable
                 && IsNamedPaintChild(local, parent.Patch, ownerPaint))
             {
                 parent.HasIndependentPaintChild = true;
+                parent.HasEqualBottomChild |= ownerPaint == NamedPaint.OwnerBorder
+                    && QualifiedNamedBottomBorder(parent.Patch) && local.Bottom == parent.Patch.Bottom;
             }
+        }
+        foreach (var (key, owner) in definitions)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (!owner.HasEqualBottomChild || owner.HasAmbiguousPaintChild) { continue; }
+            if (Conditions.HasMaps(key) || owner.Patch.Bottom?.Color is not { } color)
+            { owner.HasAmbiguousPaintChild = true; continue; }
+            owner.EqualBottomIndex = IndexedColors.ReserveEqualBottom(color);
+            owner.HasAmbiguousPaintChild = owner.EqualBottomIndex is null;
         }
     }
 
@@ -479,7 +496,10 @@ internal sealed class SpreadsheetStyles : IDisposable
     {
         if (!HasLocalBorder(child)) { return false; }
         if (QualifiedNamedBottomBorder(owner))
-        { return !QualifiedNamedBottomBorder(child) || child.Bottom == owner.Bottom; }
+        {
+            return !QualifiedNamedBottomBorder(child)
+                || child.Bottom == owner.Bottom && !IsNamedPaintChild(child, owner, NamedPaint.OwnerBorder);
+        }
         if (!QualifiedNamedHorizontalBorders(child))
         {
             // The left-only addition uses a distinct local horizontal pair.
@@ -636,6 +656,7 @@ internal sealed class SpreadsheetStyles : IDisposable
             }
         }
         var namedPaint = NamedPaint.None;
+        int? equalBottomIndex = null;
         if (calcDefaultFontOwner is not null && conditional is null)
         {
             if (key.Scope == StyleScope.Named && definition.HasIndependentPaintChild
@@ -651,12 +672,14 @@ internal sealed class SpreadsheetStyles : IDisposable
                     namedPaint = NamedPaint.Qualified;
                     if (ownerPaint == NamedPaint.OwnerFill ? local.Fill is null : !HasLocalBorder(local)) { namedPaint |= ownerPaint; }
                     if (local.DataStyle is null) { namedPaint |= NamedPaint.OwnerPicture; }
+                    if (parent.EqualBottomIndex is { } index && QualifiedNamedBottomBorder(local)
+                        && local.Bottom == parent.Patch.Bottom) { equalBottomIndex = index; }
                     if (ownerPaint == NamedPaint.OwnerBorder && local.Left is { Style: "thin", Color: not null }
                         && local.Right == InitialBorder.Right) { namedPaint |= NamedPaint.LocalLeftBorder; }
                 }
             }
         }
-        id = new(bindings.Intern(new(declared, format, basis, conditional, namedNumberFont, namedPaint)));
+        id = new(bindings.Intern(new(declared, format, basis, conditional, namedNumberFont, namedPaint, equalBottomIndex)));
         Retain(0);
         cellIds.Add(key, id);
         return id;
@@ -714,11 +737,11 @@ internal sealed class SpreadsheetStyles : IDisposable
         if (binding.NamedBase is not { } basis) { return format; }
         if (binding.NamedPaint != NamedPaint.None && format == binding.Format && kind == CellKind.Number && !arithmeticFormula)
         {
-            var named = UseNamedFont(basis, format);
+            var inheritPicture = (binding.NamedPaint & NamedPaint.OwnerPicture) != 0;
+            var named = UseNamedFont(basis, format, inheritPicture ? null : binding.EqualBottomIndex);
             if (named != format)
             {
                 var inheritFill = (binding.NamedPaint & NamedPaint.OwnerFill) != 0;
-                var inheritPicture = (binding.NamedPaint & NamedPaint.OwnerPicture) != 0;
                 if (inheritFill && !reportedNamedFillInheritance)
                 {
                     context.Unsupported("The named cell fill follows the editable style in Excel, but Calc saves it as direct cell paint and later named fill edits do not update the cell.");
@@ -734,7 +757,23 @@ internal sealed class SpreadsheetStyles : IDisposable
                     context.Unsupported("The XLSX keeps the local right edge clear. Calc can display an added named right border after it saves and reopens the edited ODS.");
                     reportedNamedLeftBorderBoundary = true;
                 }
-                return InternFormat(formats.Values[named] with
+                var namedFormat = formats.Values[named];
+                if (binding.EqualBottomIndex is { } index)
+                {
+                    var colorAdded = IndexedColors.UseEqualBottom(index);
+                    if (colorAdded && !reportedEqualBottomSwatch)
+                    {
+                        context.Unsupported("The equal local bottom border uses an otherwise unused legacy workbook color swatch. XLSX changes that swatch to the authored border color.");
+                        reportedEqualBottomSwatch = true;
+                    }
+                    if (!reportedEqualBottomInheritance)
+                    {
+                        context.Unsupported("The equal local bottom border is editable independently when the XLSX first opens. Calc rewrites the indexed color on an unedited save, after which Excel can merge the local border into the named style.");
+                        reportedEqualBottomInheritance = true;
+                    }
+                    namedFormat = namedFormat with { IndexedBottom = index };
+                }
+                return InternFormat(namedFormat with
                 {
                     InheritNamedFill = inheritFill,
                     InheritNamedBorder = (binding.NamedPaint & NamedPaint.OwnerBorder) != 0,
@@ -895,14 +934,17 @@ internal sealed class SpreadsheetStyles : IDisposable
     private static bool CompleteFont(FontProfile font) => (font.Name is not null || font.Alias is not null)
         && font.Size is not null && font.Bold is not null && font.Italic is not null;
 
-    private int UseNamedFont(int basis, int format)
+    private int UseNamedFont(int basis, int format) => UseNamedFont(basis, format, null);
+
+    private int UseNamedFont(int basis, int format, int? indexedBottom)
     {
         var owner = formats.Values[namedStyles[basis].Format];
         var current = formats.Values[format];
         // A native style inherits its font as a unit, including color and decoration.
         return current.BaseStyle == basis && !owner.InheritNormalFont && current.Font == owner.Font
             && current.ScriptFonts == owner.ScriptFonts
-            ? InternFormat(current with { InheritNamedFont = true }) : format;
+            ? InternFormat(current with { InheritNamedFont = true, IndexedBottom = indexedBottom ?? current.IndexedBottom })
+            : format;
     }
 
     public StyleKey? ConditionalStyle(CellStyleReference? style) => style is { } value ? bindings.Values[value.Id].Conditional : null;
@@ -1388,6 +1430,8 @@ internal sealed class SpreadsheetStyles : IDisposable
         public bool Visiting { get; set; }
         public bool HasAmbiguousPaintChild { get; set; }
         public bool HasIndependentPaintChild { get; set; }
+        public bool HasEqualBottomChild { get; set; }
+        public int? EqualBottomIndex { get; set; }
     }
 
     private enum NamedNumberFont { None, Direct, Partial, LocalAppearance, LocalPicture, LocalScalarPicture, LocalBox, InheritedPicture, ColumnLocalPicture }
@@ -1396,7 +1440,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private enum NamedPaint { None = 0, Qualified = 1, OwnerFill = 2, OwnerPicture = 4, OwnerBorder = 8, LocalLeftBorder = 16 }
 
     private sealed record CellBinding(StylePatch Declared, int Format, int? NamedBase, StyleKey? Conditional,
-        NamedNumberFont NamedNumberFont, NamedPaint NamedPaint);
+        NamedNumberFont NamedNumberFont, NamedPaint NamedPaint, int? EqualBottomIndex);
 
     private sealed class StyleTable<T>(SpreadsheetStyles owner) where T : notnull
     {

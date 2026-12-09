@@ -66,7 +66,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 if (++spreadsheets != 1) { context.Invalid("The document must contain exactly one spreadsheet."); }
                 // All automatic graphic declarations have been read. The effective flags now belong to their styles.
                 styles.Decorations.Dispose();
-                styles.Freeze();
+                styles.Freeze(settings.GridColors);
                 // Excel recomputes fixed row heights on opening a sheet without a view.
                 if (styles.HasFixedRowHeights) { settings.RequireView(); }
                 await ReadSpreadsheetAsync(xml).ConfigureAwait(false);

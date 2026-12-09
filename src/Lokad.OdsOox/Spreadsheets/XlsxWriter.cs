@@ -775,7 +775,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
         }).ConfigureAwait(false);
-        await WritePartAsync("xl/styles.xml", new XlsxStyleWriter(styles, settings.GridColors, context).WriteAsync).ConfigureAwait(false);
+        await WritePartAsync("xl/styles.xml", new XlsxStyleWriter(styles, context).WriteAsync).ConfigureAwait(false);
         if (usesDynamicArrays)
         { await WritePartAsync("xl/metadata.xml", SpreadsheetValidations.WriteProjectionMetadataAsync).ConfigureAwait(false); }
         foreach (var part in properties.Parts)
