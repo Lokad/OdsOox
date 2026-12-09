@@ -1,6 +1,6 @@
 # Text-document conversion: ODT → DOCX
 
-Use `TextDocumentConverter.ConvertAsync` for ODT. Permission means using `AllowLossy`.
+Use `TextDocumentConverter.ConvertAsync` for ODT. “Needs permission” requires `AllowLossy`.
 [Usage](../README.md#use-the-library) · [Loss handling](../README.md#loss-handling) · [Package and stream contract](memory.md#streams-and-outcomes)
 
 [Settings](#document-settings) · [Text and styles](#text-styles-and-navigation) ·
@@ -17,11 +17,12 @@ Use `TextDocumentConverter.ConvertAsync` for ODT. Permission means using `AllowL
 
 | Setting | Mapping and limits |
 | --- | --- |
-| `InBrowseMode`, `ShowRedlineChanges`, `LoadReadonly` | Web/print view, revision visibility independent of recording/comments, and read-only recommendation. |
-| `ProtectForm`, `ProtectBookmarks`, `ProtectFields` | Form and section protection, with other sections editable. Disabling protected sections or enabling separate bookmark/field protection needs permission. |
-| `EmbedFonts`, `EmbedSystemFonts` | Independent preferences. `EmbedOnlyUsedFonts` must be false and `EmbedLatinScriptFonts`, `EmbedAsianScriptFonts` and `EmbedComplexScriptFonts` true. See the [font profile](#text-styles-and-navigation). |
-| `RsidRoot`, `Rsid`, view area | Root/session IDs and four signed 64-bit zeros. Zero IDs, sessions before root, Writer run/paragraph markers and nonzero/incomplete rectangles need permission. |
-| Labels, master documents, database | Ordinary editing with `IsLabelDocument=false` and inactive `SaveGlobalDocumentLinks`. Synchronized labels and enabled `text:global` need permission. Master packages fail. Database names/commands are empty and command type zero. `EmptyDbFieldHidesPara` needs display fields to take effect. Lossy output keeps caches and paragraphs. |
+| `InBrowseMode`, `ShowRedlineChanges`, `LoadReadonly` | Web/print view, markup visibility independent of recording/comments, read-only recommendation. |
+| `ProtectForm`, `ProtectBookmarks`, `ProtectFields` | Protect forms and selected sections. Disabling protected sections or enabling separate bookmark/field protection needs permission. |
+| `EmbedFonts`, `EmbedSystemFonts` | Independent preferences. `EmbedOnlyUsedFonts` must be false and `EmbedLatinScriptFonts`, `EmbedAsianScriptFonts` and `EmbedComplexScriptFonts` true. See [fonts](#text-styles-and-navigation). |
+| `RsidRoot`, `Rsid`, view area | Root/session IDs and four signed 64-bit zeros. Zero IDs, sessions before the root, Writer run/paragraph markers and nonzero or incomplete rectangles need permission. |
+| Labels and master documents | Ordinary editing with `IsLabelDocument=false` and inactive `SaveGlobalDocumentLinks`. Synchronized labels and enabled `text:global` need permission. Master packages fail. |
+| Database | Empty names and commands, command type zero. `EmptyDbFieldHidesPara` needs display fields. Lossy output keeps caches and paragraphs. |
 
 See [editor identity and save versions](properties.md#editor-save-settings).
 
@@ -29,22 +30,22 @@ See [editor identity and save versions](properties.md#editor-save-settings).
 
 | Setting | Mapping and limits |
 | --- | --- |
-| `AddExternalLeading`, `UnxForceZeroExtLeading` | `noLeading` inverts `AddExternalLeading`. Forced zero with active leading needs permission. |
-| `MsWordUlTrailSpace`, `MsWordCompTrailingBlanks` | Trailing-space underline and alignment. The second needs permission when false. |
-| `DoNotJustifyLinesWithManualBreak`, `JustifyLinesWithShrinking` | Suppress justification at manual breaks or use mode 15 shrinking. Conflicts preserve alignment with permission. |
-| `UseVariableWidthNBSP`, `IsKernAsianPunctuation`, `CharacterCompressionType`, `BalanceSpacesAndIdeographicSpaces` | Variable NBSP width needs permission. Punctuation kerning needs run kerning. Compression 0–2 selects none, punctuation, or punctuation and kana. Half/full-width balancing is native. Writer ignores the kerning and compression controls. |
-| `AddParaTableSpacing`, `HeaderSpacingBelowLastPara` | Sum adjacent margins or use the larger. The second flag adds leading above 100% to the final non-table header/footer's after-margin. Otherwise clear it. Direct spacing preserves named margins. Unresolved leading needs permission. |
-| `AddParaTableSpacingAtStart`, `AddParaSpacingToTableCells`, `AddParaLineSpacingToTableCells` | True at supported page, column and story starts or, for cell flags, cell bottoms. False needs permission. |
+| `AddExternalLeading`, `UnxForceZeroExtLeading` | `noLeading` inverts the first. Forced zero with active leading needs permission. |
+| `MsWordUlTrailSpace`, `MsWordCompTrailingBlanks` | Underline and align trailing spaces. The second needs permission when false. |
+| `DoNotJustifyLinesWithManualBreak`, `JustifyLinesWithShrinking` | Manual-break suppression or mode 15 shrinking. Conflicts preserve alignment with permission. |
+| `UseVariableWidthNBSP`, `IsKernAsianPunctuation`, `CharacterCompressionType`, `BalanceSpacesAndIdeographicSpaces` | Variable NBSP needs permission. Punctuation kerning needs run kerning. Compression 0–2 selects none, punctuation, or punctuation plus kana. Writer ignores kerning and compression controls. Half/full-width space balancing is native. |
+| `AddParaTableSpacing`, `HeaderSpacingBelowLastPara` | Sum adjacent margins or use the larger. The second adds leading above 100% to the final non-table header/footer after-margin or clears it. Unresolved leading needs permission. |
+| `AddParaTableSpacingAtStart`, `AddParaSpacingToTableCells`, `AddParaLineSpacingToTableCells` | True at supported page, column and story starts or cell bottoms. False needs permission. |
 | `UseFormerLineSpacing`, `PropLineSpacingShrinksFirstLine` | False/true uses native proportions. |
-| `IgnoreTabsAndBlanksForLineCalculation` | Inactive on uniform Latin lines or without affected whitespace. Breaks separate checks. Objects or opaque content need permission. Whitespace and formatting survive. |
-| `IgnoreHiddenCharsForLineCalculation` | True for ordinary mixed lines. Either value if hidden metrics fit visible or blank lines. Other metrics and fully hidden paragraphs need permission. |
-| `TabsRelativeToIndent`, `AlignTabStopPosition` | Legacy origin if no ODF default. Native center/right tabs need the second flag true. False needs permission. |
-| `IgnoreFirstLineIndentInNumbering` | True ignores numbered first-line offsets. Writer defaults to true if both this and `ConsiderTextWrapOnObjPos` are absent. |
+| `IgnoreTabsAndBlanksForLineCalculation` | Inactive on uniform Latin lines or without affected whitespace. Objects and opaque content need permission. |
+| `IgnoreHiddenCharsForLineCalculation` | True for ordinary mixed lines. Either value when hidden metrics fit visible or blank lines. Other metrics and fully hidden paragraphs need permission. |
+| `TabsRelativeToIndent`, `AlignTabStopPosition` | Legacy origin if no ODF default. Center/right tabs need the second flag true. False needs permission. |
+| `IgnoreFirstLineIndentInNumbering` | True ignores numbered first-line offsets. Defaults to true in Writer when both flags are absent (`ConsiderTextWrapOnObjPos` is the other). |
 | `ApplyParagraphMarkFormatToNumbering`, `DoNotResetParaAttrsForNumFont` | True/false let marks format labels. Conflicts with the first off or inherited decorations need permission. |
-| `ListLabelAlignmentIgnoresDirection` | False mirrors alignment. True or recognized older files omitting it keep physical alignment. Mixed directions use relative alignment with permission. |
-| `MinRowHeightInclBorder`, `AdjustTableLineHeightsToGridHeight` | The first is inactive on automatic rows. True uses fixed/minimum sizing with supported borders. Affected false rows or incompatible edges need permission. The second snaps heights to grid. |
-| `CollapseEmptyCellPara`, `TableRowKeep` | True collapses trailing empties after nested content and uses row keeps in ordinary body tables, respectively. False collapse, first-cell keep with row keeps off, nested tables, cell sections and secondary stories need permission. Paragraph keeps survive. |
-| `InvertBorderSpacing`, `DropCapPunctuation` | False/absent adds side borders, padding and shadows to paragraph indents. True keeps authored indents. Cell borders are independent. Active drop-cap punctuation needs permission. |
+| `ListLabelAlignmentIgnoresDirection` | False mirrors alignment. True or recognized older omissions keep physical alignment. Mixed directions need permission for relative alignment. |
+| `MinRowHeightInclBorder`, `AdjustTableLineHeightsToGridHeight` | The first is inactive on automatic rows. False needs permission if cell padding or borders affect a fixed/minimum height. True needs permission for incompatible adjacent borders. The second snaps heights to grid. |
+| `CollapseEmptyCellPara`, `TableRowKeep` | `CollapseEmptyCellPara=true` collapses trailing empties after nested content. `TableRowKeep=true` uses first-cell paragraph Keep With Next for qualified body row keeps. False collapse, first-cell Keep With Next with row keeps off, and unqualified row keeps in nested tables, cell sections or secondary stories need permission. Paragraph keeps survive. |
+| `InvertBorderSpacing`, `DropCapPunctuation` | False/absent adds side borders, padding and shadows to paragraph indents. True keeps authored indents. Active drop-cap punctuation needs permission. |
 | `UseOldPrinterMetrics`, `OutlineLevelYieldsNumbering` | Either Boolean. Writer ignores both in DOCX. |
 
 ### Printing and refresh
@@ -64,131 +65,94 @@ See [editor identity and save versions](properties.md#editor-save-settings).
 
 | Setting | Mapping and limits |
 | --- | --- |
-| Floating frames, `UseFormerObjectPositioning` | Legacy modes shift the origin. Mode 15 retains it. False uses modern spacing. Offset mismatches, negative mode 15 paragraph offsets, conflicts beside wrapped frames/tables and legacy positioning from paragraph tops/middles need permission. |
-| `ConsiderTextWrapOnObjPos`, `ForceTopAlignmentInCellWithFloatingAnchor` | Inactive inline or with unbounded wrap-through. With influence, mode 14 keeps confined paragraph-relative alignment in aligned body cells with square wrap, or wrap-through with the force flag. Influence off or wrap-through gives top-level tables flow-constrained placement. Outside overlaps, incompatible modes and mode 15 conflicts need permission. Cell alignment survives. |
-| `UseFormerTextWrapping` | Legacy floating wraps use native wrapping with permission. See [dynamic picture wrapping](#pictures). |
-| `MsWordCompMinLineHeightByFly`, `ClipAsCharacterAnchoredWriterFlyFrames`, `ClippedPictures` | Inline drawings use native height with permission. Element anchors win. Still images and inline pictures keep dimensions. Clipped inline frames keep widths with permission. Possible floating animations or placeholders need permission. |
-| `DoNotCaptureDrawObjsOnPage`, `DisableOffPagePositioning` | Capture inactive inline or page-anchored. Omission enables it with declared wrap influence or in LibreOffice files without configuration. Other Writer configurations default to unbounded placement. The second flag keeps free wrap-through body offsets. Capture after edits, constrained page positions, unconstrained character origins, unqualified stories and unbounded mode 15 cell anchors need permission. |
-| `BackgroundParaOverDrawings`, `SubtractFlysAnchoredAtFlys`, `PaintHellOverHeaderFooter` | True background shading uses Word paint order. False/absent over behind-text drawings needs permission. Cells receive table/row fills. Floating clipping, frames outside ordinary inline body content and behind-text drawings with active populated headers/footers need permission. |
-| `MathBaselineAlignment` | Inactive without formulas. With permission, linked and inline [equations](#equations) use Word alignment. |
+| `UseFormerObjectPositioning` | Legacy floating origins shift, mode 15 retains origin and false uses modern spacing. Offset conflicts, negative mode 15 offsets, conflicts at wrapped neighbors and legacy offsets from paragraph tops/middles need permission. |
+| `ConsiderTextWrapOnObjPos`, `ForceTopAlignmentInCellWithFloatingAnchor` | Inactive inline or with unbounded wrap-through. With influence, mode 14 retains confined alignment in body cells with square wrap, or wrap-through with the force flag. Influence off or wrap-through gives top-level tables flow-constrained placement. Overlaps and incompatible modes need permission. Cell alignment survives. |
+| `UseFormerTextWrapping` | Legacy floating wrapping needs permission for [native wrap](#pictures). |
+| `MsWordCompMinLineHeightByFly`, `ClipAsCharacterAnchoredWriterFlyFrames`, `ClippedPictures` | Native inline height, clipped frame widths, possible floating animations and placeholders need permission. Element anchors win. Still images and inline pictures keep dimensions. |
+| `DoNotCaptureDrawObjsOnPage`, `DisableOffPagePositioning` | Inline and page anchors are never captured. With no capture flag, wrap influence enables capture, as does a LibreOffice file without configuration. The second flag keeps free wrap-through body offsets. Capture after edits, constrained page positions, unconstrained character origins, other stories and unbounded mode 15 cell anchors need permission. |
+| `BackgroundParaOverDrawings`, `SubtractFlysAnchoredAtFlys`, `PaintHellOverHeaderFooter` | True shading uses Word paint order. False/absent over behind-text drawings needs permission. So do floating clipping, frames outside inline body text, and behind-text drawings with populated active headers/footers. |
+| `MathBaselineAlignment` | Inactive without formulas. With permission, [equations](#equations) use Word alignment. |
 
 ## Text, styles and navigation
 
 ### Inline text and annotations
 
-Paragraph order, empty paragraphs, Unicode and nested spans survive. XML whitespace collapses.
-Explicit spaces, tabs and breaks stay significant. `loext:marker-style-name` formats the mark
-independently. List-level formatting takes precedence. Numbered mark positions, unmatched bullet
-weight/posture and struck automatic list tabs need permission.
+XML whitespace collapses. Explicit spaces, tabs and breaks stay significant. Paragraph order,
+empties, Unicode and nested spans survive. Mark styles apply separately, subject to list-level
+formatting. Numbered mark positions, unmatched bullet weight/slant and struck automatic list
+tabs need permission.
 
 | Feature | Mapping and limits |
 | --- | --- |
-| Ruby | Styled, aligned guide above the base. With permission, below-base moves above, one Han character may retain right-side Bopomofo with different spacing, and tabs alongside characters can shift the guide. Characterless tabbed bases and unsupported links, fields, breaks or nested ruby lose it. |
-| Two-line text | Word mode 14+ groups adjacent runs without brackets or with matching `()`, `[]`, `<>` or `{}`. Unbound East Asian face uses Latin. Other brackets are omitted with permission. Word displays unbroken Latin words/digits on one reduced line. |
-| Kumimoji | Up to five leading Han, kana, Bopomofo or fullwidth Latin letters/digits at one size. Unmapped glyphs, markup or incompatible tracking/placement keep ordinary text with permission. |
-| Visibility | `text:display` keeps editable hidden, visible, `condition` with `text:condition="none"`, and resets. Fields and sections have separate controls. |
-| Case | `fo:font-variant` keeps normal/small caps. `fo:text-transform` keeps uppercase/reset for ordinary Latin, Greek, Cyrillic, Armenian and fullwidth letters, including Turkish dotted I. Sharp S, Georgian, ligatures and accented Greek in Greek runs fall outside the profile. Lowercase, capitalization, transforms with small caps and the 66% small-caps policy need permission. `SmallCapsPercentage66=false` uses Word's 80%. |
-| Emphasis | `style:text-emphasize` keeps Asian-only filled circles above/below, hollow circles and accents above, and resets. Other marks and mixed-script label emphasis need permission. Writer can drop added filled circles. |
-| Background | Text/paragraph RGB and transparent resets inherit independently of cell shading in body, headers, notes and labels. Images and `draw:fill` keep solid paint with permission. Writer can ignore a transparent automatic child reset over a colored parent. |
-| Opacity | `loext:opacity` and `draw:opacity` use Word 2010 text fill, mode 14, 0–100% in 0.001% steps. At 0%, RGB is invisible and automatic color stays opaque. Opacity-only styles bind at use. Labels need bound foreground. Opaque automatic text adapts without outlines. Editors can ignore partial opacity, freeze automatic paint or reset opacity after color edits. |
-| Relief, outline and shadow | Editable emboss, engraving, outline/reset and one `fo:text-shadow` with sRGB/resolved foreground, signed offsets and optional blur. Opacity overrides relief but keeps an outline. Otherwise relief overrides outline/shadow. Conflicts need permission. Retains the first stacked shadow and supplied sRGB. Unresolved automatic foreground uses black. Relative/device offsets and system colors are omitted. Writer uses a preset shadow. |
+| Ruby | Styled guide above the base. With permission, below-base moves above, one Han character may retain right-side Bopomofo with different spacing, and tabs alongside characters can shift the guide. Characterless tabbed bases and unsupported links, fields, breaks or nested ruby lose it. |
+| Two-line text and kumimoji | Mode 14+ takes matching `()`, `[]`, `<>`, `{}` or no brackets. Other brackets need permission. Unbound East Asian faces use Latin. Word reduces unbroken Latin to one line. Kumimoji allows up to five leading Han, kana, Bopomofo or fullwidth Latin letters/digits at one size. Other glyphs, markup, tracking or placement use ordinary text with permission. |
+| Visibility and case | Visible, hidden and `condition` with `text:condition="none"` retain independent resets. Normal/small caps and uppercase/reset retain ordinary Latin, Greek, Cyrillic, Armenian and fullwidth letters including Turkish dotted I. Sharp S, Georgian, ligatures and accented Greek in Greek runs fall outside this profile. Lowercase, capitalization, transforms with small caps and the 66% policy need permission. Word uses 80% with `SmallCapsPercentage66=false`. |
+| Emphasis | Asian-only filled circles above/below, hollow circles and accents above, plus resets. Other marks and mixed-script label emphasis need permission. Writer can drop added filled circles. |
+| Background and opacity | RGB/transparent paragraph and text paint is independent of cell shading. Images and drawing fills keep solid paint with permission. Writer can ignore a transparent automatic child reset over a colored parent. Word 2010 mode 14 text opacity spans 0–100% in 0.001% steps and can bind to the foreground at use. At 0%, RGB is invisible but automatic color stays opaque. Labels need bound foreground. Editors can ignore partial opacity, freeze automatic paint or reset opacity after color edits. |
+| Relief, outline and shadow | Emboss, engraving, outline/reset and one RGB/resolved-foreground shadow with signed offsets and optional blur. Opacity overrides relief but keeps outlines. Otherwise relief overrides outline and shadow. Conflicts need permission. Only the first stacked shadow and supported RGB survive. Unresolved automatic foreground uses black. Relative/device offsets and system colors are omitted. Writer uses a preset shadow. |
 
 ### Styles and fonts
 
-Named parents resolve by family. Automatic styles and aliases resolve by part, with
-`styles.xml` font aliases also visible in `content.xml`. Missing references, duplicates
-and parent cycles fail.
+Named parents resolve by family, automatic styles and aliases by part. `styles.xml` font aliases
+are visible in `content.xml`. Missing references, duplicates and parent cycles fail.
 
-- **Next paragraph.** Named links can point forward, form cycles or point to themselves.
-  Omission repeats the style. Automatic styles inherit the common parent's link. Explicit
-  automatic or nonparagraph links need permission.
-- **Formatting.** Named paragraphs retain parents and vertical margins, including local
-  margin overrides and resets. Most other properties resolve during conversion.
-- **Names.** Word accepts 1–253 UTF-16 units, excluding surrounding whitespace, tabs,
-  carriage returns and ASCII commas. A matching key or first declaration reserves
-  the name. Invalid or colliding names use generated labels with permission. Captions
-  keep authored names.
+Word names allow 1–253 UTF-16 units without surrounding whitespace, tabs, carriage returns or
+ASCII commas. A matching key or first declaration wins. Other names use generated labels with
+permission. Captions keep authored names. Named paragraph styles keep parents, local vertical
+margins, resets and next links. Next links allow forward references and cycles, and default to
+repeating. Automatic paragraphs inherit the common parent’s link. Other explicit links need permission.
 
-Canonical Writer Heading, List, Caption and Index use native identities. Qualified Text
-body based on Standard uses Body Text in paragraphs, next links and TOCs. Empty Standard
-can use Normal with qualified default geometry and no competing name or TOC. Zero default
-margins allow 100% line height. Name conflicts, contextual spacing, automatic children and
-ambiguous order need permission. With permission, ordinary Writer 26.8 defaults, matching
-Heading and Body Text parents and an unused unnumbered outline expose more native styles.
-Competing names retain their roles.
-
-| Writer style | Qualified editable behavior |
+| Writer families | Editable Word profile |
 | --- | --- |
-| Heading 1–9, Title, Subtitle | Inherit Heading face and retain local level, size and spacing. Applied unnumbered headings and centered titles/subtitles inherit Western face in unstyled text. |
-| Quotations | Native Normal parent, equal side insets and local spacing. Unstyled text without local run formatting inherits Western face and absolute size. |
-| First Line Indent, Text Body Indent | Body Text First Indent and Body Text Indent retain native parents and indents and inherit typography and spacing. Unstyled Text body indent inherits Western face. Writer can preserve initial vertical margins after editing Body Text and reopening. |
-| Hanging Indent, Preformatted Text | Existing Hanging Indent follows one unled absolute left stop beyond the leading indent. Preformatted Text keeps Western face after reopening. |
-| Standard and immediate bold-only automatic child | Inherit Western face, absolute complex size and Standard's pair kerning through Normal. Ordinary Standard also inherits East Asian face. Writer can retain the original East Asian face and Latin size for Han typed within a Latin run. |
-| Caption, List, Numbering 123 | Caption follows parent face on existing and new paragraphs and keeps margins and line-number suppression. List follows Body Text face at first use and in unnumbered text. Numbering 123 follows it in first-level decimal paragraphs with numbering-only automatic styles. |
+| Standard, Text body | Standard can become Normal with compatible defaults and no competing name or TOC. Text body based on Standard can become Body Text for paragraphs, next links and TOCs. Zero margins allow 100% line height. Standard and its immediate bold-only automatic child can inherit Western face, absolute complex size and kerning from Normal. Standard can also inherit East Asian face. Writer may retain saved East Asian face and Latin size for Han typed within a Latin run. |
+| Heading 1–9, Title, Subtitle | Native heading identities and local level, size and spacing. Applied unnumbered headings and centered titles/subtitles can inherit Western face in plain text. |
+| Quotations, First Line Indent, Text Body Indent, Hanging Indent, Preformatted Text | Native parents and qualified insets, line spacing and Western type. Body Text Indent can retain saved margins in Writer. Hanging Indent follows one unled absolute left stop beyond the leading indent. |
+| Caption, List, Numbering 123, Index | Native identities for Caption, List and Index. Caption follows parent face and keeps margins and line-number suppression. List and first-level decimal Numbering 123 can inherit Body Text face. |
 
-- **Font names.** Explicit script faces and overrides stay independent. Roman, swiss,
-  modern, script, decorative and pitch hints map natively. Equal names merge hints.
-  Conflicts retain the first with permission. System selection and unresolved families
-  need permission. Exact unbound Writer duplicates and matching Asian/complex hints can share warnings.
-- **Embedded fonts.** Static TrueType and CFF OpenType keep bytes, aliases, embedding and
-  subset permissions, and up to four regular/bold/italic variants. Valid files can supply
-  missing families, linking flags and maps. Descriptors, bounds and checksums must agree.
-  Equal files share bindings, conflicts warn and unused fonts stay unbound. Variable and
-  CFF2 fonts, collections, web fonts, unsupported descriptors and invalid families/maps
-  are omitted. Editors can rewrite embedded fonts.
+Name conflicts, contextual spacing, competing automatic children and ambiguous order need
+permission. Ordinary Writer 26.8 defaults with matching Heading/Body Text parents and an unused
+unnumbered outline can expose more native styles with permission. Competing names retain their roles.
+
+Script faces and overrides stay independent. Family and pitch hints map natively. Equal names
+merge hints. Conflicts keep the first with permission. System selection and unresolved families
+need permission. Matching duplicates can share warnings.
+
+Static TrueType/CFF OpenType keep bytes, aliases and embedding/subsetting permissions for up to
+four regular/bold/italic variants. Descriptors, bounds and checksums must agree. Equal files share
+bindings. Conflicts warn and unused fonts stay unbound. Variable/CFF2 fonts, collections, web fonts
+and unsupported descriptors or mappings are omitted. Editors can rewrite embedded fonts.
 
 ### Character and paragraph formatting
 
-| Formatting | Supported subset |
+| Feature | Editable subset |
 | --- | --- |
-| Runs | Latin, East Asian and complex faces/aliases. Sizes 1–1638 pt. Bold, italic, RGB/automatic color and resets. Effective faces, including equations, allow up to 31 UTF-16 units. |
-| Placement | Superscript/subscript, percentage offsets, relative heights and baseline resets. |
-| Paragraphs | LTR/RTL, alignment, spacing, indents, mixed-script autospace, keeps, paired widow/orphan counts and tabs. |
-| Lengths | pt, in, cm, mm and pc, rounded to half-points or twips. |
-
-Underlines use RGB or font color and bind fixed colors at use. Automatic and
-bold single lines support solid, dot, dash, long dash, dot-dash, dot-dot-dash and
-wave. Single solid can skip spaces. Double lines support solid and wave. Other
-widths fall back to automatic. Named patterns and weights survive color resets.
-Other combinations require permission.
-
-Single or double solid strike inherits into runs and labels with automatic
-weight, continuous spacing and font color. Other patterns, colors, widths,
-word-only lines and replacement glyphs require permission. Text and line count
-survive.
-
-Paragraph borders support RGB solid, dotted, dashed and double strokes and
-resets. Word rounds strokes to eighth-points and offsets to points. Insets over
-31 pt, independent adjacent edges, different partial boxes and unbound vertical
-padding require permission. Paragraph, cell and page double borders accept
-explicit inner, gap and outer widths or equal/thin/thick presets. Physical
-components set paragraph insets. Other double widths approximate equal widths
-or generic width for pixels, with permission. Single strokes ignore components.
-
-Black unblurred lower-right shadows require both offsets to match all four
-single strokes. Other shadows are omitted with permission. Unsupported editor
-widths retain their stored size with permission.
+| Runs | Latin, East Asian and complex faces/aliases up to 31 UTF-16 units, including math. Sizes 1–1638 pt. Bold, italic, RGB/automatic color and resets. Superscript/subscript, percentage offsets and relative heights retain baseline resets. |
+| Paragraphs | Direction, alignment, spacing, indents, autospace, keeps, paired widow/orphan counts and tabs. Lengths accept pt, in, cm, mm and pc, rounded to half-points or twips. |
+| Underline | RGB or font color. Automatic/bold single lines use solid, dot, dash, long dash, dot-dash, dot-dot-dash or wave. Single solid can skip spaces. Double uses solid or wave. Other widths fall back to automatic. Patterns and weights survive color resets. Other combinations need permission. |
+| Strike | Single/double solid with automatic weight, continuous spacing and font color for runs and labels. Other patterns, colors, widths, word-only lines and replacement glyphs need permission. Text and line count survive. |
+| Paragraph borders | RGB solid, dotted, dashed or double strokes and resets. Word rounds strokes to eighth-points and offsets to points. Insets over 31 pt, independent adjacent edges, different partial boxes and unbound vertical padding need permission. |
+| Double borders and shadows | Explicit inner, gap and outer widths or equal/thin/thick presets on paragraphs, cells and pages. Physical components set paragraph insets. Other double widths need permission for approximate equal or generic pixel width. Single strokes ignore components. Black unblurred lower-right shadows need both offsets to match all four single strokes. Other shadows are omitted with permission. Unsupported editor widths retain their stored size with permission. |
 
 ### Text flow
 
 #### Indents and numbering
 
 `style:auto-text-indent` uses one character for Japanese/Korean and two for other supported
-languages. Resets restore inherited or explicit lengths. Font-relative mode requires absent
-Writer configuration or `AutoFirstLineIndentDisregardLineSpace=true`. Line-spacing mode,
-independent run formatting, opaque or numbered starts and drawing labels need permission.
+languages. Resets restore inherited or explicit lengths. Font-relative mode requires no Writer
+configuration or `AutoFirstLineIndentDisregardLineSpace=true`. Line-spacing mode, independent run
+formatting, opaque or numbered starts and drawing labels need permission.
 
-Left decimal line numbers retain intervals 1–100 (default 5), positive offsets to 22 inches,
+Left decimal line numbers keep intervals 1–100 (default 5), positive offsets to 22 inches,
 continuous/per-page counts and a named character style. `text:number-lines` inherits/resets
 inclusion. Word treats zero offset as automatic. Lossy output rounds zero to one twip and
 disables numbering for missing offsets. Local `text:line-number` restarts in enabled groups,
 disabled configurations, other formats/margins, omitted empties, counted text boxes, separators
 and role collisions need permission.
 
-Qualified single sections retain dormant intervals/offsets. Clear Normal's suppression to
-resume. Caption and Index stay excluded. Writer uses the default Western face, absolute
-size and color with a positive offset and empty named Line style, or when resuming an implicit
-dormant style. Other disabled cases resume with native defaults. Pagination and empty-paragraph
+Qualified single sections retain dormant interval and offset. Clear Normal's suppression to
+resume. Caption and Index stay excluded. With a positive offset and empty named Line style,
+or when resuming an implicit dormant style, Writer uses default Western face, absolute size
+and color. Other disabled cases resume with native defaults. Pagination and empty-paragraph
 counts can vary.
 
 #### Hyphenation
@@ -209,160 +173,120 @@ leading and enabled page-start spacing. Text, links and native hyphenation survi
 
 #### Tabs
 
-Custom sets replace inherited stops, including empty resets. Up to 64 records, including clears,
-fit within ±22 inches after resolution. Stops default to the leading indent. Only paragraph
-defaults set outer-margin origin (`text:relative-tab-stop-position`) and global interval
-(`style:tab-stop-distance`). ODF 1.4 position wins over the legacy flag with a warning.
-A default graphic `loext:tab-stop-distance="0"` uses the global interval.
+Custom sets replace inherited stops, including empty resets. Up to 64 records with clears fit
+within ±22 inches. The default origin is the leading indent. Paragraph defaults can set
+outer-margin origin or a global interval. ODF 1.4 origin overrides the legacy flag with a
+warning. A zero default graphic interval uses the global interval.
 
-| Editable stops | Requirements |
+| Editable profile | Scope |
 | --- | --- |
-| Unindented LTR body | Unled/dot-led left, center and right stops through the owner, named child or plain named chain. Explicit outer-margin origin adds hyphen, underscore and middle-dot leaders. |
-| Indented body, outer-margin origin | Positive leading indent on a non-root owner or immediate non-root parent. Local bold, italic or opaque color. Complete groups keep right and first-line indents live. Nonnegative overrides need three positive inherited indents. Hanging indents, incomplete overrides and replacements stay direct. |
-| Note continuations | Three positive indents, unled outer-margin left stop and optional centered dot-led stop. Up to two plain named styles connect owners, or three for existing notes with pairs. Trailing and leading/first-line indents can have separate owners when both fit. Ordinary repeating successors inherit stops, indents and local properties on Return. |
-| Local note overrides | Immediate children can own bold, italic or opaque color, including all three in plain Latin text without ancestor emphasis. Paired stops allow either or both first-line and trailing overrides at zero or above. First stop follows line start. Trailing overrides need both stops in one column. Near-edge centered text can shift. |
-| Note height with tabs | On grid-free pages, fitting paired stops support immediate-child exact/minimum height with positive first-line or trailing indents. Both positive indents stay editable in Writer. Inline formatting or local height with zero indents stays direct. New-note repeating successors can inherit minimum height with local margins, one unled inherited left tab and three positive indents. |
+| Body | Unindented LTR supports unled or dot-led left/center/right tabs through plain named styles. Outer-margin origin adds hyphen, underscore and middle-dot leaders. Indented body tabs need a positive leading indent on a non-root owner or immediate parent. Complete profiles keep trailing and first-line indents live. Nonnegative overrides need three positive inherited indents. Hanging, incomplete overrides and replacements stay direct. |
+| Note continuations | Three positive indents, unled outer-margin left stop and optional dot-led center. Up to two plain named links, or three for existing notes with pairs. Indent owners can split if stops fit. The first stop must follow line start. Repeating successors can inherit stops and geometry on Return. |
+| Note overrides | Immediate children can keep bold, italic or opaque color, all three together in plain Latin text without ancestor emphasis. Fitting pairs accept nonnegative first-line/trailing overrides. Trailing overrides need both stops in one column. Near-edge center text can shift. |
+| Note height | Off-grid, fitting pairs support immediate-child exact/minimum height with positive first-line or trailing indent. Inline formatting or local height with zero indents stays direct. New-note successors can inherit minimum height with local margins, one inherited unled left tab and three positive indents. |
 
-Decimal tabs need authored `.` and explicit `en-US`. Word uses the host separator for tabs
-and `decimalSymbol` for fields. Explicit dot, hyphen, underscore or middle-dot overrides line
-style. Single solid, dotted and dashed lines use native leaders.
+Decimal tabs need authored `.` and explicit `en-US`. Word uses the host separator for tabs and
+`decimalSymbol` for fields. Explicit supported leader characters override the line style.
+Single solid, dotted and dashed lines use native leaders.
 [Host separator](https://support.microsoft.com/en-gb/word/use-decimal-tabs-to-line-up-numbers-with-decimal-points) ·
 [DOCX `decimalSymbol`](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.decimalsymbol)
 
-Loss permission covers other delimiters, leaders, double lines, colors, widths, placements,
-cell-default intervals, positive extensions, active zero intervals and shifted indent-relative
-grids. It also covers `TabOverflow` on custom stops and `TabOverMargin` or `TabOverSpacing` on
-all stops, including after edits. Tabs, stops and interval survive.
+Other delimiters, leaders, double lines, colors, widths, placements, cell-default intervals,
+positive extensions, active zero intervals and shifted grids need permission. So do `TabOverflow`
+on custom stops and `TabOverMargin` or `TabOverSpacing` on all stops. Tabs, stops and interval survive.
 
 #### Language and text metrics
 
-| Property | Mapping and limits |
+| Feature | Mapping and limits |
 | --- | --- |
-| East Asian punctuation | `text-autospace` (none/ideograph-alpha), `style:line-break` (normal/strict) and `style:punctuation-wrap` (simple/hanging) inherit/reset independently. Punctuation depends on language. Writer ignores the DOCX autospace and strict-break off flags and reverses the hanging flag. |
-| Languages and scripts | Latin, East Asian and complex fonts and languages inherit separately. Full RFC tags win. Numbering needs complete locales. Script or country alone needs permission. Default graphic styles with language/country none and no script/tag inherit containing language. |
-| Size and weight | Named paragraph, character and cell styles resolve relative size/offset against the script parent or default (12 pt fallback). Half-point sizes, normal/bold at 400/700. Invalid weight fails. Word keeps separate complex size, weight and slant, plus East Asian styles/runs. Unmapped scalars follow preceding script, initially Latin. |
-| Kerning and tracking | Inherit independently, with normal spacing resetting to zero. Twip rounding within ±22 inches. Pixels need permission. Writer kerns at any nonzero native threshold. |
-| `style:text-position` | Offset and height inherit together. Bare `super`/`sub` chooses auto alignment and size. Numeric offsets use unscaled script height. Default height is 58% off baseline and 100% on it. Explicit height with auto alignment rises 33% or drops 8%. Round once to half-points. Outside ±22 inches or 1–1638 pt fails. Relative placement needs bound definitions and compatible numbering labels. |
-| `style:use-window-font-color` | A local selector outranks local RGB, which outranks inherited automatic color. False restores bound RGB or default black. |
+| Punctuation | East Asian autospace, normal/strict breaks and simple/hanging punctuation inherit independently and depend on language. Writer ignores autospace and strict-break off flags and reverses the hanging flag. |
+| Script selection | Latin, East Asian and complex faces and languages inherit separately. Full RFC tags win. Numbering needs complete locales. Script or country alone needs permission. Unset graphic languages inherit the containing language. |
+| Size and weight | Relative size and offset resolve against the script parent or default (12 pt fallback). Half-point sizes, normal/bold at 400/700. Invalid weight fails. Word keeps separate complex size, weight and slant. Unclassified characters follow the preceding script, initially Latin. |
+| Kerning and tracking | Separate inheritance and zero reset. Twip rounding within ±22 inches. Pixels need permission. Writer kerns at any nonzero threshold. |
+| Baseline | Numeric offsets use unscaled script height. Default height is 58% off baseline, 100% on it. Explicit height with auto alignment rises 33% or drops 8%. Round once to half-points. Outside ±22 inches or 1–1638 pt fails. Relative placement needs bound styles and compatible labels. |
+| Automatic color | Local automatic-color setting outranks local RGB, which outranks inherited automatic color. False restores bound RGB or default black. |
 
 Disabling one-word expansion needs a centered named paragraph without local final-line alignment.
-Incompatible script metrics in labels/note marks, other weights, oblique, font lists, relative
-automatic/default values, list-level relative sizes and relative sizing with nonzero offsets need
-loss permission. The first listed face or supported size survives. Defaults are Liberation Serif
+Incompatible script metrics in labels/note marks, other weights, oblique, font lists,
+relative automatic/default values, list-level relative sizes and relative sizing with nonzero
+offsets need permission. The first face or supported size survives. Defaults are Liberation Serif
 12 pt, black, ordinary text and zero paragraph spacing.
 [ODF script classification](https://docs.oasis-open.org/office/OpenDocument/v1.4/os/part3-schema/OpenDocument-v1.4-os-part3-schema.html#attribute-style_script-type)
 
 #### Direction and paragraph spacing
 
-LTR/RTL inherit and reset (`page` selects LTR). Logical alignment follows direction and physical
+LTR/RTL inherit and reset (`page` selects LTR). Logical alignment follows direction. Physical
 edges stay fixed. Vertical, sideways or automatic direction and RTL objects need permission.
 Named body inheritance generally needs a master-style group without a competing default.
 
-| Alignment | Editable named profile |
+| Editable paragraph properties | Named style profile |
 | --- | --- |
-| Center or physical right | Unindented LTR. Explicit LTR allows positive side margins if first line starts at/after the body edge. Center inherits direction, right keeps it explicit. |
-| Center/right with spacing | Unindented explicit LTR with a plain child, or positive vertical margins without contextual spacing. Right needs a separate named left reset. Center needs unoverridden alignment. |
-| Justify or physical left reset | Unindented LTR, plain child. A reset needs a qualified right ancestor. |
-| Logical start/end | Unindented LTR/RTL chains. Automatic terminals retain explicit direction with paired margins and contextual spacing off. |
+| Alignment | Center and physical right in unindented LTR, or explicit LTR with positive sides when the first line stays at/after the body edge. Spaced center needs unoverridden alignment and spaced right needs a named left reset. Justify and a left reset need plain unindented LTR children. Logical start/end work on unindented LTR/RTL chains with explicit direction on automatic terminals. |
+| Keeps and indents | One or two adjacent owners can supply Keep With Next and Keep Together through plain chains. Keep Together needs fixed height and widow control off. Both flags and positive ancestor leading permit local signed sides, fixed first-line/hanging indents and nonnegative contextual margins. Hanging stays within positive leading. Negative leading needs a positive fixed offset or reset. Local heights require no competing leading. |
+| Split indent, size and height owners | Plain body descendants can keep positive leading, signed trailing and fixed first-line geometry in separate owners. A Keep Together child may retain its own height while an ancestor controls size and paired widow/orphan counts of zero or two. Minimum/above-single height with the immediate parent needs nonzero trailing indent. Contextual hanging, minimum and proportional profiles can use authored styles directly. |
+| Automatic first line | Plain text and face-only spans inherit Western size. Font-relative Latin indents follow a size-owning root through up to two named descendants. A named descendant can turn auto off and keep fixed/hanging geometry. DOCX keeps character units and direct run size. Writer reopens with its automatic switch off. |
+| Margins and spacing | Named body/cell styles and plain descendants keep editable indents. Automatic children can preserve named owners with limited local margins. Distinct paired positive margins must each differ from the named value. One distinct positive margin needs an opposite zero. Nonnegative paired margins, fixed first line and contextual spacing can share a named style across compatible siblings. Competing resets and next links can need separate styles. |
 
-Keep With Next and Keep Together follow plain chains from one or two adjacent owners, including
-a positive-left-only intermediate and later plain child application. One plain intermediate
-can own either flag. Keep Together needs fixed height and widow control off. Overrides block
-inheritance. Both flags and positive ancestor leading let the child own signed side or fixed
-first-line/hanging indents, nonnegative paired margins and contextual spacing. Local 50–100%,
-above-single, exact and minimum heights need no competing leading.
+Top, middle and baseline character alignment inherit. Bottom and explicit auto need permission.
+Paired widow/orphan twos enable control, paired zeros or ones disable it, and other pairs keep
+inherited control with permission. Contextual spacing suppresses adjoining margins within a style
+or named parent. Local margins, resets and run/mark formats take precedence. Conditional styles
+are unsupported. See [cell indents](#tables).
 
-Named body/cell styles, top-margin-only automatic children and plain descendants keep editable
-indents. Automatic paired margins can follow indirect chains. Explicit zero and parent-equal
-values stay local.
-
-| Body profile | Editable owners and conditions |
+| Editable line height | Scope |
 | --- | --- |
-| Applied plain child with Keep Together | Immediate parent owns Western size and widow control, with equal counts of zero or two. Parent can own exact height, or minimum/above-single height if the child has signed nonzero trailing indent. |
-| Local geometry | Child can own fixed hanging within positive leading from either style. With parent-owned leading, child can own trailing indent and optional fixed first-line offset or zero reset. |
-| Split indent owners | Positive leading and signed nonzero trailing pass through plain named intermediates. An intermediate may own trailing and the used child fixed first-line offset. With a minimum-height ancestor, one intermediate can own both sides. A negative leading indent pairs with a positive fixed first-line offset or a zero reset of the intermediate’s positive offset. With the positive offset, a Keep Together child can own a distinct minimum or fixed height while the ancestor controls widow behavior and size and the intermediate controls both sides. With a positive leading indent, a hanging offset stays within the leading indent. Qualified descendants retain local geometry, ratios, size and widow overrides. Contextual paragraphs in hanging, minimum and proportional profiles use authored styles directly. |
-| Automatic first line | Plain text and face-only spans inherit Western size from an explicit owner or Normal-bound default, including contextual siblings if no authored Normal. Font-relative Latin indents follow a size-owning root through up to two named descendants. A named descendant can turn automatic indent off and keep fixed first-line/hanging geometry. DOCX keeps character units. Direct run size survives later style application and can change editor geometry. Writer reopens with its automatic switch off. |
-| Fixed sides with live size | Positive leading on root, signed trailing on child. A plain grandchild or one with a fixed first-line reset keeps these editable. |
+| Body | Fixed, 50–100% and above-single in named or top-margin-only automatic styles. Automatic paired margins can keep fixed and above-single height with contextual spacing off. Fixed heights also pass through plain master-group descendants. |
+| Cells | Fixed width, one section and no grid. Named, plain or immediate child with positive top, zero bottom and contextual spacing off. One intermediate may own an override/reset. Other cases stay direct, including automatic widths. |
+| Minimum | Grid-free single-section body through up to two named links, and named children in active auto-height default headers/footers without a body gap. |
+| Drawings | Fixed run-through needs paragraph offsets. Bottom-to-baseline inline allows paired margins with contextual spacing off, normal spacing and zero margins/offsets. Top-to-baseline needs four explicit zero margins and unraised text. |
 
-- **Direct margins.** Keep the named style and its inherited widow, size, indent and
-  line-height owners. Both direct margins can be positive when each differs from its
-  positive named value. One distinct positive margin needs explicit zeros on the other side.
-- **Contextual siblings.** A named widow-control child with paired nonnegative margins
-  can keep contextual spacing and fixed first-line offset with separate leading/trailing
-  owners. A body automatic sibling with only paired nonnegative margins and explicit
-  contextual spacing can share that style while keeping its local margins and flag.
-  Competing siblings, same-group resets and next links can require a separate style.
-- **Resave.** Word can drop direct margins saved at equality with the named values and the
-  direct contextual flag. Writer can fix terminal paragraph spacing.
+`fo:line-height` overrides inherited minima and extra leading. Proportions round to 1/240 line
+and lengths to twips. Heights outside positive native units fail with `UnsupportedInput` and
+`FormatLimit`. Standalone zero line spacing resets to normal. Extra leading, pixels,
+font-independent spacing and minimum plus leading need permission. Word can drop parent-equal
+settings on save, including direct margins saved at equality, and can drop the direct contextual
+spacing flag. Writer can clamp below 50% and make terminal spacing direct.
 
-See [editable cell indents](#tables) for the table profiles.
-
-Named and automatic styles inherit top, middle and baseline character alignment. Bottom and
-explicit automatic use inherited alignment with permission. Widow and orphan counts inherit
-separately. Paired twos enable control, paired zeros or ones disable it, and other pairs keep
-inherited control with permission. Contextual spacing on adjoining paragraphs suppresses
-margins when they share a style or named parent. Local margins, resets and run/mark formats
-take precedence. Conditional styles are unsupported.
-
-| Height | Editable inheritance |
-| --- | --- |
-| Fixed and proportional body | Named or top-margin-only automatic styles retain fixed, 50–100% and above-single. Automatic paired margins retain fixed height and above-single with contextual spacing off. |
-| Fixed named descendants | Plain body master-group descendants, including later application and paired margins with contextual spacing off. |
-| Fixed cells | Fixed width, single section, no grid. Named, plain child or immediate child with positive top, zero bottom and contextual spacing off. One intermediate may own an override/reset. Other local overrides stay direct. Automatic widths mask edits with direct height/contextual spacing. |
-| Minimum | Named styles in single-section grid-free body, including one or two links with editable intermediate in master-style groups. Named children qualify in active auto-height default headers/footers without a separate gap. |
-| Fixed drawings | Fixed run-through frames need explicit paragraph offsets. Bottom-to-baseline inline frames allow automatic paired margins with contextual spacing off, normal spacing and zero margins/offsets. Top-to-baseline needs four explicit zero margins and an unraised Word run. |
-
-Explicit `fo:line-height` overrides inherited minima and extra leading. Word may drop
-parent-equal alignment, keeps or heights on save. Proportions round to 1/240 line and
-lengths to twips. Heights outside positive native units fail with `UnsupportedInput`
-and `FormatLimit`. Standalone zero `style:line-spacing` resets to normal. Other extra leading,
-pixels, font-independent spacing, and minimum plus leading need permission. Writer can clamp
-below 50%.
-
-Blank paragraphs and trailing empty lines use mark metrics in Word. Different default fonts,
-break/whitespace formats and joins across incompatible properties or sections need permission.
-Breaks, whitespace, formatting and hidden marks stay editable.
+Word uses mark metrics for blank paragraphs and trailing empty lines. Different default fonts,
+formatted breaks or whitespace and joins across incompatible properties or sections need permission.
 
 ### Links and bookmarks
 
 | Feature | Mapping and limits |
 | --- | --- |
-| Links | Keep labels, formatting, whitespace, tooltips, frames and supported on-request, new and replace behavior. Relative links leaving the package rebase without opening targets. Word's Hyperlink style carries opaque color and single underline on ordinary Writer Internet Link body links. Explicit paint stays local. Tooltips over 260 characters and frames over 255 warn and are omitted. |
-| Bookmarks | Points and ranges support forward links, overlaps and cross-paragraph ranges within one story. Safe unique ASCII names up to 40 characters survive. Other names are replaced and internal links updated. External deep links need the new name. Self-links target document start. Duplicate or unbalanced IDs fail. |
-| Label fallback | Unmapped package/object/heading fragments, XML-ID/RDF semantics, named anchors, automatic activation and visited styles keep labels with permission. |
+| Links | Keep labels, formatting, whitespace, tooltips, frames and supported on-request, new and replace behavior. Relative links leaving the package rebase without opening targets. Ordinary Writer Internet Link body links use Word's Hyperlink style for opaque color and single underline. Explicit paint stays local. Tooltips over 260 characters and frames over 255 warn and are omitted. |
+| Bookmarks | Points and ranges support overlaps, forward links and cross-paragraph ranges in one story. Safe unique ASCII names of up to 40 characters survive. Other names are replaced and internal links updated. External deep links need the new name. Self-links target document start. Duplicate or unbalanced IDs fail. |
+| Fallback | Unmapped package/object/heading fragments, XML-ID/RDF semantics, named anchors, automatic activation and visited styles keep labels with permission. |
 
 ## Lists, headings and tables
 
 ### Lists
 
-Nine levels retain starts, restarts, headers, multi-paragraph items, implicit
-ancestors and explicit continuations across gaps. The first direct paragraph
-advances numbering. Named and automatic scopes retain inheritance and local
-font aliases. Active levels above nine and counter overflow fail. Extra
-definitions and names over 253 UTF-16 units require permission. Shortening
-preserves bindings, counters, commas and character boundaries.
+Nine levels retain starts, restarts, headers, multi-paragraph items, implicit ancestors and explicit
+continuations. The first direct paragraph advances numbering. Named and automatic scopes retain
+inheritance and local font aliases. Active levels above nine and counter overflow fail. Extra
+definitions and names over 253 UTF-16 units need permission. Shortening preserves bindings,
+counters, commas and character boundaries.
 
-Decimals, repeated Latin letters (a…z, aa, bb…), Roman numerals, suppressed labels
-and Unicode bullets keep modern alignment, indents, margins, tabs, separators and
-fonts or legacy minimum distance. Mixed-direction physical alignment and first-line
-offsets with reserved label space need permission.
+Decimals, repeated Latin letters (a…z, aa, bb…), Roman numerals, suppressed labels and Unicode
+bullets retain modern alignment, indents, margins, tabs, separators and fonts, or legacy minimum
+distance. Mixed-direction physical alignment and first-line offsets with reserved label space need
+permission.
 
 | Setting | Mapping and limits |
 | --- | --- |
 | `NoNumberingShowFollowBy` | Keeps empty-label separators. |
-| `TabAtLeftIndentForParagraphsInList=true` | Enables hanging indent and the list stop. Writer-skipped stops in Word mode 15 and tabs between inner/list stops with the indent stop off need permission. Authored tabs survive. |
-| `number:num-list-format` | Literals and reordered or repeated placeholders. `style:num-list-format-name` overrides legacy affixes and display level. Declaring part wins. Suppressed counters and references above the current level contribute no number. Numeric bullet placeholders and literal percent-digit sequences need permission. |
-| `loext:num-list-format` | `%1%`–`%9%` replaces affixes. Suppression keeps inferred outer affixes and drops ancestor literals through the next percent sign. Missing levels warn and stay literal. Trailing suppressed references, conflicting names and inline bullet formats need permission. Named format or bullet wins. Word can drop repeated current-level placeholders. |
+| `TabAtLeftIndentForParagraphsInList=true` | Hanging indent and list stop. Writer-skipped stops in mode 15 and tabs between inner/list stops with the flag off need permission. Authored tabs survive. |
+| ODF and LibreOffice list formats | Named formats override legacy affixes and display level. Literals and reordered/repeated placeholders are supported. Declaring part wins. Suppressed counters and references above the active level contribute no number. Suppressed LibreOffice ancestors can drop surrounding literals. Missing levels warn and stay literal. Numeric bullet placeholders, literal percent-digit sequences, trailing suppressed references, conflicting names and inline bullet formats need permission. Named format or bullet wins. |
 
-Literals can replace missing ancestors and leave the current counter live.
-Word can truncate after 31 UTF-16 positions (one per placeholder), read
-references above nine literally or drop line feeds. These cases and
-`UnbreakableNumberings=false` require permission. Writer can wrap by default.
+Literals can substitute for missing ancestors while the current counter stays live. Word can
+drop repeated current-level placeholders and line feeds, truncate after 31 UTF-16 positions
+(one per placeholder) or read references above nine literally. Affected cases and
+`UnbreakableNumberings=false` need permission. Writer can wrap by default.
 
-Affixed and supplementary-plane bullets use constant templates. Sized embedded
-PNG/JPEG bullets stay editable with permission. Other images, synchronized
-letters (aa, ab, …), consecutive counters across levels, item overrides,
-numbered paragraphs, non-100% bullet sizes and percent affixes require
+Affixed and supplementary-plane bullets use constant templates. Sized embedded PNG/JPEG bullets
+stay editable with permission. Other images, synchronized letters (aa, ab, …), consecutive counters
+across levels, item overrides, numbered paragraphs, non-100% bullet sizes and percent affixes need
 permission. Item text survives.
 
 ### Headings
@@ -381,106 +305,80 @@ broader heading references are outside the profile.
 
 ### Tables
 
-- **Structure.** Up to 63 columns, rectangular merges, unmerged repeats, nesting,
-  paragraphs and lists. Overlaps, out-of-grid merges, missing covered cells and
-  vertical merges in repeats fail. Missing trailing cells become empty. Duplicate
-  XML IDs warn and use the first.
-- **Styles and layout.** Resolve parent, row, column and family styles. Local
-  text wins and names become captions. Editable layout includes widths, weighted
-  fixed columns, both alignment axes, indents, heights, splits, contiguous leading
-  headers, fills, padding and borders. Fixed and minimum heights inherit separately.
-  Optimal rows grow from minima. Heights max out at 31,680 twips and fixed heights
-  round to at least one.
-- **Named tabs and indents.** Fitting tabs stay live in fixed-width, left-aligned
-  body cells or centered tables with multiple absolute columns that fit the body.
-  Immediate children can keep bold, italic or opaque color. Editable indents
-  require top-level fixed-width tables, nonnegative left and zero right insets.
-  One column allows left or center alignment. Multiple positive absolute columns
-  allow center, or left/right in single-column flow. Fallback, repeats, headers,
-  merges, explicit row heights and vertical center/bottom alignment keep direct
-  formatting.
-- **Vertical text.** With permission, direct `tb-rl` maps to editable `tbRlV` in
-  unmerged, unrepeated, top-aligned cells with fixed row heights. The body table
-  must be left-aligned with fixed width, multiple absolute columns and collapsed
-  borders. Geometry can differ and Writer can save `tbRl`, changing glyph
-  orientation in Word. Other cases lose direction.
-- **Borders.** The wider exact-decimal edge owns a collapsed pair before rounding.
-  Excess precision fails. Explicit sides override shorthand. Generic
-  [double borders](#character-and-paragraph-formatting) use 0.25–12 pt strokes and
-  gaps unless components are set. Word can draw competing partial borders
-  separately. Ownerless merge segments keep source borders with permission.
+| Feature | Supported subset |
+| --- | --- |
+| Grid | Up to 63 columns, rectangular merges, unmerged repeats, nesting, paragraphs and lists. Overlaps, out-of-grid merges, missing covered cells and vertical merges in repeats fail. Missing trailing cells become empty. Duplicate XML IDs warn and use the first. |
+| Layout | Parent, row, column and family styles resolve before local text formatting. Names become captions. Widths, fixed weights, alignment, indents, heights, splits, contiguous leading headers, fills, padding and borders stay editable. Fixed/minimum heights inherit separately. Optimal rows grow from minima. Max height is 31,680 twips and fixed heights round to at least one. |
+| Editable tabs and indents | Fitting tabs stay live in fixed-width left-aligned body cells or centered tables with multiple absolute columns that fit the body. Immediate children can keep bold, italic or opaque color. Editable indents need top-level fixed width, nonnegative left and zero right insets. One column allows left/center alignment. Multiple positive absolute columns allow center, or left/right in single-column flow. Repeats, headers, merges, explicit row heights and vertical center/bottom alignment stay direct. |
+| Vertical text | With permission, direct `tb-rl` maps to editable `tbRlV` in unmerged, unrepeated, top-aligned fixed-height cells in nonheader rows without tracked row changes. The fixed-width left-aligned body table needs multiple absolute columns, zero or absent left indent and collapsed borders. Geometry can differ. Writer can resave as `tbRl`, changing Word glyph orientation. Other profiles omit direction with permission. |
+| Borders | The wider exact-decimal edge owns a collapsed pair before rounding. Excess precision fails. Explicit sides override shorthand. Generic [double borders](#character-and-paragraph-formatting) use 0.25–12 pt strokes and gaps unless components are set. Word can draw competing partial borders separately. Ownerless merge segments keep source borders with permission. |
 
-Separate borders, formulas and types, covered-cell content and styles,
-noncontiguous headers and weights without total width require permission.
+Separate borders, formulas and types, covered-cell content and styles, noncontiguous headers and
+weights without total width need permission.
 
 ## Pictures, pages and stories
 
 ### Pictures
 
-Manifest PNG, JPEG and SVG retain their bytes, including unused images. Package IRIs allow
-escapes and dot segments. Missing or malformed members fail. SVG validation resolves no external
-resources. The first supported variant wins, with a following PNG/JPEG fallback for Office 2019+ SVG.
+Manifest PNG, JPEG and SVG keep their bytes, including unused images. IRIs allow escapes and
+dot segments. Missing or malformed parts fail. SVG validation resolves no external resources.
+The first supported variant wins. A following PNG/JPEG acts as the Office 2019+ SVG fallback.
 
 | Effect | Mapping and limits |
 | --- | --- |
-| Anchors and wrap | Inline, paragraph, character and page anchors retain fixed geometry, reference areas, stacking, mirrors, metadata and whole-image links. Square, top-bottom and run-through wrap keep unlimited counts. Finite counts need permission. Repeats get unique IDs. Standalone frames use the first paragraph or a one-twip carrier on page one. Later frames need explicit page sequences. With permission, dynamic wrap uses two-sided square wrap and `SurroundTextWrapSmall`. A nonnegative `style:wrap-dynamic-threshold` requires dynamic wrap. |
-| Size | Missing dimensions can use PNG/JFIF density or 96 dpi and intrinsic ratio. SVG-only frames without both dimensions are omitted. Nonpositive `ImagePreferredDPI` uses Word's insertion size. Positive values need permission and leave existing sizes intact. |
-| Shift and opacity | Baseline plus text shift within ±22 inches. Inherited opacity multiplies pixel alpha at 0–100% in 0.001% steps. |
-| Raster color | Standard mode, 100% gamma, zero adjustments and inversion off. With permission, a fixed ungrouped paragraph-anchored body picture keeps editable watermark brightness and contrast from a direct unparented style. The PNG must be opaque 8-bit RGB and free of ancillary chunks, interlace, crop, transforms and conflicting effects. Other adjustments need permission. |
-| Crop | Signed physical insets to 0.001% and `auto` reset for density-tagged PNG/JPEG without EXIF. Empty crops fail. SVG, missing density or EXIF lose cropping with permission. |
-| Transform | Ordered translation/rotation for fixed run-through pictures with page-relative offsets. Other anchors, grouping, scale or shear need permission. |
-| Shadow | `draw:shadow` inherits visibility, RGB, opacity and signed offsets. Visible shadows need color and both offsets. Inline flow reserves extents when both opacities are nonzero. Blur and `style:shadow` need permission. |
-| Wrap contour | One implicitly closed polygon or straight path within a fixed floating raster's original pixel or density-based bounds. Outside/full wrap keeps the side. Crop, mirrors, regeneration, curves, multiple rings and unsupported anchors lose contours with permission. `NoClippingWithWrapPolygon=true` disables paint clipping. |
+| Anchors and wrap | Inline, paragraph, character and page anchors keep geometry, reference areas, stacking, mirrors, metadata and whole-image links. Square, top-bottom and run-through support unlimited counts. Finite counts need permission. Standalone frames anchor to the first paragraph or one-twip carrier on page one. Later frames need explicit page sequences. Dynamic wrap keeps two-sided square wrap and `SurroundTextWrapSmall` with permission. A nonnegative dynamic threshold requires dynamic wrap. |
+| Size | Missing dimensions can be inferred from raster density (or 96 dpi) and intrinsic ratio with permission. An SVG frame missing either dimension and without a raster alternative is omitted with permission. Nonpositive `ImagePreferredDPI` uses Word's insertion size. Positive values need permission and leave sizes intact. |
+| Shift and opacity | Baseline plus shift within ±22 inches. Inherited 0–100% opacity multiplies alpha in 0.001% steps. |
+| Raster color | Standard color, 100% gamma and no inversion. Editable watermark brightness/contrast needs permission and a direct unparented style on a fixed ungrouped paragraph-anchored body picture. Opaque 8-bit RGB PNG only, without ancillary chunks, interlace, crop, transform or conflicting effects. Other adjustments also need permission. |
+| Crop | Signed physical insets to 0.001%, plus auto reset, for density-tagged PNG/JPEG without EXIF. Empty crops fail. SVG, missing density or EXIF lose cropping with permission. |
+| Transform and shadow | Translation/rotation in authored order for fixed run-through pictures with page-relative offsets. Other anchors, grouping, scale or shear need permission. Shadows inherit visibility, RGB, opacity and signed offsets. Visible shadows need color and both offsets. Inline flow reserves space when both opacities are nonzero. Blur and generic style shadows need permission. |
+| Contour | One closed straight-edged outline within the original floating raster bounds. Outside/full wrap keeps the side. Crop, mirrors, regeneration, curves, multiple rings and unsupported anchors lose contours with permission. `NoClippingWithWrapPolygon=true` disables paint clipping. |
 
 External/base64 media, picture text, frame objects and conditional mirrors need permission.
 EXIF orientation and color management are unsupported.
 
 ### Shapes and text frames
 
-Word 2010+ edits square and rounded rectangles, full circles and ellipses, straight lines and
-enhanced rectangles with full rectangular paths, text areas and standard connection sites.
-Literal Writer view boxes and imported width/height guides qualify.
-[Shape anchoring and wrapping](#pictures)
+Word 2010+ edits square/rounded rectangles, full circles/ellipses, straight lines and enhanced
+rectangles with rectangular paths, text areas and standard connection sites. Literal Writer
+view boxes and imported width/height guides qualify. See [anchors and wrap](#pictures).
 
-Groups retain nesting, order, geometry, names, descriptions and pictures. Labels keep styled
-text, links and whitespace. Solid fill and stroke, opacity, width, supported shadows, insets
-and `lr-tb` orientation stay editable. Other writing modes, child anchors, drawing overrides,
-collapsed/empty groups, group effects, transforms and unlisted contours need permission.
+Groups retain nested geometry, order, metadata and pictures. Labels keep styled text, whitespace
+and links. Solid paint, opacity, stroke width, supported shadows, insets and horizontal LTR
+orientation stay editable. Other modes, child anchors, overrides, empty/collapsed groups, group
+effects, transforms and unlisted contours need permission.
 
-Grouped connectors use sibling rectangle side midpoints. Routes are straight, up to five
-orthogonal segments or one to four open cubics within 0.02 mm per axis of a preset. Explicit
-sides allow two twips of rounding per axis. Inferred sides need a unique match within 0.01 mm.
-Word reroutes on edit. Writer can lose attachments. Lossy output keeps supported saved routes
-and sites, uses lines for standalone connectors, and keeps single open paths as unattached
-freeforms, including nonpreset cubics. Inline starts can follow the baseline with matching
-end displacement. Two rectangle sites can fix translation at fixed paragraph offsets.
-Square-wrapped paths can overhang fixed-margin single-column pages. Other routes are omitted.
-
-Frames retain fixed width, fixed/content height, inline/floating placement, solid fill, uniform
-borders and padding. Fixed frames can join groups. Stories keep supported paragraphs, lists,
-tables, links and inline pictures.
-
-| Feature | Mapping and limits |
+| Connectors | Requirements and fallbacks |
 | --- | --- |
-| Direct pictures | With permission, fixed run-through frames with known insets keep edge, content or margin offsets. Uniform borders supply width. Side pictures share a resizable group and stacking. Explicit paragraph offsets preserve layering on movement. Other floating pictures become inline, in separate paragraphs when standalone. |
-| Width and bounds | Unbounded nonwrapping frames use available single-column width and fonts. Fixed width wraps. Variable bounds, tables/manual breaks in auto width and `FrameAutowidthWithMorePara` warn. The latter uses container width for multiparagraph frames. Equal positive bounds fix size. Auto height needs room for content. Lossy output drops caps and uses positive minima as initial heights. |
-| Chains | Fixed named floating frames link in the body or one header/footer. Continuations may use an empty paragraph. Unmapped chains stay separate, repeated links use the first expanded copy, and nested boxes need permission. |
+| Sites and routes | Sibling rectangle side midpoints. Straight, up to five orthogonal segments or one to four open cubics within 0.02 mm per axis of a preset. Explicit sides allow two twips of rounding per axis. Inferred sides need a unique match within 0.01 mm. |
+| Editing | Word reroutes on edit. Writer can lose attachments. Lossy output preserves supported routes/sites, uses lines for standalone connectors, and converts single open paths, including nonpreset cubics, into unattached freeforms. Other routes are omitted. |
+| Placement | Inline paths can follow the baseline. Two sites can fix translation at fixed paragraph offsets. Square-wrapped paths can overhang fixed-margin single-column pages. |
+
+Frames keep fixed width, fixed/content height, inline/floating placement, fill, uniform borders
+and padding. Fixed frames can join groups. Stories keep paragraphs, lists, tables, links and
+inline pictures within those features' profiles.
+
+| Frames | Requirements and fallbacks |
+| --- | --- |
+| Direct pictures | Fixed run-through frames with known insets retain edge, content or margin offsets with permission. Side pictures share a resizable group and stacking. Explicit paragraph offsets preserve layering on movement. Without qualified positioning, text-frame pictures become inline with permission, in a separate paragraph when standalone. |
+| Bounds | Unbounded nonwrapping frames use single-column width and fonts. Auto height needs room for content. Fixed widths wrap. Equal positive bounds fix size. Variable bounds and tables/manual breaks in auto width warn. `FrameAutowidthWithMorePara` warns and uses container width for multiparagraph frames. Lossy output drops caps and uses positive minima as initial heights. |
+| Chains | Fixed named floating frames can link in the body or one header/footer. Continuations may use an empty paragraph. Unmapped chains stay separate. Repeated links use the first copy. Nested boxes need permission. |
 
 ### Equations
 
-Inline MathML and manifest-linked formulas become editable Word math. Matched StarMath
-must agree in `func` spelling, delimiter direction and operand scopes. Unsupported structures
-and unverified StarMath keep supported previews with permission.
+Inline MathML and manifest-linked formulas become editable Word math. Matched StarMath needs
+agreement on function spelling, delimiter direction and operand scopes. Unverified StarMath and
+unsupported structures keep supported previews with permission.
 
 | Feature | Editable subset |
 | --- | --- |
-| Tokens and grouping | Identifiers, numbers, fixed operators, text/rows and square/indexed roots. StarMath adds escaped quotes, decimal/scientific numbers, infinity, Greek names, unary signs and Latin trig, exponential/log keywords. Juxtaposition preserves groups and differentials. |
-| Fonts and size | MathML token/`mstyle` normal/italic/bold/bold italic and native or editable sans/monospace. StarMath `bold`, `nbold`, `italic`, `nitalic` scope weight/slant. `font serif`, `font sans`, `font fixed` apply to Latin names, digits and quotes. Greek/operators use native styling. Formula settings choose faces. Liberation Serif/Sans/Mono map to Times New Roman/Arial/Courier New. MathML sizes and StarMath `size` use half-points, with explicit operand sizes or relative defaults. |
-| Color | Token, rule, radical and delimiter paint, including StarMath RGBA. Independently colored delimiters become literal operators with permission. |
-| Scripts and fences | One script pair per side, centered/mixed scripts and missing slots. `rsub`/`rsup` and `sub`/`sup` in either order. `mfenced` and expanded rows keep paired/one-sided fences, uniform separators including `mline`, and independently sized fixed or growing nested edges. Mixed separators use diagnosed literals. |
-| Fractions and hidden math | Barred, barless and bevelled fractions, `over`, `frac`, `wideslash`, `binom`, linear `slash` and fixed reverse slash. `widebslash` uses fixed slash with permission. Custom rule thickness/alignment needs permission. `mphantom`/`phantom` keep hidden content and space. |
-| Arrays | Pad short rows and keep blanks. Conflicts warn and take table alignment. StarMath stacks and `newline` use arrays (one column for uniformly left/right). Overrides, spans and labeled rows need permission. |
-| Accents, operators and limits | Fixed hats/dots/tildes, stretched vectors, over/underlines and annotated over/underbraces. Stretched hats or fixed vectors need permission. Grouped sums, products and integrals preserve bounds. Side bounds use n-ary constructs. Vertical/mixed placement stays editable. `lim`, `liminf`, `limsup`, `from`, `to` preserve grouped vertical limits. |
+| Tokens and grouping | Identifiers, numbers, fixed operators, text/rows, square/indexed roots and juxtaposition. StarMath adds escaped quotes, decimal/scientific numbers, infinity, Greek names, unary signs and Latin trig/log/exp keywords. |
+| Fonts and size | MathML/StarMath bold and italic with scoped size in half-points. Serif, sans and fixed faces for Latin names, digits and quotes. Greek/operators use native styling. Liberation Serif/Sans/Mono map to Times New Roman/Arial/Courier New. |
+| Color | Token, rule, radical and delimiter paint, including RGBA. Independent delimiter colors become literal operators with permission. |
+| Scripts and fences | One script pair per side, centered/mixed scripts and missing slots. Paired/one-sided fences, uniform separators and independently sized fixed or growing nested edges. Mixed separators use diagnosed literals. |
+| Fractions and phantoms | Barred, barless and bevelled fractions, linear slash, fixed reverse slash and hidden content retaining space. Wide reverse slash uses fixed slash with permission. Custom rule thickness/alignment needs permission. |
+| Arrays | Padding, blanks, stacks, line breaks and table alignment. Alignment conflicts warn. Overrides, spans and labeled rows need permission. |
+| Accents and bounds | Fixed hats/dots/tildes, stretched vectors, over/underlines and annotated braces. Stretched hats/fixed vectors need permission. Grouped sums, products and integrals keep side, vertical and mixed bounds. Grouped vertical limits stay editable. |
 
 Fixed dimensions, custom offsets, floating placement, other stretching and unmapped formatting
 need permission. Unmapped object/display settings are diagnosed.
@@ -489,16 +387,15 @@ need permission. Unmapped object/display settings are diagnosed.
 
 #### Page starts and grids
 
-Page dimensions, margins, orientation, alignment and numbering survive.
+Page dimensions, orientation, alignment, margins and numbering survive.
 
 | Feature | Mapping and limits |
 | --- | --- |
-| Masters | Layout prefers explicit default, first-block master, then Writer's last Standard. Nonempty `style:display-name` wins. Paragraph and table masters start pages on each occurrence. Cell masters are inactive. |
-| Boundaries | Sections carry geometry, masters, table boundaries and page-start restarts. Later master-bound restarts use odd/even sections with parity pages, shared stories and shared margins. Ordinary breaks stay in their section. `auto` clears inherited breaks and restarts and allows both `fo:break-before` and `fo:break-after`. |
-| Editable Page Before | Plain children inherit the break and `auto` reset in grid-free, single-column body flow. Matching visible unprotected sections allow one three-level chain or independent two-level chains. Shared owners and groups of three or more chains each need an active break. A later same-owner break can keep the first dormant. Incompatible descendants or stories, tables, headings, section entry, active break-after, column breaks, masters and restarts use direct breaks or sections. |
-| Grids | Compatible horizontal metrics, explicit base height, zero ruby height. Snap off clears inherited and cached flags. Ordinary paragraphs inherit through at most one plain intermediate. Unindented left-aligned children can own positive margins with contextual spacing off. Word can drop parent-equal settings. Centering, ruby baselines, visible or printed rules and snap with exact, non-100% proportional or above-pitch minimum heights need permission. `MsWordCompGridMetrics=false` affects non-grid CJK too. |
-| Column breaks | Qualified later paragraph breaks stay dormant unless `TreatSingleColumnBreakAsPageBreak=true`, which uses page breaks in one column and column breaks after widening. Leading, body-boundary break-after and pre-table breaks need permission. |
-| Page sequences | `text:page-sequence` keeps blanks, masters, ordered page drawings and frame links. Flowing body blocks are incompatible. Unsupported anchors and drawings need permission. |
+| Masters and boundaries | Explicit default, first-block master, then Writer’s last Standard. Display name wins. Paragraph/table masters start pages on every use. Cell masters are inactive. Sections carry layout changes and page restarts. Later master-bound restarts use odd/even sections with shared stories and margins. Ordinary breaks stay local. Auto clears inherited breaks and restarts and allows before/after breaks. |
+| Editable Page Before | Plain children inherit breaks or auto resets in grid-free, single-column body flow. Matching visible unprotected sections allow one three-level chain or independent two-level chains. Shared owners and groups of three or more chains need an active break in each. Later same-owner breaks can keep the first dormant. Incompatible descendants or stories, tables, headings, section entry, active break-after, column breaks and master/restart changes go direct. |
+| Grids | Horizontal metrics, explicit base height, zero ruby height. Snap off clears inherited/cached flags. Ordinary paragraphs inherit through at most one plain intermediate. Unindented left-aligned children can keep positive margins with contextual spacing off. Word can drop parent-equal settings. Centering, ruby baselines, visible/printed rules and snap with exact, non-100% proportional or above-pitch minimum heights need permission. `MsWordCompGridMetrics=false` also affects non-grid CJK. |
+| Column breaks | Later paragraph breaks stay dormant unless `TreatSingleColumnBreakAsPageBreak=true`, which uses page breaks in one column and column breaks after widening. Leading, body-boundary break-after and pre-table breaks need permission. |
+| Page sequences | Preserve blanks, masters, ordered page drawings and frame links. Flowing body blocks are incompatible. Unsupported anchors/drawings need permission. |
 
 #### Margins, gutters and borders
 
@@ -546,79 +443,75 @@ need permission.
 
 ### Headers and footers
 
-Ordinary, left and first stories retain paragraphs, lists, tables, links, images, headings,
-navigation, part-local styles and counters. Missing variants use the ordinary story. Absent or
-disabled stories clear inheritance, with disabled content in unused parts. Masters govern first
-pages and require matching stories at transitions. Continuous column sections inherit stories.
+Ordinary, left and first stories retain text, lists, tables, links, images, headings, navigation,
+part-local styles and counters. Missing variants use the ordinary story. Absent or disabled
+stories clear inheritance. Disabled content stays in unused parts. Masters govern first pages
+and need matching stories at transitions. Continuous column sections inherit stories.
 
-Margins, borderless tables and one-twip carriers keep fixed/minimum heights, gaps, indents and
-dynamic spacing. Auto-height Writer stories without a body gap can use Header/Footer center/right
-stops, with direct tabs on competing children. Nonzero outer margins, borders, background,
-padding, page/column controls, notes and variable updates need permission.
+Margins, borderless tables and one-twip carriers preserve fixed/minimum heights, gaps, indents
+and dynamic spacing. Auto-height Writer stories without a body gap can use Header/Footer
+center/right stops, with direct tabs on competing children. Nonzero outer margins, borders,
+background, padding, page/column controls, notes and variable updates need permission.
 
 ### Footnotes and endnotes
 
-Body notes keep live references, cross-story links, separate parts and custom
-marks. Repeats keep distinct IDs and bodies. Decimal footnotes start at one at
-the page bottom and can restart per page. Lower-Roman endnotes start at one
-at the end. LibreOffice `meta:generator` uses zero-based offsets. Other
-generators declare the first number. Custom marks leave counters unchanged.
+Body notes retain live references, cross-story links, separate parts and custom marks.
+Repeats have distinct IDs/bodies. Footnotes default to decimal at the page bottom and can
+restart per page. Endnotes default to lower Roman at document end. Both start at one.
+LibreOffice generators use zero-based offsets. Others declare the first number.
+Custom marks leave counters unchanged.
 
-Word uses continuous endnote flow. `ContinuousEndnotes=false` for active notes
-and dormant nondefault Roman/decimal settings require permission. Writer can
-drop dormant settings before first insertion.
-
-`text:citation-body-style-name` styles references and `text:citation-style-name`
-styles marks. Qualified `text:default-style-name` selects Footnote Text or
-Endnote Text for new paragraphs. Existing Writer styles stay distinct.
+Word uses continuous endnote flow. Active notes with `ContinuousEndnotes=false` and dormant
+nondefault Roman/decimal settings need permission. Writer can drop dormant settings before
+first insertion. Citation styles separately format reference and mark. Qualified note defaults
+select Footnote Text or Endnote Text for new paragraphs while retaining existing Writer styles.
 Conflicts use native insertion.
 
-| Editable note style | Requirements and limits |
+| Editable note feature | Requirements and limits |
 | --- | --- |
-| Contextual successors | With permission, a noncontextual creation style can lead to positive paired margins in a repeating contextual style. A repeating terminal style can use zero top and positive bottom when creation bottom is zero. Word follows named edits. Writer can retain saved spacing and copy terminal margins on Return. Citation size and pagination can differ. |
-| Script formatting | Creation or ordinary repeating successors can inherit script faces, locales, sizes and color when Latin/East Asian sizes match. A complete local East Asian locale, East Asian/complex face or absolute complex size stays independent. Word can carry the typed locale forward and use shared size for Arabic. |
-| Line height | Height-only named styles keep exact/minimum height in unnumbered continuations, directly or through one plain named intermediate. Positive top and zero bottom margins can be local with contextual spacing off, through one intermediate for minimum height. First numbered paragraphs stay direct. [Height with tabs](#tabs) |
-| Numbering gap and columns | `NoGapAfterNoteNumber=true` keeps native spacing. Lossy omission of an automatic gap keeps text, indent and whitespace. `FootnoteInColumnToPageEnd` needs mode 15, one note column per section and single-column pages with multicolumn sections. Multicolumn pages, positive hyphenation zones, external leading off and page-start spacing on need permission. |
-| Scope and pictures | Section/chapter options, masters, affixes, synchronized letters, continuation notices, nested notes and header/footer notes need permission. Inline pictures survive. Floating pictures can become inline with permission. Fixed unlabeled opaque inline-baseline rectangles without stroke, shadow or transform retain size and paint as SVG. Other drawings and frames keep ordinary label text with permission. |
-| Separators | Complete solid/disabled rules keep RGB, thickness, alignment, spacing and 0–100% body-relative widths in 0.1% steps. The initial layout supplies ordinary and continued rules, including new notes. Conflicting layouts, patterns, incomplete declarations and unsupported percentages need permission. Only a zero maximum note area qualifies, meaning unbounded. |
+| Contextual successors | With permission, a noncontextual creation style can lead to positive paired margins in a repeating contextual style. A terminal style can use zero top and positive bottom if creation bottom is zero. Word follows named edits. Writer may keep saved spacing and copy margins on Return. Citation size and pagination can differ. |
+| Scripts | Creation or repeating successors can inherit script faces, locales, sizes and color when Latin/East Asian sizes match. Complete local East Asian locale, East Asian/complex face and absolute complex size remain independent. Word can carry the typed locale forward and use shared size for Arabic. |
+| Line height | Unnumbered continuations retain exact/minimum height from a height-only named style, directly or through one plain named intermediate. Local positive top and zero bottom margins require contextual spacing off. With an intermediate and local margins, only minimum height qualifies. First numbered paragraphs stay direct. See [height with tabs](#tabs). |
+| Gap and columns | `NoGapAfterNoteNumber=true` keeps native spacing. Omitting an automatic gap keeps text, indent and whitespace with permission. `FootnoteInColumnToPageEnd` needs mode 15, one note column per section and single-column pages with multicolumn sections. Multicolumn pages, positive hyphenation zones, external leading off and page-start spacing on need permission. |
+| Scope and pictures | Section/chapter options, masters, affixes, synchronized letters, continuation notices and nested/header/footer notes need permission. Floating pictures can become inline with permission. Fixed unlabeled opaque inline-baseline rectangles without stroke, shadow or transform become SVG. Other drawings/frames can keep label text with permission. |
+| Separators | Complete solid/disabled rules keep RGB, thickness, alignment, spacing and 0–100% body-relative widths in 0.1% steps. The initial layout supplies ordinary/continued rules. Conflicting layouts, patterns, incomplete rules and unsupported widths need permission. Only a zero maximum note area qualifies (unbounded). |
 
 ## Comments
 
-Body comments can cross paragraphs and tables, with distinct IDs and bodies per repeat.
-Paragraphs and lists keep formatted spans, links, bookmarks, fields and pictures. Threads
-need plain bodies and top-level paragraph or qualified cell anchors.
+Body comments cross paragraphs and tables. Repeats receive distinct IDs/bodies. Paragraph and list
+bodies keep formatted spans, links, bookmarks, fields and pictures. Threads need plain bodies
+and top-level paragraph or supported cell anchors.
 
-| Form | Supported anchors |
+| Thread | Anchor rules |
 | --- | --- |
-| Standalone | A resolved comment needs one unique anchor. Absent/false resolution stays open. |
-| Same point or enclosing reply | Named root, up to three immediate unnamed replies at one point, all open or all resolved. One reply can enclose the named root's plain range. |
+| Standalone | A resolved comment needs a unique anchor. Absent/false resolution means open. |
+| Same point or enclosing reply | Named root and up to three immediate unnamed replies at one point, all open or all resolved. One reply can enclose the root's plain range. |
 | Shared edge | One open named root and reply share an edge. Direct text extends the longer range. |
-| Separate replies | Up to eight open named replies inside one open named root, or two named replies with exactly one resolved in mode 15. Direct text separates replies and fills root-only edges. |
+| Separate replies | Open named root with up to eight open named replies, or two named replies with exactly one resolved in mode 15. Direct text between replies and at root-only edges. |
 | Shared range | Two to eight replies. Root starts first or last, ends follow start order or reverse. Two replies allow up to two direct text-only spans or one direct tab between plain text. Larger threads use plain text. |
-| Table cell | Direct paragraph of an unmerged, unrepeated top-level body cell. Up to three same-point replies, first optionally named. Up to three shared-range replies use the order above and up to two text-only spans. Two replies allow two tabs. Three allow one tab or an all-open manual break. Text surrounds controls and separates tabs. With loss permission, an open root can contain up to three open replies separated by nonblank plain text at both edges and between replies. Writer keeps the thread and independent ranges. Word opens the replies as separate comments. |
+| Cell | Direct paragraph of an unmerged, unrepeated top-level body cell. Up to three same-point replies (first optionally named) or shared-range replies with up to two text-only spans. Two replies allow two tabs. Three allow one tab or an all-open break. Text surrounds controls and separates tabs. With permission, one open root can contain up to three open replies separated by nonblank plain text at both edges and between replies. Writer keeps the thread and ranges. Word opens separate comments. |
 
 Replies name the root and match its resolution except in mixed two-reply and plain four-reply
 profiles. Resolved body threads need table-free layout, ordinarily mode 15 with justified
 shrinking. Mixed four-reply ranges also allow mode 14 without leading, shrinking, lists,
 regions, page sequences or page-wide notes. Drawings, positive hyphenation zones, deferred
-list tabs, page-start spacing and unlisted thread profiles need permission.
+list tabs, page-start spacing and unlisted threads need permission.
 
 Authors and initials allow 255 and nine UTF-16 units. Missing authors are empty. Dates require
-positive four-digit years. Hour 24 rolls to midnight with its fraction and offset. Invalid values
-fail. Range names are unique per story, and points may share names. Unmatched ends are ignored,
-extra ends warn and repeated starts can become points. Secondary-story anchors, unmapped
-blocks, box geometry, initially open boxes and date captions need permission.
+positive four-digit years. Hour 24 rolls to midnight with fraction and offset. Invalid values fail.
+Range names are unique in a story, while points may share names. Unmatched ends are ignored, extras
+warn and repeated starts can become points. Secondary-story anchors, unmapped blocks, box geometry,
+initially open boxes and date captions need permission.
 
-Historical Writer helpers in ordinary inline body deletions need no live annotation or reference.
-
-| Deleted anchor | Supported profiles |
+| Historical anchor in ordinary inline body deletion | Supported profiles |
 | --- | --- |
-| Contained | One strictly interior point/range or two text-separated points. A range at an obsolete Writer bookmark can have one separate point on either side. |
-| Crossing | A once-used deletion can hold a Writer start with its end in the same live paragraph. Two ranges can share one start with distinct ends. Two deletions can each hold a start if the first range ends before the second deletion. One crossing range can coexist with one or two separated interior points. |
-| Crossing with spans | A helper can sit between two direct text-only spans. Starts can be direct or annotation-only spans, with surviving text in a separate span before the direct end. Other boundaries or mixed content need permission. |
-| Styled deletion | A point needs permission. Word keeps one review action. Writer can split it and leave some text and the point pending after acceptance. An interior range in a once-used deletion can span up to four named text-only spans, including a start-only span. Its helper must be unused and recording needs permission. Writer can recreate a point and split the deletion after removal and reopening. |
+| Contained | One strictly interior point/range or two text-separated points. An obsolete Writer bookmark range can have one separate point on either side. |
+| Crossing | A once-used deletion can hold a Writer start with its end in the same live paragraph. Two ranges may share a start with distinct ends. Two deletions can each hold a start if the first range ends before the second deletion. One crossing may coexist with one or two separated interior points. |
+| With spans | A helper between two direct text-only spans, or a direct/annotation-only start span with separate surviving text before the direct end. Other boundaries or mixed content need permission. |
+| Styled deletion | A point needs permission. Word keeps one review action. Writer can split it and leave text and point pending after acceptance. An interior range in a once-used deletion can span up to four named text-only spans including a start-only span. Its helper must be unused and recording needs permission. Writer can recreate a point and split review on removal and reopen. |
 
-Acceptance drops contained comments and retains crossing ranges. Rejection restores contained anchors and crossing starts by name.
+Historical helpers need no live annotation or reference. Acceptance drops contained comments and
+keeps crossing ranges. Rejection restores contained anchors and crossing starts by name.
 
 ## Tracked changes
 
@@ -633,116 +526,110 @@ Rejecting a once-used inline deletion restores content for separate review of an
 
 | Location | Content retained |
 | --- | --- |
-| Body or surviving note | Plain text, complete bookmark ranges, named spans, direct web and live bookmark links. A range can wrap one or two named spans. Mixed spans require nonblank text. One named note span can include word spaces or one inner manual break. |
-| Ordinary paragraph in an unmerged, unrepeated top-level body cell | Mixed nonblank plain text and named spans. Tabs, manual breaks and explicit spaces can separate plain text segments when the deletion also has named spans. One tab or explicit space run may precede or follow a manual break. Inside a named span, tabs, breaks and explicit spaces need nonblank text on both sides. For mixed text or a qualified break or space, opaque color follows its parentless named style independently of direct paint. |
+| Body or surviving note | Plain text, complete bookmark ranges, named spans, direct web and live bookmark links. A range can wrap one or two named spans. Mixed spans need nonblank text. One note span can include word spaces or one inner manual break. |
+| Ordinary paragraph in unmerged, unrepeated top-level body cell | Nonblank plain text with named spans. Tabs, breaks and explicit spaces can separate plain segments. One tab or space run can adjoin a break. Within a named span these controls need nonblank text on both sides. Mixed text and supported breaks or spaces retain opaque color from a parentless named style independently of direct paint. |
 
-With permission, a hyperlink containing only three revision markers retains the deleted link
-and both attributions when destinations and styles match. Plain text, spaces and sibling named
-spans survive. A direct historical tab or break can sit between live named spans at an interior
-deletion point. Word can split insertion review. Writer can extend links on acceptance, truncate
-destinations or flatten restored note styles.
+A hyperlink with only three revision markers keeps both attributions and the deleted link with
+permission if destinations and styles match. Plain text, spaces and sibling named spans survive.
+One direct historical tab or break can sit between live named spans at an interior deletion point.
+Word can split insertion review. Writer can extend accepted links, truncate destinations or
+flatten restored note styles.
 
-Formatting retains an earlier insertion with a resolved prior style. A once-used deletion keeps
-one styled fragment between adjacent reviews with matching prior style, author and date.
-Rejection in Writer restores it with review pending. Missing styles fail. Character formatting
-can create separate run and mark revisions. Other attachments need permission.
+Earlier insertion formatting needs a resolved prior style. A once-used deletion can keep one
+fragment of matching prior style, author and date between adjacent reviews. Writer rejection
+leaves it pending. Missing styles fail. Run and mark revisions can be separate. Other attachments
+need permission.
 
 ### Structure and stories
 
 | Change | Editable scope |
 | --- | --- |
-| Paragraphs | One leading, once-used deletion across two plain body paragraphs. First and empty join use survivor style. Second may differ in named alignment, left indent and spacing before, or only in positive trailing indent when survivor's is zero. Three paragraphs can keep two independent interiors. Longer deletions keep first and join style, with only positive named side indents where the survivor is zero (LTR for leading). |
+| Paragraphs | One leading, once-used deletion across two plain body paragraphs. First and empty join use survivor style. Second may differ in named alignment, left indent and spacing before, or only in positive trailing indent when survivor's is zero. Three paragraphs allow two independent interiors. Longer deletions keep first and join style, with only positive named side indents where the survivor is zero (LTR for leading). |
 | Moves | One plain body paragraph crosses a neighbor. Source point and complete destination share identity, text and attribution. Both use Default or Writer Standard and at most 512 printable ASCII characters with single spaces and an empty same-style join. An upward move can keep a separate insertion after surviving text. Other moves need permission. |
-| Rows | Unmerged, unrepeated nonheader body rows, shared attribution and `loext:text-changes-only=false`. Deletion needs one plain deleted paragraph per cell. Insertion needs terminal U+200D in the first cell and at most one plain insertion per other cell. Other cases retain supported text history with permission. |
-| Numbered items | Plain middle top-level decimal item with period, same-style item and empty join, change at next plain item. Rejection restores contiguous plain same-style counters until restart/end, optionally through one explicit backward continuation to a matching root list. Qualified historical restarts keep separate review. Other restarts keep surrounding counters. Nested lists, overlaps, unresolved continuations and incompatible changes need permission. |
-| Page stories | Ordinary visible default, first and even headers/footers retain local changes and marks. See [recording policy](#recording-and-fallback). |
+| Rows | Unmerged, unrepeated nonheader body rows, shared attribution and `loext:text-changes-only=false`. Deleted rows need one plain deleted paragraph per cell. Inserted rows need terminal U+200D in the first cell and at most one plain insertion per other cell. Other cases retain supported text history with permission. |
+| Numbered items | Plain middle top-level decimal item with period, same-style item and empty join, change at next plain item. Rejection restores contiguous plain same-style counters until restart/end, through at most one explicit backward continuation to a matching root list. Supported historical restarts keep separate review. Other restarts keep surrounding counters. Nested lists, overlaps, unresolved continuations and incompatible changes need permission. |
+| Page stories | Visible default, first and even headers/footers retain local changes and marks. See [recording policy](#recording-and-fallback). |
 
 ### Anchors in deletions
 
-Inline body deletions keep static string getters in plain text or direct named spans.
-Once-used deletions keep contained bookmark points and ranges, including overlaps and nesting.
-Word can show empty pending ranges or retain accepted boundary points. Dangling references,
-crossings and other variable bindings need permission.
+Inline body deletions keep static string getters in plain text or direct named spans. Once-used
+deletions also keep contained bookmark points and ranges, including overlaps and nesting. Word can show empty pending
+ranges or retain accepted boundary points. Dangling references, crossings and other variable
+bindings need permission.
 
 | Bookmarks in surviving notes | Editable scope |
 | --- | --- |
-| Text and spans | Plain text and adjacent/separated named text-only spans. Repeated styles follow the same edits. A sole edge range can wrap plain text around one named span if nonblank plain deleted text remains beyond the opposite edge. |
-| Disjoint outer ranges | Nonblank plain deleted text between ranges and beyond at least one edge. Each can enclose one strictly nested range with nonblank plain margins at both edges. |
-| One outer range | Separated leaves, branches, or both, including inside a branch. A single-child chain must lead to separated siblings. Enclosing ranges need nonblank plain margins and separators. |
-| Paint and geometry | Named color and opacity, including transparent or unspecified opacity. Plain named descendants can inherit paragraph paint. A style and named parent can share or split side and fixed first-line indents independently of paint. Direct run paint wins. |
+| Text and spans | Plain text and adjacent/separated named text-only spans. Repeated styles follow the same edits. A sole edge range can wrap one named span with plain text when nonblank plain text remains beyond the opposite edge. |
+| Separated ranges and branches | Disjoint outer ranges need nonblank plain text between them and beyond at least one edge. Each can enclose one strictly nested range with nonblank margins at both edges. A single outer can enclose separated leaves or branches with text between siblings and at both parent edges. A single-child chain must lead to separated siblings. |
+| Touching pairs | With permission, a single outer range can have up to two touching pairs, including three adjacent leaves, when all children are leaves. Writer assigns shared-boundary insertions to the outer bookmark only. Word also puts them in the following bookmark. |
+| Paint and geometry | Named color and opacity, including transparent/unspecified opacity, and inherited paragraph paint through plain descendants. A named style and parent can share or split side and fixed first-line indents. Direct run paint wins. |
 
-Acceptance removes bookmark ranges. Rejection restores them. With permission, an outer range whose
-children are all leaves can contain up to two touching pairs, including three adjacent leaves.
-At a shared boundary, Writer puts inserted text in the outer bookmark only. Word also puts it
-in the following bookmark.
-
-With permission, once-used inline body deletions keep notes in plain text or direct named spans,
-including one span around an anchor with its own reference style. Reference, body and text share one
-review.
+Acceptance removes bookmark ranges and rejection restores them. Once-used inline body deletions
+can keep a plain or directly styled note anchor with permission, including an anchor with its
+own reference style inside one span. Reference, body and text share one review action.
 
 | Restored note feature | Behavior |
 | --- | --- |
 | Lists and tables | Named lists, unnumbered continuations, restarts and nine inherited levels. Word restores direct rows and unmerged text cells. Writer can drop tables. |
 | Text and fields | Two named-span levels, spaces, tabs, breaks, direct HTTP(S)/bookmark links, body bookmark text references and document-wide getters. Word keeps direct surviving-note citations live. Writer can keep only caches. Direct decimal page counts update with pagination. Word can save a provisional count. Unresolved/formula values use caches. |
-| Pictures | Inline PNG/JPEG/SVG retain editable dimensions and note-local links, with a following raster alternative for SVG. |
-| Marks | One to ten UTF-16 units without whitespace/controls. Word can count pending automatic notes. Writer can lose ODT custom marks on reopen or store separate DOCX text. Ambiguous placeholders use caches with permission. |
+| Pictures | Inline PNG/JPEG/SVG keep editable dimensions and note-local links. An SVG can have one optional following raster alternative. |
+| Marks | One to ten UTF-16 units without whitespace or controls. Word can count pending automatic notes. Writer can lose custom ODT marks on reopen or store separate DOCX text. Ambiguous placeholders use caches with permission. |
 
 Plain deletions can keep one interior point comment and one static string getter in either order.
 Word can retain the cache after a variable edit and rejection. Writer can split the review.
 
 ### Recording and fallback
 
-`text:track-changes` defaults to true and markup to visible. An empty `RedlineProtectionKey`
-leaves tracking unlocked. A nonempty key retains unlocked recording with permission.
-[`ShowRedlineChanges`](#editing-view-and-saved-state)
+`text:track-changes` and markup default to on. A nonempty `RedlineProtectionKey` keeps recording
+unlocked with permission. See [markup visibility](#editing-view-and-saved-state).
 
-Word records document-wide. Conflicting page-story settings preserve mapped history with
-permission. Unsupported secondary-story declarations, changes crossing repeats, overlapping,
-empty or unattached changes, and unqualified formatting or histories also need permission.
-Ranges must balance within a story. Undeclared marks are ignored. [Supported comment profiles](#comments)
+Recording is document-wide in Word. Conflicting page-story settings retain history with permission.
+Unsupported secondary-story declarations, changes crossing repeats, overlapping/empty/unattached
+changes and unqualified formatting or histories need permission. Ranges must balance within a
+story. Undeclared marks are ignored. See [comments](#comments).
 
 ## Fields, properties and indexes
 
 ### Fields
 
-Fixed fields lock. Other fields request recalculation. Invalid flags, types or character-only
-markup fail. Manual `FieldAutoUpdate` retains eligible body caches for bookmarks, simple variables,
+Fixed fields lock. Other fields request recalculation. Invalid flags or types fail. Cached
+fields that require character data reject nested elements. Manual `FieldAutoUpdate` keeps eligible body caches for bookmarks, simple variables,
 sequences and references. Automatic editing refresh, secondary stories and manual refresh with
 live pagination or metadata need permission.
 
 | Source | Mapping and limits |
 | --- | --- |
-| Pages | `PAGE`, `NUMPAGES` and numbering switches. Adjacent/adjusted pages use diagnosed caches. Page and reference fields work in body and secondary stories, spans, links, lists, cells and notes. |
-| Bookmark and note references | `REF`, `PAGEREF`, `NOTEREF` bind text, citation, page or direction, including forward references. Repeated IDs warn and use the first. Missing targets and unsupported formats use diagnosed caches. |
-| Date and time | `DATE` and `TIME` keep typed values separate from caches. Scoped Gregorian pictures retain color, language, two/four-digit years, numeric/named months, days/weekdays, hours, minutes, seconds and AM/PM. Adjustments, non-Gregorian calendars, elapsed/fractional seconds, automatic ordering, conditional styles and apostrophes use caches. |
-| Metadata | Built-ins or `DOCPROPERTY` retain fixed/live state and caches even without `meta.xml`. [Document properties](properties.md) |
-| String variables | Body literal `SET` binds display and getter `REF` through edits. Static user strings use `docVars` with cross-story `DOCVARIABLE` getters. Hidden setters and case-safe aliases bind. |
-| Sequence | `SEQ` supports ODF/OpenOffice increments, repeats and nonnegative Arabic/Roman/Latin resets. Bookmarks, `REF` and `PAGEREF` bind named value, page and direction. |
+| Pages | `PAGE`, `NUMPAGES` and numbering switches. Adjacent/adjusted pages use diagnosed caches. Page/reference fields work in body and secondary stories, spans, links, lists, cells and notes. |
+| References | `REF`, `PAGEREF`, `NOTEREF` bind text, citation, page or direction, including forward references. Repeated IDs warn and use the first. Missing targets and unsupported forms use diagnosed caches. |
+| Date and time | `DATE` and `TIME` retain typed values and caches. Scoped Gregorian pictures keep color, language, two/four-digit years, numeric/named months, days/weekdays, hours, minutes, seconds and AM/PM. Adjustments, non-Gregorian calendars, elapsed/fractional seconds, automatic ordering, conditional styles and apostrophes use caches. |
+| Metadata | Built-ins or `DOCPROPERTY` retain fixed/live state and caches even without `meta.xml`. See [document properties](properties.md). |
+| String variables | Body literal `SET` binds display and getter `REF`. Static user strings use `docVars` and cross-story `DOCVARIABLE` getters. Hidden setters and case-safe aliases bind. |
+| Sequences | `SEQ` supports ODF/OpenOffice increments, repeats and nonnegative Arabic/Roman/Latin resets. Bookmarks, `REF` and `PAGEREF` bind value, page and direction. |
 
-Updates in omitted structures or outside the body invalidate definitions. Missing or duplicate
-declarations and type conflicts fail. Cached values cover computed, numeric or temporal variables,
-chapter sequences and projections, caption projections, interactive inputs and simple getters
-before assignment or outside the body.
+Updates outside the body or in omitted structures invalidate definitions. Missing or duplicate
+declarations and type conflicts fail. Cached values cover computed, numeric or temporal
+variables, chapter sequences and projections, caption projections, interactive inputs and
+simple getters before assignment or outside the body.
 
 ### Tables of contents
 
-- **Selection.** Document-wide TOCs select headings, styles or both, including automatic
-  and contextual style variants. Heading bounds and links survive. Mixed selection
-  needs matching native levels within depth. Outline level wins when a heading is selected
-  twice. Disabled selectors are inactive. Word uses its list separator in the 255-character argument.
-- **Templates.** Retain links, dotted right-edge numbers and one contiguous number-free range.
-  Compatible outlines allow decimal chapter numbers plus space. Generated styles inherit
-  formatting and tabs. Regenerating numbers with custom stops needs one dotted right tab
-  in the first saved entry. Unsaved Contents styles derive from Writer Index in 5 mm steps.
-  Unsaved Index Link is a plain link. Declared styles retain formatting.
-- **Saved content.** Titles sit outside clean unlocked fields. Text, styles, tabs,
-  links, nested fields and stale entries stay editable. Nested fields start clean and
-  empty caches use one-twip carriers. Indexes follow section protection.
-- **Loss policy.** Unknown templates/types, style classes, ambiguous names, Normal, unstyled
+- **Selection.** Document-wide heading, style or mixed selection, including automatic and
+  contextual variants. Mixed selection needs matching native levels within depth. A heading
+  selected twice uses its outline level. Bounds and links survive. Word uses its list separator
+  in the 255-character argument.
+- **Templates.** Links, dotted right-edge numbers and one contiguous number-free range.
+  Compatible outlines allow decimal chapter numbers plus space. Generated styles inherit formatting
+  and tabs. To regenerate with custom stops, the first saved entry needs one dotted right tab.
+  Unsaved Contents styles derive from Writer Index in 5 mm steps. Unsaved Index Link is a plain
+  link. Declared styles retain formatting.
+- **Cache.** Titles sit outside clean unlocked fields. Text, styles, tabs, links, clean nested fields
+  and stale entries stay editable. Empty caches use one-twip carriers. Indexes follow section
+  protection.
+- **Fallback.** Unknown templates/types, style classes, ambiguous names, Normal, unstyled
   paragraphs, secondary-story styles, marks, chapter scope, margin-relative tabs, conflicting
   styles and levels beyond depth/nine need permission. So do nested/secondary-story/cell indexes,
-  non-paragraph caches and nonempty creation titles. Unsupported generators can keep caches
-  as ordinary content.
+  non-paragraph caches and nonempty creation titles. Unsupported generators can keep caches as
+  ordinary content. Disabled selectors are inactive.
 
 ## Loss policy and working set
 
