@@ -1237,7 +1237,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         DocumentBookmark? range = null;
         DocumentBookmark? active = null;
         var hasNestedRange = false;
-        var hasTouchingPair = false;
+        var touchingPairCount = 0;
         var followsDirectLeaf = false;
         var hasDeepBranch = false;
         var sawInnerRange = false;
@@ -1258,7 +1258,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
             {
                 if (!hasClosedRange || range is not null) { return InlineDeletionSupport.None; }
-                if (hasTouchingPair)
+                if (touchingPairCount != 0)
                 {
                     return leadingText && text && !hasDeepBranch && !hasMultipleRanges
                         ? InlineDeletionSupport.TouchingNoteBookmarks : InlineDeletionSupport.None;
@@ -1297,10 +1297,10 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         if (bookmark.DeletedParentId != (active?.Id ?? -1)) { return InlineDeletionSupport.None; }
                         if (active is not null)
                         {
-                            var touching = followsDirectLeaf && !hasTouchingPair && ReferenceEquals(active, range)
+                            var touching = followsDirectLeaf && touchingPairCount < 2 && ReferenceEquals(active, range)
                                 && bookmark.DeletedChildRanges == 0;
                             if (!leadingText || !text && !touching) { return InlineDeletionSupport.None; }
-                            hasTouchingPair |= touching;
+                            if (touching) { touchingPairCount++; }
                             var requiresPlainMargin = !ReferenceEquals(active, range) || active.DeletedChildRanges > 1
                                 || bookmark.DeletedChildRanges != 0;
                             if (requiresPlainMargin && (hasClosedRange || hasSpanSinceBookmark)) { return InlineDeletionSupport.None; }

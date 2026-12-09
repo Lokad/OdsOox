@@ -672,8 +672,9 @@ crossings and other variable bindings need permission.
 | Paint and geometry | Named color and opacity, including transparent or unspecified opacity. Plain named descendants can inherit paragraph paint. A style and named parent can share or split side and fixed first-line indents independently of paint. Direct run paint wins. |
 
 Acceptance removes bookmark ranges. Rejection restores them. With permission, an outer range whose
-children are all leaves can contain one touching pair. Word and Writer assign text inserted at the
-shared boundary to different ranges.
+children are all leaves can contain up to two touching pairs, including three adjacent leaves.
+At a shared boundary, Writer puts inserted text in the outer bookmark only. Word also puts it
+in the following bookmark.
 
 With permission, once-used inline body deletions keep notes in plain text or direct named spans,
 including one span around an anchor with its own reference style. Reference, body and text share one
