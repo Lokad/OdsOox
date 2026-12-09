@@ -2416,6 +2416,11 @@ public sealed class SpreadsheetChartLocalDataTests
     [InlineData(2, "positive-floor-automatic-major-painted-right", true)]
     [InlineData(3, "positive-floor-automatic-major-translucent-bottom", true)]
     [InlineData(2, "positive-floor-automatic-major-with-minor", false)]
+    [InlineData(2, "positive-floor-automatic-minor-fifths-right", true)]
+    [InlineData(3, "positive-floor-automatic-minor-fifths-bottom", true)]
+    [InlineData(2, "positive-floor-automatic-minor-fourths", false)]
+    [InlineData(2, "positive-floor-automatic-minor-fifths-no-grid", false)]
+    [InlineData(2, "positive-floor-automatic-minor-fifths-offset", false)]
     [InlineData(2, "positive-floor-fixed-major-with-minor", true)]
     [InlineData(2, "positive-floor-crossing-at-lower-bound", false)]
     [InlineData(2, "positive-floor-category-axis-crossing", true)]
@@ -2435,7 +2440,10 @@ public sealed class SpreadsheetChartLocalDataTests
         var wholeSecondAreaBlank = profile is "whole-two-areas-blank" or "whole-three-roles-blank" or "whole-three-areas-blank" or "whole-all-roles-blank";
         var wholeThirdAreaBlank = areaCount == 3 && profile is "whole-three-areas-blank" or "whole-all-roles-blank";
         var wholeLineBlank = profile is "whole-line-blank" or "whole-two-series-blank" or "whole-three-roles-blank" or "whole-all-roles-blank";
-        var paintedLegend = profile is "painted-right-legend" or "translucent-bottom-legend" or "area-blank-painted-right-legend"
+        var automaticMinor = profile.StartsWith("positive-floor-automatic-minor-", StringComparison.Ordinal);
+        var automaticMinorFifths = profile is "positive-floor-automatic-minor-fifths-right" or "positive-floor-automatic-minor-fifths-bottom";
+        var paintedLegend = automaticMinorFifths
+            || profile is "painted-right-legend" or "translucent-bottom-legend" or "area-blank-painted-right-legend"
             or "translucent-outline-legend" or "fixed-axis-painted-right-legend"
             or "zero-based-scale-painted-right" or "zero-based-scale-translucent-bottom"
             or "zero-based-scale-automatic-major-painted-right" or "zero-based-scale-automatic-major-translucent-bottom"
@@ -2449,9 +2457,11 @@ public sealed class SpreadsheetChartLocalDataTests
         var lineBlank = profile is "line-blank" or "two-blanks" or "all-role-interior-blank";
         var translucentBottomLegend = profile is "translucent-bottom-legend" or "zero-based-scale-translucent-bottom"
             or "zero-based-scale-automatic-major-translucent-bottom" or "positive-floor-translucent-bottom"
-            or "positive-floor-automatic-major-translucent-bottom" or "positive-floor-category-crossing-auto-major-bottom";
+            or "positive-floor-automatic-major-translucent-bottom" or "positive-floor-category-crossing-auto-major-bottom"
+            or "positive-floor-automatic-minor-fifths-bottom";
         var wideBottomLegend = translucentBottomLegend || profile == "wide-bottom-legend";
-        var automaticMajor = profile is "zero-based-scale-automatic-major" or "zero-based-scale-automatic-major-painted-right"
+        var automaticMajor = automaticMinor
+            || profile is "zero-based-scale-automatic-major" or "zero-based-scale-automatic-major-painted-right"
             or "zero-based-scale-automatic-major-translucent-bottom" or "zero-based-scale-automatic-major-with-minor"
             or "positive-floor-automatic-major" or "positive-floor-automatic-major-painted-right"
             or "positive-floor-automatic-major-translucent-bottom" or "positive-floor-automatic-major-with-minor"
@@ -2459,7 +2469,7 @@ public sealed class SpreadsheetChartLocalDataTests
         var categoryAxisCrossing = profile switch
         {
             "positive-floor-category-axis-crossing" or "positive-floor-both-crossings-painted-right"
-                or "positive-floor-category-crossing-auto-major-bottom" => "35",
+                or "positive-floor-category-crossing-auto-major-bottom" or "positive-floor-automatic-minor-fifths-offset" => "35",
             "positive-floor-crossing-at-lower-bound" => "5",
             _ => "0"
         };
@@ -2470,7 +2480,8 @@ public sealed class SpreadsheetChartLocalDataTests
             _ => "0"
         };
         var fixedMinorWithLoss = profile == "positive-floor-fixed-major-with-minor";
-        var positiveFloor = fixedMinorWithLoss || categoryAxisCrossing != "0" || valueAxisCrossing != "0" || profile is "positive-floor-scale" or "positive-floor-painted-right"
+        var positiveFloor = automaticMinor || fixedMinorWithLoss || categoryAxisCrossing != "0" || valueAxisCrossing != "0"
+            || profile is "positive-floor-scale" or "positive-floor-painted-right"
             or "positive-floor-translucent-bottom" or "positive-floor-automatic-major" or "positive-floor-crossing-at-lower-bound"
             or "positive-floor-automatic-major-painted-right" or "positive-floor-automatic-major-translucent-bottom"
             or "positive-floor-automatic-major-with-minor";
@@ -2534,6 +2545,17 @@ public sealed class SpreadsheetChartLocalDataTests
                 if (fixedMinorWithLoss || profile is "zero-based-scale-automatic-major-with-minor" or "positive-floor-automatic-major-with-minor")
                 {
                     axisStyle.SetAttributeValue(OdfChart + "interval-minor-divisor", "2");
+                }
+                if (automaticMinor)
+                {
+                    axisStyle.SetAttributeValue(OdfChart + "display-label", "true");
+                    axisStyle.SetAttributeValue(OdfChart + "tick-marks-minor-outer", "true");
+                    axisStyle.SetAttributeValue(OdfChart + "interval-minor-divisor",
+                        profile == "positive-floor-automatic-minor-fourths" ? "4" : "5");
+                    if (profile != "positive-floor-automatic-minor-fifths-no-grid")
+                    {
+                        axis.Add(new XElement(OdfChart + "grid", new XAttribute(OdfChart + "class", "minor")));
+                    }
                 }
                 if (!automaticMajor)
                 {
@@ -2617,18 +2639,18 @@ public sealed class SpreadsheetChartLocalDataTests
             return;
         }
 
-        if (fixedMinorWithLoss)
+        if (fixedMinorWithLoss || automaticMinorFifths)
         {
             var failure = await Assert.ThrowsAsync<ConversionException>(() =>
                 SpreadsheetConversionTests.Convert(source, output, budget, sink, CancellationToken.None));
             Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
-            AssertMinorDivisorDiagnostic(sink);
+            AssertMinorDivisorDiagnostic(sink, automaticMinorFifths);
             sink.Diagnostics.Clear();
             source.Position = 0;
             output.SetLength(0);
             await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink,
                 CancellationToken.None);
-            AssertMinorDivisorDiagnostic(sink);
+            AssertMinorDivisorDiagnostic(sink, automaticMinorFifths);
         }
         else
         {
@@ -2657,6 +2679,11 @@ public sealed class SpreadsheetChartLocalDataTests
         Assert.Equal(fixedBounds ? "90" : null, (string?)scale.Element(C + "max")?.Attribute("val"));
         Assert.Equal(fixedBounds && !automaticMajor ? "10" : null, (string?)valueAxis.Element(C + "majorUnit")?.Attribute("val"));
         Assert.Equal(fixedMinorWithLoss ? "5" : null, (string?)valueAxis.Element(C + "minorUnit")?.Attribute("val"));
+        if (automaticMinorFifths)
+        {
+            Assert.Single(valueAxis.Elements(C + "minorGridlines"));
+            Assert.Equal("out", (string?)valueAxis.Element(C + "minorTickMark")?.Attribute("val"));
+        }
         Assert.Empty(chart.Descendants(C + "f"));
         if (automaticLegend)
         {
@@ -2708,11 +2735,13 @@ public sealed class SpreadsheetChartLocalDataTests
             wholeLineBlank || allRoleEdgeBlanks || profile == "trailing-line-blank" ? null : "61");
         Assert.Equal(0, budget.Current);
 
-        static void AssertMinorDivisorDiagnostic(SpreadsheetConversionTests.DiagnosticSink sink)
+        static void AssertMinorDivisorDiagnostic(SpreadsheetConversionTests.DiagnosticSink sink, bool automaticMinorFifths)
         {
             var diagnostic = Assert.Single(sink.Diagnostics);
             Assert.Equal(Part, diagnostic.Part);
-            Assert.Equal("A chart minor interval divisor is replaced by the equivalent fixed minor spacing. Changing the major spacing in the target can change the original minor-to-major ratio.", diagnostic.Message);
+            Assert.Equal(automaticMinorFifths
+                ? "The authored minor divisor of five is omitted. The target uses automatic minor spacing."
+                : "A chart minor interval divisor is replaced by the equivalent fixed minor spacing. Changing the major spacing in the target can change the original minor-to-major ratio.", diagnostic.Message);
         }
 
         static void SetBlank(XElement cell)

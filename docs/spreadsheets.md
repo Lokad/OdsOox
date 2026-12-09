@@ -1425,10 +1425,11 @@ Right and wide-bottom docks retain qualified legend paint. With two lines, outwa
 minor ticks and a visible minor grid retain the [initial minor interval](#axes-and-layout)
 with permission.
 
-With permission, one linked area and one straight line sharing a labeled positive floor
-keep outward minor ticks and the visible minor grid when the major is automatic and the
-minor divisor is five. The target uses automatic minor spacing and reports the omitted
-divisor. Calc and Excel used fifths in the tested bound edits and reopens.
+With permission, one linked area or two or three chart-local stacked areas can share a
+labeled positive-floor scale with one straight line, automatic majors, outward minor
+ticks and a visible minor grid. Conversion omits the authored divisor of five, leaves
+minor spacing automatic and reports the loss. Calc and Excel used fifths in the
+tested bound edits and reopens.
 
 | Independent linked axes | Bounds, crossings and edit limits |
 | --- | --- |
