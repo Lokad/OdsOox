@@ -2503,7 +2503,19 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("MINIFS", ",", " ", true)]
     [InlineData("MAXIFS", ".", " ", true)]
     [InlineData("SUMIFS", "٫", " ", false)]
-    public async Task CalcLocalizedCriteriaKeepExplicitSpaceGrouping(string function, string point, string grouping, bool editable)
+    public Task CalcLocalizedCriteriaKeepExplicitSpaceGrouping(string function, string point, string grouping, bool editable)
+        => AssertLocalizedCriteriaGrouping(function, point, grouping, editable);
+
+    [Theory]
+    [InlineData("COUNTIFS")]
+    [InlineData("MINIFS")]
+    [InlineData("MAXIFS")]
+    [InlineData("SUMIFS")]
+    [InlineData("AVERAGEIFS")]
+    public Task CalcLocalizedCriteriaKeepDotDecimalAndArabicGrouping(string function)
+        => AssertLocalizedCriteriaGrouping(function, ".", "٬", editable: true);
+
+    private static async Task AssertLocalizedCriteriaGrouping(string function, string point, string grouping, bool editable)
     {
         const string values = "['Values'.A2:.C4];";
         var offset = function == "COUNTIFS" ? "" : values;
@@ -2537,7 +2549,7 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         Assert.Equal("array", (string?)formula.Attribute("t"));
         Assert.Contains($"{function}(", formula.Value);
         Assert.Contains("_xlfn.NUMBERVALUE(T(", formula.Value);
-        Assert.Contains($$""","{{point}}"," ")""", formula.Value);
+        Assert.Contains($$""","{{point}}","{{grouping}}")""", formula.Value);
         var renameGrowth = 0;
         string[] owners = ["'Amount keys'!A2:C4", "'Lower keys'!A2:C4", "'Upper keys'!A2:C4",
             "'Inputs'!$B$2", "'Inputs'!$D$2", "'Inputs'!$E$2"];

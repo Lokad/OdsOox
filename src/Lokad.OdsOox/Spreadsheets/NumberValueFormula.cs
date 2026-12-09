@@ -109,7 +109,8 @@ internal sealed partial class OpenFormula
 
         var separator = LiteralToken(point);
         var grouping = LiteralToken(group);
-        var localizedText = (separator, grouping) is (DotDecimalPoint, LocalizedTextDecimalPoint or StraightApostropheGrouping or CurlyApostropheGrouping or SpaceGrouping)
+        var localizedText = (separator, grouping) is (DotDecimalPoint, LocalizedTextDecimalPoint or StraightApostropheGrouping or CurlyApostropheGrouping
+                or SpaceGrouping or ArabicThousandsGrouping)
             or (LocalizedTextDecimalPoint, DotDecimalPoint or NarrowNoBreakGrouping or NoBreakGrouping or SpaceGrouping)
             or (ArabicDecimalPoint, ArabicThousandsGrouping);
         if ((consumer is { Name: "COUNTIFS", Arguments.Count: 1 or 3 or 5 or 7 }

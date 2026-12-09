@@ -991,15 +991,16 @@ Excel gives `#REF!`.
 
 Live Calc `NUMBERVALUE(T(cell))` needs permission. Comma decimal pairs with period,
 ordinary, no-break or narrow no-break space grouping. Dot decimal pairs with comma,
-ordinary space or straight/curly apostrophe. The Arabic decimal/thousands pair
-uses ASCII digits. `COUNTIFS` takes the key in any position with one to three ordered
+ordinary space, a straight or curly apostrophe, or Arabic thousands punctuation.
+Arabic decimal pairs with Arabic thousands punctuation. Both pairs with Arabic
+punctuation use ASCII digits. `COUNTIFS` takes the key in any position with one to three ordered
 thresholds. The four value reductions take one or two with a separate value range.
 Ranges can be foreign, must start aligned and bounded, and match only number/logical
 keys. Value reductions, three-threshold counts, qualified linear counts and shorter
 qualified counts use a save-aware limit below 8,192 characters for sheet renames.
 Shorter counts include
 comma decimal with period, ordinary or no-break space, dot decimal with ordinary
-space or apostrophe, and the Arabic pair. See [text conversion](#text-conversion)
+space or an apostrophe, and either pair with Arabic grouping. See [text conversion](#text-conversion)
 for precision.
 
 Live reductions use the first selected error in column order. Sums/averages limit
