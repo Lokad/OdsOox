@@ -1239,7 +1239,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         var hasNestedRange = false;
         var touchingPairCount = 0;
         var startsAtTouchingBoundary = false;
-        var hasSharedTouchingLeaf = false;
+        var consecutiveTouchingPairs = 0;
         var followsDirectLeaf = false;
         var hasDeepBranch = false;
         var sawInnerRange = false;
@@ -1262,8 +1262,9 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                 if (!hasClosedRange || range is not null) { return InlineDeletionSupport.None; }
                 if (touchingPairCount != 0)
                 {
+                    // Three shared boundaries qualify only as disjoint pairs or one run of four leaves.
                     return leadingText && text && !hasDeepBranch && !hasMultipleRanges
-                        && (touchingPairCount < 3 || !hasSharedTouchingLeaf)
+                        && (touchingPairCount < 3 || consecutiveTouchingPairs is 0 or 2)
                         ? InlineDeletionSupport.TouchingNoteBookmarks : InlineDeletionSupport.None;
                 }
                 var supported = hasNestedRange ? leadingText && text
@@ -1306,7 +1307,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                             if (touching)
                             {
                                 touchingPairCount++;
-                                hasSharedTouchingLeaf |= startsAtTouchingBoundary;
+                                if (startsAtTouchingBoundary) { consecutiveTouchingPairs++; }
                             }
                             startsAtTouchingBoundary = touching;
                             var requiresPlainMargin = !ReferenceEquals(active, range) || active.DeletedChildRanges > 1

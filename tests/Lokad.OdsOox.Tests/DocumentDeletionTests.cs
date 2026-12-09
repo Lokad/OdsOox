@@ -2606,7 +2606,8 @@ public sealed class DocumentDeletionTests
         var preceding = profile == "preceding-range" ? BookmarkRange("Separate", "separate") + " outside " : "";
         var outer = BookmarkRange("Outer", firstMargin + first + separator + second + third + fourth + finalMargin);
         var historical = "<text:p>Cut " + preceding + outer + " end.</text:p>";
-        var keepsTouchingPairs = profile is "touching" or "touching-third" or "two-touching-pairs" or "disjoint-touching-pairs";
+        var keepsTouchingPairs = profile is "touching" or "touching-third" or "two-touching-pairs"
+            or "disjoint-touching-pairs" or "three-touching-pairs";
         const string sharedBoundary = "attach text inserted at a shared note bookmark boundary";
         if (!qualifies)
         {
@@ -2626,7 +2627,7 @@ public sealed class DocumentDeletionTests
             AssertStandaloneNoteDeletionText(note, expectedText);
             if (!qualifies && !keepsTouchingPairs)
             {
-                var count = profile switch { "deeper-third" or "three-touching-pairs" => 10, "preceding-range" => 8, _ => 6 };
+                var count = profile switch { "deeper-third" => 10, "preceding-range" => 8, _ => 6 };
                 AssertStandaloneNoteBookmarkOmission(note, sink, count);
                 return;
             }
@@ -2640,16 +2641,68 @@ public sealed class DocumentDeletionTests
             AssertNoteDeletionBookmarkRange(marks[0], marks[^1], "Outer", outerText);
             AssertNoteDeletionBookmarkRange(marks[1], marks[2], "First", firstText);
             AssertNoteDeletionBookmarkRange(marks[3], marks[4], "Second", secondText);
-            if (profile is "touching" or "two-touching-pairs" or "disjoint-touching-pairs")
+            if (profile is "touching" or "two-touching-pairs" or "disjoint-touching-pairs" or "three-touching-pairs")
             { Assert.Same(marks[3], marks[2].NextNode); }
-            if (profile is "touching-third" or "two-touching-pairs")
+            if (profile is "touching-third" or "two-touching-pairs" or "three-touching-pairs")
             { Assert.Same(marks[5], marks[4].NextNode); }
-            if (profile == "disjoint-touching-pairs") { Assert.Same(marks[7], marks[6].NextNode); }
+            if (profile is "disjoint-touching-pairs" or "three-touching-pairs")
+            { Assert.Same(marks[7], marks[6].NextNode); }
             if (rangeCount >= 4) { AssertNoteDeletionBookmarkRange(marks[5], marks[6], "Third", thirdText); }
             if (rangeCount == 5) { AssertNoteDeletionBookmarkRange(marks[7], marks[8], "Fourth", "fourth"); }
         });
 
         static string Span(string owner, string text) => $"<text:span text:style-name='{owner}'>{text}</text:span>";
+    }
+
+    [Theory]
+    [InlineData("endnote", "i", "four-adjacent", true)]
+    [InlineData("footnote", "1", "mixed", false)]
+    [InlineData("footnote", "1", "no-trailing-margin", false)]
+    public async Task StandaloneNoteDeletionDistinguishesFourAdjacentLeavesFromNeighboringShapes(
+        string kind, string citation, string profile, bool retained)
+    {
+        const string sharedBoundary = "attach text inserted at a shared note bookmark boundary";
+        const string leading = "prefix ";
+        var trailing = profile == "no-trailing-margin" ? "" : " suffix";
+        var values = new[] { "redwood", "birch sprig", "cedar cone", "elm leaf", "maple twig", "yew" };
+        var gaps = profile == "mixed"
+            ? new[] { "", "", " and ", "", " then ", "" }
+            : new[] { " and ", " then ", "", "", "", "" };
+        var ranges = Enumerable.Range(0, values.Length)
+            .Select(index => BookmarkRange("Leaf" + index, values[index]) + gaps[index]);
+        var authored = leading + string.Concat(ranges) + trailing;
+        var outerText = leading + string.Concat(values.Zip(gaps).Select(pair => pair.First + pair.Second)) + trailing;
+        var historical = "<text:p>Cut " + BookmarkRange("Outer", authored) + " end.</text:p>";
+        using var strict = StandaloneNoteBookmarkSource(kind, citation, SpacedDeletionAnchor, historical);
+        await AssertStandaloneNoteBookmarkRefusal(strict, retained ? sharedBoundary : "no qualified history binding");
+
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using var source = StandaloneNoteBookmarkSource(kind, citation, SpacedDeletionAnchor, historical);
+        var file = await DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        await DocumentOutputAssertions.Inspect(file, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var note = Read(zip, "word/" + kind + "s.xml");
+            AssertStandaloneNoteDeletionText(note, "Cut " + outerText + " end.");
+            if (!retained)
+            {
+                AssertStandaloneNoteBookmarkOmission(note, sink, 14);
+                return;
+            }
+
+            Assert.Contains(sharedBoundary, Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+            var deletion = Assert.Single(note.Descendants(W + "del"));
+            var marks = deletion.Elements().Where(x => x.Name == W + "bookmarkStart" || x.Name == W + "bookmarkEnd").ToArray();
+            Assert.Equal(14, marks.Length);
+            Assert.Equal(7, marks.Where(x => x.Name == W + "bookmarkStart").Select(NoteDeletionBookmarkId).Distinct().Count());
+            AssertNoteDeletionBookmarkRange(marks[0], marks[^1], "Outer", outerText);
+            for (var index = 0; index < values.Length; index++)
+            {
+                var offset = 1 + 2 * index;
+                AssertNoteDeletionBookmarkRange(marks[offset], marks[offset + 1], "Leaf" + index, values[index]);
+                if (index is >= 2 and <= 4) { Assert.Same(marks[offset + 2], marks[offset + 1].NextNode); }
+            }
+        });
     }
 
     [Theory]
