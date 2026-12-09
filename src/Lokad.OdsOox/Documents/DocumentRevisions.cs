@@ -6,7 +6,7 @@ namespace Lokad.OdsOox;
 
 internal sealed record RevisionAttribution(string Author, string Date);
 internal enum WrappedLinkDeletion { None, EntireLink, Interior }
-internal enum InlineDeletionSupport { None, Supported, TwoNamedSpans, MixedLinkRuns, LinkWithInlineControl, CellHistoryWithNamedPaint }
+internal enum InlineDeletionSupport { None, Supported, TwoNamedSpans, MixedLinkRuns, LinkWithInlineControl, CellHistoryWithNamedPaint, TouchingNoteBookmarks }
 internal readonly record struct WordRunHistory(WordRevision Revision, WordRunFormat Font, string Style, bool ComplexScript)
 {
     public bool StyleOnly { get; init; }
@@ -20,7 +20,7 @@ internal sealed class RevisionSource(string name, string kind, RevisionAttributi
     public RevisionAttribution? PriorInsertion { get; set; }
     public bool DirectCellPriorInsertion { get; set; }
     public bool KeepsCellHistoryPaint { get; set; }
-    public bool StandaloneNoteBookmark { get; set; }
+    public InlineDeletionSupport StandaloneNoteBookmark { get; set; }
     public InlineDeletionSupport WrappedBody { get; set; }
     public RevisionSource? PriorFormatting { get; set; }
     public bool StyleOnlyHistory { get; set; }
@@ -762,8 +762,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             && noteDeletion.Source.Positions.Paragraphs is [var noteParagraph]
             && links.HasDeletedBookmarks(noteParagraph, out var needsGetters) && !needsGetters)
         {
-            source.StandaloneNoteBookmark = await ReadInlineDeletionAsync(noteDeletion, InlineDeletionBody.NoteBookmark, links).ConfigureAwait(false)
-                == InlineDeletionSupport.Supported;
+            source.StandaloneNoteBookmark = await ReadInlineDeletionAsync(noteDeletion, InlineDeletionBody.NoteBookmark, links).ConfigureAwait(false);
         }
         HasInsertions |= source.Kind == "insertion" || source.PreviousFormatting is not null && source.PriorInsertion is not null;
     }
@@ -977,10 +976,11 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
             { return await ReadWrappedDeletionBodyAsync(replay, links, wrapped).ConfigureAwait(false); }
             if (kind == InlineDeletionBody.CellParagraph)
             { return await ReadCellInsertionHistoryAsync(replay).ConfigureAwait(false); }
+            if (kind == InlineDeletionBody.NoteBookmark)
+            { return await ReadStandaloneNoteBookmarkAsync(replay, links).ConfigureAwait(false); }
             var supported = kind switch
             {
                 InlineDeletionBody.Plain => await ReadPlainDeletedTextAsync(replay).ConfigureAwait(false),
-                InlineDeletionBody.NoteBookmark => await ReadStandaloneNoteBookmarkAsync(replay, links).ConfigureAwait(false),
                 InlineDeletionBody.PlainOrStyled or InlineDeletionBody.StyledNote =>
                     await ReadStyledInsertionHistoryAsync(replay, links, kind == InlineDeletionBody.StyledNote).ConfigureAwait(false),
                 _ => await ReadFormattingHistoryAsync(replay).ConfigureAwait(false),
@@ -1229,14 +1229,16 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         return InlineDeletionSupport.None;
     }
 
-    private static async Task<bool> ReadStandaloneNoteBookmarkAsync(XmlPart xml, DocumentLinks links)
+    private static async Task<InlineDeletionSupport> ReadStandaloneNoteBookmarkAsync(XmlPart xml, DocumentLinks links)
     {
         var reader = xml.Reader;
-        if (reader.IsEmptyElement) { return false; }
+        if (reader.IsEmptyElement) { return InlineDeletionSupport.None; }
         var depth = reader.Depth;
         DocumentBookmark? range = null;
         DocumentBookmark? active = null;
         var hasNestedRange = false;
+        var hasTouchingPair = false;
+        var followsDirectLeaf = false;
         var hasDeepBranch = false;
         var sawInnerRange = false;
         var lastOuterChildCount = 0;
@@ -1255,13 +1257,20 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
         {
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
             {
-                if (!hasClosedRange || range is not null) { return false; }
-                if (hasNestedRange) { return leadingText && text; }
-                return requiresOneEdge ? leadingText != text : leadingText || text;
+                if (!hasClosedRange || range is not null) { return InlineDeletionSupport.None; }
+                if (hasTouchingPair)
+                {
+                    return leadingText && text && !hasDeepBranch && !hasMultipleRanges
+                        ? InlineDeletionSupport.TouchingNoteBookmarks : InlineDeletionSupport.None;
+                }
+                var supported = hasNestedRange ? leadingText && text
+                    : requiresOneEdge ? leadingText != text : leadingText || text;
+                return supported ? InlineDeletionSupport.Supported : InlineDeletionSupport.None;
             }
-            if (reader.Depth != depth + 1) { return false; }
+            if (reader.Depth != depth + 1) { return InlineDeletionSupport.None; }
             if (IsHistoryText(reader.NodeType))
             {
+                followsDirectLeaf = false;
                 if (range is not null && sawInnerRange)
                 {
                     if (!text) { text = await ReadNonWhitespaceAsync(xml).ConfigureAwait(false); }
@@ -1285,16 +1294,19 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                 {
                     if (xml.Is(OdfPackage.Text, "bookmark-start"))
                     {
-                        if (bookmark.DeletedParentId != (active?.Id ?? -1)) { return false; }
+                        if (bookmark.DeletedParentId != (active?.Id ?? -1)) { return InlineDeletionSupport.None; }
                         if (active is not null)
                         {
-                            if (!leadingText || !text) { return false; }
+                            var touching = followsDirectLeaf && !hasTouchingPair && ReferenceEquals(active, range)
+                                && bookmark.DeletedChildRanges == 0;
+                            if (!leadingText || !text && !touching) { return InlineDeletionSupport.None; }
+                            hasTouchingPair |= touching;
                             var requiresPlainMargin = !ReferenceEquals(active, range) || active.DeletedChildRanges > 1
                                 || bookmark.DeletedChildRanges != 0;
-                            if (requiresPlainMargin && (hasClosedRange || hasSpanSinceBookmark)) { return false; }
+                            if (requiresPlainMargin && (hasClosedRange || hasSpanSinceBookmark)) { return InlineDeletionSupport.None; }
                             // A lone child below the outer range must itself enclose a branch.
                             if (!ReferenceEquals(active, range) && active.DeletedChildRanges == 1 && bookmark.DeletedChildRanges == 0)
-                            { return false; }
+                            { return InlineDeletionSupport.None; }
                             hasNestedRange = sawInnerRange = true;
                             hasDeepBranch |= !ReferenceEquals(active, range);
                         }
@@ -1302,7 +1314,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                         {
                             if (hasClosedRange)
                             {
-                                if (!text || requiresOneEdge || lastOuterChildCount > 1 || hasDeepBranch) { return false; }
+                                if (!text || requiresOneEdge || lastOuterChildCount > 1 || hasDeepBranch) { return InlineDeletionSupport.None; }
                                 hasMultipleRanges = true;
                             }
                             else { leadingText = text; }
@@ -1311,39 +1323,43 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
                             hasSpan = hasMultipleSpans = plainBeforeSpan = plainAfterSpan = blankAfterSpan = false;
                         }
                         active = bookmark;
+                        followsDirectLeaf = false;
                     }
                     else if (text && xml.Is(OdfPackage.Text, "bookmark-end"))
                     {
-                        if (!ReferenceEquals(active, bookmark)) { return false; }
+                        if (!ReferenceEquals(active, bookmark)) { return InlineDeletionSupport.None; }
                         if (ReferenceEquals(active, range))
                         {
                             if (!hasMultipleSpans && blankAfterSpan
                                 || (bookmark.DeletedChildRanges > 1 || hasDeepBranch) && hasSpanSinceBookmark)
-                            { return false; }
+                            { return InlineDeletionSupport.None; }
                             requiresOneEdge = !hasMultipleSpans && (plainBeforeSpan || plainAfterSpan);
-                            if ((hasMultipleRanges || hasNestedRange) && requiresOneEdge) { return false; }
+                            if ((hasMultipleRanges || hasNestedRange) && requiresOneEdge) { return InlineDeletionSupport.None; }
                             lastOuterChildCount = bookmark.DeletedChildRanges;
                             range = null;
                             hasClosedRange = true;
                         }
-                        else if (bookmark.DeletedChildRanges != 0 && hasSpanSinceBookmark) { return false; }
+                        else if (bookmark.DeletedChildRanges != 0 && hasSpanSinceBookmark) { return InlineDeletionSupport.None; }
                         active = links.DeletedBookmarkParent(bookmark);
+                        followsDirectLeaf = active is not null && ReferenceEquals(active, range)
+                            && bookmark.DeletedChildRanges == 0;
                     }
-                    else { return false; }
+                    else { return InlineDeletionSupport.None; }
                     text = hasSpanSinceBookmark = false;
                 }
                 else if (range is not null && IsNamedTextSpan(xml))
                 {
+                    followsDirectLeaf = false;
                     if (hasSpan) { hasMultipleSpans = true; }
                     else { plainBeforeSpan = text; }
-                    if (!await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false)) { return false; }
+                    if (!await ReadPlainDeletedTextAsync(xml).ConfigureAwait(false)) { return InlineDeletionSupport.None; }
                     hasSpan = hasSpanSinceBookmark = true;
                     text = true;
                 }
-                else { return false; }
+                else { return InlineDeletionSupport.None; }
             }
         }
-        return false;
+        return InlineDeletionSupport.None;
     }
 
     private static async Task<bool> ReadFormattingHistoryAsync(XmlPart xml)
@@ -1600,7 +1616,7 @@ internal sealed partial class DocumentRevisions(IMemoryBudget budget, Conversion
     public bool HasStandaloneNoteBookmark(XmlSourcePosition paragraph)
         => deletionAnchors.TryGetValue(paragraph, out var anchors) && anchors is [(var position, var name)]
             && !OmittedDeletion(position) && definitions.TryGetValue(name, out var source)
-            && source is { StandaloneNoteBookmark: true, PointUses: 1 };
+            && source is { StandaloneNoteBookmark: not InlineDeletionSupport.None, PointUses: 1 };
 
     public bool OmittedDeletion(XmlSourcePosition position) => mixedDeletions.ContainsKey(position) || omittedTerminals.Contains(position);
 

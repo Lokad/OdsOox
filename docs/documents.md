@@ -656,12 +656,16 @@ crossings and other variable bindings need permission.
 | --- | --- |
 | Text and spans | Plain text and adjacent/separated named text-only spans. Repeated styles follow the same edits. A sole edge range can wrap plain text around one named span if nonblank plain deleted text remains beyond the opposite edge. |
 | Disjoint outer ranges | Nonblank plain deleted text between ranges and beyond at least one edge. Each can enclose one strictly nested range with nonblank plain margins at both edges. |
-| One outer range | Separated leaves, branches, or both, including inside a branch. A single-child chain must lead to separated siblings. Enclosing ranges need nonblank plain margins and separators. Touching and crossing note ranges need permission. |
+| One outer range | Separated leaves, branches, or both, including inside a branch. A single-child chain must lead to separated siblings. Enclosing ranges need nonblank plain margins and separators. |
 | Paint and geometry | Named color and opacity, including transparent or unspecified opacity. Plain named descendants can inherit paragraph paint. A style and named parent can share or split side and fixed first-line indents independently of paint. Direct run paint wins. |
 
-Acceptance removes bookmark ranges. Rejection restores them. With permission, once-used inline
-body deletions keep notes in plain text or direct named spans, including one span around an
-anchor with its own reference style. Reference, body and text share one review.
+Acceptance removes bookmark ranges. Rejection restores them. With permission, an outer range whose
+children are all leaves can contain one touching pair. Word and Writer assign text inserted at the
+shared boundary to different ranges.
+
+With permission, once-used inline body deletions keep notes in plain text or direct named spans,
+including one span around an anchor with its own reference style. Reference, body and text share one
+review.
 
 | Restored note feature | Behavior |
 | --- | --- |

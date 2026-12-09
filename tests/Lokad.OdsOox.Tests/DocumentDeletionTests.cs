@@ -2558,6 +2558,7 @@ public sealed class DocumentDeletionTests
     [InlineData("footnote", "1", "separated", true)]
     [InlineData("endnote", "i", "separated", true)]
     [InlineData("footnote", "1", "touching", false)]
+    [InlineData("endnote", "i", "touching", false)]
     [InlineData("footnote", "1", "blank-gap", false)]
     [InlineData("footnote", "1", "styled-gap", false)]
     [InlineData("endnote", "i", "styled-leading", false)]
@@ -2565,6 +2566,7 @@ public sealed class DocumentDeletionTests
     [InlineData("footnote", "1", "third-sibling", true)]
     [InlineData("endnote", "i", "third-named-sibling", true)]
     [InlineData("footnote", "1", "touching-third", false)]
+    [InlineData("footnote", "1", "two-touching-pairs", false)]
     [InlineData("footnote", "1", "fourth-sibling", true)]
     [InlineData("endnote", "i", "deeper-third", false)]
     [InlineData("endnote", "i", "preceding-range", false)]
@@ -2577,7 +2579,7 @@ public sealed class DocumentDeletionTests
         var second = BookmarkRange("Second", Span("Blue", "azure") + " around " + Span("Red", "copper") + " " + Span("Green", "zinc"));
         const string leading = "prefix ";
         const string trailing = " suffix";
-        var gap = profile switch { "touching" => "", "blank-gap" => " ", _ => " connects " };
+        var gap = profile switch { "touching" or "two-touching-pairs" => "", "blank-gap" => " ", _ => " connects " };
         var firstMargin = profile == "styled-leading" ? Span("Red", leading) : leading;
         var separator = profile == "styled-gap" ? Span("Green", gap) : gap;
         var finalMargin = profile == "styled-trailing" ? Span("Blue", trailing) : trailing;
@@ -2585,7 +2587,7 @@ public sealed class DocumentDeletionTests
         {
             "third-named-sibling" => "violet beside teal",
             "deeper-third" => "third around deep tail",
-            "third-sibling" or "touching-third" or "fourth-sibling" => "third",
+            "third-sibling" or "touching-third" or "two-touching-pairs" or "fourth-sibling" => "third",
             _ => ""
         };
         var thirdMarkup = profile switch
@@ -2594,16 +2596,18 @@ public sealed class DocumentDeletionTests
             "deeper-third" => "third around " + BookmarkRange("Deep", "deep") + " tail",
             _ => thirdText
         };
-        var thirdGap = thirdText.Length == 0 || profile == "touching-third" ? "" : " beyond ";
+        var thirdGap = thirdText.Length == 0 || profile is "touching-third" or "two-touching-pairs" ? "" : " beyond ";
         var third = thirdText.Length == 0 ? "" : thirdGap + BookmarkRange("Third", thirdMarkup);
         var fourth = profile == "fourth-sibling" ? " then " + BookmarkRange("Fourth", "fourth") : "";
         var preceding = profile == "preceding-range" ? BookmarkRange("Separate", "separate") + " outside " : "";
         var outer = BookmarkRange("Outer", firstMargin + first + separator + second + third + fourth + finalMargin);
         var historical = "<text:p>Cut " + preceding + outer + " end.</text:p>";
+        var keepsTouchingPair = profile is "touching" or "touching-third";
+        const string sharedBoundary = "attach text inserted at a shared note bookmark boundary";
         if (!qualifies)
         {
             using var strict = StandaloneNoteBookmarkSource(kind, citation, SpacedDeletionAnchor, historical);
-            await AssertStandaloneNoteBookmarkRefusal(strict);
+            await AssertStandaloneNoteBookmarkRefusal(strict, keepsTouchingPair ? sharedBoundary : "no qualified history binding");
         }
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         using var source = StandaloneNoteBookmarkSource(kind, citation, SpacedDeletionAnchor, historical);
@@ -2616,13 +2620,14 @@ public sealed class DocumentDeletionTests
                 + (profile == "fourth-sibling" ? " then fourth" : "") + trailing;
             var expectedText = "Cut " + (profile == "preceding-range" ? "separate outside " : "") + outerText + " end.";
             AssertStandaloneNoteDeletionText(note, expectedText);
-            if (!qualifies)
+            if (!qualifies && !keepsTouchingPair)
             {
-                var count = profile switch { "deeper-third" => 10, "touching-third" or "preceding-range" => 8, _ => 6 };
+                var count = profile switch { "deeper-third" => 10, "two-touching-pairs" or "preceding-range" => 8, _ => 6 };
                 AssertStandaloneNoteBookmarkOmission(note, sink, count);
                 return;
             }
-            Assert.Empty(sink.Diagnostics);
+            if (keepsTouchingPair) { Assert.Contains(sharedBoundary, Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal); }
+            else { Assert.Empty(sink.Diagnostics); }
             var deletion = Assert.Single(note.Descendants(W + "del"));
             var marks = deletion.Elements().Where(x => x.Name == W + "bookmarkStart" || x.Name == W + "bookmarkEnd").ToArray();
             var rangeCount = fourth.Length != 0 ? 5 : thirdText.Length == 0 ? 3 : 4;
@@ -2631,6 +2636,8 @@ public sealed class DocumentDeletionTests
             AssertNoteDeletionBookmarkRange(marks[0], marks[^1], "Outer", outerText);
             AssertNoteDeletionBookmarkRange(marks[1], marks[2], "First", firstText);
             AssertNoteDeletionBookmarkRange(marks[3], marks[4], "Second", secondText);
+            if (profile == "touching") { Assert.Same(marks[3], marks[2].NextNode); }
+            if (profile == "touching-third") { Assert.Same(marks[5], marks[4].NextNode); }
             if (rangeCount >= 4) { AssertNoteDeletionBookmarkRange(marks[5], marks[6], "Third", thirdText); }
             if (rangeCount == 5) { AssertNoteDeletionBookmarkRange(marks[7], marks[8], "Fourth", "fourth"); }
         });
@@ -3109,13 +3116,13 @@ public sealed class DocumentDeletionTests
     private static string BookmarkRange(string name, string text)
         => $"<text:bookmark-start text:name='{name}'/>{text}<text:bookmark-end text:name='{name}'/>";
 
-    private static async Task AssertStandaloneNoteBookmarkRefusal(Stream source)
+    private static async Task AssertStandaloneNoteBookmarkRefusal(Stream source, string diagnostic = "no qualified history binding")
     {
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var error = await Assert.ThrowsAsync<ConversionException>(() =>
             DocumentInsertionBoundaryTests.Convert(source, UnsupportedContentHandling.Strict, sink));
         Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
-        Assert.Contains("no qualified history binding", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Contains(diagnostic, Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
     }
 
     private static void AssertStandaloneNoteDeletionText(XDocument note, string expected)

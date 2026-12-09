@@ -1701,9 +1701,13 @@ internal sealed partial class OdtReader(OdfPackage package, TextStyles styles, T
                     var historicalNotes = plainHistoricalFragment && source.PointUses == 1 && !source.Moved
                         && source.PriorInsertion is null && source.PriorFormatting is null && CurrentRevisions.ActiveCount == 0
                         && !current.Format.ControlsLayout ? body.HistoricalNotes : HistoricalNoteKinds.None;
-                    var noteBookmark = ordinaryNoteFragment && source.StandaloneNoteBookmark && !leading
+                    var noteBookmark = ordinaryNoteFragment && source.StandaloneNoteBookmark != InlineDeletionSupport.None && !leading
                         && source.PointUses == 1 && CurrentRevisions.ActiveCount == 0 && !current.Format.ControlsLayout
                         && CurrentRevisions.HasSingleDeletionAnchor(current.Position);
+                    if (noteBookmark && source.StandaloneNoteBookmark == InlineDeletionSupport.TouchingNoteBookmarks)
+                    {
+                        context.Unsupported("Word and Writer attach text inserted at a shared note bookmark boundary to different ranges. The authored bookmark ranges are retained.");
+                    }
                     await paragraph.DeletedAsync(source, inheritHyperlink: wrappedDeletion == WrappedLinkDeletion.None, inheritParagraphPaint: noteBookmark, history => WriteDeletedInlineAsync(source, body, writer, history, current, position,
                         plainHistoricalFragment, noteBookmark, crossing, interior, priorInsertion, priorFormatting, historicalNotes)).ConfigureAwait(false);
                 }
